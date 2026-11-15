@@ -149,6 +149,7 @@ async fn query_strings_encode_the_way_url_search_params_does() {
   for (value, want) in [
     (str("a"), "string"),
     (Expr::Lit(Lit::Float(1.5)), "number"),
+    (Expr::Lit(Lit::Int(3)), "bigint"),
     (Expr::Lit(Lit::Bool(false)), "boolean"),
     (Expr::Array(Vec::new()), "object"),
     (Expr::Object(Vec::new()), "object"),

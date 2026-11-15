@@ -1195,7 +1195,7 @@ Errors, types and logging:
 
 * `IsError(x, name)` with `name` `Error` is `x instanceof Error`: an object whose `name` is one of the error constructors' names and whose `message` is a string. With another `name` it is whether `x.name` is that name.
 * `Throw` fails the render with `String(message)`.
-* `TypeOf` is `typeof`: null is `"object"`, a handler, an action or a component `"function"` and a symbol `"symbol"`.
+* `TypeOf` is `typeof`: null is `"object"`, an integer value `"bigint"`, a handler, an action or a component `"function"` and a symbol `"symbol"`.
 * `IsNaN` is the global `isNaN`.
 * `ParseInt` reads `String(s)` as `parseInt` does. Leading white space and a sign are skipped. A radix of 0 or none reads 10. It reads 16 after `0x`. A radix outside 2 to 36 is NaN. NaN when there are no digits.
 * `ParseFloat` reads `String(s)` as `parseFloat` does. Leading white space is skipped. It reads the longest signed decimal literal at the start, with an optional fraction and exponent, or `Infinity`. NaN when there is none.
@@ -1287,7 +1287,7 @@ Every builtin, by variant:
 | `Unique` | `new Set(items)`: the items without repeats, first occurrence kept. |
 | `HasKey` | `map.has(key)` over an object a `Map` lowered to and `key in x`: an object's own key, an array's index. |
 | `ClassNames` | `clsx(...)` and `classnames(...)` over its arguments as one array: each non-empty string and non-zero number, an array's items in turn and an object's keys whose values are truthy, joined by a space. |
-| `TypeOf` | `typeof x`: `"string"`, `"number"`, `"boolean"`, `"function"` for a handler or an action and `"object"` for null, an object or an array and `"undefined"` for undefined. |
+| `TypeOf` | `typeof x`: `"string"`, `"number"`, `"bigint"` for an integer value, `"boolean"`, `"function"` for a handler or an action and `"object"` for null, an object or an array and `"undefined"` for undefined. |
 | `IsArray` | `Array.isArray(x)`. |
 | `IsError` | `x instanceof Error` or one of its subclasses, `(x, name)`: whether `x` is an object whose `name` is an error constructor's name and whose `message` is a string; with `name` other than `Error`, whether `x.name` is that name. |
 | `WriteBack` | `([value, last, ...], [index, ...])`: what a function that writes fields of its parameters answers: its value, each written parameter's last value and those parameters' positions. The call that applies it answers `value` and writes each `last` to the argument at `index` when that argument is a variable or a path of fields and indexes from one, as JavaScript's caller sees an object it passed changed. |

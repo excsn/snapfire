@@ -254,7 +254,7 @@ pub enum Builtin {
   HasKey,
   /// `clsx(...)` and `classnames(...)` over its arguments as one array: each non-empty string and non-zero number, an array's items in turn and an object's keys whose values are truthy, joined by a space.
   ClassNames,
-  /// `typeof x`: `"string"`, `"number"`, `"boolean"`, `"function"` for a handler or an action and `"object"` for null, an object or an array and `"undefined"` for undefined.
+  /// `typeof x`: `"string"`, `"number"`, `"bigint"` for a whole number held as an integer, `"boolean"`, `"function"` for a handler or an action and `"object"` for null, an object or an array and `"undefined"` for undefined.
   TypeOf,
   /// `Array.isArray(x)`.
   IsArray,

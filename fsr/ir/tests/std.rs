@@ -376,7 +376,7 @@ fn a_file_stat_answers_the_kind_and_size_as_fields() {
     let Ok(Value::Map(stats)) = call("", member, vec![s(file.to_str().unwrap())]) else { panic!("{member} answers a map") };
     assert_eq!(stats.get("isFile"), Some(&Value::Bool(true)), "{member}");
     assert_eq!(stats.get("isDirectory"), Some(&Value::Bool(false)), "{member}");
-    assert_eq!(stats.get("size"), Some(&Value::Int(5)), "{member}");
+    assert_eq!(stats.get("size"), Some(&Value::F64(5.0)), "{member}");
     assert!(matches!(stats.get("mtimeMs"), Some(Value::F64(ms)) if *ms > 1.0e12), "{stats:?}");
   }
   let Ok(Value::Map(stats)) = call("", "file.stat", vec![s(dir.to_str().unwrap())]) else { panic!("a directory answers a map") };
@@ -396,7 +396,7 @@ fn system_reads_the_machine_by_its_own_names() {
   unsafe { std::env::set_var("FSR_STD_SYSTEM_ENV", "set") };
   assert_eq!(call("", "system.env", vec![s("FSR_STD_SYSTEM_ENV")]), Ok(s("set")));
   assert_eq!(call("", "system.env", vec![s("FSR_STD_SYSTEM_UNSET")]), Ok(Value::Null));
-  assert!(matches!(call("", "system.memory", vec![]), Ok(Value::Int(n)) if n > 0 || cfg!(not(any(target_os = "macos", target_os = "linux")))));
+  assert!(matches!(call("", "system.memory", vec![]), Ok(Value::F64(n)) if n > 0.0 || cfg!(not(any(target_os = "macos", target_os = "linux")))));
   assert!(matches!(call("", "system.cwd", vec![]), Ok(Value::Str(cwd)) if !cwd.is_empty()));
 }
 

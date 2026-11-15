@@ -17,7 +17,7 @@ pub fn register(extensions: &mut Extensions) {
   extensions.register("system.tempDir", Reach::Process, |_, _| Ok(Value::str(std::env::temp_dir().to_string_lossy().trim_end_matches('/').to_owned())));
   extensions.register("system.lineEnd", Reach::Process, |_, _| Ok(Value::str(if cfg!(windows) { "\r\n" } else { "\n" })));
   extensions.register("system.cwd", Reach::Process, |_, _| Ok(Value::str(std::env::current_dir().map_err(|e| Fail::internal(format!("system.cwd: {e}")))?.to_string_lossy().into_owned())));
-  extensions.register("system.memory", Reach::Process, |_, _| Ok(Value::Int(resident_bytes() as i128)));
+  extensions.register("system.memory", Reach::Process, |_, _| Ok(Value::F64(resident_bytes() as f64)));
 }
 
 #[cfg(target_os = "macos")]
@@ -113,7 +113,7 @@ fn stat(what: &str, ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
   let mut out = ValueMap::default();
   out.insert("isFile".to_owned(), Value::Bool(meta.is_file()));
   out.insert("isDirectory".to_owned(), Value::Bool(meta.is_dir()));
-  out.insert("size".to_owned(), Value::Int(i128::from(meta.len())));
+  out.insert("size".to_owned(), Value::F64(meta.len() as f64));
   out.insert("mtimeMs".to_owned(), Value::F64(modified));
   Ok(Value::Map(out))
 }
