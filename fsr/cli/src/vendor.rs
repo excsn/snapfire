@@ -153,20 +153,30 @@ pub fn write_import_map(app: &Path, layout: &Layout, map: &serde_json::Map<Strin
   std::fs::write(&path, text + "\n").map_err(|e| BuildError::Io(path, e))
 }
 
-/// Bare specifiers in the import map's `imports`, as package names: `react/jsx-runtime` counts as `react`.
+/// Bare specifiers in the import map's `imports`, as package names: `react/jsx-runtime` counts as `react` and a specifier under a module the layout declares counts as that module.
 pub fn import_map_packages(app: &Path, layout: &Layout) -> Result<Vec<String>, BuildError> {
   let map = read_import_map(app, layout)?;
   let mut names: Vec<String> = map
     .get("imports")
     .and_then(|v| v.as_object())
-    .map(|imports| imports.keys().filter(|k| !k.starts_with('/') && !k.starts_with('.')).map(|k| package_of(k)).collect())
+    .map(|imports| imports.keys().filter(|k| !k.starts_with('/') && !k.starts_with('.')).map(|k| package_in(k, &layout.modules)).collect())
     .unwrap_or_default();
   names.sort();
   names.dedup();
   Ok(names)
 }
 
-/// The package part of a bare specifier.
+/// The package part of a bare specifier, a module in `modules` when the specifier is that module or under it. An xwpm module is `<owner>/<name>` with no `@`, which [`package_of`] would cut at the owner.
+pub fn package_in(specifier: &str, modules: &[String]) -> String {
+  modules
+    .iter()
+    .filter(|module| specifier == module.as_str() || specifier.strip_prefix(module.as_str()).is_some_and(|rest| rest.starts_with('/')))
+    .max_by_key(|module| module.len())
+    .cloned()
+    .unwrap_or_else(|| package_of(specifier))
+}
+
+/// The package part of a bare specifier, the npm way.
 pub fn package_of(specifier: &str) -> String {
   if specifier == "@snapfire/fsr" || specifier.starts_with("@snapfire/fsr/") {
     return crate::types::CLIENT_PACKAGE.to_owned();

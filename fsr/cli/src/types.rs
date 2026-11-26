@@ -521,12 +521,14 @@ pub fn fetch(app: &Path, refresh: bool) -> Result<TypesReport, BuildError> {
 /// names anything, what `fsr types` would fetch from `registry`, recorded in
 /// the manifest. The build writes the tsconfig and the shim itself. Nothing is
 /// fetched under xwpm, which supplies its own.
+/// What a build fetches before it checks, from the npm registry: see [`fetch_missing_from`].
+pub fn fetch_missing(app: &Path) -> Result<TypesReport, BuildError> {
+  fetch_missing_from(app, NPM_REGISTRY)
+}
+
 pub(crate) fn fetch_missing_from(app: &Path, registry: &str) -> Result<TypesReport, BuildError> {
   let layout = Layout::of(app)?;
   let mut report = TypesReport::default();
-  if layout.xwpm {
-    return Ok(report);
-  }
   let declarations = Declarations::read(app)?;
   if declarations.missing().is_empty() && declarations.unmet().is_empty() {
     return Ok(report);
@@ -625,12 +627,24 @@ fn fill(app: &Path, layout: &Layout, manifest: &mut TypesManifest, roots: Vec<St
 
 /// Declarations a vendored package carries beside its entry, `index.d.ts` for
 /// `index.min.js` or `index.bundle.mjs`, copied into `<types>/<package>/` with
-/// every other `.d.ts` in that directory. `None` when the package is not
-/// vendored or ships none, so the registry is asked instead.
+/// every other `.d.ts` in that directory. The entry is the vendor manifest's,
+/// else the import map's for a package fsr did not vendor, an xwpm module's.
+/// `None` when the package is not vendored or ships none, so the registry is
+/// asked instead.
 fn vendored_declarations(app: &Path, layout: &Layout, package: &str) -> Result<Option<TypedPackage>, BuildError> {
   let manifest = vendor::VendorManifest::read(app, layout)?;
-  let Some(vendored) = manifest.packages.get(package) else { return Ok(None) };
-  let Some(entry) = vendored.entries.get(package).or_else(|| vendored.entries.values().next()) else { return Ok(None) };
+  let (version, entry) = match manifest.packages.get(package) {
+    Some(vendored) => {
+      let Some(entry) = vendored.entries.get(package).or_else(|| vendored.entries.values().next()) else { return Ok(None) };
+      (vendored.version.clone(), entry.clone())
+    }
+    None => {
+      let map = vendor::read_import_map(app, layout)?;
+      let base = format!("{}/", layout.base.trim_end_matches('/'));
+      let Some(entry) = map.get("imports").and_then(|imports| imports.get(package)).and_then(|url| url.as_str()).and_then(|url| url.strip_prefix(&base)) else { return Ok(None) };
+      (String::new(), entry.to_owned())
+    }
+  };
   let entry = app.join(&layout.vendor).join(entry);
   let (Some(dir), Some(name)) = (entry.parent(), entry.file_name().and_then(|n| n.to_str())) else { return Ok(None) };
   let stem = name.split('.').next().unwrap_or(name);
@@ -648,7 +662,7 @@ fn vendored_declarations(app: &Path, layout: &Layout, package: &str) -> Result<O
     }
   }
   let text = std::fs::read_to_string(into.join(&declaration)).unwrap_or_default();
-  Ok(Some(TypedPackage { version: vendored.version.clone(), from: "vendor".to_owned(), entry: declaration, ambient: is_ambient(&text) }))
+  Ok(Some(TypedPackage { version, from: "vendor".to_owned(), entry: declaration, ambient: is_ambient(&text) }))
 }
 
 pub fn source_dirs(app: &Path) -> Vec<&'static str> {
@@ -915,7 +929,8 @@ pub fn present(app: &Path, layout: &Layout) -> Result<Vec<(String, TypedPackage)
     if !path.is_dir() {
       continue;
     }
-    if path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('@')) {
+    let owner = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    if owner.starts_with('@') || layout.modules.iter().any(|module| module.split_once('/').is_some_and(|(o, _)| o == owner)) {
       for scoped in std::fs::read_dir(&path).map_err(|e| BuildError::Io(path.clone(), e))?.flatten() {
         if scoped.path().is_dir() {
           dirs.push(scoped.path());
