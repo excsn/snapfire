@@ -31,6 +31,21 @@ pub trait DeclaredService {
   fn contract() -> Contract;
 }
 
+/// Defines `name` as `def` unless the contract already holds it. `true` when it was new, so
+/// the caller goes on to define what `def` names. A name held with another definition panics:
+/// two records of one name in one binary, such as a struct named like an enum's variant record,
+/// would otherwise leave the contract describing only one of them.
+pub fn define_once(contract: &mut Contract, name: &str, def: crate::TypeDef) -> bool {
+  match contract.types.get(name) {
+    Some(held) if *held == def => false,
+    Some(held) => panic!("two records are named `{name}`: {held:?} and {def:?}"),
+    None => {
+      contract.types.insert(name.to_owned(), def);
+      true
+    }
+  }
+}
+
 #[doc(hidden)]
 pub use linkme as __linkme;
 
@@ -65,8 +80,9 @@ pub fn linked_contract() -> Result<Contract, crate::ContractError> {
 #[ctor::ctor]
 fn write_linked_contract_when_asked() {
   let Some(out) = std::env::var_os(CONTRACT_OUT) else { return };
-  let written = linked_contract()
-    .map_err(|e| e.to_string())
+  let written = std::panic::catch_unwind(linked_contract)
+    .map_err(|panic| panic.downcast_ref::<String>().cloned().or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).to_owned())).unwrap_or_else(|| "a contract panicked".to_owned()))
+    .and_then(|linked| linked.map_err(|e| e.to_string()))
     .and_then(|contract| serde_json::to_string(&contract).map_err(|e| e.to_string()))
     .and_then(|json| std::fs::write(&out, json).map_err(|e| format!("{}: {e}", std::path::Path::new(&out).display())));
   match written {

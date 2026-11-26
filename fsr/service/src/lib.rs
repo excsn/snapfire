@@ -41,7 +41,7 @@ pub use interceptor::{
   CredentialInterceptor, IdentityInterceptor, Interceptor, Next, Refresher, TraceInterceptor, EXPIRY_MARGIN_SECS,
 };
 pub use registry::{Services, ServicesBuilder};
-pub use rust::{linked_contract, Caller, ContractType, DeclaredService, CONTRACT_OUT, LINKED};
+pub use rust::{define_once, linked_contract, Caller, ContractType, DeclaredService, CONTRACT_OUT, LINKED};
 #[doc(hidden)]
 pub use rust::__linkme;
 pub use transport::{LocalTransport, MockTransport, Recorded, Recording, Transport};

@@ -530,15 +530,12 @@ pub fn record(item: TokenStream) -> TokenStream {
       }
 
       fn define(contract: &mut ::snapfire_fsr_service::Contract) {
-        if contract.types.contains_key(#name) {
+        let def = ::snapfire_fsr_service::TypeDef::record(
+          ::std::vec![#(::snapfire_fsr_service::Field::new(#keys, <#types as ::snapfire_fsr_service::ContractType>::contract_type()).present(!#optionals)),*],
+        );
+        if !::snapfire_fsr_service::define_once(contract, #name, def) {
           return;
         }
-        contract.types.insert(
-          ::std::string::String::from(#name),
-          ::snapfire_fsr_service::TypeDef::record(
-            ::std::vec![#(::snapfire_fsr_service::Field::new(#keys, <#types as ::snapfire_fsr_service::ContractType>::contract_type()).present(!#optionals)),*],
-          ),
-        );
         #( <#types as ::snapfire_fsr_service::ContractType>::define(contract); )*
       }
     }
@@ -659,14 +656,13 @@ fn record_enum(ident: &syn::Ident, data: &syn::DataEnum) -> TokenStream {
         });
         arms.push(quote! { ::snapfire_fsr_service::Variant::with(#tag, ::snapfire_fsr_service::Type::named(#payload)) });
         payloads.push(quote! {
-          if !contract.types.contains_key(#payload) {
-            contract.types.insert(
-              ::std::string::String::from(#payload),
-              ::snapfire_fsr_service::TypeDef::record(
-                ::std::vec![#(::snapfire_fsr_service::Field::new(#keys, <#types as ::snapfire_fsr_service::ContractType>::contract_type()).present(!#optionals)),*],
-              ),
-            );
-          }
+          ::snapfire_fsr_service::define_once(
+            contract,
+            #payload,
+            ::snapfire_fsr_service::TypeDef::record(
+              ::std::vec![#(::snapfire_fsr_service::Field::new(#keys, <#types as ::snapfire_fsr_service::ContractType>::contract_type()).present(!#optionals)),*],
+            ),
+          );
         });
         defines.push(quote! { #( <#types as ::snapfire_fsr_service::ContractType>::define(contract); )* });
       }
@@ -698,13 +694,9 @@ fn record_enum(ident: &syn::Ident, data: &syn::DataEnum) -> TokenStream {
       }
 
       fn define(contract: &mut ::snapfire_fsr_service::Contract) {
-        if contract.types.contains_key(#name) {
+        if !::snapfire_fsr_service::define_once(contract, #name, ::snapfire_fsr_service::TypeDef::Union { variants: ::std::vec![#(#arms),*] }) {
           return;
         }
-        contract.types.insert(
-          ::std::string::String::from(#name),
-          ::snapfire_fsr_service::TypeDef::Union { variants: ::std::vec![#(#arms),*] },
-        );
         #(#payloads)*
         #(#defines)*
       }
