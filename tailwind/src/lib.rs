@@ -143,6 +143,7 @@ pub struct Compiler {
   default_did_change: bool,
   previous_count: usize,
   compiled: Option<String>,
+  inline: Vec<String>,
 }
 
 impl Compiler {
@@ -170,6 +171,11 @@ impl Compiler {
 
   pub fn root(&self) -> Option<&Root> {
     self.root.as_ref()
+  }
+
+  /// Every candidate an `@source inline(...)` lists, braces expanded, in the order written, less those an `@source not inline(...)` lists.
+  pub fn inline_candidates(&self) -> &[String] {
+    &self.inline
   }
 
   /// The stylesheet with the utilities for every candidate given to any build so far.
@@ -779,9 +785,11 @@ fn parse_css(parsed: Vec<Node>, options: &CompileOptions) -> Result<Compiler, Er
 
   let mut all_valid = IndexSet::new();
   let mut default_did_change = false;
+  let mut inline = Vec::new();
   for candidate in inline_candidates {
     if !ds.invalid_candidates.borrow().contains(&candidate) {
-      all_valid.insert(candidate);
+      all_valid.insert(candidate.clone());
+      inline.push(candidate);
       default_did_change = true;
     }
   }
@@ -798,6 +806,7 @@ fn parse_css(parsed: Vec<Node>, options: &CompileOptions) -> Result<Compiler, Er
     default_did_change,
     previous_count: 0,
     compiled: None,
+    inline,
   })
 }
 
