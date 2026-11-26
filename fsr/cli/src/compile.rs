@@ -87,17 +87,33 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   }
 
   // The application's own Rust sits beside `app/`, so the crate's `src/` is
-  // the sibling. Read rather than compiled, which is what lets `build.rs` run
-  // this before the crate exists.
-  let natives = match app.parent() {
-    Some(project) => native::read(&project.join("src"))?,
-    None => native::Natives::default(),
+  // the sibling. With a Cargo project the services' contract is the built
+  // binary's; without one there is no binary and the source is read.
+  let cargo = linked::project_of(app);
+  let natives = match (app.parent(), &cargo) {
+    (_, Some(project)) => native::read_declared(&project.join("src"))?,
+    (Some(project), None) => native::read(&project.join("src"))?,
+    (None, None) => native::Natives::default(),
   };
   let mut rust = Contract::new();
-  for service in &natives.services {
-    report.services.push((service.name.clone(), service.file.clone()));
-    contract.adopt(service.contract.clone(), &service.file)?;
-    rust.adopt(service.contract.clone(), &service.file)?;
+  match &cargo {
+    Some(project) if !natives.services.is_empty() => {
+      let answered = linked::fresh(app, project).ok_or_else(|| linked::stale(app))?;
+      let kept = format!("{CONTRACTS_DIR}/{}", linked::LINKED_FILE);
+      for service in answered.contract.services.keys() {
+        let file = natives.services.iter().find(|s| s.name == *service).map(|s| s.file.clone()).unwrap_or_else(|| kept.clone());
+        report.services.push((service.clone(), file));
+      }
+      contract.adopt(answered.contract.clone(), &kept)?;
+      rust = answered.contract;
+    }
+    _ => {
+      for service in &natives.services {
+        report.services.push((service.name.clone(), service.file.clone()));
+        contract.adopt(service.contract.clone(), &service.file)?;
+        rust.adopt(service.contract.clone(), &service.file)?;
+      }
+    }
   }
   if !rust.services.is_empty() {
     contracts.push((format!("{CONTRACTS_DIR}/{RUST_CONTRACT}"), rust));

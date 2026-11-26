@@ -38,6 +38,8 @@ The `fsr` binary and the library behind it: the commands, the build, the generat
   * [write_generated](#write_generated)
   * [write_overlay](#write_overlay)
   * [emit](#emit)
+  * [assemble](#assemble)
+  * [linked](#linked)
   * [Report](#report)
   * [Cause](#cause)
   * [Hoisted](#hoisted)
@@ -208,7 +210,7 @@ Feature `web` (on by default) adds `fsr prerender`, `fsr bundle`, `fsr census`, 
 ### fsr build
 
 * `fsr build <app dir> [--shell <module id>] [--slot <name>] [--public-path <prefix>] [--snapfirec <path>] [--strict] [--verbose] [--no-typecheck] [--tsc <path>] [--tsc-version <version>] [--snapfiretc <path>]`
-* Runs the `[build] before` programs, then `emit`, then the `[build] after` programs, each through `dev::run_programs`.
+* Runs the `[build] before` programs, then `assemble`, then the `[build] after` programs, each through `dev::run_programs`.
 * Prints the report to stdout.
 * Writes `generated/plan.sexp`, `generated/locale.data`, `generated/contracts/<client>.json` per document, `generated/contracts/schemas.json`, `generated/uploads.d.ts`, `generated/native.d.ts`, `generated/services.d.ts`, `generated/elements.d.ts`, `generated/host.ts`, `generated/islands.ts`, `generated/client.ts`, `tsconfig.json` and `tsconfig.build.json`, each under `<app dir>`.
 * Then bundles the browser modules into `<app dir>/dist/` with `snapfirec`.
@@ -235,6 +237,7 @@ Feature `web` (on by default) adds `fsr prerender`, `fsr bundle`, `fsr census`, 
 * Builds the shell and every site its `[sites]` table mounts from a path.
 * Each application gets its own `snapfirec --driven --asset-map` child.
 * Runs `cargo build --message-format=json-render-diagnostics` when a `Cargo.toml` is beside the shell, then spawns the one binary the build reported.
+* A round that restarts builds the crate before the applications. When `src/` has a `#[service]` and `generated/contracts/rust.linked` is stale, the loop asks the new binary for its contract first and rebuilds every application with the answer. The restart then reuses that build.
 * Watches what the project's build scripts declared with `rerun-if-changed`.
 * With no `Cargo.toml` beside the app, runs `fsr serve` in place of the crate and watches `config/`, `app.toml` and `app.yaml` beside the app instead of `src/`.
 * A change to the generated files is `POST /__fsr/reload` to `server.listen`. The loop prints the report the host answers with.
@@ -547,7 +550,8 @@ Crate-root constants: `PLAN_FILE = "generated/plan.sexp"`, `CONTRACTS_DIR = "gen
 * `files` pairs a path relative to the app with its content, in this order: `generated/plan.sexp`, `generated/assets.json`, `generated/assets.d.ts`, `generated/contracts/<client>.json` per document in name order, `generated/contracts/schemas.json`, `generated/uploads.d.ts`, `generated/native.d.ts`, `generated/services.d.ts`, `generated/elements.d.ts`, `generated/host.ts`, `generated/islands.ts`, `generated/client.ts`, `tsconfig.json` and `tsconfig.build.json`.
 * After those come the typed `.vue` declarations, `generated/shadowed/<file>.d.ts` per component `types::shadowed_components` finds that has none and `<types>/foreign.d.ts` when a source or a placement is in a language the build does not read.
 * `generated/assets.d.ts` declares `*.png` and the other image and font extensions: an image import is `ImageAsset` and a font import is `string`.
-* `generated/native.d.ts` comes from `native::read(dir: &Path) -> Result<Natives, BuildError>`, which reads every `#[native]` `impl` block's `pub` methods and the structs they name from the crate's `src/`, beside the app directory, with `syn`. It reads without expanding.
+* `generated/native.d.ts` comes from `native::read(dir: &Path) -> Result<Natives, BuildError>`, which reads every `#[native]` `impl` block's `pub` methods and the structs and enums they name from the crate's `src/`, beside the app directory, with `syn`. It reads without expanding.
+* `native::read_declared(dir: &Path) -> Result<Natives, BuildError>` is the same read with each `#[service]` named and placed but its contract left empty. It is what `build` reads when a `Cargo.toml` is beside the app.
 * In `native.d.ts`, a `fn` is typed as its value, an `async fn` as a promise and a Rust type outside the value model as `unknown`.
 * `Built::adopt(&mut self, paths: &[String]) -> Result<Vec<(String, String)>, BuildError>`: defines the asset paths the bundle reported and the lowering never saw, then recomputes the asset manifest and the map. Returns the two files to write.
 * `Built::refresh_assets(&mut self) -> Vec<(String, String)>`: the recomputation alone.
@@ -566,7 +570,8 @@ Crate-root constants: `PLAN_FILE = "generated/plan.sexp"`, `CONTRACTS_DIR = "gen
 
 ### emit
 
-* `pub fn emit(app: &Path, options: DevOptions) -> Result<Emitted, BuildError>`: what `fsr build` runs.
+* `pub fn emit(app: &Path, options: DevOptions) -> Result<Emitted, BuildError>`: what a build script calls.
+* Refused with `BuildError::Linked` when the crate beside the app has a `#[service]`, since its contract is asked of a binary that does not exist while the crate's build script runs.
 * `pub struct Emitted { pub built: Built, pub written: Vec<PathBuf>, pub checked: Option<Checked> }`, `#[non_exhaustive]`.
 * First fetches declarations from the npm registry, as `fsr types` does, when `types::missing` or `types::unmet` names anything. Nothing is fetched under xwpm.
 * A failed fetch is not an error by itself. The check before the bundle is `BuildError::Types` naming the packages still missing, with the fetch's error in parentheses.
@@ -575,6 +580,24 @@ Crate-root constants: `PLAN_FILE = "generated/plan.sexp"`, `CONTRACTS_DIR = "gen
 * The typecheck runs alongside the bundle. `BuildError::Typecheck` when a diagnostic is an error, carrying the row and every diagnostic.
 * `BuildError::Dev` names the compiler when it cannot start. It names the exit status when the compiler fails.
 * `BuildError::Tool` names the compiler, the release its `--version` printed and `install::COMPILER_FLOOR` (`"0.18.0"`) when the release is older than the floor or `--version` names none. `fsr dev` and `fsr test` check the same floor.
+
+### assemble
+
+* `pub fn assemble(app: &Path, options: DevOptions) -> Result<Emitted, BuildError>`: what `fsr build` runs. `dev::refresh_linked`, then everything `emit` does.
+* `pub fn dev::refresh_linked(app: &Path) -> Result<bool, BuildError>`: when the crate beside the app has a `#[service]` and its kept contract is stale, runs `cargo build` there, starts the binary with `FSR_CONTRACT_OUT` set and keeps the answer. `Ok(true)` when it asked.
+
+### linked
+
+The `#[service]` contract of an application with a Cargo project beside it, taken from the built binary.
+
+* `pub const LINKED_FILE: &str = "rust.linked"`: the kept answer, under `generated/contracts/`. `write` does not remove it.
+* `pub struct Linked { pub sources: Vec<PathBuf>, pub contract: Contract }`, `#[non_exhaustive]`: the answer and every source cargo's dep-info lists for the binary, registry crates left out.
+* `pub fn project_of(app: &Path) -> Option<PathBuf>`: the app's parent when it holds a `Cargo.toml`.
+* `pub fn fresh(app: &Path, project: &Path) -> Option<Linked>`: the kept answer, unless a listed source, a `.rs` file under the project's `src/` or its `Cargo.toml` is newer than it.
+* `pub fn ask(app: &Path, project: &Path, executable: &Path) -> Result<Linked, BuildError>`: starts the binary in the project with `FSR_CONTRACT_OUT` set and stdin closed, waits up to 60 seconds and keeps the answer.
+* `pub fn executable_of(project: &Path, built: &[PathBuf]) -> Result<PathBuf, BuildError>`: the only binary cargo built. Among several it is the one named for the package.
+* `pub fn stale(app: &Path) -> BuildError`: what `build` and `fsr check` fail with when the kept answer is stale.
+* `build` reads the kept answer as the services' contract and writes it to `generated/contracts/rust.json`. Without a `Cargo.toml` beside the app it reads each `#[service]` block from `src/` with `native::read` instead.
 
 ### Report
 
@@ -1275,6 +1298,7 @@ Files and configuration:
 * `Configuration(String)`: the configuration does not load.
 * `UnlistedLocales { named: Vec<String>, listed: Vec<String> }`: the code names locales `[locales]` does not cover and `unlisted = "error"` refuses that.
 * `Manifest(PathBuf, String)`: a vendor manifest, types manifest, import map or `xwpm.wmf` that did not parse.
+* `Linked(String)`: the `#[service]` contract could not be had from the built binary, the kept one is stale or `emit` was called for a crate with a `#[service]`.
 * `Doctor(doctor::Report)`: what `fsr doctor` found before a bundle. Displays as the report.
 
 Routes and ids:

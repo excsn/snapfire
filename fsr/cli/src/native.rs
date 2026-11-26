@@ -84,6 +84,17 @@ impl Natives {
 /// and the types they name. A directory that does not exist is not an error:
 /// an application with no Rust has no natives.
 pub fn read(dir: &Path) -> Result<Natives, BuildError> {
+  read_in(dir, true)
+}
+
+/// `read`, with each `#[service]` named and placed but its contract left
+/// empty: the contract of an application with a Cargo project comes from its
+/// built binary, see [`crate::linked`].
+pub fn read_declared(dir: &Path) -> Result<Natives, BuildError> {
+  read_in(dir, false)
+}
+
+fn read_in(dir: &Path, contracts: bool) -> Result<Natives, BuildError> {
   let mut sources = Vec::new();
   collect(dir, &mut sources)?;
   let mut files = Vec::new();
@@ -107,7 +118,7 @@ pub fn read(dir: &Path) -> Result<Natives, BuildError> {
   }
   let mut found = Natives::default();
   for (path, file) in &files {
-    read_file(path, dir, file, &items, &mut found)?;
+    read_file(path, dir, file, &items, contracts, &mut found)?;
   }
   found.modules.sort_by(|a, b| a.name.cmp(&b.name));
   found.types.sort_by(|a, b| a.name.cmp(&b.name));
@@ -138,6 +149,7 @@ fn read_file(
   dir: &Path,
   file: &syn::File,
   items: &Items,
+  contracts: bool,
   out: &mut Natives,
 ) -> Result<(), BuildError> {
   let mut wanted: Vec<String> = Vec::new();
@@ -145,7 +157,10 @@ fn read_file(
     let syn::Item::Impl(block) = item else { continue };
     let Some(rust_type) = type_name(&block.self_ty) else { continue };
     if block.attrs.iter().any(|a| is_attr(a, "service")) {
-      let contract = read_service(path, &rust_type, block, items)?;
+      let contract = match contracts {
+        true => read_service(path, &rust_type, block, items)?,
+        false => Contract::new(),
+      };
       let file = match path.strip_prefix(dir.parent().unwrap_or(dir)) {
         Ok(rel) => rel.display().to_string(),
         Err(_) => path.display().to_string(),

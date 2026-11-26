@@ -14,7 +14,7 @@ use snapfire_fsr_cli::typecheck::{self, Typecheck};
 use snapfire_fsr_cli::vendor::Spec;
 #[cfg(feature = "web")]
 use snapfire_fsr_cli::direction::{self, UseOptions};
-use snapfire_fsr_cli::{check, dev, emit, ir, new, serve, Options};
+use snapfire_fsr_cli::{assemble, check, dev, ir, new, serve, Options};
 #[cfg(feature = "web")]
 use snapfire_fsr_cli::{sites, types};
 #[cfg(feature = "test")]
@@ -763,7 +763,7 @@ fn main() -> ExitCode {
       if let Err(e) = snapfire_fsr_cli::dev::run_programs("before", &programs.before, &programs, &mut declared) {
         return failed(e);
       }
-      match emit(&args.app_dir, args.options()) {
+      match assemble(&args.app_dir, args.options()) {
         Ok(emitted) => {
           snapfire_fsr_cli::dev::print_report(&emitted.built.report, args.verbose);
           match snapfire_fsr_cli::features::check(&args.app_dir, &emitted.built) {

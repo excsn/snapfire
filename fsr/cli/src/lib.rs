@@ -26,6 +26,7 @@ pub mod spec;
 pub mod terminal;
 pub mod infer;
 pub mod lint;
+pub mod linked;
 pub mod native;
 #[cfg(feature = "test")]
 pub mod test;
@@ -46,7 +47,7 @@ pub mod mdx;
 pub mod themes;
 pub mod xwpm;
 
-pub use dev::{emit, DevOptions, Emitted};
+pub use dev::{assemble, emit, DevOptions, Emitted};
 
 use std::fmt;
 use std::fmt::Write as _;
@@ -229,6 +230,9 @@ pub enum BuildError {
   Xwpm(String),
   #[error("{0}")]
   Dev(String),
+  /// The `#[service]` contract the built binary answers with, or why it could not be had.
+  #[error("{0}")]
+  Linked(String),
   /// An image or a font the build could not derive, or a `[fonts]` key it could not place.
   #[error("assets: {0}")]
   Assets(String),

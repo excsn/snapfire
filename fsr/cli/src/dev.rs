@@ -394,34 +394,27 @@ impl Project {
     self.cargo.clone().unwrap_or_else(|| crate::serve::project_root(&self.shell().dir))
   }
 
-  /// Builds the project and returns what its build scripts declared they read and the binary it
-  /// produced. Cargo renders the diagnostics itself, so the JSON on stdout is the artifact
-  /// messages alone.
+  /// Asks the binary `built` holds for the `#[service]` contract when the
+  /// project has one and the kept answer is stale. `Ok(true)` when it asked:
+  /// the first launch of a new binary is when macOS scans it, so the restart
+  /// after this one does not pay that again.
+  fn ask_linked(&self, built: &CargoBuilt) -> Result<bool, BuildError> {
+    let Some(cargo) = &self.cargo else { return Ok(false) };
+    let app = &self.shell().dir;
+    if crate::native::read_declared(&cargo.join("src"))?.services.is_empty() || crate::linked::fresh(app, cargo).is_some() {
+      return Ok(false);
+    }
+    let executable = crate::linked::executable_of(cargo, &built.executables)?;
+    crate::linked::ask(app, cargo, &executable)?;
+    Ok(true)
+  }
+
+  /// [`cargo_build_in`] over the project, or nothing built when there is no Cargo project.
   fn cargo_build(&self) -> Result<CargoBuilt, BuildError> {
-    let Some(cargo) = &self.cargo else { return Ok(CargoBuilt::default()) };
-    let mut child = Command::new("cargo")
-      .args(["build", "--message-format=json-render-diagnostics"])
-      .env(OWNS_BUILD, "1")
-      .current_dir(cargo)
-      .stdout(Stdio::piped())
-      .spawn()
-      .map_err(|e| BuildError::Dev(format!("cargo build: {e}")))?;
-    let stdout = child.stdout.take().expect("a piped stdout");
-    let mut built = CargoBuilt::default();
-    let mut executables = Vec::new();
-    for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-      built.declared.extend(inputs_of(cargo, &line));
-      built.declared.extend(sources_of(&line));
-      executables.extend(executable_of(&line));
+    match &self.cargo {
+      Some(cargo) => cargo_build_in(cargo),
+      None => Ok(CargoBuilt::default()),
     }
-    let status = child.wait().map_err(|e| BuildError::Dev(format!("cargo build: {e}")))?;
-    if !status.success() {
-      return Err(BuildError::Dev(format!("cargo build exited with {status}")));
-    }
-    if let [executable] = executables.as_slice() {
-      built.executable = Some(executable.clone());
-    }
-    Ok(built)
   }
 
   /// The binary cargo just built when it built exactly one, else `cargo run` over the project,
@@ -584,11 +577,13 @@ enum Msg {
 }
 
 #[derive(Default)]
-struct CargoBuilt {
+pub(crate) struct CargoBuilt {
   /// What the project's build scripts declared they read.
-  declared: Vec<PathBuf>,
+  pub(crate) declared: Vec<PathBuf>,
   /// The one binary the build produced, when it produced exactly one.
-  executable: Option<PathBuf>,
+  pub(crate) executable: Option<PathBuf>,
+  /// Every binary the build produced.
+  pub(crate) executables: Vec<PathBuf>,
 }
 
 #[derive(Default)]
@@ -1226,10 +1221,42 @@ fn production(app: &Path) -> bool {
 /// Everything a host reads: the plan and the generated modules, then the
 /// browser bundle. `build` and `write` alone leave `dist/` at whatever the
 /// last bundle wrote, which a host cannot tell from a current one, so this
-/// is what a build script and `fsr build` call. A build script under `fsr dev`
-/// leaves it to the loop; see [`owns_build`].
+/// is what a build script calls. A build script under `fsr dev` leaves it to
+/// the loop; see [`owns_build`]. An application whose crate has a
+/// `#[service]` is refused: its contract comes from the built binary, which
+/// does not exist yet while the crate's build script runs. [`assemble`] is
+/// the same build for `fsr build`.
 pub fn emit(app: &Path, options: DevOptions) -> Result<Emitted, BuildError> {
+  if let Some(project) = crate::linked::project_of(app) {
+    if !crate::native::read_declared(&project.join("src"))?.services.is_empty() {
+      return Err(BuildError::Linked(format!(
+        "{} has a `#[service]`, whose contract is asked of the built binary, so a build script cannot build its application; run `fsr build`",
+        project.display()
+      )));
+    }
+  }
   emit_from(app, options, crate::types::NPM_REGISTRY)
+}
+
+/// `emit` for `fsr build`: the `#[service]` contract is refreshed first,
+/// building the crate and asking its binary when the kept answer is stale.
+pub fn assemble(app: &Path, options: DevOptions) -> Result<Emitted, BuildError> {
+  refresh_linked(app)?;
+  emit_from(app, options, crate::types::NPM_REGISTRY)
+}
+
+/// Builds the Cargo project around `app` and asks its binary for the
+/// `#[service]` contract, unless the project has none or the kept answer is
+/// fresh. `Ok(true)` when it asked.
+pub fn refresh_linked(app: &Path) -> Result<bool, BuildError> {
+  let Some(project) = crate::linked::project_of(app) else { return Ok(false) };
+  if crate::native::read_declared(&project.join("src"))?.services.is_empty() || crate::linked::fresh(app, &project).is_some() {
+    return Ok(false);
+  }
+  let built = cargo_build_in(&project)?;
+  let executable = crate::linked::executable_of(&project, &built.executables)?;
+  crate::linked::ask(app, &project, &executable)?;
+  Ok(true)
 }
 
 /// `emit` with the declarations it lacks fetched from `registry`.
@@ -1380,6 +1407,26 @@ fn watching(app: &Path, options: DevOptions, window: Option<Window>) -> Result<(
         refusals.push(e.to_string());
         failed = true;
       }
+      let mut built = None;
+      if !failed && restart {
+        match project.cargo_build().and_then(|cargo| project.ask_linked(&cargo).map(|asked| (cargo, asked))) {
+          Ok((cargo, asked)) => {
+            if asked {
+              for (state, sources) in tracked.iter().zip(want.apps.iter_mut()) {
+                if !state.app.served {
+                  sources.get_or_insert_with(Vec::new);
+                }
+              }
+            }
+            built = Some(cargo);
+          }
+          Err(e) => {
+            eprintln!("{e}");
+            refusals.push(e.to_string());
+            failed = true;
+          }
+        }
+      }
       for (state, sources) in tracked.iter_mut().zip(want.apps.iter_mut()) {
         let Some(sources) = sources.take() else { continue };
         if state.app.served {
@@ -1409,7 +1456,7 @@ fn watching(app: &Path, options: DevOptions, window: Option<Window>) -> Result<(
         }
       }
       if !failed && restart {
-        match project.cargo_build() {
+        match built.take().map_or_else(|| project.cargo_build(), Ok) {
           Ok(built) => {
             for path in built.declared {
               watch(&mut watcher, &mut watching, path)?;
@@ -1544,6 +1591,36 @@ fn sources_of(message: &str) -> Vec<PathBuf> {
   let Some(manifest) = json["manifest_path"].as_str().map(Path::new) else { return Vec::new() };
   let Some(crate_dir) = manifest.parent() else { return Vec::new() };
   vec![crate_dir.join("src"), manifest.to_path_buf()]
+}
+
+/// Builds the Cargo project at `cargo` and returns what its build scripts declared they read and
+/// the binary it produced. Cargo renders the diagnostics itself, so the JSON on stdout is the
+/// artifact messages alone.
+pub(crate) fn cargo_build_in(cargo: &Path) -> Result<CargoBuilt, BuildError> {
+  let mut child = Command::new("cargo")
+    .args(["build", "--message-format=json-render-diagnostics"])
+    .env(OWNS_BUILD, "1")
+    .current_dir(cargo)
+    .stdout(Stdio::piped())
+    .spawn()
+    .map_err(|e| BuildError::Dev(format!("cargo build: {e}")))?;
+  let stdout = child.stdout.take().expect("a piped stdout");
+  let mut built = CargoBuilt::default();
+  let mut executables = Vec::new();
+  for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+    built.declared.extend(inputs_of(cargo, &line));
+    built.declared.extend(sources_of(&line));
+    executables.extend(executable_of(&line));
+  }
+  let status = child.wait().map_err(|e| BuildError::Dev(format!("cargo build: {e}")))?;
+  if !status.success() {
+    return Err(BuildError::Dev(format!("cargo build exited with {status}")));
+  }
+  if let [executable] = executables.as_slice() {
+    built.executable = Some(executable.clone());
+  }
+  built.executables = executables;
+  Ok(built)
 }
 
 /// The binary one cargo message says the project's own package produced.
