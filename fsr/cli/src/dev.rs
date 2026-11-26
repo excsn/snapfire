@@ -404,7 +404,7 @@ impl Project {
   fn ask_linked(&self, built: &CargoBuilt) -> Result<bool, BuildError> {
     let Some(cargo) = &self.cargo else { return Ok(false) };
     let app = &self.shell().dir;
-    if crate::native::read_declared(&cargo.join("src"))?.services.is_empty() || crate::linked::fresh(app, cargo).is_some() {
+    if crate::native::read(&cargo.join("src"))?.services.is_empty() || crate::linked::fresh(app, cargo).is_some() {
       return Ok(false);
     }
     let executable = crate::linked::executable_of(cargo, &built.executables)?;
@@ -1245,7 +1245,7 @@ fn production(app: &Path) -> bool {
 /// the same build for `fsr build`.
 pub fn emit(app: &Path, options: DevOptions) -> Result<Emitted, BuildError> {
   if let Some(project) = crate::linked::project_of(app) {
-    if !crate::native::read_declared(&project.join("src"))?.services.is_empty() {
+    if !crate::native::read(&project.join("src"))?.services.is_empty() {
       return Err(BuildError::Linked(format!(
         "{} has a `#[service]`, whose contract is asked of the built binary, so a build script cannot build its application; run `fsr build`",
         project.display()
@@ -1267,7 +1267,7 @@ pub fn assemble(app: &Path, options: DevOptions) -> Result<Emitted, BuildError> 
 /// fresh. `Ok(true)` when it asked.
 pub fn refresh_linked(app: &Path) -> Result<bool, BuildError> {
   let Some(project) = crate::linked::project_of(app) else { return Ok(false) };
-  if crate::native::read_declared(&project.join("src"))?.services.is_empty() || crate::linked::fresh(app, &project).is_some() {
+  if crate::native::read(&project.join("src"))?.services.is_empty() || crate::linked::fresh(app, &project).is_some() {
     return Ok(false);
   }
   let built = cargo_build_in(&project)?;

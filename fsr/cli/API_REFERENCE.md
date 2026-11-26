@@ -551,7 +551,7 @@ Crate-root constants: `PLAN_FILE = "generated/plan.sexp"`, `CONTRACTS_DIR = "gen
 * After those come the typed `.vue` declarations, `generated/shadowed/<file>.d.ts` per component `types::shadowed_components` finds that has none and `<types>/foreign.d.ts` when a source or a placement is in a language the build does not read.
 * `generated/assets.d.ts` declares `*.png` and the other image and font extensions: an image import is `ImageAsset` and a font import is `string`.
 * `generated/native.d.ts` comes from `native::read(dir: &Path) -> Result<Natives, BuildError>`, which reads every `#[native]` `impl` block's `pub` methods and the structs and enums they name from the crate's `src/`, beside the app directory, with `syn`. It reads without expanding.
-* `native::read_declared(dir: &Path) -> Result<Natives, BuildError>` is the same read with each `#[service]` named and placed but its contract left empty. It is what `build` reads when a `Cargo.toml` is beside the app.
+* `native::read` also names each `#[service]` block and the file it is in, as `RustService { name, rust_type, file }`. Its contract is asked of the built binary, see `linked`.
 * In `native.d.ts`, a `fn` is typed as its value, an `async fn` as a promise and a Rust type outside the value model as `unknown`.
 * `Built::adopt(&mut self, paths: &[String]) -> Result<Vec<(String, String)>, BuildError>`: defines the asset paths the bundle reported and the lowering never saw, then recomputes the asset manifest and the map. Returns the two files to write.
 * `Built::refresh_assets(&mut self) -> Vec<(String, String)>`: the recomputation alone.
@@ -597,7 +597,7 @@ The `#[service]` contract of an application with a Cargo project beside it, take
 * `pub fn ask(app: &Path, project: &Path, executable: &Path) -> Result<Linked, BuildError>`: starts the binary in the project with `FSR_CONTRACT_OUT` set and stdin closed, waits up to 60 seconds and keeps the answer.
 * `pub fn executable_of(project: &Path, built: &[PathBuf]) -> Result<PathBuf, BuildError>`: the only binary cargo built. Among several it is the one named for the package.
 * `pub fn stale(app: &Path) -> BuildError`: what `build` and `fsr check` fail with when the kept answer is stale.
-* `build` reads the kept answer as the services' contract and writes it to `generated/contracts/rust.json`. Without a `Cargo.toml` beside the app it reads each `#[service]` block from `src/` with `native::read` instead.
+* `build` reads the kept answer as the services' contract and writes it to `generated/contracts/rust.json`. A `#[service]` under `src/` with no `Cargo.toml` beside the app is `BuildError::Linked`, since no crate compiles or serves it.
 
 ### Report
 

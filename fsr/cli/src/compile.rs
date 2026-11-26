@@ -87,13 +87,11 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   }
 
   // The application's own Rust sits beside `app/`, so the crate's `src/` is
-  // the sibling. With a Cargo project the services' contract is the built
-  // binary's; without one there is no binary and the source is read.
+  // the sibling. The services' contract is the crate's built binary's.
   let cargo = linked::project_of(app);
-  let natives = match (app.parent(), &cargo) {
-    (_, Some(project)) => native::read_declared(&project.join("src"))?,
-    (Some(project), None) => native::read(&project.join("src"))?,
-    (None, None) => native::Natives::default(),
+  let natives = match app.parent() {
+    Some(project) => native::read(&project.join("src"))?,
+    None => native::Natives::default(),
   };
   let mut rust = Contract::new();
   match &cargo {
@@ -107,13 +105,11 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       contract.adopt(answered.contract.clone(), &kept)?;
       rust = answered.contract;
     }
-    _ => {
-      for service in &natives.services {
-        report.services.push((service.name.clone(), service.file.clone()));
-        contract.adopt(service.contract.clone(), &service.file)?;
-        rust.adopt(service.contract.clone(), &service.file)?;
-      }
+    None if !natives.services.is_empty() => {
+      let files: Vec<&str> = natives.services.iter().map(|s| s.file.as_str()).collect();
+      return Err(BuildError::Linked(format!("{} has a `#[service]` and no Cargo.toml beside the app: a service is compiled and served by the application's own crate", files.join(", "))));
     }
+    _ => {}
   }
   if !rust.services.is_empty() {
     contracts.push((format!("{CONTRACTS_DIR}/{RUST_CONTRACT}"), rust));
