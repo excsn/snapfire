@@ -217,7 +217,9 @@ const servers = await ctx.services.fleet.list({ section });
 const words = ctx.native.digest.words({ bodies });
 ```
 
-`fsr build` reads the block with `syn` before the crate compiles, writes the service's contract to `generated/contracts/rust.json` and types the call in `generated/services.d.ts`. The host merges that contract with the one `contract()` returns and refuses to boot when the two disagree, which is what a stale build looks like. The declarations come from parsing the source, not from expanding these macros, so the two halves cannot drift.
+`#[service]` adds the block's contract to a table linked into the binary. `fsr build` and `fsr dev` build the crate, start its binary with `FSR_CONTRACT_OUT` set and read the table, which the binary writes before `main` runs. They write the contract to `generated/contracts/rust.json` and type the call in `generated/services.d.ts`. A record may come from any crate the binary links, as long as that crate derives `Record`. The host merges the contract with the one `contract()` returns and refuses to boot when the two disagree, which is what a stale build looks like.
+
+Because the contract comes from the built binary, a crate with a `#[service]` cannot build its application from its own `build.rs`: `emit` refuses and says to run `fsr build`.
 
 ## Staying Within the Rules
 

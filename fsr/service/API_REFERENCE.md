@@ -66,6 +66,7 @@ The typed service boundary for SnapFire FSR: the contract artifact, its checking
 * [11. Services Written in Rust](#11-services-written-in-rust)
   * [`ContractType`](#contracttype)
   * [`DeclaredService`](#declaredservice)
+  * [`LINKED`](#linked)
   * [`Caller`](#caller)
 * [12. Types From Other Crates](#12-types-from-other-crates)
   * [Runtime types](#runtime-types)
@@ -783,6 +784,12 @@ The contract type a Rust type crosses the boundary as.
   * Parameters are fields under their camelCase names. The return is the return type.
   * `#[cache]` and `#[writes]` set the method's policy.
   * A parameter typed `Caller` is not a field.
+
+### `LINKED`
+
+* `pub static LINKED: [fn() -> Contract]`: a `linkme` distributed slice. `#[service]` adds its type's `contract` to it, so it holds every service linked into the binary.
+* `pub fn linked_contract() -> Result<Contract, ContractError>`: every entry's contract adopted into one, services in name order. Two services under one name is `ContractError::DuplicateService`. One type name defined two ways is `ContractError::DuplicateType`.
+* `pub const CONTRACT_OUT: &str = "FSR_CONTRACT_OUT"`: set to a path, any binary linking this crate writes `linked_contract()` there as JSON before `main` runs and exits with 0. It exits with 1 and the reason on stderr when the contract cannot be had or written. `fsr build` and `fsr dev` start the application's binary this way to read its contract.
 
 ### `Caller`
 

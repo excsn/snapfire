@@ -31,6 +31,53 @@ pub trait DeclaredService {
   fn contract() -> Contract;
 }
 
+#[doc(hidden)]
+pub use linkme as __linkme;
+
+/// The contract of every `#[service]` linked into this binary. The attribute
+/// adds its type's `contract` here, so a build can ask the binary for them.
+#[linkme::distributed_slice]
+pub static LINKED: [fn() -> Contract];
+
+/// Set to a path, a binary linking this crate writes [`linked_contract`]
+/// there as JSON before `main` runs and exits: 0 when it was written, 1 with
+/// the reason on stderr when it was not.
+pub const CONTRACT_OUT: &str = "FSR_CONTRACT_OUT";
+
+/// Every linked service's contract in one, its services in name order. Two
+/// services under one name, or one type name defined two ways, is refused.
+pub fn linked_contract() -> Result<Contract, crate::ContractError> {
+  let mut contracts: Vec<Contract> = LINKED.iter().map(|contract| contract()).collect();
+  contracts.sort_by(|a, b| a.services.keys().next().cmp(&b.services.keys().next()));
+  let mut linked = Contract::new();
+  for contract in contracts {
+    let file = contract.services.keys().next().cloned().unwrap_or_default();
+    for name in contract.services.keys() {
+      if linked.services.contains_key(name) {
+        return Err(crate::ContractError::DuplicateService { name: name.clone(), file });
+      }
+    }
+    linked.adopt(contract, &file)?;
+  }
+  Ok(linked)
+}
+
+#[ctor::ctor]
+fn write_linked_contract_when_asked() {
+  let Some(out) = std::env::var_os(CONTRACT_OUT) else { return };
+  let written = linked_contract()
+    .map_err(|e| e.to_string())
+    .and_then(|contract| serde_json::to_string(&contract).map_err(|e| e.to_string()))
+    .and_then(|json| std::fs::write(&out, json).map_err(|e| format!("{}: {e}", std::path::Path::new(&out).display())));
+  match written {
+    Ok(()) => std::process::exit(0),
+    Err(why) => {
+      eprintln!("the linked services' contract: {why}");
+      std::process::exit(1);
+    }
+  }
+}
+
 macro_rules! scalar {
   ($($t:ty => $ty:expr),* $(,)?) => {$(
     impl ContractType for $t {

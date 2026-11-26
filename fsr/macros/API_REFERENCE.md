@@ -36,6 +36,7 @@ The attributes and the derive that give a lowered TypeScript body Rust to call.
 * `#[service]` on `impl Type { ... }`: emits the block unchanged and implements `snapfire_fsr_service::Transport` and `snapfire_fsr_service::DeclaredService` for `Type`.
 * `DeclaredService::NAME`: `Type`'s name in snake case, `Fleet` as `fleet`.
 * `DeclaredService::contract() -> Contract`: one method per `pub` fn, named camelCased, its parameters as fields and its return as the type; one record per `Record` the signatures name.
+* Adds `<Type as DeclaredService>::contract` to `snapfire_fsr_service::LINKED`, the table a binary writes when started with `FSR_CONTRACT_OUT` set.
 * `Transport` answers a `Call` by its method name, each argument decoded from `call.args` under its parameter's name camelCased.
 * A return of `Result<T, ServiceError>` declares `T` and fails the call with the error. Any other return cannot fail.
 * A parameter of type `snapfire_fsr_service::Caller` is filled from the call and is not in the contract. At most one per method.

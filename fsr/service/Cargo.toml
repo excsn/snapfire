@@ -19,8 +19,10 @@ snapfire_fsr_payload.workspace = true
 snapfire_fsr_runtime.workspace = true
 snapfire_fsr_session.workspace = true
 fibre_cache.workspace = true
+ctor = "0.2"
 futures-util = "0.3"
 indexmap.workspace = true
+linkme = "0.3"
 parking_lot = "0.13"
 fibre_http = { version = "0.5.2", optional = true }
 serde.workspace = true

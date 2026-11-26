@@ -257,3 +257,32 @@ fn a_service_answers_and_takes_an_enum_record_through_the_checked_registry() {
   args.insert("order".to_owned(), Order::Property(7).into_native_value());
   assert_eq!(Order::from_native_value(block_on(handle.call("views", "orderOf", args)).unwrap()), Some(Order::Property(7)));
 }
+
+#[test]
+fn every_service_linked_into_the_binary_is_in_one_contract() {
+  let linked = snapfire_fsr_service::linked_contract().unwrap();
+  assert_eq!(linked.services.keys().collect::<Vec<_>>(), vec!["server_fleet", "views"]);
+  let mut both = ServerFleet::contract();
+  both.adopt(Views::contract(), "views").unwrap();
+  for (name, def) in &both.types {
+    assert_eq!(linked.types.get(name), Some(def), "{name}");
+  }
+  assert_eq!(linked.types.len(), both.types.len());
+}
+
+#[test]
+fn a_binary_asked_for_its_contract_writes_it_before_main_and_exits() {
+  let out = std::env::temp_dir().join(format!("fsr-linked-contract-{}.json", std::process::id()));
+  let _ = std::fs::remove_file(&out);
+  let status = std::process::Command::new(std::env::current_exe().unwrap())
+    .arg("--exact")
+    .arg("a_test_that_does_not_exist")
+    .env(snapfire_fsr_service::CONTRACT_OUT, &out)
+    .output()
+    .unwrap();
+  assert!(status.status.success(), "{}", String::from_utf8_lossy(&status.stderr));
+  assert!(status.stdout.is_empty(), "the test harness never ran: {}", String::from_utf8_lossy(&status.stdout));
+  let written: Contract = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
+  assert_eq!(written, snapfire_fsr_service::linked_contract().unwrap());
+  std::fs::remove_file(&out).unwrap();
+}

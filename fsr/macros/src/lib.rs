@@ -328,9 +328,15 @@ pub fn service(_attr: TokenStream, item: TokenStream) -> TokenStream {
 
   let clone = quote_spanned! {ty.span()=> <#ty as ::std::clone::Clone>::clone(self) };
   let state = quote_spanned! {ty.span()=> const _: fn() = || { fn needs<T: ::snapfire_fsr_runtime::CallState>() {} needs::<#ty>(); }; };
+  let linked = format_ident!("__SF_LINKED_{}", name.to_uppercase());
   let expanded = quote! {
     #block
     #state
+
+    #[::snapfire_fsr_service::__linkme::distributed_slice(::snapfire_fsr_service::LINKED)]
+    #[linkme(crate = ::snapfire_fsr_service::__linkme)]
+    #[doc(hidden)]
+    static #linked: fn() -> ::snapfire_fsr_service::Contract = <#ty as ::snapfire_fsr_service::DeclaredService>::contract;
 
     impl ::snapfire_fsr_service::Transport for #ty {
       fn call(
