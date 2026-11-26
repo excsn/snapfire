@@ -305,3 +305,23 @@ async fn split_keeps_as_many_pieces_as_its_limit_reads_as_uint32() {
   assert_eq!(interp.evaluate(&split(Lit::Int(-1)), Vec::new()).await.unwrap(), pieces(&["src", "a", "b.ts"]), "-1 is 2^32 - 1");
   assert_eq!(interp.evaluate(&split(Lit::Null), Vec::new()).await.unwrap(), pieces(&["src", "a", "b.ts"]), "undefined is no limit");
 }
+
+#[tokio::test]
+async fn a_contract_union_value_reads_as_its_declared_tag_and_payload() {
+  let interp = Interpreter::default();
+  let closed = Value::Variant { tag: "closed".to_owned(), payload: Some(Box::new(Value::str("late"))) };
+  let open = Value::Variant { tag: "open".to_owned(), payload: None };
+  let field = |name: &str| Expr::Field(Box::new(Expr::Var("s".to_owned())), name.to_owned());
+  let read = |value: &Value, expr: Expr| {
+    let scope = vec![("s".to_owned(), value.clone())];
+    let interp = &interp;
+    async move { interp.evaluate(&expr, scope).await.unwrap() }
+  };
+  assert_eq!(read(&closed, field("tag")).await, Value::str("closed"));
+  assert_eq!(read(&closed, field("payload")).await, Value::str("late"));
+  assert_eq!(read(&open, field("tag")).await, Value::str("open"));
+  assert_eq!(read(&open, field("payload")).await, Value::Undefined);
+  assert_eq!(read(&closed, Expr::Index(Box::new(Expr::Var("s".to_owned())), Box::new(str("tag")))).await, Value::str("closed"));
+  let date = Value::Variant { tag: snapfire_fsr_core::value::typed::DATE.to_owned(), payload: Some(Box::new(Value::Int(0))) };
+  assert_eq!(read(&date, field("tag")).await, Value::Undefined);
+}

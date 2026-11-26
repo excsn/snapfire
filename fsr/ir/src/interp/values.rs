@@ -177,7 +177,21 @@ pub(super) fn get_field(target: &Value, name: &str) -> Value {
     Value::Variant { tag, .. } if tag == snapfire_fsr_runtime::RESPONSE_TAG && matches!(name, "status" | "ok") => {
       message_builtin(Builtin::ResponseMember, &[target.clone(), Value::str(name)]).unwrap_or(Value::Undefined)
     }
+    Value::Variant { .. } => union_member(target, name).unwrap_or(Value::Undefined),
     _ => Value::Undefined,
+  }
+}
+
+/// `tag` and `payload` of a contract union's value, the shape its generated type and the browser codec give it. A `$`-tagged variant is a JavaScript type the model has no arm for and has neither.
+fn union_member(target: &Value, name: &str) -> Option<Value> {
+  let Value::Variant { tag, payload } = target else { return None };
+  if tag.starts_with('$') {
+    return None;
+  }
+  match name {
+    "tag" => Some(Value::str(tag.clone())),
+    "payload" => Some(payload.as_deref().cloned().unwrap_or(Value::Undefined)),
+    _ => None,
   }
 }
 
@@ -195,6 +209,7 @@ pub(super) fn index(target: &Value, key: &Value) -> Result<Value, Fail> {
     (Value::Seq(items), Value::UInt(i)) => Ok(usize::try_from(*i).ok().and_then(|i| items.get(i)).cloned().unwrap_or(Value::Undefined)),
     (Value::Seq(items), Value::F64(f)) => Ok(if f.fract() == 0.0 && *f >= 0.0 { items.get(*f as usize).cloned().unwrap_or(Value::Undefined) } else { Value::Undefined }),
     (Value::Seq(items), Value::F32(f)) => Ok(if f.fract() == 0.0 && *f >= 0.0 { items.get(*f as usize).cloned().unwrap_or(Value::Undefined) } else { Value::Undefined }),
+    (Value::Variant { .. }, Value::Str(k)) => Ok(union_member(target, k.as_str()).unwrap_or(Value::Undefined)),
     (Value::Null | Value::Undefined, _) => Ok(Value::Undefined),
     (Value::Str(s), Value::Int(_) | Value::UInt(_) | Value::F32(_) | Value::F64(_)) => {
       let at = to_number(key).filter(|n| n.fract() == 0.0 && *n >= 0.0);
