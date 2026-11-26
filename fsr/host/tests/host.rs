@@ -7802,6 +7802,9 @@ fn record(count: usize, body: &'static str) -> (String, Arc<parking_lot::Mutex<V
         }
         headers.push(header.trim().to_ascii_lowercase());
       }
+      let length = headers.iter().find_map(|h| h.strip_prefix("content-length:")).and_then(|n| n.trim().parse::<usize>().ok()).unwrap_or(0);
+      let mut request_body = vec![0u8; length];
+      let _ = std::io::Read::read_exact(&mut reader, &mut request_body);
       keep.lock().push((line.trim().to_owned(), headers));
       let mut stream = reader.into_inner();
       let _ = stream.write_all(format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).as_bytes());
