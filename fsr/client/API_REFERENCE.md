@@ -281,6 +281,7 @@ A number the server reads as a double whatever its value.
 * `isRef(v: unknown): v is RefValue`
 * `isVariant(v: unknown): v is VariantValue`
 * `isDouble(v: unknown): v is DoubleValue`
+* `is<U extends { readonly tag: string }, T extends U["tag"]>(value: U, tag: T): value is Extract<U, { readonly tag: T }>`: whether a union value carries `tag`, narrowing it to that arm. `tag` must be one of the union's tags. A server render lowers a call to it as `value.tag === tag`.
 
 ### decodeValue
 

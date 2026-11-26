@@ -348,3 +348,9 @@ fn and_renders_its_left_side_when_that_is_falsy_as_react_does() {
   assert_eq!(html("and_null", &[("routes/page.tsx", &page("null"))]).as_deref(), Ok("<p></p>"));
   assert_eq!(html("and_true", &[("routes/page.tsx", &page("3"))]).as_deref(), Ok("<p><b>yes</b></p>"));
 }
+
+#[test]
+fn is_compares_a_union_value_tag_as_the_client_helper_does() {
+  let page = "import { is } from \"@snapfire/fsr/client\";\ntype Status = { tag: \"open\" } | { tag: \"done\"; payload: string };\nexport default function Page() {\n  const all: Status[] = [{ tag: \"open\" }, { tag: \"done\", payload: \"late\" }];\n  return <ul>{all.map((s, i) => <li key={i}>{is(s, \"done\") ? s.payload : \"still open\"}</li>)}</ul>;\n}\n";
+  assert_eq!(html("tag_is", &[("routes/page.tsx", page)]).as_deref(), Ok("<ul><li>still open</li><li>late</li></ul>"));
+}

@@ -34,6 +34,9 @@ export function isRef(v) {
 export function isVariant(v) {
     return typeof v === "object" && v !== null && v[VARIANT_MARK] === true;
 }
+export function is(value, tag) {
+    return value.tag === tag;
+}
 export function isDouble(v) {
     return typeof v === "object" && v !== null && v[DOUBLE_MARK] === true;
 }

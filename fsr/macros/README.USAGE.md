@@ -203,9 +203,13 @@ export interface OrderSorted {
 
 A variant is tagged by its name with the first letter lowered. `#[record(name = "...")]` on the variant gives it another tag. A variant with named fields carries a record named for the enum and the variant. A tuple variant carries exactly one value.
 
+Each union also gets an alias of its tags, `export type OrderTag = Order["tag"]`. `is` from `@snapfire/fsr/client` compares a tag and narrows to that arm. Its second argument must be one of the union's tags:
+
 ```ts
+import { is } from "@snapfire/fsr/client";
+
 const order = await ctx.services.views.order({});
-if (order.tag === "sorted") {
+if (is(order, "sorted")) {
   return order.payload.property;
 }
 ```

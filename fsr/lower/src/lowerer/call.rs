@@ -126,6 +126,14 @@ impl<'a> Lowerer<'a> {
       }
       return Ok(Expr::Ext { module: module.to_owned(), name: member.to_owned(), args });
     }
+    if self.meanings.as_ref().and_then(|meanings| meanings.of_expr(callee)) == Some(meaning::Meaning::Library(meaning::Construct::TagIs)) {
+      let [value, tag] = call.arguments.as_slice() else {
+        return Err(self.residue(call.span, "`is` takes a union value and a tag"));
+      };
+      let value = self.expr(crate::syntax::arg_expr(value))?;
+      let tag = self.expr(crate::syntax::arg_expr(tag))?;
+      return Ok(Expr::Compare(CompareOp::Eq, Box::new(Expr::Field(Box::new(value), "tag".to_owned())), Box::new(tag)));
+    }
     if self.meanings.as_ref().and_then(|meanings| meanings.of_expr(callee)) == Some(meaning::Meaning::Library(meaning::Construct::ClassNames)) {
       let mut items = Vec::with_capacity(call.arguments.len());
       for a in &call.arguments {

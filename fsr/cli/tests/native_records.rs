@@ -58,6 +58,7 @@ fn a_native_module_declares_an_enum_it_names_as_a_tagged_union() {
   let declarations = native::declarations(&native::read(&dir).unwrap());
   assert!(declarations.contains("export type Phase =\n  | { tag: \"day\" }\n  | { tag: \"night\"; payload: number }\n  | { tag: \"dusk\"; payload: PhaseDusk };\n"), "{declarations}");
   assert!(declarations.contains("export interface PhaseDusk {\n  minutes: number;\n}\n"), "{declarations}");
+  assert!(declarations.contains("export type PhaseTag = Phase[\"tag\"];\n"), "{declarations}");
   assert!(declarations.contains("    phase(): Phase;"), "{declarations}");
   std::fs::remove_dir_all(&dir).unwrap();
 }

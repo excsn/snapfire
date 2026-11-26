@@ -17,6 +17,12 @@ export declare function variant(tag: string, payload?: SfValue): VariantValue;
 export declare function f64(value: number): DoubleValue;
 export declare function isRef(v: unknown): v is RefValue;
 export declare function isVariant(v: unknown): v is VariantValue;
+/** Whether a union value carries `tag`, narrowing it to that arm: `is(category, "done")`. `tag` must be one of the union's tags. The server render reads it as `value.tag === tag`. */
+export declare function is<U extends {
+    readonly tag: string;
+}, T extends U["tag"]>(value: U, tag: T): value is Extract<U, {
+    readonly tag: T;
+}>;
 export declare function isDouble(v: unknown): v is DoubleValue;
 export type SfValue = null | undefined | boolean | number | bigint | string | Uint8Array | Int8Array | Int16Array | Uint16Array | Int32Array | Uint32Array | BigInt64Array | BigUint64Array | Float32Array | Float64Array | SfValue[] | Date | URL | Map<SfValue, SfValue> | Set<SfValue> | RefValue | VariantValue | DoubleValue | {
     [key: string]: SfValue;

@@ -36,6 +36,11 @@ export function isVariant(v: unknown): v is VariantValue {
   return typeof v === "object" && v !== null && (v as { [k: symbol]: unknown })[VARIANT_MARK] === true;
 }
 
+/** Whether a union value carries `tag`, narrowing it to that arm: `is(category, "done")`. `tag` must be one of the union's tags. The server render reads it as `value.tag === tag`. */
+export function is<U extends { readonly tag: string }, T extends U["tag"]>(value: U, tag: T): value is Extract<U, { readonly tag: T }> {
+  return value.tag === tag;
+}
+
 export function isDouble(v: unknown): v is DoubleValue {
   return typeof v === "object" && v !== null && (v as { [k: symbol]: unknown })[DOUBLE_MARK] === true;
 }

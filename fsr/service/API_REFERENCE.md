@@ -720,7 +720,7 @@ Which side of the wire a declaration is for. `Debug`, `Clone`, `Copy`, `PartialE
   * A generated-file header comment, then `type_declarations(contract, Flavour::Server)`, then `export interface Services` with one nested object per service and one method per contract method.
   * A method returns `Promise<T>`. One with no params takes no argument. One whose params are all optional takes `args?`.
 * `pub fn type_declarations(contract: &Contract, flavour: Flavour) -> String`: every named type, without `Services`.
-  * One `export interface` per record. One `export type` per union with arms `{ tag: "x" }` or `{ tag: "x"; payload: T }`.
+  * One `export interface` per record. One `export type` per union with arms `{ tag: "x" }` or `{ tag: "x"; payload: T }`. Each union `X` is followed by `export type XTag = X["tag"]`, unless the contract has a type named `XTag`.
   * An `Optional` field prints as `name?: T | null`. With `present` set it prints as `name: T | null`.
   * A name that is not an identifier is quoted.
 

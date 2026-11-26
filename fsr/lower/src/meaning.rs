@@ -199,6 +199,8 @@ pub(crate) enum Construct {
   AsyncComponent,
   /// `clsx` or `classnames`, which join class names.
   ClassNames,
+  /// The client's `is(value, tag)`: whether a union value carries that tag.
+  TagIs,
   /// A package export the build answers with a member of the standard library, `terminal.ms` for `ms`'s default export: a call to it is a call to that member, under the member's reach.
   Extension(&'static str),
   /// The terminal primitive `emit(kind, value)`, `Builtin::Emit`.
@@ -368,6 +370,7 @@ pub(crate) const LIBRARY: &[(&str, &str, Construct)] = &[
   ("@snapfire/fsr/client/store", "optimistic", Construct::StoreCall("optimistic")),
   ("@snapfire/fsr/client", "optimistic", Construct::StoreCall("optimistic")),
   ("@snapfire/fsr/client", "action", Construct::ClientAction),
+  ("@snapfire/fsr/client", "is", Construct::TagIs),
   ("vue", "ref", Construct::Vue("ref")),
   ("vue", "shallowRef", Construct::Vue("shallowRef")),
   ("vue", "computed", Construct::Vue("computed")),

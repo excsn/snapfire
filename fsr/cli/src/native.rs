@@ -536,9 +536,14 @@ pub fn declarations(found: &Natives) -> String {
         })
         .collect();
       let _ = match arms.is_empty() {
-        true => writeln!(out, "export type {} = never;\n", ty.name),
-        false => writeln!(out, "export type {} =\n  | {};\n", ty.name, arms.join("\n  | ")),
+        true => writeln!(out, "export type {} = never;", ty.name),
+        false => writeln!(out, "export type {} =\n  | {};", ty.name, arms.join("\n  | ")),
       };
+      let tag = format!("{}Tag", ty.name);
+      if !found.types.iter().any(|other| other.name == tag) {
+        let _ = writeln!(out, "export type {tag} = {}[\"tag\"];", ty.name);
+      }
+      out.push('\n');
       continue;
     }
     let _ = writeln!(out, "export interface {} {{", ty.name);

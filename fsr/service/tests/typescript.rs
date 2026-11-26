@@ -55,3 +55,16 @@ fn the_client_flavour_widens_integers_and_omits_services() {
   assert_eq!(type_name_for(&Type::list(Type::I64), Flavour::Client), "(bigint | number)[]");
   assert_eq!(type_name_for(&Type::list(Type::Str), Flavour::Client), "string[]");
 }
+
+#[test]
+fn a_union_names_its_tags_beside_it_unless_a_type_has_that_name() {
+  let contract = Contract::new()
+    .union("Status", vec![Variant::unit("open"), Variant::unit("closed")])
+    .union("Phase", vec![Variant::unit("day")])
+    .record("PhaseTag", vec![Field::new("at", Type::Str)]);
+  for flavour in [Flavour::Server, Flavour::Client] {
+    let ts = type_declarations(&contract, flavour);
+    assert!(ts.contains("export type Status =\n  | { tag: \"open\" }\n  | { tag: \"closed\" };\nexport type StatusTag = Status[\"tag\"];\n"), "{ts}");
+    assert!(!ts.contains("export type PhaseTag"), "a type named PhaseTag is kept: {ts}");
+  }
+}

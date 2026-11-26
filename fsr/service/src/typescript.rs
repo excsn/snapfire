@@ -40,7 +40,8 @@ pub fn declarations(contract: &Contract) -> String {
 }
 
 /// Every named type of the contract, without `Services`. The client flavour is
-/// what a page imports.
+/// what a page imports. A union `X` is followed by `XTag`, the union of its
+/// tags, unless the contract has a type of that name.
 pub fn type_declarations(contract: &Contract, flavour: Flavour) -> String {
   let mut out = String::new();
   for (name, def) in &contract.types {
@@ -60,7 +61,15 @@ pub fn type_declarations(contract: &Contract, flavour: Flavour) -> String {
             Some(payload) => format!("{{ tag: \"{}\"; payload: {} }}", v.tag, type_name_for(payload, flavour)),
           })
           .collect();
-        let _ = writeln!(out, "export type {name} =\n  | {};\n", arms.join("\n  | "));
+        let tag = format!("{name}Tag");
+        match contract.types.contains_key(&tag) {
+          true => {
+            let _ = writeln!(out, "export type {name} =\n  | {};\n", arms.join("\n  | "));
+          }
+          false => {
+            let _ = writeln!(out, "export type {name} =\n  | {};\nexport type {tag} = {name}[\"tag\"];\n", arms.join("\n  | "));
+          }
+        }
       }
     }
   }

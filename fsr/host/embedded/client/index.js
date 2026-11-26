@@ -1,4 +1,4 @@
-export { actionRef, decodeValue, encodeValue, f64, isDouble, isRef, isVariant, moduleRef, ref, variant } from "./values.js";
+export { actionRef, decodeValue, encodeValue, f64, is, isDouble, isRef, isVariant, moduleRef, ref, variant } from "./values.js";
 export { action, ActionFailure, upload } from "./actions.js";
 export { answer, AuthFailure, enrol, signIn } from "./auth.js";
 export { adopt, clear, derive, get, key, optimistic, reset, seed, set, snapshot, subscribe, transaction } from "./store.js";
