@@ -786,6 +786,10 @@ pub struct ShellContract {
   /// The tokens the shell's root theme defines, which a site's named themes may override.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub tokens: Vec<String>,
+  /// The classes the shell's stylesheets name in a selector, which a site's pages may use since
+  /// the shell's stylesheet is in the same document.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub classes: Vec<String>,
 }
 
 pub const SHELL_CONTRACT_VERSION: u32 = 1;

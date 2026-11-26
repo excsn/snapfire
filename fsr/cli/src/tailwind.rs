@@ -58,6 +58,28 @@ fn uses_tailwind(css: &str) -> bool {
   })
 }
 
+/// Where a site's build writes the classes its shell's stylesheets define, relative to the app, which the compiler is told with `--defined-classes`.
+pub const SHELL_CLASSES_FILE: &str = "generated/shell.classes";
+
+/// Every class a stylesheet under `styles` names in a selector, in name order.
+pub fn stylesheet_classes(styles: &Path) -> Vec<String> {
+  let mut found = BTreeSet::new();
+  let mut stack = vec![styles.to_path_buf()];
+  while let Some(dir) = stack.pop() {
+    let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+    for path in entries.flatten().map(|e| e.path()) {
+      if path.is_dir() {
+        stack.push(path);
+      } else if path.extension().is_some_and(|e| e == "css") {
+        if let Ok(css) = std::fs::read_to_string(&path) {
+          found.extend(snapfire_tailwind::defined_classes(&css).into_iter().map(str::to_owned));
+        }
+      }
+    }
+  }
+  found.into_iter().collect()
+}
+
 /// Where the build writes what each class means on a card image, relative to the app.
 pub const CARDS_FILE: &str = snapfire_fsr_host::CARD_CLASSES_FILE;
 

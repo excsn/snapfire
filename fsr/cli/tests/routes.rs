@@ -1928,3 +1928,27 @@ fn a_segment_with_a_character_a_url_path_does_not_carry_plainly_is_refused() {
     std::fs::remove_dir_all(&dir).unwrap();
   }
 }
+
+#[test]
+fn a_site_is_told_the_classes_its_shells_stylesheets_define() {
+  let shell = app(&[
+    ("routes/index/page.tsx", PAGE),
+    ("styles/app.css", "@import \"tailwindcss\";\n@layer components {\n  .card { padding: 1rem; }\n  .chip:hover { color: red; }\n}\n"),
+    ("styles/extra.css", ".wrap > .section { margin: 0 auto; }\n"),
+  ]);
+  let built = build(&shell, &Options::default()).unwrap();
+  let (_, contract) = built.files.iter().find(|(n, _)| n == "generated/shell.json").expect("a shell writes its contract");
+  let json: serde_json::Value = serde_json::from_str(contract).unwrap();
+  assert_eq!(json["classes"], serde_json::json!(["card", "chip", "section", "wrap"]));
+  std::fs::create_dir_all(shell.join("generated")).unwrap();
+  std::fs::write(shell.join("generated/shell.json"), contract).unwrap();
+
+  let site = app(&[("routes/index/page.tsx", "export default function Page() {\n  return <p className=\"card\">news</p>;\n}\n")]);
+  let mut options = Options::default();
+  options.site = Some(snapfire_fsr_cli::SiteOptions::new("news".to_owned(), "/news".to_owned()).shell(Some(shell.join("generated/shell.json"))));
+  let built = build(&site, &options).unwrap();
+  let (_, classes) = built.files.iter().find(|(n, _)| n == "generated/shell.classes").expect("a site writes its shell's classes for the compiler");
+  assert_eq!(classes, "card\nchip\nsection\nwrap\n");
+  std::fs::remove_dir_all(&shell).unwrap();
+  std::fs::remove_dir_all(&site).unwrap();
+}

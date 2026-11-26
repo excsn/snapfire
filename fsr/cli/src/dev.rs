@@ -189,6 +189,9 @@ impl App {
     if self.dir.join(crate::tailwind::CLASSES_FILE).is_file() {
       command.args(["--tailwind-classes", crate::tailwind::CLASSES_FILE]);
     }
+    if self.dir.join(crate::tailwind::SHELL_CLASSES_FILE).is_file() {
+      command.args(["--defined-classes", crate::tailwind::SHELL_CLASSES_FILE]);
+    }
     if let Some((vendor, base)) = self.vendor_tree() {
       command.arg("--tailwind-vendor").arg(vendor).args(["--tailwind-vendor-base", &base]);
     }

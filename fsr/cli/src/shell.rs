@@ -38,5 +38,5 @@ pub(crate) fn shell_contract(app: &Path, contract: &Contract, session: Option<&s
     .and_then(|json| json.get("imports").cloned())
     .and_then(|imports| serde_json::from_value(imports).ok())
     .unwrap_or_default();
-  Ok(ShellContract { version: SHELL_CONTRACT_VERSION, store, imports, frameworks: frameworks.clone(), fsr: env!("CARGO_PKG_VERSION").to_owned(), themes: Vec::new(), tokens: Vec::new() })
+  Ok(ShellContract { version: SHELL_CONTRACT_VERSION, store, imports, frameworks: frameworks.clone(), fsr: env!("CARGO_PKG_VERSION").to_owned(), themes: Vec::new(), tokens: Vec::new(), classes: Vec::new() })
 }

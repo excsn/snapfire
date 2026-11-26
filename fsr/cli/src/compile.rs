@@ -1053,9 +1053,15 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       let mut shell_contract = shell_contract(app, &contract, session_type, &manifest.sources, &set.consts, &config, &frameworks)?;
       shell_contract.themes = report.themes.clone();
       shell_contract.tokens = root_tokens.names();
+      shell_contract.classes = tailwind::stylesheet_classes(&app.join(&sections.dirs.styles));
       files.push(("generated/shell.json".to_owned(), serde_json::to_string_pretty(&shell_contract).expect("a shell contract serializes") + "\n"));
     }
     Some(_) => {
+      if let Some((_, shell_contract)) = &shell {
+        if !shell_contract.classes.is_empty() {
+          files.push((tailwind::SHELL_CLASSES_FILE.to_owned(), shell_contract.classes.join("\n") + "\n"));
+        }
+      }
       if let Some((path, shell_contract)) = &shell {
         let own: std::collections::BTreeMap<String, String> = std::fs::read_to_string(app.join("importmap.json"))
           .ok()
