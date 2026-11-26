@@ -331,3 +331,96 @@ fn a_catch_all_page_listing_its_images_draws_each_at_its_id() {
   assert_eq!(status, 404, "an id the list does not name");
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// `portrait_png()` as base64.
+const PORTRAIT: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR42mM4IScHRAwQCgAfJgQRSo6NIAAAAABJRU5ErkJggg==";
+
+/// A red PNG two pixels square.
+fn portrait_png() -> Vec<u8> {
+  vec![137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 2, 0, 0, 0, 2, 8, 2, 0, 0, 0, 253, 212, 154, 115, 0, 0, 0, 16, 73, 68, 65, 84, 120, 218, 99, 56, 33, 39, 7, 68, 12, 16, 10, 0, 31, 38, 4, 17, 74, 142, 141, 32, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]
+}
+
+/// A card on white with whatever `inside` draws, its props typed as `props`.
+fn portrait_card(props: &str, inside: &str) -> String {
+  format!("export const size = {{ width: 200, height: 100 }};\n\nexport default function Image({props}) {{\n  return (\n    <div style={{{{ display: \"flex\", width: \"100%\", height: \"100%\", backgroundColor: \"#fff\" }}}}>\n      {inside}\n    </div>\n  );\n}}\n")
+}
+
+const ABOUT_PAGE: &str = "export default function Page() {\n  return <main>about</main>;\n}\n";
+
+/// The card at `/about/opengraph-image.png` of a project with these files beside the about page.
+fn about_card(tag: &str, files: &[(&str, &str)], prepare: impl Fn(&std::path::Path)) -> Vec<u8> {
+  let mut all = vec![("routes/about/page.tsx", ABOUT_PAGE)];
+  all.extend_from_slice(files);
+  let root = project(tag, &all);
+  prepare(&root);
+  let host = boot(&root);
+  let (status, kind, bytes) = get(&host, "/about/opengraph-image.png");
+  assert_eq!((status, kind.as_str()), (200, "image/png"), "{tag}: {}", String::from_utf8_lossy(&bytes));
+  std::fs::remove_dir_all(&root).unwrap();
+  bytes
+}
+
+fn inlined_portrait_card() -> Vec<u8> {
+  let inline = portrait_card("{}: {}", &format!("<img src=\"data:image/png;base64,{PORTRAIT}\" width={{80}} height={{40}} />"));
+  about_card("portrait-inline", &[("routes/about/opengraph-image.tsx", &inline)], |_| {})
+}
+
+fn empty_portrait_card() -> Vec<u8> {
+  about_card("portrait-none", &[("routes/about/opengraph-image.tsx", &portrait_card("{}: {}", "<span></span>"))], |_| {})
+}
+
+#[test]
+fn a_card_draws_an_image_from_the_bytes_its_loader_hands_it() {
+  let loader = format!("export async function load() {{\n  return {{ portrait: Uint8Array.fromBase64(\"{PORTRAIT}\") }};\n}}\n");
+  let image = portrait_card("{ portrait }: { portrait: Uint8Array }", "<img src={`data:image/png;base64,${portrait.toBase64()}`} width={80} height={40} />");
+  let handed = about_card("portrait-bytes", &[("routes/about/opengraph-image.tsx", &image), ("routes/about/opengraph-image.loader.ts", &loader)], |_| {});
+  assert!(handed == inlined_portrait_card(), "the loader's bytes draw what the same image written into the card draws");
+  assert!(handed != empty_portrait_card(), "the image is on the card");
+}
+
+#[test]
+fn a_card_draws_an_image_one_of_the_apps_static_roots_serves() {
+  let loader = "export async function load() {\n  return { portrait: \"/content/portraits/ada.png\" };\n}\n";
+  let image = portrait_card("{ portrait }: { portrait: string }", "<img src={portrait} width={80} height={40} />");
+  let served = about_card("portrait-static", &[("routes/about/opengraph-image.tsx", &image), ("routes/about/opengraph-image.loader.ts", loader)], |root| {
+    let dir = root.join("content/portraits");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("ada.png"), portrait_png()).unwrap();
+    let config = root.join("config/app.toml");
+    let text = format!("{}\n[[static]]\nroute = \"/content\"\ndir = \"{}\"\n", std::fs::read_to_string(&config).unwrap(), root.join("content").display());
+    std::fs::write(&config, text).unwrap();
+  });
+  assert!(served == inlined_portrait_card(), "the static root's file draws what the same image written into the card draws");
+  assert!(served != empty_portrait_card(), "the image is on the card");
+}
+
+/// A blue PNG three pixels by two, as long as `portrait_png()`.
+fn repainted_png() -> Vec<u8> {
+  vec![137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 3, 0, 0, 0, 2, 8, 2, 0, 0, 0, 18, 22, 241, 77, 0, 0, 0, 16, 73, 68, 65, 84, 120, 218, 99, 144, 147, 59, 1, 65, 12, 112, 22, 0, 57, 8, 6, 25, 12, 236, 107, 109, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]
+}
+
+#[test]
+fn a_card_kept_in_production_is_drawn_again_when_the_static_file_it_shows_changes() {
+  let loader = "export async function load() {\n  return { portrait: \"/content/portraits/ada.png\" };\n}\n";
+  let image = portrait_card("{ portrait }: { portrait: string }", "<img src={portrait} width={80} height={40} />");
+  let root = project("portrait-kept", &[("routes/about/page.tsx", ABOUT_PAGE), ("routes/about/opengraph-image.tsx", &image), ("routes/about/opengraph-image.loader.ts", loader)]);
+  let file = root.join("content/portraits/ada.png");
+  std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+  std::fs::write(&file, portrait_png()).unwrap();
+  let config = root.join("config/app.toml");
+  let text = format!("{}\n[[static]]\nroute = \"/content\"\ndir = \"{}\"\n", std::fs::read_to_string(&config).unwrap(), root.join("content").display());
+  std::fs::write(&config, text).unwrap();
+  boot(&root);
+  let mut production = Config::load(&root).unwrap();
+  production.server.dev = Some(false);
+  production.session.key = Some("a-test-key-of-sixty-four-characters-for-the-production-boot-0123".to_owned());
+  let host = Host::from_config(production).unwrap().build().unwrap();
+  let (status, _, first) = get(&host, "/about/opengraph-image.png");
+  assert_eq!(status, 200, "{}", String::from_utf8_lossy(&first));
+  assert!(get(&host, "/about/opengraph-image.png").2 == first);
+  std::fs::write(&file, repainted_png()).unwrap();
+  let (status, _, second) = get(&host, "/about/opengraph-image.png");
+  assert_eq!(status, 200);
+  assert!(second != first, "the card shows the file as it is now");
+  std::fs::remove_dir_all(&root).unwrap();
+}

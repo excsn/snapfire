@@ -213,7 +213,32 @@ family = "Noto Sans JP"
 scripts = ["Han", "Hiragana", "Katakana"]
 ```
 
-The names are Unicode's; one Unicode does not have refuses the boot. An `<img>` takes a `data:` URI or an image the build placed, by its imported URL. Nothing is fetched from another origin.
+The names are Unicode's; one Unicode does not have refuses the boot.
+
+An `<img>` takes an image the build placed, by its imported URL. It also takes the path of a file one of the application's `[[static]]` roots serves, which the card's data can name at request time:
+
+```tsx
+export default function Image({ player }: { player: { name: string; portrait: string } }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center" }}>
+      <img src={player.portrait} width={160} height={160} />
+      <h1>{player.name}</h1>
+    </div>
+  );
+}
+```
+
+Here `player.portrait` is a path such as `/content/portraits/ada.png` under a root at `/content`. The host reads the file as the root would answer it and leaves out one past 16 MiB with a warning. Outside development a drawn card is kept and drawn again when a file it shows has changed.
+
+An image kept anywhere else comes through the loader as bytes from a service that answers them. The card writes it as a `data:` URI:
+
+```tsx
+export default function Image({ portrait }: { portrait: Uint8Array }) {
+  return <img src={`data:image/png;base64,${portrait.toBase64()}`} width={160} height={160} />;
+}
+```
+
+Write `Uint8Array` in the component's own file, in place or in a `type` or `interface` it declares. The build reads the prop's kind from there and `toBase64` on a prop typed only through an imported type fails the draw. Nothing is fetched from another origin.
 
 An image beside a page, a layout or in a directory with no page covers every page under it, as a file does. A nearer image (a file or a component) replaces it. Its props are the data of the page beside it with `params`. With no page there, they are the layout's. On a page under it, that loader runs for the params the two share, so a card beside `post/[slug]/page.tsx` draws `/post/a/comments` from the post's data. An image that needs data of its own reads it from `opengraph-image.loader.ts` beside it, a loader like any other. That loader's data are its props on every page it covers:
 

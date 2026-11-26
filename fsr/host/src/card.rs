@@ -16,6 +16,12 @@ use crate::{Body, Host, Tables};
 /// The rendered images a production host keeps, at most this many.
 const CACHED: usize = 256;
 
+/// The largest file a card reads from a static root.
+const LARGEST_SERVED: u64 = 16 << 20;
+
+/// A drawn image with each static root file it shows and the stamp of the bytes read from it.
+type Drawn = (Arc<Vec<u8>>, Vec<(String, u64)>);
+
 /// What a host draws its generated card images with: the application's own
 /// faces before the bundled Inter, the images the build placed, decoded on
 /// first use, and the images already drawn.
@@ -24,7 +30,7 @@ pub(crate) struct Cards {
   /// The file each placed image's URL reads from.
   sources: HashMap<String, std::path::PathBuf>,
   images: Mutex<Images>,
-  drawn: Mutex<HashMap<String, Arc<Vec<u8>>>>,
+  drawn: Mutex<HashMap<String, Drawn>>,
   /// What each Tailwind class means on a card, from the build's table.
   classes: CardClasses,
   /// Each mounted site's own table, by site name, for the images its modules draw.
@@ -121,18 +127,15 @@ impl Cards {
     module.split_once(':').and_then(|(site, _)| self.site_classes.get(site)).unwrap_or(&self.classes)
   }
 
-  /// The images `card` names, each an image the build placed, read from its
-  /// source file once. A URL the build did not place stays unknown, which the
-  /// renderer refuses by name: nothing is fetched.
-  fn images_for(&self, card: &Card) -> Images {
-    let mut keys = Vec::new();
-    image_keys(&card.root, &mut keys);
+  /// The images among `keys` the build placed, each read from its source
+  /// file once. A URL the build did not place is left out.
+  fn images_for(&self, keys: &[String]) -> Images {
     let mut images = self.images.lock();
     for key in keys {
-      if images.contains(&key) {
+      if images.contains(key) {
         continue;
       }
-      let Some(file) = self.sources.get(&key).cloned() else { continue };
+      let Some(file) = self.sources.get(key).cloned() else { continue };
       match std::fs::read(&file) {
         Ok(bytes) => {
           if let Err(e) = images.insert(key.clone(), &bytes) {
@@ -166,6 +169,59 @@ fn image_keys(element: &Element, out: &mut Vec<String>) {
       image_keys(child, out);
     }
   }
+}
+
+/// The bytes the first static root that serves `src` answers with. `src` is
+/// a path on this host, asked of the roots as the edge asks them. A file past
+/// [`LARGEST_SERVED`] is left out with a warning.
+async fn served(t: &Tables, src: &str) -> Option<Vec<u8>> {
+  use http_body_util::BodyExt as _;
+  use tower::ServiceExt as _;
+  let path = src.split(['?', '#']).next().unwrap_or(src);
+  if !path.starts_with('/') || path.starts_with("//") {
+    return None;
+  }
+  for (route, dir, _) in &t.statics {
+    let Some(rest) = path.strip_prefix(route.as_str()).filter(|rest| rest.starts_with('/')) else { continue };
+    let names = t.hashed_names.iter().find(|(at, _)| at == route).map(|(_, names)| names);
+    let output = names.and_then(|names| names.get(&rest[1..])).map(|output| format!("/{output}"));
+    let Ok(request) = http::Request::get(output.as_deref().unwrap_or(rest)).body(Bytes::new()) else { continue };
+    let Ok(response) = dir.clone().oneshot(request).await;
+    if response.status() != StatusCode::OK {
+      continue;
+    }
+    let length = response.headers().get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
+    if length.is_none_or(|length| length > LARGEST_SERVED) {
+      tracing::warn!(target: "fsr::card", image = %src, "an image past 16 MiB is left out of card images");
+      return None;
+    }
+    return match response.into_body().collect().await {
+      Ok(body) => Some(body.to_bytes().to_vec()),
+      Err(why) => {
+        tracing::warn!(target: "fsr::card", image = %src, %why, "an image is left out of card images");
+        None
+      }
+    };
+  }
+  None
+}
+
+/// What tells a file's bytes from the ones a later read finds.
+fn stamp(bytes: &[u8]) -> u64 {
+  use std::hash::{Hash as _, Hasher as _};
+  let mut hasher = std::hash::DefaultHasher::new();
+  bytes.hash(&mut hasher);
+  hasher.finish()
+}
+
+/// Whether every static root file a drawn image shows still holds the bytes it was drawn from.
+async fn unchanged(t: &Tables, shown: &[(String, u64)]) -> bool {
+  for (src, read) in shown {
+    if served(t, src).await.map(|bytes| stamp(&bytes)) != Some(*read) {
+      return false;
+    }
+  }
+  true
 }
 
 /// Why an image was not drawn: the status it answers with and the reason.
@@ -245,8 +301,11 @@ impl Host {
     let key = format!("{path}\u{0}{}", snapfire_fsr_payload::value_to_json(&Value::Map(props.clone())));
     let live = t.dev_bundle.is_some();
     if !live {
-      if let Some(bytes) = cards.drawn.lock().get(&key).cloned() {
-        return Ok((bytes.as_ref().clone(), content_type));
+      let kept = cards.drawn.lock().get(&key).cloned();
+      if let Some((bytes, shown)) = kept {
+        if unchanged(t, &shown).await {
+          return Ok((bytes.as_ref().clone(), content_type));
+        }
       }
     }
     let components = evaluator.components();
@@ -256,10 +315,31 @@ impl Host {
       server(format!("the image's component failed: {}", fail.message))
     })?.html;
     let card = Card::new(width, height, parse_with(&html, cards.classes_for(&entry.module), width as f32));
-    let images = cards.images_for(&card);
+    let mut keys = Vec::new();
+    image_keys(&card.root, &mut keys);
+    let mut images = cards.images_for(&keys);
+    let mut read = Vec::new();
+    let mut shown = Vec::new();
+    for key in keys {
+      if images.contains(&key) || shown.iter().any(|(src, _)| *src == key) {
+        continue;
+      }
+      if let Some(bytes) = served(t, &key).await {
+        shown.push((key.clone(), stamp(&bytes)));
+        read.push((key, bytes));
+      }
+    }
     let fonts = cards.fonts.clone();
     let format = if content_type == "image/jpeg" { Format::Jpeg { quality: 85 } } else { Format::Png };
-    let rendered = match tokio::task::spawn_blocking(move || snapfire_fsr_ogimage::render(&card, &fonts, &images, format)).await {
+    let drawing = move || {
+      for (key, bytes) in read {
+        if let Err(error) = images.insert(key, &bytes) {
+          tracing::warn!(target: "fsr::card", %error, "an image is left out of card images");
+        }
+      }
+      snapfire_fsr_ogimage::render(&card, &fonts, &images, format)
+    };
+    let rendered = match tokio::task::spawn_blocking(drawing).await {
       Ok(Ok(rendered)) => rendered,
       Ok(Err(e)) => {
         tracing::warn!(target: "fsr::card", image = %entry.pattern, error = %e, "the image did not draw");
@@ -275,7 +355,7 @@ impl Host {
       if drawn.len() >= CACHED {
         drawn.clear();
       }
-      drawn.insert(key, Arc::new(rendered.bytes.clone()));
+      drawn.insert(key, (Arc::new(rendered.bytes.clone()), shown));
     }
     Ok((rendered.bytes, content_type))
   }
