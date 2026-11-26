@@ -478,7 +478,10 @@ impl Report {
       }
       for (module, value) in unlisted {
         writeln!(f, "{:<9} {module:<34} {}: a class value the build cannot list, {value}", "warning", tailwind::UNLISTED)?;
-        writeln!(f, "{:<9} list its values in the stylesheet with @source inline(\"...\")", "")?;
+        match value.starts_with('`') && value.contains("${") {
+          true => writeln!(f, "{:<9} list its values in the stylesheet with @source inline(\"...\")", "")?,
+          false => writeln!(f, "{:<9} compute it from literals the build can follow: a ternary, a helper that returns literals or a field of a literal object", "")?,
+        }
       }
     }
     for (file, line, column, message) in &self.mdx {

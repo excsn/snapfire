@@ -22,6 +22,8 @@ pub struct Classes {
   pub listed: BTreeMap<String, BTreeSet<String>>,
   /// Each module with a class value the build cannot list, paired with that value as the plan spells it.
   pub unlisted: Vec<(String, String)>,
+  /// For each of `unlisted`, the tokens of a template value that hold an unknown part, with `*` for each such part. `None` for a value with no fixed text.
+  shapes: Vec<Option<Vec<String>>>,
 }
 
 impl Classes {
@@ -72,9 +74,26 @@ pub struct CardClass {
 /// What each listed class means on a card image, from the first stylesheet under `styles` that
 /// imports Tailwind, in Tailwind's output order. Empty without such a stylesheet.
 pub fn card_table(styles: &Path, classes: &Classes) -> Result<Vec<CardClass>, crate::BuildError> {
+  let Some((sheet, css)) = tailwind_sheets(styles).into_iter().next() else { return Ok(Vec::new()) };
+  let mut compiler = compiler_for(&sheet, &css)?;
+  let built = compiler.build(classes.listed.keys().map(String::as_str));
+  let listed: BTreeSet<String> = classes.listed.keys().cloned().collect();
+  Ok(crate::cards::card_rules(&built, &listed).into_iter().map(|rule| CardClass { class: rule.class, min_width: rule.min_width, declarations: rule.declarations }).collect())
+}
+
+/// Every candidate the stylesheets under `styles` that import Tailwind list with `@source inline(...)`. A stylesheet that does not compile lists none.
+pub fn inline_listed(styles: &Path) -> Vec<String> {
+  tailwind_sheets(styles).into_iter().filter_map(|(sheet, css)| compiler_for(&sheet, &css).ok()).flat_map(|compiler| compiler.inline_candidates().to_vec()).collect()
+}
+
+/// Each stylesheet directly under `styles` that imports Tailwind, with its text, in name order.
+fn tailwind_sheets(styles: &Path) -> Vec<(std::path::PathBuf, String)> {
   let mut sheets: Vec<std::path::PathBuf> = std::fs::read_dir(styles).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "css")).collect();
   sheets.sort();
-  let Some((sheet, css)) = sheets.into_iter().find_map(|p| std::fs::read_to_string(&p).ok().filter(|css| uses_tailwind(css)).map(|css| (p, css))) else { return Ok(Vec::new()) };
+  sheets.into_iter().filter_map(|p| std::fs::read_to_string(&p).ok().filter(|css| uses_tailwind(css)).map(|css| (p, css))).collect()
+}
+
+fn compiler_for(sheet: &Path, css: &str) -> Result<snapfire_tailwind::Compiler, crate::BuildError> {
   let load = |id: &str, base: &str| -> Result<snapfire_tailwind::Loaded, snapfire_tailwind::Error> {
     if let Some(loaded) = snapfire_tailwind::tailwind_stylesheet(id, base) {
       return Ok(loaded);
@@ -85,10 +104,44 @@ pub fn card_table(styles: &Path, classes: &Classes) -> Result<Vec<CardClass>, cr
   };
   let base = sheet.parent().unwrap_or(Path::new(".")).to_string_lossy().into_owned();
   let options = snapfire_tailwind::CompileOptions::default().base(base).load_stylesheet(Some(Box::new(load))).banner(false).polyfills(snapfire_tailwind::PolyfillFlags::NONE).from(Some(sheet.to_string_lossy().into_owned()));
-  let mut compiler = snapfire_tailwind::Compiler::new(&css, options).map_err(|e| crate::BuildError::Dev(format!("{}: {e}", sheet.display())))?;
-  let built = compiler.build(classes.listed.keys().map(String::as_str));
-  let listed: BTreeSet<String> = classes.listed.keys().cloned().collect();
-  Ok(crate::cards::card_rules(&built, &listed).into_iter().map(|rule| CardClass { class: rule.class, min_width: rule.min_width, declarations: rule.declarations }).collect())
+  snapfire_tailwind::Compiler::new(css, options).map_err(|e| crate::BuildError::Dev(format!("{}: {e}", sheet.display())))
+}
+
+impl Classes {
+  /// Drops each unlisted template value whose every open token fits a candidate in `inline`, the classes an `@source inline` lists.
+  pub fn drop_covered(&mut self, inline: &[String]) {
+    let mut kept_unlisted = Vec::new();
+    let mut kept_shapes = Vec::new();
+    for (unlisted, shape) in std::mem::take(&mut self.unlisted).into_iter().zip(std::mem::take(&mut self.shapes)) {
+      let covered = shape.as_ref().is_some_and(|tokens| tokens.iter().all(|token| inline.iter().any(|candidate| fits(token, candidate))));
+      if !covered {
+        kept_unlisted.push(unlisted);
+        kept_shapes.push(shape);
+      }
+    }
+    self.unlisted = kept_unlisted;
+    self.shapes = kept_shapes;
+  }
+}
+
+/// Whether `candidate` is `token` with each `*` standing for some text.
+fn fits(token: &str, candidate: &str) -> bool {
+  let pieces: Vec<&str> = token.split('*').collect();
+  let (Some(first), Some(last)) = (pieces.first(), pieces.last()) else { return false };
+  if pieces.len() == 1 {
+    return token == candidate;
+  }
+  if candidate.len() < first.len() + last.len() || !candidate.starts_with(first) || !candidate.ends_with(last) {
+    return false;
+  }
+  let mut rest = &candidate[first.len()..candidate.len() - last.len()];
+  for middle in &pieces[1..pieces.len() - 1] {
+    match rest.find(middle) {
+      Some(at) => rest = &rest[at + middle.len()..],
+      None => return false,
+    }
+  }
+  true
 }
 
 /// Every class the plan's components render.
@@ -106,8 +159,9 @@ pub fn collect(manifest: &Manifest) -> Classes {
     for class in found.tokens {
       classes.listed.entry(class).or_default().insert(component.module.clone());
     }
-    for value in found.unlisted {
+    for (value, shape) in found.unlisted.into_iter().zip(found.shapes) {
       classes.unlisted.push((component.module.clone(), value));
+      classes.shapes.push(shape);
     }
   }
   classes
@@ -129,6 +183,7 @@ struct Scope<'a> {
 struct Found {
   tokens: BTreeSet<String>,
   unlisted: Vec<String>,
+  shapes: Vec<Option<Vec<String>>>,
 }
 
 /// What an expression in a class position can be: the whole strings it may take. `open` says
@@ -258,7 +313,23 @@ fn class_value(expr: &Expr, scope: &Scope, found: &mut Found) {
   }
   if values.open == Some(Open::Dynamic) {
     found.unlisted.push(as_written(expr).unwrap_or_else(|| snapfire_fsr_ir::sexpr::print(&[snapfire_fsr_ir::sexpr::expr_to_sx(expr)]).trim().to_owned()));
+    found.shapes.push(shape(expr, scope));
   }
+}
+
+/// The tokens of a template class value that hold an unknown part, each unknown part written `*`. `None` when the value is not a template or no token has fixed text.
+fn shape(expr: &Expr, scope: &Scope) -> Option<Vec<String>> {
+  let Some(Expr::Template(parts)) = resolve(expr, scope, 0) else { return None };
+  let mut written = String::new();
+  for part in &parts {
+    let known = values(part, scope, 0);
+    match (known.open, known.strings.as_slice()) {
+      (None, [one]) => written.push_str(one),
+      _ => written.push('*'),
+    }
+  }
+  let open: Vec<String> = written.split_whitespace().filter(|token| token.contains('*')).map(str::to_owned).collect();
+  (!open.is_empty() && open.iter().all(|token| token != "*")).then_some(open)
 }
 
 /// `expr` in the TypeScript it was lowered from, for a value a reader wrote as
@@ -340,6 +411,8 @@ fn values(expr: &Expr, scope: &Scope, depth: usize) -> Values {
     Expr::Builtin { name: Builtin::Join | Builtin::Trim, args } => args.first().map(|a| values(a, scope, next)).unwrap_or_default(),
     Expr::Builtin { name: Builtin::Concat, args } => args.iter().fold(Values::default(), |acc, a| acc.merge(values(a, scope, next))),
     Expr::Filter(over, _) => values(over, scope, next),
+    Expr::Hoist { expr, .. } => values(expr, scope, next),
+    Expr::Apply { f, args } => applied(f, args, scope, next),
     Expr::Var(name) if name == "$props" => Values::open(Open::Passed),
     Expr::Var(name) => match scope.names.get(name) {
       Some(Bound::Expr(bound)) => values(bound, scope, next),
@@ -385,6 +458,60 @@ fn values(expr: &Expr, scope: &Scope, depth: usize) -> Values {
     },
     _ => Values::open(Open::Dynamic),
   }
+}
+
+/// What a helper returns when applied to `args`: every value its `return`s can take, each parameter standing for its argument as the caller sees it.
+fn applied(f: &Expr, args: &[Expr], scope: &Scope, depth: usize) -> Values {
+  let lambda = match resolve(f, scope, depth) {
+    Some(Expr::Fix { f, .. }) => *f,
+    Some(other) => other,
+    None => return Values::open(Open::Dynamic),
+  };
+  let Expr::Lambda { params, body } = lambda else { return Values::open(Open::Dynamic) };
+  let mut inner = Scope { consts: scope.consts, names: scope.names.clone() };
+  for (i, param) in params.iter().enumerate() {
+    match args.get(i).and_then(|arg| resolve(arg, scope, depth)) {
+      Some(Expr::Var(_)) | None => {
+        inner.names.remove(param);
+      }
+      Some(arg) => {
+        inner.names.insert(param.clone(), Bound::Expr(arg));
+      }
+    }
+  }
+  match *body {
+    Expr::Block(stmts) => returned(&stmts, &mut inner, depth + 1),
+    other => values(&other, &inner, depth + 1),
+  }
+}
+
+/// Every value the `return`s of `body` can take, its `let`s bound as they come.
+fn returned(body: &[Stmt], scope: &mut Scope, depth: usize) -> Values {
+  if depth > DEPTH {
+    return Values::open(Open::Dynamic);
+  }
+  let mut out = Values::default();
+  for stmt in body {
+    match stmt {
+      Stmt::Let { name, expr } => {
+        scope.names.insert(name.clone(), Bound::Expr(expr.clone()));
+      }
+      Stmt::Set { name, .. } => {
+        scope.names.remove(name);
+      }
+      Stmt::Return(expr) => out = out.merge(values(expr, scope, depth + 1)),
+      Stmt::If { then, r#else, .. } => out = out.merge(returned(then, scope, depth + 1)).merge(returned(r#else, scope, depth + 1)),
+      Stmt::ForOf { body, .. } | Stmt::While { body, .. } => out = out.merge(returned(body, scope, depth + 1)),
+      Stmt::Try { body, handler, finally, .. } => {
+        out = out.merge(returned(body, scope, depth + 1)).merge(returned(finally, scope, depth + 1));
+        if let Some(handler) = handler {
+          out = out.merge(returned(handler, scope, depth + 1));
+        }
+      }
+      _ => {}
+    }
+  }
+  out
 }
 
 /// The values one item of the array `over` can take.

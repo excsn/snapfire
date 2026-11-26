@@ -998,8 +998,8 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   let mut tailwind_file = None;
   let mut cards_file = None;
   if tailwind::wanted(&app.join(&sections.dirs.styles)) {
-    #[allow(unused_mut)]
     let mut classes = tailwind::collect(&manifest);
+    classes.drop_covered(&tailwind::inline_listed(&app.join(&sections.dirs.styles)));
     #[cfg(feature = "mdx")]
     classes.listed.retain(|class, _| !mdx_installed.log.borrow().classes.contains(class));
     report.tailwind = Some((classes.listed.len(), classes.unlisted.clone()));
