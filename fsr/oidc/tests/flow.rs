@@ -39,6 +39,7 @@ struct Knobs {
   exp_offset: i64,
   revoked: bool,
   jwks_fetches: usize,
+  issued_id_token: Option<String>,
 }
 
 struct Issuer {
@@ -97,7 +98,7 @@ impl Issuer {
       }
       "/token" => {
         let form: HashMap<String, String> = form_urlencoded::parse(body.as_bytes()).into_owned().collect();
-        let knobs = self.knobs.lock();
+        let mut knobs = self.knobs.lock();
         match form.get("grant_type").map(String::as_str) {
           Some("authorization_code") => {
             let verifier = form.get("code_verifier").cloned().unwrap_or_default();
@@ -109,6 +110,7 @@ impl Issuer {
             let claims = json!({ "iss": self.base, "aud": knobs.aud.clone().unwrap_or_else(|| "app".to_owned()), "sub": "u-1", "email": "ada@example.com", "groups": ["ops"], "exp": now + knobs.exp_offset, "iat": now, "nonce": knobs.nonce.clone().unwrap_or_default() });
             let signing = self.signing.lock();
             let id_token = sign_es256(&signing.pkcs8, &signing.kid, &claims).unwrap();
+            knobs.issued_id_token = Some(id_token.clone());
             ("200 OK", json!({ "id_token": id_token, "access_token": "at-1", "refresh_token": "rt-1", "expires_in": 3600, "token_type": "Bearer" }).to_string())
           }
           Some("refresh_token") if !knobs.revoked && form.get("refresh_token").map(String::as_str) == Some("rt-1") => ("200 OK", json!({ "access_token": "at-2", "expires_in": 3600 }).to_string()),
@@ -212,6 +214,17 @@ async fn a_rotated_key_is_fetched_once_when_a_token_names_it() {
   issuer.knobs.lock().nonce = None;
   assert!(matches!(sign_in(&issuer, &provider, "good", false).await, Ok(Next::Complete(_))), "signed with a key the cached set lacks");
   assert_eq!(issuer.knobs.lock().jwks_fetches, 2);
+}
+
+#[tokio::test]
+async fn custody_keeps_the_verified_id_token_beside_the_access_and_refresh_tokens() {
+  let issuer = Issuer::start().await;
+  let provider = issuer.provider();
+  let Next::Complete(outcome) = sign_in(&issuer, &provider, "good", false).await.unwrap() else { panic!("complete") };
+  let issued = issuer.knobs.lock().issued_id_token.clone().expect("the issuer signed an ID token");
+  assert_eq!(outcome.tokens.get("id_token"), Some(&Value::str(issued)), "a host hands the ID token on to a backend that verifies it again");
+  assert_eq!(outcome.tokens.get("access_token"), Some(&Value::str("at-1")));
+  assert_eq!(outcome.tokens.get("refresh_token"), Some(&Value::str("rt-1")));
 }
 
 #[tokio::test]

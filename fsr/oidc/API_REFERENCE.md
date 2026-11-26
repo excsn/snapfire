@@ -53,7 +53,7 @@ One issuer as an `IdentityProvider`.
   * `nonce` is the step's nonce.
   * `sub` is present.
 * Completes with `Identity { subject: sub, claims }`. The claims are every claim but `sub` and `iss`, `aud`, `exp`, `iat`, `nbf`, `nonce`, `at_hash`, `c_hash`, `auth_time`, `azp`, `jti` and `sid`, plus each renamed claim.
-* The tokens are `access_token` when issued, `refresh_token` when issued and `expires_at` in seconds since the epoch when `expires_in` was given.
+* The tokens are the verified `id_token`, `access_token` when issued, `refresh_token` when issued and `expires_at` in seconds since the epoch when `expires_in` was given.
 
 `fn refresh(&self, tokens: ValueMap) -> BoxFuture<'_, Result<Option<ValueMap>, AuthError>>`
 

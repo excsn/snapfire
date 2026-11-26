@@ -333,6 +333,9 @@ impl OidcProvider {
 
 fn tokens_of(answer: &TokenAnswer) -> ValueMap {
   let mut tokens = ValueMap::default();
+  if let Some(id_token) = &answer.id_token {
+    tokens.insert("id_token".to_owned(), Value::str(id_token.clone()));
+  }
   if let Some(access) = &answer.access_token {
     tokens.insert("access_token".to_owned(), Value::str(access.clone()));
   }

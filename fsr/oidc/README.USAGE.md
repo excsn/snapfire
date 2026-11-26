@@ -27,7 +27,7 @@ How to sign users in against an OpenID Connect issuer, from the stock host's con
 * **Redirect URI** is `<document.origin>/auth/callback`, which the issuer must have registered.
 * **Client secret** proves the application at the token endpoint; Apple's is a JWT signed per request.
 * **Stand-in** is what an `oidc` method is in development while its secret has no value: a "sign in as" form over the `users` table.
-* **Custody** holds `access_token`, `refresh_token` and `expires_at`; the application never sees them.
+* **Custody** holds `id_token`, `access_token`, `refresh_token` and `expires_at`; the application's bodies never see them. A Rust `IdentityProvider` wrapping this one reads them from the outcome, for example to hand the ID token to a backend that signs the user in.
 
 ## Quick Start
 
