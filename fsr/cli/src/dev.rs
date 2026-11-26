@@ -667,6 +667,8 @@ pub(crate) struct Driven {
   stdin: Option<ChildStdin>,
   stdout: BufReader<ChildStdout>,
   snapfirec: PathBuf,
+  /// The arguments it was started with, before `--driven`.
+  started_with: Vec<std::ffi::OsString>,
   /// The compiler's own lines, held rather than printed, for a caller that shows them only when a
   /// batch fails.
   held: Option<Vec<String>>,
@@ -748,17 +750,28 @@ impl Stderr {
 
 impl Driven {
   fn start(app: &App, reconcile: &mut Reconcile<'_>, plugins: &mut Plugins) -> Result<Self, BuildError> {
+    Self::spawn(Self::command_for(app), &app.snapfirec, reconcile, plugins, !app.options.verbose)
+  }
+
+  /// The compiler `app` starts as things stand on disk: the classes file, the vendor tree, the plugins and the overlay are read now.
+  fn command_for(app: &App) -> Command {
     let mut command = app.compiler();
     if app.dir.join(BUNDLE_OVERLAY).is_dir() {
       command.args(["--overlay", BUNDLE_OVERLAY]);
     }
-    Self::spawn(command, &app.snapfirec, reconcile, plugins, !app.options.verbose)
+    command
+  }
+
+  /// Whether `command` is what this compiler was started with, so a batch to it builds what a new one would.
+  fn started_as(&self, command: &Command) -> bool {
+    command.get_program() == self.snapfirec.as_os_str() && command.get_args().eq(self.started_with.iter().map(std::ffi::OsString::as_os_str))
   }
 
   /// Starts `command`, a snapfirec invocation, under `--driven` and settles the build it starts
   /// with, answering its plugin requests from `plugins`.
   pub(crate) fn spawn(mut command: Command, snapfirec: &Path, reconcile: &mut Reconcile<'_>, plugins: &mut Plugins, quiet: bool) -> Result<Self, BuildError> {
     crate::install::ensure(&crate::install::COMPILER, snapfirec)?;
+    let started_with: Vec<std::ffi::OsString> = command.get_args().map(std::ffi::OsStr::to_os_string).collect();
     command.arg("--driven");
     #[cfg(unix)]
     command.stderr(Stdio::piped());
@@ -776,6 +789,7 @@ impl Driven {
       stdin,
       stdout,
       snapfirec: snapfirec.to_path_buf(),
+      started_with,
       held: quiet.then(Vec::new),
       #[cfg(unix)]
       stderr,
@@ -978,7 +992,7 @@ enum Bundler {
 impl Bundler {
   fn bundle(&mut self, app: &App, paths: &[PathBuf], reconcile: &mut Reconcile<'_>, plugins: &mut Plugins) -> Result<(), BuildError> {
     if let Self::Running(driven) = self {
-      if driven.alive() {
+      if driven.alive() && driven.started_as(&Driven::command_for(app)) {
         let outcome = driven.rebuild(paths, reconcile, plugins);
         if driven.alive() {
           return outcome;
@@ -1881,6 +1895,35 @@ mod tests {
       Ok(_) => panic!("the compiler refused its arguments"),
     };
     assert!(error.contains("unexpected argument '--locale-from'") && !error.contains("asset map"), "{error}");
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  /// DEFECTS 1.212.
+  #[test]
+  fn the_compiler_restarts_when_what_it_is_started_with_changes() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-dev-restarts-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("generated")).unwrap();
+    let starts = dir.join("starts.log");
+    let compiler = dir.join("snapfirec");
+    let script = format!(
+      "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo \"snapfirec 99.0.0\"; exit 0; fi\necho \"$*\" >> {}\necho \"{}\"\necho \"{REBUILT}\"\nwhile read line; do if [ -z \"$line\" ]; then echo \"{REBUILT}\"; fi; done\n",
+      starts.display(),
+      protocol::hello()
+    );
+    std::fs::write(&compiler, script).unwrap();
+    std::fs::set_permissions(&compiler, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut app = app(&dir);
+    app.snapfirec = compiler;
+    let mut plugins = Plugins::new();
+    let mut bundler = Bundler::default();
+    bundler.bundle(&app, &[], &mut |_: &[String]| Ok(()), &mut plugins).unwrap();
+    bundler.bundle(&app, &[], &mut |_: &[String]| Ok(()), &mut plugins).unwrap();
+    std::fs::write(dir.join(crate::tailwind::CLASSES_FILE), "w-56\n").unwrap();
+    bundler.bundle(&app, &[], &mut |_: &[String]| Ok(()), &mut plugins).unwrap();
+    let started: Vec<String> = std::fs::read_to_string(&starts).unwrap().lines().map(str::to_owned).collect();
+    assert_eq!(started.len(), 2, "one start, a rebuild with nothing changed, then a start for the classes file: {started:?}");
+    assert!(!started[0].contains("--tailwind-classes") && started[1].contains("--tailwind-classes generated/tailwind.classes"), "{started:?}");
     let _ = std::fs::remove_dir_all(&dir);
   }
 
