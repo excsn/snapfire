@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use snapfire_fsr_service::{Contract, Field, Freshness, Method, Scope, Service, Type, TypeDef};
+use snapfire_fsr_service::{Contract, Field, Freshness, Method, Scope, Service, Type, TypeDef, Variant};
 
 use crate::BuildError;
 
@@ -38,12 +38,21 @@ pub struct NativeModule {
   pub methods: Vec<NativeMethod>,
 }
 
-/// A struct a method mentions, so the declaration can name its fields.
+/// A struct or an enum a method mentions, so the declaration can name its
+/// fields or its arms. `variants` is the enum's arms, each a tag and the
+/// TypeScript of its payload, and `None` for a struct.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct NativeType {
   pub name: String,
   pub fields: Vec<(String, String)>,
+  pub variants: Option<Vec<(String, Option<String>)>>,
+}
+
+/// The structs and enums under `src/`, by name.
+struct Items {
+  structs: HashMap<String, syn::ItemStruct>,
+  enums: HashMap<String, syn::ItemEnum>,
 }
 
 /// One `#[service]` block: the contract it declares, under the name a body
@@ -82,17 +91,23 @@ pub fn read(dir: &Path) -> Result<Natives, BuildError> {
     let file = syn::parse_file(text).map_err(|e| BuildError::Manifest(path.clone(), format!("native read: {e}")))?;
     files.push((path.clone(), file));
   }
-  let mut structs: HashMap<String, syn::ItemStruct> = HashMap::new();
+  let mut items = Items { structs: HashMap::new(), enums: HashMap::new() };
   for (_, file) in &files {
     for item in &file.items {
-      if let syn::Item::Struct(s) = item {
-        structs.entry(s.ident.to_string()).or_insert_with(|| s.clone());
+      match item {
+        syn::Item::Struct(s) => {
+          items.structs.entry(s.ident.to_string()).or_insert_with(|| s.clone());
+        }
+        syn::Item::Enum(e) => {
+          items.enums.entry(e.ident.to_string()).or_insert_with(|| e.clone());
+        }
+        _ => {}
       }
     }
   }
   let mut found = Natives::default();
   for (path, file) in &files {
-    read_file(path, dir, file, &structs, &mut found)?;
+    read_file(path, dir, file, &items, &mut found)?;
   }
   found.modules.sort_by(|a, b| a.name.cmp(&b.name));
   found.types.sort_by(|a, b| a.name.cmp(&b.name));
@@ -122,7 +137,7 @@ fn read_file(
   path: &Path,
   dir: &Path,
   file: &syn::File,
-  structs: &HashMap<String, syn::ItemStruct>,
+  items: &Items,
   out: &mut Natives,
 ) -> Result<(), BuildError> {
   let mut wanted: Vec<String> = Vec::new();
@@ -130,7 +145,7 @@ fn read_file(
     let syn::Item::Impl(block) = item else { continue };
     let Some(rust_type) = type_name(&block.self_ty) else { continue };
     if block.attrs.iter().any(|a| is_attr(a, "service")) {
-      let contract = read_service(path, &rust_type, block, structs)?;
+      let contract = read_service(path, &rust_type, block, items)?;
       let file = match path.strip_prefix(dir.parent().unwrap_or(dir)) {
         Ok(rel) => rel.display().to_string(),
         Err(_) => path.display().to_string(),
@@ -174,22 +189,45 @@ fn read_file(
       continue;
     }
     seen.push(name.clone());
-    let Some(s) = structs.get(&name) else { continue };
-    let mut fields = Vec::new();
-    for field in &s.fields {
-      let Some(ident) = &field.ident else { continue };
-      if !matches!(field.vis, syn::Visibility::Public(_)) {
-        continue;
-      }
-      let key = match record_attrs(field).1 {
-        true => format!("{}?", field_key(field, ident)),
-        false => field_key(field, ident),
-      };
-      fields.push((key, ts_type(&field.ty, &mut wanted)));
+    if let Some(s) = items.structs.get(&name) {
+      let fields = ts_fields(s.fields.iter().filter(|f| matches!(f.vis, syn::Visibility::Public(_))), &mut wanted);
+      out.types.push(NativeType { name, fields, variants: None });
+      continue;
     }
-    out.types.push(NativeType { name, fields });
+    let Some(e) = items.enums.get(&name) else { continue };
+    let mut variants = Vec::new();
+    for variant in &e.variants {
+      let payload = match &variant.fields {
+        syn::Fields::Unit => None,
+        syn::Fields::Unnamed(f) if f.unnamed.len() == 1 => Some(ts_type(&f.unnamed[0].ty, &mut wanted)),
+        syn::Fields::Unnamed(_) => Some("unknown".to_owned()),
+        syn::Fields::Named(f) => {
+          let payload = format!("{name}{}", variant.ident);
+          let fields = ts_fields(f.named.iter(), &mut wanted);
+          out.types.push(NativeType { name: payload.clone(), fields, variants: None });
+          Some(payload)
+        }
+      };
+      variants.push((variant_tag(variant), payload));
+    }
+    out.types.push(NativeType { name, fields: Vec::new(), variants: Some(variants) });
   }
   Ok(())
+}
+
+/// Each named field as a TypeScript key and type, `?` on a field
+/// `#[record(optional)]` may leave out.
+fn ts_fields<'a>(fields: impl Iterator<Item = &'a syn::Field>, wanted: &mut Vec<String>) -> Vec<(String, String)> {
+  let mut out = Vec::new();
+  for field in fields {
+    let Some(ident) = &field.ident else { continue };
+    let key = match record_attrs(field).1 {
+      true => format!("{}?", field_key(field, ident)),
+      false => field_key(field, ident),
+    };
+    out.push((key, ts_type(&field.ty, wanted)));
+  }
+  out
 }
 
 /// The contract one `#[service]` block declares: a method per `pub` fn, a
@@ -199,7 +237,7 @@ fn read_service(
   path: &Path,
   rust_type: &str,
   block: &syn::ItemImpl,
-  structs: &HashMap<String, syn::ItemStruct>,
+  items: &Items,
 ) -> Result<Contract, BuildError> {
   let name = snake(rust_type);
   let refused = |what: String| BuildError::Manifest(path.to_path_buf(), format!("service `{name}`: {what}"));
@@ -246,24 +284,78 @@ fn read_service(
       continue;
     }
     seen.push(record.clone());
-    let Some(s) = structs.get(&record) else {
+    if let Some(s) = items.structs.get(&record) {
+      if s.fields.iter().any(|f| f.ident.is_none()) {
+        return Err(refused(format!("`{record}` is a record, so its fields are named")));
+      }
+      let fields = contract_fields(&record, s.fields.iter().filter(|f| matches!(f.vis, syn::Visibility::Public(_))), &mut wanted).map_err(refused)?;
+      contract.types.insert(record, TypeDef::record(fields));
+      continue;
+    }
+    let Some(e) = items.enums.get(&record) else {
       return Err(refused(format!("names `{record}`, which is not a struct under `src/`")));
     };
-    let mut fields = Vec::new();
-    for field in &s.fields {
-      let Some(ident) = &field.ident else {
-        return Err(refused(format!("`{record}` is a record, so its fields are named")));
-      };
-      if !matches!(field.vis, syn::Visibility::Public(_)) {
-        continue;
-      }
-      let key = field_key(field, ident);
-      let ty = contract_type(&field.ty, &mut wanted).map_err(|t| refused(format!("`{record}.{key}` is `{t}`, which is outside the value model")))?;
-      fields.push(Field::new(key, ty).present(!record_attrs(field).1));
+    let mut variants = Vec::new();
+    for variant in &e.variants {
+      let tag = variant_tag(variant);
+      let arm = &variant.ident;
+      variants.push(match &variant.fields {
+        syn::Fields::Unit => Variant::unit(tag),
+        syn::Fields::Unnamed(f) if f.unnamed.len() == 1 => {
+          let ty = contract_type(&f.unnamed[0].ty, &mut wanted).map_err(|t| refused(format!("`{record}::{arm}` carries `{t}`, which is outside the value model")))?;
+          Variant::with(tag, ty)
+        }
+        syn::Fields::Unnamed(_) => return Err(refused(format!("`{record}::{arm}` carries one value or named fields"))),
+        syn::Fields::Named(f) => {
+          let payload = format!("{record}{arm}");
+          if items.structs.contains_key(&payload) {
+            return Err(refused(format!("`{record}::{arm}` carries a record named `{payload}`, which a struct under `src/` is named too")));
+          }
+          let fields = contract_fields(&payload, f.named.iter(), &mut wanted).map_err(refused)?;
+          contract.types.insert(payload.clone(), TypeDef::record(fields));
+          Variant::with(tag, Type::named(payload))
+        }
+      });
     }
-    contract.types.insert(record, TypeDef::record(fields));
+    contract.types.insert(record, TypeDef::Union { variants });
   }
   Ok(contract)
+}
+
+/// A record's fields as the contract declares them, keyed as the `Record`
+/// derive keys them. `Err` is the refusal's text.
+fn contract_fields<'a>(record: &str, fields: impl Iterator<Item = &'a syn::Field>, wanted: &mut Vec<String>) -> Result<Vec<Field>, String> {
+  let mut out = Vec::new();
+  for field in fields {
+    let Some(ident) = &field.ident else { continue };
+    let key = field_key(field, ident);
+    let ty = contract_type(&field.ty, wanted).map_err(|t| format!("`{record}.{key}` is `{t}`, which is outside the value model"))?;
+    out.push(Field::new(key, ty).present(!record_attrs(field).1));
+  }
+  Ok(out)
+}
+
+/// A variant's tag as the `Record` derive writes it: `#[record(name = "...")]`
+/// when written, the variant's name with its first letter lowered otherwise.
+fn variant_tag(variant: &syn::Variant) -> String {
+  let mut named = None;
+  for attr in variant.attrs.iter().filter(|a| a.path().is_ident("record")) {
+    let _ = attr.parse_nested_meta(|meta| {
+      if meta.path.is_ident("name") {
+        named = Some(meta.value()?.parse::<syn::LitStr>()?.value());
+      }
+      Ok(())
+    });
+  }
+  named.unwrap_or_else(|| {
+    let name = variant.ident.to_string();
+    let name = name.strip_prefix("r#").unwrap_or(&name).to_owned();
+    let mut chars = name.chars();
+    match chars.next() {
+      Some(first) => first.to_lowercase().chain(chars).collect(),
+      None => String::new(),
+    }
+  })
 }
 
 /// `#[cache(ttl = "30s", tags = ["catalog"], scope = "shared", stale = "2m")]`,
@@ -420,6 +512,20 @@ fn ts_type(ty: &syn::Type, wanted: &mut Vec<String>) -> String {
 pub fn declarations(found: &Natives) -> String {
   let mut out = String::from("// Generated by fsr build from the `#[native]` impls. Do not edit.\n\n");
   for ty in &found.types {
+    if let Some(variants) = &ty.variants {
+      let arms: Vec<String> = variants
+        .iter()
+        .map(|(tag, payload)| match payload {
+          None => format!("{{ tag: \"{tag}\" }}"),
+          Some(payload) => format!("{{ tag: \"{tag}\"; payload: {payload} }}"),
+        })
+        .collect();
+      let _ = match arms.is_empty() {
+        true => writeln!(out, "export type {} = never;\n", ty.name),
+        false => writeln!(out, "export type {} =\n  | {};\n", ty.name, arms.join("\n  | ")),
+      };
+      continue;
+    }
     let _ = writeln!(out, "export interface {} {{", ty.name);
     for (name, ts) in &ty.fields {
       let _ = writeln!(out, "  {name}: {ts};");
@@ -472,6 +578,7 @@ fn record_attrs(field: &syn::Field) -> (Option<String>, bool) {
 }
 
 fn camel(name: &str) -> String {
+  let name = name.strip_prefix("r#").unwrap_or(name);
   let mut out = String::with_capacity(name.len());
   let mut upper = false;
   for c in name.chars() {

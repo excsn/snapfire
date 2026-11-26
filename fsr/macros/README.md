@@ -70,7 +70,7 @@ A `#[native]` or `#[service]` type must be `Clone + Send + Sync + 'static`. The 
 | --- | --- |
 | Let a body call synchronous or async Rust as `ctx.native.<name>.<method>()` | `#[native]`, registered with the host builder's `native(name, ...)` |
 | Serve a service in process as `ctx.services.<name>.<method>()`, with its contract written from the Rust signatures | `#[service]`, registered with `service(...)` |
-| Pass a struct to or from either | `#[derive(Record)]` |
+| Pass a struct or an enum to or from either | `#[derive(Record)]` |
 | Rename a record's key or leave it out on `None` | `#[record(name = "...")]`, `#[record(optional)]` |
 | Cache a service method or invalidate its tags | `#[cache(...)]`, `#[writes(...)]` |
 | Know who is calling | a `Caller` parameter |

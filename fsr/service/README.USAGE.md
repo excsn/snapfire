@@ -450,7 +450,7 @@ A service that lives in the application's own Rust has no document to import. Ei
 
 ### Marking an impl as a Service
 
-`#[service]` from `snapfire_fsr_macros` writes the `Transport` and a `DeclaredService` for the block, so the service is declared once, in the signatures. The type's name in snake case is the service name, each `pub` method is a contract method with its parameters under their camelCased names and a `Result<T, ServiceError>` declares `T` while its error travels as the call's failure. A struct a signature names derives `Record`.
+`#[service]` from `snapfire_fsr_macros` writes the `Transport` and a `DeclaredService` for the block, so the service is declared once, in the signatures. The type's name in snake case is the service name, each `pub` method is a contract method with its parameters under their camelCased names and a `Result<T, ServiceError>` declares `T` while its error travels as the call's failure. A struct or an enum a signature names derives `Record`. An enum is declared as a union.
 
 ```rust
 use snapfire_fsr_macros::{service, Record};

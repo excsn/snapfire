@@ -20,7 +20,7 @@ How to give a lowered TypeScript body Rust to call: a native module, a service a
 
 * **Native module**: an `impl` block marked `#[native]`, whose `pub` methods a body reaches as `ctx.native.<module>.<method>()`.
 * **Service**: an `impl` block marked `#[service]`, which a body calls as `ctx.services.<name>.<method>()`, served in process.
-* **Record**: a struct with `#[derive(Record)]`, a value a native method or a service passes or returns.
+* **Record**: a struct or an enum with `#[derive(Record)]`, a value a native method or a service passes or returns. An enum is a union of tagged arms.
 * **Dispatcher**: the impl an attribute writes beside the block, matching a call's method name and decoding its arguments. The block itself is emitted unchanged.
 * **Contract**: the service as `snapfire_fsr_service::Contract`, one method per `pub` fn and one record per `Record` the signatures name.
 * **Caller**: a `snapfire_fsr_service::Caller` parameter, filled from the call rather than the arguments.
@@ -178,6 +178,38 @@ pub struct Server {
 
 Each `pub` field is keyed camelCased or as `#[record(name = "...")]` names it. An `Option` field is written as `null` on `None`; `#[record(optional)]` leaves its key out instead.
 
+An enum is a union:
+
+```rust
+#[derive(Record)]
+pub enum Order {
+  Kind,
+  Property(u32),
+  Sorted { property: String, is_descending: bool },
+}
+```
+
+```ts
+export type Order =
+  | { tag: "kind" }
+  | { tag: "property"; payload: bigint }
+  | { tag: "sorted"; payload: OrderSorted };
+
+export interface OrderSorted {
+  property: string;
+  isDescending: boolean;
+}
+```
+
+A variant is tagged by its name with the first letter lowered. `#[record(name = "...")]` on the variant gives it another tag. A variant with named fields carries a record named for the enum and the variant. A tuple variant carries exactly one value.
+
+```ts
+const order = await ctx.services.views.order({});
+if (order.tag === "sorted") {
+  return order.payload.property;
+}
+```
+
 ## Calling It from TypeScript
 
 ```ts
@@ -209,6 +241,7 @@ impl Fleet {
 | Only `pub` methods cross | Everything else stays private Rust for composition |
 | A service argument or return is in the value model | The contract is checked at the wire; a type outside it is a compile error at the impl `ContractType` cannot find |
 | A record's fields are named and all `pub` | A private field could not cross and the build reads only the `pub` ones |
+| A record variant carries one value or named fields | A payload is one value in the value model. Named fields become a record |
 | A method takes `Caller` at most once | It is the one parameter the call fills rather than the caller |
 
 ## Error Handling

@@ -61,6 +61,9 @@ The attributes and the derive that give a lowered TypeScript body Rust to call.
 * `#[derive(Record)]` on a struct with named `pub` fields and no type parameters: implements `IntoNativeValue`, `FromNativeValue` and `ContractType`.
 * Each field is keyed by its name camelCased unless `#[record(name = "<key>")]` names it.
 * An `Option` field is written as `null` on `None`. `#[record(optional)]`, on an `Option` field only, leaves the key out on `None` instead.
+* `#[derive(Record)]` on an enum with no type parameters: a union, one arm per variant, written as `Value::Variant` and declared in TypeScript as `{ tag: "<tag>" }` or `{ tag: "<tag>"; payload: <type> }`.
+* Each variant is tagged by its name with the first letter lowered, so `CreatedAt` is `createdAt`, unless `#[record(name = "<tag>")]` on the variant names it.
+* A unit variant has no payload. A tuple variant with one field carries that value. A variant with named fields carries a record named for the enum and the variant, `OrderSorted` for `Order::Sorted { .. }`, whose fields follow the struct rules.
 
 ## 4. Error Handling
 
@@ -75,8 +78,8 @@ Each is reported at the item that breaks the rule:
 * `` a cache or writes policy sits on a `pub` method; a private one is not in the contract ``
 * `a cache without a ttl`, `a tag is a string literal`
 * `` a scope of `<scope>`; it is `private`, `shared` or `subject` ``, `` `cache` takes `ttl`, `tags`, `scope` and `stale` ``
-* `` a record field takes `name = "..."` and `optional` ``
-* `a record is a struct`, `a record's fields are named`, `` a record's fields are all `pub`; a private field cannot cross ``, `a record has no type parameters`
+* `` a record field takes `name = "..."` and `optional` ``, `` a record variant takes `name = "..."` ``
+* `a record is a struct or an enum`, `a record's fields are named`, `a record variant carries one value or named fields`, `` two variants are tagged `<tag>` ``, `` a record's fields are all `pub`; a private field cannot cross ``, `a record has no type parameters`
 * `` `optional` is for an `Option` field, whose key it leaves out on `None` ``
 * A type that is not `Clone`, `Send`, `Sync` and `'static` is refused at the impl. A type outside the value model is refused where `ContractType` or `FromNativeValue` is not implemented.
 

@@ -1361,6 +1361,28 @@ fn a_record_option_is_nullable_and_only_an_optional_one_may_be_absent() {
 }
 
 #[test]
+fn an_enum_record_a_service_names_is_typed_as_a_tagged_union() {
+  let project = app(&[]);
+  let dir = project.join("app");
+  std::fs::create_dir_all(dir.join("routes/index")).unwrap();
+  std::fs::rename(project.join("importmap.json"), dir.join("importmap.json")).unwrap();
+  std::fs::rename(project.join("vendor"), dir.join("vendor")).unwrap();
+  std::fs::write(dir.join("routes/index/page.tsx"), PAGE).unwrap();
+  std::fs::create_dir_all(project.join("src")).unwrap();
+  std::fs::write(
+    project.join("src/services.rs"),
+    "#[derive(Record)]\npub enum Layout {\n  Table,\n  Board,\n}\n\n#[derive(Record)]\npub enum Order {\n  Kind,\n  Sorted { is_descending: bool },\n}\n\n#[derive(Clone)]\npub struct Views;\n\n#[service]\nimpl Views {\n  pub fn layout(&self, order: Order) -> Layout {\n    todo!()\n  }\n}\n",
+  )
+  .unwrap();
+  let built = build(&dir, &Options::default()).unwrap();
+  let declarations = built.files.iter().find(|(n, _)| n == "generated/services.d.ts").map(|(_, t)| t.clone()).unwrap();
+  for expected in ["export type Layout =\n  | { tag: \"table\" }\n  | { tag: \"board\" };", "export type Order =\n  | { tag: \"kind\" }\n  | { tag: \"sorted\"; payload: OrderSorted };", "export interface OrderSorted {\n  isDescending: boolean;\n}", "    layout(args: { order: Order; }): Promise<Layout>;"] {
+    assert!(declarations.contains(expected), "missing {expected} in {declarations}");
+  }
+  std::fs::remove_dir_all(&project).unwrap();
+}
+
+#[test]
 fn a_service_method_naming_a_type_outside_the_value_model_fails_the_build() {
   let project = app(&[]);
   let dir = project.join("app");

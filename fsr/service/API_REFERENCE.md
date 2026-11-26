@@ -774,7 +774,7 @@ The contract type a Rust type crosses the boundary as.
 | `HashMap<String, T>`, `BTreeMap<String, T>`, `IndexMap<String, T>` | `Map` |
 | `Result<T, ServiceError>` | `T`'s type |
 
-`#[derive(Record)]` implements it for a struct as `Named`, with `define` inserting the record and each field's own records.
+`#[derive(Record)]` implements it for a struct as `Named`, with `define` inserting the record and each field's own records. For an enum `define` inserts a union with one arm per variant, plus a record named for the enum and the variant for each variant with named fields.
 
 ### `DeclaredService`
 

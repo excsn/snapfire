@@ -1,8 +1,8 @@
 //! `#[native]` on an `impl` block: the methods a body may reach as
 //! `ctx.native.<name>.<method>()`. `#[service]` on an `impl` block: a service
 //! a body calls as `ctx.services.<name>.<method>()`, served in process, its
-//! contract written from the signatures. `#[derive(Record)]` on a struct: a
-//! record either may name.
+//! contract written from the signatures. `#[derive(Record)]` on a struct or
+//! an enum: a record or a union either may name.
 //!
 //! Each attribute writes its dispatcher and nothing else. The `impl` block is
 //! emitted unchanged, so the methods stay ordinary Rust and a module composes
@@ -457,7 +457,7 @@ fn is_named(ty: &syn::Type, name: &str) -> bool {
 
 /// `IntoNativeValue`, `FromNativeValue` and `ContractType` for a struct with
 /// named `pub` fields, keyed the way the build declares them: camelCased, or
-/// as `#[record(name = "created_at")]` names a field.
+/// as `#[record(name = "created_at")]` names a field. An enum is a union, written by `record_enum`.
 #[proc_macro_derive(Record, attributes(record))]
 pub fn record(item: TokenStream) -> TokenStream {
   let input = parse_macro_input!(item as syn::DeriveInput);
@@ -466,8 +466,10 @@ pub fn record(item: TokenStream) -> TokenStream {
   if !input.generics.params.is_empty() {
     return err(&input.generics, "a record has no type parameters");
   }
-  let syn::Data::Struct(data) = &input.data else {
-    return err(&input, "a record is a struct");
+  let data = match &input.data {
+    syn::Data::Struct(data) => data,
+    syn::Data::Enum(data) => return record_enum(ident, data),
+    syn::Data::Union(_) => return err(&input, "a record is a struct or an enum"),
   };
   let syn::Fields::Named(fields) = &data.fields else {
     return err(&data.fields, "a record's fields are named");
@@ -532,6 +534,173 @@ pub fn record(item: TokenStream) -> TokenStream {
           ),
         );
         #( <#types as ::snapfire_fsr_service::ContractType>::define(contract); )*
+      }
+    }
+  };
+  expanded.into()
+}
+
+/// A variant's tag: `#[record(name = "...")]` when written, the variant's
+/// name with its first letter lowered otherwise.
+fn variant_tag(variant: &syn::Variant) -> syn::Result<String> {
+  let mut named = None;
+  for attr in variant.attrs.iter().filter(|a| a.path().is_ident("record")) {
+    attr.parse_nested_meta(|meta| {
+      if meta.path.is_ident("name") {
+        named = Some(meta.value()?.parse::<syn::LitStr>()?.value());
+        Ok(())
+      } else {
+        Err(meta.error("a record variant takes `name = \"...\"`"))
+      }
+    })?;
+  }
+  Ok(named.unwrap_or_else(|| lower_first(&variant.ident.to_string())))
+}
+
+fn lower_first(name: &str) -> String {
+  let name = name.strip_prefix("r#").unwrap_or(name);
+  let mut chars = name.chars();
+  match chars.next() {
+    Some(first) => first.to_lowercase().chain(chars).collect(),
+    None => String::new(),
+  }
+}
+
+/// The conversions and the contract for an enum: a union whose arms are its
+/// variants. A unit variant has no payload, a one-field tuple variant carries
+/// that value and a variant with named fields carries a record named for the
+/// enum and the variant, `OrderSorted` for `Order::Sorted { .. }`.
+fn record_enum(ident: &syn::Ident, data: &syn::DataEnum) -> TokenStream {
+  let name = ident.to_string();
+  let mut into_arms = Vec::new();
+  let mut from_arms = Vec::new();
+  let mut arms = Vec::new();
+  let mut payloads = Vec::new();
+  let mut defines = Vec::new();
+  let mut tags: Vec<String> = Vec::new();
+  for variant in &data.variants {
+    let tag = match variant_tag(variant) {
+      Ok(tag) => tag,
+      Err(e) => return e.to_compile_error().into(),
+    };
+    if tags.contains(&tag) {
+      return err(variant, &format!("two variants are tagged `{tag}`"));
+    }
+    tags.push(tag.clone());
+    let v = &variant.ident;
+    match &variant.fields {
+      syn::Fields::Unit => {
+        into_arms.push(quote! { Self::#v => ::snapfire_fsr_core::Value::Variant { tag: ::std::string::String::from(#tag), payload: ::std::option::Option::None } });
+        from_arms.push(quote! { (#tag, ::std::option::Option::None) => ::std::option::Option::Some(Self::#v) });
+        arms.push(quote! { ::snapfire_fsr_service::Variant::unit(#tag) });
+      }
+      syn::Fields::Unnamed(fields) if fields.unnamed.len() == 1 => {
+        let ty = &fields.unnamed[0].ty;
+        into_arms.push(quote! {
+          Self::#v(value) => ::snapfire_fsr_core::Value::Variant {
+            tag: ::std::string::String::from(#tag),
+            payload: ::std::option::Option::Some(::std::boxed::Box::new(::snapfire_fsr_runtime::IntoNativeValue::into_native_value(value))),
+          }
+        });
+        from_arms.push(quote! {
+          (#tag, ::std::option::Option::Some(payload)) => ::std::option::Option::Some(Self::#v(::snapfire_fsr_runtime::FromNativeValue::from_native_value(*payload)?))
+        });
+        arms.push(quote! { ::snapfire_fsr_service::Variant::with(#tag, <#ty as ::snapfire_fsr_service::ContractType>::contract_type()) });
+        defines.push(quote! { <#ty as ::snapfire_fsr_service::ContractType>::define(contract); });
+      }
+      syn::Fields::Unnamed(_) => return err(&variant.fields, "a record variant carries one value or named fields"),
+      syn::Fields::Named(fields) => {
+        let payload = format!("{name}{v}");
+        let mut idents = Vec::new();
+        let mut keys = Vec::new();
+        let mut types = Vec::new();
+        let mut optionals = Vec::new();
+        for field in &fields.named {
+          let (named, optional) = match record_attrs(field) {
+            Ok(attrs) => attrs,
+            Err(e) => return e.to_compile_error().into(),
+          };
+          let field_ident = field.ident.clone().expect("named");
+          keys.push(named.unwrap_or_else(|| camel(&field_ident.to_string())));
+          optionals.push(optional);
+          idents.push(field_ident);
+          types.push(field.ty.clone());
+        }
+        into_arms.push(quote! {
+          Self::#v { #(#idents),* } => {
+            let mut map = ::snapfire_fsr_core::ValueMap::default();
+            #(
+              let value = ::snapfire_fsr_runtime::IntoNativeValue::into_native_value(#idents);
+              if !(#optionals && ::std::matches!(value, ::snapfire_fsr_core::Value::Null)) {
+                map.insert(::std::string::String::from(#keys), value);
+              }
+            )*
+            ::snapfire_fsr_core::Value::Variant {
+              tag: ::std::string::String::from(#tag),
+              payload: ::std::option::Option::Some(::std::boxed::Box::new(::snapfire_fsr_core::Value::Map(map))),
+            }
+          }
+        });
+        from_arms.push(quote! {
+          (#tag, ::std::option::Option::Some(payload)) => {
+            let ::snapfire_fsr_core::Value::Map(map) = *payload else { return ::std::option::Option::None };
+            ::std::option::Option::Some(Self::#v {
+              #( #idents: ::snapfire_fsr_runtime::FromNativeValue::from_native_value(
+                map.get(#keys).cloned().unwrap_or(::snapfire_fsr_core::Value::Null),
+              )?, )*
+            })
+          }
+        });
+        arms.push(quote! { ::snapfire_fsr_service::Variant::with(#tag, ::snapfire_fsr_service::Type::named(#payload)) });
+        payloads.push(quote! {
+          if !contract.types.contains_key(#payload) {
+            contract.types.insert(
+              ::std::string::String::from(#payload),
+              ::snapfire_fsr_service::TypeDef::record(
+                ::std::vec![#(::snapfire_fsr_service::Field::new(#keys, <#types as ::snapfire_fsr_service::ContractType>::contract_type()).present(!#optionals)),*],
+              ),
+            );
+          }
+        });
+        defines.push(quote! { #( <#types as ::snapfire_fsr_service::ContractType>::define(contract); )* });
+      }
+    }
+  }
+
+  let expanded = quote! {
+    impl ::snapfire_fsr_runtime::IntoNativeValue for #ident {
+      fn into_native_value(self) -> ::snapfire_fsr_core::Value {
+        match self {
+          #(#into_arms,)*
+        }
+      }
+    }
+
+    impl ::snapfire_fsr_runtime::FromNativeValue for #ident {
+      fn from_native_value(value: ::snapfire_fsr_core::Value) -> ::std::option::Option<Self> {
+        let ::snapfire_fsr_core::Value::Variant { tag, payload } = value else { return ::std::option::Option::None };
+        match (tag.as_str(), payload) {
+          #(#from_arms,)*
+          _ => ::std::option::Option::None,
+        }
+      }
+    }
+
+    impl ::snapfire_fsr_service::ContractType for #ident {
+      fn contract_type() -> ::snapfire_fsr_service::Type {
+        ::snapfire_fsr_service::Type::named(#name)
+      }
+
+      fn define(contract: &mut ::snapfire_fsr_service::Contract) {
+        if contract.types.contains_key(#name) {
+          return;
+        }
+        contract.types.insert(
+          ::std::string::String::from(#name),
+          ::snapfire_fsr_service::TypeDef::Union { variants: ::std::vec![#(#arms),*] },
+        );
+        #(#payloads)*
+        #(#defines)*
       }
     }
   };

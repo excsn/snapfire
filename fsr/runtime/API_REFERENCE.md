@@ -901,7 +901,7 @@ What a native method's arguments and answers may be.
 * `pub trait FromNativeValue: Sized`: implemented for `Value`, `Dynamic`, `ValueMap`, `String`, `bool`, every integer width, `f64`, `Option<T>` and `Vec<T>`.
 * `pub trait IntoNativeValue`: the same types plus `()` and `Result<T, ServiceError>`.
 * `pub fn native_arg<T: FromNativeValue>(args: &ValueMap, key: &str, method: &str) -> Result<T, ServiceError>`: one argument decoded. An absent or wrong-typed argument is an error.
-* `#[derive(Record)]` from `snapfire_fsr_macros` implements both traits for a struct.
+* `#[derive(Record)]` from `snapfire_fsr_macros` implements both traits for a struct or an enum. A struct crosses as a map and an enum as a variant.
 
 ### CallState
 

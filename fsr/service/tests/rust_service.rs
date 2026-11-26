@@ -5,7 +5,7 @@ use snapfire_fsr_core::{Value, ValueMap};
 use snapfire_fsr_macros::{service, Record};
 use snapfire_fsr_runtime::{FailureKind, FromNativeValue, IntoNativeValue, ServiceError};
 use snapfire_fsr_runtime::Identity;
-use snapfire_fsr_service::{Call, Caller, DeclaredService, NoCredentials, Scope, Services, Transport, Type, TypeDef};
+use snapfire_fsr_service::{Call, Caller, Contract, ContractType, DeclaredService, Field, NoCredentials, Scope, Services, Transport, Type, TypeDef, Variant};
 
 #[derive(Record, Debug, PartialEq)]
 pub struct Server {
@@ -167,4 +167,93 @@ fn a_raw_identifier_field_is_keyed_without_its_prefix() {
   let Value::Map(map) = Tagged { r#type: "gift".to_owned() }.into_native_value() else { panic!("a map") };
   assert_eq!(map.keys().collect::<Vec<_>>(), vec!["type"]);
   assert_eq!(Tagged::from_native_value(Value::Map(map)).unwrap(), Tagged { r#type: "gift".to_owned() });
+}
+
+#[derive(Record, Debug, Clone, PartialEq)]
+pub enum Layout {
+  Table,
+  CreatedAt,
+  #[record(name = "cal")]
+  Calendar,
+}
+
+#[derive(Record, Debug, Clone, PartialEq)]
+pub enum Order {
+  Kind,
+  Property(u32),
+  Sorted { property: String, is_descending: bool, #[record(optional)] note: Option<Layout> },
+}
+
+#[test]
+fn an_enum_record_is_a_union_whose_arms_are_its_variants() {
+  let mut contract = Contract::new();
+  <Order as ContractType>::define(&mut contract);
+  assert_eq!(<Order as ContractType>::contract_type(), Type::named("Order"));
+  assert_eq!(contract.types["Order"], TypeDef::Union { variants: vec![Variant::unit("kind"), Variant::with("property", Type::U32), Variant::with("sorted", Type::named("OrderSorted"))] });
+  assert_eq!(
+    contract.types["OrderSorted"],
+    TypeDef::record(vec![
+      Field::new("property", Type::Str).present(true),
+      Field::new("isDescending", Type::Bool).present(true),
+      Field::new("note", Type::optional(Type::named("Layout"))),
+    ])
+  );
+  assert_eq!(contract.types["Layout"], TypeDef::Union { variants: vec![Variant::unit("table"), Variant::unit("createdAt"), Variant::unit("cal")] });
+  contract.validate().unwrap();
+}
+
+#[test]
+fn an_enum_record_crosses_as_a_variant_the_contract_accepts_and_comes_back_whole() {
+  let mut contract = Contract::new();
+  <Order as ContractType>::define(&mut contract);
+  let sorted = Order::Sorted { property: "title".to_owned(), is_descending: true, note: None };
+  let cases = [
+    (Order::Kind, Value::Variant { tag: "kind".to_owned(), payload: None }),
+    (Order::Property(3), Value::Variant { tag: "property".to_owned(), payload: Some(Box::new(Value::Int(3))) }),
+  ];
+  for (order, value) in cases {
+    assert_eq!(order.clone().into_native_value(), value);
+    assert_eq!(Order::from_native_value(value), Some(order));
+  }
+  let value = sorted.clone().into_native_value();
+  let Value::Variant { tag, payload: Some(payload) } = &value else { panic!("a variant with a payload: {value:?}") };
+  let Value::Map(fields) = &**payload else { panic!("a record payload") };
+  assert_eq!((tag.as_str(), fields.keys().map(|k| k.as_str()).collect::<Vec<_>>()), ("sorted", vec!["property", "isDescending"]));
+  contract.check_value(&Type::named("Order"), &value, "order").unwrap();
+  assert_eq!(Order::from_native_value(value), Some(sorted));
+  let noted = Order::Sorted { property: "title".to_owned(), is_descending: false, note: Some(Layout::Calendar) }.into_native_value();
+  contract.check_value(&Type::named("Order"), &noted, "order").unwrap();
+
+  assert_eq!(Order::from_native_value(Value::Variant { tag: "cancelled".to_owned(), payload: None }), None);
+  assert_eq!(Order::from_native_value(Value::Variant { tag: "kind".to_owned(), payload: Some(Box::new(Value::Null)) }), None);
+  assert_eq!(Order::from_native_value(Value::Variant { tag: "property".to_owned(), payload: None }), None);
+  assert_eq!(Order::from_native_value(Value::str("kind")), None);
+}
+
+#[derive(Clone, Default)]
+pub struct Views;
+
+#[service]
+impl Views {
+  pub fn layouts(&self) -> Vec<Layout> {
+    vec![Layout::Table, Layout::Calendar]
+  }
+
+  pub fn order_of(&self, order: Order) -> Order {
+    order
+  }
+}
+
+#[test]
+fn a_service_answers_and_takes_an_enum_record_through_the_checked_registry() {
+  let contract = Views::contract();
+  contract.validate().unwrap();
+  assert_eq!(contract.services["views"].methods["layouts"].returns, Type::list(Type::named("Layout")));
+  let services = Services::builder().contract(Views::contract()).transport(Views::NAME, Arc::new(Views)).build();
+  let handle = services.bind_anonymous();
+  let answer = block_on(handle.call("views", "layouts", ValueMap::default())).unwrap();
+  assert_eq!(Vec::<Layout>::from_native_value(answer), Some(vec![Layout::Table, Layout::Calendar]));
+  let mut args = ValueMap::default();
+  args.insert("order".to_owned(), Order::Property(7).into_native_value());
+  assert_eq!(Order::from_native_value(block_on(handle.call("views", "orderOf", args)).unwrap()), Some(Order::Property(7)));
 }
