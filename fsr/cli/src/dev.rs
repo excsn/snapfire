@@ -1411,6 +1411,9 @@ fn watching(app: &Path, options: DevOptions, window: Option<Window>) -> Result<(
       if !failed && restart {
         match project.cargo_build().and_then(|cargo| project.ask_linked(&cargo).map(|asked| (cargo, asked))) {
           Ok((cargo, asked)) => {
+            for path in &cargo.declared {
+              watch(&mut watcher, &mut watching, path.clone())?;
+            }
             if asked {
               for (state, sources) in tracked.iter().zip(want.apps.iter_mut()) {
                 if !state.app.served {
