@@ -111,8 +111,6 @@ impl fmt::Display for AuthError {
 
 impl std::error::Error for AuthError {}
 
-/// One way of proving who the visitor is, as a sequence of steps. Only value-model data crosses
-/// it, so a provider in another process is the same trait over a transport.
 /// What a method completed with, asked of a [`Resolver`] before the session keeps it.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
@@ -122,17 +120,36 @@ pub struct Resolve {
   pub intent: Intent,
   /// The identity the provider completed with: an issuer's `sub`, a passkey's owner.
   pub completed: Identity,
+  /// The tokens the method completed with, an issuer's ID token among them.
+  pub tokens: ValueMap,
   /// The identity signed in when the flow began, which an enrol adds the method to.
   pub current: Option<Identity>,
+}
+
+/// What a [`Resolver`] answers: the identity the session keeps and the tokens custody keeps.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct Resolved {
+  pub identity: Identity,
+  /// Custody keeps these and no other token of the method's, so hand back the ones to keep.
+  pub tokens: ValueMap,
+}
+
+impl Resolved {
+  pub fn new(identity: Identity, tokens: ValueMap) -> Self {
+    Self { identity, tokens }
+  }
 }
 
 /// Maps what a provider completes with onto the application's own accounts. A sign-in keeps the
 /// identity it answers. An enrol is accepted when it answers the identity signed in, which is how
 /// a method whose subject is not the application's id is linked. An error refuses the step.
 pub trait Resolver: Send + Sync {
-  fn resolve(&self, resolve: Resolve) -> BoxFuture<'_, Result<Identity, AuthError>>;
+  fn resolve(&self, resolve: Resolve) -> BoxFuture<'_, Result<Resolved, AuthError>>;
 }
 
+/// One way of proving who the visitor is, as a sequence of steps. Only value-model data crosses
+/// it, so a provider in another process is the same trait over a transport.
 pub trait IdentityProvider: Send + Sync {
   fn begin(&self, start: Start) -> BoxFuture<'_, Result<Next, AuthError>>;
   /// The browser's answer to the last step: the callback's query, form or JSON body, with the

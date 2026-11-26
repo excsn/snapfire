@@ -59,11 +59,14 @@ How `begin` and `advance` settle the provider's `Next`:
 
 Maps what a provider completes with onto the application's own accounts. `Send + Sync`.
 
-* `fn resolve(&self, resolve: Resolve) -> BoxFuture<'_, Result<Identity, AuthError>>`
+* `fn resolve(&self, resolve: Resolve) -> BoxFuture<'_, Result<Resolved, AuthError>>`
 * A sign-in keeps the identity it answers. An enrol is accepted when it answers the identity signed in, which is how a method whose subject is not the application's id is linked to an account.
-* `pub struct Resolve { pub method: Option<String>, pub intent: Intent, pub completed: Identity, pub current: Option<Identity> }`, `Debug`, `Clone`, `#[non_exhaustive]`.
+* `pub struct Resolve { pub method: Option<String>, pub intent: Intent, pub completed: Identity, pub tokens: ValueMap, pub current: Option<Identity> }`, `Debug`, `Clone`, `#[non_exhaustive]`.
   * `method` is `outcome.method`, else the method `Start` named, else `None`.
-  * `completed` is `outcome.identity`. `current` is the session's identity when the flow began.
+  * `completed` is `outcome.identity`. `tokens` is `outcome.tokens`. `current` is the session's identity when the flow began.
+* `pub struct Resolved { pub identity: Identity, pub tokens: ValueMap }`, `Debug`, `Clone`, `#[non_exhaustive]`.
+  * `Resolved::new(identity: Identity, tokens: ValueMap) -> Self`
+  * `tokens` is merged into custody in place of the method's. A token of `resolve.tokens` the answer leaves out is not kept. A token it adds is.
 
 ### `Step`
 

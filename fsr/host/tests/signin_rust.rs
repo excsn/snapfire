@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use futures_util::future::{ready, BoxFuture};
-use snapfire_fsr_auth::{AuthError, DevProvider, Resolve, Resolver};
+use snapfire_fsr_auth::{AuthError, DevProvider, Resolve, Resolved, Resolver};
 use snapfire_fsr_core::ValueMap;
 use snapfire_fsr_host::{AuthFlow, Host, HostBuilder};
 use snapfire_fsr_runtime::{Identity, SessionCell};
@@ -25,9 +25,9 @@ fn dir(auth: &str) -> PathBuf {
 struct Accounts;
 
 impl Resolver for Accounts {
-  fn resolve(&self, resolve: Resolve) -> BoxFuture<'_, Result<Identity, AuthError>> {
+  fn resolve(&self, resolve: Resolve) -> BoxFuture<'_, Result<Resolved, AuthError>> {
     let method = resolve.method.unwrap_or_default();
-    Box::pin(ready(Ok(Identity::new(format!("acct-{}-via-{method}", resolve.completed.subject), ValueMap::default()))))
+    Box::pin(ready(Ok(Resolved::new(Identity::new(format!("acct-{}-via-{method}", resolve.completed.subject), ValueMap::default()), resolve.tokens))))
   }
 }
 

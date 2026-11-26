@@ -1026,7 +1026,23 @@ let host = Host::from(".")?
   .build()?;
 ```
 
-The resolver is told the method that completed, the intent, the identity the provider completed with and the one signed in. On a sign-in the session keeps what it answers. An enrol is accepted when it answers the identity signed in, which is how a method whose subject is not the application's id is linked. Without a resolver the session keeps the provider's subject and an enrol must complete with the subject signed in.
+The resolver is told the method that completed, the intent, the identity the provider completed with, the tokens it completed with and the identity signed in. It answers the identity with the tokens custody should keep:
+
+```rust
+impl Resolver for ToAccount {
+  fn resolve(&self, resolve: Resolve) -> BoxFuture<'_, Result<Resolved, AuthError>> {
+    Box::pin(async move {
+      let id_token = resolve.tokens.get("id_token").cloned().unwrap_or(Value::Null);
+      let account = self.accounts.sign_in(resolve.method.as_deref(), id_token).await?;
+      let mut tokens = resolve.tokens;
+      tokens.insert("account_session".to_owned(), Value::str(account.session));
+      Ok(Resolved::new(Identity::new(account.id, ValueMap::default()), tokens))
+    })
+  }
+}
+```
+
+A token left out of the answer is not kept. On a sign-in the session keeps the identity it answers. An enrol is accepted when it answers the identity signed in, which is how a method whose subject is not the application's id is linked. Without a resolver the session keeps the provider's subject and an enrol must complete with the subject signed in.
 
 Every write, an action, a route handler, an island step, a sign-in post or a form, is checked by where the browser says it came from. `Sec-Fetch-Site` of `same-origin` or `none` passes; `same-site` or `cross-site` is refused, so a sibling subdomain cannot post either. A browser that sends no `Sec-Fetch-Site` is judged by `Origin` against the request's host or `document.origin`. A request with neither header is not a browser carrying the visitor's cookie, so it passes. `server.trusted_origins` names the other origins a write may come from. An OIDC method whose issuer posts its callback back, Apple's, adds that issuer itself. A refused write is answered 403.
 

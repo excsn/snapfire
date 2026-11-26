@@ -103,9 +103,12 @@ impl Auth {
       }
       Next::Complete(outcome) => {
         let current = opened.cell.identity();
-        let identity = match &self.resolver {
-          Some(resolver) => resolver.resolve(Resolve { method: outcome.method.clone().or(flow.method.clone()), intent: flow.intent, completed: outcome.identity, current: current.clone() }).await?,
-          None => outcome.identity,
+        let (identity, tokens) = match &self.resolver {
+          Some(resolver) => {
+            let resolved = resolver.resolve(Resolve { method: outcome.method.clone().or(flow.method.clone()), intent: flow.intent, completed: outcome.identity, tokens: outcome.tokens, current: current.clone() }).await?;
+            (resolved.identity, resolved.tokens)
+          }
+          None => (outcome.identity, outcome.tokens),
         };
         let signed_in = match flow.intent {
           Intent::Enrol => {
@@ -119,7 +122,7 @@ impl Auth {
             true
           }
         };
-        opened.tokens.merge(outcome.tokens);
+        opened.tokens.merge(tokens);
         Ok(Step::Complete { to: flow.return_to, signed_in })
       }
     }
