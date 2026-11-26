@@ -586,6 +586,7 @@ impl Host {
     let server_modules = ServerModules::of(&manifest);
     let shell_consts = (!manifest.consts.is_empty()).then_some(&manifest.consts);
     let shell_theme = manifest.theme.take().map(|body| snapfire_fsr_ir::PreparedBody::new(body, shell_consts));
+    let lowers = !manifest.components.is_empty() || manifest.middleware.is_some() || manifest.sources.iter().any(|s| s.body.is_some()) || manifest.actions.iter().any(|a| a.body.is_some()) || manifest.handlers.iter().any(|h| h.body.is_some());
     let shell_plan = snapfire_fsr_plan::Manifest::new(manifest.routes.clone())
       .with_intercepts(manifest.intercepts.clone())
       .with_theme(None, std::mem::take(&mut manifest.themes))
@@ -623,6 +624,7 @@ impl Host {
       mounts: Vec::new(),
       http2: None,
       every_locale: false,
+      lowers,
       hand_built: false,
       pending: None,
     })

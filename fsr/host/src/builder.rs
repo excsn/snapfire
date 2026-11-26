@@ -47,6 +47,8 @@ pub struct HostBuilder {
   /// Overrides `server.http2` for a host built in Rust.
   pub(crate) http2: Option<bool>,
   pub(crate) every_locale: bool,
+  /// Whether the plan holds a lowered body, the only code that formats with locale data.
+  pub(crate) lowers: bool,
   /// Whether a route, source, action, handler, evaluator, extension, native
   /// module or `#[service]` was registered on the builder, which a rebuild
   /// from the artifact alone would drop.
@@ -626,7 +628,7 @@ impl HostBuilder {
     let Artifact { config, plan, contract: mut own_contract } = self.artifact;
     match self.every_locale {
       true => snapfire_fsr_ir::intl_data::IntlData::uninstall(),
-      false => locale::install_data(&config, &plan).map_err(|e| HostError::Config(config.root.clone(), e))?,
+      false => locale::install_data(&config, &plan, self.lowers).map_err(|e| HostError::Config(config.root.clone(), e))?,
     }
     let manifest = self.shell_plan;
 
