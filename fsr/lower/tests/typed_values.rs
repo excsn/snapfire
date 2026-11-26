@@ -167,3 +167,19 @@ fn a_loader_s_helper_reads_its_typed_parameter_as_that_kind() {
   assert_eq!(fields.get("ref"), Some(&Value::str("abc")));
   assert_eq!(fields.get("host"), Some(&Value::str("a.example")));
 }
+
+#[test]
+fn a_typed_array_prop_takes_its_kind_from_the_props_type() {
+  let typed = "export default function Viewer({ bytes }: { bytes: Uint8Array }) {\n  return <p>{bytes.toBase64()} {bytes.length} {bytes.toHex()}</p>;\n}\n";
+  let page = "import Viewer from \"@src/Viewer\";\nfunction made() {\n  return { bytes: new Uint8Array([104, 105]) };\n}\nexport default function Page() {\n  const v = made();\n  return <Viewer bytes={v.bytes} />;\n}\n";
+  assert_eq!(html("typed_array_inline", &[("src/Viewer.tsx", typed), ("routes/page.tsx", page)]).as_deref(), Ok("<p>aGk= 2 6869</p>"));
+  let aliased = "type Props = { bytes: Uint8Array };\nexport default function Viewer(props: Props) {\n  return <p>{props.bytes.toBase64()}</p>;\n}\n";
+  assert_eq!(html("typed_array_alias", &[("src/Viewer.tsx", aliased), ("routes/page.tsx", page)]).as_deref(), Ok("<p>aGk=</p>"));
+}
+
+#[test]
+fn a_helper_s_typed_array_parameter_keeps_its_kind_in_the_helper() {
+  let helpers = "export function encoded(bytes: Uint8Array): string {\n  return bytes.toBase64();\n}\nexport const total = (samples: Float32Array) => samples.reduce((sum, n) => sum + n, 0);\n";
+  let page = "import { encoded, total } from \"@src/helpers\";\nexport default function Page() {\n  return <p>{encoded(new Uint8Array([104, 105]))} {total(new Float32Array([1.5, 2.5]))}</p>;\n}\n";
+  assert_eq!(html("typed_array_helper", &[("src/helpers.ts", helpers), ("routes/page.tsx", page)]).as_deref(), Ok("<p>aGk= 4</p>"));
+}

@@ -80,7 +80,7 @@ impl Kind {
     }
   }
 
-  /// The kind a type annotation names: `Map<K, V>`, `Set<T>`, `Date`, `URLSearchParams`, `URL` or `bigint`.
+  /// The kind a type annotation names: `Map<K, V>`, `Set<T>`, `Date`, `URLSearchParams`, `URL`, a typed array or `bigint`.
   pub(crate) fn of_type(ty: &js::TSType) -> Option<Kind> {
     Kind::of_type_in(ty, &[])
   }
@@ -99,6 +99,7 @@ impl Kind {
           "Date" => Some(Kind::Date),
           "URLSearchParams" => Some(Kind::Query),
           "URL" => Some(Kind::Url),
+          name if crate::forms::TYPED_ARRAYS.contains(&name) => Some(Kind::Typed),
           name => match aliases.iter().find(|(n, _)| n == name).map(|(_, kind)| *kind)? {
             AliasKind::Fixed(kind) => Some(kind),
             AliasKind::Param(i) => Kind::of_type_in(r.type_arguments.as_ref()?.params.get(i)?, aliases),

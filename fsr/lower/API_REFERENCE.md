@@ -997,7 +997,7 @@ What lowers. Anything not listed is a `Residue`.
 * In a body, `m.set(k, v)`, `m.delete(k)` and `s.add(x)` on a local are writes.
 * `new` of anything else is residue.
 * `new Date(...)`, a bigint literal and `BigInt(x)` give their kinds the same way.
-* A prop has a kind where the props parameter's type names `Map<K, V>`, `ReadonlyMap`, `Set<T>`, `ReadonlySet`, `Date`, `URLSearchParams` or `bigint`, in place or through a `type` or `interface` the file declares.
+* A prop has a kind where the props parameter's type names `Map<K, V>`, `ReadonlyMap`, `Set<T>`, `ReadonlySet`, `Date`, `URLSearchParams`, `URL`, a typed array such as `Uint8Array` or `bigint`, in place or through a `type` or `interface` the file declares.
 * Without a type, a prop has the kind every placement in the first file to place the component passes. The type wins where both say something.
 * A placement passing a known kind that differs from the kind the component read is residue at that placement.
 * Each placement carries the kinds it knows under `render::TYPES_PROP`, `$t`.
