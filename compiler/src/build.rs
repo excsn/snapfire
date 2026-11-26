@@ -52,6 +52,9 @@ pub struct Options {
   pub driven: bool,
   /// The classes file a stylesheet using Tailwind reads, relative to the root.
   pub tailwind_classes: Option<PathBuf>,
+  /// Classes stylesheets outside this build define, one per line, relative to the root: a site's
+  /// shell's. A class it lists is not reported as unknown.
+  pub defined_classes: Option<PathBuf>,
   /// The vendor tree a stylesheet using Tailwind reads classes from, relative to the root, with
   /// the URL prefix the import map names it under.
   pub tailwind_vendor: Option<(PathBuf, String)>,
@@ -101,6 +104,8 @@ pub struct Build {
   tailwind_unknown: BTreeMap<PathBuf, Vec<(String, String)>>,
   /// For each stylesheet that does not, the classes its selectors name.
   plain_classes: BTreeMap<PathBuf, BTreeSet<String>>,
+  /// `Options::defined_classes` under the root, read each time the unknown classes are reported.
+  defined_elsewhere: Option<PathBuf>,
   /// The classes each script and each plugin source names where a class goes, read when a
   /// stylesheet uses Tailwind, so islands the driver never listed get their utilities.
   source_classes: BTreeMap<PathBuf, Vec<String>>,
@@ -332,6 +337,7 @@ pub fn full(opts: &Options, banner: bool) -> Result<Build> {
     style_readers: HashMap::new(),
     tailwind_unknown: BTreeMap::new(),
     plain_classes: BTreeMap::new(),
+    defined_elsewhere: opts.defined_classes.as_ref().map(|file| opts.root.join(file)),
     source_classes: BTreeMap::new(),
     source_imports: BTreeMap::new(),
     vendor_classes: Vec::new(),
@@ -439,9 +445,10 @@ impl Build {
   pub fn report_unknown_classes(&self) {
     let mut sheets = self.tailwind_unknown.values();
     let Some(first) = sheets.next() else { return };
+    let elsewhere: BTreeSet<String> = self.defined_elsewhere.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).map(|text| text.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned).collect()).unwrap_or_default();
     let rest: Vec<BTreeSet<&str>> = sheets.map(|u| u.iter().map(|(c, _)| c.as_str()).collect()).collect();
     for (class, modules) in first {
-      if rest.iter().all(|other| other.contains(class.as_str())) && !self.plain_classes.values().any(|defined| defined.contains(class)) {
+      if rest.iter().all(|other| other.contains(class.as_str())) && !self.plain_classes.values().any(|defined| defined.contains(class)) && !elsewhere.contains(class) {
         match modules.is_empty() {
           true => eprintln!("⚠️  `{class}` is not a Tailwind utility and no stylesheet defines it"),
           false => eprintln!("⚠️  `{class}` in {modules} is not a Tailwind utility and no stylesheet defines it"),

@@ -97,6 +97,11 @@ struct Args {
   #[arg(long)]
   tailwind_classes: Option<PathBuf>,
 
+  /// Classes stylesheets outside this build define, relative to root, one per line: a site's
+  /// shell's, which the page loads beside the site's own. A class it lists is not reported as unknown
+  #[arg(long)]
+  defined_classes: Option<PathBuf>,
+
   /// The vendor tree a stylesheet using Tailwind reads the imported packages' classes from,
   /// relative to root: a package's `tailwind.classes` when it ships one, else its modules
   #[arg(long, requires = "tailwind_vendor_base")]
@@ -161,6 +166,7 @@ fn main() -> Result<()> {
     overlay: args.overlay,
     asset_map: args.asset_map,
     tailwind_classes: args.tailwind_classes,
+    defined_classes: args.defined_classes,
     tailwind_vendor: args.tailwind_vendor.zip(args.tailwind_vendor_base),
     plugin_compilers: args.plugin_compiler.into_iter().collect(),
     emit_tailwind_classes: args.emit_tailwind_classes,

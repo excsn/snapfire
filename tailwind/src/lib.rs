@@ -28,6 +28,8 @@ pub use at_import::{LoadStylesheet, Loaded, TAILWIND_BASE, tailwind_stylesheet};
 #[doc = include_str!("../README.USAGE.md")]
 pub struct UsageGuide;
 
+mod defined;
+pub use defined::defined_classes;
 pub use features::Features;
 pub use optimize::{OptimizeOptions, optimize};
 

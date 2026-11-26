@@ -42,3 +42,20 @@ fn test_a_package_build_writes_its_class_list() {
   let facts = fs::read_to_string(fixture.root().join("dist/.snapfire-build.json")).unwrap();
   assert!(facts.contains("\"tailwind.classes\""), "the list is one of the build's outputs: {facts}");
 }
+
+#[test]
+fn test_a_class_the_shell_defines_is_not_reported_as_unknown() {
+  let warned = |defined: bool| {
+    let fixture = Fixture::new("tailwind-shell-classes");
+    let mut cmd = get_snapfirec_cmd();
+    cmd.arg("--root").arg(fixture.root());
+    if defined {
+      cmd.args(["--defined-classes", "shell.classes"]);
+    }
+    let assert = run_snapfirec(&mut cmd);
+    String::from_utf8(assert.get_output().stderr.clone()).unwrap()
+  };
+  assert!(warned(false).contains("`card`"), "the site alone does not know the shell's class: {}", warned(false));
+  let with_shell = warned(true);
+  assert!(!with_shell.contains("`card`"), "{with_shell}");
+}
