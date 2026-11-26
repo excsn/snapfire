@@ -450,7 +450,7 @@ builder.topics(|topic, session, identity| match topic.strip_prefix("room/") {
 
 It is asked once per topic as the stream opens, against the session the request's cookie names and one refusal refuses the stream with 403 naming the topic rather than opening it half. Without a rule any topic may be followed by anyone. How a session comes to hold what the rule reads is the application's: `chat_react_ts` records the room in the session from the room's own loader, so opening a room is joining it.
 
-Publishing reaches the streams this process is holding. Behind several replicas each instance reaches its own, so a topic that must reach every reader needs a bus behind `publish`, which is not built.
+Publishing reaches the streams this process is holding. Behind several replicas each instance reaches its own and the host carries nothing between them. For a topic that must reach every reader, send the topic's name over the messaging the application already runs and have each instance call `publish` when it hears it. `publish` can be called from any task.
 
 ## Taking What a Page Sends
 
