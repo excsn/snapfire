@@ -3,7 +3,7 @@ use std::sync::Arc;
 use snapfire_fsr_core::{Value, ValueMap};
 use snapfire_fsr_session::Opened;
 
-use crate::provider::{AuthError, IdentityProvider, Intent, Next, Start};
+use crate::provider::{AuthError, IdentityProvider, Intent, Next, Resolve, Resolver, Start};
 
 const FLOW_STATE_KEY: &str = "_sf_auth";
 
@@ -24,11 +24,18 @@ pub enum Step {
 /// answer is bound to the session that began.
 pub struct Auth {
   provider: Arc<dyn IdentityProvider>,
+  resolver: Option<Arc<dyn Resolver>>,
 }
 
 impl Auth {
   pub fn new(provider: Arc<dyn IdentityProvider>) -> Self {
-    Self { provider }
+    Self { provider, resolver: None }
+  }
+
+  /// Every completed step's identity is asked of `resolver` before the session keeps it.
+  pub fn with_resolver(mut self, resolver: Arc<dyn Resolver>) -> Self {
+    self.resolver = Some(resolver);
+    self
   }
 
   pub fn provider(&self) -> &Arc<dyn IdentityProvider> {
@@ -44,9 +51,9 @@ impl Auth {
       Intent::Enrol => Start { identity, ..start },
       _ => start,
     };
-    let flow = Flow { return_to: start.return_to.clone(), intent: start.intent };
+    let flow = Flow { return_to: start.return_to.clone(), intent: start.intent, method: start.method.clone() };
     let next = self.provider.begin(start).await?;
-    self.settle(opened, flow, next)
+    self.settle(opened, flow, next).await
   }
 
   /// Seeds flow state when none is in progress, so a login page reached by a typed URL or a direct
@@ -81,10 +88,10 @@ impl Auth {
       _ => ValueMap::default(),
     };
     let next = self.provider.advance(params, state).await?;
-    self.settle(opened, flow, next)
+    self.settle(opened, flow, next).await
   }
 
-  fn settle(&self, opened: &Opened, flow: Flow, next: Next) -> Result<Step, AuthError> {
+  async fn settle(&self, opened: &Opened, flow: Flow, next: Next) -> Result<Step, AuthError> {
     match next {
       Next::Redirect { to, state } => {
         flow.keep(opened, state);
@@ -95,16 +102,20 @@ impl Auth {
         Ok(Step::Present { kind, data })
       }
       Next::Complete(outcome) => {
+        let current = opened.cell.identity();
+        let identity = match &self.resolver {
+          Some(resolver) => resolver.resolve(Resolve { method: outcome.method.clone().or(flow.method.clone()), intent: flow.intent, completed: outcome.identity, current: current.clone() }).await?,
+          None => outcome.identity,
+        };
         let signed_in = match flow.intent {
           Intent::Enrol => {
-            let current = opened.cell.identity().map(|identity| identity.subject);
-            if current.as_deref() != Some(outcome.identity.subject.as_str()) {
+            if current.map(|identity| identity.subject).as_deref() != Some(identity.subject.as_str()) {
               return Err(AuthError::Denied("the method enrolled belongs to another identity".to_owned()));
             }
             false
           }
           _ => {
-            opened.cell.set_identity(Some(outcome.identity));
+            opened.cell.set_identity(Some(identity));
             true
           }
         };
@@ -126,6 +137,7 @@ impl Auth {
 struct Flow {
   return_to: String,
   intent: Intent,
+  method: Option<String>,
 }
 
 impl Flow {
@@ -138,13 +150,20 @@ impl Flow {
       Some(Value::Str(intent)) if intent.as_str() == "enrol" => Intent::Enrol,
       _ => Intent::SignIn,
     };
-    Self { return_to, intent }
+    let method = match kept.shift_remove("method") {
+      Some(Value::Str(method)) => Some(method.to_string()),
+      _ => None,
+    };
+    Self { return_to, intent, method }
   }
 
   fn keep(self, opened: &Opened, state: ValueMap) {
     let mut kept = ValueMap::default();
     kept.insert("return_to".to_owned(), Value::str(self.return_to));
     kept.insert("intent".to_owned(), Value::str(if self.intent == Intent::Enrol { "enrol" } else { "sign_in" }));
+    if let Some(method) = self.method {
+      kept.insert("method".to_owned(), Value::str(method));
+    }
     kept.insert("state".to_owned(), Value::Map(state));
     opened.tokens.set(FLOW_STATE_KEY, Value::Map(kept));
   }

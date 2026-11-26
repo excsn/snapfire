@@ -995,6 +995,39 @@ A Rust host hands in any `IdentityProvider` instead and the login page is `auth.
 let host = Host::from(".")?.identity(Arc::new(my_provider)).build()?;
 ```
 
+A method can stay in the configuration while its provider is the application's own. `provider = "rust"` is filled by `identity_method` under the method's name. A passkey method's `store = "rust"` takes the store `passkey_store` was given, such as one several host copies share. A `resolver` maps what each sign-in or enrol completes with onto the application's accounts before the session keeps it, so a Google `sub` can sign in as the account it was linked to:
+
+```toml
+[auth]
+login = "/login"
+second_factor = "passkey"
+
+[[auth.methods]]
+name = "password"
+provider = "rust"
+
+[[auth.methods]]
+name = "google"
+provider = "oidc"
+preset = "google"
+client_id = "..."
+
+[[auth.methods]]
+name = "passkey"
+provider = "passkey"
+store = "rust"
+```
+
+```rust
+let host = Host::from(".")?
+  .identity_method("password", Arc::new(password))
+  .passkey_store(Arc::new(passkeys))
+  .resolver(Arc::new(to_account))
+  .build()?;
+```
+
+The resolver is told the method that completed, the intent, the identity the provider completed with and the one signed in. On a sign-in the session keeps what it answers. An enrol is accepted when it answers the identity signed in, which is how a method whose subject is not the application's id is linked. Without a resolver the session keeps the provider's subject and an enrol must complete with the subject signed in.
+
 Every write, an action, a route handler, an island step, a sign-in post or a form, is checked by where the browser says it came from. `Sec-Fetch-Site` of `same-origin` or `none` passes; `same-site` or `cross-site` is refused, so a sibling subdomain cannot post either. A browser that sends no `Sec-Fetch-Site` is judged by `Origin` against the request's host or `document.origin`. A request with neither header is not a browser carrying the visitor's cookie, so it passes. `server.trusted_origins` names the other origins a write may come from. An OIDC method whose issuer posts its callback back, Apple's, adds that issuer itself. A refused write is answered 403.
 
 A CSRF token is the opt-in second defence. Under `session.csrf = "identified"` the host mints and verifies one once a session is identified; under `always` for any session whose page renders it. The token scheme is `single_use` by default, a fresh token per rendered form that verifies once, with the newest `csrf_outstanding` still valid so several forms may be open; `session` for one token per session; `derived` for the hmac of the session id. Signing in and signing out rotate whatever the scheme holds. Requests that overlap keep each other's tokens and session writes, since a save merges with what the store holds now. That holds within one process and has no effect on a sealed cookie. A scheme of the application's own goes on the builder, `.csrf(Arc::new(my_scheme))`, an implementation of `snapfire_fsr_session::CsrfScheme`. A token is minted when a render reads the `csrf_token` prop and not before, so a page without a form mints nothing. Every render, middleware, handler and action runs with the session's token custody bound to its services, so a loader's outbound call carries what the callback stored. Bodies see `identity` and the `csrf_token` prop and never the custody. Which client sends the token is written per client, `bearer = true` for `access_token` or a string naming another custody key; a client without it sends nothing, so a third-party API never sees a user's credential. When custody holds an `expires_at` that has passed, the provider's `refresh` renews the tokens before the call carries them. A call a client refuses as unauthorized is refreshed and run once more; a service provider refreshes through `refreshSignIn`. The boot report says which:

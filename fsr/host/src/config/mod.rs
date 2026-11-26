@@ -1336,7 +1336,10 @@ impl AuthSection {
   }
 }
 
-pub const PROVIDERS: &[&str] = &["file", "service", "oidc", "passkey"];
+pub const PROVIDERS: &[&str] = &["file", "service", "oidc", "passkey", "rust"];
+
+/// A passkey method's `store` when the host builder supplies the store: `HostBuilder::passkey_store`.
+pub const RUST_STORE: &str = "rust";
 
 /// The issuers `[auth] preset` names.
 pub const PRESETS: &[&str] = &["google", "microsoft", "apple"];

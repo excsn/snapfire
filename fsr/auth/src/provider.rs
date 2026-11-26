@@ -74,11 +74,13 @@ impl Next {
 pub struct AuthOutcome {
   pub identity: Identity,
   pub tokens: ValueMap,
+  /// The method that completed, set by [`crate::Methods`] for the one it ran.
+  pub method: Option<String>,
 }
 
 impl AuthOutcome {
   pub fn new(identity: Identity, tokens: ValueMap) -> Self {
-    Self { identity, tokens }
+    Self { identity, tokens, method: None }
   }
 }
 
@@ -111,6 +113,26 @@ impl std::error::Error for AuthError {}
 
 /// One way of proving who the visitor is, as a sequence of steps. Only value-model data crosses
 /// it, so a provider in another process is the same trait over a transport.
+/// What a method completed with, asked of a [`Resolver`] before the session keeps it.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct Resolve {
+  /// The method the visitor chose, `None` for a provider's default.
+  pub method: Option<String>,
+  pub intent: Intent,
+  /// The identity the provider completed with: an issuer's `sub`, a passkey's owner.
+  pub completed: Identity,
+  /// The identity signed in when the flow began, which an enrol adds the method to.
+  pub current: Option<Identity>,
+}
+
+/// Maps what a provider completes with onto the application's own accounts. A sign-in keeps the
+/// identity it answers. An enrol is accepted when it answers the identity signed in, which is how
+/// a method whose subject is not the application's id is linked. An error refuses the step.
+pub trait Resolver: Send + Sync {
+  fn resolve(&self, resolve: Resolve) -> BoxFuture<'_, Result<Identity, AuthError>>;
+}
+
 pub trait IdentityProvider: Send + Sync {
   fn begin(&self, start: Start) -> BoxFuture<'_, Result<Next, AuthError>>;
   /// The browser's answer to the last step: the callback's query, form or JSON body, with the

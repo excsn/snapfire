@@ -610,6 +610,8 @@ impl Host {
       prerendered: None,
       #[cfg(feature = "auth")]
       identity: None,
+      #[cfg(feature = "auth")]
+      sign_in: crate::signin::RustSignIn::default(),
       reloader: None,
       sites_mounter: None,
       reload_checks: Vec::new(),

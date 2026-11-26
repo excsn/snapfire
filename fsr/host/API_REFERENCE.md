@@ -492,7 +492,7 @@ The bundle's own facts, read from `dist/.snapfire-build.json`.
 
 * `pub struct config::AuthSection { pub provider: Option<String>, pub login: String, pub users: Option<String>, pub client: Option<String>, pub methods: Vec<MethodSection>, pub second_factor: Option<String>, .. }`. For a single method it also carries every `MethodSection` field from `issuer` to `verification`.
 * One method is `provider` with its `users` or `client`. Several are `[[auth.methods]]`. Naming both or neither is refused.
-* `provider`: one of `config::PROVIDERS`, `["file", "service", "oidc", "passkey"]`.
+* `provider`: one of `config::PROVIDERS`, `["file", "service", "oidc", "passkey", "rust"]`.
 * `login` (default `/login`): the application's login page. It must start with `/`.
 * `users` (default `auth.toml`): the `file` provider's table, relative to `config_dir`. It is read on its own, not merged with the overlays.
 * `client`: the `[clients]` entry a `service` provider sends its steps to. Required with `service` and checked against the table.
@@ -512,7 +512,9 @@ One `[[auth.methods]]` entry.
   * `microsoft` uses `tenant`, `common` when absent. `scopes` overrides the scopes and `claims` adds renamed claims.
   * In development, while a named secret has no value, the method is `DevProvider::stand_in` over its `users` table. The boot report names it `oidc <preset or issuer>, a stand-in until secrets.<name> has a value`.
   * Outside development a secret with no value is a boot error naming `C5_SECRETS__<NAME>__VALUE`. So is a missing `document.origin`.
+* A `rust` method is the provider `HostBuilder::identity_method` registered under its `name`. A build without one is a boot error naming the method. The boot report names it `rust`.
 * A `passkey` method is `snapfire_fsr_passkey::Passkeys` over `FilePasskeys` at `passkeys.json` inside `store`, a directory relative to `Config::root`.
+  * `store = "rust"` (`config::RUST_STORE`) is the store `HostBuilder::passkey_store` was given instead. A build without one is a boot error naming the method.
   * Loading refuses a passkey method without `store`, a `store` whose first component is `config` and a section where every method is a passkey.
   * The relying party is `document.origin`'s host and the origin itself. In development without an origin it is `localhost` and `http://localhost:<port of server.listen>`. Outside development a missing origin is a boot error.
   * `rp_name`: `document.title` when absent, else the RP ID.
@@ -765,6 +767,9 @@ A built application as the host reads it.
 * `prerendered(self, dir: impl Into<PathBuf>) -> Self`: where prerendered documents are read from, over `server.prerender`.
 * `meta(self, name: impl Into<String>, meta: Arc<dyn Metadata>) -> Self`: describes the segment whose data source is `name` once its data has loaded. As `AppBuilder::meta`.
 * `identity(self, provider: Arc<dyn IdentityProvider>) -> Self`, `auth` feature: the provider behind the `/auth/` routes, in place of the one `[auth]` names. The login page is `auth.login` when the section is written, else `/login`.
+* `identity_method(self, name: impl Into<String>, provider: Arc<dyn IdentityProvider>) -> Self`, `auth` feature: the provider of the `[[auth.methods]]` entry named `name` that says `provider = "rust"`.
+* `passkey_store(self, store: Arc<dyn snapfire_fsr_passkey::PasskeyStore>) -> Self`, `passkey` feature: the store of a passkey method that says `store = "rust"`.
+* `resolver(self, resolver: Arc<dyn snapfire_fsr_auth::Resolver>) -> Self`, `auth` feature: maps what each sign-in or enrol completes with onto the application's accounts before the session keeps it, for the provider `identity` gave and the one `[auth]` builds alike. See `Auth::with_resolver`.
 * `extension<F>(self, name: impl Into<String>, reach: Reach, f: F) -> Self where F: Fn(&Ambient, &[Value]) -> Result<Value, Fail> + Send + Sync + 'static`: the Rust half of a native pair, forwarded to `AppBuilder::extension`.
   * `name` is `module.member`, as the `native(..)` declaration under `ext/` spells it.
   * A plan calling a name nothing registers fails `build` with `BindError::UnknownExtension`.

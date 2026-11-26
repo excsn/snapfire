@@ -33,6 +33,8 @@ pub struct HostBuilder {
   pub(crate) prerendered: Option<PathBuf>,
   #[cfg(feature = "auth")]
   pub(crate) identity: Option<Arc<dyn IdentityProvider>>,
+  #[cfg(feature = "auth")]
+  pub(crate) sign_in: crate::signin::RustSignIn,
   pub(crate) reloader: Option<Reloader>,
   pub(crate) sites_mounter: Option<SitesMounter>,
   pub(crate) reload_checks: Vec<Arc<dyn ReloadCheck>>,
@@ -196,6 +198,31 @@ impl HostBuilder {
   #[cfg(feature = "auth")]
   pub fn identity(mut self, provider: Arc<dyn IdentityProvider>) -> Self {
     self.identity = Some(provider);
+    self
+  }
+
+  /// The provider behind the `[[auth.methods]]` entry named `name` that says `provider = "rust"`:
+  /// a check against the application's own accounts, which no config can describe.
+  #[cfg(feature = "auth")]
+  pub fn identity_method(mut self, name: impl Into<String>, provider: Arc<dyn IdentityProvider>) -> Self {
+    self.sign_in.methods.push((name.into(), provider));
+    self
+  }
+
+  /// Where a `passkey` method written `store = "rust"` keeps its passkeys, in place of a
+  /// directory: a store several host copies share.
+  #[cfg(feature = "passkey")]
+  pub fn passkey_store(mut self, store: Arc<dyn snapfire_fsr_passkey::PasskeyStore>) -> Self {
+    self.sign_in.passkeys = Some(store);
+    self
+  }
+
+  /// Maps what each sign-in or enrol completes with onto the application's own accounts before
+  /// the session keeps it, whichever provider is mounted. Without one the session keeps the
+  /// provider's subject and an enrol must complete with the subject signed in.
+  #[cfg(feature = "auth")]
+  pub fn resolver(mut self, resolver: Arc<dyn snapfire_fsr_auth::Resolver>) -> Self {
+    self.sign_in.resolver = Some(resolver);
     self
   }
 
@@ -1083,7 +1110,7 @@ impl HostBuilder {
           .unwrap_or_else(|| "/login".to_owned());
         Some((
           Mounted {
-            auth: Auth::new(provider),
+            auth: self.sign_in.auth(provider),
             login_path,
           },
           "custom".to_owned(),
@@ -1092,7 +1119,7 @@ impl HostBuilder {
       (None, Some(section)) => {
         let mut built = Vec::new();
         for method in section.all_methods() {
-          let (provider, name) = crate::signin::method_provider(&method, &config, &app.services, &prefix)?;
+          let (provider, name) = crate::signin::method_provider(&method, &config, &app.services, &prefix, &self.sign_in)?;
           built.push((method.name.clone(), name, provider));
         }
         let (provider, name): (Arc<dyn IdentityProvider>, String) = match (built.len(), &section.second_factor) {
@@ -1115,7 +1142,7 @@ impl HostBuilder {
         };
         Some((
           Mounted {
-            auth: Auth::new(provider),
+            auth: self.sign_in.auth(provider),
             login_path: section.login.clone(),
           },
           name,

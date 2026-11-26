@@ -6,4 +6,4 @@ mod provider;
 pub use auth::{Auth, Step};
 pub use compose::{Methods, Sequence};
 pub use dev::{password_form, DevProvider};
-pub use provider::{AuthError, AuthOutcome, IdentityProvider, Intent, Next, Start};
+pub use provider::{AuthError, AuthOutcome, IdentityProvider, Intent, Next, Resolve, Resolver, Start};

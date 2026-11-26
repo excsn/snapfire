@@ -7,6 +7,7 @@ The `IdentityProvider` trait, the sign-in flow over it, provider composition and
 * [1. The Flow](#1-the-flow)
   * [`Auth`](#auth)
   * [`Step`](#step)
+  * [`Resolver`](#resolver)
 * [2. Providers](#2-providers)
   * [`IdentityProvider`](#identityprovider)
   * [`Start`](#start)
@@ -30,9 +31,10 @@ The `IdentityProvider` trait, the sign-in flow over it, provider composition and
 
 ### `Auth`
 
-The sign-in flow over one `IdentityProvider`. Holds the provider and no other state.
+The sign-in flow over one `IdentityProvider`. Holds the provider and an optional `Resolver`. It keeps no other state.
 
 * `pub fn new(provider: Arc<dyn IdentityProvider>) -> Self`
+* `pub fn with_resolver(self, resolver: Arc<dyn Resolver>) -> Self`: every `Complete` is asked of `resolver` before the session keeps it.
 * `pub fn provider(&self) -> &Arc<dyn IdentityProvider>`
 * `pub async fn begin(&self, opened: &Opened, start: Start) -> Result<Step, AuthError>`: drops any flow in progress, then calls `provider.begin(start)`.
   * An `Intent::Enrol` start on a session with no identity is `AuthError::Denied` and the provider is not called.
@@ -46,11 +48,22 @@ The sign-in flow over one `IdentityProvider`. Holds the provider and no other st
 
 How `begin` and `advance` settle the provider's `Next`:
 
-* `Redirect` and `Present` store the flow under the token key `_sf_auth`: `return_to`, the intent and the step's `state`.
-* `Complete` on a sign-in calls `opened.cell.set_identity(Some(outcome.identity))`.
-* `Complete` on an enrolment whose subject is not the session's is `AuthError::Denied`. The identity is left unchanged.
+* `Redirect` and `Present` store the flow under the token key `_sf_auth`: `return_to`, the intent, the method `start` named and the step's `state`.
+* With a resolver, `Complete` first asks it for the identity to keep. An error from it is the step's error and the session is left unchanged.
+* `Complete` on a sign-in calls `opened.cell.set_identity(Some(identity))`, the resolver's answer or else `outcome.identity`.
+* `Complete` on an enrolment whose subject, after the resolver, is not the session's is `AuthError::Denied`. The identity is left unchanged.
 * `Complete` merges `outcome.tokens` into `opened.tokens` in both cases.
 * `_sf_auth` is reserved in the token cell. Writing that key from application code corrupts a flow in progress and is not detected.
+
+### `Resolver`
+
+Maps what a provider completes with onto the application's own accounts. `Send + Sync`.
+
+* `fn resolve(&self, resolve: Resolve) -> BoxFuture<'_, Result<Identity, AuthError>>`
+* A sign-in keeps the identity it answers. An enrol is accepted when it answers the identity signed in, which is how a method whose subject is not the application's id is linked to an account.
+* `pub struct Resolve { pub method: Option<String>, pub intent: Intent, pub completed: Identity, pub current: Option<Identity> }`, `Debug`, `Clone`, `#[non_exhaustive]`.
+  * `method` is `outcome.method`, else the method `Start` named, else `None`.
+  * `completed` is `outcome.identity`. `current` is the session's identity when the flow began.
 
 ### `Step`
 
@@ -109,7 +122,8 @@ What a completed flow produces. `#[non_exhaustive]`: build one with `new`.
 
 * `pub identity: Identity`
 * `pub tokens: ValueMap`: merged into token custody key by key. A key already present is overwritten and a key absent from the map is kept.
-* `pub fn new(identity: Identity, tokens: ValueMap) -> Self`
+* `pub method: Option<String>`: the method that completed. `Methods` sets it to the name of the one it ran when the inner provider left it `None`.
+* `pub fn new(identity: Identity, tokens: ValueMap) -> Self`: `method` is `None`.
 
 ## 3. Composing Methods
 

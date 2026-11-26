@@ -220,8 +220,32 @@ impl Host {
 }
 
 /// The provider one configured method names and how the boot report names it.
-pub(crate) fn method_provider(method: &crate::config::MethodSection, config: &Config, services: &Arc<Services>, prefix: &str) -> Result<(Arc<dyn IdentityProvider>, String), HostError> {
+/// What a host built in Rust gives its sign-in beside the configuration: the providers of methods
+/// written `provider = "rust"`, the store of a passkey method written `store = "rust"` and the
+/// resolver every completed step goes through.
+#[derive(Default)]
+pub(crate) struct RustSignIn {
+  pub(crate) methods: Vec<(String, Arc<dyn IdentityProvider>)>,
+  #[cfg(feature = "passkey")]
+  pub(crate) passkeys: Option<Arc<dyn snapfire_fsr_passkey::PasskeyStore>>,
+  pub(crate) resolver: Option<Arc<dyn snapfire_fsr_auth::Resolver>>,
+}
+
+impl RustSignIn {
+  pub(crate) fn auth(&self, provider: Arc<dyn IdentityProvider>) -> Auth {
+    match &self.resolver {
+      Some(resolver) => Auth::new(provider).with_resolver(resolver.clone()),
+      None => Auth::new(provider),
+    }
+  }
+}
+
+pub(crate) fn method_provider(method: &crate::config::MethodSection, config: &Config, services: &Arc<Services>, prefix: &str, rust: &RustSignIn) -> Result<(Arc<dyn IdentityProvider>, String), HostError> {
   match method.provider.as_str() {
+    "rust" => match rust.methods.iter().find(|(name, _)| *name == method.name) {
+      Some((_, provider)) => Ok((provider.clone(), "rust".to_owned())),
+      None => Err(HostError::Config(config.config_dir(), format!("auth.methods `{}`: provider = \"rust\" needs HostBuilder::identity_method(\"{}\", ...)", method.name, method.name))),
+    },
     "file" => Ok((Arc::new(users_of(method, config)?), "file".to_owned())),
     "service" => {
       let client = format!("{prefix}{}", method.client.clone().unwrap_or_default());
@@ -244,7 +268,7 @@ pub(crate) fn method_provider(method: &crate::config::MethodSection, config: &Co
     #[cfg(feature = "oidc")]
     "oidc" => oidc_provider(method, config),
     #[cfg(feature = "passkey")]
-    "passkey" => passkey_provider(method, config),
+    "passkey" => passkey_provider(method, config, rust),
     #[cfg(not(feature = "oidc"))]
     "oidc" => Err(missing_feature(method, config)),
     #[cfg(not(feature = "passkey"))]
@@ -315,7 +339,7 @@ fn oidc_provider(method: &crate::config::MethodSection, config: &Config) -> Resu
 /// without `document.origin` it is `localhost` on the listening port, so the site is browsed at
 /// `http://localhost:<port>`, since a passkey is never bound to an IP address.
 #[cfg(feature = "passkey")]
-fn passkey_provider(method: &crate::config::MethodSection, config: &Config) -> Result<(Arc<dyn IdentityProvider>, String), HostError> {
+fn passkey_provider(method: &crate::config::MethodSection, config: &Config, rust: &RustSignIn) -> Result<(Arc<dyn IdentityProvider>, String), HostError> {
   let origin = match config.origin()? {
     Some(origin) => origin,
     None if config.dev() => format!("http://localhost:{}", config.server.listen.rsplit(':').next().unwrap_or("80")),
@@ -325,9 +349,12 @@ fn passkey_provider(method: &crate::config::MethodSection, config: &Config) -> R
   let rp_id = host.rsplit_once(':').filter(|(_, port)| port.chars().all(|c| c.is_ascii_digit())).map_or(host, |(name, _)| name).to_owned();
   let title = config.document.title.literal();
   let rp_name = method.rp_name.clone().or_else(|| (!title.is_empty()).then(|| title.to_owned())).unwrap_or_else(|| rp_id.clone());
-  let store = config.root.join(method.store.as_deref().unwrap_or_default()).join("passkeys.json");
+  let store: Arc<dyn snapfire_fsr_passkey::PasskeyStore> = match method.store.as_deref() {
+    Some(crate::config::RUST_STORE) => rust.passkeys.clone().ok_or_else(|| HostError::Config(config.config_dir(), format!("auth.methods `{}`: store = \"rust\" needs HostBuilder::passkey_store(...)", method.name)))?,
+    store => Arc::new(FilePasskeys::new(config.root.join(store.unwrap_or_default()).join("passkeys.json"))),
+  };
   let passkeys = PasskeyConfig::new(rp_id.clone(), rp_name, origin).require_verification(method.verification.as_deref() == Some("required"));
-  Ok((Arc::new(Passkeys::new(passkeys, Arc::new(FilePasskeys::new(store)))), format!("passkey for {rp_id}")))
+  Ok((Arc::new(Passkeys::new(passkeys, store)), format!("passkey for {rp_id}")))
 }
 
 /// What the provider's callback receives: the query on a GET, a form or a

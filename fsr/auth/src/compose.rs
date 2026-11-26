@@ -41,7 +41,12 @@ fn wrapped(next: Next, extra: ValueMap) -> Next {
   match next {
     Next::Redirect { to, state } => Next::Redirect { to, state: keep(state) },
     Next::Present { kind, data, state } => Next::Present { kind, data, state: keep(state) },
-    complete => complete,
+    Next::Complete(mut outcome) => {
+      if outcome.method.is_none() {
+        outcome.method = text(&extra, "method");
+      }
+      Next::Complete(outcome)
+    }
   }
 }
 
