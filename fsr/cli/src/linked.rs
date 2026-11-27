@@ -30,7 +30,10 @@ pub struct Linked {
 }
 
 /// The Cargo project around `app`: its parent, when that holds a `Cargo.toml`.
+/// A relative `app` is taken against the working directory, so `app` alone has
+/// the working directory as its parent.
 pub fn project_of(app: &Path) -> Option<PathBuf> {
+  let app = std::path::absolute(app).ok()?;
   app.parent().filter(|project| project.join("Cargo.toml").is_file()).map(Path::to_path_buf)
 }
 

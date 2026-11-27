@@ -76,6 +76,18 @@ fn a_service_naming_records_from_another_crate_is_typed_from_the_built_binary() 
 }
 
 #[test]
+fn a_relative_app_path_builds_the_crate_from_its_directory() {
+  let root = one_crate("relative_app", "#[derive(Clone)]\npub struct Fleet;\n\n#[service]\nimpl Fleet {\n  pub fn count(&self) -> u32 {\n    0\n  }\n}\n", &["Fleet"]);
+  shared_target();
+  std::env::set_current_dir(&root).unwrap();
+  let app = Path::new("app");
+  assert!(dev::refresh_linked(app).unwrap(), "the first refresh builds and asks");
+  let built = build(app, &Options::default()).unwrap();
+  assert!(generated(&built, "generated/contracts/rust.json").contains("\"count\""));
+  let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn a_build_script_cannot_build_the_application_of_a_crate_with_a_service() {
   let root = project("script");
   let refused = emit(&root.join("app"), DevOptions::default()).err().map(|e| e.to_string()).unwrap_or_default();
