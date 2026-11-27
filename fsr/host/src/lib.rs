@@ -395,7 +395,7 @@ struct Tables {
   styles: Vec<String>,
   /// The stylesheets each route segment's module links on the documents that render it, by URL.
   sheets: HashMap<String, Vec<String>>,
-  statics: Vec<(String, ServeDir, PathBuf)>,
+  statics: Vec<mount::StaticServed>,
   /// The static path `/favicon.ico` is looked up as, `config.favicon`.
   favicon: Option<String>,
   /// The `Cache-Control` a static answer carries, from `server.static_max_age`.

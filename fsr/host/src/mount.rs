@@ -190,9 +190,19 @@ pub(crate) fn site_contract(contract: &Contract, config: &Config) -> Contract {
   }
 }
 
+/// One static root as the edge asks it. `fallback` is the file under `dir`
+/// that answers a path under `route` naming no file.
+pub(crate) struct StaticServed {
+  pub(crate) route: String,
+  pub(crate) serve: tower_http::services::ServeDir,
+  pub(crate) dir: PathBuf,
+  pub(crate) fallback: Option<String>,
+}
+
 pub(crate) struct StaticRootResolved {
   pub(crate) route: String,
   pub(crate) dir: PathBuf,
+  pub(crate) fallback: Option<String>,
 }
 
 /// The clients of one configuration: their contracts merged in, one

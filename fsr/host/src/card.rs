@@ -181,7 +181,7 @@ async fn served(t: &Tables, src: &str) -> Option<Vec<u8>> {
   if !path.starts_with('/') || path.starts_with("//") {
     return None;
   }
-  for (route, dir, _) in &t.statics {
+  for crate::mount::StaticServed { route, serve: dir, .. } in &t.statics {
     let Some(rest) = path.strip_prefix(route.as_str()).filter(|rest| rest.starts_with('/')) else { continue };
     let names = t.hashed_names.iter().find(|(at, _)| at == route).map(|(_, names)| names);
     let output = names.and_then(|names| names.get(&rest[1..])).map(|output| format!("/{output}"));

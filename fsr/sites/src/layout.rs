@@ -319,8 +319,8 @@ fn place_named(config: &Config, origin: &str, base: bool, placer: &mut Placer, l
       format!("{SERVE}/{route}")
     };
     placer.place(at.clone(), Source::Path(config.resolve(&served.dir)), false, origin)?;
-    if !layer.statics.iter().any(|(held, _)| *held == served.route) {
-      layer.statics.push((served.route.clone(), format!("../{at}")));
+    if !layer.statics.iter().any(|(held, _, _)| *held == served.route) {
+      layer.statics.push((served.route.clone(), format!("../{at}"), served.fallback.clone()));
     }
   }
   Ok(())
@@ -477,8 +477,8 @@ struct Layer {
   styles: Option<Vec<String>>,
   /// Client name to its document and its recorded responses when it mocks.
   clients: BTreeMap<String, (String, Option<String>)>,
-  /// Route and the directory serving it, relative to the application.
-  statics: Vec<(String, String)>,
+  /// Route, the directory serving it relative to the application and its fallback.
+  statics: Vec<(String, String, Option<String>)>,
 }
 
 impl Layer {
@@ -530,7 +530,7 @@ impl Layer {
         self
           .statics
           .iter()
-          .map(|(route, dir)| table(vec![("route", text(route)), ("dir", text(dir))]))
+          .map(|(route, dir, fallback)| table([("route", text(route)), ("dir", text(dir))].into_iter().chain(fallback.as_ref().map(|fallback| ("fallback", text(fallback)))).collect()))
           .collect(),
       ),
     );

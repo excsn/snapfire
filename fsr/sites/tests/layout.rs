@@ -75,6 +75,17 @@ fn a_static_root_outside_the_project_is_placed_inside_the_tree() {
 }
 
 #[test]
+fn a_static_root_s_fallback_is_in_the_layer_the_tree_boots_from() {
+  let at = project("fallback", "[[static]]\nroute = \"/play\"\ndir = \"play\"\nfallback = \"index.html\"\n\n[[static]]\nroute = \"/docs\"\ndir = \"docs\"\n");
+  write(&at.join("play/index.html"), "<p>the game</p>");
+  write(&at.join("docs/index.html"), "<p>the docs</p>");
+  let (_, laid) = laid(&at);
+  let layer: toml::Value = toml::from_str(&layer(&laid)).unwrap();
+  let rows: Vec<(&str, Option<&str>)> = layer["static"].as_array().unwrap().iter().map(|row| (row["route"].as_str().unwrap(), row.get("fallback").and_then(|f| f.as_str()))).collect();
+  assert!(rows.contains(&("/play", Some("index.html"))) && rows.contains(&("/docs", None)), "{rows:?}");
+}
+
+#[test]
 fn a_route_that_climbs_is_refused_rather_than_written() {
   let at = project("climbing", "[[static]]\nroute = \"/../../etc\"\ndir = \"dist\"\n");
   write(&at.join("app/dist/main.js"), "export {}\n");

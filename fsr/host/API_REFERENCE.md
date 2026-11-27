@@ -461,7 +461,9 @@ The bundle's own facts, read from `dist/.snapfire-build.json`.
 
 `[[static]]`.
 
-* `pub struct config::StaticRoot { pub route: String, pub dir: String }`: `dir` is relative to the app directory.
+* `pub struct config::StaticRoot { pub route: String, pub dir: String, pub fallback: Option<String> }`: `dir` is relative to the app directory.
+* `fallback` (default unset): a file under `dir`. A GET or HEAD for a path under `route` that the root answers 404 for is answered with it, unless the path's last segment has an extension.
+* Loading fails when a root at `/` has a `fallback` or when `fallback` is empty, starts with `/` or has a `..` segment.
 * A trailing slash on `route` is ignored.
 * A written root with the same `route` as an inferred one replaces it.
 * A root at `/` answers only the paths that name a file under `dir`. Every other path goes on to the routes.

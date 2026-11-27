@@ -682,6 +682,7 @@ impl HostBuilder {
       .map(|root| StaticRootResolved {
         route: root.route.trim_end_matches('/').to_owned(),
         dir: config.resolve(&root.dir),
+        fallback: root.fallback.clone(),
       })
       .collect();
     if let Some(dir) = &config.shell_vendor {
@@ -689,6 +690,7 @@ impl HostBuilder {
         statics.push(StaticRootResolved {
           route: "/static/js/vendor".to_owned(),
           dir: dir.clone(),
+          fallback: None,
         });
       }
     }
@@ -811,6 +813,7 @@ impl HostBuilder {
           statics.push(StaticRootResolved {
             route,
             dir: mount.artifact.config.resolve(&root.dir),
+            fallback: root.fallback.clone(),
           });
         } else {
           ignored.push(format!("static {route}"));
@@ -1100,7 +1103,7 @@ impl HostBuilder {
     // order the file, the inference and the mounts named them in.
     statics.sort_by(|a, b| b.route.len().cmp(&a.route.len()));
     let public: ValueMap = public_values(&config);
-    let statics: Vec<(String, ServeDir, PathBuf)> = statics.into_iter().map(|s| (s.route, ServeDir::new(&s.dir), s.dir)).collect();
+    let statics: Vec<StaticServed> = statics.into_iter().map(|s| StaticServed { route: s.route, serve: ServeDir::new(&s.dir), dir: s.dir, fallback: s.fallback }).collect();
     let static_cache = match config.server.static_max_age {
       None => Some(HeaderValue::from_static("no-cache")),
       Some(0) => None,

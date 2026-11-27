@@ -349,6 +349,15 @@ impl Config {
       }
       None => Vec::new(),
     };
+    for root in &statics {
+      let Some(fallback) = &root.fallback else { continue };
+      if root.route.trim_end_matches('/').is_empty() {
+        return Err(HostError::Config(at.clone(), "static: a root at `/` takes no `fallback`, since every path is under it and a page would never answer".to_owned()));
+      }
+      if fallback.is_empty() || fallback.starts_with('/') || fallback.split(['/', '\\']).any(|part| part == "..") {
+        return Err(HostError::Config(at.clone(), format!("static {}: `fallback` names a file inside the root, such as `index.html`; `{fallback}` is not one", root.route)));
+      }
+    }
     let routes: Vec<RouteDecl> = match store.get("route") {
       Some(value) => {
         let json = to_json(&value);
@@ -791,6 +800,7 @@ impl Config {
           statics.push(StaticRoot {
             route: route.clone(),
             dir: dir.clone(),
+            fallback: None,
           });
           inferred.push(format!("static {route} from {dir}/.snapfire-build.json"));
         }
@@ -816,6 +826,7 @@ impl Config {
       statics.push(StaticRoot {
         route: vendor_route.clone(),
         dir: "vendor".to_owned(),
+        fallback: None,
       });
       inferred.push(format!("static {vendor_route} from vendor/"));
     }
@@ -824,6 +835,7 @@ impl Config {
       statics.push(StaticRoot {
         route: "/".to_owned(),
         dir: dirs.public.clone(),
+        fallback: None,
       });
       inferred.push(format!("static / from {}/", dirs.public));
     }
@@ -940,6 +952,7 @@ impl Config {
         statics.push(StaticRoot {
           route: icons_route.clone(),
           dir: dirs.icons.clone(),
+          fallback: None,
         });
         inferred.push(format!("static {icons_route} from {}/", dirs.icons));
       }
@@ -996,6 +1009,7 @@ impl Config {
         statics.push(StaticRoot {
           route: css_route.clone(),
           dir: dirs.styles.clone(),
+          fallback: None,
         });
         inferred.push(format!("static {css_route} from {}/", dirs.styles));
       }

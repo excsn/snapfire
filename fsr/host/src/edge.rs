@@ -503,7 +503,7 @@ impl Host {
 
     // A browser asks for the root icon on its own when it shows anything but
     // a document; with none to serve, it is told so without a logged 404.
-    if path == "/favicon.ico" && t.favicon.is_none() && (req.method() == Method::GET || req.method() == Method::HEAD) && !t.statics.iter().any(|(route, _, root)| route.is_empty() && root.join("favicon.ico").is_file()) {
+    if path == "/favicon.ico" && t.favicon.is_none() && (req.method() == Method::GET || req.method() == Method::HEAD) && !t.statics.iter().any(|root| root.route.is_empty() && root.dir.join("favicon.ico").is_file()) {
       let mut response = Response::builder().status(StatusCode::NO_CONTENT).body(Body::default()).expect("an empty response");
       let cache = if self.changed.is_some() { Some(HeaderValue::from_static("no-cache")) } else { t.static_cache.clone() };
       if let Some(value) = cache {
@@ -515,7 +515,7 @@ impl Host {
       Some(at) if path == "/favicon.ico" => at.as_str(),
       _ => path.as_str(),
     };
-    for (route, dir, root) in &t.statics {
+    for crate::mount::StaticServed { route, serve: dir, dir: root, fallback } in &t.statics {
       if let Some(rest) = lookup.strip_prefix(route.as_str()) {
         if route.is_empty() && !names_file(root, rest) {
           continue;
@@ -523,21 +523,30 @@ impl Host {
         if rest.is_empty() || rest.starts_with('/') {
           let names = t.hashed_names.iter().find(|(at, _)| at == route).map(|(_, names)| names);
           let output = names.and_then(|names| names.get(&rest[1.min(rest.len())..])).map(|output| format!("/{output}"));
-          let mut inner = Request::builder()
-            .method(req.method().clone())
-            .uri(match &output {
-              Some(output) => output.as_str(),
-              None if rest.is_empty() => "/",
-              None => rest,
-            });
-          for (name, value) in req.headers() {
-            inner = inner.header(name, value);
-          }
-          let inner = inner.body(Bytes::new()).expect("a request rebuilt from a request");
-          return match dir.clone().oneshot(inner).await {
+          let ask = |uri: &str| {
+            let mut inner = Request::builder().method(req.method().clone()).uri(uri);
+            for (name, value) in req.headers() {
+              inner = inner.header(name, value);
+            }
+            dir.clone().oneshot(inner.body(Bytes::new()).expect("a request rebuilt from a request"))
+          };
+          let asked = ask(match &output {
+            Some(output) => output.as_str(),
+            None if rest.is_empty() => "/",
+            None => rest,
+          })
+          .await;
+          let mut served = output.as_deref().unwrap_or(rest);
+          let asked = match (asked, fallback) {
+            (Ok(response), Some(fallback)) if response.status() == StatusCode::NOT_FOUND && (req.method() == Method::GET || req.method() == Method::HEAD) && !names_asset(rest) => {
+              served = fallback;
+              ask(&format!("/{fallback}")).await
+            }
+            (asked, _) => asked,
+          };
+          return match asked {
             Ok(response) => {
               let mut response = response.map(|b| b.map_err(std::io::Error::other).boxed_unsync());
-              let served = output.as_deref().unwrap_or(rest);
               if response.status().is_success() && served.rsplit('/').next().and_then(|name| name.rsplit_once('.')).is_some_and(|(_, ext)| ext != "js" && crate::config::is_module_extension(ext)) {
                 response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(crate::client::MEDIA_TYPE));
               }
@@ -1256,6 +1265,12 @@ fn names_file(root: &Path, rest: &str) -> bool {
 fn set_document_cache(opened: &Opened, response: &mut Response<Body>) {
   let headers = response.headers_mut();
   headers.append(header::VARY, HeaderValue::from_static("Cookie"));
+/// Whether the last segment of `rest` has an extension, as an asset's does
+/// and a page's path inside a single-page application does not.
+fn names_asset(rest: &str) -> bool {
+  rest.rsplit('/').next().is_some_and(|name| name.contains('.'))
+}
+
   if !opened.fresh || headers.contains_key(header::SET_COOKIE) {
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
   }

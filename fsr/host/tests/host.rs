@@ -4836,6 +4836,51 @@ const SHELF_PLAN: &str = r#"(plan 2)
       (node 1
         routes/layout.tsx#default
         (source shelf.layout)
+async fn answered(host: &Host, method: &str, path: &str) -> (StatusCode, String) {
+  let response = host.handle(Request::builder().method(method).uri(path).body(Bytes::new()).unwrap()).await;
+  let status = response.status();
+  let body = response.into_body().collect().await.unwrap().to_bytes();
+  (status, String::from_utf8_lossy(&body).into_owned())
+}
+
+#[tokio::test]
+async fn a_static_root_with_a_fallback_answers_it_for_a_path_under_its_route_that_names_no_file() {
+  let dir = app_dir_with("\n[[static]]\nroute = \"/play\"\ndir = \"play\"\nfallback = \"index.html\"\n\n[[static]]\nroute = \"/docs\"\ndir = \"docs\"\n");
+  std::fs::create_dir_all(dir.join("play")).unwrap();
+  std::fs::write(dir.join("play/index.html"), "<p>the game</p>").unwrap();
+  std::fs::write(dir.join("play/main.js"), "run()").unwrap();
+  std::fs::create_dir_all(dir.join("docs")).unwrap();
+  std::fs::write(dir.join("docs/index.html"), "<p>the docs</p>").unwrap();
+  let host = host_at(&dir).unwrap();
+  for path in ["/play", "/play/", "/play/map", "/play/quests/3", "/play/quests/3/"] {
+    assert_eq!(answered(&host, "GET", path).await, (StatusCode::OK, "<p>the game</p>".to_owned()), "{path}");
+  }
+  let head = host.handle(Request::head("/play/map").body(Bytes::new()).unwrap()).await;
+  assert_eq!((head.status(), head.headers()["content-type"].to_str().unwrap()), (StatusCode::OK, "text/html"));
+  assert_eq!(answered(&host, "GET", "/play/main.js").await, (StatusCode::OK, "run()".to_owned()));
+  assert_eq!(answered(&host, "GET", "/play/missing.js").await.0, StatusCode::NOT_FOUND, "a missing asset still fails");
+  let posted = answered(&host, "POST", "/play/map").await;
+  assert!(posted.0 != StatusCode::OK && !posted.1.contains("the game"), "{posted:?}");
+  for path in ["/playground", "/docs/guide", "/nowhere"] {
+    let (status, body) = answered(&host, "GET", path).await;
+    assert!(status == StatusCode::NOT_FOUND && !body.contains("the game") && !body.contains("the docs"), "{path}: {status} {body}");
+  }
+}
+
+#[test]
+fn a_fallback_on_the_root_route_or_outside_the_root_s_directory_is_refused() {
+  for (row, expected) in [
+    ("route = \"/\"\ndir = \"play\"\nfallback = \"index.html\"", "a root at `/` takes no `fallback`"),
+    ("route = \"/play\"\ndir = \"play\"\nfallback = \"../secret.html\"", "`fallback` names a file inside the root"),
+    ("route = \"/play\"\ndir = \"play\"\nfallback = \"/index.html\"", "`fallback` names a file inside the root"),
+    ("route = \"/play\"\ndir = \"play\"\nfallback = \"\"", "`fallback` names a file inside the root"),
+  ] {
+    let dir = app_dir_with(&format!("\n[[static]]\n{row}\n"));
+    let refused = host_at(&dir).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(refused.contains(expected), "{row}: {refused}");
+  }
+}
+
         (slot content (node 2 routes/shelf/page.tsx#default (source shelf.page)))
         (slot side (node 3 routes/slots/side/page.tsx#default (source shelf.side)))
         (slot late

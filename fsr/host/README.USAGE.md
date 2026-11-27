@@ -271,6 +271,17 @@ The build facts are read from `dist/` or, failing that, from whichever directory
 
 Anything written in the file wins over the inference. `[[static]]` entries add roots the conventions do not cover, with `dir` relative to the app directory.
 
+A root that holds a single-page application names the file that answers the paths it routes itself:
+
+```toml
+[[static]]
+route = "/play"
+dir = "play"
+fallback = "index.html"
+```
+
+A GET or HEAD for `/play/map` or `/play/quests/3` names no file under `play/`, so the host answers `play/index.html` with a 200. A path whose last segment has an extension, such as `/play/main.dart.js`, still answers 404 when the file is missing. So does `/playground`, which is not under the route. Any other method or status is answered as before. A root at `/` takes no `fallback` and boot refuses one. `fsr bundle` carries the key into the deploy tree.
+
 `/static/js/fsr` is not inferred from anything and needs no entry. The host carries `@snapfire/fsr/client` in its own binary and answers the prefix from there, so the client a page loads is the version of the host serving it and an application vendors no copy. The boot report names it on a `client` row rather than a `static` one. The import map the document carries gains an entry for each client module the application's bundle imports and its map does not name, `@snapfire/fsr/client`, `@snapfire/fsr/client/<module>`, `@snapfire/fsr` and `@snapfire/fsr/desktop`, so an application's map lists only its own packages. The bundle's imports are the `externals` of its `.snapfire-build.json`, a mounted site's included; a host with no such file adds every entry. `fsr bundle` writes the same modules under `serve/static/js/fsr`, for a deployment whose web server answers `serve/` before a request reaches the host. A `[[static]]` root on that route takes the prefix back and the host serves nothing there, which is how an application ships a client of its own.
 
 The binary holds two builds of those modules and `document.client` says which one the prefix answers with: `auto`, the default, is the minified build unless `server.dev` is on and `readable` or `minified` say so outright. The minified modules are about a third smaller and import their siblings as `./boot.min.js`, so those names are answered too and the graph a page loads follows its entry point. The `client` row names the build. Building `snapfire_fsr_host` with `default-features = false` drops the readable set, about 215 KiB, so every name answers minified.

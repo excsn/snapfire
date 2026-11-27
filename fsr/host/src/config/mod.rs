@@ -1607,6 +1607,10 @@ fn default_login() -> String {
 pub struct StaticRoot {
   pub route: String,
   pub dir: String,
+  /// A file under `dir` that answers a GET or HEAD for a path under `route`
+  /// naming no file, unless the path's last segment has an extension.
+  #[serde(default)]
+  pub fallback: Option<String>,
 }
 
 /// A route the application registers with `.route` rather than through the
