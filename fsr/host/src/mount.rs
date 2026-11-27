@@ -11,22 +11,51 @@ pub struct Artifact {
   pub config: Config,
   pub plan: String,
   pub contract: Option<Contract>,
+  /// The text of [`crate::config::COLLECTIONS_FILE`], when the site's build wrote one.
+  pub collections: Option<String>,
 }
 
 impl Artifact {
   pub fn new(config: Config, plan: String, contract: Option<Contract>) -> Self {
-    Self { config, plan, contract }
+    Self { config, plan, contract, collections: None }
   }
+
+  /// The collections the site publishes, as the text of [`crate::config::COLLECTIONS_FILE`].
+  pub fn with_collections(mut self, text: impl Into<String>) -> Self {
+    self.collections = Some(text.into());
+    self
+  }
+}
+
+/// Each collection [`crate::config::COLLECTIONS_FILE`]'s text names with its entries, a list.
+pub(crate) fn collections_of(text: &str) -> Result<Vec<(String, Value)>, String> {
+  let json: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+  let serde_json::Value::Object(named) = json else { return Err("the file is not an object of collections by name".to_owned()) };
+  let mut out = Vec::new();
+  for (name, entries) in named {
+    if !entries.is_array() {
+      return Err(format!("`{name}` is not a list of entries"));
+    }
+    out.push((name, snapfire_fsr_payload::json_to_value(&entries).map_err(|e| e.to_string())?));
+  }
+  Ok(out)
 }
 
 impl Artifact {
   /// Reads the plan file and the contracts directory `config` names, the
-  /// latter merged with `Contract::merge` file by file when it exists.
+  /// latter merged with `Contract::merge` file by file when it exists and the
+  /// collections file when the build wrote one.
   pub fn of(config: Config) -> Result<Self, HostError> {
     let plan_path = config.resolve(&config.server.plan);
     let plan = std::fs::read_to_string(&plan_path).map_err(|e| HostError::Io(plan_path, e))?;
     let contract = read_contracts(&config.resolve(&config.server.contracts))?;
-    Ok(Artifact { config, plan, contract })
+    let collections_path = config.resolve(crate::config::COLLECTIONS_FILE);
+    let collections = match std::fs::read_to_string(&collections_path) {
+      Ok(text) => Some(text),
+      Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+      Err(e) => return Err(HostError::Io(collections_path, e)),
+    };
+    Ok(Artifact { config, plan, contract, collections })
   }
 }
 

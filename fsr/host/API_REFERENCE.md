@@ -728,9 +728,11 @@ One `[fonts.<key>]`. Every field is optional. An empty table is not read.
 
 A built application as the host reads it.
 
-* `pub struct Artifact { pub config: Config, pub plan: String, pub contract: Option<Contract> }`, `#[non_exhaustive]`. `Clone`, `Debug`.
-* `Artifact::new(config: Config, plan: String, contract: Option<Contract>) -> Self`: the three fields as given. Nothing is read.
-* `Artifact::of(config: Config) -> Result<Artifact, HostError>`: reads the plan file and the contracts directory the configuration names. The contract files are merged one by one with `Contract::merge`. `Io` when the plan does not read.
+* `pub struct Artifact { pub config: Config, pub plan: String, pub contract: Option<Contract>, pub collections: Option<String> }`, `#[non_exhaustive]`. `Clone`, `Debug`.
+  * `collections` is the text of `config::COLLECTIONS_FILE` when the site's build wrote one. A mount reads it as the collections the site publishes, which `content.collection("<site>:<collection>")` answers from.
+* `Artifact::new(config: Config, plan: String, contract: Option<Contract>) -> Self`: the three fields as given and no collections. Nothing is read.
+* `with_collections(self, text: impl Into<String>) -> Self`: the collections file's text, for an artifact not read from a directory.
+* `Artifact::of(config: Config) -> Result<Artifact, HostError>`: reads the plan file and the contracts directory the configuration names. It also reads the collections file when there is one. The contract files are merged one by one with `Contract::merge`. `Io` when the plan does not read.
 
 ### Host::from
 
@@ -1142,6 +1144,7 @@ A site's artifact as a host mounts it.
 * `pub fn locale::install_data(config: &Config, plan: &str) -> Result<(), String>`: installs the data at `DATA_FILE` as what the program formats from. `Host::build` calls it.
   * A file that is not locale data, one another ICU4X release wrote and one cut for other locales, another default, another `unlisted` or without the word dictionaries the plan calls for are each refused.
   * No file is refused unless the host is built with `intl_compiled`.
+* `pub const config::COLLECTIONS_FILE: &str = "generated/collections.json"`: where a site's build writes its collections as data and a mount reads them, relative to the application. The file is an object of collection names, each a list of entries in the payload's JSON.
 * `pub fn locale::load_catalogs(app: &Path, default: &str) -> Result<Catalogs, String>`: the catalogs under `<app>/locales/*.toml`, one file per locale named by its tag.
   * Tables nest: `[cart]` then `empty = "…"` is the key `cart.empty`.
   * A string, number or boolean is kept as text. Any other value is refused, naming the file and the key.
@@ -1215,7 +1218,7 @@ What the host bound. `Display` prints the full report and `brief` prints what ne
 
 ### SiteReport
 
-* `pub struct SiteReport { pub name: String, pub at: String, pub artifact: PathBuf, pub version: String, pub hash: String, pub ignored: Vec<String> }`: one mounted site.
+* `pub struct SiteReport { pub name: String, pub at: String, pub artifact: PathBuf, pub version: String, pub hash: String, pub ignored: Vec<String>, pub publishes: Vec<(String, usize)> }`: one mounted site. `publishes` is each collection the site publishes with its number of entries.
 * `ignored`: the site's configuration the shell did not take. It holds `static <route>` for a root outside the prefix or one the shell serves. It holds `session`, `auth`, `locales` and `cache` when the site set them.
 
 ### CrawlReport

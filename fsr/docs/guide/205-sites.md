@@ -60,6 +60,28 @@ export const who = key<ShellStore["portal/who"]>("portal/who");
 
 The other direction is the site's own contract: its clients, its cache tags, its types, all prefixed, merged into the shell's registry without a collision.
 
+## Reading a site's collection in the shell
+
+A shell's landing page often lists what a site publishes, the latest posts of a news site say. A site's build writes each of its `[mdx.collections]` to `generated/collections.json` as data: the entries `generated/content.ts` lists, with every `meta` and `toc` worked out. The host reads that file when it mounts the site. A loader in the shell reads a collection by the site's name and the collection's:
+
+```ts
+import { content } from "@snapfire/fsr/host";
+
+export async function load() {
+  const posts = content.collection<{ title: string; date: string }>("news:posts");
+  return { latest: posts.slice(0, 3).map((post) => ({ slug: post.slug, title: post.meta.title })) };
+}
+```
+
+Each entry is `{ slug, file, meta, toc, excerpt }`, as [collections](110-mdx-and-markdown.md#collections) describe them. The shell's build never sees the site, so `meta` has the type the call names.
+
+The list is read on each request from the site as it is mounted. A new version of the site changes it with no build of the shell. A name no mounted site publishes fails the loader and the message lists the collections the host holds. The boot report names what each site publishes:
+
+```text
+sites     news                   at /news from /srv/sites/news/1.4.2 1.4.2 520e1001a412c942
+          news                   publishes news:posts (12)
+```
+
 ## A site owns its own backends
 
 A site declares `[clients]` in its own configuration and puts the contract beside it in `app/clients/`, exactly as a standalone application does. Nothing about the mount changes that: at mount the host runs the same client build over the site's configuration as over the shell's, so a `grpc` client gets its own `GrpcTransport` against its own `base_url`, an OpenAPI client its own HTTP transport and a `transport = "mock"` client the JSON file beside it.

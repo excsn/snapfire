@@ -1569,6 +1569,11 @@ pub enum DesktopCookies {
   Disk,
 }
 
+/// Where a site's build writes the collections it publishes, under its app:
+/// each `[mdx.collections]` name with its entries as data. The host reads it
+/// when it mounts the site.
+pub const COLLECTIONS_FILE: &str = "generated/collections.json";
+
 /// `[mdx]`. The host reads none of it: `fsr` built with its `mdx` feature
 /// does, and refuses a key whose feature it was built without.
 #[derive(Debug, Clone, PartialEq, Eq)]

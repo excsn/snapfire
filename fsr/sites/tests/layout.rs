@@ -463,3 +463,15 @@ fn the_locale_data_is_placed_when_the_build_wrote_it_and_left_out_when_it_did_no
   let (_, laid_site) = laid(&site);
   assert!(!laid_site.places.iter().any(|p| p.to.ends_with("locale.data")), "a site's build writes no locale data, so its tree names none: {:?}", laid_site.places.iter().map(|p| &p.to).collect::<Vec<_>>());
 }
+
+#[test]
+fn a_sites_collections_are_placed_when_its_build_wrote_them_and_left_out_when_it_did_not() {
+  let site = project("collections", "");
+  write(&site.join("app/generated/collections.json"), "{\"posts\":[]}");
+  let (_, laid_site) = laid(&site);
+  assert!(laid_site.places.iter().any(|p| p.to == "app/generated/collections.json"), "{:?}", laid_site.places.iter().map(|p| &p.to).collect::<Vec<_>>());
+
+  let other = project("no-collections", "");
+  let (_, laid_other) = laid(&other);
+  assert!(!laid_other.places.iter().any(|p| p.to.ends_with("collections.json")), "{:?}", laid_other.places.iter().map(|p| &p.to).collect::<Vec<_>>());
+}

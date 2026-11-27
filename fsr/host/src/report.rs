@@ -119,6 +119,8 @@ pub struct SiteReport {
   pub hash: String,
   /// Rows of the site's configuration the shell ignored, `session` and the like.
   pub ignored: Vec<String>,
+  /// Each collection the site publishes with how many entries it holds.
+  pub publishes: Vec<(String, usize)>,
 }
 
 /// The rows of a [`HostReport`] that need attention, [`HostReport::brief`].
@@ -185,6 +187,10 @@ impl std::fmt::Display for HostReport {
           site.name,
           site.ignored.join(", ")
         )?;
+      }
+      if !site.publishes.is_empty() {
+        let rows: Vec<String> = site.publishes.iter().map(|(collection, entries)| format!("{}:{collection} ({entries})", site.name)).collect();
+        writeln!(f, "{:<9} {:<22} publishes {}", "", site.name, rows.join(", "))?;
       }
     }
     for (i, (service, kind, url)) in self.services.iter().enumerate() {

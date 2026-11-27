@@ -253,6 +253,10 @@ fn place_named(config: &Config, origin: &str, base: bool, placer: &mut Placer, l
     if config.resolve(data).is_file() {
       placer.place(format!("{APP}/{data}"), Source::Path(config.resolve(data)), false, origin)?;
     }
+    let collections = snapfire_fsr_host::config::COLLECTIONS_FILE;
+    if config.resolve(collections).is_file() {
+      placer.place(format!("{APP}/{collections}"), Source::Path(config.resolve(collections)), false, origin)?;
+    }
   }
 
   if let Some(prerender) = &config.server.prerender {

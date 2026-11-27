@@ -923,6 +923,14 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   social.extend(generated_heads);
   let mut manifest = Manifest::new(entries).with_heads(social).with_images(generated_images).with_sources(sources).with_actions(actions).with_components(components).with_clients(clients).with_not_found(not_found).with_handlers(handlers).with_middleware(middleware).with_intercepts(intercepts).with_consts(set.consts.clone()).with_frameworks(frameworks.clone()).with_theme(theme_body, theme_entries);
   manifest.reads = reads;
+  #[cfg(feature = "mdx")]
+  if options.site.is_some() {
+    let (after, published) = mdx::published(set, &mdx_installed)?;
+    set = after;
+    if let Some(text) = published {
+      mdx_files.push((snapfire_fsr_host::config::COLLECTIONS_FILE.to_owned(), text));
+    }
+  }
   let sync_natives: std::collections::HashSet<(&str, &str)> = natives.modules.iter().flat_map(|m| m.methods.iter().filter(|method| method.is_sync).map(move |method| (m.name.as_str(), method.name.as_str()))).collect();
   manifest.visit_exprs_mut(&mut |e| {
     if let snapfire_fsr_ir::Expr::NativeCall { module, method, sync, .. } = e {

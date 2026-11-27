@@ -625,7 +625,7 @@ impl HostBuilder {
     if let Some(e) = self.pending.take() {
       return Err(e);
     }
-    let Artifact { config, plan, contract: mut own_contract } = self.artifact;
+    let Artifact { config, plan, contract: mut own_contract, collections: _ } = self.artifact;
     match self.every_locale {
       true => snapfire_fsr_ir::intl_data::IntlData::uninstall(),
       false => locale::install_data(&config, &plan, self.lowers).map_err(|e| HostError::Config(config.root.clone(), e))?,
@@ -675,6 +675,7 @@ impl HostBuilder {
     let mut site_bodies: HashMap<String, (Option<snapfire_fsr_ir::PreparedBody>, Option<snapfire_fsr_ir::PreparedBody>)> = HashMap::new();
     let mut probes: Vec<(String, Probe)> = Vec::new();
     let mut site_reports = Vec::new();
+    let mut published: std::collections::BTreeMap<String, Value> = std::collections::BTreeMap::new();
     let mut statics: Vec<StaticRootResolved> = config
       .statics
       .iter()
@@ -769,6 +770,14 @@ impl HostBuilder {
         ));
       }
       leaks(&mount.artifact.config, &ServerModules::of(&site_manifest)).map_err(|e| HostError::Mount(mount.name.clone(), e.to_string()))?;
+      let mut publishes = Vec::new();
+      if let Some(text) = &mount.artifact.collections {
+        let named = crate::mount::collections_of(text).map_err(|e| HostError::Mount(mount.name.clone(), format!("{}: {e}", crate::config::COLLECTIONS_FILE)))?;
+        for (collection, entries) in named {
+          publishes.push((collection.clone(), match &entries { Value::Seq(items) => items.len(), _ => 0 }));
+          published.insert(format!("{}:{collection}", mount.name), entries);
+        }
+      }
       let site_consts = (!site_manifest.consts.is_empty()).then_some(&site_manifest.consts);
       let prepared = |body: Option<snapfire_fsr_ir::Body>| body.map(|body| snapfire_fsr_ir::PreparedBody::new(body, site_consts));
       let bodies = (prepared(site_manifest.middleware.take()), prepared(site_manifest.theme.take()));
@@ -832,6 +841,7 @@ impl HostBuilder {
         version: mount.version.clone(),
         hash: mount.hash.clone(),
         ignored,
+        publishes,
       });
       let site_bundle = served_under(mount.artifact.config.bundle.as_ref(), config.dev());
       let (site_sheets, site_attributed) = route_sheets(&site_sheet_rows, mount.artifact.config.bundle.as_ref(), site_bundle);
@@ -929,6 +939,10 @@ impl HostBuilder {
       app = app.catalogs(catalogs.clone());
     }
     app = app.config(public_values(&config));
+    if !site_reports.is_empty() {
+      let published = Arc::new(published);
+      app = app.extension("content.collection", Reach::Body, move |_, args| snapfire_fsr_ir::std::content::collection(&published, args));
+    }
     app = app.files(Arc::new(snapfire_fsr_core::ext::FileRoots::new(config.app.clone(), config.files.roots.iter().map(std::path::PathBuf::from).collect())));
     let catalog_rows = catalogs.rows();
     app = app.bearer_services(bearer_rows.iter().map(|(client, _)| client.clone()));

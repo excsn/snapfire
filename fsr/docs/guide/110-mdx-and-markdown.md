@@ -102,6 +102,8 @@ export const paths = () => posts.map((post) => ({ slug: post.slug }));
 
 Each entry is `{ slug, file, meta, toc, excerpt }`: `file` is the path under the collection's directory and is what a template import takes. `slug` is that path without its extension. A file in a subdirectory has a `/` in both, `plaza/tutorials/010-join`, so a catch-all route takes the slug whole and a loader splits it to group by directory. A directory named `node_modules` or starting with `.` is left out. `excerpt` is the plain text of the file's first paragraph or `null` when it has none. A loader sorts and filters the list like any other constant.
 
+A shell reads the collection of a site it mounts at request time with `content.collection`. [Sites](205-sites.md#reading-a-sites-collection-in-the-shell) has how.
+
 ## The component map
 
 `mdx-components.tsx` at the app's root maps the elements markdown writes to components, as Next reads it:

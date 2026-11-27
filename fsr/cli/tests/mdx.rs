@@ -262,3 +262,101 @@ fn every_coloured_rule_in_the_code_sheet_names_its_scheme() {
   }
   assert!(checked > 100, "{checked} selectors checked");
 }
+
+/// A shell and a `news` site scaffolded side by side and linked at `/news`. The site lists `content/posts` as `posts`.
+fn shell_and_news(tag: &str, shell_files: &[(&str, &str)], posts: &[(&str, &str)]) -> (PathBuf, PathBuf) {
+  use snapfire_fsr_cli::new::{create, NewOptions};
+  let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+  let base = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-mdx-{}-{n}-{tag}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&base);
+  let (shell, site) = (base.join("shell"), base.join("news"));
+  create(&shell, NewOptions::default().fetch(false)).unwrap();
+  create(&site, NewOptions::default().fetch(false)).unwrap();
+  snapfire_fsr_cli::sites::link(&shell, &site, "/news", None).unwrap();
+  let config = site.join("config/app.toml");
+  std::fs::write(&config, format!("{}\n[mdx]\nfrontmatter = true\n\n[mdx.collections]\nposts = \"content/posts\"\n", std::fs::read_to_string(&config).unwrap())).unwrap();
+  for (root, files) in [(&shell, shell_files), (&site, posts)] {
+    for (name, source) in files {
+      let path = root.join("app").join(name);
+      std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+      std::fs::write(path, source).unwrap();
+    }
+  }
+  (shell, site)
+}
+
+/// Builds the project at `root` as its own configuration says and writes what the build made.
+fn built(root: &Path) -> snapfire_fsr_cli::Built {
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("{} builds: {e}", root.display()));
+  snapfire_fsr_cli::write(&app, &built).unwrap();
+  built
+}
+
+fn answer(host: &snapfire_fsr_host::Host, path: &str) -> (u16, String) {
+  let req = http::Request::get(path).header("accept", "text/html").body(bytes::Bytes::new()).unwrap();
+  tokio::runtime::Runtime::new().unwrap().block_on(async {
+    use http_body_util::BodyExt as _;
+    let response = host.handle(req).await;
+    let status = response.status().as_u16();
+    (status, String::from_utf8_lossy(&response.into_body().collect().await.unwrap().to_bytes()).into_owned())
+  })
+}
+
+const LATEST_LOADER: &str = "import { content } from \"@snapfire/fsr/host\";\nexport async function load() {\n  const posts = content.collection<{ title?: string }>(\"news:posts\");\n  return { latest: posts.map((p) => ({ slug: p.slug, title: p.meta.title ?? p.slug, excerpt: p.excerpt ?? \"\", parts: p.toc.length })) };\n}\n";
+
+const LATEST_PAGE: &str = "export default function Latest({ latest }: { latest: { slug: string; title: string; excerpt: string; parts: number }[] }) {\n  return <ul>{latest.map((p) => <li key={p.slug}>{p.slug}|{p.title}|{p.excerpt}|{p.parts}</li>)}</ul>;\n}\n";
+
+const SECOND_POST: &str = "export const meta = { title: \"Second\" }\n\n## Part\n\nThe second one.\n";
+
+#[test]
+fn a_site_s_build_writes_its_collections_as_data_and_an_app_that_is_no_site_writes_none() {
+  let (shell, site) = shell_and_news("data", &[], &[("content/posts/b-second.mdx", SECOND_POST), ("content/posts/a-first.md", "# First\n")]);
+  let from_shell = built(&shell);
+  assert!(!from_shell.files.iter().any(|(name, _)| name == "generated/collections.json"));
+  let from_site = built(&site);
+  assert!(!from_site.files.iter().any(|(name, _)| name.contains("published")), "the loader the build read the collections through is not written");
+  let written: serde_json::Value = serde_json::from_str(file(&from_site, "generated/collections.json")).unwrap();
+  let value = snapfire_fsr_payload::json_to_value(&written).expect("the file is a value as a payload writes one");
+  assert_eq!(snapfire_fsr_core::json::to_json(&value).unwrap(), serde_json::json!({ "posts": [
+    { "slug": "a-first", "file": "a-first.md", "meta": {}, "toc": [{ "depth": 1, "id": "first", "text": "First" }], "excerpt": null },
+    { "slug": "b-second", "file": "b-second.mdx", "meta": { "title": "Second" }, "toc": [{ "depth": 2, "id": "part", "text": "Part" }], "excerpt": "The second one." },
+  ] }));
+  cleanup(&shell);
+}
+
+#[test]
+fn a_shell_s_loader_reads_the_collection_a_mounted_site_publishes_and_follows_the_site_when_it_is_mounted_again() {
+  let shell_files = [("routes/latest/page.tsx", LATEST_PAGE), ("routes/latest/page.loader.ts", LATEST_LOADER)];
+  let (shell, site) = shell_and_news("read", &shell_files, &[("content/posts/b-second.mdx", SECOND_POST), ("content/posts/a-first.md", "# First\n")]);
+  built(&shell);
+  built(&site);
+  let host = snapfire_fsr_sites::mount_all(snapfire_fsr_sites::mountable(snapfire_fsr_host::Host::from(&shell).unwrap())).unwrap().build().unwrap();
+  let (status, page) = answer(&host, "/latest");
+  assert_eq!(status, 200, "{page}");
+  assert!(page.contains("<li>a-first|a-first||1</li><li>b-second|Second|The second one.|1</li>"), "{page}");
+  let report = host.report().to_string();
+  assert!(report.contains("news                   publishes news:posts (2)"), "the report names what the site publishes: {report}");
+
+  std::fs::write(site.join("app/content/posts/c-third.md"), "---\ntitle: Third\n---\n\nJust in.\n").unwrap();
+  built(&site);
+  host.reload().unwrap();
+  let (_, page) = answer(&host, "/latest");
+  assert!(page.contains("<li>c-third|Third|Just in.|0</li>"), "the shell was not built again: {page}");
+  cleanup(&shell);
+}
+
+#[test]
+fn reading_a_collection_no_mounted_site_publishes_fails_the_loader_naming_it_and_the_ones_there_are() {
+  let loader = LATEST_LOADER.replace("news:posts", "news:drafts");
+  let shell_files = [("routes/latest/page.tsx", LATEST_PAGE), ("routes/latest/page.loader.ts", loader.as_str())];
+  let (shell, site) = shell_and_news("absent", &shell_files, &[("content/posts/a-first.md", "# First\n")]);
+  built(&shell);
+  built(&site);
+  let host = snapfire_fsr_sites::mount_all(snapfire_fsr_sites::mountable(snapfire_fsr_host::Host::from(&shell).unwrap())).unwrap().build().unwrap();
+  let (status, page) = answer(&host, "/latest");
+  assert_eq!(status, 500, "{page}");
+  assert!(page.contains("content.collection(&quot;news:drafts&quot;)") || page.contains("content.collection(\"news:drafts\")"), "{page}");
+  assert!(page.contains("news:posts"), "the collections this host holds are named: {page}");
+  cleanup(&shell);
+}
