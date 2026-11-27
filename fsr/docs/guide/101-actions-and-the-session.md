@@ -86,7 +86,7 @@ export interface Deposit {
 `Upload` is the host's own type. A schema names it without declaring it, the way it names `Uint8Array`. An application that declares its own `Upload` is refused, so it cannot disagree with the host about the shape. It carries `filename` and `content_type` as the browser claimed them, `size` and `bytes`.
 
 ```ts
-export const deposit = action(async ({ input, session }: ActionCtx<Deposit>) => {
+export const deposit = action(async ({ input, services }: ActionCtx<Deposit>) => {
   if (!ACCEPTED.includes(input.file.content_type)) {
     fail("invalid", `${input.file.content_type} is not a type this takes`);
   }
@@ -96,7 +96,7 @@ export const deposit = action(async ({ input, session }: ActionCtx<Deposit>) => 
 
 Do not trust the name or the type, since both are strings the client chose. The host only guarantees the length. `server.max_upload` refuses a part over it before the body runs, with `server.max_body` bounding the request whole. The request is buffered before anything parses it, so an upload costs memory for its size while it is in flight; this is for a file a person picks in a form rather than for a large transfer.
 
-A body has no filesystem, so `bytes` goes to a service method or to the application's own Rust through `ctx.native`.
+A body has no filesystem, so `bytes` goes to a service method or to the application's own Rust through `ctx.native`. In Rust the parameter that takes it is a `Vec<u8>`, on a `#[service]` method and a `#[native]` one alike.
 
 A form and a script reach the same action. A `<form method="post" enctype="multipart/form-data">` posts it with no JavaScript and is answered with a redirect back to the page, so the session the action wrote is what the next render reads. From the page, `upload(id, formData)` in the client posts a `FormData` and names JSON in `Accept`, so the host answers the action's value rather than the redirect. Every write is checked by where the browser says it came from, `Sec-Fetch-Site` and then `Origin`, so a form another site posts is refused and an anonymous visitor's form needs no token and no session. A token is an opt-in second defence: under `[session] csrf = "identified"` or `"always"` a form carries `_csrf` and the host verifies it. The token is minted when a page renders it. Only that response starts a session for a visitor who has none, so a page with no form sets no cookie and stays cacheable.
 

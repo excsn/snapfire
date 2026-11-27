@@ -121,6 +121,29 @@ Host::from(env!("CARGO_MANIFEST_DIR")).map(|b| b.service(Arc::new(fleet)))
 
 The service's name is the type's in snake case, `fleet`. Each argument is decoded from the call under the camelCased name of its Rust parameter.
 
+### Taking Bytes
+
+```rust
+#[service]
+impl Files {
+  pub async fn store(&self, name: String, body: Vec<u8>) -> Result<u64, ServiceError> {
+    // ...
+  }
+
+  pub async fn read(&self, name: String) -> Result<Vec<u8>, ServiceError> {
+    // ...
+  }
+}
+```
+
+```ts
+export const deposit = action(async ({ input, services }: ActionCtx<Deposit>) => {
+  return await services.files.store({ name: input.file.filename, body: input.file.bytes });
+});
+```
+
+A `Vec<u8>` is bytes: `Type::Bytes` in the contract and a `Uint8Array` in TypeScript, as an argument, a return or a record's field. A `Vec` of any other type is a list. A `#[native]` method takes and answers a `Vec<u8>` the same way.
+
 ### Failing a Call
 
 ```rust

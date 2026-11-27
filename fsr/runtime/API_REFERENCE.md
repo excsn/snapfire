@@ -900,6 +900,7 @@ What a native method's arguments and answers may be. Both traits are defined in 
 
 * `pub trait FromNativeValue: Sized`: implemented for `Value`, `Dynamic`, `ValueMap`, `String`, `bool`, every integer width, `f64`, `Option<T>` and `Vec<T>`.
 * `pub trait IntoNativeValue`: the same types plus `()` and `Result<T, ServiceError>`.
+* A `Vec<u8>` is bytes: it writes `Value::Bytes` and reads `Value::Bytes`, a `Uint8Array` a body made or a list of integers from 0 to 255. A `Vec` of any other type is a `Value::Seq`.
 * `pub fn native_arg<T: FromNativeValue>(args: &ValueMap, key: &str, method: &str) -> Result<T, ServiceError>`: one argument decoded. An absent or wrong-typed argument is an error.
 * `#[derive(Record)]` from `snapfire_fsr_macros` implements both traits for a struct or an enum. A struct crosses as a map and an enum as a variant.
 

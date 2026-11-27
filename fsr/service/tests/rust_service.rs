@@ -258,16 +258,92 @@ fn a_service_answers_and_takes_an_enum_record_through_the_checked_registry() {
   assert_eq!(Order::from_native_value(block_on(handle.call("views", "orderOf", args)).unwrap()), Some(Order::Property(7)));
 }
 
+#[derive(Record, Debug, Clone, PartialEq)]
+pub struct Blob {
+  pub name: String,
+  pub data: Vec<u8>,
+  pub thumb: Option<Vec<u8>>,
+}
+
+#[derive(Clone, Default)]
+pub struct Vault;
+
+#[service]
+impl Vault {
+  pub fn put(&self, name: String, data: Vec<u8>) -> u64 {
+    (name.len() + data.len()) as u64
+  }
+
+  pub fn get(&self, name: String) -> Vec<u8> {
+    name.into_bytes()
+  }
+
+  pub async fn keep(&self, blob: Blob) -> Result<Blob, ServiceError> {
+    Ok(blob)
+  }
+}
+
+#[test]
+fn a_vec_of_u8_is_bytes_in_the_contract_and_its_typescript() {
+  let contract = Vault::contract();
+  contract.validate().unwrap();
+  let methods = &contract.services["vault"].methods;
+  assert_eq!(methods["put"].params.iter().map(|p| (p.name.as_str(), p.ty.clone())).collect::<Vec<_>>(), vec![("name", Type::Str), ("data", Type::Bytes)]);
+  assert_eq!(methods["get"].returns, Type::Bytes);
+  assert_eq!(
+    contract.types["Blob"],
+    TypeDef::record(vec![
+      Field::new("name", Type::Str).present(true),
+      Field::new("data", Type::Bytes).present(true),
+      Field::new("thumb", Type::optional(Type::Bytes)).present(true),
+    ])
+  );
+  let declarations = snapfire_fsr_service::typescript::declarations(&contract);
+  for expected in ["export interface Blob {\n  name: string;\n  data: Uint8Array;\n  thumb: Uint8Array | null;\n}", "    put(args: { name: string; data: Uint8Array; }): Promise<bigint>;", "    get(args: { name: string; }): Promise<Uint8Array>;"] {
+    assert!(declarations.contains(expected), "missing {expected} in {declarations}");
+  }
+}
+
+#[test]
+fn a_service_takes_and_answers_bytes_through_the_checked_registry() {
+  let services = Services::builder().contract(Vault::contract()).transport(Vault::NAME, Arc::new(Vault)).build();
+  let handle = services.bind_anonymous();
+
+  let mut args = ValueMap::default();
+  args.insert("name".to_owned(), Value::str("a.png"));
+  args.insert("data".to_owned(), Value::Bytes(vec![137, 80, 78, 71]));
+  assert_eq!(block_on(handle.call("vault", "put", args)).unwrap(), Value::Int(9));
+
+  let mut args = ValueMap::default();
+  args.insert("name".to_owned(), Value::str("hi"));
+  assert_eq!(block_on(handle.call("vault", "get", args)).unwrap(), Value::Bytes(vec![104, 105]));
+
+  let blob = Blob { name: "a".to_owned(), data: vec![0, 255], thumb: Some(vec![1]) };
+  let mut args = ValueMap::default();
+  args.insert("blob".to_owned(), blob.clone().into_native_value());
+  let kept = block_on(handle.call("vault", "keep", args)).unwrap();
+  let Value::Map(fields) = &kept else { panic!("a record: {kept:?}") };
+  assert_eq!((fields.get("data"), fields.get("thumb")), (Some(&Value::Bytes(vec![0, 255])), Some(&Value::Bytes(vec![1]))));
+  assert_eq!(Blob::from_native_value(kept), Some(blob));
+
+  let mut args = ValueMap::default();
+  args.insert("name".to_owned(), Value::str("a.png"));
+  args.insert("data".to_owned(), Value::seq(vec![Value::Int(137), Value::Int(80)]));
+  let err = block_on(handle.call("vault", "put", args)).unwrap_err();
+  assert_eq!(err.kind, FailureKind::Invalid, "a list of numbers is not bytes: {err}");
+}
+
 #[test]
 fn every_service_linked_into_the_binary_is_in_one_contract() {
   let linked = snapfire_fsr_service::linked_contract().unwrap();
-  assert_eq!(linked.services.keys().collect::<Vec<_>>(), vec!["server_fleet", "views"]);
-  let mut both = ServerFleet::contract();
-  both.adopt(Views::contract(), "views").unwrap();
-  for (name, def) in &both.types {
+  assert_eq!(linked.services.keys().collect::<Vec<_>>(), vec!["server_fleet", "vault", "views"]);
+  let mut all = ServerFleet::contract();
+  all.adopt(Views::contract(), "views").unwrap();
+  all.adopt(Vault::contract(), "vault").unwrap();
+  for (name, def) in &all.types {
     assert_eq!(linked.types.get(name), Some(def), "{name}");
   }
-  assert_eq!(linked.types.len(), both.types.len());
+  assert_eq!(linked.types.len(), all.types.len());
 }
 
 #[test]

@@ -755,6 +755,7 @@ The contract type a Rust type crosses the boundary as.
 
 * `fn contract_type() -> Type`
 * `fn define(types: &mut Types)`: adds the records the type mentions to a contract's `types`. Default adds nothing.
+* `fn vec_type() -> Type`: the type a `Vec` of this type crosses as. Default is a `List` of `contract_type()`. `u8` answers `Bytes`.
 
 | Rust type | Contract type |
 | --- | --- |
@@ -772,7 +773,8 @@ The contract type a Rust type crosses the boundary as.
 | `snapfire_fsr_core::Dynamic` | `Dynamic` |
 | `&T` | `T`'s type |
 | `Option<T>` | `Optional` |
-| `Vec<T>` | `List` |
+| `Vec<u8>` | `Bytes` |
+| `Vec<T>` of any other `T` | `List` |
 | `HashMap<String, T>`, `BTreeMap<String, T>`, `IndexMap<String, T>` | `Map` |
 | `Result<T, ServiceError>` | `T`'s type |
 

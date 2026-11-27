@@ -90,3 +90,30 @@ fn a_wrong_argument_is_the_callers_error() {
   let wrong = block_on(handle.call("rooms", "greet", args(&[("who", Value::Int(7)), ("loud", Value::Bool(false))]))).unwrap_err();
   assert_eq!(wrong.kind, snapfire_fsr_runtime::FailureKind::Invalid, "{wrong}");
 }
+
+#[derive(Clone)]
+struct Files;
+
+#[native]
+impl Files {
+  pub fn size(&self, data: Vec<u8>) -> u64 {
+    data.len() as u64
+  }
+
+  pub fn reversed(&self, data: Vec<u8>) -> Vec<u8> {
+    data.into_iter().rev().collect()
+  }
+}
+
+#[test]
+fn a_native_method_takes_and_answers_bytes_as_a_vec_of_u8() {
+  let mut natives = Natives::new();
+  natives.register("files", Arc::new(Files) as Arc<dyn Native>);
+  let handle = NativeHandle::new(Arc::new(natives));
+  let call = |method: &str, data: Value| handle.call_sync("files", method, args(&[("data", data)])).expect("a `fn` answers without a future");
+
+  assert_eq!(call("size", Value::Bytes(vec![1, 2, 3])).unwrap(), Value::Int(3), "what an upload's `bytes` is");
+  assert_eq!(call("size", Value::TypedArray(snapfire_fsr_core::TypedArray::U8(vec![1, 2]))).unwrap(), Value::Int(2), "what `new Uint8Array(..)` makes in a body");
+  assert_eq!(call("reversed", Value::Bytes(vec![1, 2, 3])).unwrap(), Value::Bytes(vec![3, 2, 1]));
+  assert!(call("size", Value::str("abc")).is_err());
+}

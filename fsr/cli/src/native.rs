@@ -286,8 +286,12 @@ fn ts_type(ty: &syn::Type, wanted: &mut Vec<String>) -> String {
           Some(t) => format!("{t} | null"),
           None => "unknown".to_owned(),
         },
-        "Vec" => match inner(wanted) {
-          Some(t) => format!("{t}[]"),
+        "Vec" => match generic_args(last).first() {
+          Some(item) if type_name(item).as_deref() == Some("u8") => "Uint8Array".to_owned(),
+          Some(item) => match ts_type(item, wanted) {
+            union if union.contains(" | ") => format!("({union})[]"),
+            plain => format!("{plain}[]"),
+          },
           None => "unknown[]".to_owned(),
         },
         "Result" => inner(wanted).unwrap_or_else(|| "unknown".to_owned()),

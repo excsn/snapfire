@@ -24,6 +24,7 @@ The attributes and the derive that give a lowered TypeScript body Rust to call.
 * `Native::call(&self, method, args: ValueMap) -> BoxFuture<'static, Result<Value, ServiceError>>` and `Native::call_sync(...) -> Option<Result<Value, ServiceError>>` dispatch on the method's name camelCased, `fetch_count` as `fetchCount`.
 * Each `pub` method is callable; any other is not. Every method takes `&self`.
 * Each argument is read from `args` under its parameter's name camelCased, through `snapfire_fsr_runtime::FromNativeValue`. The return value is encoded through `IntoNativeValue`; `()` answers `Value::Null`.
+* A `Vec<u8>` argument or return is a `Uint8Array` in TypeScript. A `Vec` of anything else is an array.
 * A `fn` answers synchronously; an `async fn` answers a promise.
 * `Type` must be `Clone + Send + Sync + 'static` (`snapfire_fsr_runtime::CallState`).
 * Registered with the host builder's `native(name, Arc::new(value))`; a body calls it as `ctx.native.<name>.<method>({ ... })`.
@@ -41,6 +42,7 @@ The attributes and the derive that give a lowered TypeScript body Rust to call.
 * A return of `Result<T, ServiceError>` declares `T` and fails the call with the error. Any other return cannot fail.
 * A parameter of type `snapfire_fsr_service::Caller` is filled from the call and is not in the contract. At most one per method.
 * Argument and return types implement `snapfire_fsr_service::ContractType`: the scalars, `String`, `Option`, `Vec`, string-keyed maps and `Record`.
+* A `Vec<u8>` is `Type::Bytes`, a `Uint8Array` in TypeScript. A `Vec` of anything else is a `Type::List`.
 * `Type` must be `Clone + Send + Sync + 'static`.
 * Registered with the host builder's `service(Arc::new(value))`; a body calls it as `ctx.services.<NAME>.<method>({ ... })`.
 * Dependencies of the crate using it: `snapfire_fsr_service`, `snapfire_fsr_runtime`, `snapfire_fsr_core`.

@@ -8,7 +8,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 use crate::ext::ServiceError;
-use crate::{Value, ValueMap};
+use crate::{TypedArray, Value, ValueMap};
 
 /// The element kind of a `Value::TypedArray`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -206,6 +206,12 @@ pub trait ContractType {
   fn define(types: &mut Types) {
     let _ = types;
   }
+
+  /// The type a `Vec` of this type crosses as: a list of it. `u8` answers
+  /// `Bytes`, so a `Vec<u8>` is a `Uint8Array` rather than a list of numbers.
+  fn vec_type() -> Type {
+    Type::list(Self::contract_type())
+  }
 }
 
 /// Defines `name` as `def` unless `types` already holds it. `true` when it was new, so
@@ -239,7 +245,6 @@ scalar! {
   i8 => Type::I32,
   i16 => Type::I32,
   i32 => Type::I32,
-  u8 => Type::U32,
   u16 => Type::U32,
   u32 => Type::U32,
   i64 => Type::I64,
@@ -253,6 +258,16 @@ scalar! {
   String => Type::Str,
   crate::Dynamic => Type::Dynamic,
   str => Type::Str,
+}
+
+impl ContractType for u8 {
+  fn contract_type() -> Type {
+    Type::U32
+  }
+
+  fn vec_type() -> Type {
+    Type::Bytes
+  }
 }
 
 impl<T: ContractType + ?Sized> ContractType for &T {
@@ -277,7 +292,7 @@ impl<T: ContractType> ContractType for Option<T> {
 
 impl<T: ContractType> ContractType for Vec<T> {
   fn contract_type() -> Type {
-    Type::list(T::contract_type())
+    T::vec_type()
   }
 
   fn define(types: &mut Types) {
@@ -318,11 +333,29 @@ impl<T: ContractType> ContractType for Result<T, ServiceError> {
 /// compile error at the call the macro writes rather than a runtime surprise.
 pub trait FromNativeValue: Sized {
   fn from_native_value(value: Value) -> Option<Self>;
+
+  /// A `Vec` of this type from the value it crossed as: a list, each item
+  /// converted. `u8` also reads bytes and a `Uint8Array`.
+  fn vec_from_native_value(value: Value) -> Option<Vec<Self>> {
+    match value {
+      Value::Seq(items) => items.into_iter().map(Self::from_native_value).collect(),
+      _ => None,
+    }
+  }
 }
 
 /// What a native method may answer with.
 pub trait IntoNativeValue {
   fn into_native_value(self) -> Value;
+
+  /// What a `Vec` of this type crosses as: a list of what each item crosses
+  /// as. `u8` answers bytes.
+  fn vec_into_native_value(items: Vec<Self>) -> Value
+  where
+    Self: Sized,
+  {
+    Value::Seq(items.into_iter().map(IntoNativeValue::into_native_value).collect())
+  }
 }
 
 impl FromNativeValue for Value {
@@ -365,7 +398,7 @@ impl FromNativeValue for bool {
 }
 
 macro_rules! from_int {
-  ($($t:ty),*) => {$(
+  ($($t:ty $({ $($also:tt)* })?),*) => {$(
     impl FromNativeValue for $t {
       fn from_native_value(value: Value) -> Option<Self> {
         match value {
@@ -375,10 +408,21 @@ macro_rules! from_int {
           _ => None,
         }
       }
+
+      $($($also)*)?
     }
   )*};
 }
-from_int!(i8, i16, i32, i64, i128, u8, u16, u32, u64, u128, usize, isize);
+from_int!(i8, i16, i32, i64, i128, u16, u32, u64, u128, usize, isize);
+from_int!(u8 {
+  fn vec_from_native_value(value: Value) -> Option<Vec<Self>> {
+    match value {
+      Value::Bytes(bytes) | Value::TypedArray(TypedArray::U8(bytes)) => Some(bytes),
+      Value::Seq(items) => items.into_iter().map(Self::from_native_value).collect(),
+      _ => None,
+    }
+  }
+});
 
 impl FromNativeValue for f64 {
   fn from_native_value(value: Value) -> Option<Self> {
@@ -402,10 +446,7 @@ impl<T: FromNativeValue> FromNativeValue for Option<T> {
 
 impl<T: FromNativeValue> FromNativeValue for Vec<T> {
   fn from_native_value(value: Value) -> Option<Self> {
-    match value {
-      Value::Seq(items) => items.into_iter().map(T::from_native_value).collect(),
-      _ => None,
-    }
+    T::vec_from_native_value(value)
   }
 }
 
@@ -468,7 +509,17 @@ macro_rules! into_unsigned {
     }
   )*};
 }
-into_unsigned!(u8, u16, u32, u64, u128, usize);
+into_unsigned!(u16, u32, u64, u128, usize);
+
+impl IntoNativeValue for u8 {
+  fn into_native_value(self) -> Value {
+    Value::Int(self.into())
+  }
+
+  fn vec_into_native_value(items: Vec<Self>) -> Value {
+    Value::Bytes(items)
+  }
+}
 
 impl IntoNativeValue for f64 {
   fn into_native_value(self) -> Value {
@@ -493,7 +544,7 @@ impl<T: IntoNativeValue> IntoNativeValue for Option<T> {
 
 impl<T: IntoNativeValue> IntoNativeValue for Vec<T> {
   fn into_native_value(self) -> Value {
-    Value::Seq(self.into_iter().map(IntoNativeValue::into_native_value).collect())
+    T::vec_into_native_value(self)
   }
 }
 

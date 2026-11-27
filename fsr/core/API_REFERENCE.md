@@ -648,6 +648,7 @@ The `Type` a Rust type crosses the boundary as.
 
 * `fn contract_type() -> Type`
 * `fn define(types: &mut Types)`: adds the records the type mentions. Default adds nothing.
+* `fn vec_type() -> Type`: the type a `Vec` of this type crosses as. Default is a `List` of `contract_type()`. `u8` answers `Bytes`.
 
 | Rust type | `Type` |
 | --- | --- |
@@ -665,7 +666,8 @@ The `Type` a Rust type crosses the boundary as.
 | `Dynamic` | `Dynamic` |
 | `&T` | `T`'s type |
 | `Option<T>` | `Optional` |
-| `Vec<T>` | `List` |
+| `Vec<u8>` | `Bytes` |
+| `Vec<T>` of any other `T` | `List` |
 | `HashMap<String, T>`, `BTreeMap<String, T>`, `IndexMap<String, T>` | `Map` |
 | `Result<T, ServiceError>` | `T`'s type |
 
@@ -679,7 +681,10 @@ The `Type` a Rust type crosses the boundary as.
 The conversions between a Rust type and a `Value`.
 
 * `pub trait FromNativeValue: Sized { fn from_native_value(value: Value) -> Option<Self>; }`: implemented for `Value`, `Dynamic`, `ValueMap`, `String`, `bool`, every integer width, `f64`, `Option<T>` and `Vec<T>`. `None` when the value is not the type.
+  * `fn vec_from_native_value(value: Value) -> Option<Vec<Self>>`: what `Vec<Self>` reads. Default reads a `Value::Seq`, each item converted. `u8` also reads `Value::Bytes` and a `Value::TypedArray` of `U8`.
 * `pub trait IntoNativeValue { fn into_native_value(self) -> Value; }`: the same types plus `()`, `f32` and `Result<T, ServiceError>`, whose `Err` is written as its message.
+  * `fn vec_into_native_value(items: Vec<Self>) -> Value`: what `Vec<Self>` writes. Default writes a `Value::Seq`. `u8` writes `Value::Bytes`.
+* A `Vec<u8>` is bytes in both directions: it writes `Value::Bytes` and reads `Value::Bytes`, a `Uint8Array` a body made or a list of integers from 0 to 255.
 
 ## 12. Error Handling
 

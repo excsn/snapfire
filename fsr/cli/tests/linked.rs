@@ -188,6 +188,20 @@ fn a_record_option_is_nullable_and_only_an_optional_one_may_be_absent() {
 }
 
 #[test]
+fn a_service_taking_a_vec_of_u8_is_typed_as_taking_a_uint8array() {
+  let root = one_crate("vault_app", "#[derive(Record)]\npub struct Blob {\n  pub name: String,\n  pub data: Vec<u8>,\n}\n\n#[derive(Clone)]\npub struct Vault;\n\n#[service]\nimpl Vault {\n  pub fn put(&self, name: String, data: Vec<u8>) -> u64 {\n    0\n  }\n\n  pub fn get(&self, name: String) -> Option<Vec<u8>> {\n    None\n  }\n\n  pub fn blobs(&self) -> Vec<Blob> {\n    Vec::new()\n  }\n}\n", &["Vault"]);
+  let built = built(&root);
+  let contract: serde_json::Value = serde_json::from_str(&generated(&built, "generated/contracts/rust.json")).unwrap();
+  let put = &contract["services"]["vault"]["methods"]["put"];
+  assert_eq!(put["params"][1], serde_json::json!({ "name": "data", "type": "bytes" }), "{put}");
+  let declarations = generated(&built, "generated/services.d.ts");
+  for expected in ["export interface Blob {\n  name: string;\n  data: Uint8Array;\n}", "    put(args: { name: string; data: Uint8Array; }): Promise<bigint>;", "    get(args: { name: string; }): Promise<Uint8Array | null>;", "    blobs(): Promise<Blob[]>;"] {
+    assert!(declarations.contains(expected), "missing {expected} in {declarations}");
+  }
+  let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn an_enum_record_a_service_names_is_typed_as_a_tagged_union() {
   let root = one_crate("views_app", "#[derive(Record)]\npub enum Layout {\n  Table,\n  Board,\n}\n\n#[derive(Record)]\npub enum Order {\n  Kind,\n  Sorted { is_descending: bool },\n}\n\n#[derive(Clone)]\npub struct Views;\n\n#[service]\nimpl Views {\n  pub fn layout(&self, order: Order) -> Layout {\n    Layout::Table\n  }\n}\n", &["Views"]);
   let declarations = generated(&built(&root), "generated/services.d.ts");
