@@ -165,6 +165,7 @@ pub const TYPES: &[(&str, &str)] = &[
   ("path.d.ts", include_str!("../embedded/client/path.d.ts")),
   ("standard.d.ts", include_str!("../embedded/client/standard.d.ts")),
   ("native.d.ts", include_str!("../embedded/client/native.d.ts")),
+  ("host/content.d.ts", include_str!("../embedded/client/host/content.d.ts")),
   ("host/crypto.d.ts", include_str!("../embedded/client/host/crypto.d.ts")),
   ("host/file.d.ts", include_str!("../embedded/client/host/file.d.ts")),
   ("host/i18n.d.ts", include_str!("../embedded/client/host/i18n.d.ts")),

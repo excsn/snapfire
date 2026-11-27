@@ -437,3 +437,14 @@ fn to_base64_reads_the_bytes_a_service_answers_and_a_typed_array_alike() {
   assert_eq!(call("en_US", "encoding.toBase64", vec![Value::Bytes(vec![104, 105])]), Ok(s("aGk=")));
   assert_eq!(call("en_US", "encoding.toBase64", vec![Value::TypedArray(snapfire_fsr_core::TypedArray::U8(vec![104, 105]))]), Ok(s("aGk=")));
 }
+
+#[test]
+fn a_collection_is_read_by_its_site_and_name_and_one_nobody_publishes_fails_naming_those_held() {
+  let posts = Value::seq(vec![Value::Map([("slug".to_owned(), s("a-first"))].into_iter().collect())]);
+  let held: std::collections::BTreeMap<String, Value> = [("news:posts".to_owned(), posts.clone())].into_iter().collect();
+  assert_eq!(snapfire_fsr_ir::std::content::collection(&held, &[s("news:posts")]).map_err(|e| e.message), Ok(posts));
+  let absent = snapfire_fsr_ir::std::content::collection(&held, &[s("news:drafts")]).unwrap_err();
+  assert_eq!(absent.message, "content.collection(\"news:drafts\"): no mounted site publishes it; this host holds news:posts");
+  let unmounted = call("en_US", "content.collection", vec![s("news:posts")]).unwrap_err();
+  assert_eq!(unmounted, "content.collection(\"news:posts\"): no mounted site publishes it; no site mounted here publishes a collection");
+}

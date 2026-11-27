@@ -44,6 +44,23 @@ export declare const file: {
     /** What is at `path`: whether it is a file or a directory, its size in bytes and when it last changed. */
     stat(path: string): FileStat;
 };
+/** One file of a collection, as `generated/content.ts` lists it. */
+export interface CollectionEntry<Meta = Record<string, unknown>> {
+    slug: string;
+    file: string;
+    meta: Meta;
+    toc: {
+        depth: number;
+        id: string;
+        text: string;
+    }[];
+    excerpt: string | null;
+}
+/** What the sites mounted in this host publish. Host only. */
+export declare const content: {
+    /** The entries of the collection a mounted site publishes, named `<site>:<collection>`, as that site's build wrote them. It follows the site as it is mounted now. */
+    collection<Meta = Record<string, unknown>>(name: string): CollectionEntry<Meta>[];
+};
 /** POSIX paths as text. `resolve` and `relative` read the working directory and run in a host only; the rest give the same answer on the server and in the browser. */
 export declare const path: {
     /** The parts joined by `/` and normalized; `.` for none. */

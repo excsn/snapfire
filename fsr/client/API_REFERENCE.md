@@ -182,6 +182,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [i18n and t](#i18n-and-t)
   * [file](#file)
   * [id](#id)
+  * [content](#content)
   * [system](#system)
   * [clipboard](#clipboard)
   * [Scope](#scope)
@@ -1457,6 +1458,13 @@ The files a host body reads and writes: the directories `[files] roots` names on
 ### system
 
 The machine a terminal program runs on. Terminal only.
+
+### content
+
+What the sites mounted in the host publish. Host only.
+
+* `content.collection<Meta = Record<string, unknown>>(name: string): CollectionEntry<Meta>[]`: the entries of the collection a mounted site publishes, named `<site>:<collection>`, as that site's build wrote them. It follows the site as it is mounted now. A name no mounted site publishes throws.
+* `interface CollectionEntry<Meta = Record<string, unknown>> { slug: string; file: string; meta: Meta; toc: { depth: number; id: string; text: string }[]; excerpt: string | null }`
 
 * `system.env(name: string): string | null`: the environment variable, `null` when unset.
 * `system.home(): string`, `system.tempDir(): string` (no trailing `/`) and `system.cwd(): string`.

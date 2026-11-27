@@ -1,5 +1,5 @@
 //! The standard library's Rust half: `intl`, `text`, `time`, `crypto`, `encoding`, `id`,
-//! `log`, `terminal` with `big_text`, `path`, `file`, `system` and `clipboard`, one function per
+//! `log`, `terminal` with `big_text`, `path`, `file`, `system`, `clipboard` and `content`, one function per
 //! row of `ext::STANDARD`. A `render` member's browser half is the platform's
 //! own form or the client library's `std` module. The two agree byte for
 //! byte: `ir/tests/intl_browser.rs` and `ir/tests/platform_browser.rs` check the
@@ -8,6 +8,7 @@
 
 pub mod big_text;
 pub mod clipboard;
+pub mod content;
 pub mod crypto;
 pub mod encoding;
 pub mod frontmatter;
@@ -40,5 +41,6 @@ pub fn register(extensions: &mut Extensions) {
   path::register(extensions);
   system::register(extensions);
   clipboard::register(extensions);
+  content::register(extensions);
   log::register(extensions);
 }

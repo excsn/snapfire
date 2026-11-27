@@ -91,6 +91,23 @@ export const file = {
   },
 };
 
+/** One file of a collection, as `generated/content.ts` lists it. */
+export interface CollectionEntry<Meta = Record<string, unknown>> {
+  slug: string;
+  file: string;
+  meta: Meta;
+  toc: { depth: number; id: string; text: string }[];
+  excerpt: string | null;
+}
+
+/** What the sites mounted in this host publish. Host only. */
+export const content = {
+  /** The entries of the collection a mounted site publishes, named `<site>:<collection>`, as that site's build wrote them. It follows the site as it is mounted now. */
+  collection<Meta = Record<string, unknown>>(name: string): CollectionEntry<Meta>[] {
+    return hostOnly("content.collection", [name]);
+  },
+};
+
 /** POSIX paths as text. `resolve` and `relative` read the working directory and run in a host only; the rest give the same answer on the server and in the browser. */
 export const path = {
   /** The parts joined by `/` and normalized; `.` for none. */

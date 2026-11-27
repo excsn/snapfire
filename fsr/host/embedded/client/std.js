@@ -71,6 +71,13 @@ export const file = {
         ]);
     }
 };
+export const content = {
+    collection (name) {
+        return hostOnly("content.collection", [
+            name
+        ]);
+    }
+};
 export const path = {
     join (...parts) {
         const joined = parts.filter((p)=>p !== "");

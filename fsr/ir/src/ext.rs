@@ -166,6 +166,7 @@ pub const STANDARD: &[Member] = &[
   member("file", "list", Reach::Body),
   member("file", "makeDir", Reach::Body),
   member("file", "stat", Reach::Body),
+  member("content", "collection", Reach::Body),
   member("clipboard", "write", Reach::Process),
   member("clipboard", "read", Reach::Process),
 ];

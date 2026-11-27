@@ -14,6 +14,7 @@ fn types_of(module: &str) -> &'static [&'static str] {
   match module {
     "text" => &["FrontMatterOptions"],
     "file" => &["FileStat"],
+    "content" => &["CollectionEntry"],
     "system" => &["SpawnOptions", "Spawned", "SpawnedInput", "SpawnedOutput"],
     _ => &[],
   }
