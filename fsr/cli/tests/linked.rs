@@ -20,12 +20,17 @@ const DOMAIN: &str = "use snapfire_fsr_macros::Record;\n\n#[derive(Record)]\npub
 const MAIN: &str = "use std::sync::Arc;\n\nuse domain::{Layout, Task};\nuse snapfire_fsr_macros::service;\n\n#[derive(Clone)]\npub struct Views;\n\n#[service]\nimpl Views {\n  pub fn tasks(&self) -> Vec<Task> {\n    Vec::new()\n  }\n\n  pub fn layout(&self) -> Layout {\n    Layout::Board\n  }\n}\n\nfn main() {\n  let _ = snapfire_fsr_service::Services::builder().transport(\"views\", Arc::new(Views)).build();\n  std::thread::sleep(std::time::Duration::from_secs(600));\n}\n";
 
 fn project(tag: &str) -> PathBuf {
+  project_with(tag, &deps())
+}
+
+/// `project`, its `domain` crate depending on `domain_deps`.
+fn project_with(tag: &str, domain_deps: &str) -> PathBuf {
   let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-linked-{tag}-{}-{nanos}", std::process::id()));
   let files = [
     ("Cargo.toml", format!("[package]\nname = \"views\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n[workspace]\nmembers = [\"domain\"]\n\n[dependencies]\ndomain = {{ path = \"domain\" }}\n{}", deps())),
     ("src/main.rs", MAIN.to_owned()),
-    ("domain/Cargo.toml", format!("[package]\nname = \"domain\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n[dependencies]\n{}", deps())),
+    ("domain/Cargo.toml", format!("[package]\nname = \"domain\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n[dependencies]\n{domain_deps}")),
     ("domain/src/lib.rs", DOMAIN.to_owned()),
     ("app/routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n".to_owned()),
     ("app/importmap.json", r#"{"imports":{"@snapfire/fsr/client/react":"/r","react":"/r","react-dom/client":"/d"}}"#.to_owned()),
@@ -72,6 +77,19 @@ fn a_service_naming_records_from_another_crate_is_typed_from_the_built_binary() 
   assert!(dev::refresh_linked(&app).unwrap(), "an edit to the other crate is a stale contract");
   let declarations = generated(&build(&app, &Options::default()).unwrap(), "generated/services.d.ts");
   assert!(declarations.contains("  done: boolean;"), "{declarations}");
+  let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_crate_of_records_depends_on_core_and_the_macros_alone() {
+  shared_target();
+  let root = project_with("light", &(dep("core") + &dep("macros")));
+  let app = root.join("app");
+  assert!(dev::refresh_linked(&app).unwrap(), "the first refresh builds and asks");
+  let declarations = generated(&build(&app, &Options::default()).unwrap(), "generated/services.d.ts");
+  for expected in ["export interface Task {\n  title: string;\n  createdAt: bigint;\n}", "    tasks(): Promise<Task[]>;", "    layout(): Promise<Layout>;"] {
+    assert!(declarations.contains(expected), "missing {expected} in {declarations}");
+  }
   let _ = std::fs::remove_dir_all(&root);
 }
 

@@ -59,7 +59,8 @@ The attributes and the derive that give a lowered TypeScript body Rust to call.
 
 ### Record
 
-* `#[derive(Record)]` on a struct with named `pub` fields and no type parameters: implements `IntoNativeValue`, `FromNativeValue` and `ContractType`.
+* `#[derive(Record)]` on a struct with named `pub` fields and no type parameters: implements `IntoNativeValue`, `FromNativeValue` and `ContractType` from `snapfire_fsr_core::record`.
+* Dependencies of the crate using it: `snapfire_fsr_core`.
 * Each field is keyed by its name camelCased unless `#[record(name = "<key>")]` names it.
 * An `Option` field is written as `null` on `None`. `#[record(optional)]`, on an `Option` field only, leaves the key out on `None` instead.
 * `#[derive(Record)]` on an enum with no type parameters: a union, one arm per variant, written as `Value::Variant` and declared in TypeScript as `{ tag: "<tag>" }` or `{ tag: "<tag>"; payload: <type> }`.

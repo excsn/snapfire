@@ -9,6 +9,7 @@ mod fingerprint;
 pub mod module_id;
 pub mod node;
 pub mod plan;
+pub mod record;
 pub mod time;
 pub mod fields;
 pub mod value;

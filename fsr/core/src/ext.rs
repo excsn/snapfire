@@ -153,6 +153,41 @@ impl std::fmt::Display for Fail {
 
 impl std::error::Error for Fail {}
 
+/// What a service call fails with: the kind, the service and method that
+/// were called and the reason.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct ServiceError {
+  pub kind: FailureKind,
+  pub service: String,
+  pub method: String,
+  pub message: String,
+}
+
+impl ServiceError {
+  pub fn new(
+    kind: FailureKind,
+    service: impl Into<String>,
+    method: impl Into<String>,
+    message: impl Into<String>,
+  ) -> Self {
+    Self {
+      kind,
+      service: service.into(),
+      method: method.into(),
+      message: message.into(),
+    }
+  }
+}
+
+impl std::fmt::Display for ServiceError {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    write!(f, "{}.{} failed ({}): {}", self.service, self.method, self.kind.as_str(), self.message)
+  }
+}
+
+impl std::error::Error for ServiceError {}
+
 /// Where a call may run. `Render`: on the server and in the browser, so it
 /// must give the same answer in both. `Body`: on the server only, in a
 /// loader, an action, a handler or middleware; refused on a component's

@@ -60,7 +60,8 @@ The code the macros write names other FSR crates, so the crate that uses them de
 | Macro | Also depend on |
 | --- | --- |
 | `#[native]` | `snapfire_fsr_runtime`, `snapfire_fsr_core` |
-| `#[service]`, `#[derive(Record)]` | `snapfire_fsr_service`, `snapfire_fsr_runtime`, `snapfire_fsr_core` |
+| `#[service]` | `snapfire_fsr_service`, `snapfire_fsr_runtime`, `snapfire_fsr_core` |
+| `#[derive(Record)]` | `snapfire_fsr_core` |
 
 A `#[native]` or `#[service]` type must be `Clone + Send + Sync + 'static`. The compile error says so when it isn't.
 

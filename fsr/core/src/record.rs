@@ -1,0 +1,509 @@
+//! What `#[derive(Record)]` writes against: the shape a type crosses a
+//! service boundary as and the conversions between a Rust type and a `Value`.
+//! A crate of records depends on this crate and the macros alone.
+
+use std::collections::{BTreeMap, HashMap};
+
+use indexmap::IndexMap;
+use serde::{Deserialize, Serialize};
+
+use crate::ext::ServiceError;
+use crate::{Value, ValueMap};
+
+/// The element kind of a `Value::TypedArray`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum ScalarKind {
+  I8,
+  U8,
+  I16,
+  U16,
+  I32,
+  U32,
+  I64,
+  U64,
+  F32,
+  F64,
+}
+
+impl ScalarKind {
+  pub fn as_str(&self) -> &'static str {
+    match self {
+      Self::I8 => "i8",
+      Self::U8 => "u8",
+      Self::I16 => "i16",
+      Self::U16 => "u16",
+      Self::I32 => "i32",
+      Self::U32 => "u32",
+      Self::I64 => "i64",
+      Self::U64 => "u64",
+      Self::F32 => "f32",
+      Self::F64 => "f64",
+    }
+  }
+
+  /// The JavaScript typed array that holds elements of this kind.
+  pub fn typed_array(&self) -> &'static str {
+    match self {
+      Self::I8 => "Int8Array",
+      Self::U8 => "Uint8Array",
+      Self::I16 => "Int16Array",
+      Self::U16 => "Uint16Array",
+      Self::I32 => "Int32Array",
+      Self::U32 => "Uint32Array",
+      Self::I64 => "BigInt64Array",
+      Self::U64 => "BigUint64Array",
+      Self::F32 => "Float32Array",
+      Self::F64 => "Float64Array",
+    }
+  }
+}
+
+/// The contract type vocabulary. Every variant projects onto exactly one shape
+/// of the value model and the integer widths are the reason a `u64` field
+/// cannot be silently truncated at 2^53 on the way to TypeScript.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Type {
+  Null,
+  Bool,
+  I32,
+  I64,
+  I128,
+  U32,
+  U64,
+  U128,
+  F32,
+  F64,
+  Str,
+  Bytes,
+  Array(ScalarKind),
+  Optional(Box<Type>),
+  List(Box<Type>),
+  Map(Box<Type>),
+  Named(String),
+  /// Any value in the value model. Only this part of a contract goes unchecked.
+  Dynamic,
+}
+
+impl Type {
+  pub fn optional(inner: Type) -> Self {
+    Self::Optional(Box::new(inner))
+  }
+
+  pub fn list(inner: Type) -> Self {
+    Self::List(Box::new(inner))
+  }
+
+  pub fn map(values: Type) -> Self {
+    Self::Map(Box::new(values))
+  }
+
+  pub fn named(name: impl Into<String>) -> Self {
+    Self::Named(name.into())
+  }
+
+  pub fn describe(&self) -> String {
+    match self {
+      Self::Null => "null".to_owned(),
+      Self::Bool => "bool".to_owned(),
+      Self::I32 => "i32".to_owned(),
+      Self::I64 => "i64".to_owned(),
+      Self::I128 => "i128".to_owned(),
+      Self::U32 => "u32".to_owned(),
+      Self::U64 => "u64".to_owned(),
+      Self::U128 => "u128".to_owned(),
+      Self::F32 => "f32".to_owned(),
+      Self::F64 => "f64".to_owned(),
+      Self::Str => "str".to_owned(),
+      Self::Bytes => "bytes".to_owned(),
+      Self::Array(kind) => format!("array<{}>", kind.as_str()),
+      Self::Optional(inner) => format!("optional<{}>", inner.describe()),
+      Self::List(inner) => format!("list<{}>", inner.describe()),
+      Self::Map(values) => format!("map<str, {}>", values.describe()),
+      Self::Named(name) => name.clone(),
+      Self::Dynamic => "dynamic".to_owned(),
+    }
+  }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Field {
+  pub name: String,
+  #[serde(rename = "type")]
+  pub ty: Type,
+  /// The key is in every value: an `Optional` field is then `null` rather
+  /// than absent. A Rust record's fields are; an OpenAPI or proto field the
+  /// backend may leave out is not.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub present: bool,
+}
+
+impl Field {
+  pub fn new(name: impl Into<String>, ty: Type) -> Self {
+    Self { name: name.into(), ty, present: false }
+  }
+
+  pub fn present(mut self, present: bool) -> Self {
+    self.present = present;
+    self
+  }
+}
+
+/// A union arm. A payloadless arm is how a proto3 or OpenAPI enum lands here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Variant {
+  pub tag: String,
+  #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+  pub payload: Option<Type>,
+}
+
+impl Variant {
+  pub fn unit(tag: impl Into<String>) -> Self {
+    Self { tag: tag.into(), payload: None }
+  }
+
+  pub fn with(tag: impl Into<String>, payload: Type) -> Self {
+    Self { tag: tag.into(), payload: Some(payload) }
+  }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TypeDef {
+  /// `open` lets an answer carry fields the record does not declare; they are dropped before a body sees it. A closed record refuses them.
+  Record {
+    fields: Vec<Field>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    open: bool,
+  },
+  Union { variants: Vec<Variant> },
+}
+
+impl TypeDef {
+  /// A record that refuses a field it does not declare.
+  pub fn record(fields: Vec<Field>) -> Self {
+    Self::Record { fields, open: false }
+  }
+
+  /// A record whose answers may carry fields it does not declare, as an OpenAPI object without `additionalProperties: false` and a protobuf message allow.
+  pub fn open_record(fields: Vec<Field>) -> Self {
+    Self::Record { fields, open: true }
+  }
+}
+
+/// A contract's named types.
+pub type Types = IndexMap<String, TypeDef>;
+
+/// The contract type a Rust type crosses the boundary as. `define` adds the
+/// records the type mentions to a contract's types; a scalar adds nothing.
+pub trait ContractType {
+  fn contract_type() -> Type;
+
+  fn define(types: &mut Types) {
+    let _ = types;
+  }
+}
+
+/// Defines `name` as `def` unless `types` already holds it. `true` when it was new, so
+/// the caller goes on to define what `def` names. A name held with another definition panics:
+/// two records of one name in one binary, such as a struct named like an enum's variant record,
+/// would otherwise leave the contract describing only one of them.
+pub fn define_once(types: &mut Types, name: &str, def: TypeDef) -> bool {
+  match types.get(name) {
+    Some(held) if *held == def => false,
+    Some(held) => panic!("two records are named `{name}`: {held:?} and {def:?}"),
+    None => {
+      types.insert(name.to_owned(), def);
+      true
+    }
+  }
+}
+
+macro_rules! scalar {
+  ($($t:ty => $ty:expr),* $(,)?) => {$(
+    impl ContractType for $t {
+      fn contract_type() -> Type {
+        $ty
+      }
+    }
+  )*};
+}
+
+scalar! {
+  () => Type::Null,
+  bool => Type::Bool,
+  i8 => Type::I32,
+  i16 => Type::I32,
+  i32 => Type::I32,
+  u8 => Type::U32,
+  u16 => Type::U32,
+  u32 => Type::U32,
+  i64 => Type::I64,
+  isize => Type::I64,
+  u64 => Type::U64,
+  usize => Type::U64,
+  i128 => Type::I128,
+  u128 => Type::U128,
+  f32 => Type::F32,
+  f64 => Type::F64,
+  String => Type::Str,
+  crate::Dynamic => Type::Dynamic,
+  str => Type::Str,
+}
+
+impl<T: ContractType + ?Sized> ContractType for &T {
+  fn contract_type() -> Type {
+    T::contract_type()
+  }
+
+  fn define(types: &mut Types) {
+    T::define(types);
+  }
+}
+
+impl<T: ContractType> ContractType for Option<T> {
+  fn contract_type() -> Type {
+    Type::optional(T::contract_type())
+  }
+
+  fn define(types: &mut Types) {
+    T::define(types);
+  }
+}
+
+impl<T: ContractType> ContractType for Vec<T> {
+  fn contract_type() -> Type {
+    Type::list(T::contract_type())
+  }
+
+  fn define(types: &mut Types) {
+    T::define(types);
+  }
+}
+
+macro_rules! string_map {
+  ($($m:ident),*) => {$(
+    impl<T: ContractType> ContractType for $m<String, T> {
+      fn contract_type() -> Type {
+        Type::map(T::contract_type())
+      }
+
+      fn define(types: &mut Types) {
+        T::define(types);
+      }
+    }
+  )*};
+}
+
+string_map!(HashMap, BTreeMap, IndexMap);
+
+/// A method that can fail answers `Result`; the contract sees the `Ok` type
+/// and the error travels as the call's failure.
+impl<T: ContractType> ContractType for Result<T, ServiceError> {
+  fn contract_type() -> Type {
+    T::contract_type()
+  }
+
+  fn define(types: &mut Types) {
+    T::define(types);
+  }
+}
+
+/// What a native method's argument may be. Implemented for the value model's
+/// scalars, `Option`, `Vec` and `Value` itself; a type outside it is a
+/// compile error at the call the macro writes rather than a runtime surprise.
+pub trait FromNativeValue: Sized {
+  fn from_native_value(value: Value) -> Option<Self>;
+}
+
+/// What a native method may answer with.
+pub trait IntoNativeValue {
+  fn into_native_value(self) -> Value;
+}
+
+impl FromNativeValue for Value {
+  fn from_native_value(value: Value) -> Option<Self> {
+    Some(value)
+  }
+}
+
+impl FromNativeValue for crate::Dynamic {
+  fn from_native_value(value: Value) -> Option<Self> {
+    Some(crate::Dynamic(value))
+  }
+}
+
+impl FromNativeValue for ValueMap {
+  fn from_native_value(value: Value) -> Option<Self> {
+    match value {
+      Value::Map(map) => Some(map),
+      _ => None,
+    }
+  }
+}
+
+impl FromNativeValue for String {
+  fn from_native_value(value: Value) -> Option<Self> {
+    match value {
+      Value::Str(s) => Some(s.to_string()),
+      _ => None,
+    }
+  }
+}
+
+impl FromNativeValue for bool {
+  fn from_native_value(value: Value) -> Option<Self> {
+    match value {
+      Value::Bool(b) => Some(b),
+      _ => None,
+    }
+  }
+}
+
+macro_rules! from_int {
+  ($($t:ty),*) => {$(
+    impl FromNativeValue for $t {
+      fn from_native_value(value: Value) -> Option<Self> {
+        match value {
+          Value::Int(n) => <$t>::try_from(n).ok(),
+          Value::UInt(n) => <$t>::try_from(n).ok(),
+          Value::F64(f) if f.fract() == 0.0 => Some(f as $t),
+          _ => None,
+        }
+      }
+    }
+  )*};
+}
+from_int!(i8, i16, i32, i64, i128, u8, u16, u32, u64, u128, usize, isize);
+
+impl FromNativeValue for f64 {
+  fn from_native_value(value: Value) -> Option<Self> {
+    match value {
+      Value::F64(f) => Some(f),
+      Value::F32(f) => Some(f as f64),
+      Value::Int(n) => Some(n as f64),
+      _ => None,
+    }
+  }
+}
+
+impl<T: FromNativeValue> FromNativeValue for Option<T> {
+  fn from_native_value(value: Value) -> Option<Self> {
+    match value {
+      Value::Null => Some(None),
+      other => T::from_native_value(other).map(Some),
+    }
+  }
+}
+
+impl<T: FromNativeValue> FromNativeValue for Vec<T> {
+  fn from_native_value(value: Value) -> Option<Self> {
+    match value {
+      Value::Seq(items) => items.into_iter().map(T::from_native_value).collect(),
+      _ => None,
+    }
+  }
+}
+
+impl IntoNativeValue for Value {
+  fn into_native_value(self) -> Value {
+    self
+  }
+}
+
+impl IntoNativeValue for crate::Dynamic {
+  fn into_native_value(self) -> Value {
+    self.0
+  }
+}
+
+impl IntoNativeValue for ValueMap {
+  fn into_native_value(self) -> Value {
+    Value::Map(self)
+  }
+}
+
+impl IntoNativeValue for () {
+  fn into_native_value(self) -> Value {
+    Value::Null
+  }
+}
+
+impl IntoNativeValue for String {
+  fn into_native_value(self) -> Value {
+    Value::str(self)
+  }
+}
+
+impl IntoNativeValue for bool {
+  fn into_native_value(self) -> Value {
+    Value::Bool(self)
+  }
+}
+
+macro_rules! into_signed {
+  ($($t:ty),*) => {$(
+    impl IntoNativeValue for $t {
+      fn into_native_value(self) -> Value {
+        Value::Int(self as i128)
+      }
+    }
+  )*};
+}
+into_signed!(i8, i16, i32, i64, i128, isize);
+
+macro_rules! into_unsigned {
+  ($($t:ty),*) => {$(
+    impl IntoNativeValue for $t {
+      fn into_native_value(self) -> Value {
+        match i128::try_from(self) {
+          Ok(n) => Value::Int(n),
+          Err(_) => Value::UInt(self as u128),
+        }
+      }
+    }
+  )*};
+}
+into_unsigned!(u8, u16, u32, u64, u128, usize);
+
+impl IntoNativeValue for f64 {
+  fn into_native_value(self) -> Value {
+    Value::F64(self)
+  }
+}
+
+impl IntoNativeValue for f32 {
+  fn into_native_value(self) -> Value {
+    Value::F32(self)
+  }
+}
+
+impl<T: IntoNativeValue> IntoNativeValue for Option<T> {
+  fn into_native_value(self) -> Value {
+    match self {
+      Some(v) => v.into_native_value(),
+      None => Value::Null,
+    }
+  }
+}
+
+impl<T: IntoNativeValue> IntoNativeValue for Vec<T> {
+  fn into_native_value(self) -> Value {
+    Value::Seq(self.into_iter().map(IntoNativeValue::into_native_value).collect())
+  }
+}
+
+/// A method that can fail answers with `Result` and the failure reaches the
+/// body as the error the service layer already speaks.
+impl<T: IntoNativeValue> IntoNativeValue for Result<T, ServiceError> {
+  fn into_native_value(self) -> Value {
+    match self {
+      Ok(v) => v.into_native_value(),
+      Err(e) => Value::str(e.message),
+    }
+  }
+}

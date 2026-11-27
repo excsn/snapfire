@@ -187,7 +187,7 @@ pub enum Order {
 #[test]
 fn an_enum_record_is_a_union_whose_arms_are_its_variants() {
   let mut contract = Contract::new();
-  <Order as ContractType>::define(&mut contract);
+  <Order as ContractType>::define(&mut contract.types);
   assert_eq!(<Order as ContractType>::contract_type(), Type::named("Order"));
   assert_eq!(contract.types["Order"], TypeDef::Union { variants: vec![Variant::unit("kind"), Variant::with("property", Type::U32), Variant::with("sorted", Type::named("OrderSorted"))] });
   assert_eq!(
@@ -205,7 +205,7 @@ fn an_enum_record_is_a_union_whose_arms_are_its_variants() {
 #[test]
 fn an_enum_record_crosses_as_a_variant_the_contract_accepts_and_comes_back_whole() {
   let mut contract = Contract::new();
-  <Order as ContractType>::define(&mut contract);
+  <Order as ContractType>::define(&mut contract.types);
   let sorted = Order::Sorted { property: "title".to_owned(), is_descending: true, note: None };
   let cases = [
     (Order::Kind, Value::Variant { tag: "kind".to_owned(), payload: None }),

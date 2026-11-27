@@ -5,7 +5,7 @@
 
 use std::fmt::Write;
 
-use crate::contract::{Contract, Field, ScalarKind, Type, TypeDef};
+use crate::contract::{Contract, Field, Type, TypeDef};
 
 /// Which side of the wire a declaration is for. On the server an integer is
 /// always `Value::Int`, so `bigint`; the browser codec hands back a `number`
@@ -103,19 +103,7 @@ pub fn type_name_for(ty: &Type, flavour: Flavour) -> String {
     Type::F32 | Type::F64 => "number".to_owned(),
     Type::Str => "string".to_owned(),
     Type::Bytes => "Uint8Array".to_owned(),
-    Type::Array(kind) => match kind {
-      ScalarKind::I8 => "Int8Array",
-      ScalarKind::U8 => "Uint8Array",
-      ScalarKind::I16 => "Int16Array",
-      ScalarKind::U16 => "Uint16Array",
-      ScalarKind::I32 => "Int32Array",
-      ScalarKind::U32 => "Uint32Array",
-      ScalarKind::I64 => "BigInt64Array",
-      ScalarKind::U64 => "BigUint64Array",
-      ScalarKind::F32 => "Float32Array",
-      ScalarKind::F64 => "Float64Array",
-    }
-    .to_owned(),
+    Type::Array(kind) => kind.typed_array().to_owned(),
     Type::Optional(inner) => format!("{} | null", type_name_for(inner, flavour)),
     Type::List(inner) => match (&**inner, flavour) {
       (Type::Optional(_), _) => format!("({})[]", type_name_for(inner, flavour)),

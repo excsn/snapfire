@@ -1,6 +1,6 @@
 # API Reference: snapfire_fsr_core
 
-The shared types of SnapFire FSR: the value model, the payload tree, the render plan, module identity, fingerprinting, the extension contract, plain JSON, dates and file locks.
+The shared types of SnapFire FSR: the value model, the payload tree, the render plan, module identity, fingerprinting, the extension contract, plain JSON, dates, file locks and the shapes and conversions a record is written against.
 
 ## Contents
 
@@ -62,9 +62,20 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
 * [10. Locks](#10-locks)
   * [`exclusive` and `shared`](#exclusive-and-shared)
   * [`once`](#once)
-* [11. Error Handling](#11-error-handling)
+* [11. Records](#11-records)
+  * [`ScalarKind`](#scalarkind)
+  * [`Type`](#type)
+  * [`Field`](#field)
+  * [`Variant`](#variant)
+  * [`TypeDef`](#typedef)
+  * [`Types`](#types)
+  * [`ContractType`](#contracttype)
+  * [`define_once`](#define_once)
+  * [`FromNativeValue` and `IntoNativeValue`](#fromnativevalue-and-intonativevalue)
+* [12. Error Handling](#12-error-handling)
   * [`FailureKind`](#failurekind)
   * [`Fail`](#fail)
+  * [`ServiceError`](#serviceerror)
   * [`ParseModuleIdError`](#parsemoduleiderror)
   * [`DynamicError`](#dynamicerror)
   * [`Unwritable`](#unwritable)
@@ -568,7 +579,109 @@ Module `snapfire_fsr_core::lock`: a lock on a file, the same across threads and 
   * Uses `<dir>/<key>.lock` and records `<dir>/<key>.done` on success.
   * Other callers wait while it runs. A different `key` runs it again.
 
-## 11. Error Handling
+## 11. Records
+
+Module `snapfire_fsr_core::record`: what `#[derive(Record)]` from `snapfire_fsr_macros` expands against. A crate of records depends on this crate and the macros alone. `snapfire_fsr_service` re-exports the shapes, `ContractType` and `define_once` at its root. `snapfire_fsr_runtime` re-exports the two conversion traits.
+
+The shapes are `Debug`, `Clone`, `PartialEq`, `Eq`, `Serialize` and `Deserialize`. Enums serialise externally tagged in `snake_case`: `Type::Str` is `"str"` and `Type::Optional(Type::Str)` is `{"optional":"str"}`.
+
+### `ScalarKind`
+
+The element kind of a `Value::TypedArray`. `Copy`. `#[non_exhaustive]`.
+
+* `I8`, `U8`, `I16`, `U16`, `I32`, `U32`, `I64`, `U64`, `F32`, `F64`
+* `pub fn as_str(&self) -> &'static str`: the lowercase name, `"f64"` for `F64`.
+* `pub fn typed_array(&self) -> &'static str`: the JavaScript typed array holding the kind, `"Float64Array"` for `F64` and `"BigInt64Array"` for `I64`.
+
+### `Type`
+
+The type a value crosses a service boundary as.
+
+* `Null`, `Bool`, `I32`, `I64`, `I128`, `U32`, `U64`, `U128`, `F32`, `F64`, `Str`, `Bytes`
+* `Array(ScalarKind)`
+* `Optional(Box<Type>)`
+* `List(Box<Type>)`
+* `Map(Box<Type>)`: keys are always strings.
+* `Named(String)`: a `TypeDef` among the same contract's types.
+* `Dynamic`: any value, unchecked.
+* `pub fn optional(inner: Type) -> Self`
+* `pub fn list(inner: Type) -> Self`
+* `pub fn map(values: Type) -> Self`
+* `pub fn named(name: impl Into<String>) -> Self`
+* `pub fn describe(&self) -> String`: the type as error messages print it, such as `u64`, `list<Server>`, `map<str, i64>`, `array<f64>` and `optional<str>`.
+
+### `Field`
+
+A record member or a method parameter. Serialises its type under the key `type`. `#[non_exhaustive]`.
+
+* `pub name: String`
+* `pub ty: Type`
+* `pub present: bool`: the key is in every value, so an `Optional` field is `null` when it holds nothing. Omitted from JSON when `false`.
+* `pub fn new(name: impl Into<String>, ty: Type) -> Self`
+* `pub fn present(self, present: bool) -> Self`
+
+### `Variant`
+
+One arm of a union. The payload serialises under the key `type` and is omitted when absent. `#[non_exhaustive]`.
+
+* `pub tag: String`
+* `pub payload: Option<Type>`
+* `pub fn unit(tag: impl Into<String>) -> Self`: an arm with no payload.
+* `pub fn with(tag: impl Into<String>, payload: Type) -> Self`
+
+### `TypeDef`
+
+What a `Type::Named` resolves to.
+
+* `Record { fields: Vec<Field>, open: bool }`
+* `Union { variants: Vec<Variant> }`
+* `pub fn record(fields: Vec<Field>) -> Self`: a closed record.
+* `pub fn open_record(fields: Vec<Field>) -> Self`: a record whose answers may carry fields it does not declare.
+
+### `Types`
+
+* `pub type Types = IndexMap<String, TypeDef>`: a contract's named types, the type of `snapfire_fsr_service::Contract::types`.
+
+### `ContractType`
+
+The `Type` a Rust type crosses the boundary as.
+
+* `fn contract_type() -> Type`
+* `fn define(types: &mut Types)`: adds the records the type mentions. Default adds nothing.
+
+| Rust type | `Type` |
+| --- | --- |
+| `()` | `Null` |
+| `bool` | `Bool` |
+| `i8`, `i16`, `i32` | `I32` |
+| `u8`, `u16`, `u32` | `U32` |
+| `i64`, `isize` | `I64` |
+| `u64`, `usize` | `U64` |
+| `i128` | `I128` |
+| `u128` | `U128` |
+| `f32` | `F32` |
+| `f64` | `F64` |
+| `String`, `str` | `Str` |
+| `Dynamic` | `Dynamic` |
+| `&T` | `T`'s type |
+| `Option<T>` | `Optional` |
+| `Vec<T>` | `List` |
+| `HashMap<String, T>`, `BTreeMap<String, T>`, `IndexMap<String, T>` | `Map` |
+| `Result<T, ServiceError>` | `T`'s type |
+
+### `define_once`
+
+* `pub fn define_once(types: &mut Types, name: &str, def: TypeDef) -> bool`: defines `name` unless `types` holds it already. `true` when it was new.
+* Panics when `types` holds `name` with another definition.
+
+### `FromNativeValue` and `IntoNativeValue`
+
+The conversions between a Rust type and a `Value`.
+
+* `pub trait FromNativeValue: Sized { fn from_native_value(value: Value) -> Option<Self>; }`: implemented for `Value`, `Dynamic`, `ValueMap`, `String`, `bool`, every integer width, `f64`, `Option<T>` and `Vec<T>`. `None` when the value is not the type.
+* `pub trait IntoNativeValue { fn into_native_value(self) -> Value; }`: the same types plus `()`, `f32` and `Result<T, ServiceError>`, whose `Err` is written as its message.
+
+## 12. Error Handling
 
 Everything outside `ext`, `json`, `lock`, `Dynamic` and `ModuleId` parsing is infallible.
 
@@ -600,6 +713,18 @@ What an extension call and the argument helpers fail with. `Debug`, `Clone`, `Pa
 * `pub fn with_thrown(self, value: Value) -> Fail`
 * `pub fn with_call(self, call: impl Into<String>) -> Fail`
 * `Display`: `{kind}: {message}`, the kind as `as_str` spells it.
+
+### `ServiceError`
+
+What a service call fails with. `Debug`, `Clone`, `std::error::Error`. `#[non_exhaustive]`.
+
+* `pub kind: FailureKind`
+* `pub service: String`
+* `pub method: String`
+* `pub message: String`
+* `pub fn new(kind: FailureKind, service: impl Into<String>, method: impl Into<String>, message: impl Into<String>) -> Self`
+* `Display`: `{service}.{method} failed ({kind}): {message}`, the kind as `as_str` spells it.
+* At `snapfire_fsr_core::ext::ServiceError`. `snapfire_fsr_runtime` re-exports it at its root.
 
 ### `ParseModuleIdError`
 

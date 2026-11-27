@@ -4,24 +4,13 @@
 //! signatures name project onto the contract through `ContractType`, so the
 //! compiler resolves each one rather than a table of names.
 
-use std::collections::{BTreeMap, HashMap};
-
-use indexmap::IndexMap;
 use snapfire_fsr_core::ValueMap;
 use snapfire_fsr_runtime::{FailureKind, Identity, ServiceError};
 
 use crate::call::Call;
-use crate::contract::{Contract, Type};
+use crate::contract::Contract;
 
-/// The contract type a Rust type crosses the boundary as. `define` adds the
-/// records the type mentions to a contract; a scalar adds nothing.
-pub trait ContractType {
-  fn contract_type() -> Type;
-
-  fn define(contract: &mut Contract) {
-    let _ = contract;
-  }
-}
+pub use snapfire_fsr_core::record::{define_once, ContractType};
 
 /// A type whose contract the `#[service]` attribute wrote. `NAME` is the
 /// service name, the type's name in snake case.
@@ -29,21 +18,6 @@ pub trait DeclaredService {
   const NAME: &'static str;
 
   fn contract() -> Contract;
-}
-
-/// Defines `name` as `def` unless the contract already holds it. `true` when it was new, so
-/// the caller goes on to define what `def` names. A name held with another definition panics:
-/// two records of one name in one binary, such as a struct named like an enum's variant record,
-/// would otherwise leave the contract describing only one of them.
-pub fn define_once(contract: &mut Contract, name: &str, def: crate::TypeDef) -> bool {
-  match contract.types.get(name) {
-    Some(held) if *held == def => false,
-    Some(held) => panic!("two records are named `{name}`: {held:?} and {def:?}"),
-    None => {
-      contract.types.insert(name.to_owned(), def);
-      true
-    }
-  }
 }
 
 #[doc(hidden)]
@@ -94,95 +68,6 @@ fn write_linked_contract_when_asked() {
   }
 }
 
-macro_rules! scalar {
-  ($($t:ty => $ty:expr),* $(,)?) => {$(
-    impl ContractType for $t {
-      fn contract_type() -> Type {
-        $ty
-      }
-    }
-  )*};
-}
-
-scalar! {
-  () => Type::Null,
-  bool => Type::Bool,
-  i8 => Type::I32,
-  i16 => Type::I32,
-  i32 => Type::I32,
-  u8 => Type::U32,
-  u16 => Type::U32,
-  u32 => Type::U32,
-  i64 => Type::I64,
-  isize => Type::I64,
-  u64 => Type::U64,
-  usize => Type::U64,
-  i128 => Type::I128,
-  u128 => Type::U128,
-  f32 => Type::F32,
-  f64 => Type::F64,
-  String => Type::Str,
-  snapfire_fsr_core::Dynamic => Type::Dynamic,
-  str => Type::Str,
-}
-
-impl<T: ContractType + ?Sized> ContractType for &T {
-  fn contract_type() -> Type {
-    T::contract_type()
-  }
-
-  fn define(contract: &mut Contract) {
-    T::define(contract);
-  }
-}
-
-impl<T: ContractType> ContractType for Option<T> {
-  fn contract_type() -> Type {
-    Type::optional(T::contract_type())
-  }
-
-  fn define(contract: &mut Contract) {
-    T::define(contract);
-  }
-}
-
-impl<T: ContractType> ContractType for Vec<T> {
-  fn contract_type() -> Type {
-    Type::list(T::contract_type())
-  }
-
-  fn define(contract: &mut Contract) {
-    T::define(contract);
-  }
-}
-
-macro_rules! string_map {
-  ($($m:ident),*) => {$(
-    impl<T: ContractType> ContractType for $m<String, T> {
-      fn contract_type() -> Type {
-        Type::map(T::contract_type())
-      }
-
-      fn define(contract: &mut Contract) {
-        T::define(contract);
-      }
-    }
-  )*};
-}
-
-string_map!(HashMap, BTreeMap, IndexMap);
-
-/// A method that can fail answers `Result`; the contract sees the `Ok` type
-/// and the error travels as the call's failure.
-impl<T: ContractType> ContractType for Result<T, ServiceError> {
-  fn contract_type() -> Type {
-    T::contract_type()
-  }
-
-  fn define(contract: &mut Contract) {
-    T::define(contract);
-  }
-}
 
 /// Who called a `#[service]` method, as the call carries it: the identity
 /// the session resolved, `None` for an anonymous visitor, plus the metadata

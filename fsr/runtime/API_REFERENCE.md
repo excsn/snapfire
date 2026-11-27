@@ -896,7 +896,7 @@ The registered modules, by the name a body calls them under. `Default`.
 
 ### FromNativeValue
 
-What a native method's arguments and answers may be.
+What a native method's arguments and answers may be. Both traits are defined in `snapfire_fsr_core::record` and re-exported here.
 
 * `pub trait FromNativeValue: Sized`: implemented for `Value`, `Dynamic`, `ValueMap`, `String`, `bool`, every integer width, `f64`, `Option<T>` and `Vec<T>`.
 * `pub trait IntoNativeValue`: the same types plus `()` and `Result<T, ServiceError>`.
@@ -1237,7 +1237,7 @@ What fails a request. `Debug`, `thiserror::Error`, `#[non_exhaustive]`.
 
 ### ServiceError
 
-`Debug`, `Clone`, `thiserror::Error`.
+`Debug`, `Clone`, `std::error::Error`. Defined at `snapfire_fsr_core::ext::ServiceError` and re-exported here.
 
 * `pub struct ServiceError { pub kind: FailureKind, pub service: String, pub method: String, pub message: String }`
 * `Display` is ``{service}.{method} failed ({kind}): {message}``.

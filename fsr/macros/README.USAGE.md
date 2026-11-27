@@ -203,6 +203,14 @@ export interface OrderSorted {
 
 A variant is tagged by its name with the first letter lowered. `#[record(name = "...")]` on the variant gives it another tag. A variant with named fields carries a record named for the enum and the variant. A tuple variant carries exactly one value.
 
+A record a service names can live in another crate, which derives `Record` there. That crate depends on the core crate and the macros alone:
+
+```toml
+[dependencies]
+snapfire_fsr_core = "0"
+snapfire_fsr_macros = "0"
+```
+
 Each union also gets an alias of its tags, `export type OrderTag = Order["tag"]`. `is` from `@snapfire/fsr/client` compares a tag and narrows to that arm. Its second argument must be one of the union's tags:
 
 ```ts

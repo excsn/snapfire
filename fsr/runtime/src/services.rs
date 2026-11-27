@@ -5,31 +5,7 @@ use snapfire_fsr_core::{Value, ValueMap};
 
 use crate::actions::FailureKind;
 
-#[derive(Debug, Clone, thiserror::Error)]
-#[error("{service}.{method} failed ({}): {message}", kind.as_str())]
-#[non_exhaustive]
-pub struct ServiceError {
-  pub kind: FailureKind,
-  pub service: String,
-  pub method: String,
-  pub message: String,
-}
-
-impl ServiceError {
-  pub fn new(
-    kind: FailureKind,
-    service: impl Into<String>,
-    method: impl Into<String>,
-    message: impl Into<String>,
-  ) -> Self {
-    Self {
-      kind,
-      service: service.into(),
-      method: method.into(),
-      message: message.into(),
-    }
-  }
-}
+pub use snapfire_fsr_core::ext::ServiceError;
 
 /// What a loader or action may do to the service layer: name a method and pass
 /// arguments. The caller is bound to the request before it reaches application

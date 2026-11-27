@@ -78,7 +78,7 @@ The typed service boundary for SnapFire FSR: the contract artifact, its checking
 
 ## 1. The Contract Artifact
 
-Module `contract`, re-exported at the crate root. Every type here is `Debug`, `Clone`, `PartialEq`, `Eq`, `Serialize` and `Deserialize`. Enums serialise externally tagged in `snake_case`: `Type::Str` is `"str"` and `Type::Optional(Type::Str)` is `{"optional":"str"}`.
+Module `contract`, re-exported at the crate root. `ScalarKind`, `Type`, `Field`, `Variant`, `TypeDef` and `Types` are defined in `snapfire_fsr_core::record` and re-exported here. Every type here is `Debug`, `Clone`, `PartialEq`, `Eq`, `Serialize` and `Deserialize`. Enums serialise externally tagged in `snake_case`: `Type::Str` is `"str"` and `Type::Optional(Type::Str)` is `{"optional":"str"}`.
 
 ### `ScalarKind`
 
@@ -86,6 +86,7 @@ The element kind of a `Value::TypedArray`. `Copy`. `#[non_exhaustive]`.
 
 * `I8`, `U8`, `I16`, `U16`, `I32`, `U32`, `I64`, `U64`, `F32`, `F64`
 * `pub fn as_str(&self) -> &'static str`: the lowercase name, `"f64"` for `F64`.
+* `pub fn typed_array(&self) -> &'static str`: the JavaScript typed array holding the kind, `"Float64Array"` for `F64`.
 
 ### `Type`
 
@@ -746,14 +747,14 @@ Which side of the wire a declaration is for. `Debug`, `Clone`, `Copy`, `PartialE
 
 ## 11. Services Written in Rust
 
-Module `rust`, re-exported at the crate root. `#[service]` and `#[derive(Record)]` from `snapfire_fsr_macros` expand against these. A `#[service]` `impl` gains a `Transport` answering its `pub` methods and a `DeclaredService` carrying its contract.
+Module `rust`, re-exported at the crate root. `#[service]` from `snapfire_fsr_macros` expands against these. `ContractType` and `define_once` are re-exported here from `snapfire_fsr_core::record`, which `#[derive(Record)]` expands against. A `#[service]` `impl` gains a `Transport` answering its `pub` methods and a `DeclaredService` carrying its contract.
 
 ### `ContractType`
 
 The contract type a Rust type crosses the boundary as.
 
 * `fn contract_type() -> Type`
-* `fn define(contract: &mut Contract)`: adds the records the type mentions. Default adds nothing.
+* `fn define(types: &mut Types)`: adds the records the type mentions to a contract's `types`. Default adds nothing.
 
 | Rust type | Contract type |
 | --- | --- |
