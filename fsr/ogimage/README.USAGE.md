@@ -249,7 +249,7 @@ let header = Element::boxed("div")
   .child(Element::image("img", ImageRef::Key("logo".into())));
 ```
 
-PNG and JPEG decode once on `insert`. A key the card names that `Images` does not hold is an error, whatever it looks like: a URL is a key like any other and nothing is fetched.
+PNG, JPEG and WebP decode once on `insert`. An animated WebP gives its first frame. A key the card names that `Images` does not hold is an error, whatever it looks like: a URL is a key like any other and nothing is fetched.
 
 ## Rendering
 

@@ -25,6 +25,36 @@ fn solid_png(w: u32, h: u32, rgba: [u8; 4]) -> Vec<u8> {
   p.encode_png().unwrap()
 }
 
+fn pixels(w: u32, h: u32, rgba: [u8; 4]) -> Vec<u8> {
+  std::iter::repeat_n(rgba, (w * h) as usize).flatten().collect()
+}
+
+fn lossless_webp(w: u32, h: u32, rgba: [u8; 4]) -> Vec<u8> {
+  let mut out = Vec::new();
+  image_webp::WebPEncoder::new(&mut out).encode(&pixels(w, h, rgba), w, h, image_webp::ColorType::Rgba8).unwrap();
+  out
+}
+
+fn lossy_webp(w: u32, h: u32, rgba: [u8; 4]) -> Vec<u8> {
+  webp::Encoder::from_rgba(&pixels(w, h, rgba), w, h).encode(85.0).to_vec()
+}
+
+/// Whether every channel of `got` is within `by` of `want`.
+fn near(got: [u8; 4], want: [u8; 4], by: u8) -> bool {
+  got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= by)
+}
+
+/// The middle pixel of `bytes` drawn 100 by 100 on a white card.
+fn drawn_on_white(name: &str, bytes: &[u8]) -> [u8; 4] {
+  let mut images = Images::new();
+  images.insert("art", bytes).unwrap();
+  assert_eq!(images.size("art"), Some((40, 20)));
+  let card = Card::new(100, 100, Element::boxed("div").with("background-color", "white").child(Element::image("img", ImageRef::Key("art".into())).with("width", "100px").with("height", "100px").with("object-fit", "cover")));
+  let (p, warnings) = rendered(name, &card, &images);
+  assert!(warnings.is_empty(), "{warnings:?}");
+  px(&p, 50, 50)
+}
+
 fn page(child: Element) -> Element {
   Element::boxed("div").with("width", "100%").with("height", "100%").with("background-color", "white").with("padding", "40px").child(child)
 }
@@ -121,6 +151,44 @@ fn image_bytes_inline_decode_and_bad_bytes_fail() {
   let (p, _) = rendered("image-bytes", &card, &Images::new());
   assert_eq!(px(&p, 25, 25), [0, 0, 255, 255]);
   assert!(matches!(Images::new().insert("svg", b"<svg xmlns='http://www.w3.org/2000/svg'/>"), Err(CardError::Image { .. })));
+}
+
+#[test]
+fn a_lossless_webp_draws_its_pixels_and_blends_its_alpha() {
+  assert_eq!(drawn_on_white("webp-lossless", &lossless_webp(40, 20, [220, 0, 0, 255])), [220, 0, 0, 255]);
+  let blended = drawn_on_white("webp-lossless-alpha", &lossless_webp(40, 20, [0, 0, 255, 128]));
+  assert!(near(blended, [127, 127, 255, 255], 2), "{blended:?}");
+}
+
+#[test]
+fn a_lossy_webp_draws_close_to_its_pixels_and_blends_its_alpha() {
+  let solid = drawn_on_white("webp-lossy", &lossy_webp(40, 20, [220, 0, 0, 255]));
+  assert!(near(solid, [220, 0, 0, 255], 6), "{solid:?}");
+  let blended = drawn_on_white("webp-lossy-alpha", &lossy_webp(40, 20, [0, 0, 255, 128]));
+  assert!(near(blended, [127, 127, 255, 255], 6), "{blended:?}");
+}
+
+#[test]
+fn webp_bytes_inline_decode_and_a_webp_cut_short_fails() {
+  let card = Card::new(50, 50, Element::boxed("div").child(Element::image("img", ImageRef::Bytes(lossless_webp(50, 50, [0, 0, 255, 255])))));
+  let (p, _) = rendered("webp-bytes", &card, &Images::new());
+  assert_eq!(px(&p, 25, 25), [0, 0, 255, 255]);
+  let whole = lossy_webp(40, 20, [220, 0, 0, 255]);
+  match Images::new().insert("cut", &whole[..whole.len() / 2]) {
+    Err(CardError::Image { key, reason }) => assert!(key == "cut" && !reason.contains("not a PNG"), "{reason}"),
+    other => panic!("{other:?}"),
+  }
+}
+
+#[test]
+fn an_animated_webp_draws_its_first_frame() {
+  let (red, blue) = (pixels(40, 20, [220, 0, 0, 255]), pixels(40, 20, [0, 0, 255, 255]));
+  let config = webp::WebPConfig::new().unwrap();
+  let mut encoder = webp::AnimEncoder::new(40, 20, &config);
+  encoder.add_frame(webp::AnimFrame::from_rgba(&red, 40, 20, 0));
+  encoder.add_frame(webp::AnimFrame::from_rgba(&blue, 40, 20, 500));
+  let drawn = drawn_on_white("webp-animated", &encoder.encode());
+  assert!(near(drawn, [220, 0, 0, 255], 6), "{drawn:?}");
 }
 
 #[test]

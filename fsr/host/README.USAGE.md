@@ -868,7 +868,7 @@ GET /notice/roof/opengraph-image.png      the page's image, 1200 by 630 unless `
 GET /reports/1/twitter-image/total        one image of a module that lists them with `images`
 ```
 
-The page's head names each image with its size, type and alt, against `document.origin`. A loader's not found answers 404, as does an id an `images` list does not name. A draw that fails answers 500 with the reason. Every warning the renderer gives is logged on target `fsr::card`. The faces under `[dirs] fonts` draw the text before the bundled Inter; a `[fonts.<key>]` entry with `scripts` draws text in those scripts first. An `<img>` in the card takes a `data:` URI or the URL of an image the build placed. It also takes the path of a file a `[[static]]` root serves, read as the root would answer it. Nothing is fetched.
+The page's head names each image with its size, type and alt, against `document.origin`. A loader's not found answers 404, as does an id an `images` list does not name. A draw that fails answers 500 with the reason. Every warning the renderer gives is logged on target `fsr::card`. The faces under `[dirs] fonts` draw the text before the bundled Inter; a `[fonts.<key>]` entry with `scripts` draws text in those scripts first. An `<img>` in the card takes a `data:` URI or the URL of an image the build placed. It also takes the path of a file a `[[static]]` root serves, read as the root would answer it. The image is a PNG, a JPEG or a WebP. Nothing is fetched.
 
 Outside development the drawn bytes are kept for the path and the props and drawn again when a static root's file the card shows has changed. `prerender` writes each prerendered page's images beside its document, which production then answers from while the directory is this build's.
 

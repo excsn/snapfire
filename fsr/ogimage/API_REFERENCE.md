@@ -65,7 +65,7 @@ A span of text with its own style, inheriting its text element's properties. `De
 Where an image element's pixels come from. `Debug`, `Clone`, `PartialEq`.
 
 * `Key(String)`: an image given to `Images`. Nothing is fetched.
-* `Bytes(Vec<u8>)`: PNG or JPEG bytes, decoded on each render.
+* `Bytes(Vec<u8>)`: PNG, JPEG or WebP bytes, decoded on each render.
 
 ### Declarations
 
@@ -101,7 +101,7 @@ One face `Fonts` holds. `Debug`, `Clone`, `PartialEq`, `Eq`, `#[non_exhaustive]`
 Decoded images by key. `Clone`, `Default`, `Debug`.
 
 * `pub fn new() -> Images`
-* `pub fn insert(&mut self, key: impl Into<String>, bytes: &[u8]) -> Result<(), CardError>`: decodes PNG or JPEG and replaces any image under the same key. SVG is refused.
+* `pub fn insert(&mut self, key: impl Into<String>, bytes: &[u8]) -> Result<(), CardError>`: decodes PNG, JPEG or WebP and replaces any image under the same key. A WebP is lossy or lossless, with or without alpha. An animated one gives its first frame. SVG is refused.
 * `pub fn contains(&self, key: &str) -> bool`
 * `pub fn size(&self, key: &str) -> Option<(u32, u32)>`: the decoded width and height.
 
@@ -150,7 +150,7 @@ Why a card did not render. `Debug`, `thiserror::Error`, `PartialEq`, `#[non_exha
 * `Size { width: u32, height: u32 }`: a side is 0 or past `MAX_SIDE`.
 * `Value { element: String, property: String, value: String, reason: String }`: a declaration's value does not parse. The first one in the tree is reported.
 * `MissingImage { element: String, key: String }`: an `ImageRef::Key` or `url(key)` that `Images` does not hold.
-* `Image { key: String, reason: String }`: bytes that are not a PNG or a JPEG or do not decode. For `ImageRef::Bytes` the key names the element.
+* `Image { key: String, reason: String }`: bytes that do not decode as a PNG, a JPEG or a WebP. For `ImageRef::Bytes` the key names the element.
 * `Depth { element: String }`: the tree nests deeper than 64 levels.
 * `Layout(String)`: layout failed.
 * `Encode(String)`: writing the PNG or JPEG failed.

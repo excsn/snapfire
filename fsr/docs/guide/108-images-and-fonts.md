@@ -240,6 +240,8 @@ export default function Image({ portrait }: { portrait: Uint8Array }) {
 
 Write `Uint8Array` in the component's own file, in place or in a `type` or `interface` it declares. The build reads the prop's kind from there and `toBase64` on a prop typed only through an imported type fails the draw. Nothing is fetched from another origin.
 
+A card draws PNG, JPEG and WebP, whichever way the image reaches it. An animated WebP draws its first frame. The card itself is still answered as PNG or JPEG.
+
 An image beside a page, a layout or in a directory with no page covers every page under it, as a file does. A nearer image (a file or a component) replaces it. Its props are the data of the page beside it with `params`. With no page there, they are the layout's. On a page under it, that loader runs for the params the two share, so a card beside `post/[slug]/page.tsx` draws `/post/a/comments` from the post's data. An image that needs data of its own reads it from `opengraph-image.loader.ts` beside it, a loader like any other. That loader's data are its props on every page it covers:
 
 ```ts

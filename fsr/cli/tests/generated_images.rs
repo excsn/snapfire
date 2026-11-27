@@ -395,6 +395,26 @@ fn a_card_draws_an_image_one_of_the_apps_static_roots_serves() {
 }
 
 /// A blue PNG three pixels by two, as long as `portrait_png()`.
+/// The pixels of `portrait_png` as a lossless WebP.
+fn portrait_webp() -> Vec<u8> {
+  vec![82, 73, 70, 70, 110, 0, 0, 0, 87, 69, 66, 80, 86, 80, 56, 76, 97, 0, 0, 0, 47, 1, 64, 0, 16, 205, 85, 32, 34, 2, 30, 136, 4, 0, 0, 0, 0, 128, 1, 0, 0, 192, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 120, 32, 1, 0, 0, 0, 0, 0, 231, 31, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 145, 15, 0]
+}
+
+#[test]
+fn a_card_draws_a_webp_one_of_the_apps_static_roots_serves() {
+  let loader = "export async function load() {\n  return { portrait: \"/content/portraits/ada.webp\" };\n}\n";
+  let image = portrait_card("{ portrait }: { portrait: string }", "<img src={portrait} width={80} height={40} />");
+  let served = about_card("portrait-webp", &[("routes/about/opengraph-image.tsx", &image), ("routes/about/opengraph-image.loader.ts", loader)], |root| {
+    let dir = root.join("content/portraits");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("ada.webp"), portrait_webp()).unwrap();
+    let config = root.join("config/app.toml");
+    let text = format!("{}\n[[static]]\nroute = \"/content\"\ndir = \"{}\"\n", std::fs::read_to_string(&config).unwrap(), root.join("content").display());
+    std::fs::write(&config, text).unwrap();
+  });
+  assert!(served == inlined_portrait_card(), "the WebP draws what the same pixels as a PNG written into the card draw");
+}
+
 fn repainted_png() -> Vec<u8> {
   vec![137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 3, 0, 0, 0, 2, 8, 2, 0, 0, 0, 18, 22, 241, 77, 0, 0, 0, 16, 73, 68, 65, 84, 120, 218, 99, 144, 147, 59, 1, 65, 12, 112, 22, 0, 57, 8, 6, 25, 12, 236, 107, 109, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]
 }

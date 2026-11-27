@@ -22,8 +22,8 @@ impl Images {
     Images::default()
   }
 
-  /// Decodes PNG or JPEG bytes and keeps them under `key`, replacing an image
-  /// already there.
+  /// Decodes PNG, JPEG or WebP bytes and keeps them under `key`, replacing an
+  /// image already there.
   pub fn insert(&mut self, key: impl Into<String>, bytes: &[u8]) -> Result<(), CardError> {
     let key = key.into();
     let pixmap = decode(bytes).map_err(|reason| CardError::Image { key: key.clone(), reason })?;
@@ -50,10 +50,12 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Pixmap, String> {
     png_pixels(bytes)
   } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
     jpeg_pixels(bytes)
+  } else if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+    webp_pixels(bytes)
   } else if bytes.trim_ascii_start().starts_with(b"<") {
-    Err("SVG images are not supported; give a PNG or a JPEG".into())
+    Err("SVG images are not supported; give a PNG, a JPEG or a WebP".into())
   } else {
-    Err("the bytes are not a PNG or a JPEG".into())
+    Err("the bytes are not a PNG, a JPEG or a WebP".into())
   }
 }
 
@@ -80,6 +82,16 @@ fn jpeg_pixels(bytes: &[u8]) -> Result<Pixmap, String> {
   let rgba = decoder.decode().map_err(|e| format!("{e:?}"))?;
   let info = decoder.info().ok_or("the JPEG has no header")?;
   pixmap(rgba, info.width as u32, info.height as u32)
+}
+
+/// Lossy or lossless. An animated WebP gives its first frame.
+fn webp_pixels(bytes: &[u8]) -> Result<Pixmap, String> {
+  let mut decoder = image_webp::WebPDecoder::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+  let (width, height) = decoder.dimensions();
+  let mut buf = vec![0; decoder.output_buffer_size().ok_or("the WebP is too large")?];
+  decoder.read_image(&mut buf).map_err(|e| e.to_string())?;
+  let rgba = if decoder.has_alpha() { buf } else { buf.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect() };
+  pixmap(rgba, width, height)
 }
 
 fn pixmap(mut rgba: Vec<u8>, width: u32, height: u32) -> Result<Pixmap, String> {
