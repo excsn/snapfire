@@ -1,6 +1,7 @@
 //! A SnapFire FSR application in a native window over the system webview
-//! (WebKit on macOS and Linux, WebView2 on Windows). `run` is the window
-//! `fsr dev --desktop` and `fsr serve --desktop` open.
+//! (WebKit on macOS and Linux, WebView2 on Windows). `Desktop` opens a host
+//! an application built itself, from its own `main`. `run` is the window
+//! `fsr dev --desktop` and `fsr serve --desktop` open around theirs.
 
 use std::net::TcpStream;
 use std::path::PathBuf;
@@ -15,11 +16,13 @@ use tao::platform::run_return::EventLoopExtRunReturn;
 use tao::window::WindowBuilder;
 use wry::WebViewBuilder;
 
+mod app;
 mod bridge;
 mod menus;
 mod opened;
 mod scheme;
 
+pub use app::Desktop;
 pub use bridge::{BRIDGE_SCRIPT, Call, Method, bridge_call, external_allowed, folder_to_show, settle_script};
 pub use menus::{Command, Effect, Entry, MenuSpec, Platform, effect, menus, shortcut};
 pub use opened::{OPENED_SCRIPT, Opened, launch_files};
