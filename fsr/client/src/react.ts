@@ -913,7 +913,7 @@ export function useHoisted(module: string): HoistReader {
         return key(`i${id}`);
       },
       p(id: number, element: ReactElement): ReactElement {
-        return createElement(PathContext.Provider, { key: element.key, value: [...path, `c${id}`] }, element);
+        return underPath(element, [...path, `c${id}`]);
       },
       e(index: number): void {
         path.push(index);
@@ -922,7 +922,7 @@ export function useHoisted(module: string): HoistReader {
         path.pop();
       },
       w<T>(value: T): T {
-        return isElement(value) ? (createElement(PathContext.Provider, { key: value.key, value: [...path] }, value) as T) : value;
+        return isElement(value) ? (underPath(value, [...path]) as T) : value;
       },
       id(id: number): string {
         return `_S_${key(id)}_`;
@@ -933,7 +933,7 @@ export function useHoisted(module: string): HoistReader {
           try {
             const out = f(...args);
             if (isElement(out)) {
-              return createElement(PathContext.Provider, { key: out.key, value: [...path] }, out) as R;
+              return underPath(out, [...path]) as R;
             }
             return out;
           } finally {
@@ -943,6 +943,11 @@ export function useHoisted(module: string): HoistReader {
       },
     };
   }, [table, module, base]);
+}
+
+/** `element` under a provider holding `path`, keyed as `element` is. An unkeyed element gets an unkeyed provider: React turns a `key` of `null` into the string "null", which every unkeyed sibling would share. */
+function underPath(element: ReactElement, path: readonly (number | string)[]): ReactElement {
+  return createElement(PathContext.Provider, element.key === null ? { value: path } : { key: element.key, value: path }, element);
 }
 
 function isElement(value: unknown): value is ReactElement {

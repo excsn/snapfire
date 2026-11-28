@@ -918,13 +918,10 @@ export function useHoisted(module) {
                 return key(`i${id}`);
             },
             p (id, element) {
-                return createElement(PathContext.Provider, {
-                    key: element.key,
-                    value: [
-                        ...path,
-                        `c${id}`
-                    ]
-                }, element);
+                return underPath(element, [
+                    ...path,
+                    `c${id}`
+                ]);
             },
             e (index) {
                 path.push(index);
@@ -933,12 +930,9 @@ export function useHoisted(module) {
                 path.pop();
             },
             w (value) {
-                return isElement(value) ? createElement(PathContext.Provider, {
-                    key: value.key,
-                    value: [
-                        ...path
-                    ]
-                }, value) : value;
+                return isElement(value) ? underPath(value, [
+                    ...path
+                ]) : value;
             },
             id (id) {
                 return `_S_${key(id)}_`;
@@ -949,12 +943,9 @@ export function useHoisted(module) {
                     try {
                         const out = f(...args);
                         if (isElement(out)) {
-                            return createElement(PathContext.Provider, {
-                                key: out.key,
-                                value: [
-                                    ...path
-                                ]
-                            }, out);
+                            return underPath(out, [
+                                ...path
+                            ]);
                         }
                         return out;
                     } finally{
@@ -968,6 +959,14 @@ export function useHoisted(module) {
         module,
         base
     ]);
+}
+function underPath(element, path) {
+    return createElement(PathContext.Provider, element.key === null ? {
+        value: path
+    } : {
+        key: element.key,
+        value: path
+    }, element);
 }
 function isElement(value) {
     return typeof value === "object" && value !== null && "$$typeof" in value && "key" in value;
