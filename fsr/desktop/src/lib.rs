@@ -22,6 +22,8 @@ mod folders;
 mod menus;
 mod opened;
 mod scheme;
+#[cfg(target_os = "macos")]
+mod scripting;
 
 pub use app::{Desktop, MachineSession, loader, machine_session, packaged_name};
 pub use bridge::{BRIDGE_SCRIPT, Call, Method, bridge_call, external_allowed, folder_to_show, settle_script};

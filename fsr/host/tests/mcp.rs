@@ -260,3 +260,41 @@ async fn the_command_line_refuses_what_the_tool_would_not_take() {
   assert_eq!(run(&["call", "words_refuse"]).await, r#"{"text":"","error":"nothing to shout"}"#, "a failed call is an error carrying the record");
   assert!(run(&["frob"]).await.contains("tools") , "the usage names both commands");
 }
+
+fn tool(name: &str, properties: Json, required: Json) -> snapfire_fsr_host::mcp::Tool {
+  serde_json::from_value(json!({"name": name, "module": "m", "method": "x", "description": "Does <things> & more.", "inputSchema": {"type": "object", "properties": properties, "required": required}})).unwrap()
+}
+
+#[test]
+fn each_tool_is_an_applescript_command_named_by_its_method_with_a_labelled_parameter_per_argument() {
+  use snapfire_fsr_host::mcp::{ScriptKind, script_commands};
+  let tools = vec![
+    tool("images_measure", json!({"path": {"type": "string"}, "decodingSpeed": {"type": "number"}, "strict": {"type": "boolean"}, "tags": {"type": "array"}}), json!(["path"])),
+    tool("images_replace_all", json!({"path": {"type": "string"}}), json!(["path"])),
+  ];
+  let commands = script_commands(&tools);
+  assert_eq!(commands.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["measure", "replace all"]);
+  assert_eq!(commands[0].tool, "images_measure");
+  let params: Vec<(&str, &str, ScriptKind, bool)> = commands[0].parameters.iter().map(|p| (p.name.as_str(), p.key.as_str(), p.kind, p.optional)).collect();
+  assert_eq!(params, [("path", "path", ScriptKind::Text, false), ("decoding speed", "decodingSpeed", ScriptKind::Real, true), ("strict", "strict", ScriptKind::Boolean, true), ("tags", "tags", ScriptKind::Json, true)]);
+  assert_eq!(commands[0].parameters[0].code, commands[1].parameters[0].code, "one name, one code, across the dictionary");
+}
+
+#[test]
+fn two_tools_with_one_method_name_keep_their_module_in_the_command() {
+  let tools = vec![tool("images_list", json!({}), json!([])), tool("folders_list", json!({}), json!([]))];
+  let names: Vec<String> = snapfire_fsr_host::mcp::script_commands(&tools).into_iter().map(|c| c.name).collect();
+  assert_eq!(names, ["images list", "folders list"]);
+}
+
+#[test]
+fn the_scripting_definition_is_one_suite_answering_through_the_desktop_command_class() {
+  let tools = vec![tool("images_measure", json!({"path": {"type": "string"}}), json!(["path"]))];
+  let sdef = snapfire_fsr_host::mcp::scripting_definition("Notes & Co", &tools);
+  assert!(sdef.starts_with("<?xml"), "{sdef}");
+  assert!(sdef.contains("<suite name=\"Notes &amp; Co Suite\" code=\"FSRt\""), "{sdef}");
+  assert!(sdef.contains("<command name=\"measure\" code=\"FSRtC001\" description=\"Does &lt;things&gt; &amp; more.\">"), "{sdef}");
+  assert!(sdef.contains(&format!("<cocoa class=\"{}\"/>", snapfire_fsr_host::mcp::SCRIPT_COMMAND_CLASS)), "{sdef}");
+  assert!(sdef.contains("<parameter name=\"path\" code=\"P001\" type=\"text\" optional=\"no\" description=\"path\"><cocoa key=\"path\"/></parameter>"), "{sdef}");
+  assert!(sdef.contains("<result type=\"text\" description=\"the answer as JSON\"/>"), "{sdef}");
+}

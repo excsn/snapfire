@@ -26,6 +26,9 @@ pub const ICON_FILE: &str = "AppIcon.icns";
 /// directory and in `Contents/Resources`.
 pub const CREDITS_FILES: [&str; 2] = ["Credits.html", "Credits.rtf"];
 
+/// The scripting dictionary of an app with `#[mcp]` tools, in the output directory and in `Contents/Resources`.
+pub const SDEF: &str = "Tools.sdef";
+
 /// The entitlements a sandboxed app is signed with, in the output directory.
 pub const ENTITLEMENTS: &str = "Entitlements.plist";
 
@@ -53,6 +56,8 @@ pub struct AppSpec {
   pub sandbox: bool,
   /// `[mcp] http`: the app listens, which a sandbox must allow.
   pub listens: bool,
+  /// The app has `#[mcp]` tools, so it carries `SDEF` and AppleScript can call them.
+  pub scriptable: bool,
 }
 
 /// The app `config`'s `[desktop]` section describes. The name is
@@ -62,7 +67,11 @@ pub fn spec_of(config: &Config, executable: &str, fallback: &str, icon: bool) ->
   let name = section.name.filter(|name| !name.trim().is_empty()).unwrap_or_else(|| fallback.to_owned());
   let identifier = section.identifier.filter(|id| !id.trim().is_empty()).ok_or_else(|| BuildError::Bundle("package: [desktop] identifier is needed, the bundle identifier macOS knows the app by, such as `com.example.notes`".to_owned()))?;
   let minimum_macos = section.minimum_macos.unwrap_or_else(|| MINIMUM_MACOS.to_owned());
-  Ok(AppSpec { name, identifier, executable: executable.to_owned(), icon, minimum_macos, documents: section.documents, sandbox: section.sandbox, listens: config.mcp.http })
+  Ok(AppSpec { name, identifier, executable: executable.to_owned(), icon, minimum_macos, documents: section.documents, sandbox: section.sandbox, listens: config.mcp.http, scriptable: false })
+}
+
+fn text_of(out: &mut String, key: &str, value: &str) {
+  out.push_str(&format!("\t<key>{key}</key>\n\t<string>{}</string>\n", escape(value)));
 }
 
 fn escape(text: &str) -> String {
@@ -87,6 +96,10 @@ pub fn info_plist(spec: &AppSpec) -> String {
     text("CFBundleIconFile", ICON_FILE.trim_end_matches(".icns"));
   }
   out.push_str("\t<key>NSHighResolutionCapable</key>\n\t<true/>\n");
+  if spec.scriptable {
+    out.push_str("\t<key>NSAppleScriptEnabled</key>\n\t<true/>\n");
+    text_of(&mut out, "OSAScriptingDefinition", SDEF);
+  }
   if !spec.documents.is_empty() {
     out.push_str("\t<key>CFBundleDocumentTypes</key>\n\t<array>\n");
     for document in &spec.documents {
@@ -290,7 +303,7 @@ pub fn assemble(out: &Path, name: &str, binary: &Path, executable: &str, version
   if out.join(ICON_FILE).is_file() {
     std::fs::copy(out.join(ICON_FILE), resources.join(ICON_FILE)).map_err(|e| BuildError::Io(out.join(ICON_FILE), e))?;
   }
-  for name in CREDITS_FILES {
+  for name in CREDITS_FILES.into_iter().chain([SDEF]) {
     if out.join(name).is_file() {
       std::fs::copy(out.join(name), resources.join(name)).map_err(|e| BuildError::Io(out.join(name), e))?;
     }
@@ -394,12 +407,20 @@ pub fn run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError> 
     }
   };
   let credits = credits_into(section.credits.as_ref().map(|file| root.join(file)).as_deref(), &out)?;
-  let spec = spec_of(&config, &executable, &directory, icon.is_some())?;
+  let mut spec = spec_of(&config, &executable, &directory, icon.is_some())?;
+  let tree = out.join(TREE);
+  crate::bundle::run_checked(app, &tree, options.check)?;
+  let tools = snapfire_fsr_host::mcp::read_tools(&tree.join(snapfire_fsr_sites::layout::APP)).map_err(BuildError::Bundle)?;
+  let sdef = out.join(SDEF);
+  spec.scriptable = !tools.is_empty();
+  match spec.scriptable {
+    true => std::fs::write(&sdef, snapfire_fsr_host::mcp::scripting_definition(&spec.name, &tools)).map_err(|e| BuildError::Io(sdef.clone(), e))?,
+    false if sdef.exists() => std::fs::remove_file(&sdef).map_err(|e| BuildError::Io(sdef.clone(), e))?,
+    false => {}
+  }
   let plist = out.join(PLIST);
   std::fs::write(&plist, info_plist(&spec)).map_err(|e| BuildError::Io(plist.clone(), e))?;
   tool(Command::new("plutil").arg("-lint").arg(&plist))?;
-  let tree = out.join(TREE);
-  crate::bundle::run_checked(app, &tree, options.check)?;
 
   let bundle = assemble(&out, &spec.name, &binary, &executable, &version)?;
   let entitled = match entitlements(&spec) {

@@ -177,3 +177,14 @@ fn a_sandboxed_app_is_entitled_to_the_folders_the_user_chose_and_their_bookmarks
   let plain = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\n")).unwrap();
   assert!(package::entitlements(&package::spec_of(&plain, "notes", "notes", false).unwrap()).is_none(), "no sandbox, no entitlements");
 }
+
+#[test]
+fn an_app_with_tools_is_scriptable_through_the_dictionary_written_beside_it() {
+  let config = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\n")).unwrap();
+  let mut spec = package::spec_of(&config, "notes", "notes", false).unwrap();
+  assert!(read_plist(&package::info_plist(&spec).replace(package::VERSION_MARK, "1")).get("NSAppleScriptEnabled").is_none(), "no tools, no scripting");
+  spec.scriptable = true;
+  let plist = read_plist(&package::info_plist(&spec).replace(package::VERSION_MARK, "1"));
+  assert_eq!(plist["NSAppleScriptEnabled"], true);
+  assert_eq!(plist["OSAScriptingDefinition"], package::SDEF);
+}
