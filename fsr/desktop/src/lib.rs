@@ -3,6 +3,7 @@
 //! `fsr dev --desktop` and `fsr serve --desktop` open.
 
 use std::net::TcpStream;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,10 +17,12 @@ use wry::WebViewBuilder;
 
 mod bridge;
 mod menus;
+mod opened;
 mod scheme;
 
 pub use bridge::{BRIDGE_SCRIPT, Call, Method, bridge_call, external_allowed, folder_to_show, settle_script};
 pub use menus::{Command, Effect, Entry, MenuSpec, Platform, effect, menus, shortcut};
+pub use opened::{OPENED_SCRIPT, Opened, launch_files};
 pub use scheme::{CookieJar, Handler, SCHEME_URL, cookie_file, data_dir, followable, scheme, streams, to_host};
 
 /// What the window could not do, with the reason.
@@ -78,11 +81,22 @@ impl Window {
   }
 }
 
+/// `run_opening` with no files opened at launch.
+pub fn run<W, E>(name: &str, scheme: Option<Handler>, work: W) -> Result<(), E>
+where
+  W: FnOnce(Window) -> Result<(), E> + Send + 'static,
+  E: From<Error> + Send + 'static,
+{
+  run_opening(name, scheme, Vec::new(), work)
+}
+
 /// Runs `work` on a thread of its own and a window on this one, which must
 /// be the main thread on macOS. With `scheme` the window opens `SCHEME_URL`
-/// answered by it; without, it waits for `Window::open`. Returns when the
-/// window is closed or when the work ends, with the work's result.
-pub fn run<W, E>(name: &str, scheme: Option<Handler>, work: W) -> Result<(), E>
+/// answered by it; without, it waits for `Window::open`. `files` and every
+/// file the system opens with the application wait for the page's
+/// `onOpenFiles`. Returns when the window is closed or when the work ends,
+/// with the work's result.
+pub fn run_opening<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, work: W) -> Result<(), E>
 where
   W: FnOnce(Window) -> Result<(), E> + Send + 'static,
   E: From<Error> + Send + 'static,
@@ -129,11 +143,19 @@ where
   };
   let webview = webview.map_err(|e| failed("webview", &e))?;
   let menus = menus::Menus::install(name, event_loop.create_proxy(), &shown).map_err(E::from)?;
+  let mut opened = Opened::default();
+  opened.push(files);
 
   let mut closed = false;
   event_loop.run_return(|event, _, flow| {
     *flow = ControlFlow::Wait;
     match event {
+      Event::Opened { urls } => {
+        if opened.push(urls.iter().filter_map(|url| url.to_file_path().ok())) {
+          let _ = webview.evaluate_script(OPENED_SCRIPT);
+        }
+        shown.set_focus();
+      }
       Event::UserEvent(Shown::Open(url)) => {
         if let Err(e) = webview.load_url(&url) {
           eprintln!("desktop: loading {url}: {e}");
@@ -155,7 +177,7 @@ where
       },
       Event::UserEvent(Shown::Bridge(body)) => {
         let (id, result) = match bridge_call(&body) {
-          Ok(call) => (Some(call.id), bridge::answer(call.method)),
+          Ok(call) => (Some(call.id), bridge::answer(call.method, &mut opened)),
           Err((id, why)) => (id, Err(why)),
         };
         if let Some(id) = id {

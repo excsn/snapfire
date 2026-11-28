@@ -25,4 +25,9 @@ export async function showInFolder(path) {
         path
     });
 }
+export function onOpenFiles(listener) {
+    const held = globalThis.__sfDesktop;
+    if (!held || !held.onOpenFiles) return ()=>{};
+    return held.onOpenFiles(listener);
+}
 //# sourceMappingURL=desktop.js.map

@@ -1,5 +1,6 @@
 interface Bridge {
   call(method: string, args: unknown): Promise<unknown>;
+  onOpenFiles?(listener: (paths: string[]) => void): () => void;
 }
 
 /** A filter in the open dialog: its label and the extensions it shows, without the dot. */
@@ -58,4 +59,15 @@ export async function saveFile(options: SaveFileOptions = {}): Promise<string | 
 /** Opens the system's file manager on the folder holding `path`, or on `path` when it is a folder. */
 export async function showInFolder(path: string): Promise<void> {
   await call("showInFolder", { path });
+}
+
+/**
+ * Hands `listener` the absolute paths of the files the system opens with the app: named at launch, chosen with Open With, dropped on its Dock icon or double-clicked in Finder.
+ * Files that arrived before the page listened are handed over at once, and each file reaches one page once.
+ * Returns the function that stops listening. Outside a desktop window it never calls `listener`.
+ */
+export function onOpenFiles(listener: (paths: string[]) => void): () => void {
+  const held = (globalThis as { __sfDesktop?: Bridge }).__sfDesktop;
+  if (!held || !held.onOpenFiles) return () => {};
+  return held.onOpenFiles(listener);
 }

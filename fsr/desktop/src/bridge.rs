@@ -3,10 +3,14 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::Opened;
+
 /// `window.__sfDesktop` in a desktop window, installed before the page's own
 /// scripts: `call` posts `{ id, method, args }` over wry's IPC channel and
 /// answers with a promise that `settle` resolves when the process replies.
-pub const BRIDGE_SCRIPT: &str = r#"(()=>{if(window.__sfDesktop)return;let next=0;const waiting=new Map();window.__sfDesktop={call(method,args){const id=++next;return new Promise((resolve,reject)=>{waiting.set(id,{resolve,reject});window.ipc.postMessage(JSON.stringify({id,method,args:args??{}}));});},settle(id,ok,value){const held=waiting.get(id);if(!held)return;waiting.delete(id);ok?held.resolve(value):held.reject(new Error(value));}};})();"#;
+/// `onOpenFiles` takes the files the system opened with the application, at
+/// once and again whenever `opened` says more arrived.
+pub const BRIDGE_SCRIPT: &str = r#"(()=>{if(window.__sfDesktop)return;let next=0;const waiting=new Map();const listeners=new Set();const call=(method,args)=>{const id=++next;return new Promise((resolve,reject)=>{waiting.set(id,{resolve,reject});window.ipc.postMessage(JSON.stringify({id,method,args:args??{}}));});};const take=()=>call("takeOpenedFiles").then(paths=>{if(paths&&paths.length)for(const listener of listeners)listener(paths);});window.__sfDesktop={call,settle(id,ok,value){const held=waiting.get(id);if(!held)return;waiting.delete(id);ok?held.resolve(value):held.reject(new Error(value));},onOpenFiles(listener){listeners.add(listener);take();return()=>{listeners.delete(listener);};},opened(){if(listeners.size)take();}};})();"#;
 
 /// What the page asks the process for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +25,8 @@ pub enum Method {
   SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> },
   /// The system's file manager opened on the folder holding `path`, or on `path` itself when it is a folder.
   ShowInFolder { path: String },
+  /// The files the system opened with the application that no page has taken yet.
+  TakeOpenedFiles,
 }
 
 fn filters_of(args: &serde_json::Value) -> Vec<(String, Vec<String>)> {
@@ -67,6 +73,7 @@ pub fn bridge_call(body: &str) -> Result<Call, (Option<u64>, String)> {
       Some(url) => Method::OpenExternal { url: url.to_owned() },
       None => return Err((Some(id), "desktop.openExternal needs a url".to_owned())),
     },
+    Some("takeOpenedFiles") => Method::TakeOpenedFiles,
     other => return Err((Some(id), format!("desktop: `{}` is not a bridge method", other.unwrap_or_default()))),
   };
   Ok(Call { id, method })
@@ -90,7 +97,7 @@ pub fn settle_script(id: u64, result: &Result<serde_json::Value, String>) -> Str
 }
 
 /// Answers a call on the main thread, which the open dialog needs on macOS.
-pub(crate) fn answer(method: Method) -> Result<serde_json::Value, String> {
+pub(crate) fn answer(method: Method, opened: &mut Opened) -> Result<serde_json::Value, String> {
   match method {
     Method::OpenFile { multiple, filters } => {
       let mut dialog = rfd::FileDialog::new();
@@ -135,6 +142,7 @@ pub(crate) fn answer(method: Method) -> Result<serde_json::Value, String> {
       open::that_detached(&folder).map_err(|e| format!("desktop.showInFolder: {e}"))?;
       Ok(serde_json::Value::Null)
     }
+    Method::TakeOpenedFiles => Ok(serde_json::Value::from(opened.take())),
   }
 }
 

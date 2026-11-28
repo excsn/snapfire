@@ -28,3 +28,9 @@ export declare function openFolder(options?: OpenFolderOptions): Promise<string 
 export declare function saveFile(options?: SaveFileOptions): Promise<string | null>;
 /** Opens the system's file manager on the folder holding `path`, or on `path` when it is a folder. */
 export declare function showInFolder(path: string): Promise<void>;
+/**
+ * Hands `listener` the absolute paths of the files the system opens with the app: named at launch, chosen with Open With, dropped on its Dock icon or double-clicked in Finder.
+ * Files that arrived before the page listened are handed over at once, and each file reaches one page once.
+ * Returns the function that stops listening. Outside a desktop window it never calls `listener`.
+ */
+export declare function onOpenFiles(listener: (paths: string[]) => void): () => void;
