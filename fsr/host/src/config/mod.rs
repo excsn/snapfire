@@ -13,7 +13,6 @@ use c5store::error::ConfigError;
 use c5store::secrets::{Base64SecretDecryptor, EciesX25519SecretDecryptor, SecretKeyStore};
 use c5store::{C5Store, C5StoreOptions, create_c5store};
 pub use c5store::SecretOptions;
-use ecies_25519::EciesX25519;
 use serde::Deserialize;
 
 use snapfire_fsr_core::ext::Catalogs;

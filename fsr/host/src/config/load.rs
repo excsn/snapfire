@@ -119,7 +119,7 @@ impl Loader {
     let mut options = SecretOptions::default();
     options.secret_key_store_configure_fn = Some(Box::new(|store: &mut SecretKeyStore| {
       store.set_decryptor("base64", Box::new(Base64SecretDecryptor {}));
-      store.set_decryptor("ecies_x25519", Box::new(EciesX25519SecretDecryptor::new(EciesX25519::new())));
+      store.set_decryptor("ecies_x25519", Box::new(EciesX25519SecretDecryptor::default()));
     }));
     let keys = config_dir.join(PRIVATE_KEYS);
     options.secret_keys_path = keys.is_dir().then_some(keys);
