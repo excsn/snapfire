@@ -31,6 +31,8 @@ fsr dev app
 
 * **Parallel and intercepted routes from folder names.** There is no special routing syntax.
 
+* **AI agents can use the app.** Mark a Rust method `#[mcp]` and it is an MCP tool, a command-line command and a call the page makes, all from one declaration. See [AI agents and scripts](#ai-agents-and-scripts-experimental).
+
 * **Tests without Node.** `fsr test` tests loaders, actions, rendering, hydration, navigation and page behaviour inside the application.
 
 ## Rendering modes
@@ -85,6 +87,31 @@ fsr package app        # dist/macos/<name>.app, signed
 ```
 
 Desktop mode has been tried on macOS only. The Windows and Linux code is written but hasn't been built or run. [Opening the App in a Window](cli/README.USAGE.md#opening-the-app-in-a-window) covers the window, its menu, cookies and the `@snapfire/fsr/desktop` bridge to the system file dialog and browser. [Packaging a macOS App](cli/README.USAGE.md#packaging-a-macos-app) covers `fsr package`, the files Finder opens with the app and releasing it. An app with its own Rust `main` opens its host in the window through [`snapfire_fsr_desktop`](desktop/README.md).
+
+## AI agents and scripts (experimental)
+
+An application's own functions can be offered to AI agents, scripts and the terminal without writing them again. A Rust method the pages already call through `ctx.native` gets one more attribute:
+
+```rust
+#[native]
+impl Tools {
+  /// Encodes the image at `path` and scores how close it looks to the original, writing nothing.
+  #[mcp(read_only)]
+  pub async fn measure(&self, path: String, settings: String, target: f64) -> Measured { /* ... */ }
+}
+```
+
+`fsr build` turns the mark, the doc comment and the signature into an MCP tool with its input and output schemas. The application's binary then answers in three ways:
+
+```sh
+claude mcp add pymizer -- /Applications/Pymizer.app/Contents/MacOS/pymizer --mcp   # an AI client over stdio
+pymizer tools                                                                       # the tools, from a terminal
+pymizer call tools_measure path=photo.png 'settings={"codec":{"kind":"avif"}}' target=85
+```
+
+A running app can also serve the tools over HTTP at `/__fsr/mcp` with a bearer token. A packaged desktop app does this without opening its pages to a port.
+
+Electron has no built-in way for an AI client to call an app's own functions. Its MCP packages drive the window from outside. Tauri has a third-party plugin that exposes its Rust commands as MCP tools. In FSR it is part of the framework: the tool, the command line and the page's call come from the same signature, so they cannot drift apart. [Chapter 207](docs/guide/207-ai-clients-and-the-command-line.md) covers it.
 
 ## Terminal apps (experimental)
 

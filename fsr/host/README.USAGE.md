@@ -42,6 +42,7 @@ How to write `config/app.toml`, what the host infers so the file stays short, ho
 * [Mounting Sites](#mounting-sites)
 * [Refreshing the Browser in Development](#refreshing-the-browser-in-development)
 * [Registering a Native Pair](#registering-a-native-pair)
+* [Offering Native Methods to AI Clients](#offering-native-methods-to-ai-clients)
 * [Serving a Service from Rust](#serving-a-service-from-rust)
 * [Taking a Name Back](#taking-a-name-back)
 * [Replacing the Shell](#replacing-the-shell)
@@ -224,6 +225,12 @@ credits = "credits.html"          # fsr package: .html or .rtf the About panel s
 name = "Receipt"
 extensions = ["pdf"]
 role = "viewer"                   # the default; or "editor"
+
+[mcp]                             # optional: the #[mcp] native methods for AI clients; stdio needs none of it
+http = false                      # the default; true answers MCP at /__fsr/mcp
+token = "..."                     # the bearer token /__fsr/mcp requires; required with http
+name = "Storefront"               # serverInfo.name; [desktop] name without it
+instructions = "Looks up orders." # what a client is told the tools are for
 
 [mdx]                             # optional: read by an fsr built with its mdx features, none of it by the host
 frontmatter = false               # the default; true takes YAML or TOML frontmatter as export const meta
@@ -1239,6 +1246,42 @@ natives   fleet.queueLabel       rust
 ```
 
 The same pair has to be registered wherever the host is built, a test's `Host::from_config(..)` included; the console example keeps one `ext::register(builder)` for that.
+
+## Offering Native Methods to AI Clients
+
+A native method marked `#[mcp]` is also an MCP tool, which `fsr build` lists in `generated/mcp.json`. The host serves the tools three ways: over stdio for a client that starts the binary, at `/__fsr/mcp` for one that reaches a running host and as a command line.
+
+```rust
+let host = Arc::new(Host::from("config")?.native("tools", Arc::new(Tools)).build()?);
+let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+let args: Vec<String> = std::env::args().skip(1).collect();
+match args.first().map(String::as_str) {
+  Some("--mcp") => runtime.block_on(host.serve_mcp_stdio())?,
+  Some("tools" | "call") => match runtime.block_on(snapfire_fsr_host::mcp::command(&host.mcp(), &args)) {
+    Ok(text) => println!("{text}"),
+    Err(why) => {
+      eprintln!("{why}");
+      std::process::exit(1);
+    }
+  },
+  _ => runtime.block_on(host.serve(&host.listen().to_owned()))?,
+}
+```
+
+Under `--mcp` nothing else may print to stdout. Over HTTP the route needs a token:
+
+```toml
+[mcp]
+http = true
+token = "..."
+```
+
+```sh
+curl -s localhost:8080/__fsr/mcp -H 'Authorization: Bearer ...' -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+`Host::serve_mcp_listener` answers that route alone on a listener of its own, for a host whose pages are on no port. Chapter 207 of the guide covers the marks and the doc comments a tool needs.
 
 ## Serving a Service from Rust
 

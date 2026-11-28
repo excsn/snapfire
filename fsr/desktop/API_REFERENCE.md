@@ -36,19 +36,20 @@ A host in a window of its own, answering `app://localhost` in process with no po
 * `Desktop::files(self, files: Vec<PathBuf>) -> Desktop`: the files `onOpenFiles` receives first, in place of the arguments'.
 * `Desktop::log(self, log: bool) -> Desktop`: a line per request on standard error.
 * `Desktop::app_name(&self) -> &str`.
+* `Desktop::mcp_listen(&self) -> Option<&str>`: `server.listen` when `[mcp] http` is on, else `None`. `run_on` then binds it before the window opens, with `Host::serve_mcp_listener` answering `/__fsr/mcp` alone. A failed bind is the `Error` `run_on` returns.
 * `Desktop::run(self, host: Arc<Host>) -> Result<(), Error>`: opens the window on the calling thread and returns when it closes. The host's requests run on a multi-threaded runtime `run` builds.
 * `Desktop::run_on(self, host: Arc<Host>, runtime: tokio::runtime::Handle) -> Result<(), Error>`: the same, with the host's requests on `runtime`.
 * On macOS the calling thread must be the main thread.
 
 ### loader
 
-* `loader(dev: impl AsRef<Path>) -> Result<Loader, Error>`: `Loader::packaged_or(dev)`. Inside a macOS app it adds `machine_session(data_dir_here(packaged_name()))`'s file as an extra configuration file, so `session.key` is the machine's own.
+* `loader(dev: impl AsRef<Path>) -> Result<Loader, Error>`: `Loader::packaged_or(dev)`. Inside a macOS app it adds `machine_session(data_dir_here(packaged_name()))`'s file as an extra configuration file, so `session.key` and `mcp.token` are the machine's own.
 * `packaged_name() -> Option<String>`: the stem of the `.app` this process runs from, when `packaged_tree` finds its tree.
 
 ### MachineSession
 
-* `pub struct MachineSession { pub file: PathBuf, pub key: String }`, `#[non_exhaustive]`.
-* `machine_session(dir: &Path) -> Result<MachineSession, Error>`: the key in `dir/session.toml`, written as `[session] key = "<key>"` with 32 random bytes in hex, mode `0600` on Unix, when the file holds none.
+* `pub struct MachineSession { pub file: PathBuf, pub key: String, pub mcp_token: String }`, `#[non_exhaustive]`.
+* `machine_session(dir: &Path) -> Result<MachineSession, Error>`: the session key and the MCP token in `dir/session.toml`, as `[session] key` and `[mcp] token`. When either is missing the file is written again, mode `0600` on Unix, with a fresh value of 32 random bytes in hex for each one it lacked and the one it held kept.
 
 ## 2. The Window
 

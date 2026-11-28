@@ -82,6 +82,8 @@ The type derives `Clone`: each call's future owns a copy of it, so state shared 
 
 Only what the block declares `pub` crosses into TypeScript, so a module holding another calls it as an ordinary method and that one never appears in TypeScript. A native call has no contract, transport or interceptor chain, because it does not leave the process. The declaration comes from the signature: `fsr` reads the Rust with `syn` the way it reads your TypeScript with oxc, before anything compiles, so the two cannot drift.
 
+Mark a method `#[mcp]` as well and an AI client, a script or a terminal can call it too; chapter [207](207-ai-clients-and-the-command-line.md) shows how.
+
 Use a service instead for something over a wire that a document already describes. Use one too when you want the cache and the interceptors that come with a call crossing a boundary.
 
 ## A service written in Rust

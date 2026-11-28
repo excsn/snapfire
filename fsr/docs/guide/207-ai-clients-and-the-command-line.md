@@ -1,0 +1,177 @@
+# 207. AI clients and the command line
+
+The question this chapter answers: how does an AI agent, a script or a person at a terminal call what an application does, without a second implementation of it?
+
+**For:** everyone. App developers mark the methods. Platform developers run the transports.
+
+## One mark, three ways in
+
+A native method (chapter [201](201-graduating-to-rust.md)) is already typed from its Rust signature for the page. Mark it `#[mcp]` and it is also offered outside the page:
+
+- **MCP over stdio**: an AI client such as Claude Code or Claude Desktop starts the application's binary and calls its tools over standard input and output.
+- **MCP over HTTP**: a client reaches a running application at `/__fsr/mcp` with a bearer token.
+- **The command line**: `<binary> tools` lists the tools and `<binary> call <tool> key=value...` calls one.
+
+MCP is the Model Context Protocol, the way AI clients find and call tools. All three run the same method the page calls through `ctx.native`. Nothing is written twice and nothing can drift, because the build reads the tool's description and schemas from the same source as the page's TypeScript declarations.
+
+## Marking a method
+
+```rust
+use snapfire_fsr_macros::{Record, mcp, native};
+
+#[derive(Record)]
+pub struct Measured {
+  pub size: f64,
+  pub score: f64,
+  pub error: String,
+}
+
+#[derive(Clone, Default)]
+pub struct Tools;
+
+#[native]
+impl Tools {
+  /// Encodes the image at `path` and scores it, writing nothing.
+  ///
+  /// `target` is the lowest score to accept, -1 for none.
+  #[mcp(read_only)]
+  pub async fn measure(&self, path: String, target: f64) -> Measured {
+    todo!()
+  }
+
+  /// Writes the encode beside the source.
+  #[mcp(destructive)]
+  pub async fn compress(&self, path: String) -> Measured {
+    todo!()
+  }
+}
+```
+
+`fsr build` writes `generated/mcp.json` from the marks:
+
+| From | Becomes |
+| --- | --- |
+| the module and the method, `tools` and `measure` | the tool's name, `tools_measure` |
+| the doc comment | the tool's description, which the AI reads to decide when to call it |
+| the arguments | the input schema, each by its camelCase name; an `Option` is optional |
+| a record answer | the output schema, field docs included |
+| `read_only`, `destructive`, `idempotent` | the hints a client uses to ask before a call that changes something |
+
+Write the doc comment for a reader who has never seen the app. It is the only thing the AI knows about the tool besides the schemas. Say what the arguments mean, what a value like -1 stands for and what the tool changes.
+
+A record with a non-empty `error` field is reported as a failed call, the same convention the page reads. So is a call with an argument of the wrong type.
+
+Register the module as usual. A method without the mark stays the page's own.
+
+```rust
+Host::from(...).native("tools", Arc::new(Tools))
+```
+
+## Serving over stdio
+
+An application with a crate answers MCP when its binary is started with `--mcp`. Nothing else may write to standard output meanwhile, so check for it before printing anything:
+
+```rust
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+  let builder = Host::from(snapfire_fsr_desktop::loader(env!("CARGO_MANIFEST_DIR"))?)?;
+  let host = Arc::new(builder.native("tools", Arc::new(Tools)).build()?);
+  let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+
+  let args: Vec<String> = std::env::args().skip(1).collect();
+  match args.first().map(String::as_str) {
+    Some("--mcp") => return Ok(runtime.block_on(host.serve_mcp_stdio())?),
+    Some("tools" | "call") => {
+      match runtime.block_on(snapfire_fsr_host::mcp::command(&host.mcp(), &args)) {
+        Ok(text) => println!("{text}"),
+        Err(why) => {
+          eprintln!("{why}");
+          std::process::exit(1);
+        }
+      }
+      return Ok(());
+    }
+    _ => {}
+  }
+  // the window or the server, as chapter 500 shows
+  Ok(())
+}
+```
+
+Then point the AI client at the binary. For Claude Code:
+
+```sh
+claude mcp add pymizer -- /Applications/Pymizer.app/Contents/MacOS/pymizer --mcp
+```
+
+During development point it at `target/debug/<name>` after `fsr build`, which writes the tools file the binary reads.
+
+`[mcp]` in `app.toml` names the server and tells the client what the tools are for. Both are optional:
+
+```toml
+[mcp]
+name = "Pymizer"              # default: [desktop] name, else "fsr"
+instructions = "Compresses images on this machine. Scores are SSIMULACRA2: 90 and up looks identical."
+```
+
+The version a client sees is `[desktop] version`, the same one `fsr package` writes into the app.
+
+## Serving over HTTP
+
+A running application can serve the tools at `/__fsr/mcp`. It is off unless the configuration turns it on. It needs a token:
+
+```toml
+[mcp]
+http = true
+token = "..."                 # required with http; keep it out of committed files
+```
+
+A client sends the token as `Authorization: Bearer <token>` and POSTs one JSON-RPC message at a time. The answer is JSON. There is no event stream, so a GET is refused. A request carrying an `Origin` other than `localhost`, `127.0.0.1` or `[::1]` is refused, so a web page open in the user's browser cannot reach the tools.
+
+A packaged desktop app serves its pages through `app://` with no port. With `http = true` it opens `server.listen` for `/__fsr/mcp` alone and every other path there answers 404. Its token is made on first launch and kept in `~/Library/Application Support/<name>/session.toml` beside the session key, readable by its owner alone. The configuration reads that file over anything the app shipped.
+
+## The command line
+
+The same tools answer a terminal, with no AI client and no JSON-RPC:
+
+```sh
+$ pymizer tools
+tools_measure  Encodes the image at `path` and scores it, writing nothing.
+  path=<string>
+  target=<number>
+tools_compress  Writes the encode beside the source.
+  path=<string>
+
+$ pymizer call tools_measure path=photo.png target=85
+{
+  "size": 7704,
+  "score": 85.6,
+  "error": ""
+}
+```
+
+Each value is read as the input schema types it: a number, `true` or `false`, the text itself for a string and JSON for an array or an object. A missing argument, an unknown one or a value of the wrong type is refused before the call. A failed call prints its error to standard error and exits 1.
+
+## What a client is told
+
+| Request | Answer |
+| --- | --- |
+| `initialize` | the protocol version the client asked for when the server speaks it (2025-11-25, 2025-06-18, 2025-03-26 or 2024-11-05), else the newest; `serverInfo` and `instructions` |
+| `tools/list` | every marked method with its schemas and hints |
+| `tools/call` | the answer as `structuredContent` and as JSON text, `isError` set as above |
+| `ping` | an empty result |
+| anything else | method not found |
+
+The tools do not change while the application runs, so the server does not announce changes.
+
+## Lab
+
+Mark a method in an application with a crate, build and ask for the tools by hand:
+
+```sh
+fsr build app
+cargo build
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | target/debug/<name> --mcp
+target/debug/<name> tools
+```
+
+Then remove the doc comment from the method and build again. The tool is still listed, with no description. Ask an AI client to use it and see how much worse it guesses.

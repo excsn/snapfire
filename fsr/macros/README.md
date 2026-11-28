@@ -45,6 +45,8 @@ const servers = await ctx.services.fleet.list({ section: "eu" });
 
 The block itself is emitted unchanged, so the methods stay plain Rust you can call and test directly.
 
+Add `#[mcp]` to a native method and AI clients can call it too, as an MCP tool described by its doc comment.
+
 * The task guide is [README.USAGE.md](README.USAGE.md).
 * The call surface is [API_REFERENCE.md](API_REFERENCE.md).
 

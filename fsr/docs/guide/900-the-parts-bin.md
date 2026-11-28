@@ -96,6 +96,14 @@ Every block in every crate, one line each, sorted by what you would be looking f
 - **`fsr-desktop`**, the stock host in a window, the binary `fsr package` ships for an application with no crate.
 - **`@snapfire/fsr/desktop`**, the page's bridge: `isDesktop`, `openFile`, `openFolder`, `saveFile`, `showInFolder`, `openExternal` and `onOpenFiles`.
 
+## I want an AI client or a script to use the application
+
+- **`#[mcp]`** on a `#[native]` method, with `read_only`, `destructive` or `idempotent`: the method as an MCP tool, described by its doc comment (chapter [207](207-ai-clients-and-the-command-line.md)).
+- **`snapfire_fsr_cli::native::mcp_tools`**, the `generated/mcp.json` the build writes from the marks.
+- **`Host::serve_mcp_stdio`**, the tools over standard input and output; **`Host::mcp`**, the `mcp::Server` that answers each message.
+- **`[mcp] http`** and **`token`**, the tools at `/__fsr/mcp`; **`Host::serve_mcp_listener`**, that route alone on a listener, which a desktop window opens.
+- **`snapfire_fsr_host::mcp::command`**, `tools` and `call <tool> key=value...` from the application's own binary.
+
 ## I want the tools
 
 - **`fsr build`**, **`fsr check`**, **`fsr dev`**, **`fsr serve`**, **`fsr test`**, **`fsr lint`**, **`fsr add`**, **`fsr types`**, **`fsr bundle`**, **`fsr package`**, the commands, all thin fronts over the library.

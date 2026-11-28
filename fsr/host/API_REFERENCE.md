@@ -43,6 +43,7 @@ The stock FSR host: `config/` and the build's artifacts served as a `tower::Serv
   * [TraceSection](#tracesection)
   * [CrawlSection](#crawlsection)
   * [DesktopSection](#desktopsection)
+  * [McpSection](#mcpsection)
   * [PwaSection](#pwasection)
   * [FilesSection](#filessection)
   * [MdxSection](#mdxsection)
@@ -90,6 +91,7 @@ The stock FSR host: `config/` and the build's artifacts served as a `tower::Serv
 * [4. Serving](#4-serving)
   * [HostService](#hostservice)
   * [Host::serve](#hostserve)
+  * [mcp](#mcp)
   * [actix](#actix)
   * [tls](#tls)
   * [socket](#socket)
@@ -599,6 +601,17 @@ One `[[auth.methods]]` entry.
 * `pub enum config::DesktopCookies { Memory, Disk }`: `"memory"` (default) or `"disk"`.
 * Loading refuses any other value.
 
+### McpSection
+
+`[mcp]`: how the `#[mcp]` native methods are served to AI clients. Stdio needs none of it.
+
+* `pub struct config::McpSection { pub http: bool, pub token: Option<String>, pub name: Option<String>, pub instructions: Option<String> }`, `#[non_exhaustive]`, `Default`.
+* `http` (default false): answer MCP at `/__fsr/mcp`.
+* `token`: the bearer token `/__fsr/mcp` requires. `http` without a non-empty `token` is refused at load with `HostError::Config` naming `mcp.token`.
+* `name`: the `serverInfo.name` a client is told. Default `[desktop] name`, else `fsr`. The version is `[desktop] version`, else `0.0.0`.
+* `instructions`: what the client is told the tools are for.
+* `config::MCP_KEYS`: the keys `[mcp]` takes. Any other is refused with `HostError::Config` naming it.
+
 ### PwaSection
 
 `[pwa]`.
@@ -1007,6 +1020,7 @@ The routes the host answers itself.
 * `POST /_sf/island/<module>`: one step of an island in server mode. See [IslandBody and IslandStep](#islandbody-and-islandstep).
 * `GET /static/js/fsr/<name>`: the embedded client, unless a `StaticRoot` claims the prefix. See [client](#client).
 * `/manifest.webmanifest` and `/sw.js`, with `[pwa]`. See [PwaSection](#pwasection).
+* `/__fsr/mcp`, with `[mcp] http`: MCP's HTTP transport. See [mcp](#mcp).
 * `robots.txt` and the sitemap at the paths `[crawl]` names. See [CrawlSection](#crawlsection).
 * A `GET` or `HEAD` an `App::images` row matches: the card image, after the session opens.
   * Outside `dev`, a prerendered file for the path when the directory is current. Else the bytes kept for the path and props. Else a draw.
@@ -1350,6 +1364,34 @@ What a document gains from the manifest:
   * A file that will not read leaves the running certificate in place.
   * `serve_listener` calls it on the configured signal. Does nothing without `[server.tls]`.
 * `LIFELINE: &str = "FSR_HOST_LIFELINE"`: set in a host's environment, `HostBuilder::build` watches stdin. When stdin closes the process sends itself SIGTERM, then exits after five seconds.
+
+### mcp
+
+The native methods `fsr build` read as `#[mcp]`, served as MCP tools.
+
+* `mcp::TOOLS_FILE: &str = "generated/mcp.json"`: the tools, under the application directory. The host reads it at build and at each reload. A missing file is no tools. One that does not parse is `HostError::Config`.
+* `mcp::PROTOCOL_VERSIONS: [&str; 4]`: `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`. `initialize` answers the version asked for when it is listed, else the first.
+* `mcp::ROUTE: &str = "/__fsr/mcp"`.
+* `pub struct mcp::Tool { pub name: String, pub module: String, pub method: String, pub description: Option<String>, pub input_schema: Json, pub output_schema: Option<Json>, pub annotations: Option<Json> }`: one entry of the tools file. `module` and `method` say which native answers it and are not shown to a client.
+* `mcp::read_tools(app: &Path) -> Result<Vec<Tool>, String>`.
+* `pub struct mcp::Server`, `Clone`: answers the messages for one host.
+  * `Server::new(tools: Vec<Tool>, natives: Arc<Natives>, name, version, instructions: Option<String>) -> Server`.
+  * `Server::tools(&self) -> &[Tool]`.
+  * `async fn Server::answer(&self, message: serde_json::Value) -> Option<serde_json::Value>`: one JSON-RPC message. `None` for a notification or a response. Answers `initialize`, `ping`, `tools/list` and `tools/call`. Anything else is -32601. An unknown tool is -32602. A message that is not an object, such as a batch, is -32600.
+  * A `tools/call` answers `content` with the answer as JSON text and `structuredContent` when the answer is an object. `isError` is true when the answer has a non-empty `error` string or the native refused the call.
+* `Host::mcp(&self) -> mcp::Server`: the server over this host's natives, as of the last reload.
+* `async fn Host::serve_mcp_stdio(&self) -> std::io::Result<()>`: one message per line on stdin, one answer per line on stdout, until stdin closes.
+* `async fn mcp::serve_lines(server: Server, input: impl AsyncBufRead + Unpin, output: impl AsyncWrite + Unpin) -> std::io::Result<()>`: the same over any reader and writer. A line that is not JSON is answered -32700.
+* `async fn Host::serve_mcp_listener(self: Arc<Self>, listener: tokio::net::TcpListener) -> std::io::Result<()>`: answers `/__fsr/mcp` alone on `listener`, every other path 404, until the listener fails. `Err` at once without `[mcp] http`.
+* `/__fsr/mcp` over `Host::handle`, with `[mcp] http`:
+  * 401 with `WWW-Authenticate: Bearer` without `Authorization: Bearer <token>`.
+  * 403 when `Origin` is present and not `localhost`, `127.0.0.1` or `[::1]` on any port.
+  * 405 with `Allow: POST` for any other method.
+  * A POST of one message is answered 200 `application/json`, or 202 with no body for a notification. A body that is not JSON is 400.
+* `async fn mcp::command(server: &Server, args: &[String]) -> Result<String, String>`: the command line.
+  * `["tools"]` lists each tool with the first sentence of its description and one `key=<type>` line per argument, `(optional)` when not required.
+  * `["call", tool, "key=value", ...]` reads each value as its schema's type says: a number, `true` or `false`, the text for a string and JSON otherwise. An unknown key, a missing required one or a value of the wrong type is `Err` before the call.
+  * `Ok` is the answer as indented JSON. A failed call is `Err` with the answer's text.
 
 ### actix
 

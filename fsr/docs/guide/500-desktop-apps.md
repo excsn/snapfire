@@ -140,6 +140,19 @@ A packaged app is a deployment, so it behaves like one:
 - **Its session key is the machine's own.** The scaffold's `production.toml` holds a placeholder key the host refuses. A packaged app makes a key on first launch and keeps it in `~/Library/Application Support/<name>/session.toml`, readable by its owner alone, so no key ships inside the app.
 - **Its tree is read-only and carries what `fsr bundle` carries** (chapter 303). A `[files]` root is not in it. Anything the app writes belongs outside the app: the user's own folders, a dialog's answer or the app's data directory.
 
+## AI clients and scripts
+
+A packaged app can be used by an AI agent or a script as well as by a person. Mark native methods `#[mcp]` (chapter [207](207-ai-clients-and-the-command-line.md)) and have `main` check for `--mcp`, `tools` and `call` before it opens the window. Then the binary inside the app is the server and the command:
+
+```sh
+claude mcp add pymizer -- /Applications/Pymizer.app/Contents/MacOS/pymizer --mcp
+/Applications/Pymizer.app/Contents/MacOS/pymizer call tools_measure path=photo.png target=85
+```
+
+The tools file is part of the tree `fsr package` copies in, so the packaged binary offers the same tools as the development one. Started that way the binary opens no window. It runs in production and reads the machine's own `session.toml` like the window does.
+
+With `[mcp] http = true` the window also answers `/__fsr/mcp` on `server.listen` while the pages stay on `app://`. Nothing else answers on that port. The token is in the same `session.toml` under `[mcp]`, made on first launch.
+
 ## `fsr package`
 
 `fsr package` builds the application and assembles a signed `.app`. The `[desktop]` section names it. `identifier` is required and the rest have defaults:

@@ -7,6 +7,7 @@ How to give a lowered TypeScript body Rust to call: a native module, a service a
 * [Core Concepts](#core-concepts)
 * [Quick Start](#quick-start)
 * [Writing a Native Module](#writing-a-native-module)
+  * [Offering a Method to AI Clients](#offering-a-method-to-ai-clients)
 * [Declaring a Service](#declaring-a-service)
   * [Failing a Call](#failing-a-call)
   * [Reading the Caller](#reading-the-caller)
@@ -93,6 +94,25 @@ Host::from(env!("CARGO_MANIFEST_DIR")).map(|b| b.native("digest", Arc::new(Diges
 ```
 
 A `fn` answers a value and an `async fn` answers a promise; the build reads which off the signature and types the TypeScript call to match. A method a body names that the block does not declare answers `FailureKind::NotFound`.
+
+### Offering a Method to AI Clients
+
+`#[mcp]` on a method makes it an MCP tool as well, which an AI client or the application's command line can call:
+
+```rust
+use snapfire_fsr_macros::{mcp, native};
+
+#[native]
+impl Digest {
+  /// Counts the words in each body and adds them up.
+  #[mcp(read_only)]
+  pub fn words(&self, bodies: Vec<String>) -> i64 {
+    bodies.iter().map(|b| b.split_whitespace().count() as i64).sum()
+  }
+}
+```
+
+The tool is `digest_words`. Its description is the doc comment and its input schema comes from the arguments. `read_only` tells the client the call changes nothing; `destructive` that it may delete or overwrite and `idempotent` that a repeat does nothing more. The host's usage guide shows how the tools are served.
 
 ## Declaring a Service
 

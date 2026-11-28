@@ -48,6 +48,7 @@ A chapter marked **everyone** is one both need. Nothing in the app developer cha
 - [204. Reloading in place](204-reloading-in-place.md), the tables a request reads, what a reload swaps and what it refuses and why `fsr dev` reloads in place instead of restarting. Platform developers.
 - [205. Sites](205-sites.md), a team's application built as a site, the shell that mounts it under a path, what passes between shell and site, one sitemap across them and how a deploy switches a site to a new version. Everyone.
 - [206. What a request did](206-what-a-request-did.md), the trace behind a slow or wrong page: the seven spans the framework opens, reading them with no collector wired, what they cost when nobody is watching and how to get them out. Everyone.
+- [207. AI clients and the command line](207-ai-clients-and-the-command-line.md), `#[mcp]` on a native method, the tools file the build writes, MCP over stdio and over HTTP with a token, the same tools from a terminal and what a client is told. Everyone.
 
 **Tooling:**
 
@@ -88,6 +89,8 @@ And two appendices:
 **A developer who writes terminal tools with Ink:** read 000 for the vocabulary, then 400. Chapters 002, 003 and 102 explain the lowering 400 builds on. The terminal examples under `examples/` are complete applications to start from.
 
 **A developer shipping a desktop app:** read 000, then the 100s for the application itself, then 500. Read 201 first if the app has Rust of its own. Chapter 303 covers the tree the app carries.
+
+**A developer whose application an AI agent should use:** read 201 for native methods, then 207. Read 500 too if the application ships as a desktop app.
 
 **A Rust developer extending the platform:** read 000, 002 and 003 for the contract you are extending, then the 200s in order, then the parts bin.
 
