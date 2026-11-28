@@ -173,7 +173,7 @@ claude mcp add pymizer -- /Applications/Pymizer.app/Contents/MacOS/pymizer --mcp
 /Applications/Pymizer.app/Contents/MacOS/pymizer call tools_measure path=photo.png target=85
 ```
 
-The tools file is part of the tree `fsr package` copies in, so the packaged binary offers the same tools as the development one. The app is also scriptable: each tool is an AppleScript command, as chapter 207 shows. Started that way the binary opens no window. It runs in production and reads the machine's own `session.toml` like the window does.
+The tools file is part of the tree `fsr package` copies in, so the packaged binary offers the same tools as the development one. The app is also scriptable: each tool is an AppleScript command and, with `[desktop] shortcuts`, a Shortcuts action, as chapter 207 shows. Started that way the binary opens no window. It runs in production and reads the machine's own `session.toml` like the window does.
 
 With `[mcp] http = true` the window also answers `/__fsr/mcp` on `server.listen` while the pages stay on `app://`. Nothing else answers on that port. The token is in the same `session.toml` under `[mcp]`, made on first launch.
 
@@ -190,6 +190,7 @@ version = "1.2.0"                    # default: the crate's version, else 0.1.0
 minimum_macos = "13.0"               # default: 12.0
 credits = "credits.html"             # .html or .rtf, shown in the About panel; none by default
 sandbox = true                       # sign for the App Sandbox; default false
+shortcuts = true                     # the #[mcp] tools as Shortcuts actions; needs minimum_macos 13.0 and Xcode
 ```
 
 ```sh

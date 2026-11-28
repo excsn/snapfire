@@ -38,6 +38,7 @@ A host in a window of its own, answering `app://localhost` in process with no po
 * `Desktop::log(self, log: bool) -> Desktop`: a line per request on standard error.
 * `Desktop::app_name(&self) -> &str`.
 * On macOS `run_on` registers the Objective-C class `FSRToolCommand`, a subclass of `NSScriptCommand`, over `host.mcp()` when the host has tools. A command from the app's `Tools.sdef` runs `mcp::script_call` on the window's thread and answers its text. A failure sets script error -10000 with its text.
+* `unsafe extern "C" fn fsr_intent_call(tool: *const c_char, arguments: *const c_char) -> *mut c_char`, macOS: what the App Intents `fsr package` compiles call. Answers `{"ok": bool, "text": string}` as JSON over the server `run_on` registered. `fsr_intent_free` releases the answer.
 * `Desktop::mcp_listen(&self) -> Option<&str>`: `server.listen` when `[mcp] http` is on, else `None`. `run_on` then binds it before the window opens, with `Host::serve_mcp_listener` answering `/__fsr/mcp` alone. A failed bind is the `Error` `run_on` returns.
 * `Desktop::run(self, host: Arc<Host>) -> Result<(), Error>`: opens the window on the calling thread and returns when it closes. The host's requests run on a multi-threaded runtime `run` builds.
 * `Desktop::run_on(self, host: Arc<Host>, runtime: tokio::runtime::Handle) -> Result<(), Error>`: the same, with the host's requests on `runtime`.

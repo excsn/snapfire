@@ -591,9 +591,9 @@ One `[[auth.methods]]` entry.
 
 `[desktop]`. Read by `fsr --desktop`, `fsr package` and `snapfire_fsr_desktop`. The host reads none of it.
 
-* `pub struct config::DesktopSection { pub name: Option<String>, pub serve: DesktopServe, pub cookies: DesktopCookies, pub identifier: Option<String>, pub icon: Option<String>, pub version: Option<String>, pub minimum_macos: Option<String>, pub credits: Option<String>, pub sandbox: bool, pub documents: Vec<DesktopDocument> }`, `#[non_exhaustive]`.
+* `pub struct config::DesktopSection { pub name: Option<String>, pub serve: DesktopServe, pub cookies: DesktopCookies, pub identifier: Option<String>, pub icon: Option<String>, pub version: Option<String>, pub minimum_macos: Option<String>, pub credits: Option<String>, pub sandbox: bool, pub shortcuts: bool, pub documents: Vec<DesktopDocument> }`, `#[non_exhaustive]`.
 * `name`: the start of the window title, before the page's own title.
-* `identifier`, `icon`, `version`, `minimum_macos`, `credits`, `sandbox` and `documents` are what `fsr package` writes into a macOS app. `sandbox` (default false) signs it for the App Sandbox. `icon` and `credits` are relative to the project root.
+* `identifier`, `icon`, `version`, `minimum_macos`, `credits`, `sandbox` and `documents` are what `fsr package` writes into a macOS app. `sandbox` (default false) signs it for the App Sandbox. `shortcuts` (default false) compiles the `#[mcp]` tools into App Intents. `icon` and `credits` are relative to the project root.
 * `pub struct config::DesktopDocument { pub name: String, pub extensions: Vec<String>, pub role: DocumentRole }`, `#[non_exhaustive]`: one `[[desktop.documents]]` table.
 * `pub enum config::DocumentRole { Viewer, Editor }`: `"viewer"` (default) or `"editor"`.
 * `config::DESKTOP_KEYS`: the keys `[desktop]` takes. Any other is refused with `HostError::Config` naming it.
@@ -1395,6 +1395,7 @@ The native methods `fsr build` read as `#[mcp]`, served as MCP tools.
 * `mcp::scripting_definition(title: &str, tools: &[Tool]) -> String`: the `.sdef` with one suite, code `FSRt`, whose commands answer through `SCRIPT_COMMAND_CLASS` and return text.
 * `mcp::SCRIPT_COMMAND_CLASS: &str = "FSRToolCommand"`.
 * `async fn mcp::script_call(server: &Server, command: &str, arguments: Map<String, Json>) -> Result<String, String>`: calls the tool behind a command. `Ok` is the answer's JSON text. `Err` is a failed call's text or an unknown command.
+* `async fn Server::call_tool(&self, tool: &str, arguments: Json) -> Result<Json, String>`: `tools/call` of one tool, answering MCP's call result.
 * `async fn mcp::command(server: &Server, args: &[String]) -> Result<String, String>`: the command line.
   * `["tools"]` lists each tool with the first sentence of its description and one `key=<type>` line per argument, `(optional)` when not required.
   * `["call", tool, "key=value", ...]` reads each value as its schema's type says: a number, `true` or `false`, the text for a string and JSON otherwise. An unknown key, a missing required one or a value of the wrong type is `Err` before the call.

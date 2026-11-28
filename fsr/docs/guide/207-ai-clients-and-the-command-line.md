@@ -12,6 +12,7 @@ A native method (chapter [201](201-graduating-to-rust.md)) is already typed from
 - **MCP over HTTP**: a client reaches a running application at `/__fsr/mcp` with a bearer token.
 - **The command line**: `<binary> tools` lists the tools and `<binary> call <tool> key=value...` calls one.
 - **AppleScript**, in a packaged desktop app: each tool is a command in the app's scripting dictionary.
+- **Shortcuts**, in a packaged desktop app with `[desktop] shortcuts`: each tool is an action.
 
 MCP is the Model Context Protocol, the way AI clients find and call tools. All of them run the same method the page calls through `ctx.native`. Nothing is written twice and nothing can drift, because the build reads the tool's description and schemas from the same source as the page's TypeScript declarations.
 
@@ -176,6 +177,32 @@ end tell
 The command answers the tool's result as JSON text. A failed call raises error -10000 with the result as its message, so `try` catches it. Script Editor's Open Dictionary shows the commands with their descriptions.
 
 The command runs in the app that is already open, or launches it, on the window's thread. The window waits for the answer like the script does. macOS asks the user once before another app may script it.
+
+## Shortcuts
+
+`[desktop] shortcuts = true` makes each tool an action in the Shortcuts app. App Intents arrived in macOS 13, so the app needs `minimum_macos = "13.0"` or later. `fsr package` needs Xcode for this:
+
+```toml
+[desktop]
+minimum_macos = "13.0"
+shortcuts = true
+```
+
+`fsr package` then does three things:
+
+1. It writes one Swift App Intent per tool into `dist/macos/Intents/`, named and described like the AppleScript command, and compiles it.
+2. It builds the binary with `cargo rustc` so the compiled intents are linked into it. Only the binary relinks.
+3. It runs Xcode's App Intents metadata processor into `Metadata.appintents`, which the app carries in `Contents/Resources`.
+
+| In the tool | In the action |
+| --- | --- |
+| a string, a number, a bool | Text, Number, Boolean parameters |
+| an argument that is an `Option` | an optional parameter |
+| an array or an object | Text holding JSON |
+| the result | Text holding the result's JSON, which the next action can read with Get Dictionary from Input |
+| a failed call | an error that stops the shortcut, with the failure's text |
+
+The action runs in the app, which Shortcuts opens when it is not running. Inside the App Sandbox a path passed as text is readable only inside a remembered folder.
 
 ## What a client is told
 
