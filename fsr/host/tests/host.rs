@@ -7489,6 +7489,70 @@ fn a_desktop_window_serves_over_loopback_with_cookies_in_memory_unless_the_secti
 }
 
 #[test]
+fn a_desktop_package_reads_its_identifier_icon_version_minimum_and_document_types() {
+  use snapfire_fsr_host::config::{Config, DocumentRole};
+  let dir = app_dir();
+  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let section = "\n[desktop]\nname = \"Notes\"\nidentifier = \"com.example.notes\"\nicon = \"icon.png\"\nversion = \"1.2.3\"\nminimum_macos = \"13.0\"\n\n[[desktop.documents]]\nname = \"Note\"\nextensions = [\"md\", \"txt\"]\n\n[[desktop.documents]]\nname = \"Image\"\nextensions = [\"png\"]\nrole = \"editor\"\n";
+  std::fs::write(dir.join("app.toml"), format!("{toml}{section}")).unwrap();
+  let desktop = Config::load(dir.join("app.toml")).unwrap().desktop.unwrap();
+  assert_eq!(desktop.identifier.as_deref(), Some("com.example.notes"));
+  assert_eq!(desktop.icon.as_deref(), Some("icon.png"));
+  assert_eq!(desktop.version.as_deref(), Some("1.2.3"));
+  assert_eq!(desktop.minimum_macos.as_deref(), Some("13.0"));
+  assert_eq!(desktop.documents.len(), 2);
+  assert_eq!((desktop.documents[0].name.as_str(), desktop.documents[0].extensions.clone(), desktop.documents[0].role), ("Note", vec!["md".to_owned(), "txt".to_owned()], DocumentRole::Viewer));
+  assert_eq!(desktop.documents[1].role, DocumentRole::Editor);
+}
+
+#[test]
+fn a_desktop_key_the_section_does_not_take_is_refused() {
+  let dir = app_dir();
+  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  std::fs::write(dir.join("app.toml"), format!("{toml}\n[desktop]\nidentifer = \"com.example.notes\"\n")).unwrap();
+  let err = snapfire_fsr_host::config::Config::load(dir.join("app.toml")).err().expect("refused").to_string();
+  assert!(err.contains("desktop.identifer"), "{err}");
+}
+
+fn packaged_app(root: &std::path::Path) -> PathBuf {
+  let tree = root.join("Notes.app/Contents/Resources").join(snapfire_fsr_host::config::PACKAGED_TREE);
+  std::fs::create_dir_all(tree.join("config")).unwrap();
+  std::fs::create_dir_all(root.join("Notes.app/Contents/MacOS")).unwrap();
+  std::fs::write(tree.join("config/app.toml"), "[app]\ndir = \"app\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n").unwrap();
+  tree
+}
+
+#[test]
+fn an_executable_inside_a_macos_bundle_finds_the_tree_in_its_resources() {
+  use snapfire_fsr_host::config::packaged_tree;
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-packaged-{}-{}", std::process::id(), rand_suffix()));
+  assert_eq!(packaged_tree(&root.join("Notes.app/Contents/MacOS/notes")), None, "no tree, no bundle");
+  let tree = packaged_app(&root);
+  assert_eq!(packaged_tree(&root.join("Notes.app/Contents/MacOS/notes")), Some(tree.clone()));
+  assert_eq!(packaged_tree(&root.join("target/release/notes")), None);
+  assert_eq!(packaged_tree(&root.join("Notes.app/Contents/Resources/notes")), None, "only an executable under Contents/MacOS");
+  std::fs::create_dir_all(root.join("plain/Contents/MacOS")).unwrap();
+  std::fs::create_dir_all(root.join("plain/Contents/Resources").join(snapfire_fsr_host::config::PACKAGED_TREE)).unwrap();
+  assert_eq!(packaged_tree(&root.join("plain/Contents/MacOS/notes")), None, "only inside a directory named .app");
+}
+
+#[test]
+fn a_packaged_loader_reads_the_bundles_tree_in_production_and_the_development_path_outside_one() {
+  use snapfire_fsr_host::config::Loader;
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-packaged-loader-{}-{}", std::process::id(), rand_suffix()));
+  let tree = packaged_app(&root);
+  let dev = app_dir();
+  let inside = Loader::packaged(&root.join("Notes.app/Contents/MacOS/notes"), &dev);
+  assert_eq!(inside.path(), tree);
+  let config = inside.config().unwrap();
+  assert_eq!(config.root, tree);
+  let expected = std::env::var("RELEASE_ENV").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| "production".to_owned());
+  assert_eq!(config.deployment.unwrap().release_env, expected);
+  let outside = Loader::packaged(&root.join("target/release/notes"), &dev);
+  assert_eq!(outside.path(), dev);
+}
+
+#[test]
 fn a_desktop_serve_the_window_cannot_use_is_refused() {
   let dir = app_dir();
   let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();

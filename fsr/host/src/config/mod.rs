@@ -1535,7 +1535,8 @@ impl PwaSection {
 
 /// `[desktop]`. `name` leads the window's title, before the page's own.
 /// `serve` is how the window reaches the host and `cookies` where a scheme
-/// window keeps the cookies the host sets.
+/// window keeps the cookies the host sets. The rest is what `fsr package`
+/// writes into a macOS app.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
@@ -1546,6 +1547,61 @@ pub struct DesktopSection {
   pub serve: DesktopServe,
   #[serde(default)]
   pub cookies: DesktopCookies,
+  /// The bundle identifier, `com.example.notes`.
+  #[serde(default)]
+  pub identifier: Option<String>,
+  /// The app's icon: a `.png` or `.icns` file, relative to the project root.
+  #[serde(default)]
+  pub icon: Option<String>,
+  /// The version the app carries; absent, the crate's own version.
+  #[serde(default)]
+  pub version: Option<String>,
+  /// The oldest macOS the app runs on, `12.0`.
+  #[serde(default)]
+  pub minimum_macos: Option<String>,
+  /// `[[desktop.documents]]`: the kinds of file the app opens from Finder.
+  #[serde(default)]
+  pub documents: Vec<DesktopDocument>,
+}
+
+/// The `[desktop]` keys, in the order a refusal names them.
+pub const DESKTOP_KEYS: [&str; 8] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "documents"];
+
+/// One kind of file the app opens: its name in Finder, its extensions
+/// without the dot and whether the app views or edits it.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct DesktopDocument {
+  pub name: String,
+  pub extensions: Vec<String>,
+  #[serde(default)]
+  pub role: DocumentRole,
+}
+
+/// `viewer` or `editor`, the app's role for a kind of file.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum DocumentRole {
+  #[default]
+  Viewer,
+  Editor,
+}
+
+/// The directory under a macOS app's `Contents/Resources` that holds the
+/// application's deploy tree, where `fsr package` writes it.
+pub const PACKAGED_TREE: &str = "fsr";
+
+/// The deploy tree of the macOS app `exe` runs from:
+/// `<Name>.app/Contents/Resources/fsr` for an `exe` in
+/// `<Name>.app/Contents/MacOS`, when that directory exists.
+pub fn packaged_tree(exe: &Path) -> Option<PathBuf> {
+  let macos = exe.parent()?;
+  let contents = macos.parent()?;
+  let bundle = contents.parent()?;
+  let named = macos.file_name()? == "MacOS" && contents.file_name()? == "Contents" && bundle.extension()? == "app";
+  let tree = contents.join("Resources").join(PACKAGED_TREE);
+  (named && tree.is_dir()).then_some(tree)
 }
 
 /// `loopback` listens on a local port the webview loads. `scheme` answers

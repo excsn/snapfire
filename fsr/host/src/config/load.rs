@@ -12,6 +12,26 @@ impl Loader {
     }
   }
 
+  /// `packaged` for the executable this process runs.
+  pub fn packaged_or(dev: impl AsRef<Path>) -> Self {
+    match std::env::current_exe() {
+      Ok(exe) => Self::packaged(&exe, dev),
+      Err(_) => Self::at(dev),
+    }
+  }
+
+  /// The deploy tree of the macOS app `exe` runs from, `packaged_tree`,
+  /// else `dev`. In the app the deployment is production unless
+  /// `RELEASE_ENV` names another, as it is for `fsr-server`.
+  pub fn packaged(exe: &Path, dev: impl AsRef<Path>) -> Self {
+    let Some(tree) = packaged_tree(exe) else { return Self::at(dev) };
+    let mut deployment = Deployment::from_env();
+    if std::env::var("RELEASE_ENV").ok().filter(|v| !v.trim().is_empty()).is_none() {
+      deployment.release_env = "production".to_owned();
+    }
+    Self::at(tree).deployment(deployment)
+  }
+
   /// A secret this process cannot decrypt is listed in `Config::undecrypted`
   /// rather than refused, for a check run on a machine that does not hold
   /// the deployment's keys. The host never loads this way.
@@ -556,8 +576,14 @@ impl Config {
     };
 
     let desktop: Option<DesktopSection> = if store.path_exists("desktop") || !store.key_paths_with_prefix(Some("desktop")).is_empty() {
+      for key in store.key_paths_with_prefix(Some("desktop")) {
+        let name = key.strip_prefix("desktop.").and_then(|rest| rest.split('.').next()).unwrap_or_default();
+        if !name.is_empty() && !DESKTOP_KEYS.contains(&name) {
+          return Err(HostError::Config(at.clone(), format!("desktop.{name} is not a key; [desktop] takes {}", DESKTOP_KEYS.join(", "))));
+        }
+      }
       let mut json = serde_json::Map::new();
-      for key in ["name", "serve", "cookies"] {
+      for key in DESKTOP_KEYS {
         if let Some(value) = store.get(&format!("desktop.{key}")) {
           json.insert(key.to_owned(), to_json(&value));
         }
