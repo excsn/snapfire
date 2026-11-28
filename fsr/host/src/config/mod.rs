@@ -1565,6 +1565,9 @@ pub struct DesktopSection {
   /// file, relative to the project root.
   #[serde(default)]
   pub credits: Option<String>,
+  /// Runs the app in the App Sandbox, which the Mac App Store requires.
+  #[serde(default)]
+  pub sandbox: bool,
   /// `[[desktop.documents]]`: the kinds of file the app opens from Finder.
   #[serde(default)]
   pub documents: Vec<DesktopDocument>,
@@ -1594,7 +1597,7 @@ pub struct McpSection {
 pub const MCP_KEYS: [&str; 4] = ["http", "token", "name", "instructions"];
 
 /// The `[desktop]` keys, in the order a refusal names them.
-pub const DESKTOP_KEYS: [&str; 9] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "credits", "documents"];
+pub const DESKTOP_KEYS: [&str; 10] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "credits", "sandbox", "documents"];
 
 /// One kind of file the app opens: its name in Finder, its extensions
 /// without the dot and whether the app views or edits it.

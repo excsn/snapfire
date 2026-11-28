@@ -19,8 +19,13 @@ pub enum Method {
   OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> },
   /// A link opened in the system's browser or mail app.
   OpenExternal { url: String },
-  /// The system's folder dialog, titled and starting in `directory` when given.
-  OpenFolder { title: Option<String>, directory: Option<String> },
+  /// The system's folder dialog, titled and starting in `directory` when given. `remember` keeps the chosen folder
+  /// readable by later launches; see `Folders`.
+  OpenFolder { title: Option<String>, directory: Option<String>, remember: bool },
+  /// The folders `openFolder` was asked to remember.
+  AllowedFolders,
+  /// Stops remembering a folder.
+  ForgetFolder { path: String },
   /// The system's save dialog, offering `name` in `directory` when given.
   SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> },
   /// The system's file manager opened on the folder holding `path`, or on `path` itself when it is a folder.
@@ -63,7 +68,12 @@ pub fn bridge_call(body: &str) -> Result<Call, (Option<u64>, String)> {
       let multiple = args.get("multiple").and_then(serde_json::Value::as_bool).unwrap_or(false);
       Method::OpenFile { multiple, filters: filters_of(&args) }
     }
-    Some("openFolder") => Method::OpenFolder { title: text_of(&args, "title"), directory: text_of(&args, "directory") },
+    Some("openFolder") => Method::OpenFolder { title: text_of(&args, "title"), directory: text_of(&args, "directory"), remember: args.get("remember").and_then(serde_json::Value::as_bool).unwrap_or(false) },
+    Some("allowedFolders") => Method::AllowedFolders,
+    Some("forgetFolder") => match text_of(&args, "path") {
+      Some(path) => Method::ForgetFolder { path },
+      None => return Err((Some(id), "desktop.forgetFolder needs a path".to_owned())),
+    },
     Some("saveFile") => Method::SaveFile { name: text_of(&args, "name"), directory: text_of(&args, "directory"), filters: filters_of(&args) },
     Some("showInFolder") => match text_of(&args, "path") {
       Some(path) => Method::ShowInFolder { path },
@@ -97,7 +107,8 @@ pub fn settle_script(id: u64, result: &Result<serde_json::Value, String>) -> Str
 }
 
 /// Answers a call on the main thread, which the open dialog needs on macOS.
-pub(crate) fn answer(method: Method, opened: &mut Opened) -> Result<serde_json::Value, String> {
+pub(crate) fn answer(method: Method, opened: &mut Opened, folders: Option<&crate::Folders>) -> Result<serde_json::Value, String> {
+  let kept = || folders.ok_or_else(|| "desktop: no data directory to keep folders in".to_owned());
   match method {
     Method::OpenFile { multiple, filters } => {
       let mut dialog = rfd::FileDialog::new();
@@ -114,7 +125,7 @@ pub(crate) fn answer(method: Method, opened: &mut Opened) -> Result<serde_json::
       open::that_detached(&url).map_err(|e| format!("desktop.openExternal: {e}"))?;
       Ok(serde_json::Value::Null)
     }
-    Method::OpenFolder { title, directory } => {
+    Method::OpenFolder { title, directory, remember } => {
       let mut dialog = rfd::FileDialog::new();
       if let Some(title) = title {
         dialog = dialog.set_title(title);
@@ -122,8 +133,14 @@ pub(crate) fn answer(method: Method, opened: &mut Opened) -> Result<serde_json::
       if let Some(directory) = directory {
         dialog = dialog.set_directory(directory);
       }
-      Ok(dialog.pick_folder().map_or(serde_json::Value::Null, |path| serde_json::Value::from(path.display().to_string())))
+      let Some(path) = dialog.pick_folder() else { return Ok(serde_json::Value::Null) };
+      if remember {
+        kept()?.remember(&path).map_err(|e| e.0)?;
+      }
+      Ok(serde_json::Value::from(path.display().to_string()))
     }
+    Method::AllowedFolders => Ok(serde_json::Value::from(kept()?.paths().iter().map(|p| p.display().to_string()).collect::<Vec<_>>())),
+    Method::ForgetFolder { path } => kept()?.forget(Path::new(&path)).map(serde_json::Value::from).map_err(|e| e.0),
     Method::SaveFile { name, directory, filters } => {
       let mut dialog = rfd::FileDialog::new();
       for (label, extensions) in &filters {

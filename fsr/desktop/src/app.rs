@@ -152,5 +152,6 @@ pub fn loader(dev: impl AsRef<Path>) -> Result<Loader, Error> {
   let loader = Loader::packaged_or(dev);
   let Some(name) = packaged_name() else { return Ok(loader) };
   let dir = crate::data_dir_here(&name).ok_or_else(|| Error("desktop: no home directory to keep the session key in".to_owned()))?;
+  crate::Folders::at(&dir).restore();
   Ok(loader.extra(machine_session(&dir)?.file))
 }

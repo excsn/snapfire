@@ -18,12 +18,14 @@ use wry::WebViewBuilder;
 
 mod app;
 mod bridge;
+mod folders;
 mod menus;
 mod opened;
 mod scheme;
 
 pub use app::{Desktop, MachineSession, loader, machine_session, packaged_name};
 pub use bridge::{BRIDGE_SCRIPT, Call, Method, bridge_call, external_allowed, folder_to_show, settle_script};
+pub use folders::{FOLDERS_FILE, Folders};
 pub use menus::{Command, Effect, Entry, MenuSpec, Platform, effect, menus, shortcut};
 pub use opened::{OPENED_SCRIPT, Opened, launch_files};
 pub use scheme::{CookieJar, Handler, SCHEME_URL, cookie_file, data_dir, data_dir_here, followable, scheme, streams, to_host};
@@ -150,6 +152,7 @@ where
   let webview = webview.map_err(|e| failed("webview", &e))?;
   let menus = menus::Menus::install(name, event_loop.create_proxy(), &shown).map_err(E::from)?;
   let mut opened = Opened::default();
+  let folders = Folders::here(name);
   opened.push(files);
 
   let mut closed = false;
@@ -183,7 +186,7 @@ where
       },
       Event::UserEvent(Shown::Bridge(body)) => {
         let (id, result) = match bridge_call(&body) {
-          Ok(call) => (Some(call.id), bridge::answer(call.method, &mut opened)),
+          Ok(call) => (Some(call.id), bridge::answer(call.method, &mut opened, folders.as_ref())),
           Err((id, why)) => (id, Err(why)),
         };
         if let Some(id) = id {

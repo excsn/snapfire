@@ -17,6 +17,8 @@ export interface OpenFileOptions {
 export interface OpenFolderOptions {
   title?: string;
   directory?: string;
+  /** Keep the chosen folder readable on later launches, by this window and by the app's binary when an AI client starts it. */
+  remember?: boolean;
 }
 
 export interface SaveFileOptions {
@@ -49,6 +51,16 @@ export async function openExternal(url: string): Promise<void> {
 /** The system's folder dialog: the chosen folder's absolute path, `null` when the user cancels. */
 export async function openFolder(options: OpenFolderOptions = {}): Promise<string | null> {
   return (await call("openFolder", options)) as string | null;
+}
+
+/** The folders `openFolder` was asked to remember, in the order they were chosen. */
+export async function allowedFolders(): Promise<string[]> {
+  return (await call("allowedFolders", {})) as string[];
+}
+
+/** Stops remembering `path`: `false` when it was not remembered. */
+export async function forgetFolder(path: string): Promise<boolean> {
+  return (await call("forgetFolder", { path })) as boolean;
 }
 
 /** The system's save dialog: the absolute path the user chose, `null` when they cancel. Nothing is written. */

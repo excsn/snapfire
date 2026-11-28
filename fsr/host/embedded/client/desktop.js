@@ -17,6 +17,14 @@ export async function openExternal(url) {
 export async function openFolder(options = {}) {
     return await call("openFolder", options);
 }
+export async function allowedFolders() {
+    return await call("allowedFolders", {});
+}
+export async function forgetFolder(path) {
+    return await call("forgetFolder", {
+        path
+    });
+}
 export async function saveFile(options = {}) {
     return await call("saveFile", options);
 }

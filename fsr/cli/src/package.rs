@@ -26,6 +26,9 @@ pub const ICON_FILE: &str = "AppIcon.icns";
 /// directory and in `Contents/Resources`.
 pub const CREDITS_FILES: [&str; 2] = ["Credits.html", "Credits.rtf"];
 
+/// The entitlements a sandboxed app is signed with, in the output directory.
+pub const ENTITLEMENTS: &str = "Entitlements.plist";
+
 /// The deploy tree in the output directory, copied whole into `Contents/Resources`.
 pub const TREE: &str = PACKAGED_TREE;
 
@@ -46,6 +49,10 @@ pub struct AppSpec {
   pub icon: bool,
   pub minimum_macos: String,
   pub documents: Vec<DesktopDocument>,
+  /// `[desktop] sandbox`: signed with `entitlements`.
+  pub sandbox: bool,
+  /// `[mcp] http`: the app listens, which a sandbox must allow.
+  pub listens: bool,
 }
 
 /// The app `config`'s `[desktop]` section describes. The name is
@@ -55,7 +62,7 @@ pub fn spec_of(config: &Config, executable: &str, fallback: &str, icon: bool) ->
   let name = section.name.filter(|name| !name.trim().is_empty()).unwrap_or_else(|| fallback.to_owned());
   let identifier = section.identifier.filter(|id| !id.trim().is_empty()).ok_or_else(|| BuildError::Bundle("package: [desktop] identifier is needed, the bundle identifier macOS knows the app by, such as `com.example.notes`".to_owned()))?;
   let minimum_macos = section.minimum_macos.unwrap_or_else(|| MINIMUM_MACOS.to_owned());
-  Ok(AppSpec { name, identifier, executable: executable.to_owned(), icon, minimum_macos, documents: section.documents })
+  Ok(AppSpec { name, identifier, executable: executable.to_owned(), icon, minimum_macos, documents: section.documents, sandbox: section.sandbox, listens: config.mcp.http })
 }
 
 fn escape(text: &str) -> String {
@@ -101,6 +108,26 @@ pub fn info_plist(spec: &AppSpec) -> String {
   }
   out.push_str("</dict>\n</plist>\n");
   out
+}
+
+/// The entitlements plist for a sandboxed `spec`, `None` for one outside the sandbox: the App Sandbox, read and write
+/// access to what the user chooses in a dialog, app-scoped bookmarks so a chosen folder stays readable across launches,
+/// outgoing connections, which WebKit's networking process needs even for an app's own pages, and listening when
+/// `[mcp] http` serves on a port.
+pub fn entitlements(spec: &AppSpec) -> Option<String> {
+  if !spec.sandbox {
+    return None;
+  }
+  let mut keys = vec!["com.apple.security.app-sandbox", "com.apple.security.files.user-selected.read-write", "com.apple.security.files.bookmarks.app-scope", "com.apple.security.network.client"];
+  if spec.listens {
+    keys.push("com.apple.security.network.server");
+  }
+  let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n");
+  for key in keys {
+    out.push_str(&format!("\t<key>{key}</key>\n\t<true/>\n"));
+  }
+  out.push_str("</dict>\n</plist>\n");
+  Some(out)
 }
 
 /// The binary a crate's release build produced.
@@ -273,10 +300,13 @@ pub fn assemble(out: &Path, name: &str, binary: &Path, executable: &str, version
 }
 
 /// Signs `app` ad hoc or with `identity` under the hardened runtime and a
-/// secure timestamp. Then checks the signature strictly.
-pub fn sign(app: &Path, identity: Option<&str>) -> Result<(), BuildError> {
+/// secure timestamp, with `entitlements` when given. Then checks the signature strictly.
+pub fn sign(app: &Path, identity: Option<&str>, entitlements: Option<&Path>) -> Result<(), BuildError> {
   let mut codesign = Command::new("codesign");
   codesign.arg("--force");
+  if let Some(entitlements) = entitlements {
+    codesign.arg("--entitlements").arg(entitlements);
+  }
   match identity {
     Some(identity) => codesign.args(["--sign", identity, "--options", "runtime", "--timestamp"]),
     None => codesign.args(["--sign", "-"]),
@@ -324,6 +354,8 @@ pub struct Packaged {
   pub plist: PathBuf,
   pub icon: Option<PathBuf>,
   pub credits: Option<PathBuf>,
+  /// The entitlements the app was signed with, for a sandboxed app.
+  pub entitlements: Option<PathBuf>,
   pub tree: PathBuf,
   pub signed: String,
 }
@@ -370,6 +402,21 @@ pub fn run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError> 
   crate::bundle::run_checked(app, &tree, options.check)?;
 
   let bundle = assemble(&out, &spec.name, &binary, &executable, &version)?;
-  sign(&bundle, options.sign.as_deref())?;
-  Ok(Packaged { app: bundle, version, out, plist, icon, credits, tree, signed: options.sign.unwrap_or_else(|| "ad hoc".to_owned()) })
+  let entitled = match entitlements(&spec) {
+    Some(text) => {
+      let file = out.join(ENTITLEMENTS);
+      std::fs::write(&file, text).map_err(|e| BuildError::Io(file.clone(), e))?;
+      tool(Command::new("plutil").arg("-lint").arg(&file))?;
+      Some(file)
+    }
+    None => {
+      let stale = out.join(ENTITLEMENTS);
+      if stale.exists() {
+        std::fs::remove_file(&stale).map_err(|e| BuildError::Io(stale, e))?;
+      }
+      None
+    }
+  };
+  sign(&bundle, options.sign.as_deref(), entitled.as_deref())?;
+  Ok(Packaged { app: bundle, version, out, plist, icon, credits, entitlements: entitled, tree, signed: options.sign.unwrap_or_else(|| "ad hoc".to_owned()) })
 }

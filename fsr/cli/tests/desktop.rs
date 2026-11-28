@@ -192,10 +192,13 @@ fn a_bridge_call_reads_its_id_method_and_arguments() {
   assert_eq!(plain.method, Method::OpenFile { multiple: false, filters: Vec::new() });
   let external = desktop::bridge_call(r#"{"id":5,"method":"openExternal","args":{"url":"https://example.com/a"}}"#).unwrap();
   assert_eq!(external.method, Method::OpenExternal { url: "https://example.com/a".to_owned() });
-  let folder = desktop::bridge_call(r#"{"id":7,"method":"openFolder","args":{"title":"Export to","directory":"/tmp"}}"#).unwrap();
-  assert_eq!(folder.method, Method::OpenFolder { title: Some("Export to".to_owned()), directory: Some("/tmp".to_owned()) });
+  let folder = desktop::bridge_call(r#"{"id":7,"method":"openFolder","args":{"title":"Export to","directory":"/tmp","remember":true}}"#).unwrap();
+  assert_eq!(folder.method, Method::OpenFolder { title: Some("Export to".to_owned()), directory: Some("/tmp".to_owned()), remember: true });
   let bare_folder = desktop::bridge_call(r#"{"id":8,"method":"openFolder","args":{}}"#).unwrap();
-  assert_eq!(bare_folder.method, Method::OpenFolder { title: None, directory: None });
+  assert_eq!(bare_folder.method, Method::OpenFolder { title: None, directory: None, remember: false });
+  assert_eq!(desktop::bridge_call(r#"{"id":12,"method":"allowedFolders"}"#).unwrap().method, Method::AllowedFolders);
+  assert_eq!(desktop::bridge_call(r#"{"id":13,"method":"forgetFolder","args":{"path":"/tmp/x"}}"#).unwrap().method, Method::ForgetFolder { path: "/tmp/x".to_owned() });
+  assert!(desktop::bridge_call(r#"{"id":14,"method":"forgetFolder","args":{}}"#).unwrap_err().1.contains("path"));
   let save = desktop::bridge_call(r#"{"id":9,"method":"saveFile","args":{"name":"atlas.zip","directory":"/tmp","filters":[{"name":"Zip","extensions":["zip"]}]}}"#).unwrap();
   assert_eq!(save.method, Method::SaveFile { name: Some("atlas.zip".to_owned()), directory: Some("/tmp".to_owned()), filters: vec![("Zip".to_owned(), vec!["zip".to_owned()])] });
   let show = desktop::bridge_call(r#"{"id":10,"method":"showInFolder","args":{"path":"/tmp/atlas.png"}}"#).unwrap();

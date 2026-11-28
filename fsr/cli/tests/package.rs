@@ -157,3 +157,23 @@ fn the_app_is_laid_out_from_the_plist_template_the_icon_and_the_tree_beside_it()
   assert!(!again.join("Contents/Resources").join(package::ICON_FILE).exists(), "a second package starts from an empty app");
   assert_eq!(std::fs::read_to_string(again.join("Contents/Resources/Credits.html")).unwrap(), "<p>FSR</p>", "the standard About panel reads Credits.html from Resources");
 }
+
+#[test]
+fn a_sandboxed_app_is_entitled_to_the_folders_the_user_chose_and_their_bookmarks() {
+  let config = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\nsandbox = true\n")).unwrap();
+  let spec = package::spec_of(&config, "notes", "notes", false).unwrap();
+  assert!(spec.sandbox);
+  let entitlements = read_plist(&package::entitlements(&spec).unwrap());
+  assert_eq!(entitlements["com.apple.security.app-sandbox"], true);
+  assert_eq!(entitlements["com.apple.security.files.user-selected.read-write"], true);
+  assert_eq!(entitlements["com.apple.security.files.bookmarks.app-scope"], true);
+  assert_eq!(entitlements["com.apple.security.network.client"], true, "the webview's own process needs it");
+  assert!(entitlements.get("com.apple.security.network.server").is_none(), "{entitlements}");
+
+  let served = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\nsandbox = true\n\n[mcp]\nhttp = true\ntoken = \"t\"\n")).unwrap();
+  let entitlements = read_plist(&package::entitlements(&package::spec_of(&served, "notes", "notes", false).unwrap()).unwrap());
+  assert_eq!(entitlements["com.apple.security.network.server"], true, "[mcp] http listens");
+
+  let plain = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\n")).unwrap();
+  assert!(package::entitlements(&package::spec_of(&plain, "notes", "notes", false).unwrap()).is_none(), "no sandbox, no entitlements");
+}
