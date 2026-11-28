@@ -51,7 +51,7 @@ fn main() -> ExitCode {
   let app = app.or_else(|| exe.as_deref().and_then(packaged_tree).map(|tree| tree.join("app"))).unwrap_or_else(|| exe.as_deref().and_then(|exe| exe.parent()).map_or_else(|| PathBuf::from("app"), |dir| dir.join("app")));
   let root = snapfire_fsr_sites::serve::project_root(&app);
   let config = match Config::load(&root) {
-    Ok(config) if config.dev() => return refused("server.dev is on: fsr-desktop opens an application in production, and `fsr dev --desktop` or `fsr serve --desktop` opens one in development"),
+    Ok(config) if config.dev() => return refused("server.dev is on: fsr-desktop opens an application in production; `fsr dev --desktop` or `fsr serve --desktop` opens one in development"),
     Ok(config) => config,
     Err(e) => return refused(&e.to_string()),
   };

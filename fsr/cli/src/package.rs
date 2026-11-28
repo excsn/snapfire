@@ -1,5 +1,5 @@
 //! `fsr package`: the application as a macOS app. The binary is the crate's
-//! own, built in release, or `fsr-desktop` for an application with no crate.
+//! own built in release. An application with no crate gets `fsr-desktop`.
 //! The deploy tree `fsr bundle` writes goes under `Contents/Resources/fsr`,
 //! where `Loader::packaged` finds it. Beside the app, the output directory
 //! keeps the Info.plist template, the icon and the tree it was assembled
@@ -164,7 +164,7 @@ pub fn desktop_binary() -> Result<PathBuf, BuildError> {
   })
 }
 
-/// Turns a `.png` into `AppIcon.icns` at `to` with `sips` and `iconutil`, or copies an `.icns`.
+/// Turns a `.png` into `AppIcon.icns` at `to` with `sips` and `iconutil`. An `.icns` is copied.
 fn icon_into(from: &Path, to: &Path) -> Result<(), BuildError> {
   if from.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("icns")) {
     std::fs::copy(from, to).map_err(|e| BuildError::Io(from.to_path_buf(), e))?;
@@ -233,8 +233,8 @@ pub fn assemble(out: &Path, name: &str, binary: &Path, executable: &str, version
   Ok(app)
 }
 
-/// Signs `app` ad hoc, or with `identity` under the hardened runtime and a
-/// secure timestamp, then checks the signature strictly.
+/// Signs `app` ad hoc or with `identity` under the hardened runtime and a
+/// secure timestamp. Then checks the signature strictly.
 pub fn sign(app: &Path, identity: Option<&str>) -> Result<(), BuildError> {
   let mut codesign = Command::new("codesign");
   codesign.arg("--force");

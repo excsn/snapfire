@@ -22,9 +22,9 @@ pub struct Desktop {
 impl Desktop {
   /// The window `config`'s `[desktop]` section describes. The name is
   /// `[desktop] name`, else the macOS app's when running from one, else the
-  /// project directory's. The cookies stay for the run, or in the
-  /// application's data directory under `cookies = "disk"`. The files are
-  /// the ones this process's arguments name.
+  /// project directory's. The cookies stay for the run. Under
+  /// `cookies = "disk"` they stay in the application's data directory. The
+  /// files are the ones this process's arguments name.
   pub fn from_config(config: &Config) -> Self {
     let section = config.desktop.clone().unwrap_or_default();
     let name = section.name.filter(|name| !name.trim().is_empty()).unwrap_or_else(|| default_name(&config.root));
@@ -58,8 +58,8 @@ impl Desktop {
   }
 
   /// Opens `host` in the window on this thread, which must be the main
-  /// thread on macOS, and returns when the window closes. The host's
-  /// requests run on a runtime of the window's own.
+  /// thread on macOS. Returns when the window closes. The host's requests
+  /// run on a runtime of the window's own.
   pub fn run(self, host: Arc<Host>) -> Result<(), Error> {
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| Error(format!("desktop: runtime: {e}")))?;
     self.run_on(host, runtime.handle().clone())
@@ -90,7 +90,7 @@ pub fn packaged_name() -> Option<String> {
   exe.ancestors().nth(3).and_then(Path::file_stem).map(|stem| stem.to_string_lossy().into_owned())
 }
 
-/// The session key this machine keeps for one app, and the configuration
+/// The session key this machine keeps for one app with the configuration
 /// file holding it as `[session] key`.
 #[derive(Debug, Clone)]
 #[non_exhaustive]

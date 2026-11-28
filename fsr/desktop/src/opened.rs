@@ -28,9 +28,9 @@ impl Opened {
   }
 }
 
-/// The files a launch's arguments name, made absolute. A flag, such as the
-/// `-psn_` argument an older macOS adds, and a path that names nothing are
-/// skipped.
+/// The files a launch's arguments name, made absolute. A flag is skipped, as
+/// is a path that names nothing. The `-psn_` argument an older macOS adds is
+/// a flag.
 pub fn launch_files(args: impl IntoIterator<Item = OsString>) -> Vec<PathBuf> {
   args.into_iter().filter(|arg| !arg.to_string_lossy().starts_with('-')).map(PathBuf::from).filter_map(|path| path.canonicalize().ok()).collect()
 }
