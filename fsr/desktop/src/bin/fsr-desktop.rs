@@ -2,7 +2,8 @@
 //! application with no crate of its own, in a window, in production. The app
 //! directory defaults to the deploy tree of the macOS app the binary runs
 //! from, else `app` beside the binary. The files reach the page's
-//! `onOpenFiles`.
+//! `onOpenFiles`. Inside a macOS app the session key is this machine's own,
+//! from `machine_session`, unless `C5_SESSION__KEY` names one.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -36,6 +37,15 @@ fn main() -> ExitCode {
   if std::env::var_os("RELEASE_ENV").is_none() {
     // Single-threaded here: nothing else reads the environment yet.
     unsafe { std::env::set_var("RELEASE_ENV", "production") };
+  }
+  if let (None, Some(name)) = (std::env::var_os("C5_SESSION__KEY"), snapfire_fsr_desktop::packaged_name()) {
+    let machine = match snapfire_fsr_desktop::data_dir_here(&name).map(|dir| snapfire_fsr_desktop::machine_session(&dir)) {
+      Some(Ok(machine)) => machine,
+      Some(Err(e)) => return refused(&e.to_string()),
+      None => return refused("no home directory to keep the session key in"),
+    };
+    // Still single-threaded.
+    unsafe { std::env::set_var("C5_SESSION__KEY", machine.key) };
   }
   let exe = std::env::current_exe().ok();
   let app = app.or_else(|| exe.as_deref().and_then(packaged_tree).map(|tree| tree.join("app"))).unwrap_or_else(|| exe.as_deref().and_then(|exe| exe.parent()).map_or_else(|| PathBuf::from("app"), |dir| dir.join("app")));

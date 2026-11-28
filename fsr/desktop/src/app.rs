@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use snapfire_fsr_host::Host;
-use snapfire_fsr_host::config::{Config, DesktopCookies, packaged_tree};
+use snapfire_fsr_host::config::{Config, DesktopCookies, Loader, packaged_tree};
 
 use crate::{Error, launch_files, scheme};
 
@@ -80,6 +80,51 @@ impl Desktop {
 }
 
 fn default_name(root: &Path) -> String {
-  let bundle = std::env::current_exe().ok().filter(|exe| packaged_tree(exe).is_some()).and_then(|exe| exe.ancestors().nth(3).and_then(Path::file_stem).map(|stem| stem.to_string_lossy().into_owned()));
-  bundle.unwrap_or_else(|| root.file_name().map_or_else(|| "fsr".to_owned(), |name| name.to_string_lossy().into_owned()))
+  packaged_name().unwrap_or_else(|| root.file_name().map_or_else(|| "fsr".to_owned(), |name| name.to_string_lossy().into_owned()))
+}
+
+/// The name of the macOS app this process runs from, `Notes` for `Notes.app`.
+pub fn packaged_name() -> Option<String> {
+  let exe = std::env::current_exe().ok()?;
+  packaged_tree(&exe)?;
+  exe.ancestors().nth(3).and_then(Path::file_stem).map(|stem| stem.to_string_lossy().into_owned())
+}
+
+/// The session key this machine keeps for one app, and the configuration
+/// file holding it as `[session] key`.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct MachineSession {
+  pub file: PathBuf,
+  pub key: String,
+}
+
+/// The session key kept in `dir`'s `session.toml`, which is written with a
+/// fresh key, readable by its owner alone, when it holds none.
+pub fn machine_session(dir: &Path) -> Result<MachineSession, Error> {
+  let file = dir.join("session.toml");
+  let held = std::fs::read_to_string(&file).ok().and_then(|text| text.lines().find_map(|line| line.trim().strip_prefix("key = \"").and_then(|rest| rest.strip_suffix('"')).map(str::to_owned)));
+  if let Some(key) = held.filter(|key| !key.is_empty()) {
+    return Ok(MachineSession { file, key });
+  }
+  let key = snapfire_fsr_session::random_token();
+  let failed = |e: std::io::Error| Error(format!("desktop: session key: {}: {e}", file.display()));
+  std::fs::create_dir_all(dir).map_err(failed)?;
+  let mut options = std::fs::OpenOptions::new();
+  options.write(true).create(true).truncate(true);
+  #[cfg(unix)]
+  std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+  std::io::Write::write_all(&mut options.open(&file).map_err(failed)?, format!("[session]\nkey = \"{key}\"\n").as_bytes()).map_err(failed)?;
+  Ok(MachineSession { file, key })
+}
+
+/// The loader an application's `main` builds its host from:
+/// `Loader::packaged_or(dev)`. Inside a macOS app it also reads the
+/// `machine_session` file in the app's data directory, so sessions are
+/// signed with this machine's own key over any the app shipped with.
+pub fn loader(dev: impl AsRef<Path>) -> Result<Loader, Error> {
+  let loader = Loader::packaged_or(dev);
+  let Some(name) = packaged_name() else { return Ok(loader) };
+  let dir = crate::data_dir_here(&name).ok_or_else(|| Error("desktop: no home directory to keep the session key in".to_owned()))?;
+  Ok(loader.extra(machine_session(&dir)?.file))
 }

@@ -22,11 +22,14 @@ mod menus;
 mod opened;
 mod scheme;
 
-pub use app::Desktop;
+pub use app::{Desktop, MachineSession, loader, machine_session, packaged_name};
 pub use bridge::{BRIDGE_SCRIPT, Call, Method, bridge_call, external_allowed, folder_to_show, settle_script};
 pub use menus::{Command, Effect, Entry, MenuSpec, Platform, effect, menus, shortcut};
 pub use opened::{OPENED_SCRIPT, Opened, launch_files};
-pub use scheme::{CookieJar, Handler, SCHEME_URL, cookie_file, data_dir, followable, scheme, streams, to_host};
+pub use scheme::{CookieJar, Handler, SCHEME_URL, cookie_file, data_dir, data_dir_here, followable, scheme, streams, to_host};
+
+/// This crate's version, which `fsr package` installs `fsr-desktop` at.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// What the window could not do, with the reason.
 #[derive(Debug, Clone, thiserror::Error)]

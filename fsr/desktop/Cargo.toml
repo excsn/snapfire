@@ -19,6 +19,7 @@ stock = ["dep:snapfire_fsr_sites", "snapfire_fsr_sites/server"]
 
 [dependencies]
 snapfire_fsr_host.workspace = true
+snapfire_fsr_session.workspace = true
 snapfire_fsr_sites = { workspace = true, optional = true }
 bytes = "1"
 http = "1"

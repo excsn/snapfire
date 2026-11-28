@@ -131,12 +131,17 @@ pub fn data_dir(platform: Platform, name: &str, home: &Path, appdata: Option<&Pa
   }
 }
 
-/// Where `[desktop] cookies = "disk"` keeps the jar on this machine.
-pub fn cookie_file(name: &str) -> Option<PathBuf> {
+/// The directory the application named `name` keeps its own files in on this machine.
+pub fn data_dir_here(name: &str) -> Option<PathBuf> {
   let home = PathBuf::from(std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?);
   let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
   let xdg = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from);
-  Some(data_dir(Platform::CURRENT, name, &home, appdata.as_deref(), xdg.as_deref()).join("cookies.json"))
+  Some(data_dir(Platform::CURRENT, name, &home, appdata.as_deref(), xdg.as_deref()))
+}
+
+/// Where `[desktop] cookies = "disk"` keeps the jar on this machine.
+pub fn cookie_file(name: &str) -> Option<PathBuf> {
+  data_dir_here(name).map(|dir| dir.join("cookies.json"))
 }
 
 /// The handler a scheme window serves `host` through, run on `runtime`, with
