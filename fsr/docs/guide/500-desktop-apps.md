@@ -1,0 +1,215 @@
+# 500. Desktop apps
+
+The question this chapter answers: how does an fsr application run in a window of its own, reach the files and dialogs a browser does not give it and ship as a macOS app someone double-clicks?
+
+**For:** everyone. App developers need the bridge and the configuration. Platform developers need the part on a crate's own `main`.
+
+Desktop mode is experimental and tried on macOS only. The Windows and Linux code has not been built or run.
+
+## The same application in a window
+
+A desktop app in fsr is not a second kind of application. The routes, loaders, actions, components and host are the ones a browser gets. What changes is who shows the page: a native window over the system webview (WebKit on macOS) in place of a browser tab.
+
+There are three ways to open that window:
+
+| How | What runs | Use it for |
+| --- | --- | --- |
+| `fsr dev app --desktop` | the dev loop, with a window that loads the host over loopback | development: rebuilds, restarts and refresh as in a browser |
+| `fsr serve app --desktop` | the stock host and a window | trying a built application in a window |
+| `fsr package app` | a signed `<Name>.app` that opens its own window | shipping |
+
+All three need an `fsr` built with the `desktop` feature:
+
+```sh
+cargo install snapfire_fsr_cli --features desktop
+```
+
+The window is in the crate `snapfire_fsr_desktop`. The CLI uses it for `--desktop` and a packaged app uses it from its own binary, so there is one window, one menu bar and one bridge whichever way it was opened.
+
+## Asking the system for what a browser does not give
+
+The window installs a bridge before the page's scripts run. A page reaches it through `@snapfire/fsr/desktop`:
+
+| Call | What it does | Answers |
+| --- | --- | --- |
+| `isDesktop()` | whether the page is in a desktop window | `boolean` |
+| `openFile({ multiple, filters })` | the system's open dialog | the chosen paths or `null` |
+| `openFolder({ title, directory })` | the system's folder dialog | the chosen path or `null` |
+| `saveFile({ name, directory, filters })` | the system's save dialog, which asks before replacing a file | the chosen path or `null` |
+| `showInFolder(path)` | Finder opened on the file's folder | nothing |
+| `openExternal(url)` | an `http`, `https` or `mailto` link handed to the system | nothing |
+| `onOpenFiles(listener)` | the files macOS opens with a packaged app | a function that stops listening |
+
+The bridge answers with paths, not file contents. The page passes a path to an action and the host reads the file, because the host is the part with access to the disk:
+
+```tsx
+import { isDesktop, openFile, saveFile, showInFolder } from "@snapfire/fsr/desktop";
+
+const IMAGES = [{ name: "Images", extensions: ["png", "jpg", "webp"] }];
+
+async function open() {
+  if (!isDesktop()) return picker.current?.click();
+  const paths = await openFile({ multiple: true, filters: IMAGES });
+  if (paths) await actions.openPaths({ paths });
+}
+
+async function save(name: string, folder: string) {
+  const path = await saveFile({ name, directory: folder, filters: [{ name: "WebP image", extensions: ["webp"] }] });
+  if (!path) return;
+  const saved = await actions.saveTo({ path });
+  if (!saved.error) await showInFolder(saved.path);
+}
+```
+
+The same page runs in a browser, where every call but `isDesktop` and `onOpenFiles` rejects with `<name> runs only in an fsr --desktop window`. Check `isDesktop()` and fall back, as `open` does above with a hidden `<input type="file">`. The calls run in the browser, so a component that makes them is an island. `isDesktop()` is false during a server render, so read it in an event handler or an effect rather than while rendering. The client's usage guide and reference have every option.
+
+## Files opened from Finder
+
+A packaged app can declare the files it opens. Each `[[desktop.documents]]` entry becomes a document type in the app's `Info.plist`:
+
+```toml
+[[desktop.documents]]
+name = "Image"
+extensions = ["png", "jpg", "jpeg", "webp"]
+
+[[desktop.documents]]
+name = "Photoshop document"
+extensions = ["psd", "psb"]
+role = "viewer"                # the default; "editor" for an app that saves them back
+```
+
+macOS then lists the app under Open With for those files and accepts them dropped on its Dock icon. The page receives the paths through `onOpenFiles`. It subscribes once. Files that arrived before it subscribed are handed over at once, the ones named at launch among them. Each file reaches the page once:
+
+```tsx
+import { useEffect, useRef } from "react";
+import { onOpenFiles } from "@snapfire/fsr/desktop";
+
+const opening = useRef(openPaths);
+opening.current = openPaths;
+useEffect(() => onOpenFiles((paths) => void opening.current(paths)), []);
+```
+
+The ref keeps the listener calling the current `openPaths`, so it sees the component's latest state rather than the state of its first render. Outside a packaged app `onOpenFiles` never calls its listener and returns a function that does nothing.
+
+## Loopback or the scheme
+
+A window loads its page in one of two ways. `[desktop] serve` picks between them for `fsr serve --desktop`:
+
+- **`loopback`**, the default: the host listens on `127.0.0.1` and the window loads it like a browser would. Everything works as in a browser, including streaming and live updates. `fsr dev --desktop` always uses it, since development refresh streams.
+- **`scheme`**: the window asks the host in process through `app://localhost`. No port is open for another program or a web page to reach and the origin is the same on every launch, so the page's storage survives a restart.
+
+A packaged app always uses the scheme. The webview takes each scheme response whole, so a route behind `loading.tsx` arrives once its slowest loader finishes and a live topic answers 204 and stops. `fsr doctor` reports a route that streams under a scheme window as a `desktop` finding. Cookies are kept by fsr for the window. They last the run. With `[desktop] cookies = "disk"` they are kept in the app's data directory.
+
+## An application with a crate opens its own window
+
+An application with no Rust of its own is packaged with `fsr-desktop`, the stock host in a window. Nothing more is needed.
+
+An application with a crate (chapter 201) ships its own binary, so that binary opens the window. Under `fsr dev` the same binary must keep serving over loopback, because the dev loop runs it as a server and opens the window itself. `snapfire_fsr_desktop::packaged_name()` tells the two apart: it is `Some` only when the executable runs from inside a `.app`.
+
+```rust
+use std::sync::Arc;
+
+use snapfire_fsr_desktop::Desktop;
+use snapfire_fsr_host::Host;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+  let builder = Host::from(snapfire_fsr_desktop::loader(env!("CARGO_MANIFEST_DIR"))?)?;
+  let desktop = Desktop::from_config(builder.config());
+  let host = Arc::new(builder.native("studio", Arc::new(Studio::default())).build()?);
+
+  if snapfire_fsr_desktop::packaged_name().is_some() {
+    desktop.run(host)?;
+    return Ok(());
+  }
+
+  let listen = host.listen().to_owned();
+  tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(host.serve(&listen))?;
+  Ok(())
+}
+```
+
+`main` is not `#[tokio::main]`. On macOS a window runs on the main thread, so `Desktop::run` takes that thread and runs the host's requests on a runtime of its own. `run_on` takes a runtime the application made.
+
+`loader` is where a packaged binary finds its files. During development it reads the project at `CARGO_MANIFEST_DIR`. Inside `<Name>.app/Contents/MacOS` it reads the deploy tree under `Contents/Resources/fsr` instead. The rule is a constructor the application calls, not something the host guesses: a packaged app on the machine it was built on would otherwise find its source project still on disk and read that.
+
+## What changes inside the app
+
+A packaged app is a deployment, so it behaves like one:
+
+- **It runs in production.** `RELEASE_ENV` is `production` unless the environment names another, as it is for `fsr-server`. `config/production.toml` applies.
+- **Its session key is the machine's own.** The scaffold's `production.toml` holds a placeholder key the host refuses. A packaged app makes a key on first launch and keeps it in `~/Library/Application Support/<name>/session.toml`, readable by its owner alone, so no key ships inside the app.
+- **Its tree is read-only and carries what `fsr bundle` carries** (chapter 303). A `[files]` root is not in it. Anything the app writes belongs outside the app: the user's own folders, a dialog's answer or the app's data directory.
+
+## `fsr package`
+
+`fsr package` builds the application and assembles a signed `.app`. The `[desktop]` section names it. `identifier` is required and the rest have defaults:
+
+```toml
+[desktop]
+name = "Pymizer"                     # the .app, the menu and the window title
+identifier = "com.excsn.pymizer"     # CFBundleIdentifier
+icon = "icon.png"                    # relative to the project root; .png or .icns
+version = "1.2.0"                    # default: the crate's version, else 0.1.0
+minimum_macos = "13.0"               # default: 12.0
+```
+
+```sh
+fsr package app                                    # dist/macos/<Name>.app, signed ad hoc
+fsr package app --out build/mac
+fsr package app --sign "Developer ID Application: Example (TEAMID)"
+```
+
+It runs `fsr build`, builds the binary (the crate in release or `fsr-desktop`) and writes the parts before it assembles them:
+
+```
+dist/macos/
+  Info.plist        the template, @VERSION@ in both version keys
+  AppIcon.icns      made from the icon with sips and iconutil
+  fsr/              the deploy tree fsr bundle writes
+  Pymizer.app/
+    Contents/MacOS/<binary>
+    Contents/Info.plist
+    Contents/Resources/AppIcon.icns
+    Contents/Resources/fsr/
+```
+
+An ad hoc signature runs on the machine that made it. `--sign` with a Developer ID signs under the hardened runtime with a secure timestamp, which notarization needs. It runs the checks of chapter 304 first. `--no-doctor` skips them.
+
+## Releasing
+
+The parts `fsr package` writes beside the app are the ones `release_app` takes, so a release builds, signs, notarizes and publishes the same app with no second copy of the plist, the icon or the tree. `release_app` copies a resource directory whole:
+
+```toml
+name = "pymizer"
+version_package = "pymizer"
+repo = "excsn/pymizer"
+tap = "excsn/homebrew-tap"
+cask = "packaging/pymizer.rb"
+
+[bundle]
+name = "Pymizer.app"
+identifier = "com.excsn.pymizer"
+info_plist = "dist/macos/Info.plist"
+resources = ["dist/macos/fsr", "dist/macos/AppIcon.icns"]
+
+[[bundle.binary]]
+package = "pymizer"
+name = "pymizer"
+```
+
+Run `fsr package app` first, so the tree and plist are current, then `release_app build`.
+
+## Lab
+
+Package the notes example and open a note with it from the command line:
+
+```sh
+cd fsr/examples/notes_desktop_ts
+fsr package app
+codesign --verify --strict --verbose=1 dist/macos/Notes.app
+open dist/macos/Notes.app --stderr /tmp/notes.log --args --verbose
+open -a "$PWD/dist/macos/Notes.app" app/notes/welcome.md
+grep 'path=' /tmp/notes.log
+```
+
+The last line shows the request the page's `onOpenFiles` handler made with the note's path. Then watch the read-only tree fail: the note list answers with an error, because `app/notes/` is a `[files]` root and the app's tree does not carry it. The example's README says where to place the notes inside the app to make it read them.

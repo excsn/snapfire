@@ -138,6 +138,8 @@ fsr bundle app --out dist
 cp target/release/snapfire_www dist/
 ```
 
+A macOS app carries the same tree. `fsr package` writes it under `Contents/Resources/fsr` with the binary beside it in `Contents/MacOS`. An application with a crate ships its own binary there. One with no crate ships `fsr-desktop`, the stock host in a window. [Chapter 500](500-desktop-apps.md) covers it.
+
 ## What the tree leaves out
 
 The tree does not hold the logging configuration, which differs per deployment. The deploy script places it:

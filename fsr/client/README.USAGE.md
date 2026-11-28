@@ -1494,6 +1494,23 @@ export function Attach() {
 }
 ```
 
+`saveFile` and `openFolder` answer a path. They answer `null` when the person cancels. The save dialog asks before it replaces a file, so the host can write the path as given. `showInFolder` opens Finder on the file. `isDesktop` picks the browser's fallback:
+
+```tsx
+import { isDesktop, openFolder, saveFile, showInFolder } from "@snapfire/fsr/desktop";
+
+async function exportTo(write: (path: string) => Promise<string>) {
+  if (!isDesktop()) return download();
+  const path = await saveFile({ name: "photo.webp", directory: "/Users/me/Pictures", filters: [{ name: "WebP image", extensions: ["webp"] }] });
+  if (path) await showInFolder(await write(path));
+}
+
+async function exportAll(write: (folder: string) => Promise<void>) {
+  const folder = await openFolder({ title: "Export the files to" });
+  if (folder) await write(folder);
+}
+```
+
 A packaged app that declares document types receives the files macOS opens with it. `onOpenFiles` hands them over, including any that arrived before the page subscribed:
 
 ```tsx
@@ -1507,7 +1524,7 @@ export function OpenedFiles() {
 }
 ```
 
-`@snapfire/fsr/client` does not carry it, so a page loads it only when the application imports it. The host names it in the import map only then. The same page runs in a browser without `--desktop`, where both calls reject with `<name> runs only in an fsr --desktop window`; a page can catch that and fall back. The calls run in the browser, so a component using them is an island. Under `fsr test` a spec can import the module and its calls reject, since no window answers them.
+`@snapfire/fsr/client` does not carry it, so a page loads it only when the application imports it. The host names it in the import map only then. The same page runs in a browser without `--desktop`, where every call but `isDesktop` and `onOpenFiles` rejects with `<name> runs only in an fsr --desktop window`; a page can check `isDesktop()` first or catch the rejection and fall back. The calls run in the browser, so a component using them is an island. Under `fsr test` a spec can import the module and its calls reject, since no window answers them.
 
 ## Error Handling
 

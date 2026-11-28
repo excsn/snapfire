@@ -1696,7 +1696,7 @@ The clipboard of a terminal program. Terminal only.
 
 ## 17. The Desktop Bridge
 
-`@snapfire/fsr/desktop`: what a page can ask of the window `fsr dev --desktop` or `fsr serve --desktop` opened. The host maps it when the bundle imports it.
+`@snapfire/fsr/desktop`: what a page can ask of the window `fsr dev --desktop`, `fsr serve --desktop` or a packaged app opened. The host maps it when the bundle imports it.
 
 ### isDesktop
 

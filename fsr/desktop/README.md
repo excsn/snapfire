@@ -25,12 +25,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   let builder = Host::from(snapfire_fsr_desktop::loader(env!("CARGO_MANIFEST_DIR"))?)?;
   let desktop = Desktop::from_config(builder.config());
   let host = Arc::new(builder.build()?);
-  desktop.run(host)?;
+
+  if snapfire_fsr_desktop::packaged_name().is_some() {
+    desktop.run(host)?;
+    return Ok(());
+  }
+
+  let listen = host.listen().to_owned();
+  tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(host.serve(&listen))?;
   Ok(())
 }
 ```
 
-`run` must be called on the main thread on macOS, so `main` is not `#[tokio::main]`. The host's requests run on a runtime the window makes; `run_on` takes one the application made itself.
+`run` must be called on the main thread on macOS, so `main` is not `#[tokio::main]`. The host's requests run on a runtime the window makes; `run_on` takes one the application made itself. `fsr dev --desktop` runs the binary as a server and opens the window itself, so the binary opens its own window only from inside a `.app`.
 
 ## Packaging
 
@@ -55,7 +62,7 @@ import { onOpenFiles } from "@snapfire/fsr/desktop";
 onOpenFiles((paths) => console.log(paths));
 ```
 
-The CLI's usage guide has the packaging chapter and `API_REFERENCE.md` has the surface.
+The fsr guide's [chapter 500](../docs/guide/500-desktop-apps.md) walks through a desktop app end to end. The CLI's usage guide has the packaging chapter and `API_REFERENCE.md` has the surface.
 
 ## License
 

@@ -1465,7 +1465,7 @@ cookies = "disk"
 
 `fsr serve app --desktop` prints the routes that stream and refuses `--listen` under the scheme. `fsr doctor` reports a scheme window over a route that streams as a `desktop` finding.
 
-The window installs a bridge before the page's scripts run, which `@snapfire/fsr/desktop` calls: `openFile()` opens the system file dialog on the window's thread and `openExternal(url)` hands an `http`, `https` or `mailto` link to the system. Every host serves that module and names it in the page's import map when the application's bundle imports it, so the same page also runs in a browser, where both calls reject. The client's guide has the calls.
+The window installs a bridge before the page's scripts run, which `@snapfire/fsr/desktop` calls: `openFile`, `openFolder` and `saveFile` open the system's dialogs on the window's thread, `showInFolder(path)` opens Finder on a file's folder, `openExternal(url)` hands an `http`, `https` or `mailto` link to the system and `onOpenFiles` receives the files macOS opens with a packaged app. Every host serves that module and names it in the page's import map when the application's bundle imports it, so the same page also runs in a browser, where every call but `isDesktop` and `onOpenFiles` rejects. The client's guide has the calls. The fsr guide's chapter 500 walks through a desktop app end to end.
 
 ## Packaging a macOS App
 
@@ -1518,7 +1518,7 @@ open dist/macos/Notes.app --stderr /tmp/notes.log --args --verbose   # fsr-deskt
 
 ### Opening the window from a crate's main
 
-A crate builds its host from `snapfire_fsr_desktop::loader`, which reads the project in development and the tree under `Contents/Resources/fsr` once packaged, then opens it with `Desktop`. `main` stays on the main thread, so it is not `#[tokio::main]`:
+A crate builds its host from `snapfire_fsr_desktop::loader`, which reads the project in development and the tree under `Contents/Resources/fsr` once packaged, then opens it with `Desktop`. `fsr dev` runs the same binary as a server and opens the window itself, so the binary opens its own window only inside a `.app`, which `packaged_name()` reports. `main` stays on the main thread, so it is not `#[tokio::main]`:
 
 ```rust
 use std::sync::Arc;
@@ -1530,7 +1530,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   let builder = Host::from(snapfire_fsr_desktop::loader(env!("CARGO_MANIFEST_DIR"))?)?;
   let desktop = Desktop::from_config(builder.config());
   let host = Arc::new(builder.native("studio", Arc::new(Studio::default())).build()?);
-  desktop.run(host)?;
+
+  if snapfire_fsr_desktop::packaged_name().is_some() {
+    desktop.run(host)?;
+    return Ok(());
+  }
+
+  let listen = host.listen().to_owned();
+  tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(host.serve(&listen))?;
   Ok(())
 }
 ```
