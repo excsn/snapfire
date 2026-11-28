@@ -31,7 +31,7 @@ fsr dev app
 
 * **Parallel and intercepted routes from folder names.** There is no special routing syntax.
 
-* **AI agents can use the app.** Mark a Rust method `#[mcp]` and it is an MCP tool, a command-line command and a call the page makes, all from one declaration. See [AI agents and scripts](#ai-agents-and-scripts-experimental).
+* **AI agents and scripts can use the app.** Mark a Rust method `#[mcp]` and it is an MCP tool, a command-line command, an AppleScript command and a Shortcuts action, as well as the call the page makes, all from one declaration. See [AI agents and scripts](#ai-agents-and-scripts-experimental).
 
 * **Tests without Node.** `fsr test` tests loaders, actions, rendering, hydration, navigation and page behaviour inside the application.
 
@@ -109,9 +109,9 @@ pymizer tools                                                                   
 pymizer call tools_measure path=photo.png 'settings={"codec":{"kind":"avif"}}' target=85
 ```
 
-A running app can also serve the tools over HTTP at `/__fsr/mcp` with a bearer token. A packaged desktop app does this without opening its pages to a port.
+A running app can also serve the tools over HTTP at `/__fsr/mcp` with a bearer token. A packaged desktop app does this without opening its pages to a port. The same tools are AppleScript commands in a packaged app and, with `[desktop] shortcuts`, actions in the Shortcuts app. In the App Sandbox, folders the user opened once stay readable to them.
 
-Electron has no built-in way for an AI client to call an app's own functions. Its MCP packages drive the window from outside. Tauri has a third-party plugin that exposes its Rust commands as MCP tools. In FSR it is part of the framework: the tool, the command line and the page's call come from the same signature, so they cannot drift apart. [Chapter 207](docs/guide/207-ai-clients-and-the-command-line.md) covers it.
+Electron has no built-in way for an AI client to call an app's own functions. Its MCP packages drive the window from outside. Tauri has a third-party plugin that exposes its Rust commands as MCP tools. In FSR it is part of the framework: the MCP tool, the command line, the AppleScript command, the Shortcuts action and the page's call come from the same signature, so they cannot drift apart. [Chapter 207](docs/guide/207-ai-clients-and-the-command-line.md) covers it.
 
 ## Terminal apps (experimental)
 
