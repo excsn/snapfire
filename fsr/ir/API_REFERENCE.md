@@ -537,6 +537,8 @@ Running a body:
 
 * `run(&self, body: &Body, ctx: &RequestCtx, input: Option<Value>) -> impl Future<Output = Result<Outcome, Fail>>`: `input` is `None` for a loader. `Expr::Input` then reads `Value::Null`.
 * `run` writes session changes to a draft copied from `ctx.session` at entry. They are committed to the cell, key by key, only on success. A `SessionExtend` is applied to the cell after the draft, on success only.
+* A typed array a body made leaves it as `Value::Bytes` for a `Uint8Array` and as a `Value::TypedArray` for any other element. That holds for the value `run` answers, an argument of a `Call` or a `NativeCall`, a session write, an island's mount props and the state and store a step answers. `Value::Bytes` and a `Value::TypedArray` coming in read as the typed array they are.
+* A value that leaves through `run`'s answer, a `Call` or a `NativeCall` and nests more than 512 levels deep fails with an internal `Fail`.
 * `run_with(&self, body: &Body, prepared: Prepared<'_>, ctx: &RequestCtx, input: Option<Value>) -> impl Future<Output = Result<Outcome, Fail>>`: `run` with `body` run as `prepared` has it.
 * `run_prepared(&self, body: &Body, program: Option<&Program>, ctx: &RequestCtx, input: Option<Value>) -> impl Future<Output = Result<Outcome, Fail>>`: `run_with` with `Prepared::Compiled(program)`. It uses `Prepared::No` when `program` is `None`.
 * `evaluate(&self, expr: &Expr, scope: Vec<(String, Value)>) -> impl Future<Output = Result<Value, Fail>>`: one expression over `scope`, with no request.
@@ -1181,7 +1183,7 @@ Objects and arrays:
 * `IsArray` is `Array.isArray`.
 * `WriteBack([value, last, ...], [index, ...])` is what a function that writes fields of its parameters answers. An `Apply` of it answers `value` and writes each `last` to the argument at its `index`, when that argument is a variable, a cell or a path of fields and indexes from one.
 * `WriteBack` fails when the same place is passed for two written parameters. It also fails where no `Apply` takes it back, such as a callback of `Map`.
-* `Uint8Array` takes an array of numbers, each truncated and taken modulo 256. It also takes bytes, kept as they are. Given a length it makes that many zeros.
+* `Uint8Array` takes an array of numbers, each truncated and taken modulo 256. It also takes bytes, kept as they are. Given a length it makes that many zeros. It answers `Value::Bytes`.
 
 JSON and text output:
 

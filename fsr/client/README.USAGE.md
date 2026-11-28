@@ -1369,7 +1369,7 @@ const props = decodeValue(json) as { series: Float64Array; blob: Uint8Array };
 const points = Array.from(props.series);
 ```
 
-The kinds map one to one: `i8`, `u8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `f32`, `f64` to `Int8Array`, `Uint8Array`, `Int16Array`, `Uint16Array`, `Int32Array`, `Uint32Array`, `BigInt64Array`, `BigUint64Array`, `Float32Array`, `Float64Array`. The 64-bit integer arrays hold `bigint` elements, as those constructors always do.
+The kinds map one to one: `i8`, `u8c`, `i16`, `u16`, `i32`, `u32`, `f16`, `f32`, `f64`, `i64`, `u64` to `Int8Array`, `Uint8ClampedArray`, `Int16Array`, `Uint16Array`, `Int32Array`, `Uint32Array`, `Float16Array`, `Float32Array`, `Float64Array`, `BigInt64Array`, `BigUint64Array`. A `Uint8Array` is bytes and travels under `b`. A browser that has no `Float16Array` throws on an `f16`. The 64-bit integer arrays hold `bigint` elements, as those constructors always do.
 
 ### Variants and References
 
@@ -1411,7 +1411,7 @@ await fetch("/api/import", {
 });
 ```
 
-JavaScript has one number type, so the mapping in this direction is not symmetric with the one coming back. A `number` goes out as bare JSON and reaches the server as an integer when it is integral, otherwise as an `f64`; use a `bigint` when the server must see a wide integer. `NaN` and the two infinities go out as the `f` tag's symbols. A `Uint8Array` the page made goes out as bytes; one that arrived as a `u8` typed array is marked on decode and goes back as the typed array it was, so a round trip keeps the server's kind. A plain object that has its own `$` key is escaped into the `m` tag's pair list, so a map with a `$` key survives instead of being read back as a tag. A `Map` goes out as a `$map` variant of its `[key, value]` pairs, a `Set` as a `$set` variant of its items and a `Date` as a `$date` variant of its milliseconds; the server reads each as the plain value it works with, an object keyed by each key's text, an array and a number. A `bigint` goes out as the `i` tag, since the server's integer is what it stands for.
+JavaScript has one number type, so the mapping in this direction is not symmetric with the one coming back. A `number` goes out as bare JSON and reaches the server as an integer when it is integral, otherwise as an `f64`; use a `bigint` when the server must see a wide integer. `NaN` and the two infinities go out as the `f` tag's symbols. A `Uint8Array` goes out as bytes and any other typed array under its own kind. A plain object that has its own `$` key is escaped into the `m` tag's pair list, so a map with a `$` key survives instead of being read back as a tag. A `Map` goes out as a `$map` variant of its `[key, value]` pairs, a `Set` as a `$set` variant of its items and a `Date` as a `$date` variant of its milliseconds; the server reads each as the plain value it works with, an object keyed by each key's text, an array and a number. A `bigint` goes out as the `i` tag, since the server's integer is what it stands for.
 
 ## Reading a Payload Response by Hand
 

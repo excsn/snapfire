@@ -27,7 +27,9 @@ fn every_type_has_one_spelling() {
   assert_eq!(type_name(&Type::U128), "bigint");
   assert_eq!(type_name(&Type::F32), "number");
   assert_eq!(type_name(&Type::Bytes), "Uint8Array");
-  assert_eq!(type_name(&Type::Array(snapfire_fsr_service::ScalarKind::I64)), "BigInt64Array");
+  assert_eq!(type_name(&Type::Array(snapfire_fsr_service::TypedElement::BigInt64)), "BigInt64Array");
+  assert_eq!(type_name(&Type::Array(snapfire_fsr_service::TypedElement::Uint8Clamped)), "Uint8ClampedArray");
+  assert_eq!(type_name(&Type::Array(snapfire_fsr_service::TypedElement::Float16)), "Float16Array");
   assert_eq!(type_name(&Type::optional(Type::Str)), "string | null");
   assert_eq!(type_name(&Type::list(Type::optional(Type::Str))), "(string | null)[]");
   assert_eq!(type_name(&Type::map(Type::named("Line"))), "Record<string, Line>");

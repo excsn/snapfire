@@ -13,7 +13,7 @@ use crate::state::Renders;
 
 fn series(points: Vec<f64>) -> Value {
   let mut map = ValueMap::default();
-  map.insert("series".to_owned(), Value::TypedArray(TypedArray::F64(points)));
+  map.insert("series".to_owned(), Value::TypedArray(TypedArray::from_f64s(&points)));
   Value::Map(map)
 }
 

@@ -44,34 +44,11 @@ pub(crate) fn values_of(value: Value) -> Result<Value, Fail> {
   }
 }
 
-/// A typed array or bytes as the array of numbers JavaScript reads from it, a 64-bit one's items as bigints, a typed array keeping its element; any other value as it is.
+/// Bytes or a typed array in the value model's form as the array of items a body works on, [`Collection::Typed`]: a number each, a bigint for a 64-bit element. Any other value as it is.
 pub(crate) fn as_items(value: Value) -> Value {
-  let element = match &value {
-    Value::TypedArray(_) => typed_element(&value),
-    _ => None,
-  };
-  let read = as_numbers(value);
-  match (element, read) {
-    (Some(element), Value::Seq(items)) => Value::Seq(items.with_kind(Collection::Typed(element))),
-    (_, read) => read,
-  }
-}
-
-fn as_numbers(value: Value) -> Value {
-  use snapfire_fsr_core::TypedArray as T;
-  let numbers = |items: Vec<f64>| Value::seq(items.into_iter().map(Value::F64).collect::<Vec<_>>());
-  match value {
-    Value::Bytes(bytes) | Value::TypedArray(T::U8(bytes)) => numbers(bytes.into_iter().map(f64::from).collect()),
-    Value::TypedArray(T::I8(v)) => numbers(v.into_iter().map(f64::from).collect()),
-    Value::TypedArray(T::I16(v)) => numbers(v.into_iter().map(f64::from).collect()),
-    Value::TypedArray(T::U16(v)) => numbers(v.into_iter().map(f64::from).collect()),
-    Value::TypedArray(T::I32(v)) => numbers(v.into_iter().map(f64::from).collect()),
-    Value::TypedArray(T::U32(v)) => numbers(v.into_iter().map(f64::from).collect()),
-    Value::TypedArray(T::F32(v)) => numbers(v.into_iter().map(f64::from).collect()),
-    Value::TypedArray(T::F64(v)) => numbers(v),
-    Value::TypedArray(T::I64(v)) => Value::seq(v.into_iter().map(|n| Value::Int(n.into())).collect::<Vec<_>>()),
-    Value::TypedArray(T::U64(v)) => Value::seq(v.into_iter().map(|n| Value::Int(n.into())).collect::<Vec<_>>()),
-    other => other,
+  match value.as_typed_array() {
+    Some((element, data)) => Value::Seq(snapfire_fsr_core::ValueSeq::from(element.unpack(data)).with_kind(Collection::Typed(element))),
+    None => value,
   }
 }
 

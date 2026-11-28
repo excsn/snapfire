@@ -14,7 +14,7 @@ pub fn register(extensions: &mut Extensions) {
   extensions.register("crypto.digest", Reach::Render, digest);
 }
 
-/// `crypto.digest(algorithm, encoding, parts…)`: the hash of the parts' bytes in order. `sha256` is the algorithm provided; the encoding is `hex` or `base64`.
+/// `crypto.digest(algorithm, encoding, parts…)`: the hash of the parts' bytes in order, a typed array's bytes as they are and anything else as its text. `sha256` is the algorithm provided; the encoding is `hex` or `base64`.
 fn digest(_: &Ambient, args: &[Value]) -> Result<Value, Fail> {
   let what = "crypto.digest";
   let algorithm = text(what, args, 0)?;
@@ -24,9 +24,9 @@ fn digest(_: &Ambient, args: &[Value]) -> Result<Value, Fail> {
   let encoding = text(what, args, 1)?.to_owned();
   let mut hasher = Sha256::new();
   for part in args.iter().skip(2) {
-    match part {
-      Value::Bytes(bytes) => hasher.update(bytes),
-      other => hasher.update(crate::interp::stringify(other)?.as_bytes()),
+    match crate::interp::typed_bytes(part) {
+      Some(bytes) => hasher.update(&bytes),
+      None => hasher.update(crate::interp::stringify(part)?.as_bytes()),
     }
   }
   encode(what, &hasher.finalize(), &encoding)

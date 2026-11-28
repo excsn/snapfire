@@ -241,7 +241,7 @@ impl RenderedIsland {
     if !self.awaits.is_empty() {
       props.insert(AWAITS_PROP.to_owned(), Value::seq(self.awaits.iter().map(|key| Value::str(key.clone())).collect::<Vec<_>>()));
     }
-    props
+    crate::interp::modelled_map(props)
   }
 }
 
@@ -748,7 +748,7 @@ impl Interpreter {
     let components = std::mem::take(&mut env.entered);
     let emitted = std::mem::take(&mut env.emitted);
     let cells = env.module_cells.iter().filter_map(|(key, index)| env.cells.as_ref().and_then(|cells| cells.get(*index)).map(|value| (key.clone(), value.clone()))).collect();
-    Ok(Stepped { state: out.state, store: written, rendered: Rendered { html: out.html, islands: out.islands, places: out.places, hoisted, whole: !env.unrendered }, acts, components, emitted, cells })
+    Ok(Stepped { state: crate::interp::modelled_map(out.state), store: crate::interp::modelled_map(written), rendered: Rendered { html: out.html, islands: out.islands, places: out.places, hoisted, whole: !env.unrendered }, acts, components, emitted, cells })
   }
 }
 

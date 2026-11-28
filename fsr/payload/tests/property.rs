@@ -5,7 +5,7 @@
 use proptest::prelude::*;
 use proptest::strategy::BoxedStrategy;
 use serde_json::json;
-use snapfire_fsr_core::{Html, ModuleId, Node, Place, SlotId, TypedArray, Value, ValueMap, ValueSeq};
+use snapfire_fsr_core::{Html, ModuleId, Node, Place, SlotId, TypedArray, TypedElement, Value, ValueMap, ValueSeq};
 use snapfire_fsr_payload::{
   html_serialize, json_to_value, node_to_row_json, row_json_to_node, serialize_page, value_to_json,
 };
@@ -33,19 +33,9 @@ fn text() -> BoxedStrategy<String> {
 }
 
 fn typed_array() -> BoxedStrategy<TypedArray> {
-  prop_oneof![
-    prop::collection::vec(any::<i8>(), 0..4).prop_map(TypedArray::I8),
-    prop::collection::vec(any::<u8>(), 0..4).prop_map(TypedArray::U8),
-    prop::collection::vec(any::<i16>(), 0..4).prop_map(TypedArray::I16),
-    prop::collection::vec(any::<u16>(), 0..4).prop_map(TypedArray::U16),
-    prop::collection::vec(any::<i32>(), 0..4).prop_map(TypedArray::I32),
-    prop::collection::vec(any::<u32>(), 0..4).prop_map(TypedArray::U32),
-    prop::collection::vec(any::<i64>(), 0..4).prop_map(TypedArray::I64),
-    prop::collection::vec(any::<u64>(), 0..4).prop_map(TypedArray::U64),
-    prop::collection::vec(any::<f32>().prop_filter("finite", |f| f.is_finite()), 0..4).prop_map(TypedArray::F32),
-    prop::collection::vec(any::<f64>().prop_filter("finite", |f| f.is_finite()), 0..4).prop_map(TypedArray::F64),
-  ]
-  .boxed()
+  (prop::sample::select(TypedElement::ALL.into_iter().filter(|element| *element != TypedElement::Uint8).collect::<Vec<_>>()), 0usize..4)
+    .prop_flat_map(|(element, items)| prop::collection::vec(any::<u8>(), items * element.bytes()).prop_map(move |data| TypedArray::from_le_bytes(element, data).expect("a whole number of elements")))
+    .boxed()
 }
 
 fn value() -> BoxedStrategy<Value> {

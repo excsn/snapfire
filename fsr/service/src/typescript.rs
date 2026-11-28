@@ -103,7 +103,7 @@ pub fn type_name_for(ty: &Type, flavour: Flavour) -> String {
     Type::F32 | Type::F64 => "number".to_owned(),
     Type::Str => "string".to_owned(),
     Type::Bytes => "Uint8Array".to_owned(),
-    Type::Array(kind) => kind.typed_array().to_owned(),
+    Type::Array(element) => element.constructor().to_owned(),
     Type::Optional(inner) => format!("{} | null", type_name_for(inner, flavour)),
     Type::List(inner) => match (&**inner, flavour) {
       (Type::Optional(_), _) => format!("({})[]", type_name_for(inner, flavour)),

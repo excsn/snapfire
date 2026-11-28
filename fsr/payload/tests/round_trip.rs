@@ -1,3 +1,4 @@
+use serde_json::json;
 use snapfire_fsr_core::{Fingerprint, ModuleId, Node, Place, RefKind, SlotId, TypedArray, Value, ValueMap};
 use snapfire_fsr_payload::{json_to_value, node_to_row_json, row_json_to_node, value_to_json};
 
@@ -55,11 +56,32 @@ fn integral_f64_stays_a_float() {
 #[test]
 fn bytes_and_typed_arrays_round_trip() {
   assert_value_round_trips(Value::Bytes(vec![0, 1, 2, 255]));
-  assert_value_round_trips(Value::TypedArray(TypedArray::I8(vec![-1, 0, 1])));
-  assert_value_round_trips(Value::TypedArray(TypedArray::U16(vec![0, 65535])));
-  assert_value_round_trips(Value::TypedArray(TypedArray::I64(vec![i64::MIN, i64::MAX])));
-  assert_value_round_trips(Value::TypedArray(TypedArray::F32(vec![1.0, f32::NAN])));
-  assert_value_round_trips(Value::TypedArray(TypedArray::F64(vec![1.0, 2.5, f64::NAN])));
+  assert_value_round_trips(Value::TypedArray(TypedArray::from_i8s(&[-1, 0, 1])));
+  assert_value_round_trips(Value::TypedArray(TypedArray::from_u16s(&[0, 65535])));
+  assert_value_round_trips(Value::TypedArray(TypedArray::from_i64s(&[i64::MIN, i64::MAX])));
+  assert_value_round_trips(Value::TypedArray(TypedArray::from_f32s(&[1.0, f32::NAN])));
+  assert_value_round_trips(Value::TypedArray(TypedArray::from_f64s(&[1.0, 2.5, f64::NAN])));
+  assert_value_round_trips(Value::TypedArray(TypedArray::from_clamped(&[0, 255])));
+  assert_value_round_trips(Value::TypedArray(TypedArray::from_f16_bits(&[0x3e00, 0x7c00, 0x7e00])));
+}
+
+#[test]
+fn a_typed_array_is_written_under_its_element_s_short_name() {
+  let written = |array: TypedArray| value_to_json(&Value::TypedArray(array));
+  assert_eq!(written(TypedArray::from_i16s(&[-2])), json!({ "$": "ta", "k": "i16", "v": "/v8=" }));
+  assert_eq!(written(TypedArray::from_clamped(&[255, 0])), json!({ "$": "ta", "k": "u8c", "v": "/wA=" }));
+  assert_eq!(written(TypedArray::from_f16_bits(&[0x3e00])), json!({ "$": "ta", "k": "f16", "v": "AD4=" }));
+}
+
+#[test]
+fn a_uint8_typed_array_reads_as_bytes() {
+  assert_eq!(json_to_value(&json!({ "$": "ta", "k": "u8", "v": "AQID" })).unwrap(), Value::Bytes(vec![1, 2, 3]));
+}
+
+#[test]
+fn a_typed_array_of_an_unknown_element_or_a_part_element_is_refused() {
+  assert!(json_to_value(&json!({ "$": "ta", "k": "u9", "v": "AQID" })).unwrap_err().to_string().contains("unknown typed array kind `u9`"));
+  assert!(json_to_value(&json!({ "$": "ta", "k": "i16", "v": "AQID" })).unwrap_err().to_string().contains("typed array `i16` byte length 3 not a multiple of 2"));
 }
 
 #[test]
@@ -100,7 +122,7 @@ fn foreign_plain_json_decodes() {
 #[test]
 fn node_rows_round_trip_the_walked_page() {
   let mut props = ValueMap::default();
-  props.insert("series".to_owned(), Value::TypedArray(TypedArray::F64(vec![1.0, 2.5, 3.0])));
+  props.insert("series".to_owned(), Value::TypedArray(TypedArray::from_f64s(&[1.0, 2.5, 3.0])));
   props.insert("onSave".to_owned(), Value::action_ref("saveServer"));
   let page = Node::Seq(vec![
     Node::raw("<main>"),

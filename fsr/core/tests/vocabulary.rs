@@ -26,8 +26,8 @@ fn every_nan_fingerprints_identically() {
 
 #[test]
 fn nan_inside_typed_array_is_canonical() {
-  let a = Value::TypedArray(TypedArray::F64(vec![1.0, f64::NAN]));
-  let b = Value::TypedArray(TypedArray::F64(vec![1.0, f64::from_bits(0x7ff8_0000_0000_0001)]));
+  let a = Value::TypedArray(TypedArray::from_f64s(&[1.0, f64::NAN]));
+  let b = Value::TypedArray(TypedArray::from_f64s(&[1.0, f64::from_bits(0x7ff8_0000_0000_0001)]));
   assert_eq!(a.fingerprint(), b.fingerprint());
 }
 
@@ -65,15 +65,15 @@ fn unnormalized_uint_still_matches_int_fingerprint() {
 
 #[test]
 fn typed_array_is_not_a_seq_of_scalars() {
-  let arr = Value::TypedArray(TypedArray::F64(vec![1.0, 2.0]));
+  let arr = Value::TypedArray(TypedArray::from_f64s(&[1.0, 2.0]));
   let seq = Value::seq(vec![Value::F64(1.0), Value::F64(2.0)]);
   assert_ne!(arr.fingerprint(), seq.fingerprint());
 }
 
 #[test]
 fn element_kind_distinguishes_typed_arrays() {
-  let f32s = Value::TypedArray(TypedArray::F32(vec![1.0]));
-  let f64s = Value::TypedArray(TypedArray::F64(vec![1.0]));
+  let f32s = Value::TypedArray(TypedArray::from_f32s(&[1.0]));
+  let f64s = Value::TypedArray(TypedArray::from_f64s(&[1.0]));
   assert_ne!(f32s.fingerprint(), f64s.fingerprint());
 }
 

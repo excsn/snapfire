@@ -21,7 +21,7 @@ pub mod typescript;
 pub use call::{Call, Credentials, NoCredentials};
 pub use check::ContractError;
 pub use cache::{DataCache, DataCacheError};
-pub use contract::{Contract, Field, Freshness, Method, ScalarKind, Scope, Service, Type, TypeDef, Types, Variant};
+pub use contract::{Contract, Field, Freshness, Method, Scope, Service, Type, TypeDef, TypedElement, Types, Variant};
 pub use http::{kind_for_status, Route};
 #[cfg(feature = "http")]
 pub use http::{HttpTransport, HTTP_TIMEOUT, HTTP_USER_AGENT};

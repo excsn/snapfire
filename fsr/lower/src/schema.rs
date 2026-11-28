@@ -119,17 +119,10 @@ fn ts_type(parsed: &Parsed, ty: &js::TSType) -> Result<Type, Residue> {
           }
           Type::map(ts_type(parsed, value)?)
         }
-        ("Uint8Array", []) => Type::Bytes,
-        ("Int8Array", []) => Type::Array(snapfire_fsr_service::ScalarKind::I8),
-        ("Int16Array", []) => Type::Array(snapfire_fsr_service::ScalarKind::I16),
-        ("Uint16Array", []) => Type::Array(snapfire_fsr_service::ScalarKind::U16),
-        ("Int32Array", []) => Type::Array(snapfire_fsr_service::ScalarKind::I32),
-        ("Uint32Array", []) => Type::Array(snapfire_fsr_service::ScalarKind::U32),
-        ("BigInt64Array", []) => Type::Array(snapfire_fsr_service::ScalarKind::I64),
-        ("BigUint64Array", []) => Type::Array(snapfire_fsr_service::ScalarKind::U64),
-        ("Float32Array", []) => Type::Array(snapfire_fsr_service::ScalarKind::F32),
-        ("Float64Array", []) => Type::Array(snapfire_fsr_service::ScalarKind::F64),
-        (name, []) => Type::named(name),
+        (name, []) => match snapfire_fsr_service::TypedElement::of_constructor(name) {
+          Some(element) => Type::typed_array(element),
+          None => Type::named(name),
+        },
         (name, _) => return Err(parsed.residue(r.span, format!("a generic reference to `{name}`"))),
       }
     }

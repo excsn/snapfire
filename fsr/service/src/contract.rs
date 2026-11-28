@@ -1,7 +1,8 @@
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
-pub use snapfire_fsr_core::record::{Field, ScalarKind, Type, TypeDef, Types, Variant};
+pub use snapfire_fsr_core::record::{Field, Type, TypeDef, Types, Variant};
+pub use snapfire_fsr_core::TypedElement;
 
 /// Who a cached answer may be served to. `Private` bypasses the cache for
 /// any identified call; `Shared` answers everyone alike; `Subject` keeps one

@@ -48,7 +48,7 @@ fn unmatched_paths_are_not_found() {
 
 #[test]
 fn island_props_round_trip_through_the_degraded_tera_context() {
-  use snapfire_fsr_core::{TypedArray, Value};
+  use snapfire_fsr_core::Value;
   use snapfire_fsr_payload::json_to_value;
 
   let host = app();
@@ -62,10 +62,10 @@ fn island_props_round_trip_through_the_degraded_tera_context() {
   let parsed: serde_json::Value = serde_json::from_str(props_json).unwrap();
   let decoded = json_to_value(&parsed).unwrap();
   let Value::Map(map) = decoded else { panic!("props decode to a map") };
-  let Value::TypedArray(TypedArray::F64(series)) = &map["series"] else {
+  let Value::TypedArray(series) = &map["series"] else {
     panic!("series came back as a real typed array, not a degraded view")
   };
-  assert_eq!(series, &vec![12.0, 15.5, 9.25]);
+  assert_eq!(series.to_f64s(), Some(vec![12.0, 15.5, 9.25]));
 }
 
 #[test]

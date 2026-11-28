@@ -21,6 +21,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`Fields`](#fields)
   * [`Collection`](#collection)
   * [`RefKind`](#refkind)
+  * [`TypedElement`](#typedelement)
   * [`TypedArray`](#typedarray)
   * [`value::typed`](#valuetyped)
   * [`Dynamic`](#dynamic)
@@ -63,7 +64,6 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`exclusive` and `shared`](#exclusive-and-shared)
   * [`once`](#once)
 * [11. Records](#11-records)
-  * [`ScalarKind`](#scalarkind)
   * [`Type`](#type)
   * [`Field`](#field)
   * [`Variant`](#variant)
@@ -144,8 +144,8 @@ One value in the model. `Debug`, `Clone`, `PartialEq`. Not `Eq` or `Hash`.
 * `F32(f32)`
 * `F64(f64)`: distinct from `F32`. Nothing widens `F32` to `F64`.
 * `Str(ValueStr)`
-* `Bytes(Vec<u8>)`: never equal to `Str` of the same bytes.
-* `TypedArray(TypedArray)`
+* `Bytes(Vec<u8>)`: never equal to `Str` of the same bytes. A `Uint8Array` is this.
+* `TypedArray(TypedArray)`: a typed array of any other element.
 * `Seq(ValueSeq)`
 * `Map(ValueMap)`
 * `Variant { tag: String, payload: Option<Box<Value>> }`: `payload: None` and `payload: Some(Value::Null)` are different values.
@@ -158,6 +158,8 @@ Constructors and conversions:
 * `pub fn str(v: impl Into<ValueStr>) -> Value`
 * `pub fn seq(items: impl Into<ValueSeq>) -> Value`
 * `pub fn action_ref(id: impl Into<String>) -> Value`: `Ref` with `RefKind::Action`. There is no constructor for `RefKind::Module`.
+* `pub fn typed_array(element: TypedElement, data: Vec<u8>) -> Option<Value>`: the typed array of `element` whose items are `data`, packed little-endian. `Bytes` for `Uint8`, a `TypedArray` for any other. `None` when `data` is not a whole number of elements.
+* `pub fn as_typed_array(&self) -> Option<(TypedElement, &[u8])>`: the element and the packed items of `Bytes` or a `TypedArray`.
 * `From<bool>` is `Bool`. `From<&str>` and `From<String>` are `Str`. `From<i64>` and `From<u64>` are `Int`. `From<f64>` is `F64`. There is no `From<f32>`.
 
 Methods:
@@ -243,6 +245,7 @@ Which JavaScript collection an object or array stands for. `Clone`, `Copy`, `Deb
 * `Plain`, the default.
 * `Map`: a JavaScript `Map`, kept as an object of its keys.
 * `Set`: a JavaScript `Set`, kept as an array of its items.
+* `Typed(TypedElement)`: a typed array while a lowered body works on it, kept as an array of its items already converted to the element. It leaves the body as `Value::Bytes` or a `Value::TypedArray`.
 * Equality, the fingerprint and the wire ignore it.
 
 ### `RefKind`
@@ -253,14 +256,43 @@ What a `Ref` names. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`.
 * `Module`: a client module.
 * The same id under two kinds is two different values.
 
+### `TypedElement`
+
+The element a typed array holds, named as its constructor names it without `Array`. `Clone`, `Copy`, `Debug`, `PartialEq`, `Eq`, `Hash`. It serialises as its short name.
+
+* `Int8`, `Uint8`, `Uint8Clamped`, `Int16`, `Uint16`, `Int32`, `Uint32`, `Float16`, `Float32`, `Float64`, `BigInt64`, `BigUint64`
+* `pub const ALL: [TypedElement; 12]`: every element in the order above.
+* `pub fn name(self) -> &'static str`: `"Int16"`.
+* `pub fn of(name: &str) -> Option<TypedElement>`
+* `pub fn constructor(self) -> &'static str`: `"Int16Array"`.
+* `pub fn of_constructor(constructor: &str) -> Option<TypedElement>`
+* `pub fn tag(self) -> &'static str`: the short name the wire and a contract write. In the order above: `i8`, `u8`, `u8c`, `i16`, `u16`, `i32`, `u32`, `f16`, `f32`, `f64`, `i64`, `u64`.
+* `pub fn of_tag(tag: &str) -> Option<TypedElement>`
+* `pub fn bytes(self) -> usize`: the bytes one element takes.
+* `pub fn is_big(self) -> bool`: whether JavaScript reads an element as a bigint. `BigInt64` and `BigUint64` do.
+* `pub fn stored(self, n: f64) -> f64`: the number an element holds once `n` is written to it. An integer wraps to its width, `Uint8Clamped` clamps and rounds half to even and a float rounds to its precision. An integer element holds one zero and a float element keeps a negative zero.
+* `pub fn stored_big(self, n: i128) -> i128`: the bigint a 64-bit element holds once `n` is written to it, wrapped to 64 bits.
+* `pub fn pack<'a>(self, items: impl IntoIterator<Item = &'a Value>) -> Option<Vec<u8>>`: the items packed little-endian, each as `stored` or `stored_big` stores it. `None` when an item is not a number. A 64-bit element takes only an `Int` or a `UInt`. Every NaN is written as the one quiet NaN.
+* `pub fn unpack(self, data: &[u8]) -> Vec<Value>`: the items as JavaScript reads them, an `F64` each and an `Int` for a 64-bit element. Bytes past the last whole element are left out.
+* `pub fn read(self, raw: &[u8]) -> Value`: the item the first `bytes()` bytes pack. Panics when `raw` is shorter.
+
 ### `TypedArray`
 
-A numeric series held as one `Vec`, matching JavaScript's typed arrays. `Debug`, `Clone`, `PartialEq`.
+A typed array: its element and its items packed little-endian. `Debug`, `Clone`, `PartialEq`, `Eq`. A `Uint8Array` is `Value::Bytes`, so no `TypedArray` holds `Uint8`.
 
-* `I8(Vec<i8>)`, `U8(Vec<u8>)`, `I16(Vec<i16>)`, `U16(Vec<u16>)`, `I32(Vec<i32>)`, `U32(Vec<u32>)`, `I64(Vec<i64>)`, `U64(Vec<u64>)`, `F32(Vec<f32>)`, `F64(Vec<f64>)`
-* The element kind is part of the value. `F32(vec![1.0])` and `F64(vec![1.0])` differ. Neither equals a `Seq` of the same numbers.
-* Integer kinds are never normalised into each other. `U8` and `I8` with the same numbers differ.
-* Float elements compare by canonical bits, as `Value` floats do.
+* `pub fn from_le_bytes(element: TypedElement, data: Vec<u8>) -> Option<TypedArray>`: `None` for `Uint8` and when `data` is not a whole number of elements.
+* `pub fn from_i8s(items: &[i8]) -> TypedArray`, `from_clamped(&[u8])`, `from_i16s(&[i16])`, `from_u16s(&[u16])`, `from_i32s(&[i32])`, `from_u32s(&[u32])`, `from_f16_bits(&[u16])`, `from_f32s(&[f32])`, `from_f64s(&[f64])`, `from_i64s(&[i64])`, `from_u64s(&[u64])`: an array of that element. `from_f16_bits` takes each half-precision item as its 16 bits.
+* `pub fn to_i8s(&self) -> Option<Vec<i8>>`, `to_clamped`, `to_i16s`, `to_u16s`, `to_i32s`, `to_u32s`, `to_f16_bits`, `to_f32s`, `to_f64s`, `to_i64s`, `to_u64s`: the items of an array of that element, `None` for any other element.
+* `pub fn element(&self) -> TypedElement`
+* `pub fn len(&self) -> usize`: how many items it holds.
+* `pub fn is_empty(&self) -> bool`
+* `pub fn as_le_bytes(&self) -> &[u8]`
+* `pub fn into_le_bytes(self) -> Vec<u8>`
+* `pub fn items(&self) -> Vec<Value>`: `TypedElement::unpack` over the items.
+* `impl From<TypedArray> for Value`
+* The element is part of the value. Arrays of `Float32` and `Float64` holding `1.0` differ. Neither equals a `Seq` of the same numbers.
+* Every NaN of a float element is held as the one quiet NaN, so two arrays of the same items are equal and hash the same.
+* `pub fn typed_array::f16round(x: f64) -> f64`: `Math.f16round`, the nearest half-precision value with ties to even and an infinity past 65504.
 
 ### `value::typed`
 
@@ -585,20 +617,12 @@ Module `snapfire_fsr_core::record`: what `#[derive(Record)]` from `snapfire_fsr_
 
 The shapes are `Debug`, `Clone`, `PartialEq`, `Eq`, `Serialize` and `Deserialize`. Enums serialise externally tagged in `snake_case`: `Type::Str` is `"str"` and `Type::Optional(Type::Str)` is `{"optional":"str"}`.
 
-### `ScalarKind`
-
-The element kind of a `Value::TypedArray`. `Copy`. `#[non_exhaustive]`.
-
-* `I8`, `U8`, `I16`, `U16`, `I32`, `U32`, `I64`, `U64`, `F32`, `F64`
-* `pub fn as_str(&self) -> &'static str`: the lowercase name, `"f64"` for `F64`.
-* `pub fn typed_array(&self) -> &'static str`: the JavaScript typed array holding the kind, `"Float64Array"` for `F64` and `"BigInt64Array"` for `I64`.
-
 ### `Type`
 
 The type a value crosses a service boundary as.
 
 * `Null`, `Bool`, `I32`, `I64`, `I128`, `U32`, `U64`, `U128`, `F32`, `F64`, `Str`, `Bytes`
-* `Array(ScalarKind)`
+* `Array(TypedElement)`: a typed array of that element. A `Uint8Array` is `Bytes`.
 * `Optional(Box<Type>)`
 * `List(Box<Type>)`
 * `Map(Box<Type>)`: keys are always strings.
@@ -608,6 +632,7 @@ The type a value crosses a service boundary as.
 * `pub fn list(inner: Type) -> Self`
 * `pub fn map(values: Type) -> Self`
 * `pub fn named(name: impl Into<String>) -> Self`
+* `pub fn typed_array(element: TypedElement) -> Self`: `Bytes` for `Uint8`, `Array(element)` for any other.
 * `pub fn describe(&self) -> String`: the type as error messages print it, such as `u64`, `list<Server>`, `map<str, i64>`, `array<f64>` and `optional<str>`.
 
 ### `Field`
@@ -681,7 +706,7 @@ The `Type` a Rust type crosses the boundary as.
 The conversions between a Rust type and a `Value`.
 
 * `pub trait FromNativeValue: Sized { fn from_native_value(value: Value) -> Option<Self>; }`: implemented for `Value`, `Dynamic`, `ValueMap`, `String`, `bool`, every integer width, `f64`, `Option<T>` and `Vec<T>`. `None` when the value is not the type.
-  * `fn vec_from_native_value(value: Value) -> Option<Vec<Self>>`: what `Vec<Self>` reads. Default reads a `Value::Seq`, each item converted. `u8` also reads `Value::Bytes` and a `Value::TypedArray` of `U8`.
+  * `fn vec_from_native_value(value: Value) -> Option<Vec<Self>>`: what `Vec<Self>` reads. Default reads a `Value::Seq`, each item converted. `u8` reads `Value::Bytes` and nothing else.
 * `pub trait IntoNativeValue { fn into_native_value(self) -> Value; }`: the same types plus `()`, `f32` and `Result<T, ServiceError>`, whose `Err` is written as its message.
   * `fn vec_into_native_value(items: Vec<Self>) -> Value`: what `Vec<Self>` writes. Default writes a `Value::Seq`. `u8` writes `Value::Bytes`.
 * A `Vec<u8>` is bytes in both directions: it writes `Value::Bytes` and reads `Value::Bytes`, a `Uint8Array` a body made or a list of integers from 0 to 255.

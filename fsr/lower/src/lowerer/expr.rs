@@ -357,8 +357,8 @@ impl<'a> Lowerer<'a> {
         return Ok(crate::well_known_symbol(&key));
       }
       if key == "BYTES_PER_ELEMENT" && !self.scope.iter().any(|(n, _)| n == id.name.as_str()) {
-        if let Some(element) = id.name.as_str().strip_suffix("Array").filter(|_| crate::forms::TYPED_ARRAYS.contains(&id.name.as_str())) {
-          return Ok(Expr::Builtin { name: Builtin::TypedField, args: vec![Expr::lit_str(element), Expr::lit_str("BYTES_PER_ELEMENT")] });
+        if let Some(element) = snapfire_fsr_service::TypedElement::of_constructor(id.name.as_str()) {
+          return Ok(Expr::Builtin { name: Builtin::TypedField, args: vec![Expr::lit_str(element.name()), Expr::lit_str("BYTES_PER_ELEMENT")] });
         }
       }
     }

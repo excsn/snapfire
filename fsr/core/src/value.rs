@@ -7,6 +7,7 @@ use crate::fingerprint::{canonical_f32_bits, canonical_f64_bits};
 pub type ValueHasher = foldhash::fast::RandomState;
 
 pub use crate::fields::{Fields, Key};
+pub use crate::typed_array::{TypedArray, TypedElement};
 
 /// What a `ValueStr` holds. Changing this changes the representation of every
 /// string in the value model in one line, without reaching any consumer.
@@ -163,62 +164,8 @@ pub enum Collection {
   Error,
   /// An object of the platform's whose fields JavaScript does not enumerate, such as an `Intl.Locale` or a `DisposableStack`: JSON writes it as `{}`.
   Opaque,
-  /// A typed array of the element named, kept as an array of its items already converted to it. A write converts what it writes and JSON writes the items as an object of their indexes.
+  /// A typed array of the element named while a body works on it: an array of its items already converted to it. A write converts what it writes and JSON writes the items as an object of their indexes. It leaves the body as `Value::Bytes` or a `Value::TypedArray`.
   Typed(TypedElement),
-}
-
-/// The element a typed array holds, as its constructor names it without `Array`: `Int16` for `Int16Array`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TypedElement {
-  Int8,
-  Uint8,
-  Uint8Clamped,
-  Int16,
-  Uint16,
-  Int32,
-  Uint32,
-  Float16,
-  Float32,
-  Float64,
-  BigInt64,
-  BigUint64,
-}
-
-impl TypedElement {
-  pub const ALL: [TypedElement; 12] = [TypedElement::Int8, TypedElement::Uint8, TypedElement::Uint8Clamped, TypedElement::Int16, TypedElement::Uint16, TypedElement::Int32, TypedElement::Uint32, TypedElement::Float16, TypedElement::Float32, TypedElement::Float64, TypedElement::BigInt64, TypedElement::BigUint64];
-
-  /// The element's name, `Int16`.
-  pub fn name(self) -> &'static str {
-    match self {
-      TypedElement::Int8 => "Int8",
-      TypedElement::Uint8 => "Uint8",
-      TypedElement::Uint8Clamped => "Uint8Clamped",
-      TypedElement::Int16 => "Int16",
-      TypedElement::Uint16 => "Uint16",
-      TypedElement::Int32 => "Int32",
-      TypedElement::Uint32 => "Uint32",
-      TypedElement::Float16 => "Float16",
-      TypedElement::Float32 => "Float32",
-      TypedElement::Float64 => "Float64",
-      TypedElement::BigInt64 => "BigInt64",
-      TypedElement::BigUint64 => "BigUint64",
-    }
-  }
-
-  /// The element `name` names, `None` for any other name.
-  pub fn of(name: &str) -> Option<TypedElement> {
-    TypedElement::ALL.into_iter().find(|e| e.name() == name)
-  }
-
-  /// The bytes one element takes.
-  pub fn bytes(self) -> usize {
-    match self {
-      TypedElement::Int8 | TypedElement::Uint8 | TypedElement::Uint8Clamped => 1,
-      TypedElement::Int16 | TypedElement::Uint16 | TypedElement::Float16 => 2,
-      TypedElement::Int32 | TypedElement::Uint32 | TypedElement::Float32 => 4,
-      TypedElement::Float64 | TypedElement::BigInt64 | TypedElement::BigUint64 => 8,
-    }
-  }
 }
 
 impl<T> Place<T> {
@@ -956,38 +903,6 @@ impl PartialEq for Value {
 pub enum RefKind {
   Action,
   Module,
-}
-
-#[derive(Debug, Clone)]
-pub enum TypedArray {
-  I8(Vec<i8>),
-  U8(Vec<u8>),
-  I16(Vec<i16>),
-  U16(Vec<u16>),
-  I32(Vec<i32>),
-  U32(Vec<u32>),
-  I64(Vec<i64>),
-  U64(Vec<u64>),
-  F32(Vec<f32>),
-  F64(Vec<f64>),
-}
-
-impl PartialEq for TypedArray {
-  fn eq(&self, other: &Self) -> bool {
-    match (self, other) {
-      (TypedArray::I8(a), TypedArray::I8(b)) => a == b,
-      (TypedArray::U8(a), TypedArray::U8(b)) => a == b,
-      (TypedArray::I16(a), TypedArray::I16(b)) => a == b,
-      (TypedArray::U16(a), TypedArray::U16(b)) => a == b,
-      (TypedArray::I32(a), TypedArray::I32(b)) => a == b,
-      (TypedArray::U32(a), TypedArray::U32(b)) => a == b,
-      (TypedArray::I64(a), TypedArray::I64(b)) => a == b,
-      (TypedArray::U64(a), TypedArray::U64(b)) => a == b,
-      (TypedArray::F32(a), TypedArray::F32(b)) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| canonical_f32_bits(*x) == canonical_f32_bits(*y)),
-      (TypedArray::F64(a), TypedArray::F64(b)) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| canonical_f64_bits(*x) == canonical_f64_bits(*y)),
-      _ => false,
-    }
-  }
 }
 
 impl Value {

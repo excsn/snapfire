@@ -69,18 +69,55 @@ function temporalOf(v) {
     }
     return undefined;
 }
-const TYPED_ARRAYS = {
-    i8: Int8Array,
-    u8: Uint8Array,
-    i16: Int16Array,
-    u16: Uint16Array,
-    i32: Int32Array,
-    u32: Uint32Array,
-    i64: BigInt64Array,
-    u64: BigUint64Array,
-    f32: Float32Array,
-    f64: Float64Array
-};
+const TYPED_ARRAYS = [
+    [
+        "i8",
+        "Int8Array"
+    ],
+    [
+        "u8c",
+        "Uint8ClampedArray"
+    ],
+    [
+        "i16",
+        "Int16Array"
+    ],
+    [
+        "u16",
+        "Uint16Array"
+    ],
+    [
+        "i32",
+        "Int32Array"
+    ],
+    [
+        "u32",
+        "Uint32Array"
+    ],
+    [
+        "f16",
+        "Float16Array"
+    ],
+    [
+        "f32",
+        "Float32Array"
+    ],
+    [
+        "f64",
+        "Float64Array"
+    ],
+    [
+        "i64",
+        "BigInt64Array"
+    ],
+    [
+        "u64",
+        "BigUint64Array"
+    ]
+];
+function typedArrayConstructor(name) {
+    return globalThis[name];
+}
 function bytesFromBase64(b64) {
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);
@@ -111,14 +148,14 @@ function decodeTagged(obj) {
             return bytesFromBase64(obj["v"]);
         case "ta":
             {
-                const ctor = TYPED_ARRAYS[obj["k"]];
-                if (!ctor) throw new Error(`unknown typed array kind: ${obj["k"]}`);
+                const kind = obj["k"];
                 const bytes = bytesFromBase64(obj["v"]);
-                const array = new ctor(bytes.buffer);
-                if (obj["k"] === "u8") Object.defineProperty(array, U8_TYPED, {
-                    value: true
-                });
-                return array;
+                if (kind === "u8") return bytes;
+                const known = TYPED_ARRAYS.find(([tag])=>tag === kind);
+                if (!known) throw new Error(`unknown typed array kind: ${kind}`);
+                const ctor = typedArrayConstructor(known[1]);
+                if (!ctor) throw new Error(`this browser has no ${known[1]}`);
+                return new ctor(bytes.buffer);
             }
         case "m":
             {
@@ -180,45 +217,6 @@ export function decodeValue(json) {
     }
     return out;
 }
-const U8_TYPED = Symbol("sf.u8");
-const TYPED_ARRAY_KINDS = [
-    [
-        Int8Array,
-        "i8"
-    ],
-    [
-        Int16Array,
-        "i16"
-    ],
-    [
-        Uint16Array,
-        "u16"
-    ],
-    [
-        Int32Array,
-        "i32"
-    ],
-    [
-        Uint32Array,
-        "u32"
-    ],
-    [
-        BigInt64Array,
-        "i64"
-    ],
-    [
-        BigUint64Array,
-        "u64"
-    ],
-    [
-        Float32Array,
-        "f32"
-    ],
-    [
-        Float64Array,
-        "f64"
-    ]
-];
 function base64FromBytes(bytes) {
     let bin = "";
     for(let i = 0; i < bytes.length; i++)bin += String.fromCharCode(bytes[i]);
@@ -258,26 +256,21 @@ export function encodeValue(v) {
         };
         throw new Error("bigint outside the value model's integer range");
     }
-    if (v instanceof Uint8Array) {
-        const base64 = base64FromBytes(v);
-        return U8_TYPED in v ? {
+    if (v instanceof Uint8Array) return {
+        $: "b",
+        v: base64FromBytes(v)
+    };
+    if (ArrayBuffer.isView(v)) {
+        const view = v;
+        const known = TYPED_ARRAYS.find(([, name])=>{
+            const ctor = typedArrayConstructor(name);
+            return ctor !== undefined && view instanceof ctor;
+        });
+        if (known) return {
             $: "ta",
-            k: "u8",
-            v: base64
-        } : {
-            $: "b",
-            v: base64
+            k: known[0],
+            v: base64FromBytes(new Uint8Array(view.buffer, view.byteOffset, view.byteLength))
         };
-    }
-    for (const [ctor, kind] of TYPED_ARRAY_KINDS){
-        if (v instanceof ctor) {
-            const ta = v;
-            return {
-                $: "ta",
-                k: kind,
-                v: base64FromBytes(new Uint8Array(ta.buffer, ta.byteOffset, ta.byteLength))
-            };
-        }
     }
     if (Array.isArray(v)) return v.map(encodeValue);
     if (v instanceof Date) return {

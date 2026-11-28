@@ -119,7 +119,7 @@ A record's fields reach TypeScript camelCased, `load_avg` as `loadAvg`. A field 
 
 An `Option` field is in every value the record makes, `null` when it is `None`, so TypeScript sees `category: string | null`. Mark it `#[record(optional)]` to leave the key out on `None` instead; it is then `tag?: string | null`, the way a field an OpenAPI backend may omit reads.
 
-A `Vec<u8>` is bytes, a `Uint8Array` in TypeScript. A `Vec` of anything else is an array. A method that stores an upload takes one, `pub fn store(&self, name: String, body: Vec<u8>)`. An action hands it `input.file.bytes`. A `#[native]` method takes and answers a `Vec<u8>` the same way.
+A `Vec<u8>` is bytes, a `Uint8Array` in TypeScript. A `Vec` of anything else is an array. A method that stores an upload takes one, `pub fn store(&self, name: String, body: Vec<u8>)`. An action hands it `input.file.bytes`. It takes any other `Uint8Array` the same way, such as `new TextEncoder().encode(text)` or `Uint8Array.fromBase64(text)`. A `#[native]` method takes and answers a `Vec<u8>` the same way.
 
 A method whose data has no fixed shape takes and answers `Dynamic`, which TypeScript sees as `unknown`. Only that part of the contract goes unchecked: the method's other arguments and anything around the `Dynamic` still are. A type with serde derives converts with `Dynamic::from_serde` and `to_serde`, which work on the value model and write no JSON:
 

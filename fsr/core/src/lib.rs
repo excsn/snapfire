@@ -11,6 +11,7 @@ pub mod node;
 pub mod plan;
 pub mod record;
 pub mod time;
+pub mod typed_array;
 pub mod fields;
 pub mod value;
 

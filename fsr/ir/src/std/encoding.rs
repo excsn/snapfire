@@ -1,6 +1,6 @@
 //! `encoding`: what the lowerer writes for `btoa`, `atob`, `new TextEncoder().encode(s)` and `new TextDecoder().decode(bytes)`. `encode` answers a `Uint8Array`; `decode` takes one or an array of numbers from 0 to 255.
 
-use snapfire_fsr_core::Value;
+use snapfire_fsr_core::{TypedElement, Value};
 
 use crate::ext::{text, Extensions, Reach};
 use crate::interp::Fail;
@@ -10,7 +10,7 @@ pub fn register(extensions: &mut Extensions) {
   extensions.register("encoding.atob", Reach::Render, |_, args| atob(&text("atob", args, 0)?).map(Value::str));
   extensions.register("encoding.encode", Reach::Render, |_, args| {
     let bytes: Vec<Value> = text("TextEncoder.encode", args, 0)?.bytes().map(|b| Value::F64(f64::from(b))).collect();
-    crate::interp::typed_from("Uint8", &bytes)
+    crate::interp::typed_from(TypedElement::Uint8, &bytes)
   });
   extensions.register("encoding.decode", Reach::Render, |_, args| decode(args.first()));
   extensions.register("encoding.toBase64", Reach::Render, |_, args| {
@@ -33,7 +33,7 @@ pub fn register(extensions: &mut Extensions) {
     let given = text("Uint8Array.fromBase64", args, 0)?;
     let standard = if option(args.get(1), "alphabet").as_deref() == Some("base64url") { given.replace('-', "+").replace('_', "/") } else { given.to_owned() };
     let decoded = atob(&standard).map_err(|_| Fail::internal("SyntaxError: Uint8Array.fromBase64: not base64"))?;
-    crate::interp::typed_from("Uint8", &decoded.chars().map(|c| Value::F64(f64::from(u32::from(c)))).collect::<Vec<_>>())
+    crate::interp::typed_from(TypedElement::Uint8, &decoded.chars().map(|c| Value::F64(f64::from(u32::from(c)))).collect::<Vec<_>>())
   });
   extensions.register("encoding.fromHex", Reach::Render, |_, args| {
     let given = text("Uint8Array.fromHex", args, 0)?;
@@ -42,7 +42,7 @@ pub fn register(extensions: &mut Extensions) {
       return Err(invalid());
     }
     let bytes = (0..given.len()).step_by(2).map(|at| given.get(at..at + 2).and_then(|pair| u8::from_str_radix(pair, 16).ok()).map(|b| Value::F64(f64::from(b))).ok_or_else(invalid)).collect::<Result<Vec<_>, _>>()?;
-    crate::interp::typed_from("Uint8", &bytes)
+    crate::interp::typed_from(TypedElement::Uint8, &bytes)
   });
 }
 
@@ -122,7 +122,7 @@ fn decode(bytes: Option<&Value>) -> Result<Value, Fail> {
   let what = "TextDecoder.decode";
   let raw: Vec<u8> = match bytes {
     None | Some(Value::Null | Value::Undefined) => Vec::new(),
-    Some(Value::TypedArray(snapfire_fsr_core::TypedArray::U8(bytes)) | Value::Bytes(bytes)) => bytes.clone(),
+    Some(typed) if crate::interp::typed_element(typed).is_some() => crate::interp::typed_bytes(typed).map(std::borrow::Cow::into_owned).unwrap_or_default(),
     Some(Value::Seq(items)) => items
       .iter()
       .map(|item| match item {

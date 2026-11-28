@@ -5,7 +5,6 @@ The typed service boundary for SnapFire FSR: the contract artifact, its checking
 ## Contents
 
 * [1. The Contract Artifact](#1-the-contract-artifact)
-  * [`ScalarKind`](#scalarkind)
   * [`Type`](#type)
   * [`Field`](#field)
   * [`Variant`](#variant)
@@ -78,22 +77,14 @@ The typed service boundary for SnapFire FSR: the contract artifact, its checking
 
 ## 1. The Contract Artifact
 
-Module `contract`, re-exported at the crate root. `ScalarKind`, `Type`, `Field`, `Variant`, `TypeDef` and `Types` are defined in `snapfire_fsr_core::record` and re-exported here. Every type here is `Debug`, `Clone`, `PartialEq`, `Eq`, `Serialize` and `Deserialize`. Enums serialise externally tagged in `snake_case`: `Type::Str` is `"str"` and `Type::Optional(Type::Str)` is `{"optional":"str"}`.
-
-### `ScalarKind`
-
-The element kind of a `Value::TypedArray`. `Copy`. `#[non_exhaustive]`.
-
-* `I8`, `U8`, `I16`, `U16`, `I32`, `U32`, `I64`, `U64`, `F32`, `F64`
-* `pub fn as_str(&self) -> &'static str`: the lowercase name, `"f64"` for `F64`.
-* `pub fn typed_array(&self) -> &'static str`: the JavaScript typed array holding the kind, `"Float64Array"` for `F64`.
+Module `contract`, re-exported at the crate root. `Type`, `Field`, `Variant`, `TypeDef` and `Types` are defined in `snapfire_fsr_core::record` and re-exported here, with `TypedElement` from `snapfire_fsr_core`. Every type here is `Debug`, `Clone`, `PartialEq`, `Eq`, `Serialize` and `Deserialize`. Enums serialise externally tagged in `snake_case`: `Type::Str` is `"str"` and `Type::Optional(Type::Str)` is `{"optional":"str"}`.
 
 ### `Type`
 
 The contract type vocabulary.
 
 * `Null`, `Bool`, `I32`, `I64`, `I128`, `U32`, `U64`, `U128`, `F32`, `F64`, `Str`, `Bytes`
-* `Array(ScalarKind)`
+* `Array(TypedElement)`: a typed array of that element, written as its short name, `{"array":"f64"}`. A `Uint8Array` is `Bytes`.
 * `Optional(Box<Type>)`
 * `List(Box<Type>)`
 * `Map(Box<Type>)`: keys are always strings.

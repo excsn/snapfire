@@ -99,7 +99,7 @@ impl Kind {
           "Date" => Some(Kind::Date),
           "URLSearchParams" => Some(Kind::Query),
           "URL" => Some(Kind::Url),
-          name if crate::forms::TYPED_ARRAYS.contains(&name) => Some(Kind::Typed),
+          name if snapfire_fsr_service::TypedElement::of_constructor(name).is_some() => Some(Kind::Typed),
           name => match aliases.iter().find(|(n, _)| n == name).map(|(_, kind)| *kind)? {
             AliasKind::Fixed(kind) => Some(kind),
             AliasKind::Param(i) => Kind::of_type_in(r.type_arguments.as_ref()?.params.get(i)?, aliases),

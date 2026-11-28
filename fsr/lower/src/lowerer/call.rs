@@ -301,8 +301,8 @@ impl<'a> Lowerer<'a> {
         match global {
           "Object" if matches!(method.as_str(), "assign" | "freeze" | "hasOwn" | "is" | "groupBy") => return self.object_static(&method, call),
           "Uint8Array" if matches!(method.as_str(), "fromBase64" | "fromHex") => return Ok(Expr::Ext { module: "encoding".to_owned(), name: method.clone(), args: self.plain_args(call)? }),
-          typed if crate::TYPED_ELEMENTS.iter().any(|(name, _)| *name == typed) && matches!(method.as_str(), "from" | "of") => {
-            let element = crate::TYPED_ELEMENTS.iter().find(|(name, _)| *name == typed).map(|(_, e)| *e).expect("matched");
+          typed if snapfire_fsr_service::TypedElement::of_constructor(typed).is_some() && matches!(method.as_str(), "from" | "of") => {
+            let element = snapfire_fsr_service::TypedElement::of_constructor(typed).expect("matched").name();
             let mut items = Vec::with_capacity(call.arguments.len());
             for (at, a) in call.arguments.iter().enumerate() {
               let value = self.expr(crate::syntax::arg_expr(a))?;

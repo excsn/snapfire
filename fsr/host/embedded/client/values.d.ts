@@ -24,10 +24,10 @@ export declare function is<U extends {
     readonly tag: T;
 }>;
 export declare function isDouble(v: unknown): v is DoubleValue;
-export type SfValue = null | undefined | boolean | number | bigint | string | Uint8Array | Int8Array | Int16Array | Uint16Array | Int32Array | Uint32Array | BigInt64Array | BigUint64Array | Float32Array | Float64Array | SfValue[] | Date | URL | Map<SfValue, SfValue> | Set<SfValue> | RefValue | VariantValue | DoubleValue | {
+export type SfValue = null | undefined | boolean | number | bigint | string | Uint8Array | Uint8ClampedArray | Int8Array | Int16Array | Uint16Array | Int32Array | Uint32Array | BigInt64Array | BigUint64Array | Float32Array | Float64Array | SfValue[] | Date | URL | Map<SfValue, SfValue> | Set<SfValue> | RefValue | VariantValue | DoubleValue | {
     [key: string]: SfValue;
 };
 /** Decodes the JSON pair's output back into JS values. Untagged JSON passes through untouched. */
 export declare function decodeValue(json: unknown): SfValue;
-/** Encodes JS values into the JSON pair's tagged form for the server. JS has one number type, so an integral number arrives as an Int; Uint8Array arrives as bytes. */
+/** Encodes JS values into the JSON pair's tagged form for the server. JS has one number type, so an integral number arrives as an Int; a `Uint8Array` arrives as bytes and any other typed array under its element. */
 export declare function encodeValue(v: SfValue): unknown;

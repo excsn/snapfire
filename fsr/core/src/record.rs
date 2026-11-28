@@ -8,57 +8,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 use crate::ext::ServiceError;
-use crate::{TypedArray, Value, ValueMap};
-
-/// The element kind of a `Value::TypedArray`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum ScalarKind {
-  I8,
-  U8,
-  I16,
-  U16,
-  I32,
-  U32,
-  I64,
-  U64,
-  F32,
-  F64,
-}
-
-impl ScalarKind {
-  pub fn as_str(&self) -> &'static str {
-    match self {
-      Self::I8 => "i8",
-      Self::U8 => "u8",
-      Self::I16 => "i16",
-      Self::U16 => "u16",
-      Self::I32 => "i32",
-      Self::U32 => "u32",
-      Self::I64 => "i64",
-      Self::U64 => "u64",
-      Self::F32 => "f32",
-      Self::F64 => "f64",
-    }
-  }
-
-  /// The JavaScript typed array that holds elements of this kind.
-  pub fn typed_array(&self) -> &'static str {
-    match self {
-      Self::I8 => "Int8Array",
-      Self::U8 => "Uint8Array",
-      Self::I16 => "Int16Array",
-      Self::U16 => "Uint16Array",
-      Self::I32 => "Int32Array",
-      Self::U32 => "Uint32Array",
-      Self::I64 => "BigInt64Array",
-      Self::U64 => "BigUint64Array",
-      Self::F32 => "Float32Array",
-      Self::F64 => "Float64Array",
-    }
-  }
-}
+use crate::{TypedElement, Value, ValueMap};
 
 /// The contract type vocabulary. Every variant projects onto exactly one shape
 /// of the value model and the integer widths are the reason a `u64` field
@@ -78,7 +28,8 @@ pub enum Type {
   F64,
   Str,
   Bytes,
-  Array(ScalarKind),
+  /// A typed array of the element named. A `Uint8Array` is [`Type::Bytes`]: [`Type::typed_array`] answers either.
+  Array(TypedElement),
   Optional(Box<Type>),
   List(Box<Type>),
   Map(Box<Type>),
@@ -104,6 +55,14 @@ impl Type {
     Self::Named(name.into())
   }
 
+  /// The type of a typed array of `element`: `Bytes` for `Uint8`, `Array` for any other.
+  pub fn typed_array(element: TypedElement) -> Self {
+    match element {
+      TypedElement::Uint8 => Self::Bytes,
+      element => Self::Array(element),
+    }
+  }
+
   pub fn describe(&self) -> String {
     match self {
       Self::Null => "null".to_owned(),
@@ -118,7 +77,7 @@ impl Type {
       Self::F64 => "f64".to_owned(),
       Self::Str => "str".to_owned(),
       Self::Bytes => "bytes".to_owned(),
-      Self::Array(kind) => format!("array<{}>", kind.as_str()),
+      Self::Array(element) => format!("array<{}>", element.tag()),
       Self::Optional(inner) => format!("optional<{}>", inner.describe()),
       Self::List(inner) => format!("list<{}>", inner.describe()),
       Self::Map(values) => format!("map<str, {}>", values.describe()),
@@ -335,7 +294,7 @@ pub trait FromNativeValue: Sized {
   fn from_native_value(value: Value) -> Option<Self>;
 
   /// A `Vec` of this type from the value it crossed as: a list, each item
-  /// converted. `u8` also reads bytes and a `Uint8Array`.
+  /// converted. A `Vec<u8>` crosses as bytes and reads nothing else.
   fn vec_from_native_value(value: Value) -> Option<Vec<Self>> {
     match value {
       Value::Seq(items) => items.into_iter().map(Self::from_native_value).collect(),
@@ -417,8 +376,7 @@ from_int!(i8, i16, i32, i64, i128, u16, u32, u64, u128, usize, isize);
 from_int!(u8 {
   fn vec_from_native_value(value: Value) -> Option<Vec<Self>> {
     match value {
-      Value::Bytes(bytes) | Value::TypedArray(TypedArray::U8(bytes)) => Some(bytes),
-      Value::Seq(items) => items.into_iter().map(Self::from_native_value).collect(),
+      Value::Bytes(bytes) => Some(bytes),
       _ => None,
     }
   }

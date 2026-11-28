@@ -2,7 +2,7 @@ use xxhash_rust::xxh3::Xxh3;
 
 use crate::node::Node;
 use crate::plan::PlanNode;
-use crate::value::{RefKind, TypedArray, Value};
+use crate::value::{RefKind, TypedArray, TypedElement, Value};
 
 /// Canonical content hash. Equal values hash equal regardless of construction
 /// history: map entries are hashed in key order, every NaN collapses to one bit
@@ -130,39 +130,23 @@ impl Fingerprint for crate::value::ValueMap {
 
 impl Fingerprint for TypedArray {
   fn write_canonical(&self, h: &mut Xxh3) {
-    macro_rules! arm {
-      ($tag:expr, $items:expr) => {{
-        h.update(&[$tag]);
-        write_len(h, $items.len());
-        for item in $items {
-          h.update(&item.to_le_bytes());
-        }
-      }};
-    }
-    match self {
-      TypedArray::I8(v) => arm!(0, v),
-      TypedArray::U8(v) => arm!(1, v),
-      TypedArray::I16(v) => arm!(2, v),
-      TypedArray::U16(v) => arm!(3, v),
-      TypedArray::I32(v) => arm!(4, v),
-      TypedArray::U32(v) => arm!(5, v),
-      TypedArray::I64(v) => arm!(6, v),
-      TypedArray::U64(v) => arm!(7, v),
-      TypedArray::F32(v) => {
-        h.update(&[8]);
-        write_len(h, v.len());
-        for item in v {
-          h.update(&canonical_f32_bits(*item).to_le_bytes());
-        }
-      }
-      TypedArray::F64(v) => {
-        h.update(&[9]);
-        write_len(h, v.len());
-        for item in v {
-          h.update(&canonical_f64_bits(*item).to_le_bytes());
-        }
-      }
-    }
+    // The number each element was first hashed under, which no later element may take.
+    h.update(&[match self.element() {
+      TypedElement::Int8 => 0,
+      TypedElement::Uint8 => 1,
+      TypedElement::Int16 => 2,
+      TypedElement::Uint16 => 3,
+      TypedElement::Int32 => 4,
+      TypedElement::Uint32 => 5,
+      TypedElement::BigInt64 => 6,
+      TypedElement::BigUint64 => 7,
+      TypedElement::Float32 => 8,
+      TypedElement::Float64 => 9,
+      TypedElement::Uint8Clamped => 10,
+      TypedElement::Float16 => 11,
+    }]);
+    write_len(h, self.len());
+    h.update(self.as_le_bytes());
   }
 }
 

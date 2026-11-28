@@ -1,6 +1,6 @@
 use snapfire_fsr_core::{TypedArray, Value, ValueMap};
 use snapfire_fsr_service::{
-  Contract, ContractError, Field, Method, ScalarKind, Service, Type, TypeDef, Variant,
+  Contract, ContractError, Field, Method, Service, Type, TypeDef, TypedElement, Variant,
 };
 
 fn users() -> Contract {
@@ -187,11 +187,18 @@ fn lists_maps_bytes_and_typed_arrays_name_the_failing_position() {
   assert!(contract.check_value(&Type::map(Type::I64), &Value::Map(args(vec![("a", Value::Int(1))])), "m").is_ok());
   assert!(contract.check_value(&Type::Bytes, &Value::Bytes(vec![1, 2]), "b").is_ok());
   assert!(contract
-    .check_value(&Type::Array(ScalarKind::F64), &Value::TypedArray(TypedArray::F64(vec![1.5])), "a")
+    .check_value(&Type::Array(TypedElement::Float64), &Value::TypedArray(TypedArray::from_f64s(&[1.5])), "a")
     .is_ok());
   assert!(contract
-    .check_value(&Type::Array(ScalarKind::F64), &Value::TypedArray(TypedArray::F32(vec![1.5])), "a")
+    .check_value(&Type::Array(TypedElement::Float64), &Value::TypedArray(TypedArray::from_f32s(&[1.5])), "a")
     .is_err(), "element width is part of the type");
+  assert!(contract.check_value(&Type::Array(TypedElement::Uint8Clamped), &Value::TypedArray(TypedArray::from_clamped(&[255])), "a").is_ok());
+  assert!(contract.check_value(&Type::Array(TypedElement::Float16), &Value::TypedArray(TypedArray::from_f16_bits(&[0x3c00])), "a").is_ok());
+  assert!(contract.check_value(&Type::Array(TypedElement::Uint8Clamped), &Value::Bytes(vec![255]), "a").is_err(), "a clamped array is not bytes");
+  assert!(contract.check_value(&Type::Bytes, &Value::TypedArray(TypedArray::from_clamped(&[255])), "b").is_err());
+  assert!(contract.check_value(&Type::Array(TypedElement::Uint8), &Value::Bytes(vec![1]), "a").is_ok(), "a contract written before `Uint8Array` was bytes");
+  let found = contract.check_value(&Type::Array(TypedElement::Float64), &Value::TypedArray(TypedArray::from_f16_bits(&[0x3c00])), "a").unwrap_err();
+  assert_eq!(found.to_string(), "a: expected array<f64>, found array<f16>");
 }
 
 /// The vocabulary has to receive proto3 and OpenAPI without a redesign, since

@@ -6,7 +6,7 @@ use snapfire_fsr_core::{
 
 fn chart_island(series: Vec<f64>) -> Node {
   let mut props = snapfire_fsr_core::ValueMap::default();
-  props.insert("series".to_owned(), Value::TypedArray(TypedArray::F64(series)));
+  props.insert("series".to_owned(), Value::TypedArray(TypedArray::from_f64s(&series)));
   Node::Client {
     module: ModuleId::new("components/ServerChart.tsx", "default"),
     props,
@@ -75,7 +75,7 @@ fn island_props_survive_as_structure() {
   let Node::Seq(content) = &top[1] else { panic!("content is a Seq") };
   let Node::Client { module, props, rendered, .. } = &content[1] else { panic!("island is a Client node") };
   assert_eq!(module.to_string(), "components/ServerChart.tsx#default");
-  assert!(matches!(props["series"], Value::TypedArray(TypedArray::F64(_))));
+  assert!(matches!(&props["series"], Value::TypedArray(series) if series.to_f64s().is_some()));
   assert!(!rendered, "the null evaluator renders nothing");
 }
 

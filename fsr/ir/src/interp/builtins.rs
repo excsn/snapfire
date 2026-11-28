@@ -57,9 +57,7 @@ pub(super) fn response_builtin(name: Builtin, args: &[Value]) -> Result<Value, F
       match args.first() {
         None | Some(Value::Null | Value::Undefined) => {}
         Some(body) if [204, 205, 304].contains(&response.status) => return Err(type_error("a response with a null body status", "no body", body)),
-        Some(Value::Bytes(bytes)) => response.body = bytes.clone(),
-        Some(Value::TypedArray(snapfire_fsr_core::TypedArray::U8(bytes))) => response.body = bytes.clone(),
-        Some(Value::Seq(bytes)) if bytes.kind() == Collection::Typed(snapfire_fsr_core::TypedElement::Uint8) => response.body = bytes.iter().map(|b| to_number(b).unwrap_or(0.0) as u8).collect(),
+        Some(body) if typed_element(body) == Some(TypedElement::Uint8) => response.body = typed_bytes(body).map(std::borrow::Cow::into_owned).unwrap_or_default(),
         Some(body) => {
           response.body = stringify(body)?.into_bytes();
           response.header_default("content-type", "text/plain;charset=UTF-8");
@@ -237,7 +235,7 @@ pub(super) fn message_builtin(name: Builtin, args: &[Value]) -> Result<Value, Fa
       "redirected" => Value::Bool(false),
       "text" => Value::str(String::from_utf8_lossy(&response.body).into_owned()),
       "json" => builtin(Builtin::JsonParse, vec![Value::str(String::from_utf8_lossy(&response.body).into_owned())])?,
-      "bytes" => Value::Seq(snapfire_fsr_core::ValueSeq::from(response.body.iter().map(|b| Value::F64(f64::from(*b))).collect::<Vec<_>>()).with_kind(Collection::Typed(snapfire_fsr_core::TypedElement::Uint8))),
+      "bytes" => Value::Seq(snapfire_fsr_core::ValueSeq::from(response.body.iter().map(|b| Value::F64(f64::from(*b))).collect::<Vec<_>>()).with_kind(Collection::Typed(TypedElement::Uint8))),
       other => return Err(Fail::internal(format!("`{other}` is not a member of a Response the build reads"))),
     },
     Builtin::ResponseHeaderGet => {
@@ -279,7 +277,7 @@ fn builtin_js(name: Builtin, args: Vec<Value>) -> Result<Value, Fail> {
       _ => Value::Undefined,
     },
     Builtin::IsTagged => Value::Bool(matches!(arg(0)?, Value::Variant { tag, .. } if tag == text(name, arg(1)?)?)),
-    Builtin::ElementOf => element_of(text(name, arg(0)?)?, arg(1)?)?,
+    Builtin::ElementOf => element_of(element(text(name, arg(0)?)?)?, arg(1)?)?,
     Builtin::Segments => {
       let input = text(name, arg(0)?)?;
       let granularity = text(name, arg(1)?)?;
@@ -334,8 +332,8 @@ fn builtin_js(name: Builtin, args: Vec<Value>) -> Result<Value, Fail> {
     }
     Builtin::ViewGet => {
       let bytes = view_bytes(arg(0)?)?;
-      let (kind, at, little) = (text(name, arg(1)?)?, view_offset(arg(2)?)?, truthy(args.get(3).unwrap_or(&Value::Bool(false))));
-      let width = element_width(kind)?;
+      let (kind, at, little) = (element(text(name, arg(1)?)?)?, view_offset(arg(2)?)?, truthy(args.get(3).unwrap_or(&Value::Bool(false))));
+      let width = kind.bytes();
       if at + width > bytes.len() {
         return Err(Fail::internal("RangeError: Offset is outside the bounds of the DataView"));
       }
@@ -343,16 +341,16 @@ fn builtin_js(name: Builtin, args: Vec<Value>) -> Result<Value, Fail> {
       if !little {
         raw.reverse();
       }
-      element_from_le(kind, &raw)?
+      kind.read(&raw)
     }
     Builtin::ViewSet => {
       let mut bytes = view_bytes(arg(0)?)?;
-      let (kind, at, little) = (text(name, arg(1)?)?, view_offset(arg(2)?)?, truthy(args.get(4).unwrap_or(&Value::Bool(false))));
-      let width = element_width(kind)?;
+      let (kind, at, little) = (element(text(name, arg(1)?)?)?, view_offset(arg(2)?)?, truthy(args.get(4).unwrap_or(&Value::Bool(false))));
+      let width = kind.bytes();
       if at + width > bytes.len() {
         return Err(Fail::internal("RangeError: Offset is outside the bounds of the DataView"));
       }
-      let mut raw = element_to_le(kind, arg(3)?)?;
+      let mut raw = kind.pack([&element_of(kind, arg(3)?)?]).ok_or_else(|| Fail::internal("a DataView write of a value that is not a number"))?;
       if !little {
         raw.reverse();
       }
@@ -813,7 +811,7 @@ pub(super) fn builtin(name: Builtin, args: Vec<Value>) -> Result<Value, Fail> {
     return builtin(inner, items.to_vec());
   }
   // A typed array an array builtin is given reads as its numbers.
-  let args = if matches!(args.first(), Some(Value::TypedArray(_))) && !matches!(name, Builtin::TypedLike | Builtin::TypedField | Builtin::IsArray | Builtin::Json | Builtin::TypeOf | Builtin::Uint8Array | Builtin::ViewGet | Builtin::ViewSet | Builtin::Response) {
+  let args = if matches!(args.first(), Some(Value::TypedArray(_) | Value::Bytes(_))) && !matches!(name, Builtin::TypedLike | Builtin::TypedField | Builtin::IsArray | Builtin::Json | Builtin::TypeOf | Builtin::Uint8Array | Builtin::ViewGet | Builtin::ViewSet | Builtin::Response | Builtin::Radix) {
     let mut args = args;
     args[0] = as_items(args[0].clone());
     args
@@ -1496,13 +1494,12 @@ pub(super) fn builtin(name: Builtin, args: Vec<Value>) -> Result<Value, Fail> {
     }
     Builtin::Response | Builtin::ResponseJson | Builtin::ResponseRedirect | Builtin::RedirectTo => return response_builtin(name, &args),
     Builtin::RequestNew | Builtin::ResponseMember | Builtin::ResponseHeaderGet | Builtin::ResponseHeaderSet => return message_builtin(name, &args),
-    Builtin::Uint8Array => Value::TypedArray(snapfire_fsr_core::TypedArray::U8(match args.first() {
+    Builtin::Uint8Array => Value::Bytes(match args.first() {
       None | Some(Value::Null | Value::Undefined) => Vec::new(),
       Some(Value::Seq(items)) => items.iter().map(|item| number(name, item).map(|n| if n.is_finite() { n.trunc().rem_euclid(256.0) as u8 } else { 0 })).collect::<Result<_, _>>()?,
       Some(Value::Bytes(bytes)) => bytes.clone(),
-      Some(Value::TypedArray(snapfire_fsr_core::TypedArray::U8(bytes))) => bytes.clone(),
       Some(length) => vec![0; number(name, length)?.max(0.0) as usize],
-    })),
+    }),
     Builtin::Is => Value::Bool(match text(name, arg(1)?)? {
       "error" => matches!(arg(0)?, Value::Map(map) if map.kind() == Collection::Error),
       "view" => typed_element(arg(0)?).is_some(),
@@ -1854,7 +1851,7 @@ pub(super) fn builtin(name: Builtin, args: Vec<Value>) -> Result<Value, Fail> {
 fn view_bytes(value: &Value) -> Result<Vec<u8>, Fail> {
   match value {
     Value::Seq(items) => items.iter().map(|item| to_number(item).map(|n| n as u8).ok_or_else(|| type_error("a DataView", "bytes", item))).collect(),
-    Value::TypedArray(snapfire_fsr_core::TypedArray::U8(bytes)) | Value::Bytes(bytes) => Ok(bytes.clone()),
+    Value::Bytes(bytes) => Ok(bytes.clone()),
     other => Err(type_error("a DataView", "an ArrayBuffer", other)),
   }
 }
@@ -1868,15 +1865,9 @@ fn view_offset(value: &Value) -> Result<usize, Fail> {
   Ok(n as usize)
 }
 
-/// The width in bytes of a typed array element or a `DataView` access.
-fn element_width(kind: &str) -> Result<usize, Fail> {
-  Ok(match kind {
-    "Int8" | "Uint8" | "Uint8Clamped" => 1,
-    "Int16" | "Uint16" | "Float16" => 2,
-    "Int32" | "Uint32" | "Float32" => 4,
-    "Float64" | "BigInt64" | "BigUint64" => 8,
-    other => return Err(Fail::internal(format!("`{other}` is not a typed array element"))),
-  })
+/// The element `name` names, as a typed array's constructor or a `DataView` access does.
+fn element(name: &str) -> Result<TypedElement, Fail> {
+  TypedElement::of(name).ok_or_else(|| Fail::internal(format!("`{name}` is not a typed array element")))
 }
 
 fn big_of(value: &Value) -> Result<i128, Fail> {
@@ -1889,53 +1880,31 @@ fn big_of(value: &Value) -> Result<i128, Fail> {
   }
 }
 
-/// The element a typed array holds, as its constructor names it without `Array`.
-fn element_name(array: &snapfire_fsr_core::TypedArray) -> &'static str {
-  use snapfire_fsr_core::TypedArray as T;
-  match array {
-    T::I8(_) => "Int8",
-    T::U8(_) => "Uint8",
-    T::I16(_) => "Int16",
-    T::U16(_) => "Uint16",
-    T::I32(_) => "Int32",
-    T::U32(_) => "Uint32",
-    T::I64(_) => "BigInt64",
-    T::U64(_) => "BigUint64",
-    T::F32(_) => "Float32",
-    T::F64(_) => "Float64",
-  }
-}
-
-/// The bytes one element of `element` takes.
-fn element_bytes(element: &str) -> Result<f64, Fail> {
-  Ok(match element {
-    "Int8" | "Uint8" | "Uint8Clamped" => 1.0,
-    "Int16" | "Uint16" | "Float16" => 2.0,
-    "Int32" | "Uint32" | "Float32" => 4.0,
-    "BigInt64" | "BigUint64" | "Float64" => 8.0,
-    other => return Err(Fail::internal(format!("`{other}` is not a typed array element"))),
-  })
-}
-
 /// `items` stored as a typed array of `element`, each converted as the array converts it.
-pub(crate) fn typed_from(element: &str, items: &[Value]) -> Result<Value, Fail> {
-  let kind = snapfire_fsr_core::TypedElement::of(element).ok_or_else(|| Fail::internal(format!("`{element}` is not a typed array element")))?;
+pub(crate) fn typed_from(element: TypedElement, items: &[Value]) -> Result<Value, Fail> {
   let converted = items.iter().map(|item| element_of(element, item)).collect::<Result<Vec<_>, _>>()?;
-  Ok(match Value::seq(converted) {
-    Value::Seq(items) => Value::Seq(items.with_kind(Collection::Typed(kind))),
-    other => other,
-  })
+  Ok(Value::Seq(snapfire_fsr_core::ValueSeq::from(converted).with_kind(Collection::Typed(element))))
 }
 
-/// The element a typed array the build holds or a service sent is of, `None` for any other value.
-pub(crate) fn typed_element(value: &Value) -> Option<snapfire_fsr_core::TypedElement> {
+/// The element of a typed array, in the form a body works on or the value model's; `None` for any other value.
+pub(crate) fn typed_element(value: &Value) -> Option<TypedElement> {
   match value {
     Value::Seq(items) => match items.kind() {
       Collection::Typed(element) => Some(element),
       _ => None,
     },
-    Value::TypedArray(array) => snapfire_fsr_core::TypedElement::of(element_name(array)),
-    _ => None,
+    other => other.as_typed_array().map(|(element, _)| element),
+  }
+}
+
+/// The bytes a typed array holds, in the form a body works on or the value model's; `None` for any other value.
+pub(crate) fn typed_bytes(value: &Value) -> Option<std::borrow::Cow<'_, [u8]>> {
+  match value {
+    Value::Seq(items) => match items.kind() {
+      Collection::Typed(element) => element.pack(items.iter()).map(std::borrow::Cow::Owned),
+      _ => None,
+    },
+    other => other.as_typed_array().map(|(_, data)| std::borrow::Cow::Borrowed(data)),
   }
 }
 
@@ -1944,7 +1913,7 @@ fn typed_builtin(name: Builtin, args: &[Value]) -> Result<Value, Fail> {
   let arg = |i: usize| args.get(i).unwrap_or(&Value::Undefined);
   match name {
     Builtin::TypedNew => {
-      let element = text(name, arg(0))?;
+      let element = element(text(name, arg(0))?)?;
       let items = match as_items(arg(1).clone()) {
         Value::Seq(items) => items.into_items(),
         Value::Null | Value::Undefined => Vec::new(),
@@ -1953,7 +1922,7 @@ fn typed_builtin(name: Builtin, args: &[Value]) -> Result<Value, Fail> {
       typed_from(element, &items)
     }
     Builtin::TypedLike => match (typed_element(arg(0)), as_items(arg(1).clone())) {
-      (Some(element), Value::Seq(items)) => typed_from(element.name(), &items.into_items()),
+      (Some(element), Value::Seq(items)) => typed_from(element, &items.into_items()),
       (_, other) => Ok(other),
     },
     _ => {
@@ -1965,10 +1934,7 @@ fn typed_builtin(name: Builtin, args: &[Value]) -> Result<Value, Fail> {
             _ => Vec::new(),
           };
           if field == "buffer" {
-            let mut bytes = Vec::with_capacity(items.len() * element.bytes());
-            for item in &items {
-              bytes.extend(element_to_le(element.name(), item)?);
-            }
+            let bytes = element.pack(&items).ok_or_else(|| Fail::internal("a typed array holding an item that is not a number"))?;
             let bytes: Vec<Value> = bytes.into_iter().map(|b| Value::F64(f64::from(b))).collect();
             return Ok(Value::Seq(snapfire_fsr_core::ValueSeq::from(bytes).with_kind(Collection::Opaque)));
           }
@@ -1979,114 +1945,17 @@ fn typed_builtin(name: Builtin, args: &[Value]) -> Result<Value, Fail> {
             _ => element.bytes() as f64,
           }))
         }
-        (None, Value::Str(element)) => Ok(Value::F64(element_bytes(element.as_str())?)),
+        (None, Value::Str(name)) => Ok(Value::F64(element(name.as_str())?.bytes() as f64)),
         (None, other) => Err(type_error(&format!("{name:?}"), "a typed array", other)),
       }
     }
   }
 }
 
-/// `value` converted as a typed array of `kind` stores it.
-pub(crate) fn element_of(kind: &str, value: &Value) -> Result<Value, Fail> {
-  if matches!(kind, "BigInt64" | "BigUint64") {
-    let n = big_of(value)?;
-    return Ok(Value::Int(if kind == "BigInt64" { i128::from(n as i64) } else { i128::from(n as u64) }));
+/// `value` converted as a typed array of `element` stores it.
+pub(crate) fn element_of(element: TypedElement, value: &Value) -> Result<Value, Fail> {
+  if element.is_big() {
+    return Ok(Value::Int(element.stored_big(big_of(value)?)));
   }
-  let n = to_number(value).unwrap_or(f64::NAN);
-  let wrap = |bits: u32, signed: bool| -> f64 {
-    if !n.is_finite() {
-      return 0.0;
-    }
-    let modulus = 2f64.powi(bits as i32);
-    let r = n.trunc().rem_euclid(modulus);
-    if signed && r >= modulus / 2.0 { r - modulus } else { r }
-  };
-  Ok(Value::F64(match kind {
-    "Int8" => wrap(8, true),
-    "Uint8" => wrap(8, false),
-    "Uint8Clamped" => if n.is_nan() { 0.0 } else { n.clamp(0.0, 255.0).round_ties_even() },
-    "Int16" => wrap(16, true),
-    "Uint16" => wrap(16, false),
-    "Int32" => wrap(32, true),
-    "Uint32" => wrap(32, false),
-    "Float16" => crate::jsmath::f16round(n),
-    "Float32" => f64::from(n as f32),
-    "Float64" => n,
-    other => return Err(Fail::internal(format!("`{other}` is not a typed array element"))),
-  } + 0.0))
-}
-
-fn element_to_le(kind: &str, value: &Value) -> Result<Vec<u8>, Fail> {
-  let Value::F64(n) = element_of(kind, value)? else {
-    let n = big_of(&element_of(kind, value)?)?;
-    return Ok(if kind == "BigInt64" { (n as i64).to_le_bytes().to_vec() } else { (n as u64).to_le_bytes().to_vec() });
-  };
-  Ok(match kind {
-    "Int8" => (n as i8).to_le_bytes().to_vec(),
-    "Uint8" | "Uint8Clamped" => (n as u8).to_le_bytes().to_vec(),
-    "Int16" => (n as i16).to_le_bytes().to_vec(),
-    "Uint16" => (n as u16).to_le_bytes().to_vec(),
-    "Int32" => (n as i32).to_le_bytes().to_vec(),
-    "Uint32" => (n as u32).to_le_bytes().to_vec(),
-    "Float16" => f16_bits(n).to_le_bytes().to_vec(),
-    "Float32" => (n as f32).to_le_bytes().to_vec(),
-    _ => n.to_le_bytes().to_vec(),
-  })
-}
-
-fn element_from_le(kind: &str, raw: &[u8]) -> Result<Value, Fail> {
-  let bytes = |w: usize| -> [u8; 8] {
-    let mut out = [0u8; 8];
-    out[..w].copy_from_slice(&raw[..w]);
-    out
-  };
-  let b = bytes(raw.len());
-  Ok(match kind {
-    "Int8" => Value::F64(f64::from(raw[0] as i8)),
-    "Uint8" | "Uint8Clamped" => Value::F64(f64::from(raw[0])),
-    "Int16" => Value::F64(f64::from(i16::from_le_bytes([b[0], b[1]]))),
-    "Uint16" => Value::F64(f64::from(u16::from_le_bytes([b[0], b[1]]))),
-    "Int32" => Value::F64(f64::from(i32::from_le_bytes([b[0], b[1], b[2], b[3]]))),
-    "Uint32" => Value::F64(f64::from(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))),
-    "Float16" => Value::F64(f16_value(u16::from_le_bytes([b[0], b[1]]))),
-    "Float32" => Value::F64(f64::from(f32::from_le_bytes([b[0], b[1], b[2], b[3]]))),
-    "Float64" => Value::F64(f64::from_le_bytes(b)),
-    "BigInt64" => Value::Int(i128::from(i64::from_le_bytes(b))),
-    "BigUint64" => Value::Int(i128::from(u64::from_le_bytes(b))),
-    other => return Err(Fail::internal(format!("`{other}` is not a typed array element"))),
-  })
-}
-
-/// The IEEE 754 half-precision bits of `n`, which [`crate::jsmath::f16round`] has already rounded to a half value.
-fn f16_bits(n: f64) -> u16 {
-  let n = crate::jsmath::f16round(n);
-  let sign = if n.is_sign_negative() { 0x8000 } else { 0 };
-  let a = n.abs();
-  if a.is_nan() {
-    return 0x7e00;
-  }
-  if a.is_infinite() {
-    return sign | 0x7c00;
-  }
-  if a == 0.0 {
-    return sign;
-  }
-  let exponent = a.log2().floor() as i32;
-  if exponent < -14 {
-    return sign | (a / 2f64.powi(-24)).round() as u16;
-  }
-  let mantissa = ((a / 2f64.powi(exponent) - 1.0) * 1024.0).round() as u16;
-  sign | (((exponent + 15) as u16) << 10) | mantissa
-}
-
-fn f16_value(bits: u16) -> f64 {
-  let sign = if bits & 0x8000 != 0 { -1.0 } else { 1.0 };
-  let exponent = i32::from((bits >> 10) & 0x1f);
-  let mantissa = f64::from(bits & 0x3ff);
-  sign * match exponent {
-    0 => mantissa * 2f64.powi(-24),
-    31 if mantissa == 0.0 => f64::INFINITY,
-    31 => f64::NAN,
-    e => (1.0 + mantissa / 1024.0) * 2f64.powi(e - 15),
-  }
+  Ok(Value::F64(element.stored(to_number(value).unwrap_or(f64::NAN))))
 }

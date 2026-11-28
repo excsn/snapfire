@@ -52,7 +52,7 @@ use snapfire_fsr_payload::{json_to_value, value_to_json};
 
 let mut props = ValueMap::default();
 props.insert("name".to_owned(), Value::str("web-1"));
-props.insert("series".to_owned(), Value::TypedArray(TypedArray::F64(vec![1.0, 2.5, 3.0])));
+props.insert("series".to_owned(), Value::TypedArray(TypedArray::from_f64s(&[1.0, 2.5, 3.0])));
 props.insert("onSave".to_owned(), Value::action_ref("saveServer"));
 let value = Value::Map(props);
 
@@ -70,7 +70,7 @@ use snapfire_fsr_core::{ModuleId, Node, TypedArray, Value, ValueMap};
 use snapfire_fsr_payload::html_serialize;
 
 let mut props = ValueMap::default();
-props.insert("series".to_owned(), Value::TypedArray(TypedArray::F64(vec![1.0, 2.5, 3.0])));
+props.insert("series".to_owned(), Value::TypedArray(TypedArray::from_f64s(&[1.0, 2.5, 3.0])));
 
 let page = Node::Seq(vec![
   Node::raw("<main><h1>Servers</h1>"),
@@ -238,13 +238,13 @@ use snapfire_fsr_payload::value_to_json;
 assert_eq!(value_to_json(&Value::Bytes(vec![0, 1, 2, 255])).to_string(), "{\"$\":\"b\",\"v\":\"AAEC/w==\"}");
 ```
 
-A typed array goes out under `ta`, with `k` naming the element kind and `v` holding the elements as little-endian bytes in base64. The kind is one of `i8`, `u8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `f32` or `f64`. The browser maps each onto the matching `TypedArray` constructor.
+A typed array goes out under `ta`, with `k` naming the element kind and `v` holding the elements as little-endian bytes in base64. The kind is one of `i8`, `u8c`, `i16`, `u16`, `i32`, `u32`, `f16`, `f32`, `f64`, `i64` or `u64`. The browser maps each onto the matching `TypedArray` constructor. A `Uint8Array` is `Value::Bytes` and goes out under `b`.
 
 ```rust
 use snapfire_fsr_core::{TypedArray, Value};
 use snapfire_fsr_payload::value_to_json;
 
-let json = value_to_json(&Value::TypedArray(TypedArray::F64(vec![1.0, 2.5, 3.0])));
+let json = value_to_json(&Value::TypedArray(TypedArray::from_f64s(&[1.0, 2.5, 3.0])));
 assert_eq!(json.to_string(), "{\"$\":\"ta\",\"k\":\"f64\",\"v\":\"AAAAAAAA8D8AAAAAAAAEQAAAAAAAAAhA\"}");
 ```
 

@@ -385,7 +385,7 @@ impl Env {
       match self.eval_sync(e)? {
         Value::Null | Value::Undefined => {}
         v => {
-          map.insert(name.as_str(), v);
+          map.insert(name.as_str(), leaves(self.settled(v))?);
         }
       }
     }
@@ -564,6 +564,10 @@ impl Env {
 
   pub(crate) fn resolved_value(&self, value: Value) -> Value {
     self.resolved(value)
+  }
+
+  pub(crate) fn settled_value(&self, value: Value) -> Value {
+    self.settled(value)
   }
 
   pub(crate) fn set_backing(&mut self) {

@@ -245,7 +245,7 @@ ES module entry points, resolved through an import map. There is no package mani
 The union a value decodes into and encodes from.
 
 * `null | undefined | boolean | number | bigint | string`
-* `Uint8Array | Int8Array | Int16Array | Uint16Array | Int32Array | Uint32Array | BigInt64Array | BigUint64Array | Float32Array | Float64Array`
+* `Uint8Array | Uint8ClampedArray | Int8Array | Int16Array | Uint16Array | Int32Array | Uint32Array | BigInt64Array | BigUint64Array | Float32Array | Float64Array`
 * `SfValue[]`
 * `Date | URL | Map<SfValue, SfValue> | Set<SfValue>`
 * `RefValue | VariantValue | DoubleValue`
@@ -290,8 +290,8 @@ A number the server reads as a double whatever its value.
 * Untagged JSON passes through, recursing into arrays and objects.
 * An object whose `$` key holds a string is a tag. An object whose `$` holds anything else is a plain object.
 * An `i` or `u` integer within `Number.MIN_SAFE_INTEGER` to `Number.MAX_SAFE_INTEGER` inclusive is a `number`, otherwise a `bigint`.
-* A `u8` typed array decodes to a `Uint8Array` marked to encode back as `ta`.
-* Throws on an unknown tag or an unknown typed array kind.
+* A `u8` typed array decodes to a `Uint8Array`, as `b` does.
+* Throws on an unknown tag, on an unknown typed array kind and on a kind whose constructor the browser does not have, `this browser has no Float16Array`.
 
 ### encodeValue
 
@@ -301,7 +301,7 @@ A number the server reads as a double whatever its value.
 * A `DoubleValue` is `{ $: "f", v }`.
 * `undefined` is `{ $: "undef" }`. An object property holding `undefined` is left out.
 * A `bigint` in the `i128` range is `i`. One above it and within `u128` is `u`. Outside both it throws `bigint outside the value model's integer range`.
-* A `Uint8Array` is bytes (`b`), unless `decodeValue` produced it from a `u8` typed array, which goes back as `ta` with kind `u8`.
+* A `Uint8Array` is bytes (`b`).
 * Another typed array is `ta` with its kind, covering only its own `byteOffset` and `byteLength` window.
 * `Uint8ClampedArray` is not part of the model and encodes as an object.
 * A `Date`, `Map`, `Set` and `URL` are `var` with tag `$date`, `$map`, `$set` and `$url`.
@@ -325,7 +325,7 @@ Tags are objects with a `$` discriminant.
 | `ref` | `k`, `"action"` or `"module"`; `id` | `RefValue` |
 | `undef` | none | `undefined` |
 
-* Typed array kinds `i8`, `u8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `f32` and `f64` map to `Int8Array`, `Uint8Array`, `Int16Array`, `Uint16Array`, `Int32Array`, `Uint32Array`, `BigInt64Array`, `BigUint64Array`, `Float32Array` and `Float64Array`.
+* Typed array kinds `i8`, `u8c`, `i16`, `u16`, `i32`, `u32`, `f16`, `f32`, `f64`, `i64` and `u64` map to `Int8Array`, `Uint8ClampedArray`, `Int16Array`, `Uint16Array`, `Int32Array`, `Uint32Array`, `Float16Array`, `Float32Array`, `Float64Array`, `BigInt64Array` and `BigUint64Array`.
 * The decoded byte length must be a multiple of the element size. The typed array constructor throws otherwise.
 
 ## 3. Payload Reading

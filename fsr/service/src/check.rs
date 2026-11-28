@@ -1,6 +1,6 @@
-use snapfire_fsr_core::{TypedArray, Value, ValueMap};
+use snapfire_fsr_core::{Value, ValueMap};
 
-use crate::contract::{Contract, ScalarKind, Scope, Type, TypeDef};
+use crate::contract::{Contract, Scope, Type, TypeDef};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -41,26 +41,11 @@ fn kind_of(value: &Value) -> String {
     Value::F64(_) => "f64".to_owned(),
     Value::Str(_) => "str".to_owned(),
     Value::Bytes(_) => "bytes".to_owned(),
-    Value::TypedArray(a) => format!("array<{}>", array_kind(a).as_str()),
+    Value::TypedArray(a) => format!("array<{}>", a.element().tag()),
     Value::Seq(_) => "list".to_owned(),
     Value::Map(_) => "map".to_owned(),
     Value::Variant { tag, .. } => format!("variant `{tag}`"),
     Value::Ref { .. } => "ref".to_owned(),
-  }
-}
-
-fn array_kind(array: &TypedArray) -> ScalarKind {
-  match array {
-    TypedArray::I8(_) => ScalarKind::I8,
-    TypedArray::U8(_) => ScalarKind::U8,
-    TypedArray::I16(_) => ScalarKind::I16,
-    TypedArray::U16(_) => ScalarKind::U16,
-    TypedArray::I32(_) => ScalarKind::I32,
-    TypedArray::U32(_) => ScalarKind::U32,
-    TypedArray::I64(_) => ScalarKind::I64,
-    TypedArray::U64(_) => ScalarKind::U64,
-    TypedArray::F32(_) => ScalarKind::F32,
-    TypedArray::F64(_) => ScalarKind::F64,
   }
 }
 
@@ -156,7 +141,7 @@ impl Contract {
       Type::Dynamic => true,
       Type::Str => matches!(value, Value::Str(_)),
       Type::Bytes => matches!(value, Value::Bytes(_)),
-      Type::Array(kind) => matches!(value, Value::TypedArray(a) if array_kind(a) == *kind),
+      Type::Array(element) => value.as_typed_array().is_some_and(|(held, _)| held == *element),
       Type::Optional(inner) => {
         return match value {
           Value::Null | Value::Undefined => Ok(()),

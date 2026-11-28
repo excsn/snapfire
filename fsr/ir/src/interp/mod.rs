@@ -3,7 +3,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use futures_util::future::{join_all, BoxFuture};
-use snapfire_fsr_core::{Collection, Value, ValueMap};
+use snapfire_fsr_core::{Collection, TypedElement, Value, ValueMap};
 use snapfire_fsr_runtime::{FailureKind, RequestCtx, SessionCell};
 
 use crate::catalog::Catalogs;
@@ -400,7 +400,7 @@ impl Interpreter {
 fn commit(cell: &SessionCell, draft: &ValueMap, written: &[String]) {
   for key in written {
     match draft.get(key) {
-      Some(value) => cell.insert(key.clone(), value.clone()),
+      Some(value) => cell.insert(key.clone(), modelled(value, MAX_NESTING).unwrap_or_else(|| value.clone())),
       None => {
         cell.remove(key);
       }
@@ -620,13 +620,53 @@ pub(crate) use snapfire_fsr_core::on_enough_stack;
 pub(crate) type Name = smol_str::SmolStr;
 
 /// How deep a value may nest when it leaves a body. What reads it past there walks it recursively.
-const MAX_NESTING: usize = 512;
+pub(crate) const MAX_NESTING: usize = 512;
 
-fn leaves(value: Value) -> Result<Value, Fail> {
+/// `value` as it leaves a body for a service, a native method or the caller: refused when it nests past [`MAX_NESTING`], with every typed array the body worked on as the value model holds one.
+pub(crate) fn leaves(value: Value) -> Result<Value, Fail> {
   if value.nested_past(MAX_NESTING) {
     return Err(Fail::internal(format!("a value nested more than {MAX_NESTING} levels deep leaving a body")));
   }
-  Ok(value)
+  Ok(on_enough_stack(|| modelled(&value, MAX_NESTING)).unwrap_or(value))
+}
+
+/// `value` with every typed array a body worked on, [`Collection::Typed`], as the value model holds one: `Value::Bytes` or a `Value::TypedArray`. `None` when it holds none down to `depth` levels.
+pub(crate) fn modelled(value: &Value, depth: usize) -> Option<Value> {
+  let inner = depth.checked_sub(1)?;
+  match value {
+    Value::Seq(items) => match items.kind() {
+      Collection::Typed(element) => element.pack(items.iter()).and_then(|data| Value::typed_array(element, data)),
+      kind => {
+        let mut changed: Option<Vec<Value>> = None;
+        for (at, item) in items.iter().enumerate() {
+          if let Some(item) = modelled(item, inner) {
+            changed.get_or_insert_with(|| items.to_vec())[at] = item;
+          }
+        }
+        changed.map(|items| Value::Seq(snapfire_fsr_core::ValueSeq::from(items).with_kind(kind)))
+      }
+    },
+    Value::Map(map) => {
+      let mut changed: Option<ValueMap> = None;
+      for (key, field) in map.iter() {
+        if let Some(field) = modelled(field, inner) {
+          changed.get_or_insert_with(|| map.clone()).insert(key.clone(), field);
+        }
+      }
+      changed.map(Value::Map)
+    }
+    Value::Variant { tag, payload: Some(payload) } => modelled(payload, inner).map(|payload| Value::Variant { tag: tag.clone(), payload: Some(Box::new(payload)) }),
+    _ => None,
+  }
+}
+
+/// `map` as a render hands it to the browser or the host: [`modelled`] over its fields.
+pub(crate) fn modelled_map(map: ValueMap) -> ValueMap {
+  let held = Value::Map(map);
+  match (modelled(&held, MAX_NESTING), held) {
+    (Some(Value::Map(map)), _) | (_, Value::Map(map)) => map,
+    _ => unreachable!("a map stays a map"),
+  }
 }
 
 /// The tag of a cell's handle, a `Value::Variant` whose payload is the cell's index in the render's table.

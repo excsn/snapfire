@@ -1,7 +1,7 @@
 //! Plain JSON, the JSON anything outside FSR reads and writes: what JavaScript's `JSON.stringify` writes for a value and what a service's JSON reads as. Nothing is tagged, so a key named `$` is a key. The payload encoding, which round-trips every value between the host and its own client, is `snapfire_fsr_payload`.
 
 use crate::value::typed;
-use crate::{TypedArray, Value, ValueMap};
+use crate::{Value, ValueMap};
 
 /// What an integer, JavaScript's `BigInt`, is written as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,7 +182,7 @@ fn write(out: &mut String, value: &Value, indent: &str, depth: usize, integers: 
     Value::Map(map) if map.kind() == crate::value::Collection::Error => crate::on_enough_stack(|| object(out, map.iter().filter(|(k, _)| !ERROR_FIELDS.contains(&k.as_str())).map(|(k, v)| (k.as_str(), v)), indent, depth, integers))?,
     Value::Map(map) => crate::on_enough_stack(|| object(out, map.iter().map(|(k, v)| (k.as_str(), v)), indent, depth, integers))?,
     Value::Bytes(bytes) => indexed(out, bytes.iter().map(|b| Value::Int((*b).into())).collect(), indent, depth, integers)?,
-    Value::TypedArray(array) => indexed(out, elements(array), indent, depth, integers)?,
+    Value::TypedArray(array) => indexed(out, array.items(), indent, depth, integers)?,
     Value::Variant { tag, payload } => match (tag.as_str(), payload.as_deref()) {
       (typed::DATE, Some(ms)) => match millis(ms).and_then(crate::time::iso_string) {
         Some(iso) => string(out, &iso),
@@ -235,21 +235,6 @@ fn millis(value: &Value) -> Option<f64> {
     Value::Int(n) => Some(*n as f64),
     Value::UInt(n) => Some(*n as f64),
     _ => None,
-  }
-}
-
-fn elements(array: &TypedArray) -> Vec<Value> {
-  match array {
-    TypedArray::I8(v) => v.iter().map(|n| Value::F64((*n).into())).collect(),
-    TypedArray::U8(v) => v.iter().map(|n| Value::F64((*n).into())).collect(),
-    TypedArray::I16(v) => v.iter().map(|n| Value::F64((*n).into())).collect(),
-    TypedArray::U16(v) => v.iter().map(|n| Value::F64((*n).into())).collect(),
-    TypedArray::I32(v) => v.iter().map(|n| Value::F64((*n).into())).collect(),
-    TypedArray::U32(v) => v.iter().map(|n| Value::F64((*n).into())).collect(),
-    TypedArray::I64(v) => v.iter().map(|n| Value::Int((*n).into())).collect(),
-    TypedArray::U64(v) => v.iter().map(|n| Value::Int((*n).into())).collect(),
-    TypedArray::F32(v) => v.iter().map(|n| Value::F64((*n).into())).collect(),
-    TypedArray::F64(v) => v.iter().map(|n| Value::F64(*n)).collect(),
   }
 }
 

@@ -76,3 +76,32 @@ fn a_step_collects_the_actions_a_handler_calls_with_their_inputs_evaluated() {
   assert_eq!(stepped.state["open"], Value::Bool(true), "and the patch still applies");
   assert!(stepped.rendered.html.contains("<ul>mail</ul>"));
 }
+
+fn sampler() -> Component {
+  let made = Expr::Builtin { name: crate::ast::Builtin::TypedNew, args: vec![Expr::lit_str("Uint8"), Expr::Array(vec![Entry::Item(Expr::Lit(Lit::Float(104.0))), Entry::Item(Expr::Lit(Lit::Float(105.0)))])] };
+  let grown = Expr::Builtin { name: crate::ast::Builtin::TypedNew, args: vec![Expr::lit_str("Uint8"), Expr::Array(vec![Entry::Spread(Expr::var("blob")), Entry::Item(Expr::Lit(Lit::Float(33.0)))])] };
+  Component {
+    body: vec![Stmt::Let { name: "blob".to_owned(), expr: made }],
+    render: Tmpl::Element { tag: "p".to_owned(), attrs: vec![Entry::Field(format!("{HANDLER_ATTR}click"), Expr::Lit(Lit::Int(0)))], children: vec![Tmpl::Expr(Expr::Length(Box::new(Expr::var("blob"))))] },
+    state: vec!["blob".to_owned()],
+    stores: Vec::new(),
+    handlers: vec![Handler { event: "click".to_owned(), body: vec![Stmt::Return(Expr::Object(vec![Entry::Field("blob".to_owned(), grown)]))] }],
+    owner: crate::ast::Owner::React,
+    shadow: None, scope: None,
+  }
+}
+
+#[test]
+fn a_typed_array_a_server_island_holds_leaves_as_the_value_model_s_and_reads_back_as_one() {
+  let mut library = Components::new();
+  library.insert("src/ui/Sampler.tsx#Sampler".to_owned(), Arc::new(sampler()));
+  let page = Component { body: Vec::new(), render: Tmpl::Island { module: "src/ui/Sampler.tsx#Sampler".to_owned(), props: Vec::new(), children: Vec::new(), when: None, mode: Some("server".to_owned()), id: 3, define: false }, state: Vec::new(), stores: Vec::new(), handlers: Vec::new(), owner: crate::ast::Owner::React, shadow: None, scope: None };
+  let rendered = Interpreter::default().render_module("page", &page, &ValueMap::default(), &library).unwrap();
+  let props = rendered.islands[0].mount_props();
+  let Some(Value::Map(state)) = props.get(STATE_PROP) else { panic!("{props:?}") };
+  assert_eq!(state.get("blob"), Some(&Value::Bytes(b"hi".to_vec())));
+
+  let stepped = Interpreter::default().island_step("src/ui/Sampler.tsx#Sampler", &sampler(), &ValueMap::default(), state, Some(HandlerRef::own(0)), &Value::Null, &library).unwrap();
+  assert_eq!(stepped.state.get("blob"), Some(&Value::Bytes(b"hi!".to_vec())), "the handler read the bytes the browser sent back and wrote a typed array");
+  assert!(stepped.rendered.html.contains(">3</p>"), "{}", stepped.rendered.html);
+}

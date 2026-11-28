@@ -156,13 +156,13 @@ That call goes out as `POST https://api.internal/fleet/get` with a body of `{"na
 `Type` is the whole vocabulary. Scalars are named by width, containers wrap another `Type` and `Type::named` points at a definition in the same contract.
 
 ```rust
-use snapfire_fsr_service::{ScalarKind, Type};
+use snapfire_fsr_service::{Type, TypedElement};
 
 let a = Type::Str;
 let b = Type::optional(Type::Str);
 let c = Type::list(Type::named("Server"));
 let d = Type::map(Type::I64);
-let e = Type::Array(ScalarKind::F64);
+let e = Type::Array(TypedElement::Float64);
 let f = Type::Bytes;
 
 assert_eq!(c.describe(), "list<Server>");

@@ -100,7 +100,7 @@ Every tagged form `value_to_json` emits and `json_to_value` accepts.
 | `f` | `v` | `"nan"`, `"inf"`, `"-inf"` or a JSON number | `Value::F64` |
 | `f32` | `v` | `"nan"`, `"inf"`, `"-inf"` or a JSON number | `Value::F32` |
 | `b` | `v` | standard base64 with padding | `Value::Bytes` |
-| `ta` | `k`, `v` | element kind, then the elements as little-endian bytes in base64 | `Value::TypedArray` |
+| `ta` | `k`, `v` | element kind, then the elements as little-endian bytes in base64 | `Value::TypedArray`. Kind `u8` is `Value::Bytes`. |
 | `m` | `v` | array of two-element `[key, value]` arrays, keys being strings | `Value::Map` |
 | `var` | `t`, optional `p` | variant tag, then the encoded payload | `Value::Variant` |
 | `ref` | `k`, `id` | `"action"` or `"module"`, then the identifier | `Value::Ref` |
@@ -112,18 +112,22 @@ Untagged forms: JSON `null`, `true` and `false`, strings, arrays, objects with n
 
 The `k` field of a `ta` tag, with the element width each implies for the base64 payload.
 
-| Kind | Element | Bytes per element |
+| Kind | Typed array | Bytes per element |
 | --- | --- | --- |
-| `i8` | `i8` | 1 |
-| `u8` | `u8` | 1 |
-| `i16` | `i16` | 2 |
-| `u16` | `u16` | 2 |
-| `i32` | `i32` | 4 |
-| `u32` | `u32` | 4 |
-| `i64` | `i64` | 8 |
-| `u64` | `u64` | 8 |
-| `f32` | `f32` | 4 |
-| `f64` | `f64` | 8 |
+| `i8` | `Int8Array` | 1 |
+| `u8` | `Uint8Array` | 1 |
+| `u8c` | `Uint8ClampedArray` | 1 |
+| `i16` | `Int16Array` | 2 |
+| `u16` | `Uint16Array` | 2 |
+| `i32` | `Int32Array` | 4 |
+| `u32` | `Uint32Array` | 4 |
+| `f16` | `Float16Array` | 2 |
+| `f32` | `Float32Array` | 4 |
+| `f64` | `Float64Array` | 8 |
+| `i64` | `BigInt64Array` | 8 |
+| `u64` | `BigUint64Array` | 8 |
+
+The kinds are `TypedElement::tag` of `snapfire_fsr_core`. A `Uint8Array` is `Value::Bytes` and is written under `b`. A `ta` of kind `u8` decodes to `Value::Bytes`.
 
 Decoding fails when the decoded byte length is not a multiple of the element width or when the kind is not in this table.
 

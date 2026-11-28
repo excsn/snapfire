@@ -109,9 +109,6 @@ pub(crate) fn symbol_description(symbol: Expr) -> Expr {
   Expr::Builtin { name: Builtin::SymbolDescription, args: vec![symbol] }
 }
 
-/// The typed array constructors.
-pub(crate) const TYPED_ARRAYS: &[&str] = &["Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float16Array", "Float32Array", "Float64Array", "BigInt64Array", "BigUint64Array"];
-
 /// `Error` and its subclasses.
 pub(crate) const ERRORS: &[&str] = &["Error", "AggregateError", "SuppressedError", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError"];
 
@@ -138,7 +135,7 @@ pub(crate) fn made_kind(e: &js::Expression) -> Option<Kind> {
       js::Expression::Identifier(id) if matches!(id.name.as_str(), "Date" | "SvelteDate") => Some(Kind::Date),
       js::Expression::Identifier(id) if id.name.as_str() == "Response" => Some(Kind::Response),
       js::Expression::Identifier(id) if id.name.as_str() == "Scope" => Some(Kind::Scope),
-      js::Expression::Identifier(id) if TYPED_ARRAYS.contains(&id.name.as_str()) => Some(Kind::Typed),
+      js::Expression::Identifier(id) if snapfire_fsr_service::TypedElement::of_constructor(id.name.as_str()).is_some() => Some(Kind::Typed),
       js::Expression::Identifier(id) if ERRORS.contains(&id.name.as_str()) => Some(Kind::Error),
       js::Expression::Identifier(id) if id.name.as_str() == "RegExp" => Some(Kind::RegExp),
       js::Expression::Identifier(id) if id.name.as_str() == "Request" => Some(Kind::Request),
@@ -153,7 +150,7 @@ pub(crate) fn made_kind(e: &js::Expression) -> Option<Kind> {
       js::Expression::Identifier(id) if id.name.as_str() == "Symbol" => Some(Kind::Symbol),
       js::Expression::StaticMemberExpression(m) if matches!(&m.object, js::Expression::Identifier(obj) if obj.name.as_str() == "URL") && m.property.name.as_str() == "parse" => Some(Kind::Url),
       js::Expression::StaticMemberExpression(m) if matches!(&m.object, js::Expression::Identifier(obj) if obj.name.as_str() == "Symbol") && m.property.name.as_str() == "for" => Some(Kind::Symbol),
-      js::Expression::StaticMemberExpression(m) if matches!(&m.object, js::Expression::Identifier(obj) if TYPED_ARRAYS.contains(&obj.name.as_str())) && matches!(m.property.name.as_str(), "from" | "of" | "fromBase64" | "fromHex") => Some(Kind::Typed),
+      js::Expression::StaticMemberExpression(m) if matches!(&m.object, js::Expression::Identifier(obj) if snapfire_fsr_service::TypedElement::of_constructor(obj.name.as_str()).is_some()) && matches!(m.property.name.as_str(), "from" | "of" | "fromBase64" | "fromHex") => Some(Kind::Typed),
       js::Expression::Identifier(id) if ERRORS.contains(&id.name.as_str()) => Some(Kind::Error),
       js::Expression::StaticMemberExpression(m) if matches!(&m.object, js::Expression::Identifier(obj) if obj.name.as_str() == "Response") && matches!(m.property.name.as_str(), "json" | "redirect") => Some(Kind::Response),
       js::Expression::StaticMemberExpression(m) if crate::temporal_type(&m.object).is_some() && crate::TEMPORAL_FROM.contains(&m.property.name.as_str()) => Some(Kind::Temporal),

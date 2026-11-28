@@ -19,13 +19,10 @@ fn a_vec_of_u8_crosses_as_bytes() {
 }
 
 #[test]
-fn a_vec_of_u8_reads_every_shape_a_body_holds_a_uint8array_in() {
-  assert_eq!(Vec::<u8>::from_native_value(Value::TypedArray(TypedArray::U8(vec![1, 2, 3]))), Some(vec![1, 2, 3]));
-  assert_eq!(Vec::<u8>::from_native_value(Value::seq(vec![Value::F64(104.0), Value::Int(105)])), Some(vec![104, 105]));
-
-  assert_eq!(Vec::<u8>::from_native_value(Value::seq(vec![Value::Int(256)])), None);
-  assert_eq!(Vec::<u8>::from_native_value(Value::seq(vec![Value::str("a")])), None);
-  assert_eq!(Vec::<u8>::from_native_value(Value::TypedArray(TypedArray::U16(vec![1]))), None);
+fn a_vec_of_u8_reads_bytes_and_nothing_else() {
+  assert_eq!(Vec::<u8>::from_native_value(Value::seq(vec![Value::F64(104.0), Value::Int(105)])), None, "a list of numbers is not bytes");
+  assert_eq!(Vec::<u8>::from_native_value(Value::TypedArray(TypedArray::from_u16s(&[1]))), None);
+  assert_eq!(Vec::<u8>::from_native_value(Value::TypedArray(TypedArray::from_clamped(&[1]))), None);
   assert_eq!(Vec::<u8>::from_native_value(Value::str("abc")), None);
 }
 

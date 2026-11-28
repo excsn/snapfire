@@ -112,8 +112,8 @@ fn a_native_method_takes_and_answers_bytes_as_a_vec_of_u8() {
   let handle = NativeHandle::new(Arc::new(natives));
   let call = |method: &str, data: Value| handle.call_sync("files", method, args(&[("data", data)])).expect("a `fn` answers without a future");
 
-  assert_eq!(call("size", Value::Bytes(vec![1, 2, 3])).unwrap(), Value::Int(3), "what an upload's `bytes` is");
-  assert_eq!(call("size", Value::TypedArray(snapfire_fsr_core::TypedArray::U8(vec![1, 2]))).unwrap(), Value::Int(2), "what `new Uint8Array(..)` makes in a body");
+  assert_eq!(call("size", Value::Bytes(vec![1, 2, 3])).unwrap(), Value::Int(3), "what an upload's `bytes` and a body's `Uint8Array` are");
+  assert!(call("size", Value::seq(vec![Value::Int(1), Value::Int(2)])).is_err(), "a list of numbers is not bytes");
   assert_eq!(call("reversed", Value::Bytes(vec![1, 2, 3])).unwrap(), Value::Bytes(vec![3, 2, 1]));
   assert!(call("size", Value::str("abc")).is_err());
 }

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use snapfire_fsr_core::{TypedArray, Value, ValueMap};
+use snapfire_fsr_core::{Value, ValueMap};
 use snapfire_fsr_runtime::{unix_now, SessionCell};
 
 use crate::codec::{CookieCodec, HmacCodec};
@@ -458,18 +458,7 @@ fn value_bytes(value: &Value) -> usize {
   match value {
     Value::Str(text) => text.len(),
     Value::Bytes(bytes) => bytes.len(),
-    Value::TypedArray(array) => match array {
-      TypedArray::I8(v) => std::mem::size_of_val(v.as_slice()),
-      TypedArray::U8(v) => std::mem::size_of_val(v.as_slice()),
-      TypedArray::I16(v) => std::mem::size_of_val(v.as_slice()),
-      TypedArray::U16(v) => std::mem::size_of_val(v.as_slice()),
-      TypedArray::I32(v) => std::mem::size_of_val(v.as_slice()),
-      TypedArray::U32(v) => std::mem::size_of_val(v.as_slice()),
-      TypedArray::I64(v) => std::mem::size_of_val(v.as_slice()),
-      TypedArray::U64(v) => std::mem::size_of_val(v.as_slice()),
-      TypedArray::F32(v) => std::mem::size_of_val(v.as_slice()),
-      TypedArray::F64(v) => std::mem::size_of_val(v.as_slice()),
-    },
+    Value::TypedArray(array) => array.as_le_bytes().len(),
     Value::Seq(items) => items.iter().map(value_bytes).sum::<usize>() + 8,
     Value::Map(map) => map_bytes(map) + 8,
     Value::Variant { tag, payload } => tag.len() + payload.as_deref().map_or(0, value_bytes),

@@ -2,7 +2,7 @@
 //! custom element property support off, so every prop of a custom element
 //! is coerced to a string.
 
-use snapfire_fsr_core::{TypedArray, Value};
+use snapfire_fsr_core::Value;
 
 use super::{write_attr, BOOLEAN};
 use crate::interp::{scalar_str, Fail};
@@ -32,27 +32,12 @@ fn coerce(value: &Value, out: &mut String) -> Result<(), Fail> {
       }
     }
     Value::Bytes(bytes) => coerce(&Value::seq(bytes.iter().map(|b| Value::UInt((*b).into())).collect::<Vec<Value>>()), out)?,
-    Value::TypedArray(array) => coerce(&Value::seq(elements(array)), out)?,
+    Value::TypedArray(array) => coerce(&Value::seq(array.items()), out)?,
     temporal @ Value::Variant { .. } if snapfire_fsr_core::value::typed::temporal(temporal).is_some() => out.push_str(snapfire_fsr_core::value::typed::temporal(temporal).map_or("", |(_, text)| text)),
     Value::Map(_) | Value::Variant { .. } | Value::Ref { .. } => out.push_str("[object Object]"),
     scalar => out.push_str(&scalar_str(scalar)?),
   }
   Ok(())
-}
-
-fn elements(array: &TypedArray) -> Vec<Value> {
-  match array {
-    TypedArray::I8(v) => v.iter().map(|n| Value::Int((*n).into())).collect(),
-    TypedArray::U8(v) => v.iter().map(|n| Value::UInt((*n).into())).collect(),
-    TypedArray::I16(v) => v.iter().map(|n| Value::Int((*n).into())).collect(),
-    TypedArray::U16(v) => v.iter().map(|n| Value::UInt((*n).into())).collect(),
-    TypedArray::I32(v) => v.iter().map(|n| Value::Int((*n).into())).collect(),
-    TypedArray::U32(v) => v.iter().map(|n| Value::UInt((*n).into())).collect(),
-    TypedArray::I64(v) => v.iter().map(|n| Value::Int((*n).into())).collect(),
-    TypedArray::U64(v) => v.iter().map(|n| Value::UInt((*n).into())).collect(),
-    TypedArray::F32(v) => v.iter().map(|f| Value::F32(*f)).collect(),
-    TypedArray::F64(v) => v.iter().map(|f| Value::F64(*f)).collect(),
-  }
 }
 
 pub(super) fn is_boolean(name: &str) -> bool {

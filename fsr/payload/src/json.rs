@@ -2,7 +2,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
 use serde_json::{json, Map as JsonMap, Value as Json};
 use snapfire_fsr_core::value::typed;
-use snapfire_fsr_core::{RefKind, TypedArray, Value, ValueMap};
+use snapfire_fsr_core::{RefKind, TypedElement, Value, ValueMap};
 use std::fmt;
 
 /// Largest integer JSON carries without loss, 2^53 - 1.
@@ -46,68 +46,6 @@ fn f64_to_json(v: f64) -> Json {
   }
 }
 
-fn typed_array_kind(a: &TypedArray) -> &'static str {
-  match a {
-    TypedArray::I8(_) => "i8",
-    TypedArray::U8(_) => "u8",
-    TypedArray::I16(_) => "i16",
-    TypedArray::U16(_) => "u16",
-    TypedArray::I32(_) => "i32",
-    TypedArray::U32(_) => "u32",
-    TypedArray::I64(_) => "i64",
-    TypedArray::U64(_) => "u64",
-    TypedArray::F32(_) => "f32",
-    TypedArray::F64(_) => "f64",
-  }
-}
-
-fn typed_array_le_bytes(a: &TypedArray) -> Vec<u8> {
-  macro_rules! bytes {
-    ($items:expr) => {
-      $items.iter().flat_map(|v| v.to_le_bytes()).collect()
-    };
-  }
-  match a {
-    TypedArray::I8(v) => bytes!(v),
-    TypedArray::U8(v) => v.clone(),
-    TypedArray::I16(v) => bytes!(v),
-    TypedArray::U16(v) => bytes!(v),
-    TypedArray::I32(v) => bytes!(v),
-    TypedArray::U32(v) => bytes!(v),
-    TypedArray::I64(v) => bytes!(v),
-    TypedArray::U64(v) => bytes!(v),
-    TypedArray::F32(v) => bytes!(v),
-    TypedArray::F64(v) => bytes!(v),
-  }
-}
-
-fn typed_array_from_le_bytes(kind: &str, bytes: &[u8]) -> Result<TypedArray, DecodeError> {
-  macro_rules! decode {
-    ($variant:ident, $ty:ty) => {{
-      let width = std::mem::size_of::<$ty>();
-      if bytes.len() % width != 0 {
-        return Err(err(format!("typed array `{kind}` byte length {} not a multiple of {width}", bytes.len())));
-      }
-      Ok(TypedArray::$variant(
-        bytes.chunks_exact(width).map(|c| <$ty>::from_le_bytes(c.try_into().unwrap())).collect(),
-      ))
-    }};
-  }
-  match kind {
-    "i8" => decode!(I8, i8),
-    "u8" => Ok(TypedArray::U8(bytes.to_vec())),
-    "i16" => decode!(I16, i16),
-    "u16" => decode!(U16, u16),
-    "i32" => decode!(I32, i32),
-    "u32" => decode!(U32, u32),
-    "i64" => decode!(I64, i64),
-    "u64" => decode!(U64, u64),
-    "f32" => decode!(F32, f32),
-    "f64" => decode!(F64, f64),
-    other => Err(err(format!("unknown typed array kind `{other}`"))),
-  }
-}
-
 pub fn value_to_json(value: &Value) -> Json {
   match value {
     Value::Null => Json::Null,
@@ -138,10 +76,7 @@ pub fn value_to_json(value: &Value) -> Json {
     Value::F64(v) => f64_to_json(*v),
     Value::Str(v) => json!(v.as_str()),
     Value::Bytes(v) => tag("b", vec![("v", json!(B64.encode(v)))]),
-    Value::TypedArray(a) => tag(
-      "ta",
-      vec![("k", json!(typed_array_kind(a))), ("v", json!(B64.encode(typed_array_le_bytes(a))))],
-    ),
+    Value::TypedArray(a) => tag("ta", vec![("k", json!(a.element().tag())), ("v", json!(B64.encode(a.as_le_bytes())))]),
     Value::Seq(items) => Json::Array(items.iter().map(value_to_json).collect()),
     Value::Map(map) => {
       if map.contains_key("$") {
@@ -261,8 +196,10 @@ fn decode_tagged(name: &str, map: &JsonMap<String, Json>) -> Result<Value, Decod
     }
     "ta" => {
       let kind = str_field(map, "k", name)?;
+      let element = TypedElement::of_tag(kind).ok_or_else(|| err(format!("unknown typed array kind `{kind}`")))?;
       let bytes = B64.decode(str_field(map, "v", name)?).map_err(|_| err("tag `ta` holds invalid base64"))?;
-      Ok(Value::TypedArray(typed_array_from_le_bytes(kind, &bytes)?))
+      let length = bytes.len();
+      Value::typed_array(element, bytes).ok_or_else(|| err(format!("typed array `{kind}` byte length {length} not a multiple of {}", element.bytes())))
     }
     "m" => {
       let entries = field(map, "v", name)?.as_array().ok_or_else(|| err("tag `m` field `v` must be an array"))?;

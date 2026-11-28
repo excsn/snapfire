@@ -45,7 +45,7 @@ fn scalars_and_containers_map_onto_the_value_model() {
   assert_eq!(of("a"), Type::list(Type::I64));
   assert_eq!(of("m"), Type::map(Type::F64));
   assert_eq!(of("bytes"), Type::Bytes);
-  assert_eq!(of("big"), Type::Array(snapfire_fsr_service::ScalarKind::I64));
+  assert_eq!(of("big"), Type::Array(snapfire_fsr_service::TypedElement::BigInt64));
   assert_eq!(of("r"), Type::named("Other"));
   assert_eq!(of("o"), Type::optional(Type::named("Other")));
   assert_eq!(of("lo"), Type::list(Type::optional(Type::named("Other"))));

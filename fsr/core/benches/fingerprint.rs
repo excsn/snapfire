@@ -5,7 +5,7 @@ fn island(series_len: usize) -> Node {
   let mut props = ValueMap::default();
   props.insert(
     "series".to_owned(),
-    Value::TypedArray(TypedArray::F64((0..series_len).map(|i| i as f64).collect())),
+    Value::TypedArray(TypedArray::from_f64s(&(0..series_len).map(|i| i as f64).collect::<Vec<_>>())),
   );
   props.insert("title".to_owned(), Value::str("servers"));
   Node::Client {

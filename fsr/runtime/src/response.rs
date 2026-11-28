@@ -1,6 +1,6 @@
 //! A response a body answers in place of data: what `new Response(...)`, `Response.json`, `Response.redirect` and `redirect()` make.
 
-use snapfire_fsr_core::{TypedArray, Value, ValueMap};
+use snapfire_fsr_core::{Value, ValueMap};
 
 /// The tag of the `Value::Variant` that holds an [`HttpResponse`]. Its payload is an object of `status`, `headers` and `body`: the headers an array of `[name, value]` pairs so a header may repeat; the body a string or bytes.
 pub const RESPONSE_TAG: &str = "$response";
@@ -82,7 +82,6 @@ impl HttpResponse {
     let body = match fields.get("body") {
       None | Some(Value::Null | Value::Undefined) => Vec::new(),
       Some(Value::Bytes(bytes)) => bytes.clone(),
-      Some(Value::TypedArray(TypedArray::U8(bytes))) => bytes.clone(),
       Some(Value::Str(text)) => text.as_bytes().to_vec(),
       Some(other) => return Err(format!("a response body of {other:?}")),
     };

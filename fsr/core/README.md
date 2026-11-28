@@ -32,7 +32,7 @@ snapfire_fsr_core = "0"
 use snapfire_fsr_core::{Fingerprint, ModuleId, Node, TypedArray, Value, ValueMap};
 
 let mut props = ValueMap::default();
-props.insert("series", Value::TypedArray(TypedArray::F64(vec![1.0, 2.5, 3.0])));
+props.insert("series", Value::TypedArray(TypedArray::from_f64s(&[1.0, 2.5, 3.0])));
 props.insert("title", Value::str("servers"));
 
 let page = Node::Seq(vec![

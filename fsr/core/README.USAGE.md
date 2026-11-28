@@ -36,7 +36,7 @@ This guide covers building values in the FSR value model, assembling a payload `
 * **`ValueMap`** - An object: its `Fields` in insertion order, shared by every clone. Aliased as `Props` for what goes into an island and as `Data` for what a loader returns.
 * **`Params`** - An `IndexMap<String, String>`, the matched route parameters. Strings, not values.
 * **Normalization** - An unsigned integer that fits `i128` belongs in `Value::Int`. `Value::uint` enforces it; `UInt` exists only for magnitudes above `i128::MAX`.
-* **Typed array** - `Value::TypedArray`, a numeric series held as one Rust `Vec` rather than one `Value` per element, mirroring the JavaScript `TypedArray` element set.
+* **Typed array** - `Value::TypedArray`, a numeric series held as its element and its items packed little-endian rather than one `Value` per element. It covers every JavaScript typed array but `Uint8Array`, which is `Value::Bytes`.
 * **Variant** - `Value::Variant`, a tag plus an optional payload. A Rust enum with data arrives in TypeScript as a discriminated union because the model carries the shape, not a map-shaped convention.
 * **Ref** - `Value::Ref`, a closed pair of kind and id. `RefKind::Action` names a server action, `RefKind::Module` names a client module.
 * **`Node`** - The payload tree, what a response renders to. Its variants are `Text`, `Raw`, `Seq`, `Client`, `Pending`, `Slot`, `Placed` and `Outlet`.
@@ -59,7 +59,7 @@ use snapfire_fsr_core::{Fingerprint, ModuleId, Node, TypedArray, Value, ValueMap
 
 fn chart_island(series: Vec<f64>) -> Node {
   let mut props = ValueMap::default();
-  props.insert("series".to_owned(), Value::TypedArray(TypedArray::F64(series)));
+  props.insert("series".to_owned(), Value::TypedArray(TypedArray::from_f64s(&series)));
   props.insert("title".to_owned(), Value::str("servers"));
 
   Node::Client {
@@ -179,14 +179,14 @@ let record = Value::Map(row);
 
 ## Carrying Bytes and Numeric Arrays
 
-`Value::Bytes` is an opaque byte string; `Value::TypedArray` is a numeric series whose element type is part of the value. Both avoid one `Value` per element and they never collide with each other or with a `Seq` of scalars.
+`Value::Bytes` is a byte string and what a `Uint8Array` is; `Value::TypedArray` is a numeric series of any other element, whose element is part of the value. Both avoid one `Value` per element and they never collide with each other or with a `Seq` of scalars.
 
 ```rust
 use snapfire_fsr_core::{Fingerprint, TypedArray, Value};
 
 let bytes = Value::Bytes(vec![1, 2, 3]);
-let series = Value::TypedArray(TypedArray::F64(vec![1.0, 2.5, 3.0]));
-let ids = Value::TypedArray(TypedArray::U32(vec![7, 9, 11]));
+let series = Value::TypedArray(TypedArray::from_f64s(&[1.0, 2.5, 3.0]));
+let ids = Value::TypedArray(TypedArray::from_u32s(&[7, 9, 11]));
 
 let as_seq = Value::Seq(vec![Value::F64(1.0), Value::F64(2.5), Value::F64(3.0)]);
 assert_ne!(series.fingerprint(), as_seq.fingerprint());
@@ -197,9 +197,24 @@ The element kind is part of the identity, so the same numbers held at two widths
 ```rust
 use snapfire_fsr_core::{Fingerprint, TypedArray, Value};
 
-let narrow = Value::TypedArray(TypedArray::F32(vec![1.0]));
-let wide = Value::TypedArray(TypedArray::F64(vec![1.0]));
+let narrow = Value::TypedArray(TypedArray::from_f32s(&[1.0]));
+let wide = Value::TypedArray(TypedArray::from_f64s(&[1.0]));
 assert_ne!(narrow.fingerprint(), wide.fingerprint());
+```
+
+Read the items back with the reader for the element, which answers `None` for an array of any other. `Value::typed_array` builds either form from an element and its packed bytes.
+
+```rust
+use snapfire_fsr_core::{TypedArray, TypedElement, Value};
+
+let series = TypedArray::from_f64s(&[1.0, 2.5]);
+assert_eq!(series.to_f64s(), Some(vec![1.0, 2.5]));
+assert_eq!(series.to_f32s(), None);
+assert_eq!(series.items(), vec![Value::F64(1.0), Value::F64(2.5)]);
+
+assert_eq!(Value::typed_array(TypedElement::Uint8, vec![1, 2]), Some(Value::Bytes(vec![1, 2])));
+assert_eq!(Value::typed_array(TypedElement::Int16, vec![0xfe, 0xff]), Some(Value::TypedArray(TypedArray::from_i16s(&[-2]))));
+assert_eq!(Value::typed_array(TypedElement::Int16, vec![1]), None);
 ```
 
 The ten kinds are `I8`, `U8`, `I16`, `U16`, `I32`, `U32`, `I64`, `U64`, `F32` and `F64`.
@@ -295,7 +310,7 @@ let both = Node::Seq(vec![markup, text]);
 use snapfire_fsr_core::{ModuleId, Node, TypedArray, Value, ValueMap};
 
 let mut props = ValueMap::default();
-props.insert("series".to_owned(), Value::TypedArray(TypedArray::F64(vec![1.0, 2.5, 3.0])));
+props.insert("series".to_owned(), Value::TypedArray(TypedArray::from_f64s(&[1.0, 2.5, 3.0])));
 
 let island = Node::Client {
   module: ModuleId::new("components/ServerChart.tsx", "default"),
@@ -396,8 +411,8 @@ let quiet = Value::F64(f64::NAN);
 let payload = Value::F64(f64::from_bits(0x7ff8_0000_0000_0001));
 assert_eq!(quiet.fingerprint(), payload.fingerprint());
 
-let a = Value::TypedArray(TypedArray::F64(vec![1.0, f64::NAN]));
-let b = Value::TypedArray(TypedArray::F64(vec![1.0, f64::from_bits(0x7ff8_0000_0000_0001)]));
+let a = Value::TypedArray(TypedArray::from_f64s(&[1.0, f64::NAN]));
+let b = Value::TypedArray(TypedArray::from_f64s(&[1.0, f64::from_bits(0x7ff8_0000_0000_0001)]));
 assert_eq!(a.fingerprint(), b.fingerprint());
 ```
 

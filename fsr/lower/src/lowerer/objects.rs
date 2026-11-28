@@ -299,9 +299,9 @@ let inner = inner_expr.as_member_expression().expect("matched as a member");
         Ok(Expr::Object(vec![Entry::Field(PROXY_TARGET.to_owned(), target), Entry::Field(PROXY_HANDLER.to_owned(), handler)]))
       }
       ("DisposableStack" | "AsyncDisposableStack", _) => Ok(crate::opaque_object(Expr::Object(vec![Entry::Field(super::writes::STACK.to_owned(), Expr::Array(Vec::new())), Entry::Field("disposed".to_owned(), Expr::Lit(Lit::Bool(false)))]))),
-      (name, source) if crate::TYPED_ELEMENTS.iter().any(|(n, _)| *n == name) => {
-        let element = crate::TYPED_ELEMENTS.iter().find(|(n, _)| *n == name).map(|(_, e)| *e).expect("matched");
-        Ok(Expr::Builtin { name: Builtin::TypedNew, args: vec![Expr::lit_str(element), source.unwrap_or(Expr::Lit(Lit::Float(0.0)))] })
+      (name, source) if snapfire_fsr_service::TypedElement::of_constructor(name).is_some() => {
+        let element = snapfire_fsr_service::TypedElement::of_constructor(name).expect("matched");
+        Ok(Expr::Builtin { name: Builtin::TypedNew, args: vec![Expr::lit_str(element.name()), source.unwrap_or(Expr::Lit(Lit::Float(0.0)))] })
       }
       ("Array", None) => Ok(Expr::Array(Vec::new())),
       ("Array", Some(first)) if args.len() == 1 => {

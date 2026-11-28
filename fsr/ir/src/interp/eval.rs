@@ -206,7 +206,7 @@ impl Env {
             match self.eval(e).await? {
               Value::Null | Value::Undefined => {}
               v => {
-                map.insert(name.as_str(), v);
+                map.insert(name.as_str(), leaves(self.settled(v))?);
               }
             }
           }

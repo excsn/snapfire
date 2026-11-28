@@ -10,16 +10,34 @@ test("integers are tagged on the way out and come back as numbers while they fit
   expect(decodeValue({ $: "f", v: "-inf" })).toEqual(-Infinity);
 });
 
-test("a u8 typed array goes back as the typed array it came as, and bytes the page made stay bytes", () => {
+test("a Uint8Array is bytes both ways and any other typed array travels under its element", () => {
   const typed = decodeValue({ $: "ta", k: "u8", v: "AQID" }) as Uint8Array;
   expect(typed instanceof Uint8Array).toBeTruthy();
   expect(Array.from(typed)).toEqual([1, 2, 3]);
-  expect(encodeValue(typed)).toEqual({ $: "ta", k: "u8", v: "AQID" });
+  expect(encodeValue(typed)).toEqual({ $: "b", v: "AQID" });
   expect(encodeValue(new Uint8Array([1, 2, 3]))).toEqual({ $: "b", v: "AQID" });
   expect(Array.from(decodeValue({ $: "b", v: "AQID" }) as Uint8Array)).toEqual([1, 2, 3]);
   const floats = encodeValue(new Float64Array([1.5])) as { $: string; k: string };
   expect([floats.$, floats.k]).toEqual(["ta", "f64"]);
   expect(Array.from(decodeValue(floats) as Float64Array)).toEqual([1.5]);
+  expect(encodeValue(new Int16Array([-2]))).toEqual({ $: "ta", k: "i16", v: "/v8=" });
+  expect(encodeValue(new Uint8ClampedArray([300, 7]))).toEqual({ $: "ta", k: "u8c", v: "/wc=" });
+  const clamped = decodeValue({ $: "ta", k: "u8c", v: "/wc=" });
+  expect(clamped instanceof Uint8ClampedArray).toBeTruthy();
+  expect(Array.from(clamped as Uint8ClampedArray)).toEqual([255, 7]);
+  expect(() => decodeValue({ $: "ta", k: "u9", v: "" })).toThrow("unknown typed array kind: u9");
+});
+
+test("a half-precision array travels under f16 where the engine has Float16Array", () => {
+  const Half = (globalThis as { Float16Array?: new (items: number[]) => ArrayBufferView }).Float16Array;
+  if (!Half) {
+    expect(() => decodeValue({ $: "ta", k: "f16", v: "AD4=" })).toThrow("this browser has no Float16Array");
+    return;
+  }
+  expect(encodeValue(new Half([1.5]) as never)).toEqual({ $: "ta", k: "f16", v: "AD4=" });
+  const half = decodeValue({ $: "ta", k: "f16", v: "AD4=" });
+  expect(half instanceof Half).toBeTruthy();
+  expect(Array.from(half as unknown as ArrayLike<number>)).toEqual([1.5]);
 });
 
 test("maps with a dollar key, variants and references survive a round trip", () => {

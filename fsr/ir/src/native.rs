@@ -115,7 +115,7 @@ impl<'a> Frame<'a> {
     let mut map = snapfire_fsr_core::ValueMap::default();
     for (name, value) in args {
       if !matches!(value, Value::Null | Value::Undefined) {
-        map.insert(name, value);
+        map.insert(name, crate::interp::leaves(self.env.settled_value(value))?);
       }
     }
     match self.env.ctx.natives.call_sync(module, method, map) {

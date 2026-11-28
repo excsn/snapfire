@@ -3,7 +3,7 @@ use snapfire_fsr_payload::{html_serialize, serialize_page};
 
 fn walked_page() -> Node {
   let mut props = ValueMap::default();
-  props.insert("series".to_owned(), Value::TypedArray(TypedArray::F64(vec![1.0, 2.5, 3.0])));
+  props.insert("series".to_owned(), Value::TypedArray(TypedArray::from_f64s(&[1.0, 2.5, 3.0])));
   Node::Seq(vec![
     Node::raw("<main><h1>Servers</h1>"),
     Node::Client {

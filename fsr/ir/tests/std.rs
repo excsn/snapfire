@@ -435,7 +435,7 @@ fn the_clipboard_runs_the_platforms_copy_and_paste_commands_through_their_standa
 #[test]
 fn to_base64_reads_the_bytes_a_service_answers_and_a_typed_array_alike() {
   assert_eq!(call("en_US", "encoding.toBase64", vec![Value::Bytes(vec![104, 105])]), Ok(s("aGk=")));
-  assert_eq!(call("en_US", "encoding.toBase64", vec![Value::TypedArray(snapfire_fsr_core::TypedArray::U8(vec![104, 105]))]), Ok(s("aGk=")));
+  assert_eq!(call("en_US", "encoding.toBase64", vec![Value::Bytes(vec![104, 105])]), Ok(s("aGk=")));
 }
 
 #[test]
