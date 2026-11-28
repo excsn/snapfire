@@ -14,6 +14,8 @@ pub mod doctor;
 pub mod features;
 pub mod migrate;
 pub mod new;
+#[cfg(feature = "desktop")]
+pub mod package;
 pub mod plugins;
 pub mod published;
 pub mod serve;

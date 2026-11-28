@@ -58,6 +58,9 @@ enum Command {
   #[cfg(feature = "web")]
   /// Writes the deploy tree: everything the host reads, laid out as a server wants it.
   Bundle(Bundle),
+  #[cfg(feature = "desktop")]
+  /// Builds the application into a signed macOS app: its binary, its deploy tree, Info.plist and icon.
+  Package(Package),
   /// Builds an application without serving it.
   Build(Build),
   /// Reports what a deployment would find wrong before it ships.
@@ -322,6 +325,22 @@ struct Bundle {
   /// Lists every directory the tree serves and every file the host reads.
   #[arg(long)]
   verbose: bool,
+}
+
+#[cfg(feature = "desktop")]
+#[derive(Args)]
+struct Package {
+  #[command(flatten)]
+  build: Build,
+  /// The directory to write the app and what it is assembled from into, defaulting to the project's dist/macos.
+  #[arg(long)]
+  out: Option<PathBuf>,
+  /// Signs with this identity, under the hardened runtime, in place of an ad hoc signature.
+  #[arg(long, value_name = "IDENTITY")]
+  sign: Option<String>,
+  /// Packages without running the checks first.
+  #[arg(long)]
+  no_doctor: bool,
 }
 
 #[derive(Args)]
@@ -665,6 +684,50 @@ fn types_row(checked: Option<&typecheck::Checked>, verbose: bool) -> ExitCode {
   if checked.errors() > 0 { ExitCode::from(1) } else { ExitCode::SUCCESS }
 }
 
+/// `fsr build`: the build with its report and its before and after programs.
+/// Answers whether the typecheck found no error, or the exit code of a failure.
+fn run_build(args: &Build) -> Result<bool, ExitCode> {
+  let mut programs = snapfire_fsr_cli::dev::programs_of(&args.app_dir);
+  programs.verbose = args.verbose;
+  let mut declared = std::collections::BTreeMap::new();
+  if let Err(e) = snapfire_fsr_cli::dev::run_programs("before", &programs.before, &programs, &mut declared) {
+    return Err(failed(e));
+  }
+  let emitted = assemble(&args.app_dir, args.options()).map_err(failed)?;
+  snapfire_fsr_cli::dev::print_report(&emitted.built.report, args.verbose);
+  match snapfire_fsr_cli::features::check(&args.app_dir, &emitted.built) {
+    Ok(lines) => lines.iter().for_each(|line| println!("{line}")),
+    Err(e) => return Err(failed(e)),
+  }
+  if args.verbose {
+    for path in &emitted.written {
+      println!("wrote {}", path.display());
+    }
+  }
+  types_row(emitted.checked.as_ref(), args.verbose);
+  let clean = emitted.checked.as_ref().is_none_or(|checked| checked.errors() == 0);
+  snapfire_fsr_cli::dev::run_programs("after", &programs.after, &programs, &mut declared).map_err(failed)?;
+  Ok(clean)
+}
+
+#[cfg(feature = "desktop")]
+fn run_package(args: Package) -> ExitCode {
+  match run_build(&args.build) {
+    Ok(true) => {}
+    Ok(false) => return ExitCode::from(1),
+    Err(code) => return code,
+  }
+  let options = snapfire_fsr_cli::package::PackageOptions::default().out(args.out).sign(args.sign).check(!args.no_doctor);
+  match snapfire_fsr_cli::package::run(&args.build.app_dir, options) {
+    Ok(packaged) => {
+      println!("{} {}, signed {}", packaged.app.display(), packaged.version, packaged.signed);
+      println!("beside it for release_app: {}, {}{}", packaged.plist.display(), packaged.tree.display(), packaged.icon.map(|icon| format!(", {}", icon.display())).unwrap_or_default());
+      ExitCode::SUCCESS
+    }
+    Err(e) => failed(e),
+  }
+}
+
 fn failed(e: impl std::fmt::Display) -> ExitCode {
   eprintln!("{e}");
   ExitCode::from(1)
@@ -756,34 +819,13 @@ fn main() -> ExitCode {
     },
     #[cfg(feature = "web")]
     Command::Bundle(args) => run_bundle(args),
-    Command::Build(args) => {
-      let mut programs = snapfire_fsr_cli::dev::programs_of(&args.app_dir);
-      programs.verbose = args.verbose;
-      let mut declared = std::collections::BTreeMap::new();
-      if let Err(e) = snapfire_fsr_cli::dev::run_programs("before", &programs.before, &programs, &mut declared) {
-        return failed(e);
-      }
-      match assemble(&args.app_dir, args.options()) {
-        Ok(emitted) => {
-          snapfire_fsr_cli::dev::print_report(&emitted.built.report, args.verbose);
-          match snapfire_fsr_cli::features::check(&args.app_dir, &emitted.built) {
-            Ok(lines) => lines.iter().for_each(|line| println!("{line}")),
-            Err(e) => return failed(e),
-          }
-          if args.verbose {
-            for path in emitted.written {
-              println!("wrote {}", path.display());
-            }
-          }
-          let code = types_row(emitted.checked.as_ref(), args.verbose);
-          match snapfire_fsr_cli::dev::run_programs("after", &programs.after, &programs, &mut declared) {
-            Ok(()) => code,
-            Err(e) => failed(e),
-          }
-        }
-        Err(e) => failed(e),
-      }
-    }
+    Command::Build(args) => match run_build(&args) {
+      Ok(true) => ExitCode::SUCCESS,
+      Ok(false) => ExitCode::from(1),
+      Err(code) => code,
+    },
+    #[cfg(feature = "desktop")]
+    Command::Package(args) => run_package(args),
     Command::Doctor(args) => match doctor::run_with(&snapfire_fsr_cli::serve::project_root(&args.app_dir), &doctor_options(&args)) {
       Ok(report) => {
         if args.verbose {
