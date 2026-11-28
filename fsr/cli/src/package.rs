@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use snapfire_fsr_host::config::{Config, DesktopDocument, DocumentRole, PACKAGED_TREE};
+use snapfire_fsr_host::config::{Config, DesktopDocument, DesktopFolder, DocumentRole, PACKAGED_TREE};
 
 use crate::BuildError;
 use crate::serve::project_root;
@@ -54,6 +54,8 @@ pub struct AppSpec {
   pub documents: Vec<DesktopDocument>,
   /// `[desktop] sandbox`: signed with `entitlements`.
   pub sandbox: bool,
+  /// `[desktop] folders`: the standard folders the sandbox opens.
+  pub folders: Vec<DesktopFolder>,
   /// `[mcp] http`: the app listens, which a sandbox must allow.
   pub listens: bool,
   /// The app has `#[mcp]` tools, so it carries `SDEF` and AppleScript can call them.
@@ -72,7 +74,7 @@ pub fn spec_of(config: &Config, executable: &str, fallback: &str, icon: bool) ->
   if section.shortcuts && !at_least(&minimum_macos, (13, 0)) {
     return Err(BuildError::Bundle(format!("package: [desktop] shortcuts needs minimum_macos = \"13.0\" or later, since App Intents arrived in macOS 13; it is {minimum_macos}")));
   }
-  Ok(AppSpec { name, identifier, executable: executable.to_owned(), icon, minimum_macos, documents: section.documents, sandbox: section.sandbox, listens: config.mcp.http, scriptable: false, shortcuts: section.shortcuts })
+  Ok(AppSpec { name, identifier, executable: executable.to_owned(), icon, minimum_macos, documents: section.documents, sandbox: section.sandbox, folders: section.folders, listens: config.mcp.http, scriptable: false, shortcuts: section.shortcuts })
 }
 
 /// Whether the version `version`, such as `13.4`, is at least `(major, minor)`.
@@ -306,8 +308,8 @@ pub fn info_plist(spec: &AppSpec) -> String {
 
 /// The entitlements plist for a sandboxed `spec`, `None` for one outside the sandbox: the App Sandbox, read and write
 /// access to what the user chooses in a dialog, app-scoped bookmarks so a chosen folder stays readable across launches,
-/// outgoing connections, which WebKit's networking process needs even for an app's own pages, and listening when
-/// `[mcp] http` serves on a port.
+/// outgoing connections, which WebKit's networking process needs even for an app's own pages, listening when
+/// `[mcp] http` serves on a port and each folder `[desktop] folders` names.
 pub fn entitlements(spec: &AppSpec) -> Option<String> {
   if !spec.sandbox {
     return None;
@@ -315,6 +317,11 @@ pub fn entitlements(spec: &AppSpec) -> Option<String> {
   let mut keys = vec!["com.apple.security.app-sandbox", "com.apple.security.files.user-selected.read-write", "com.apple.security.files.bookmarks.app-scope", "com.apple.security.network.client"];
   if spec.listens {
     keys.push("com.apple.security.network.server");
+  }
+  for folder in &spec.folders {
+    if !keys.contains(&folder.entitlement()) {
+      keys.push(folder.entitlement());
+    }
   }
   let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n");
   for key in keys {

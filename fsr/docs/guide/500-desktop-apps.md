@@ -153,6 +153,10 @@ The Mac App Store takes only sandboxed apps. `[desktop] sandbox = true` signs th
 | `files.bookmarks.app-scope` | keeping a chosen folder readable across launches |
 | `network.client` | WebKit's networking process, which the window's own pages go through |
 | `network.server` | only with `[mcp] http`, which listens |
+| `files.downloads.read-write` | only with `folders = ["downloads"]` |
+| `assets.pictures.read-write` | only with `folders = ["pictures"]`; `music` and `movies` work the same way |
+
+`[desktop] folders` lists the standard folders the app reads and writes without a dialog, for an app that saves to Downloads or opens the Pictures folder itself. Each one is an entitlement App Review asks about, so list only what the app needs. `folders` without `sandbox = true` is refused.
 
 `Entitlements.plist` is written beside the app as well. Inside the sandbox the app reads and writes only its own container and what the user chose. A file chosen in a dialog stays readable until the app quits. A folder the page opens with `remember: true` stays readable on every later launch:
 
@@ -190,6 +194,7 @@ version = "1.2.0"                    # default: the crate's version, else 0.1.0
 minimum_macos = "13.0"               # default: 12.0
 credits = "credits.html"             # .html or .rtf, shown in the About panel; none by default
 sandbox = true                       # sign for the App Sandbox; default false
+folders = ["downloads"]              # standard folders the sandbox opens: downloads, pictures, music, movies
 shortcuts = true                     # the #[mcp] tools as Shortcuts actions; needs minimum_macos 13.0 and Xcode
 ```
 

@@ -590,6 +590,9 @@ impl Config {
       }
       let section: DesktopSection = serde_json::from_value(serde_json::Value::Object(json))
         .map_err(|e| HostError::Config(at.clone(), format!("desktop: {e}")))?;
+      if !section.folders.is_empty() && !section.sandbox {
+        return Err(HostError::Config(at.clone(), "desktop.folders opens folders to a sandboxed app; set sandbox = true or remove it, since an app outside the sandbox reaches them already".to_owned()));
+      }
       Some(section)
     } else {
       None

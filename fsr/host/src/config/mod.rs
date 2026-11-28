@@ -1571,6 +1571,9 @@ pub struct DesktopSection {
   /// Offers the `#[mcp]` tools as Shortcuts actions, which needs `minimum_macos` 13.0 or later and Xcode.
   #[serde(default)]
   pub shortcuts: bool,
+  /// The standard folders a sandboxed app reads and writes without asking, beyond what the user chooses in a dialog.
+  #[serde(default)]
+  pub folders: Vec<DesktopFolder>,
   /// `[[desktop.documents]]`: the kinds of file the app opens from Finder.
   #[serde(default)]
   pub documents: Vec<DesktopDocument>,
@@ -1600,7 +1603,29 @@ pub struct McpSection {
 pub const MCP_KEYS: [&str; 4] = ["http", "token", "name", "instructions"];
 
 /// The `[desktop]` keys, in the order a refusal names them.
-pub const DESKTOP_KEYS: [&str; 11] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "credits", "sandbox", "shortcuts", "documents"];
+pub const DESKTOP_KEYS: [&str; 12] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "credits", "sandbox", "shortcuts", "folders", "documents"];
+
+/// A standard folder of the user's that `[desktop] folders` opens to a sandboxed app.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum DesktopFolder {
+  Downloads,
+  Pictures,
+  Music,
+  Movies,
+}
+
+impl DesktopFolder {
+  /// The entitlement that opens the folder for reading and writing.
+  pub fn entitlement(self) -> &'static str {
+    match self {
+      DesktopFolder::Downloads => "com.apple.security.files.downloads.read-write",
+      DesktopFolder::Pictures => "com.apple.security.assets.pictures.read-write",
+      DesktopFolder::Music => "com.apple.security.assets.music.read-write",
+      DesktopFolder::Movies => "com.apple.security.assets.movies.read-write",
+    }
+  }
+}
 
 /// One kind of file the app opens: its name in Finder, its extensions
 /// without the dot and whether the app views or edits it.

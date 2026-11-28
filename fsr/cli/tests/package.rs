@@ -179,6 +179,26 @@ fn a_sandboxed_app_is_entitled_to_the_folders_the_user_chose_and_their_bookmarks
 }
 
 #[test]
+fn a_sandboxed_app_is_entitled_to_the_standard_folders_it_names() {
+  let config = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\nsandbox = true\nfolders = [\"downloads\", \"pictures\", \"music\", \"movies\"]\n")).unwrap();
+  let entitlements = read_plist(&package::entitlements(&package::spec_of(&config, "notes", "notes", false).unwrap()).unwrap());
+  assert_eq!(entitlements["com.apple.security.files.downloads.read-write"], true);
+  assert_eq!(entitlements["com.apple.security.assets.pictures.read-write"], true);
+  assert_eq!(entitlements["com.apple.security.assets.music.read-write"], true);
+  assert_eq!(entitlements["com.apple.security.assets.movies.read-write"], true);
+
+  let none = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\nsandbox = true\n")).unwrap();
+  let entitlements = read_plist(&package::entitlements(&package::spec_of(&none, "notes", "notes", false).unwrap()).unwrap());
+  assert!(entitlements.get("com.apple.security.files.downloads.read-write").is_none(), "{entitlements}");
+
+  let unknown = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\nsandbox = true\nfolders = [\"desktop\"]\n")).unwrap_err().to_string();
+  assert!(unknown.contains("desktop"), "{unknown}");
+
+  let unsandboxed = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\nfolders = [\"downloads\"]\n")).unwrap_err().to_string();
+  assert!(unsandboxed.contains("sandbox"), "an app outside the sandbox reaches every folder already: {unsandboxed}");
+}
+
+#[test]
 fn an_app_with_tools_is_scriptable_through_the_dictionary_written_beside_it() {
   let config = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\n")).unwrap();
   let mut spec = package::spec_of(&config, "notes", "notes", false).unwrap();
