@@ -62,7 +62,7 @@ stock = ["auth", "oidc", "passkey", "tera", "tls", "grpc", "graphql", "http", "s
 
 [dependencies]
 fibre = "0.6"
-fibre_logging = "0.5.7"
+fibre_logging = "0.6"
 fibre_tracing = "0.6"
 tracing-subscriber = { version = "0.3", features = ["registry", "std", "fmt"] }
 parking_lot = "0.13"
