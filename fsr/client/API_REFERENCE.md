@@ -211,6 +211,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [isDesktop](#isdesktop)
   * [openFile and openExternal](#openfile-and-openexternal)
   * [openFolder, saveFile and showInFolder](#openfolder-savefile-and-showinfolder)
+  * [allowedFolders and forgetFolder](#allowedfolders-and-forgetfolder)
   * [onOpenFiles](#onopenfiles)
   * [FileFilter and the Option Types](#filefilter-and-the-option-types)
 * [18. Error Handling](#18-error-handling)
@@ -1711,9 +1712,15 @@ The clipboard of a terminal program. Terminal only.
 
 ### openFolder, saveFile and showInFolder
 
-* `openFolder(options?: OpenFolderOptions): Promise<string | null>`: the system's folder dialog. Resolves to the chosen folder's absolute path, `null` when the user cancels.
+* `openFolder(options?: OpenFolderOptions): Promise<string | null>`: the system's folder dialog. Resolves to the chosen folder's absolute path, `null` when the user cancels. With `remember: true` the folder stays readable on later launches, by the window and by the app's binary when an AI client starts it. Rejects when it cannot be kept.
 * `saveFile(options?: SaveFileOptions): Promise<string | null>`: the system's save dialog. Resolves to the absolute path chosen, `null` when the user cancels. Nothing is written to it.
 * `showInFolder(path: string): Promise<void>`: opens the system's file manager on the folder holding `path`, or on `path` itself when it is a folder. Rejects when `path` does not exist.
+* Each rejects as `openFile` does outside a desktop window.
+
+### allowedFolders and forgetFolder
+
+* `allowedFolders(): Promise<string[]>`: the folders `openFolder` was asked to remember, in the order they were chosen.
+* `forgetFolder(path: string): Promise<boolean>`: stops remembering `path`. `false` when it was not remembered.
 * Each rejects as `openFile` does outside a desktop window.
 
 ### onOpenFiles
@@ -1726,7 +1733,7 @@ The clipboard of a terminal program. Terminal only.
 
 * `interface FileFilter { name: string; extensions: string[] }`: a label and its extensions without the dot.
 * `interface OpenFileOptions { multiple?: boolean; filters?: FileFilter[] }`: `multiple` defaults to false.
-* `interface OpenFolderOptions { title?: string; directory?: string }`: the dialog's title and the folder it starts in.
+* `interface OpenFolderOptions { title?: string; directory?: string; remember?: boolean }`: the dialog's title, the folder it starts in and whether to keep the chosen folder.
 * `interface SaveFileOptions { name?: string; directory?: string; filters?: FileFilter[] }`: the file name offered, the folder it starts in and the extensions it shows.
 
 ## 18. Error Handling
@@ -1770,7 +1777,7 @@ Thrown by `signIn`, `enrol` and `answer`.
 | a host-only or terminal-only member in a browser | `<name> runs in a host only`, `<name> runs in a terminal page only` |
 | a `native` without `f` | `<name> runs on the server only` |
 | `loadScript` | rejects with `<src> did not load` |
-| `openFile`, `openExternal`, `openFolder`, `saveFile`, `showInFolder` | reject with `<name> runs only in an fsr --desktop window` or the window's message |
+| `openFile`, `openExternal`, `openFolder`, `allowedFolders`, `forgetFolder`, `saveFile`, `showInFolder` | reject with `<name> runs only in an fsr --desktop window` or the window's message |
 | a `getBy` or `getAllBy` query | `TestingLibraryElementError` |
 
 ### Silent Degradations

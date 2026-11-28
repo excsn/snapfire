@@ -34,7 +34,9 @@ The window installs a bridge before the page's scripts run. A page reaches it th
 | --- | --- | --- |
 | `isDesktop()` | whether the page is in a desktop window | `boolean` |
 | `openFile({ multiple, filters })` | the system's open dialog | the chosen paths or `null` |
-| `openFolder({ title, directory })` | the system's folder dialog | the chosen path or `null` |
+| `openFolder({ title, directory, remember })` | the system's folder dialog; `remember` keeps the folder readable on later launches | the chosen path or `null` |
+| `allowedFolders()` | the folders kept with `remember` | their paths |
+| `forgetFolder(path)` | stops keeping one | whether it was kept |
 | `saveFile({ name, directory, filters })` | the system's save dialog, which asks before replacing a file | the chosen path or `null` |
 | `showInFolder(path)` | Finder opened on the file's folder | nothing |
 | `openExternal(url)` | an `http`, `https` or `mailto` link handed to the system | nothing |
@@ -140,6 +142,28 @@ A packaged app is a deployment, so it behaves like one:
 - **Its session key is the machine's own.** The scaffold's `production.toml` holds a placeholder key the host refuses. A packaged app makes a key on first launch and keeps it in `~/Library/Application Support/<name>/session.toml`, readable by its owner alone, so no key ships inside the app.
 - **Its tree is read-only and carries what `fsr bundle` carries** (chapter 303). A `[files]` root is not in it. Anything the app writes belongs outside the app: the user's own folders, a dialog's answer or the app's data directory.
 
+## The App Sandbox and remembered folders
+
+The Mac App Store takes only sandboxed apps. `[desktop] sandbox = true` signs the app with entitlements for the App Sandbox:
+
+| Entitlement | Why |
+| --- | --- |
+| `app-sandbox` | the sandbox itself |
+| `files.user-selected.read-write` | reading and writing what the user chooses in a dialog or drops on the app |
+| `files.bookmarks.app-scope` | keeping a chosen folder readable across launches |
+| `network.client` | WebKit's networking process, which the window's own pages go through |
+| `network.server` | only with `[mcp] http`, which listens |
+
+`Entitlements.plist` is written beside the app for `release_app` to sign with too. Inside the sandbox the app reads and writes only its own container and what the user chose. A file chosen in a dialog stays readable until the app quits. A folder the page opens with `remember: true` stays readable on every later launch:
+
+```tsx
+const folder = await openFolder({ title: "Open a folder of images", remember: true });
+```
+
+The folder is kept as a security-scoped bookmark in the app's data directory, which in the sandbox is inside its container. `loader` restores the bookmarks each time the binary starts, before the host reads anything. That includes the binary an AI client starts with `--mcp`, so a tool can read a folder the user opened in the window once. A folder that was moved is found under its new path. One that was deleted is dropped. `allowedFolders` and `forgetFolder` let the page show the list and remove from it.
+
+Signing for the store, with an Apple Distribution identity, a provisioning profile and an installer package, is not part of `fsr package` yet.
+
 ## AI clients and scripts
 
 A packaged app can be used by an AI agent or a script as well as by a person. Mark native methods `#[mcp]` (chapter [207](207-ai-clients-and-the-command-line.md)) and have `main` check for `--mcp`, `tools` and `call` before it opens the window. Then the binary inside the app is the server and the command:
@@ -165,6 +189,7 @@ icon = "icon.png"                    # relative to the project root; .png or .ic
 version = "1.2.0"                    # default: the crate's version, else 0.1.0
 minimum_macos = "13.0"               # default: 12.0
 credits = "credits.html"             # .html or .rtf, shown in the About panel; none by default
+sandbox = true                       # sign for the App Sandbox; default false
 ```
 
 ```sh
@@ -219,7 +244,7 @@ Run `fsr package app` first, so the tree and plist are current, then `release_ap
 
 ## A worked example: Pymizer
 
-Pymizer is an image compressor built this way. It shows an image and its compressed version side by side under a divider. It encodes with ten codecs, MozJPEG, WebP, AVIF, JPEG XL and WebP 2 among them, and it works through a folder of images in one go. The interface is TypeScript and React. The codecs are Rust and C/C++ libraries running in the host's process. Its source is not public, so this section shows the parts that matter here.
+Pymizer is an image compressor built this way. It shows an image and its compressed version side by side under a divider. It encodes with ten codecs, MozJPEG, WebP, AVIF, JPEG XL and WebP 2 among them. It works through a folder of images in one go. The interface is TypeScript and React. The codecs are Rust and C/C++ libraries running in the host's process. Its source is not public, so this section shows the parts that matter here.
 
 Its `[desktop]` section names the app and the files Finder opens with it:
 
@@ -255,7 +280,7 @@ The page uses the bridge for every file it touches. Each call has a browser fall
 | What the user does | In the app | In a browser |
 | --- | --- | --- |
 | Open files | `openFile({ multiple: true, filters })`, then the paths go to the studio | a hidden `<input type="file">` and an upload |
-| Open a folder | `openFolder(...)`, and the host lists the images in it | a folder `<input>` |
+| Open a folder | `openFolder(...)`; the host lists the images in it | a folder `<input>` |
 | Open with Pymizer in Finder | `onOpenFiles` | not offered |
 | Save a result | `saveFile({ name, directory, filters })`, then `showInFolder` | the host writes it beside the original |
 | Export every file | `openFolder(...)` for the destination | a new folder in Downloads |

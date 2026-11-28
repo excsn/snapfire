@@ -129,6 +129,10 @@ A client sends the token as `Authorization: Bearer <token>` and POSTs one JSON-R
 
 A packaged desktop app serves its pages through `app://` with no port. With `http = true` it opens `server.listen` for `/__fsr/mcp` alone and every other path there answers 404. Its token is made on first launch and kept in `~/Library/Application Support/<name>/session.toml` beside the session key, readable by its owner alone. The configuration reads that file over anything the app shipped.
 
+## Inside the App Sandbox
+
+A sandboxed desktop app can read only what the user chose. The binary an AI client starts is sandboxed too, so a path the client passes is refused with "Operation not permitted" unless it is inside a folder the user opened in the window with `openFolder({ remember: true })`. Chapter [500](500-desktop-apps.md) covers remembered folders. A tool should say so in its error, since the AI then tells the user what to do.
+
 ## The command line
 
 The same tools answer a terminal, with no AI client and no JSON-RPC:

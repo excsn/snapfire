@@ -1511,6 +1511,16 @@ async function exportAll(write: (folder: string) => Promise<void>) {
 }
 ```
 
+In a sandboxed app a folder the user chose is readable until the app quits. `remember: true` keeps it readable on later launches, by the window and by the app's binary when an AI client starts it. `allowedFolders` lists the kept folders and `forgetFolder` drops one:
+
+```tsx
+import { allowedFolders, forgetFolder, openFolder } from "@snapfire/fsr/desktop";
+
+const folder = await openFolder({ title: "Open a folder of images", remember: true });
+const kept = await allowedFolders();
+await forgetFolder(kept[0]);
+```
+
 A packaged app that declares document types receives the files macOS opens with it. `onOpenFiles` hands them over, including any that arrived before the page subscribed:
 
 ```tsx

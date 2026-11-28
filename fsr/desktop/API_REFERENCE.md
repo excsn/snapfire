@@ -8,6 +8,7 @@ A SnapFire FSR host in a native window over the system webview, with menus, file
   * [Desktop](#desktop)
   * [loader](#loader)
   * [MachineSession](#machinesession)
+  * [Folders](#folders)
 * [2. The Window](#2-the-window)
   * [run](#run)
   * [Window](#window)
@@ -43,13 +44,26 @@ A host in a window of its own, answering `app://localhost` in process with no po
 
 ### loader
 
-* `loader(dev: impl AsRef<Path>) -> Result<Loader, Error>`: `Loader::packaged_or(dev)`. Inside a macOS app it adds `machine_session(data_dir_here(packaged_name()))`'s file as an extra configuration file, so `session.key` and `mcp.token` are the machine's own.
+* `loader(dev: impl AsRef<Path>) -> Result<Loader, Error>`: `Loader::packaged_or(dev)`. Inside a macOS app it adds `machine_session(data_dir_here(packaged_name()))`'s file as an extra configuration file, so `session.key` and `mcp.token` are the machine's own. It also restores the kept `Folders`.
 * `packaged_name() -> Option<String>`: the stem of the `.app` this process runs from, when `packaged_tree` finds its tree.
 
 ### MachineSession
 
 * `pub struct MachineSession { pub file: PathBuf, pub key: String, pub mcp_token: String }`, `#[non_exhaustive]`.
 * `machine_session(dir: &Path) -> Result<MachineSession, Error>`: the session key and the MCP token in `dir/session.toml`, as `[session] key` and `[mcp] token`. When either is missing the file is written again, mode `0600` on Unix, with a fresh value of 32 random bytes in hex for each one it lacked and the one it held kept.
+
+### Folders
+
+The folders the user chose to keep. On macOS each is a security-scoped bookmark, so an app in the App Sandbox reads it again on a later launch and so does its binary when an AI client starts it. Elsewhere the path itself is kept.
+
+* `pub struct Folders`, `Debug`, `Clone`.
+* `FOLDERS_FILE: &str = "folders.json"`: the file under the data directory, mode `0600` on Unix.
+* `Folders::at(dir: &Path) -> Folders`. `Folders::here(name: &str) -> Option<Folders>`: under `data_dir_here(name)`.
+* `Folders::remember(&self, folder: &Path) -> Result<(), Error>`: keeps `folder`, replacing its bookmark when it was kept. Not a folder is `Error`.
+* `Folders::forget(&self, folder: &Path) -> Result<bool, Error>`: `false` when it was not kept.
+* `Folders::paths(&self) -> Vec<PathBuf>`: in the order they were chosen.
+* `Folders::restore(&self) -> Vec<PathBuf>`: resolves each bookmark and starts access to it for the life of the process. A folder that no longer resolves is dropped from the file. A stale bookmark is made again under the folder's new path.
+* `loader` calls `restore` inside a macOS app before anything reads the configuration.
 
 ## 2. The Window
 
@@ -94,7 +108,8 @@ A host in a window of its own, answering `app://localhost` in process with no po
 
 * `bridge_call(body: &str) -> Result<Call, (Option<u64>, String)>`: reads one posted message. A refusal carries the id when there was one.
 * `pub struct Call { pub id: u64, pub method: Method }`.
-* `pub enum Method { OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> }, OpenExternal { url: String }, OpenFolder { title: Option<String>, directory: Option<String> }, SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> }, ShowInFolder { path: String }, TakeOpenedFiles }`.
+* `pub enum Method { OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> }, OpenExternal { url: String }, OpenFolder { title: Option<String>, directory: Option<String>, remember: bool }, AllowedFolders, ForgetFolder { path: String }, SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> }, ShowInFolder { path: String }, TakeOpenedFiles }`.
+* `OpenFolder` with `remember` keeps the chosen folder with `Folders::remember` before it answers. `AllowedFolders` answers `Folders::paths` and `ForgetFolder` answers `Folders::forget`, both over `Folders::here` of the window's name. `ForgetFolder` without a path is refused.
 * `OpenFile`, `OpenFolder` and `SaveFile` are answered through `rfd::FileDialog` on the window's thread. `OpenExternal` is answered through `open::that_detached` when `external_allowed` holds. `ShowInFolder` opens `folder_to_show(path)` and is refused when that is `None`. `TakeOpenedFiles` answers `Opened::take` as an array of strings.
 * `external_allowed(url: &str) -> bool`: `http`, `https` or `mailto` with something after the scheme.
 * `folder_to_show(path: &Path) -> Option<PathBuf>`: `path` when it is a folder, its parent when it is a file, `None` when it does not exist.

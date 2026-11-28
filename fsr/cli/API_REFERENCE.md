@@ -979,18 +979,21 @@ The locale data a build writes for the host.
 * The version is `[desktop] version`, else the crate's version, else `0.1.0`.
 * An `.icns` icon is copied. Any other image is resized with `sips` into an iconset and converted with `iconutil`. The path is relative to the project root.
 * The plist is checked with `plutil -lint`. The tree is `bundle::run_checked` into `<out>/fsr`.
-* The app is signed with `codesign --force --sign -` or with `--sign <identity> --options runtime --timestamp`. Then `codesign --verify --strict` checks it.
+* With `[desktop] sandbox`, `Entitlements.plist` is written beside the app and checked with `plutil -lint`. The app is signed with it. Without, a stale one is removed.
+* The app is signed with `codesign --force --sign -` or with `--sign <identity> --options runtime --timestamp`, adding `--entitlements` for a sandboxed app. Then `codesign --verify --strict` checks it.
 * `pub struct PackageOptions { pub out: Option<PathBuf>, pub sign: Option<String>, pub check: bool }`, `#[non_exhaustive]`, `Default`. Setters `out`, `sign` and `check`, each returning `Self`.
-* `pub struct Packaged { pub app: PathBuf, pub version: String, pub out: PathBuf, pub plist: PathBuf, pub icon: Option<PathBuf>, pub credits: Option<PathBuf>, pub tree: PathBuf, pub signed: String }`, `#[non_exhaustive]`. `signed` is the identity or `ad hoc`.
+* `pub struct Packaged { pub app: PathBuf, pub version: String, pub out: PathBuf, pub plist: PathBuf, pub icon: Option<PathBuf>, pub credits: Option<PathBuf>, pub entitlements: Option<PathBuf>, pub tree: PathBuf, pub signed: String }`, `#[non_exhaustive]`. `signed` is the identity or `ad hoc`.
 * `package::credits_into(from: Option<&Path>, out: &Path) -> Result<Option<PathBuf>, BuildError>`: copies `from` into `out` as `Credits.html` or `Credits.rtf` after its extension and removes the other. `None` removes both. Any other extension is `BuildError::Bundle`.
 * `package::CREDITS_FILES`: `["Credits.html", "Credits.rtf"]`.
 * `package::spec_of(config: &Config, executable: &str, fallback: &str, icon: bool) -> Result<AppSpec, BuildError>`: the name is `[desktop] name`, else `fallback`. A missing `[desktop] identifier` is `BuildError::Bundle`.
-* `pub struct AppSpec { pub name: String, pub identifier: String, pub executable: String, pub icon: bool, pub minimum_macos: String, pub documents: Vec<DesktopDocument> }`, `#[non_exhaustive]`.
+* `pub struct AppSpec { pub name: String, pub identifier: String, pub executable: String, pub icon: bool, pub minimum_macos: String, pub documents: Vec<DesktopDocument>, pub sandbox: bool, pub listens: bool }`, `#[non_exhaustive]`. `sandbox` is `[desktop] sandbox` and `listens` is `[mcp] http`.
+* `package::entitlements(spec: &AppSpec) -> Option<String>`: `None` outside the sandbox. Otherwise a plist setting `com.apple.security.app-sandbox`, `files.user-selected.read-write`, `files.bookmarks.app-scope` and `network.client`, which WebKit's networking process needs, plus `network.server` when `listens`.
+* `package::ENTITLEMENTS`: `"Entitlements.plist"`.
 * `package::info_plist(spec: &AppSpec) -> String`: `CFBundleName`, `CFBundleDisplayName`, `CFBundleIdentifier`, `CFBundleExecutable`, `CFBundlePackageType` `APPL`, both versions as `@VERSION@`, `LSMinimumSystemVersion`, `NSHighResolutionCapable`, `CFBundleIconFile` `AppIcon` with an icon and one `CFBundleDocumentTypes` entry per document with its name, extensions, role and `LSHandlerRank` `Alternate`.
 * `package::crate_binary(messages: &str, manifest: &Path) -> Result<CrateBinary, BuildError>`: the binary of the package at `manifest` among `cargo --message-format=json` lines. With several, the one named after the package's directory.
 * `pub struct CrateBinary { pub executable: PathBuf, pub name: String, pub version: String }`, `#[non_exhaustive]`.
 * `package::assemble(out: &Path, name: &str, binary: &Path, executable: &str, version: &str) -> Result<PathBuf, BuildError>`: lays out `<out>/<name>.app`, replacing one already there.
-* `package::sign(app: &Path, identity: Option<&str>) -> Result<(), BuildError>`.
+* `package::sign(app: &Path, identity: Option<&str>, entitlements: Option<&Path>) -> Result<(), BuildError>`.
 * `package::desktop_binary() -> Result<PathBuf, BuildError>`: `$FSR_DESKTOP`, else `fsr-desktop` from `snapfire_fsr_desktop` at its `VERSION` with the `stock` feature, built into `<cache>/snapfire/desktop/<version>/<arch>-<os>/bin/` as `server::binary` builds `fsr-server`.
 * `package::OUT`: `"dist/macos"`. `package::PLIST`: `"Info.plist"`. `package::ICON_FILE`: `"AppIcon.icns"`. `package::TREE`: `"fsr"`. `package::VERSION_MARK`: `"@VERSION@"`. `package::MINIMUM_MACOS`: `"12.0"`.
 

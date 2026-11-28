@@ -1487,6 +1487,7 @@ icon = "icon.png"                    # relative to the project root; .png or .ic
 version = "1.2.0"                    # default: the crate's version, else 0.1.0
 minimum_macos = "13.0"               # default: 12.0
 credits = "credits.html"             # .html or .rtf, shown in the About panel; none by default
+sandbox = true                       # sign for the App Sandbox, which the Mac App Store requires
 
 [[desktop.documents]]                # the files Finder offers to open with the app
 name = "Note"

@@ -220,6 +220,7 @@ icon = "icon.png"                 # fsr package: .png or .icns, relative to the 
 version = "1.2.0"                 # fsr package: the app's version; the crate's without it
 minimum_macos = "13.0"            # fsr package: the oldest macOS it runs on; 12.0 without it
 credits = "credits.html"          # fsr package: .html or .rtf the About panel shows, relative to the project root
+sandbox = false                   # fsr package: true signs the app for the App Sandbox, which the Mac App Store requires
 
 [[desktop.documents]]             # fsr package: a kind of file Finder opens with the app
 name = "Receipt"
