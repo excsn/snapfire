@@ -1388,6 +1388,13 @@ The native methods `fsr build` read as `#[mcp]`, served as MCP tools.
   * 403 when `Origin` is present and not `localhost`, `127.0.0.1` or `[::1]` on any port.
   * 405 with `Allow: POST` for any other method.
   * A POST of one message is answered 200 `application/json`, or 202 with no body for a notification. A body that is not JSON is 400.
+* `mcp::script_commands(tools: &[Tool]) -> Vec<ScriptCommand>`: each tool as an AppleScript command named by its method in words, or by the whole tool name when two share a method.
+  * `pub struct ScriptCommand { pub name: String, pub code: String, pub tool: String, pub description: String, pub parameters: Vec<ScriptParameter> }`. `code` is `FSRtC001` onward.
+  * `pub struct ScriptParameter { pub name: String, pub key: String, pub code: String, pub kind: ScriptKind, pub optional: bool }`. `name` is the camelCase key in words. `code` is `P001` onward, one per name across the dictionary.
+  * `pub enum ScriptKind { Text, Real, Boolean, Json }`. `Json` is an array or an object passed as JSON text.
+* `mcp::scripting_definition(title: &str, tools: &[Tool]) -> String`: the `.sdef` with one suite, code `FSRt`, whose commands answer through `SCRIPT_COMMAND_CLASS` and return text.
+* `mcp::SCRIPT_COMMAND_CLASS: &str = "FSRToolCommand"`.
+* `async fn mcp::script_call(server: &Server, command: &str, arguments: Map<String, Json>) -> Result<String, String>`: calls the tool behind a command. `Ok` is the answer's JSON text. `Err` is a failed call's text or an unknown command.
 * `async fn mcp::command(server: &Server, args: &[String]) -> Result<String, String>`: the command line.
   * `["tools"]` lists each tool with the first sentence of its description and one `key=<type>` line per argument, `(optional)` when not required.
   * `["call", tool, "key=value", ...]` reads each value as its schema's type says: a number, `true` or `false`, the text for a string and JSON otherwise. An unknown key, a missing required one or a value of the wrong type is `Err` before the call.

@@ -48,7 +48,7 @@ A chapter marked **everyone** is one both need. Nothing in the app developer cha
 - [204. Reloading in place](204-reloading-in-place.md), the tables a request reads, what a reload swaps and what it refuses and why `fsr dev` reloads in place instead of restarting. Platform developers.
 - [205. Sites](205-sites.md), a team's application built as a site, the shell that mounts it under a path, what passes between shell and site, one sitemap across them and how a deploy switches a site to a new version. Everyone.
 - [206. What a request did](206-what-a-request-did.md), the trace behind a slow or wrong page: the seven spans the framework opens, reading them with no collector wired, what they cost when nobody is watching and how to get them out. Everyone.
-- [207. AI clients and the command line](207-ai-clients-and-the-command-line.md), `#[mcp]` on a native method, the tools file the build writes, MCP over stdio and over HTTP with a token, the same tools from a terminal and what a client is told. Everyone.
+- [207. AI clients, scripts and the command line](207-ai-clients-and-the-command-line.md), `#[mcp]` on a native method, the tools file the build writes, MCP over stdio and over HTTP with a token, the same tools from a terminal and from AppleScript and what a client is told. Everyone.
 
 **Tooling:**
 

@@ -1,4 +1,4 @@
-# 207. AI clients and the command line
+# 207. AI clients, scripts and the command line
 
 The question this chapter answers: how does an AI agent, a script or a person at a terminal call what an application does, without a second implementation of it?
 
@@ -11,8 +11,9 @@ A native method (chapter [201](201-graduating-to-rust.md)) is already typed from
 - **MCP over stdio**: an AI client such as Claude Code or Claude Desktop starts the application's binary and calls its tools over standard input and output.
 - **MCP over HTTP**: a client reaches a running application at `/__fsr/mcp` with a bearer token.
 - **The command line**: `<binary> tools` lists the tools and `<binary> call <tool> key=value...` calls one.
+- **AppleScript**, in a packaged desktop app: each tool is a command in the app's scripting dictionary.
 
-MCP is the Model Context Protocol, the way AI clients find and call tools. All three run the same method the page calls through `ctx.native`. Nothing is written twice and nothing can drift, because the build reads the tool's description and schemas from the same source as the page's TypeScript declarations.
+MCP is the Model Context Protocol, the way AI clients find and call tools. All of them run the same method the page calls through `ctx.native`. Nothing is written twice and nothing can drift, because the build reads the tool's description and schemas from the same source as the page's TypeScript declarations.
 
 ## Marking a method
 
@@ -154,6 +155,27 @@ $ pymizer call tools_measure path=photo.png target=85
 ```
 
 Each value is read as the input schema types it: a number, `true` or `false`, the text itself for a string and JSON for an array or an object. A missing argument, an unknown one or a value of the wrong type is refused before the call. A failed call prints its error to standard error and exits 1.
+
+## AppleScript
+
+A packaged desktop app with tools is scriptable. `fsr package` writes `Tools.sdef` from the tools file and sets `NSAppleScriptEnabled` and `OSAScriptingDefinition` in its `Info.plist`. Each tool is a command named by its method in words, with a labelled parameter per argument:
+
+```applescript
+tell application "Pymizer"
+  measure path "/Users/me/photo.png" settings "{\"codec\":{\"kind\":\"avif\"}}" target 85
+end tell
+```
+
+| In the tool | In the script |
+| --- | --- |
+| `tools_replace_all` | the command `replace all`; `tools replace all` when two modules share the method name |
+| `decodingSpeed: f64` | the parameter `decoding speed`, a real |
+| a string, a bool | text, a boolean |
+| an array or an object | text holding JSON |
+
+The command answers the tool's result as JSON text. A failed call raises error -10000 with the result as its message, so `try` catches it. Script Editor's Open Dictionary shows the commands with their descriptions.
+
+The command runs in the app that is already open, or launches it, on the window's thread. The window waits for the answer like the script does. macOS asks the user once before another app may script it.
 
 ## What a client is told
 
