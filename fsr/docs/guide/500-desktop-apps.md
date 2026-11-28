@@ -151,6 +151,7 @@ identifier = "com.excsn.pymizer"     # CFBundleIdentifier
 icon = "icon.png"                    # relative to the project root; .png or .icns
 version = "1.2.0"                    # default: the crate's version, else 0.1.0
 minimum_macos = "13.0"               # default: 12.0
+credits = "credits.html"             # .html or .rtf, shown in the About panel; none by default
 ```
 
 ```sh
@@ -165,13 +166,17 @@ It runs `fsr build`, builds the binary (the crate in release or `fsr-desktop`) a
 dist/macos/
   Info.plist        the template, @VERSION@ in both version keys
   AppIcon.icns      made from the icon with sips and iconutil
+  Credits.html      the credits file; Credits.rtf for an .rtf
   fsr/              the deploy tree fsr bundle writes
   Pymizer.app/
     Contents/MacOS/<binary>
     Contents/Info.plist
     Contents/Resources/AppIcon.icns
+    Contents/Resources/Credits.html
     Contents/Resources/fsr/
 ```
+
+The application menu on macOS holds About above Quit. About opens the system's own About panel, which shows the icon, the name and the version from `Info.plist` and the credits file below them. Links in the credits open in the browser. Keep the file short: a line or two that names the app's makers and what it is built with.
 
 An ad hoc signature runs on the machine that made it. `--sign` with a Developer ID signs under the hardened runtime with a secure timestamp, which notarization needs. It runs the checks of chapter 304 first. `--no-doctor` skips them.
 
@@ -180,24 +185,71 @@ An ad hoc signature runs on the machine that made it. `--sign` with a Developer 
 The parts `fsr package` writes beside the app are the ones `release_app` takes, so a release builds, signs, notarizes and publishes the same app with no second copy of the plist, the icon or the tree. `release_app` copies a resource directory whole:
 
 ```toml
-name = "pymizer"
-version_package = "pymizer"
-repo = "excsn/pymizer"
-tap = "excsn/homebrew-tap"
-cask = "packaging/pymizer.rb"
+name = "notes"
+version_package = "notes"
+repo = "example/notes"
+tap = "example/homebrew-tap"
+cask = "packaging/notes.rb"
 
 [bundle]
-name = "Pymizer.app"
-identifier = "com.excsn.pymizer"
+name = "Notes.app"
+identifier = "com.example.notes"
 info_plist = "dist/macos/Info.plist"
-resources = ["dist/macos/fsr", "dist/macos/AppIcon.icns"]
+resources = ["dist/macos/fsr", "dist/macos/AppIcon.icns", "dist/macos/Credits.html"]
 
 [[bundle.binary]]
-package = "pymizer"
-name = "pymizer"
+package = "notes"
+name = "notes"
 ```
 
 Run `fsr package app` first, so the tree and plist are current, then `release_app build`.
+
+## A worked example: Pymizer
+
+Pymizer is an image compressor built this way. It shows an image and its compressed version side by side under a divider. It encodes with ten codecs, MozJPEG, WebP, AVIF, JPEG XL and WebP 2 among them, and it works through a folder of images in one go. The interface is TypeScript and React. The codecs are Rust and C/C++ libraries running in the host's process. Its source is not public, so this section shows the parts that matter here.
+
+Its `[desktop]` section names the app and the files Finder opens with it:
+
+```toml
+[desktop]
+name = "Pymizer"
+identifier = "com.excsn.pymizer"
+icon = "icon.png"
+credits = "credits.html"
+
+[[desktop.documents]]
+name = "Image"
+extensions = ["png", "jpg", "jpeg", "webp", "avif", "gif", "bmp", "tif", "tiff", "qoi", "jxl", "wp2"]
+
+[[desktop.documents]]
+name = "Photoshop document"
+extensions = ["psd", "psb"]
+```
+
+Its `main` is the one under "An application with a crate opens its own window". It registers a native, `studio`, that holds the open files and runs the encoders. It also registers plain handlers that answer image bytes, because the page shows the original and the result through `<img>` tags:
+
+```rust
+let host = builder
+  .native("studio", studio.clone())
+  .handler("GET", "/files/side/{side}", move |ctx, _| files::shown(shown.clone(), ctx))
+  .handler("GET", "/files/thumb/{id}", move |ctx, _| files::thumb(thumb.clone(), ctx))
+  .handler("POST", "/files/upload", move |_, input| files::upload(upload.clone(), input))
+  .build()?;
+```
+
+The page uses the bridge for every file it touches. Each call has a browser fallback, so `fsr dev app` in a browser runs the same page:
+
+| What the user does | In the app | In a browser |
+| --- | --- | --- |
+| Open files | `openFile({ multiple: true, filters })`, then the paths go to the studio | a hidden `<input type="file">` and an upload |
+| Open a folder | `openFolder(...)`, and the host lists the images in it | a folder `<input>` |
+| Open with Pymizer in Finder | `onOpenFiles` | not offered |
+| Save a result | `saveFile({ name, directory, filters })`, then `showInFolder` | the host writes it beside the original |
+| Export every file | `openFolder(...)` for the destination | a new folder in Downloads |
+
+The host reads and writes the files itself. The page only passes paths, so even a folder of large Photoshop files never crosses the bridge as bytes.
+
+The signed app is 45 MB with all ten codecs in it. With 252 images open it used about 177 MB, because the studio keeps at most four decoded images and decodes its neighbours ahead of time.
 
 ## Lab
 

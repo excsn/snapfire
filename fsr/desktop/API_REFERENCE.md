@@ -70,9 +70,9 @@ A host in a window of its own, answering `app://localhost` in process with no po
 
 ### Menus
 
-* `menus(platform: Platform, name: &str) -> Vec<MenuSpec>`: the application's menu first on macOS and File first elsewhere, then Edit and History.
+* `menus(platform: Platform, name: &str) -> Vec<MenuSpec>`: the application's menu first on macOS with About above Quit. File first elsewhere, then Edit and History.
 * `pub struct MenuSpec { pub title: String, pub entries: Vec<Entry> }`.
-* `pub enum Entry { Command(Command), Undo, Redo, Cut, Copy, Paste, SelectAll, Separator }`.
+* `pub enum Entry { Command(Command), About, Undo, Redo, Cut, Copy, Paste, SelectAll, Separator }`. `About` opens the system's About panel with the name and version from `Info.plist` and the `Credits.html` or `Credits.rtf` in `Contents/Resources`.
 * `pub enum Command { Back, Forward, Reload, Quit }`. `Command::ALL` lists the four.
 * `shortcut(command: Command, platform: Platform) -> Option<&'static str>`, in muda's accelerator syntax. Windows' Quit has none.
 * `effect(command: Command) -> Effect`.

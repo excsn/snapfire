@@ -79,6 +79,15 @@ fn macos_leads_with_the_app_menu_and_windows_and_linux_with_file() {
 }
 
 #[test]
+fn the_macos_app_menu_opens_with_about_and_the_others_have_none() {
+  use desktop::{Command, Entry, Platform};
+  let first = |platform| desktop::menus(platform, "Uploads").remove(0).entries;
+  assert_eq!(first(Platform::MacOs), [Entry::About, Entry::Separator, Entry::Command(Command::Quit)]);
+  assert_eq!(first(Platform::Windows), [Entry::Command(Command::Quit)]);
+  assert_eq!(first(Platform::Linux), [Entry::Command(Command::Quit)]);
+}
+
+#[test]
 fn the_jar_sends_back_what_the_host_set_until_it_expires_or_is_cleared() {
   let mut jar = desktop::CookieJar::default();
   jar.store("sf_session=abc; Path=/; HttpOnly; SameSite=Lax; Max-Age=3600", 1_000);

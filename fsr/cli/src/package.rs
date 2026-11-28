@@ -22,6 +22,10 @@ pub const PLIST: &str = "Info.plist";
 /// The icon in the output directory and in `Contents/Resources`.
 pub const ICON_FILE: &str = "AppIcon.icns";
 
+/// The names the About panel reads its credits from, in the output
+/// directory and in `Contents/Resources`.
+pub const CREDITS_FILES: [&str; 2] = ["Credits.html", "Credits.rtf"];
+
 /// The deploy tree in the output directory, copied whole into `Contents/Resources`.
 pub const TREE: &str = PACKAGED_TREE;
 
@@ -186,6 +190,36 @@ fn icon_into(from: &Path, to: &Path) -> Result<(), BuildError> {
   std::fs::remove_dir_all(&set).map_err(|e| BuildError::Io(set, e))
 }
 
+/// Copies `from` into `out` as `Credits.html` or `Credits.rtf` after its
+/// extension, removing the other. With no `from`, removes both.
+pub fn credits_into(from: Option<&Path>, out: &Path) -> Result<Option<PathBuf>, BuildError> {
+  let kept = match from {
+    None => None,
+    Some(from) => {
+      let extension = from.extension().map(|ext| ext.to_string_lossy().to_ascii_lowercase());
+      let name = match extension.as_deref() {
+        Some("html") => CREDITS_FILES[0],
+        Some("rtf") => CREDITS_FILES[1],
+        _ => return Err(BuildError::Bundle(format!("package: [desktop] credits {} must be a .html or .rtf file", from.display()))),
+      };
+      Some((from, out.join(name)))
+    }
+  };
+  for name in CREDITS_FILES {
+    let stale = out.join(name);
+    if stale.exists() && kept.as_ref().is_none_or(|(_, to)| *to != stale) {
+      std::fs::remove_file(&stale).map_err(|e| BuildError::Io(stale, e))?;
+    }
+  }
+  match kept {
+    None => Ok(None),
+    Some((from, to)) => {
+      std::fs::copy(from, &to).map_err(|e| BuildError::Io(from.to_path_buf(), e))?;
+      Ok(Some(to))
+    }
+  }
+}
+
 fn tool(command: &mut Command) -> Result<(), BuildError> {
   let name = command.get_program().to_string_lossy().into_owned();
   let output = command.output().map_err(|e| BuildError::Bundle(format!("package: {name}: {e}")))?;
@@ -211,7 +245,7 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), BuildError> {
 
 /// Lays out `<name>.app` in `out` from what `out` holds: `binary` as
 /// `Contents/MacOS/<executable>`, the Info.plist template with `version`
-/// filled in, the icon when there is one and the tree. A previous app of
+/// filled in, the icon and the credits when there are any and the tree. A previous app of
 /// that name is replaced.
 pub fn assemble(out: &Path, name: &str, binary: &Path, executable: &str, version: &str) -> Result<PathBuf, BuildError> {
   let app = out.join(format!("{name}.app"));
@@ -228,6 +262,11 @@ pub fn assemble(out: &Path, name: &str, binary: &Path, executable: &str, version
   std::fs::write(contents.join("Info.plist"), template.replace(VERSION_MARK, version)).map_err(|e| BuildError::Io(contents.join("Info.plist"), e))?;
   if out.join(ICON_FILE).is_file() {
     std::fs::copy(out.join(ICON_FILE), resources.join(ICON_FILE)).map_err(|e| BuildError::Io(out.join(ICON_FILE), e))?;
+  }
+  for name in CREDITS_FILES {
+    if out.join(name).is_file() {
+      std::fs::copy(out.join(name), resources.join(name)).map_err(|e| BuildError::Io(out.join(name), e))?;
+    }
   }
   copy_tree(&out.join(TREE), &resources.join(PACKAGED_TREE))?;
   Ok(app)
@@ -284,6 +323,7 @@ pub struct Packaged {
   /// The Info.plist template, the icon when there is one and the tree, each in `out`.
   pub plist: PathBuf,
   pub icon: Option<PathBuf>,
+  pub credits: Option<PathBuf>,
   pub tree: PathBuf,
   pub signed: String,
 }
@@ -321,6 +361,7 @@ pub fn run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError> 
       None
     }
   };
+  let credits = credits_into(section.credits.as_ref().map(|file| root.join(file)).as_deref(), &out)?;
   let spec = spec_of(&config, &executable, &directory, icon.is_some())?;
   let plist = out.join(PLIST);
   std::fs::write(&plist, info_plist(&spec)).map_err(|e| BuildError::Io(plist.clone(), e))?;
@@ -330,5 +371,5 @@ pub fn run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError> 
 
   let bundle = assemble(&out, &spec.name, &binary, &executable, &version)?;
   sign(&bundle, options.sign.as_deref())?;
-  Ok(Packaged { app: bundle, version, out, plist, icon, tree, signed: options.sign.unwrap_or_else(|| "ad hoc".to_owned()) })
+  Ok(Packaged { app: bundle, version, out, plist, icon, credits, tree, signed: options.sign.unwrap_or_else(|| "ad hoc".to_owned()) })
 }

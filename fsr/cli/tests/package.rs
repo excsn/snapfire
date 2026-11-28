@@ -83,6 +83,31 @@ fn an_app_needs_a_bundle_identifier() {
 }
 
 #[test]
+fn credits_are_read_from_the_section_and_kept_beside_the_app_as_credits_html_or_rtf() {
+  let root = project("\n[desktop]\nidentifier = \"com.example.notes\"\ncredits = \"about/credits.html\"\n");
+  let config = Config::load(&root).unwrap();
+  assert_eq!(config.desktop.and_then(|d| d.credits).as_deref(), Some("about/credits.html"));
+
+  let out = scratch("credits");
+  std::fs::create_dir_all(root.join("about")).unwrap();
+  std::fs::write(root.join("about/credits.html"), "<p>Built with <a href=\"https://example.com\">FSR</a></p>").unwrap();
+  let kept = package::credits_into(Some(&root.join("about/credits.html")), &out).unwrap();
+  assert_eq!(kept, Some(out.join("Credits.html")));
+  assert!(std::fs::read_to_string(out.join("Credits.html")).unwrap().contains("FSR"));
+
+  std::fs::write(root.join("about/credits.rtf"), "{\\rtf1 FSR}").unwrap();
+  assert_eq!(package::credits_into(Some(&root.join("about/credits.rtf")), &out).unwrap(), Some(out.join("Credits.rtf")));
+  assert!(!out.join("Credits.html").exists(), "one credits file at a time");
+
+  assert_eq!(package::credits_into(None, &out).unwrap(), None);
+  assert!(!out.join("Credits.rtf").exists(), "a section without credits leaves none from an earlier package");
+
+  std::fs::write(root.join("about/credits.txt"), "FSR").unwrap();
+  let err = package::credits_into(Some(&root.join("about/credits.txt")), &out).unwrap_err().to_string();
+  assert!(err.contains(".html or .rtf"), "{err}");
+}
+
+#[test]
 fn the_crate_build_names_the_packages_binary_and_its_version() {
   let manifest = Path::new("/w/pymizer/Cargo.toml");
   let messages = [
@@ -120,12 +145,15 @@ fn the_app_is_laid_out_from_the_plist_template_the_icon_and_the_tree_beside_it()
   assert_eq!(std::fs::read(contents.join("MacOS/notes-app")).unwrap(), b"#!/bin/sh\n");
   assert_eq!(std::fs::read_to_string(contents.join("Info.plist")).unwrap(), "<plist><string>1.4.0</string></plist>");
   assert_eq!(std::fs::read(contents.join("Resources").join(package::ICON_FILE)).unwrap(), b"icns");
+  assert!(!contents.join("Resources/Credits.html").exists(), "no credits beside the app, none inside it");
   let tree = contents.join("Resources").join(snapfire_fsr_host::config::PACKAGED_TREE);
   assert_eq!(std::fs::read_to_string(tree.join("app/generated/plan.sexp")).unwrap(), "(plan 2)");
   assert_eq!(snapfire_fsr_host::config::packaged_tree(&contents.join("MacOS/notes-app")), Some(tree));
   assert!(std::fs::read_to_string(out.join(package::PLIST)).unwrap().contains("@VERSION@"), "the template beside the app keeps its mark");
 
   std::fs::remove_file(out.join(package::ICON_FILE)).unwrap();
+  std::fs::write(out.join("Credits.html"), "<p>FSR</p>").unwrap();
   let again = package::assemble(&out, "Notes", &binary, "notes-app", "1.5.0").unwrap();
   assert!(!again.join("Contents/Resources").join(package::ICON_FILE).exists(), "a second package starts from an empty app");
+  assert_eq!(std::fs::read_to_string(again.join("Contents/Resources/Credits.html")).unwrap(), "<p>FSR</p>", "the standard About panel reads Credits.html from Resources");
 }

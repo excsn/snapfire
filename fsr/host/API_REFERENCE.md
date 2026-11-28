@@ -589,9 +589,9 @@ One `[[auth.methods]]` entry.
 
 `[desktop]`. Read by `fsr --desktop`, `fsr package` and `snapfire_fsr_desktop`. The host reads none of it.
 
-* `pub struct config::DesktopSection { pub name: Option<String>, pub serve: DesktopServe, pub cookies: DesktopCookies, pub identifier: Option<String>, pub icon: Option<String>, pub version: Option<String>, pub minimum_macos: Option<String>, pub documents: Vec<DesktopDocument> }`, `#[non_exhaustive]`.
+* `pub struct config::DesktopSection { pub name: Option<String>, pub serve: DesktopServe, pub cookies: DesktopCookies, pub identifier: Option<String>, pub icon: Option<String>, pub version: Option<String>, pub minimum_macos: Option<String>, pub credits: Option<String>, pub documents: Vec<DesktopDocument> }`, `#[non_exhaustive]`.
 * `name`: the start of the window title, before the page's own title.
-* `identifier`, `icon`, `version`, `minimum_macos` and `documents` are what `fsr package` writes into a macOS app. `icon` is relative to the project root.
+* `identifier`, `icon`, `version`, `minimum_macos`, `credits` and `documents` are what `fsr package` writes into a macOS app. `icon` and `credits` are relative to the project root.
 * `pub struct config::DesktopDocument { pub name: String, pub extensions: Vec<String>, pub role: DocumentRole }`, `#[non_exhaustive]`: one `[[desktop.documents]]` table.
 * `pub enum config::DocumentRole { Viewer, Editor }`: `"viewer"` (default) or `"editor"`.
 * `config::DESKTOP_KEYS`: the keys `[desktop]` takes. Any other is refused with `HostError::Config` naming it.

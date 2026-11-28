@@ -89,6 +89,9 @@ pub struct MenuSpec {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Entry {
   Command(Command),
+  /// The system's About panel, which shows the app's name, version and the
+  /// `Credits.html` or `Credits.rtf` in its `Contents/Resources`.
+  About,
   Undo,
   Redo,
   Cut,
@@ -99,14 +102,14 @@ pub enum Entry {
 }
 
 /// The menu bar on `platform`: the application's own menu first on macOS,
-/// File first elsewhere, then Edit and History.
+/// with About above Quit, File first elsewhere, then Edit and History.
 pub fn menus(platform: Platform, name: &str) -> Vec<MenuSpec> {
   let first = match platform {
-    Platform::MacOs => name.to_owned(),
-    Platform::Windows | Platform::Linux => "File".to_owned(),
+    Platform::MacOs => MenuSpec { title: name.to_owned(), entries: vec![Entry::About, Entry::Separator, Entry::Command(Command::Quit)] },
+    Platform::Windows | Platform::Linux => MenuSpec { title: "File".to_owned(), entries: vec![Entry::Command(Command::Quit)] },
   };
   vec![
-    MenuSpec { title: first, entries: vec![Entry::Command(Command::Quit)] },
+    first,
     MenuSpec { title: "Edit".to_owned(), entries: vec![Entry::Undo, Entry::Redo, Entry::Separator, Entry::Cut, Entry::Copy, Entry::Paste, Entry::SelectAll] },
     MenuSpec { title: "History".to_owned(), entries: vec![Entry::Command(Command::Back), Entry::Command(Command::Forward), Entry::Separator, Entry::Command(Command::Reload)] },
   ]
@@ -133,6 +136,7 @@ impl Menus {
             commands.push((item.id().clone(), command));
             submenu.append(&item)
           }
+          Entry::About => submenu.append(&PredefinedMenuItem::about(Some(&format!("About {name}")), None)),
           Entry::Undo => submenu.append(&PredefinedMenuItem::undo(None)),
           Entry::Redo => submenu.append(&PredefinedMenuItem::redo(None)),
           Entry::Cut => submenu.append(&PredefinedMenuItem::cut(None)),

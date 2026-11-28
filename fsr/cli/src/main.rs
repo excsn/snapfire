@@ -59,7 +59,7 @@ enum Command {
   /// Writes the deploy tree: everything the host reads, laid out as a server wants it.
   Bundle(Bundle),
   #[cfg(feature = "desktop")]
-  /// Builds the application into a signed macOS app: its binary, its deploy tree, Info.plist and icon.
+  /// Builds the application into a signed macOS app: its binary, its deploy tree, Info.plist, icon and credits.
   Package(Package),
   /// Builds an application without serving it.
   Build(Build),
@@ -721,7 +721,7 @@ fn run_package(args: Package) -> ExitCode {
   match snapfire_fsr_cli::package::run(&args.build.app_dir, options) {
     Ok(packaged) => {
       println!("{} {}, signed {}", packaged.app.display(), packaged.version, packaged.signed);
-      println!("beside it for release_app: {}, {}{}", packaged.plist.display(), packaged.tree.display(), packaged.icon.map(|icon| format!(", {}", icon.display())).unwrap_or_default());
+      println!("beside it for release_app: {}, {}{}", packaged.plist.display(), packaged.tree.display(), [packaged.icon, packaged.credits].into_iter().flatten().map(|file| format!(", {}", file.display())).collect::<String>());
       ExitCode::SUCCESS
     }
     Err(e) => failed(e),

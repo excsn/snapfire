@@ -1486,6 +1486,7 @@ identifier = "com.example.notes"     # CFBundleIdentifier
 icon = "icon.png"                    # relative to the project root; .png or .icns
 version = "1.2.0"                    # default: the crate's version, else 0.1.0
 minimum_macos = "13.0"               # default: 12.0
+credits = "credits.html"             # .html or .rtf, shown in the About panel; none by default
 
 [[desktop.documents]]                # the files Finder offers to open with the app
 name = "Note"
@@ -1499,11 +1500,13 @@ The output directory holds what the app is assembled from:
 dist/macos/
   Info.plist        # the template, @VERSION@ in both version keys
   AppIcon.icns      # when [desktop] icon is set
+  Credits.html      # when [desktop] credits is set; Credits.rtf for an .rtf
   fsr/              # the deploy tree fsr bundle writes
   Notes.app/
     Contents/MacOS/<binary>
     Contents/Info.plist
     Contents/Resources/AppIcon.icns
+    Contents/Resources/Credits.html
     Contents/Resources/fsr/
 ```
 
@@ -1564,7 +1567,7 @@ useEffect(() => onOpenFiles((paths) => navigate(`/?path=${encodeURIComponent(pat
 name = "Notes.app"
 identifier = "com.example.notes"
 info_plist = "dist/macos/Info.plist"
-resources = ["dist/macos/fsr", "dist/macos/AppIcon.icns"]
+resources = ["dist/macos/fsr", "dist/macos/AppIcon.icns", "dist/macos/Credits.html"]
 
 [[bundle.binary]]
 package = "notes"

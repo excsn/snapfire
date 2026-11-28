@@ -7,7 +7,7 @@ Desktop mode is experimental and tried on macOS only. The Windows and Linux code
 ## What it gives an application
 
 - **A window from the application's own `main`.** `Desktop::from_config(...).run(host)` opens an `Arc<Host>` the application built, with its `.native(...)` modules and `.handler(...)` routes.
-- **A menu bar.** The application's menu holds Quit. Edit holds undo, redo and the clipboard. History holds Back, Forward and Reload.
+- **A menu bar.** The application's menu holds About and Quit. Edit holds undo, redo and the clipboard. History holds Back, Forward and Reload.
 - **The bridge `@snapfire/fsr/desktop` calls.** The system's open, folder and save dialogs, Show in Finder and links opened in the system's browser.
 - **Files opened from Finder.** Open With, a drop on the Dock icon, a double-click and the files named at launch reach the page's `onOpenFiles`.
 - **A host that finds itself inside a `.app`.** `loader(env!("CARGO_MANIFEST_DIR"))` reads the project in development and the deploy tree under `Contents/Resources/fsr` once packaged, with a session key of the machine's own.

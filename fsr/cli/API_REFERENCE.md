@@ -970,14 +970,16 @@ The locale data a build writes for the host.
 
 * `package::run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError>`: packages an application already built.
 * A project with a `Cargo.toml` is built with `cargo build --release` and packages its binary under the binary target's name. A project without one packages `fsr-desktop` under that name.
-* The output directory holds `Info.plist` with `@VERSION@` in both version keys, `AppIcon.icns` when `[desktop] icon` is set, the deploy tree `fsr/` and `<name>.app`. The app is assembled from the other three.
-* `<name>.app/Contents` holds `MacOS/<executable>`, `Info.plist` with the version filled in, `Resources/AppIcon.icns` and `Resources/fsr/`.
+* The output directory holds `Info.plist` with `@VERSION@` in both version keys, `AppIcon.icns` when `[desktop] icon` is set, `Credits.html` or `Credits.rtf` when `[desktop] credits` is set, the deploy tree `fsr/` and `<name>.app`. The app is assembled from the rest.
+* `<name>.app/Contents` holds `MacOS/<executable>`, `Info.plist` with the version filled in, `Resources/AppIcon.icns`, the credits file and `Resources/fsr/`.
 * The version is `[desktop] version`, else the crate's version, else `0.1.0`.
 * An `.icns` icon is copied. Any other image is resized with `sips` into an iconset and converted with `iconutil`. The path is relative to the project root.
 * The plist is checked with `plutil -lint`. The tree is `bundle::run_checked` into `<out>/fsr`.
 * The app is signed with `codesign --force --sign -` or with `--sign <identity> --options runtime --timestamp`. Then `codesign --verify --strict` checks it.
 * `pub struct PackageOptions { pub out: Option<PathBuf>, pub sign: Option<String>, pub check: bool }`, `#[non_exhaustive]`, `Default`. Setters `out`, `sign` and `check`, each returning `Self`.
-* `pub struct Packaged { pub app: PathBuf, pub version: String, pub out: PathBuf, pub plist: PathBuf, pub icon: Option<PathBuf>, pub tree: PathBuf, pub signed: String }`, `#[non_exhaustive]`. `signed` is the identity or `ad hoc`.
+* `pub struct Packaged { pub app: PathBuf, pub version: String, pub out: PathBuf, pub plist: PathBuf, pub icon: Option<PathBuf>, pub credits: Option<PathBuf>, pub tree: PathBuf, pub signed: String }`, `#[non_exhaustive]`. `signed` is the identity or `ad hoc`.
+* `package::credits_into(from: Option<&Path>, out: &Path) -> Result<Option<PathBuf>, BuildError>`: copies `from` into `out` as `Credits.html` or `Credits.rtf` after its extension and removes the other. `None` removes both. Any other extension is `BuildError::Bundle`.
+* `package::CREDITS_FILES`: `["Credits.html", "Credits.rtf"]`.
 * `package::spec_of(config: &Config, executable: &str, fallback: &str, icon: bool) -> Result<AppSpec, BuildError>`: the name is `[desktop] name`, else `fallback`. A missing `[desktop] identifier` is `BuildError::Bundle`.
 * `pub struct AppSpec { pub name: String, pub identifier: String, pub executable: String, pub icon: bool, pub minimum_macos: String, pub documents: Vec<DesktopDocument> }`, `#[non_exhaustive]`.
 * `package::info_plist(spec: &AppSpec) -> String`: `CFBundleName`, `CFBundleDisplayName`, `CFBundleIdentifier`, `CFBundleExecutable`, `CFBundlePackageType` `APPL`, both versions as `@VERSION@`, `LSMinimumSystemVersion`, `NSHighResolutionCapable`, `CFBundleIconFile` `AppIcon` with an icon and one `CFBundleDocumentTypes` entry per document with its name, extensions, role and `LSHandlerRank` `Alternate`.

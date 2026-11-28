@@ -1559,13 +1559,17 @@ pub struct DesktopSection {
   /// The oldest macOS the app runs on, `12.0`.
   #[serde(default)]
   pub minimum_macos: Option<String>,
+  /// What the About panel shows under the version: a `.html` or `.rtf`
+  /// file, relative to the project root.
+  #[serde(default)]
+  pub credits: Option<String>,
   /// `[[desktop.documents]]`: the kinds of file the app opens from Finder.
   #[serde(default)]
   pub documents: Vec<DesktopDocument>,
 }
 
 /// The `[desktop]` keys, in the order a refusal names them.
-pub const DESKTOP_KEYS: [&str; 8] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "documents"];
+pub const DESKTOP_KEYS: [&str; 9] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "credits", "documents"];
 
 /// One kind of file the app opens: its name in Finder, its extensions
 /// without the dot and whether the app views or edits it.
