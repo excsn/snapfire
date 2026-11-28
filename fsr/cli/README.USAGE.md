@@ -1562,7 +1562,7 @@ useEffect(() => onOpenFiles((paths) => navigate(`/?path=${encodeURIComponent(pat
 
 ### Releasing with release_app
 
-`release_app` signs the app `fsr package` built again with your Developer ID for a notarized dmg, or with your App Store identities for a Mac App Store package. It keeps the app's entitlements and everything in it:
+`release_app` signs the app `fsr package` built again: with your Developer ID for a notarized dmg or with your App Store identities for a Mac App Store package. It keeps the app's entitlements and everything in it. Its config is `.release_app/config.toml` in the app's repository:
 
 ```toml
 [bundle]
@@ -1571,7 +1571,7 @@ identifier = "com.example.notes"
 app = "dist/macos/Notes.app"
 
 [store]
-profile = "packaging/notes.provisionprofile"
+profile = ".release_app/notes.provisionprofile"
 ```
 
 Run `fsr package app` before `release_app check`, which fails when the app was built at another version than the crate's.

@@ -226,22 +226,24 @@ An ad hoc signature runs on the machine that made it. `--sign` with a Developer 
 
 ## Releasing
 
-`release_app` releases the app `fsr package` built. It signs it again with your Developer ID for a notarized dmg and a Homebrew cask, or with your App Store identities for a Mac App Store package. It keeps the entitlements the app was signed with, so the sandbox, the scripting dictionary and the Shortcuts actions all survive the release:
+`release_app` releases the app `fsr package` built. It signs it again with your Developer ID for a notarized dmg and a Homebrew cask. For the Mac App Store it signs it with your App Store identities instead. It keeps the entitlements the app was signed with, so the sandbox, the scripting dictionary and the Shortcuts actions all survive the release. Its config is `.release_app/config.toml` in the app's repository:
 
 ```toml
 name = "notes"
 version_package = "notes"
-repo = "example/notes"
-tap = "example/homebrew-tap"
-cask = "packaging/notes.rb"
 
 [bundle]
 name = "Notes.app"
 identifier = "com.example.notes"
 app = "dist/macos/Notes.app"
 
-[store]
-profile = "packaging/notes.provisionprofile"
+[store]                              # the Mac App Store
+profile = ".release_app/notes.provisionprofile"
+
+[homebrew]                           # the dmg on GitHub and its cask; leave out for a store-only app
+repo = "example/notes"
+tap = "example/homebrew-tap"
+cask = "packaging/notes.rb"
 ```
 
 ```sh
