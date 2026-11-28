@@ -595,6 +595,26 @@ impl Config {
       None
     };
 
+    let mcp: McpSection = {
+      for key in store.key_paths_with_prefix(Some("mcp")) {
+        let name = key.strip_prefix("mcp.").and_then(|rest| rest.split('.').next()).unwrap_or_default();
+        if !name.is_empty() && !MCP_KEYS.contains(&name) {
+          return Err(HostError::Config(at.clone(), format!("mcp.{name} is not a key; [mcp] takes {}", MCP_KEYS.join(", "))));
+        }
+      }
+      let mut json = serde_json::Map::new();
+      for key in MCP_KEYS {
+        if let Some(value) = store.get(&format!("mcp.{key}")) {
+          json.insert(key.to_owned(), to_json(&value));
+        }
+      }
+      let section: McpSection = serde_json::from_value(serde_json::Value::Object(json)).map_err(|e| HostError::Config(at.clone(), format!("mcp: {e}")))?;
+      if section.http && section.token.as_deref().is_none_or(|t| t.trim().is_empty()) {
+        return Err(HostError::Config(at.clone(), "mcp.http serves native methods to anything that can reach the port, so it needs mcp.token, the bearer token a client sends".to_owned()));
+      }
+      section
+    };
+
     let pwa: Option<PwaSection> = if store.path_exists("pwa") || !store.key_paths_with_prefix(Some("pwa")).is_empty() {
       let mut json = serde_json::Map::new();
       for key in ["name", "short_name", "description", "theme_color", "background_color", "display", "start_url", "file", "worker", "offline"] {
@@ -1155,6 +1175,7 @@ impl Config {
       crawl,
       time_zones,
       desktop,
+      mcp,
       pwa,
       files,
       mdx,

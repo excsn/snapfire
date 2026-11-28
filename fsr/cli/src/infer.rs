@@ -515,7 +515,7 @@ mod tests {
   fn a_native_call_types_as_what_the_rust_returns() {
     use crate::native::{NativeMethod, NativeModule};
     let c = contract();
-    let method = |name: &str, returns: &str| NativeMethod { name: name.into(), args: Vec::new(), returns: returns.into(), is_sync: true };
+    let method = |name: &str, returns: &str| NativeMethod { name: name.into(), args: Vec::new(), returns: returns.into(), is_sync: true, mcp: None, doc: None, input_schema: serde_json::json!({}), output_schema: None, rust_name: name.into() };
     let natives = [NativeModule { name: "digest".into(), rust_type: "Digest".into(), methods: vec![method("words", "bigint"), method("longest", "string"), method("summary", "Summary")] }];
     let inferer = Inferer { contract: &c, session: None, input: None, input_type: None, consts: &Consts::new(), config: &[], natives: &natives };
     let call = |m: &str| Expr::native_call("digest", m, vec![], true);

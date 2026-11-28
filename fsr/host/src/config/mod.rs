@@ -73,6 +73,8 @@ pub struct Config {
   /// `[desktop]`: the native window `fsr dev --desktop` and `fsr serve
   /// --desktop` open; the host reads none of it.
   pub desktop: Option<DesktopSection>,
+  /// `[mcp]`: how the `#[mcp]` native methods are served to AI clients; stdio needs none of it.
+  pub mcp: McpSection,
   /// `[pwa]`: the web app manifest and the service worker the host serves; absent means neither.
   pub pwa: Option<PwaSection>,
   /// `[files]`: the directories a body's `file` calls reach, relative to the application; none means `file` reaches nothing.
@@ -1568,6 +1570,29 @@ pub struct DesktopSection {
   pub documents: Vec<DesktopDocument>,
 }
 
+/// `[mcp]`. The tools are the native methods the build marked `#[mcp]`.
+/// `http` serves them at `/__fsr/mcp` to a client that sends `token` as a
+/// bearer token. `name` and `instructions` are what a client is told on
+/// connecting; the name defaults to `[desktop] name`.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct McpSection {
+  #[serde(default)]
+  pub http: bool,
+  /// The bearer token `/__fsr/mcp` requires; required when `http` is on.
+  #[serde(default)]
+  pub token: Option<String>,
+  #[serde(default)]
+  pub name: Option<String>,
+  /// What the client is told the tools are for.
+  #[serde(default)]
+  pub instructions: Option<String>,
+}
+
+/// The `[mcp]` keys, in the order a refusal names them.
+pub const MCP_KEYS: [&str; 4] = ["http", "token", "name", "instructions"];
+
 /// The `[desktop]` keys, in the order a refusal names them.
 pub const DESKTOP_KEYS: [&str; 9] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "credits", "documents"];
 
@@ -1700,6 +1725,7 @@ const SECTIONS: &[&str] = &[
   "trace",
   "crawl",
   "desktop",
+  "mcp",
   "pwa",
   "files",
   "mdx",
@@ -1843,6 +1869,7 @@ pub fn config_schema() -> serde_json::Value {
     ("trace", of::<TraceSection>(&mut generator)),
     ("crawl", of::<CrawlSection>(&mut generator)),
     ("desktop", of::<DesktopSection>(&mut generator)),
+    ("mcp", of::<McpSection>(&mut generator)),
     ("pwa", of::<PwaSection>(&mut generator)),
     ("files", of::<FilesSection>(&mut generator)),
     ("mdx", serde_json::json!({

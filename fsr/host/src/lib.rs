@@ -27,6 +27,7 @@ pub mod conformance;
 mod edge;
 mod live;
 pub mod locale;
+pub mod mcp;
 mod mount;
 mod prerender;
 mod pwa;
@@ -455,6 +456,8 @@ struct Tables {
   /// Every mounted site's `[site] probe` list, by site name.
   probes: Vec<(String, Probe)>,
   report: Arc<HostReport>,
+  /// The `#[mcp]` tools and, when `[mcp] http` is on, the token `/__fsr/mcp` requires.
+  mcp: (mcp::Server, Option<String>),
   /// The shell's lowered `theme.ts`.
   theme: Option<Arc<dyn ActionHandler>>,
   /// The theme each layout or page sets, the mounted sites' among them: its name and whether it
@@ -633,6 +636,17 @@ impl Host {
   /// What the host bound, as of the last reload.
   pub fn report(&self) -> Arc<HostReport> {
     self.tables().report.clone()
+  }
+
+  /// The MCP server over this host's `#[mcp]` tools, as of the last reload.
+  pub fn mcp(&self) -> mcp::Server {
+    self.tables().mcp.0.clone()
+  }
+
+  /// Serves the `#[mcp]` tools over stdin and stdout until stdin closes: what an AI client runs the
+  /// application's binary for. Nothing else may write to stdout meanwhile.
+  pub async fn serve_mcp_stdio(&self) -> std::io::Result<()> {
+    mcp::serve_lines(self.mcp(), tokio::io::BufReader::new(tokio::io::stdin()), tokio::io::stdout()).await
   }
 
   /// The current tables, taken once per request.

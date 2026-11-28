@@ -187,6 +187,33 @@ fn joined_response(head: snapfire_fsr_runtime::HttpResponse, body: Body) -> Resp
   response
 }
 
+/// `/__fsr/mcp`, MCP's HTTP transport answering each POST with JSON and offering no event stream. The token comes first,
+/// then the origin: a page elsewhere must not reach the tools through a browser on this machine.
+async fn mcp_over_http(req: &Request<Bytes>, server: &crate::mcp::Server, token: &str) -> Response<Body> {
+  let bearer = req.headers().get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "));
+  if !bearer.is_some_and(|presented| crate::mcp::token_matches(presented, token)) {
+    let mut response = text_response(StatusCode::UNAUTHORIZED, "send the [mcp] token as a bearer token".to_owned());
+    response.headers_mut().insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+    return response;
+  }
+  if !crate::mcp::local_origin(req.headers().get(header::ORIGIN).and_then(|v| v.to_str().ok())) {
+    return text_response(StatusCode::FORBIDDEN, "MCP answers a page on this machine only".to_owned());
+  }
+  if req.method() != Method::POST {
+    let mut response = text_response(StatusCode::METHOD_NOT_ALLOWED, "MCP here is a POST of one JSON-RPC message".to_owned());
+    response.headers_mut().insert(header::ALLOW, HeaderValue::from_static("POST"));
+    return response;
+  }
+  let message: serde_json::Value = match serde_json::from_slice(req.body()) {
+    Ok(message) => message,
+    Err(e) => return json_response(StatusCode::BAD_REQUEST, &serde_json::json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": format!("not JSON: {e}") } })),
+  };
+  match server.answer(message).await {
+    Some(answer) => json_response(StatusCode::OK, &answer),
+    None => Response::builder().status(StatusCode::ACCEPTED).body(Body::default()).expect("an empty response"),
+  }
+}
+
 pub(crate) fn text_response(status: StatusCode, text: String) -> Response<Body> {
   Response::builder()
     .status(status)
@@ -413,6 +440,11 @@ impl Host {
         }
         None => text_response(StatusCode::NOT_FOUND, "no such trace".to_owned()),
       };
+    }
+    if path == crate::mcp::ROUTE
+      && let Some(token) = t.mcp.1.as_deref()
+    {
+      return mcp_over_http(&req, &t.mcp.0, token).await;
     }
     if self.changed.is_some() {
       // `fsr dev` calls the control routes with no `Origin`; a request

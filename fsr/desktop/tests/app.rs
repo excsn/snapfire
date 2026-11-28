@@ -48,3 +48,27 @@ fn the_machine_session_key_replaces_a_placeholder_the_app_shipped() {
   let config = Loader::at(&root).deployment(production).extra(&machine.file).config().unwrap();
   assert_eq!(config.session.key.as_deref(), Some(machine.key.as_str()));
 }
+
+#[test]
+fn the_machine_file_keeps_an_mcp_token_beside_the_key_and_the_configuration_reads_it() {
+  use snapfire_fsr_host::config::Loader;
+  let root = project("tokens", "\n[mcp]\nhttp = true\ntoken = \"shipped-token\"\n");
+  let dir = root.join("data");
+  std::fs::create_dir_all(&dir).unwrap();
+  std::fs::write(dir.join("session.toml"), "[session]\nkey = \"kept-from-before\"\n").unwrap();
+  let machine = snapfire_fsr_desktop::machine_session(&dir).unwrap();
+  assert_eq!(machine.key, "kept-from-before", "a file written before tokens existed keeps its key");
+  assert_eq!(machine.mcp_token.len(), 64, "{}", machine.mcp_token);
+  assert_ne!(machine.mcp_token, machine.key);
+  assert_eq!(snapfire_fsr_desktop::machine_session(&dir).unwrap().mcp_token, machine.mcp_token, "the token is made once");
+  let config = Loader::at(&root).extra(&machine.file).config().unwrap();
+  assert_eq!(config.mcp.token.as_deref(), Some(machine.mcp_token.as_str()), "the machine's token replaces any the app shipped");
+}
+
+#[test]
+fn a_window_serves_mcp_on_the_listen_address_only_when_http_is_on() {
+  let on = Config::load(project("mcp-on", "\n[mcp]\nhttp = true\ntoken = \"t\"\n")).unwrap();
+  assert_eq!(Desktop::from_config(&on).mcp_listen(), Some("127.0.0.1:0"));
+  let off = Config::load(project("mcp-off", "")).unwrap();
+  assert_eq!(Desktop::from_config(&off).mcp_listen(), None);
+}

@@ -17,6 +17,8 @@ pub struct Desktop {
   cookies: Option<PathBuf>,
   files: Vec<PathBuf>,
   log: bool,
+  /// `server.listen` when `[mcp] http` is on: where `/__fsr/mcp` answers while the pages stay on the scheme.
+  mcp: Option<String>,
 }
 
 impl Desktop {
@@ -32,7 +34,8 @@ impl Desktop {
       DesktopCookies::Memory => None,
       DesktopCookies::Disk => crate::cookie_file(&name),
     };
-    Self { name, cookies, files: launch_files(std::env::args_os().skip(1)), log: false }
+    let mcp = config.mcp.http.then(|| config.server.listen.clone());
+    Self { name, cookies, files: launch_files(std::env::args_os().skip(1)), log: false, mcp }
   }
 
   /// The name the window's title and the application menu lead with.
@@ -57,6 +60,11 @@ impl Desktop {
     &self.name
   }
 
+  /// Where the window serves MCP over HTTP, `None` unless `[mcp] http` is on.
+  pub fn mcp_listen(&self) -> Option<&str> {
+    self.mcp.as_deref()
+  }
+
   /// Opens `host` in the window on this thread, which must be the main
   /// thread on macOS. Returns when the window closes. The host's requests
   /// run on a runtime of the window's own.
@@ -67,6 +75,15 @@ impl Desktop {
 
   /// `run`, with the host's requests on `runtime`.
   pub fn run_on(self, host: Arc<Host>, runtime: tokio::runtime::Handle) -> Result<(), Error> {
+    if let Some(listen) = &self.mcp {
+      let listener = runtime.block_on(tokio::net::TcpListener::bind(listen)).map_err(|e| Error(format!("desktop: [mcp] http on {listen}: {e}")))?;
+      let serving = host.clone();
+      runtime.spawn(async move {
+        if let Err(e) = serving.serve_mcp_listener(listener).await {
+          eprintln!("desktop: MCP over HTTP stopped: {e}");
+        }
+      });
+    }
     let handler = scheme(host, runtime, self.cookies, self.log);
     crate::run_opening(&self.name, Some(handler), self.files, |window| {
       let (closed, waiting) = std::sync::mpsc::channel::<()>();
@@ -97,25 +114,34 @@ pub fn packaged_name() -> Option<String> {
 pub struct MachineSession {
   pub file: PathBuf,
   pub key: String,
+  /// The bearer token `/__fsr/mcp` takes as `[mcp] token`, which an AI client reads from `file`.
+  pub mcp_token: String,
 }
 
-/// The session key kept in `dir`'s `session.toml`, which is written with a
-/// fresh key, readable by its owner alone, when it holds none.
+/// The session key and the MCP token kept in `dir`'s `session.toml`, which is
+/// written, readable by its owner alone, with a fresh value for whichever it lacks.
 pub fn machine_session(dir: &Path) -> Result<MachineSession, Error> {
   let file = dir.join("session.toml");
-  let held = std::fs::read_to_string(&file).ok().and_then(|text| text.lines().find_map(|line| line.trim().strip_prefix("key = \"").and_then(|rest| rest.strip_suffix('"')).map(str::to_owned)));
-  if let Some(key) = held.filter(|key| !key.is_empty()) {
-    return Ok(MachineSession { file, key });
+  let text = std::fs::read_to_string(&file).unwrap_or_default();
+  let held = |name: &str| {
+    let prefix = format!("{name} = \"");
+    text.lines().find_map(|line| line.trim().strip_prefix(prefix.as_str()).and_then(|rest| rest.strip_suffix('"')).map(str::to_owned)).filter(|v| !v.is_empty())
+  };
+  let (key, token) = (held("key"), held("token"));
+  if let (Some(key), Some(mcp_token)) = (key.clone(), token.clone()) {
+    return Ok(MachineSession { file, key, mcp_token });
   }
-  let key = snapfire_fsr_session::random_token();
+  let key = key.unwrap_or_else(snapfire_fsr_session::random_token);
+  let mcp_token = token.unwrap_or_else(snapfire_fsr_session::random_token);
   let failed = |e: std::io::Error| Error(format!("desktop: session key: {}: {e}", file.display()));
   std::fs::create_dir_all(dir).map_err(failed)?;
   let mut options = std::fs::OpenOptions::new();
   options.write(true).create(true).truncate(true);
   #[cfg(unix)]
   std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-  std::io::Write::write_all(&mut options.open(&file).map_err(failed)?, format!("[session]\nkey = \"{key}\"\n").as_bytes()).map_err(failed)?;
-  Ok(MachineSession { file, key })
+  let written = format!("[session]\nkey = \"{key}\"\n\n[mcp]\ntoken = \"{mcp_token}\"\n");
+  std::io::Write::write_all(&mut options.open(&file).map_err(failed)?, written.as_bytes()).map_err(failed)?;
+  Ok(MachineSession { file, key, mcp_token })
 }
 
 /// The loader an application's `main` builds its host from:

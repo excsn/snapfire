@@ -20,6 +20,25 @@ pub struct NativeMethod {
   pub returns: String,
   /// `fn` rather than `async fn`, so it can answer without suspending.
   pub is_sync: bool,
+  /// `#[mcp]`: the method is also an MCP tool.
+  pub mcp: Option<McpMark>,
+  /// The method's doc comment, each line without its leading space.
+  pub doc: Option<String>,
+  /// The arguments as a JSON Schema object, keyed by their camelCase names.
+  pub input_schema: serde_json::Value,
+  /// The answer as a JSON Schema when it is a record, which MCP's structured output requires.
+  pub output_schema: Option<serde_json::Value>,
+  /// The Rust name, `replace_all`, which the tool's name is made from.
+  pub rust_name: String,
+}
+
+/// What `#[mcp(...)]` said about a tool.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct McpMark {
+  pub read_only: bool,
+  pub destructive: bool,
+  pub idempotent: bool,
 }
 
 /// One module, under the name the host registers it with.
@@ -165,11 +184,35 @@ fn read_file(
         syn::ReturnType::Default => "void".to_owned(),
         syn::ReturnType::Type(_, ty) => ts_type(ty, &mut wanted),
       };
+      let mut properties = serde_json::Map::new();
+      let mut required = Vec::new();
+      for arg in &f.sig.inputs {
+        let syn::FnArg::Typed(typed) = arg else { continue };
+        let syn::Pat::Ident(name) = &*typed.pat else { continue };
+        let key = camel(&name.ident.to_string());
+        if !is_option(&typed.ty) {
+          required.push(serde_json::Value::String(key.clone()));
+        }
+        properties.insert(key, schema(&typed.ty, items, &mut Vec::new()));
+      }
+      let mut input_schema = serde_json::json!({ "type": "object", "properties": properties });
+      if !required.is_empty() {
+        input_schema["required"] = serde_json::Value::Array(required);
+      }
+      let output_schema = match &f.sig.output {
+        syn::ReturnType::Type(_, ty) => Some(schema(ty, items, &mut Vec::new())).filter(|s| s["type"] == "object"),
+        syn::ReturnType::Default => None,
+      };
       methods.push(NativeMethod {
         name: camel(&f.sig.ident.to_string()),
         args,
         returns,
         is_sync: f.sig.asyncness.is_none(),
+        mcp: mcp_mark(&f.attrs),
+        doc: doc_of(&f.attrs),
+        input_schema,
+        output_schema,
+        rust_name: f.sig.ident.to_string(),
       });
     }
     out.modules.push(NativeModule { name: snake(&rust_type), rust_type, methods });
@@ -304,6 +347,171 @@ fn ts_type(ty: &syn::Type, wanted: &mut Vec<String>) -> String {
     }
     _ => "unknown".to_owned(),
   }
+}
+
+/// `#[mcp]` or `#[mcp(read_only, ...)]` among `attrs`.
+fn mcp_mark(attrs: &[syn::Attribute]) -> Option<McpMark> {
+  let attr = attrs.iter().find(|a| is_attr(a, "mcp"))?;
+  let mut mark = McpMark::default();
+  if matches!(attr.meta, syn::Meta::List(_)) {
+    let _ = attr.parse_nested_meta(|meta| {
+      if meta.path.is_ident("read_only") {
+        mark.read_only = true;
+      } else if meta.path.is_ident("destructive") {
+        mark.destructive = true;
+      } else if meta.path.is_ident("idempotent") {
+        mark.idempotent = true;
+      }
+      Ok(())
+    });
+  }
+  Some(mark)
+}
+
+/// The `///` lines among `attrs`, each without its first space, joined and trimmed. `None` when there are none.
+fn doc_of(attrs: &[syn::Attribute]) -> Option<String> {
+  let lines: Vec<String> = attrs
+    .iter()
+    .filter(|a| a.path().is_ident("doc"))
+    .filter_map(|a| match &a.meta {
+      syn::Meta::NameValue(nv) => match &nv.value {
+        syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(s), .. }) => Some(s.value()),
+        _ => None,
+      },
+      _ => None,
+    })
+    .map(|line| line.strip_prefix(' ').map(str::to_owned).unwrap_or(line))
+    .collect();
+  let text = lines.join("\n").trim().to_owned();
+  (!text.is_empty()).then_some(text)
+}
+
+fn is_option(ty: &syn::Type) -> bool {
+  matches!(ty, syn::Type::Path(p) if p.path.segments.last().is_some_and(|s| s.ident == "Option"))
+}
+
+/// How deep a record may nest inside a schema before it is left open, which also ends a type that contains itself.
+const SCHEMA_DEPTH: usize = 8;
+
+/// The JSON Schema of what a Rust type crosses as: plain JSON, a record as an object keyed as the `Record` derive keys
+/// it and an enum as its tagged union. A type outside the value model is an open `{}`.
+fn schema(ty: &syn::Type, items: &Items, inside: &mut Vec<String>) -> serde_json::Value {
+  use serde_json::json;
+  let syn::Type::Path(p) = ty else {
+    return match ty {
+      syn::Type::Reference(r) => schema(&r.elem, items, inside),
+      _ => json!({}),
+    };
+  };
+  let Some(last) = p.path.segments.last() else { return json!({}) };
+  let first = || generic_args(last).first().copied();
+  match last.ident.to_string().as_str() {
+    "String" | "str" => json!({ "type": "string" }),
+    "bool" => json!({ "type": "boolean" }),
+    "f32" | "f64" | "i8" | "i16" | "i32" | "u8" | "u16" | "u32" | "i64" | "u64" | "i128" | "u128" | "usize" | "isize" => json!({ "type": "number" }),
+    "Option" => match first().map(|t| schema(t, items, inside)) {
+      Some(mut inner) => match inner.get("type").cloned() {
+        Some(serde_json::Value::String(t)) => {
+          inner["type"] = json!([t, "null"]);
+          inner
+        }
+        _ => json!({ "anyOf": [inner, { "type": "null" }] }),
+      },
+      None => json!({}),
+    },
+    "Vec" => match first() {
+      Some(item) if type_name(item).as_deref() == Some("u8") => json!({}),
+      Some(item) => json!({ "type": "array", "items": schema(item, items, inside) }),
+      None => json!({ "type": "array" }),
+    },
+    "Result" | "Box" | "Arc" => first().map(|t| schema(t, items, inside)).unwrap_or_else(|| json!({})),
+    name if inside.len() >= SCHEMA_DEPTH || inside.iter().any(|held| held == name) => json!({}),
+    name => {
+      inside.push(name.to_owned());
+      let answer = record_schema(name, items, inside);
+      inside.pop();
+      answer
+    }
+  }
+}
+
+fn record_schema(name: &str, items: &Items, inside: &mut Vec<String>) -> serde_json::Value {
+  use serde_json::json;
+  if let Some(s) = items.structs.get(name) {
+    let mut properties = serde_json::Map::new();
+    let mut required = Vec::new();
+    for field in s.fields.iter().filter(|f| matches!(f.vis, syn::Visibility::Public(_))) {
+      let Some(ident) = &field.ident else { continue };
+      let key = field_key(field, ident);
+      let mut field_schema = schema(&field.ty, items, inside);
+      if let Some(doc) = doc_of(&field.attrs) {
+        field_schema["description"] = json!(doc);
+      }
+      if !record_attrs(field).1 {
+        required.push(json!(key.clone()));
+      }
+      properties.insert(key, field_schema);
+    }
+    return json!({ "type": "object", "properties": properties, "required": required });
+  }
+  let Some(e) = items.enums.get(name) else { return json!({}) };
+  let arms: Vec<serde_json::Value> = e
+    .variants
+    .iter()
+    .map(|variant| {
+      let tag = variant_tag(variant);
+      let payload = match &variant.fields {
+        syn::Fields::Unit => None,
+        syn::Fields::Unnamed(f) if f.unnamed.len() == 1 => Some(schema(&f.unnamed[0].ty, items, inside)),
+        syn::Fields::Unnamed(_) => Some(json!({})),
+        syn::Fields::Named(f) => {
+          let mut properties = serde_json::Map::new();
+          for field in &f.named {
+            let Some(ident) = &field.ident else { continue };
+            properties.insert(field_key(field, ident), schema(&field.ty, items, inside));
+          }
+          let required: Vec<serde_json::Value> = properties.keys().map(|k| json!(k)).collect();
+          Some(json!({ "type": "object", "properties": properties, "required": required }))
+        }
+      };
+      match payload {
+        None => json!({ "type": "object", "properties": { "tag": { "const": tag } }, "required": ["tag"] }),
+        Some(payload) => json!({ "type": "object", "properties": { "tag": { "const": tag }, "payload": payload }, "required": ["tag", "payload"] }),
+      }
+    })
+    .collect();
+  json!({ "oneOf": arms })
+}
+
+/// `generated/mcp.json`: every `#[mcp]` method as an MCP tool named `<module>_<method>`, with the module and the
+/// method name the host dispatches it to. An application with none writes an empty list.
+pub fn mcp_tools(found: &Natives) -> String {
+  use serde_json::json;
+  let mut tools = Vec::new();
+  for module in &found.modules {
+    for method in &module.methods {
+      let Some(mark) = method.mcp else { continue };
+      let mut tool = json!({
+        "name": format!("{}_{}", module.name, method.rust_name),
+        "module": module.name,
+        "method": method.name,
+        "inputSchema": method.input_schema,
+      });
+      if let Some(doc) = &method.doc {
+        tool["description"] = json!(doc);
+      }
+      if let Some(output) = &method.output_schema {
+        tool["outputSchema"] = output.clone();
+      }
+      if mark.read_only {
+        tool["annotations"] = json!({ "readOnlyHint": true });
+      } else if mark.destructive || mark.idempotent {
+        tool["annotations"] = json!({ "readOnlyHint": false, "destructiveHint": mark.destructive, "idempotentHint": mark.idempotent });
+      }
+      tools.push(tool);
+    }
+  }
+  serde_json::to_string_pretty(&json!({ "tools": tools })).expect("tools serialize") + "\n"
 }
 
 /// `generated/native.d.ts`: the modules as `ctx.native` sees them.

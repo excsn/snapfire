@@ -102,7 +102,7 @@ sha2 = "0.11"
 base64 = "0.23"
 serde_json.workspace = true
 thiserror = "2"
-tokio = { version = "1", features = ["net", "rt", "macros", "signal", "sync", "time"] }
+tokio = { version = "1", features = ["net", "rt", "macros", "signal", "sync", "time", "io-util", "io-std"] }
 toml = "1"
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["fs"] }

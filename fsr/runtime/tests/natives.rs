@@ -117,3 +117,29 @@ fn a_native_method_takes_and_answers_bytes_as_a_vec_of_u8() {
   assert_eq!(call("reversed", Value::Bytes(vec![1, 2, 3])).unwrap(), Value::Bytes(vec![3, 2, 1]));
   assert!(call("size", Value::str("abc")).is_err());
 }
+
+#[derive(Clone)]
+struct Clock;
+
+#[native]
+impl Clock {
+  /// The hour, as an MCP tool too.
+  #[snapfire_fsr_macros::mcp(read_only)]
+  pub fn hour(&self) -> u32 {
+    9
+  }
+
+  #[snapfire_fsr_macros::mcp(destructive, idempotent)]
+  pub async fn reset(&self, to: u32) -> u32 {
+    to
+  }
+}
+
+#[test]
+fn a_method_marked_mcp_is_still_an_ordinary_native_method() {
+  let mut natives = Natives::new();
+  natives.register("clock", Arc::new(Clock) as Arc<dyn Native>);
+  let handle = NativeHandle::new(Arc::new(natives));
+  assert_eq!(handle.call_sync("clock", "hour", ValueMap::default()).unwrap().unwrap(), Value::Int(9));
+  assert_eq!(block_on(handle.call("clock", "reset", args(&[("to", Value::Int(3))]))).unwrap(), Value::Int(3));
+}

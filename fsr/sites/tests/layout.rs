@@ -486,3 +486,15 @@ fn a_sites_collections_are_placed_when_its_build_wrote_them_and_left_out_when_it
   let (_, laid_other) = laid(&other);
   assert!(!laid_other.places.iter().any(|p| p.to.ends_with("collections.json")), "{:?}", laid_other.places.iter().map(|p| &p.to).collect::<Vec<_>>());
 }
+
+#[test]
+fn the_mcp_tools_are_placed_when_the_build_wrote_them_so_a_packaged_app_serves_them() {
+  let app = project("mcp-tools", "");
+  write(&app.join("app/generated/mcp.json"), "{\"tools\":[]}");
+  let (_, laid_app) = laid(&app);
+  assert!(laid_app.places.iter().any(|p| p.to == "app/generated/mcp.json"), "{:?}", laid_app.places.iter().map(|p| &p.to).collect::<Vec<_>>());
+
+  let other = project("no-mcp-tools", "");
+  let (_, laid_other) = laid(&other);
+  assert!(!laid_other.places.iter().any(|p| p.to.ends_with("mcp.json")), "{:?}", laid_other.places.iter().map(|p| &p.to).collect::<Vec<_>>());
+}
