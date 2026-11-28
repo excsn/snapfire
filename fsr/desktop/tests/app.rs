@@ -3,9 +3,12 @@
 use snapfire_fsr_desktop::Desktop;
 use snapfire_fsr_host::config::Config;
 
+static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 fn project(name: &str, desktop: &str) -> std::path::PathBuf {
-  let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-desktop-app-{}-{nanos}", std::process::id())).join(name);
+  let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-desktop-app-{}-{next}", std::process::id())).join(name);
+  let _ = std::fs::remove_dir_all(&root);
   std::fs::create_dir_all(root.join("config")).unwrap();
   std::fs::create_dir_all(root.join("app")).unwrap();
   std::fs::write(root.join("config/app.toml"), format!("[app]\ndir = \"app\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n{desktop}")).unwrap();

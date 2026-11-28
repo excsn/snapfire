@@ -7,9 +7,12 @@ use std::process::Command;
 use snapfire_fsr_cli::package::{self, AppSpec};
 use snapfire_fsr_host::config::Config;
 
+static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 fn scratch(name: &str) -> PathBuf {
-  let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-package-{name}-{}-{nanos}", std::process::id()));
+  let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-package-{name}-{}-{next}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&dir);
   std::fs::create_dir_all(&dir).unwrap();
   dir
 }
