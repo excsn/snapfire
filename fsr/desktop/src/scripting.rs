@@ -79,3 +79,45 @@ pub(crate) fn install(server: mcp::Server, runtime: tokio::runtime::Handle) {
   let _ = SERVING.set((server, runtime));
   let _ = ToolCommand::class();
 }
+
+/// What a Shortcuts action `fsr package` compiled into the binary calls: the tool `tool` with the JSON object
+/// `arguments`, answered as JSON `{"ok": bool, "text": string}` that `fsr_intent_free` releases.
+///
+/// # Safety
+///
+/// Both pointers are NUL-terminated UTF-8 that outlive the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fsr_intent_call(tool: *const std::ffi::c_char, arguments: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+  // SAFETY: the caller passes NUL-terminated strings.
+  let (tool, arguments) = unsafe { (std::ffi::CStr::from_ptr(tool).to_string_lossy().into_owned(), std::ffi::CStr::from_ptr(arguments).to_string_lossy().into_owned()) };
+  let answered = intent_call(&tool, &arguments);
+  let reply = match answered {
+    Ok(text) => serde_json::json!({ "ok": true, "text": text }),
+    Err(text) => serde_json::json!({ "ok": false, "text": text }),
+  };
+  std::ffi::CString::new(reply.to_string()).map_or(std::ptr::null_mut(), std::ffi::CString::into_raw)
+}
+
+/// Releases an answer of `fsr_intent_call`.
+///
+/// # Safety
+///
+/// `text` is null or a pointer `fsr_intent_call` returned, released once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fsr_intent_free(text: *mut std::ffi::c_char) {
+  if !text.is_null() {
+    // SAFETY: made by `CString::into_raw` in `fsr_intent_call`.
+    drop(unsafe { std::ffi::CString::from_raw(text) });
+  }
+}
+
+fn intent_call(tool: &str, arguments: &str) -> Result<String, String> {
+  let (server, runtime) = SERVING.get().ok_or("the app's window has not started its tools")?;
+  let arguments: Json = serde_json::from_str(arguments).map_err(|e| format!("arguments: {e}"))?;
+  let answer = runtime.block_on(server.call_tool(tool, arguments))?;
+  let text = answer["content"][0]["text"].as_str().unwrap_or_default().to_owned();
+  match answer["isError"].as_bool().unwrap_or(false) {
+    true => Err(text),
+    false => Ok(text),
+  }
+}

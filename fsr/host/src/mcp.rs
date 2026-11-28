@@ -112,6 +112,11 @@ impl Server {
     answer
   }
 
+  /// `tools/call` of `tool` with `arguments`, answered as MCP's call result.
+  pub async fn call_tool(&self, tool: &str, arguments: Json) -> Result<Json, String> {
+    self.call(&json!({ "name": tool, "arguments": arguments })).await
+  }
+
   /// A tool's answer. A record with a non-empty `error` string and a call the method refused are both `isError` results,
   /// which the model reads; an unknown tool is a protocol error.
   async fn call(&self, params: &Json) -> Result<Json, String> {

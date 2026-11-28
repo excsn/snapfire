@@ -188,3 +188,40 @@ fn an_app_with_tools_is_scriptable_through_the_dictionary_written_beside_it() {
   assert_eq!(plist["NSAppleScriptEnabled"], true);
   assert_eq!(plist["OSAScriptingDefinition"], package::SDEF);
 }
+
+fn tools() -> Vec<snapfire_fsr_host::mcp::Tool> {
+  serde_json::from_value(serde_json::json!([
+    {"name": "images_measure", "module": "images", "method": "measure", "description": "Measures an image. More.",
+     "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "decodingSpeed": {"type": "number"}, "strict": {"type": "boolean"}, "tags": {"type": "array"}}, "required": ["path", "strict"]}},
+    {"name": "images_replace_all", "module": "images", "method": "replaceAll", "inputSchema": {"type": "object", "properties": {}}}
+  ]))
+  .unwrap()
+}
+
+#[test]
+fn each_tool_is_an_app_intent_that_calls_back_into_the_host() {
+  let swift = package::swift_intents(&tools());
+  assert!(swift.contains("struct MeasureIntent: AppIntent {"), "{swift}");
+  assert!(swift.contains("static let title: LocalizedStringResource = \"Measure\""), "{swift}");
+  assert!(swift.contains("static let description = IntentDescription(\"Measures an image.\")"), "{swift}");
+  assert!(swift.contains("@Parameter(title: \"Path\") var path: String"), "{swift}");
+  assert!(swift.contains("@Parameter(title: \"Decoding speed\") var decodingSpeed: Double?"), "{swift}");
+  assert!(swift.contains("@Parameter(title: \"Strict\") var strict: Bool"), "{swift}");
+  assert!(swift.contains("@Parameter(title: \"Tags\", description: \"JSON\") var tags: String?"), "{swift}");
+  assert!(swift.contains("struct ReplaceAllIntent: AppIntent {"), "{swift}");
+  assert!(swift.contains("try callTool(\"images_measure\", arguments)"), "{swift}");
+
+  let dir = scratch("swift");
+  std::fs::write(dir.join("Intents.swift"), &swift).unwrap();
+  let checked = Command::new("xcrun").args(["swiftc", "-typecheck", "-parse-as-library", "-target", "arm64-apple-macos13.0", "Intents.swift"]).current_dir(&dir).output().unwrap();
+  assert!(checked.status.success(), "{}", String::from_utf8_lossy(&checked.stderr));
+}
+
+#[test]
+fn shortcuts_need_macos_13() {
+  let config = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\nshortcuts = true\n")).unwrap();
+  let err = package::spec_of(&config, "notes", "notes", false).unwrap_err().to_string();
+  assert!(err.contains("minimum_macos") && err.contains("13.0"), "{err}");
+  let config = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\nshortcuts = true\nminimum_macos = \"14.2\"\n")).unwrap();
+  assert!(package::spec_of(&config, "notes", "notes", false).unwrap().shortcuts);
+}

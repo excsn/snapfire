@@ -58,6 +58,8 @@ pub struct AppSpec {
   pub listens: bool,
   /// The app has `#[mcp]` tools, so it carries `SDEF` and AppleScript can call them.
   pub scriptable: bool,
+  /// `[desktop] shortcuts`: the tools as App Intents, compiled into the binary.
+  pub shortcuts: bool,
 }
 
 /// The app `config`'s `[desktop]` section describes. The name is
@@ -67,8 +69,187 @@ pub fn spec_of(config: &Config, executable: &str, fallback: &str, icon: bool) ->
   let name = section.name.filter(|name| !name.trim().is_empty()).unwrap_or_else(|| fallback.to_owned());
   let identifier = section.identifier.filter(|id| !id.trim().is_empty()).ok_or_else(|| BuildError::Bundle("package: [desktop] identifier is needed, the bundle identifier macOS knows the app by, such as `com.example.notes`".to_owned()))?;
   let minimum_macos = section.minimum_macos.unwrap_or_else(|| MINIMUM_MACOS.to_owned());
-  Ok(AppSpec { name, identifier, executable: executable.to_owned(), icon, minimum_macos, documents: section.documents, sandbox: section.sandbox, listens: config.mcp.http, scriptable: false })
+  if section.shortcuts && !at_least(&minimum_macos, (13, 0)) {
+    return Err(BuildError::Bundle(format!("package: [desktop] shortcuts needs minimum_macos = \"13.0\" or later, since App Intents arrived in macOS 13; it is {minimum_macos}")));
+  }
+  Ok(AppSpec { name, identifier, executable: executable.to_owned(), icon, minimum_macos, documents: section.documents, sandbox: section.sandbox, listens: config.mcp.http, scriptable: false, shortcuts: section.shortcuts })
 }
+
+/// Whether the version `version`, such as `13.4`, is at least `(major, minor)`.
+fn at_least(version: &str, (major, minor): (u32, u32)) -> bool {
+  let mut parts = version.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
+  let found = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
+  found >= (major, minor)
+}
+
+/// The Swift target triple for `minimum` on this machine's architecture.
+fn swift_target(minimum: &str) -> String {
+  let arch = match std::env::consts::ARCH {
+    "aarch64" => "arm64",
+    other => other,
+  };
+  format!("{arch}-apple-macos{minimum}")
+}
+
+fn xcrun(args: &[&str]) -> Result<String, BuildError> {
+  let output = Command::new("xcrun").args(args).output().map_err(|e| BuildError::Bundle(format!("package: xcrun: {e}; [desktop] shortcuts needs Xcode")))?;
+  match output.status.success() {
+    true => Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned()),
+    false => Err(BuildError::Bundle(format!("package: xcrun {}: {}; [desktop] shortcuts needs Xcode", args.join(" "), String::from_utf8_lossy(&output.stderr).trim()))),
+  }
+}
+
+/// Writes and compiles `swift_intents` into `dir`, answering the linker arguments that put it in the binary.
+fn compile_intents(dir: &Path, tools: &[snapfire_fsr_host::mcp::Tool], minimum: &str) -> Result<Vec<String>, BuildError> {
+  std::fs::create_dir_all(dir).map_err(|e| BuildError::Io(dir.to_path_buf(), e))?;
+  std::fs::write(dir.join("Intents.swift"), swift_intents(tools)).map_err(|e| BuildError::Io(dir.join("Intents.swift"), e))?;
+  std::fs::write(dir.join("protocols.json"), INTENT_PROTOCOLS).map_err(|e| BuildError::Io(dir.join("protocols.json"), e))?;
+  let sdk = xcrun(&["--show-sdk-path"])?;
+  let swiftc = xcrun(&["--find", "swiftc"])?;
+  let target = swift_target(minimum);
+  let dir = dir.canonicalize().map_err(|e| BuildError::Io(dir.to_path_buf(), e))?;
+  tool(
+    Command::new(&swiftc)
+      .args(["-parse-as-library", "-O", "-module-name", INTENTS_MODULE, "-target", &target, "-sdk", &sdk, "-c"])
+      .arg(dir.join("Intents.swift"))
+      .arg("-o")
+      .arg(dir.join("Intents.o"))
+      .arg("-emit-const-values-path")
+      .arg(dir.join("Intents.swiftconstvalues"))
+      .args(["-Xfrontend", "-const-gather-protocols-file", "-Xfrontend"])
+      .arg(dir.join("protocols.json")),
+  )?;
+  let toolchain = Path::new(&swiftc).parent().and_then(Path::parent).map(Path::to_path_buf).unwrap_or_default();
+  Ok(vec![
+    dir.join("Intents.o").display().to_string(),
+    format!("-L{sdk}/usr/lib/swift"),
+    format!("-L{}", toolchain.join("lib/swift/macosx").display()),
+    "-Wl,-rpath,/usr/lib/swift".to_owned(),
+  ])
+}
+
+/// Runs Xcode's App Intents metadata processor over the compiled intents into `<out>/Metadata.appintents`.
+fn intents_metadata(dir: &Path, out: &Path, minimum: &str) -> Result<(), BuildError> {
+  let dir = dir.canonicalize().map_err(|e| BuildError::Io(dir.to_path_buf(), e))?;
+  let metadata = out.join(INTENTS_METADATA);
+  if metadata.exists() {
+    std::fs::remove_dir_all(&metadata).map_err(|e| BuildError::Io(metadata.clone(), e))?;
+  }
+  std::fs::write(dir.join("sources.txt"), format!("{}\n", dir.join("Intents.swift").display())).map_err(|e| BuildError::Io(dir.join("sources.txt"), e))?;
+  std::fs::write(dir.join("consts.txt"), format!("{}\n", dir.join("Intents.swiftconstvalues").display())).map_err(|e| BuildError::Io(dir.join("consts.txt"), e))?;
+  let sdk = xcrun(&["--show-sdk-path"])?;
+  let swiftc = xcrun(&["--find", "swiftc"])?;
+  let toolchain = Path::new(&swiftc).ancestors().nth(3).map(Path::to_path_buf).unwrap_or_default();
+  let build = Command::new("xcodebuild").arg("-version").output().ok().and_then(|o| String::from_utf8_lossy(&o.stdout).lines().find_map(|l| l.strip_prefix("Build version ").map(str::to_owned))).unwrap_or_default();
+  let processor = xcrun(&["--find", "appintentsmetadataprocessor"])?;
+  tool(
+    Command::new(processor)
+      .arg("--output")
+      .arg(out)
+      .arg("--toolchain-dir")
+      .arg(&toolchain)
+      .args(["--module-name", INTENTS_MODULE, "--sdk-root", &sdk, "--xcode-version", &build, "--platform-family", "macOS", "--deployment-target", minimum, "--target-triple", &swift_target(minimum)])
+      .arg("--source-file-list")
+      .arg(dir.join("sources.txt"))
+      .arg("--swift-const-vals-list")
+      .arg(dir.join("consts.txt"))
+      .arg("--force"),
+  )?;
+  match metadata.is_dir() {
+    true => Ok(()),
+    false => Err(BuildError::Bundle(format!("package: the App Intents processor wrote no {}", metadata.display()))),
+  }
+}
+
+/// The protocols whose conformances the Swift compiler records for the App Intents processor.
+const INTENT_PROTOCOLS: &str = r#"["AppIntent","AppEntity","TransientAppEntity","AppEnum","EntityQuery","AppShortcutsProvider","AppIntentsPackage","DynamicOptionsProvider","_IntentValue"]"#;
+
+/// The Swift module `[desktop] shortcuts` compiles into the app's binary.
+pub const INTENTS_MODULE: &str = "FSRIntents";
+
+/// The App Intents metadata `fsr package` writes beside the app and into `Contents/Resources`.
+pub const INTENTS_METADATA: &str = "Metadata.appintents";
+
+const SWIFT_KEYWORDS: &[&str] = &["associatedtype", "class", "deinit", "enum", "extension", "func", "import", "init", "inout", "let", "operator", "protocol", "struct", "subscript", "typealias", "var", "break", "case", "continue", "default", "defer", "do", "else", "fallthrough", "for", "guard", "if", "in", "repeat", "return", "switch", "where", "while", "as", "catch", "false", "is", "nil", "rethrows", "super", "self", "throw", "throws", "true", "try"];
+
+fn swift_name(key: &str) -> String {
+  match SWIFT_KEYWORDS.contains(&key) {
+    true => format!("`{key}`"),
+    false => key.to_owned(),
+  }
+}
+
+fn swift_text(text: &str) -> String {
+  format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', " "))
+}
+
+fn capitalized(words: &str) -> String {
+  let mut chars = words.chars();
+  chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
+}
+
+/// The Swift of one App Intent per tool, named and described as the AppleScript commands are, each calling the tool
+/// through `fsr_intent_call`, which `snapfire_fsr_desktop` exports. A tool's result is the intent's string value; a
+/// failed call throws its text.
+pub fn swift_intents(tools: &[snapfire_fsr_host::mcp::Tool]) -> String {
+  use snapfire_fsr_host::mcp::{ScriptKind, script_commands};
+  let mut out = String::from(SWIFT_PRELUDE);
+  for command in script_commands(tools) {
+    let type_name: String = command.name.split(' ').map(capitalized).collect::<String>() + "Intent";
+    out.push_str(&format!("\nstruct {type_name}: AppIntent {{\n"));
+    out.push_str(&format!("  static let title: LocalizedStringResource = {}\n", swift_text(&capitalized(&command.name))));
+    if !command.description.is_empty() {
+      out.push_str(&format!("  static let description = IntentDescription({})\n", swift_text(&command.description)));
+    }
+    for p in &command.parameters {
+      let ty = match p.kind {
+        ScriptKind::Text | ScriptKind::Json => "String",
+        ScriptKind::Real => "Double",
+        ScriptKind::Boolean => "Bool",
+      };
+      let optional = if p.optional { "?" } else { "" };
+      let described = if p.kind == ScriptKind::Json { ", description: \"JSON\"" } else { "" };
+      out.push_str(&format!("  @Parameter(title: {}{described}) var {}: {ty}{optional}\n", swift_text(&capitalized(&p.name)), swift_name(&p.key)));
+    }
+    out.push_str("\n  func perform() async throws -> some IntentResult & ReturnsValue<String> {\n    var arguments: [String: Any] = [:]\n");
+    for p in &command.parameters {
+      let name = swift_name(&p.key);
+      let value = match p.kind {
+        ScriptKind::Json => "try JSONSerialization.jsonObject(with: Data(value.utf8), options: [.fragmentsAllowed])".to_owned(),
+        _ => "value".to_owned(),
+      };
+      match p.optional {
+        true => out.push_str(&format!("    if let value = {name} {{ arguments[{}] = {value} }}\n", swift_text(&p.key))),
+        false => out.push_str(&format!("    do {{ let value = {name}; arguments[{}] = {value} }}\n", swift_text(&p.key))),
+      }
+    }
+    out.push_str(&format!("    return .result(value: try callTool({}, arguments))\n  }}\n}}\n", swift_text(&command.tool)));
+  }
+  out
+}
+
+const SWIFT_PRELUDE: &str = r#"// Written by fsr package from generated/mcp.json.
+import AppIntents
+import Foundation
+
+@_silgen_name("fsr_intent_call") func fsrIntentCall(_ tool: UnsafePointer<CChar>, _ arguments: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>?
+@_silgen_name("fsr_intent_free") func fsrIntentFree(_ text: UnsafeMutablePointer<CChar>?)
+
+struct ToolError: Error, CustomLocalizedStringResourceConvertible {
+  let message: String
+  var localizedStringResource: LocalizedStringResource { LocalizedStringResource(stringLiteral: message) }
+}
+
+func callTool(_ tool: String, _ arguments: [String: Any]) throws -> String {
+  let data = try JSONSerialization.data(withJSONObject: arguments)
+  guard let answer = fsrIntentCall(tool, String(decoding: data, as: UTF8.self)) else { throw ToolError(message: "\(tool) did not answer") }
+  defer { fsrIntentFree(answer) }
+  let reply = (try? JSONSerialization.jsonObject(with: Data(String(cString: answer).utf8))) as? [String: Any] ?? [:]
+  let text = reply["text"] as? String ?? ""
+  if reply["ok"] as? Bool != true { throw ToolError(message: text) }
+  return text
+}
+"#;
 
 fn text_of(out: &mut String, key: &str, value: &str) {
   out.push_str(&format!("\t<key>{key}</key>\n\t<string>{}</string>\n", escape(value)));
@@ -180,12 +361,23 @@ pub fn crate_binary(messages: &str, manifest: &Path) -> Result<CrateBinary, Buil
   }
 }
 
-/// Builds the crate at `root` in release, answering its binary.
-fn build_crate(root: &Path) -> Result<CrateBinary, BuildError> {
+/// Builds the crate at `root` in release, answering its binary. With `link` the binary is built by `cargo rustc` with
+/// each as a linker argument, which relinks the binary alone and leaves its dependencies as they were built.
+fn build_crate(root: &Path, link: &[String]) -> Result<CrateBinary, BuildError> {
   let manifest = root.join("Cargo.toml").canonicalize().map_err(|e| BuildError::Io(root.join("Cargo.toml"), e))?;
-  let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
-    .args(["build", "--release", "--message-format=json-render-diagnostics", "--manifest-path"])
-    .arg(&manifest)
+  let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+  match link.is_empty() {
+    true => cargo.arg("build"),
+    false => cargo.args(["rustc", "--bins"]),
+  };
+  cargo.args(["--release", "--message-format=json-render-diagnostics", "--manifest-path"]).arg(&manifest);
+  if !link.is_empty() {
+    cargo.arg("--");
+    for arg in link {
+      cargo.arg(format!("-Clink-arg={arg}"));
+    }
+  }
+  let output = cargo
     .stderr(std::process::Stdio::inherit())
     .output()
     .map_err(|e| BuildError::Bundle(format!("package: cargo build: {e}")))?;
@@ -308,6 +500,9 @@ pub fn assemble(out: &Path, name: &str, binary: &Path, executable: &str, version
       std::fs::copy(out.join(name), resources.join(name)).map_err(|e| BuildError::Io(out.join(name), e))?;
     }
   }
+  if out.join(INTENTS_METADATA).is_dir() {
+    copy_tree(&out.join(INTENTS_METADATA), &resources.join(INTENTS_METADATA))?;
+  }
   copy_tree(&out.join(TREE), &resources.join(PACKAGED_TREE))?;
   Ok(app)
 }
@@ -383,9 +578,31 @@ pub fn run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError> 
   let section = config.desktop.clone().unwrap_or_default();
   let directory = root.file_name().map_or_else(|| "app".to_owned(), |name| name.to_string_lossy().into_owned());
 
+  let intents = out.join("Intents");
+  let link = match section.shortcuts {
+    true => {
+      if !crate::server::has_crate(&root) {
+        return Err(BuildError::Bundle("package: [desktop] shortcuts needs an application with a crate of its own, whose #[mcp] methods are the actions".to_owned()));
+      }
+      let tools = snapfire_fsr_host::mcp::read_tools(&config.app).map_err(BuildError::Bundle)?;
+      if tools.is_empty() {
+        return Err(BuildError::Bundle("package: [desktop] shortcuts needs #[mcp] native methods; fsr build lists none".to_owned()));
+      }
+      let minimum = section.minimum_macos.clone().unwrap_or_else(|| MINIMUM_MACOS.to_owned());
+      compile_intents(&intents, &tools, &minimum)?
+    }
+    false => {
+      for stale in [intents.clone(), out.join(INTENTS_METADATA)] {
+        if stale.exists() {
+          std::fs::remove_dir_all(&stale).map_err(|e| BuildError::Io(stale, e))?;
+        }
+      }
+      Vec::new()
+    }
+  };
   let (binary, executable, crate_version) = match crate::server::has_crate(&root) {
     true => {
-      let built = build_crate(&root)?;
+      let built = build_crate(&root, &link)?;
       (built.executable, built.name, Some(built.version))
     }
     false => (desktop_binary()?, "fsr-desktop".to_owned(), None),
@@ -422,6 +639,9 @@ pub fn run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError> 
   std::fs::write(&plist, info_plist(&spec)).map_err(|e| BuildError::Io(plist.clone(), e))?;
   tool(Command::new("plutil").arg("-lint").arg(&plist))?;
 
+  if section.shortcuts {
+    intents_metadata(&intents, &out, &section.minimum_macos.clone().unwrap_or_else(|| MINIMUM_MACOS.to_owned()))?;
+  }
   let bundle = assemble(&out, &spec.name, &binary, &executable, &version)?;
   let entitled = match entitlements(&spec) {
     Some(text) => {
