@@ -42,6 +42,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [DeferredIsland](#deferredisland)
   * [Piece](#piece)
   * [registerIsland](#registerisland)
+  * [onIslandMount](#onislandmount)
   * [registerDeferredIsland](#registerdeferredisland)
   * [registerModule](#registermodule)
   * [registeredIslands](#registeredislands)
@@ -73,6 +74,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [NavigationOptions and PrefetchTiming](#navigationoptions-and-prefetchtiming)
   * [enableNavigation](#enablenavigation)
   * [navigate](#navigate)
+  * [onNavigation](#onnavigation)
   * [refresh](#refresh)
   * [prefetch](#prefetch)
   * [clearRouterCache](#clearroutercache)
@@ -180,9 +182,9 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [path](#path)
   * [log](#log)
   * [i18n and t](#i18n-and-t)
+  * [content](#content)
   * [file](#file)
   * [id](#id)
-  * [content](#content)
   * [system](#system)
   * [clipboard](#clipboard)
   * [Scope](#scope)
@@ -206,8 +208,10 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [settle and advance](#settle-and-advance)
   * [assert](#assert)
 * [17. The Desktop Bridge](#17-the-desktop-bridge)
+  * [isDesktop](#isdesktop)
   * [openFile and openExternal](#openfile-and-openexternal)
-  * [FileFilter and OpenFileOptions](#filefilter-and-openfileoptions)
+  * [openFolder, saveFile and showInFolder](#openfolder-savefile-and-showinfolder)
+  * [FileFilter and the Option Types](#filefilter-and-the-option-types)
 * [18. Error Handling](#18-error-handling)
   * [ActionFailure](#actionfailure)
   * [AuthFailure](#authfailure)
@@ -530,6 +534,12 @@ One node of an island's children as the server wrote it.
 * `registerIsland(moduleId: string, entry: IslandEntry): void`: registers or replaces the entry for a module id in the page-wide registry.
 * `moduleId` must equal the marker's `data-sf-module` exactly. Only markers scanned afterwards are affected.
 
+### onIslandMount
+
+* `onIslandMount(listener: MountListener): () => void`: calls `listener` after every island mount from now on. Returns a function that stops it.
+* `type MountListener = (moduleId: string, ms: number, failed: boolean) => void`
+* `ms` runs from the moment the island was due to mount to the moment it mounted or failed. Islands mount one after another, so it includes waiting behind earlier ones. Waiting for `visible` or `idle` is not counted.
+
 ### registerDeferredIsland
 
 * `registerDeferredIsland(moduleId: string, island: DeferredIsland): void`: registers or replaces an island whose adapter is imported when a scan first finds its marker.
@@ -779,6 +789,13 @@ Under `activity`:
 * A non-ok response, a feed that ends before `G` or a payload that cannot be patched falls back to `window.location.assign(href)`.
 * A `navigate` or `refresh` started later takes over and this one stops applying rows.
 
+
+### onNavigation
+
+* `onNavigation(listener: NavigationListener): () => void`: calls `listener` after every client navigation that applied its page. Returns a function that stops it.
+* `type NavigationListener = (route: string | null, ms: number, trace: string | null) => void`
+* `route` and `trace` are the payload response's `x-sf-route` and `x-sf-trace`, null when it sent none.
+* `ms` runs from the `navigate` call until the new page is announced. Deferred slots still streaming are not counted. A same-page move, a navigation a newer one replaced and a fallback to a full load call nothing.
 ### refresh
 
 * `refresh(): Promise<void>`: drops the router cache and held pages, re-fetches the current URL as a payload and applies it as `navigate` does.
@@ -861,11 +878,16 @@ Under `activity`:
 
 ### enableTelemetry
 
-* `enableTelemetry(options: TelemetryOptions): void`: posts this page view's web vitals as JSON to `options.beacon` once, when the page is hidden.
+* `enableTelemetry(options: TelemetryOptions): void`: posts what the visit measured as JSON to `options.beacon` each time the page is hidden, one report per route that gathered anything.
 * `interface TelemetryOptions { beacon: string; app: string; version: string; sample?: number; slowMs?: number }`
 * `sample`: the share of page views that report, 0 to 1. Defaults to 1.
 * `slowMs`: a page whose largest paint takes at least this many ms adds `traceId` from `<meta name="sf-trace">`. Left out, no report carries one.
-* The report holds `app`, `version`, `route` from `<meta name="sf-route">`, a device class and `samples` of `ttfb_ms`, `fcp_ms`, `lcp_ms` and `inp_ms`. It holds no URL.
+* Every report holds `app`, `version`, `route`, a device class, `samples`, `counts` and `errors`. It holds no URL.
+* The landing page's route comes from `<meta name="sf-route">`. Its report carries `ttfb_ms`, `fcp_ms`, `lcp_ms`, `inp_ms` and `cls`, once per visit.
+* `island_mount_ms` is a sample for each island mount, under the route showing at the time. A failed mount also counts `island_failures`.
+* `route_transition_ms` is a sample for each client navigation, under the route its response named or `other`.
+* An uncaught error or an unhandled rejection counts `js_errors` and adds `{ kind, message, stack }` to `errors`, at most 20 a report. The message is cut to 500 characters and the stack to 20 lines.
+* The current route's report carries `session`: `{ id, durationMs, events }`. `id` is 32 random hex characters, the same for the whole visit. `events` are `navigation` and `error`, each `{ atMs, kind, name, durationMs?, traceId? }`, at most 200, so a report stays under the 64 KiB a keepalive request carries. A navigation event's `traceId` is the response's `x-sf-trace`.
 
 ## 7. Actions and Sign-In
 
@@ -1439,6 +1461,13 @@ POSIX paths as text.
 * `{name}` is replaced by `String(args[name])` for a scalar argument and left as written otherwise.
 * Returns the key itself when no form is found or no table is held.
 
+### content
+
+What the sites mounted in the host publish. Host only.
+
+* `content.collection<Meta = Record<string, unknown>>(name: string): CollectionEntry<Meta>[]`: the entries of the collection a mounted site publishes, named `<site>:<collection>`, as that site's build wrote them. It follows the site as it is mounted now. A name no mounted site publishes throws.
+* `interface CollectionEntry<Meta = Record<string, unknown>> { slug: string; file: string; meta: Meta; toc: { depth: number; id: string; text: string }[]; excerpt: string | null }`
+
 ### file
 
 The files a host body reads and writes: the directories `[files] roots` names on a web host and the machine a terminal program runs on. Host only. A failure throws an `Error` whose `code` is the POSIX name, `ENOENT` for a missing file.
@@ -1458,13 +1487,6 @@ The files a host body reads and writes: the directories `[files] roots` names on
 ### system
 
 The machine a terminal program runs on. Terminal only.
-
-### content
-
-What the sites mounted in the host publish. Host only.
-
-* `content.collection<Meta = Record<string, unknown>>(name: string): CollectionEntry<Meta>[]`: the entries of the collection a mounted site publishes, named `<site>:<collection>`, as that site's build wrote them. It follows the site as it is mounted now. A name no mounted site publishes throws.
-* `interface CollectionEntry<Meta = Record<string, unknown>> { slug: string; file: string; meta: Meta; toc: { depth: number; id: string; text: string }[]; excerpt: string | null }`
 
 * `system.env(name: string): string | null`: the environment variable, `null` when unset.
 * `system.home(): string`, `system.tempDir(): string` (no trailing `/`) and `system.cwd(): string`.
@@ -1675,6 +1697,10 @@ The clipboard of a terminal program. Terminal only.
 
 `@snapfire/fsr/desktop`: what a page can ask of the window `fsr dev --desktop` or `fsr serve --desktop` opened. The host maps it when the bundle imports it.
 
+### isDesktop
+
+* `isDesktop(): boolean`: whether `window.__sfDesktop` is present, which it is only in a desktop window. False during a server render, so a component that renders differently by it reads it in an effect.
+
 ### openFile and openExternal
 
 * `openFile(options?: OpenFileOptions): Promise<string[] | null>`: the system's open dialog. Resolves to the chosen absolute paths, `null` when the user cancels.
@@ -1682,10 +1708,19 @@ The clipboard of a terminal program. Terminal only.
 * Both reject with `<name> runs only in an fsr --desktop window` when `window.__sfDesktop` is absent.
 * Each call posts `{ id, method, args }` over the window's IPC channel and settles through `window.__sfDesktop.settle(id, ok, value)`. A refusal rejects with an `Error` carrying the window's message.
 
-### FileFilter and OpenFileOptions
+### openFolder, saveFile and showInFolder
+
+* `openFolder(options?: OpenFolderOptions): Promise<string | null>`: the system's folder dialog. Resolves to the chosen folder's absolute path, `null` when the user cancels.
+* `saveFile(options?: SaveFileOptions): Promise<string | null>`: the system's save dialog. Resolves to the absolute path chosen, `null` when the user cancels. Nothing is written to it.
+* `showInFolder(path: string): Promise<void>`: opens the system's file manager on the folder holding `path`, or on `path` itself when it is a folder. Rejects when `path` does not exist.
+* Each rejects as `openFile` does outside a desktop window.
+
+### FileFilter and the Option Types
 
 * `interface FileFilter { name: string; extensions: string[] }`: a label and its extensions without the dot.
 * `interface OpenFileOptions { multiple?: boolean; filters?: FileFilter[] }`: `multiple` defaults to false.
+* `interface OpenFolderOptions { title?: string; directory?: string }`: the dialog's title and the folder it starts in.
+* `interface SaveFileOptions { name?: string; directory?: string; filters?: FileFilter[] }`: the file name offered, the folder it starts in and the extensions it shows.
 
 ## 18. Error Handling
 
@@ -1728,7 +1763,7 @@ Thrown by `signIn`, `enrol` and `answer`.
 | a host-only or terminal-only member in a browser | `<name> runs in a host only`, `<name> runs in a terminal page only` |
 | a `native` without `f` | `<name> runs on the server only` |
 | `loadScript` | rejects with `<src> did not load` |
-| `openFile`, `openExternal` | reject with `<name> runs only in an fsr --desktop window` or the window's message |
+| `openFile`, `openExternal`, `openFolder`, `saveFile`, `showInFolder` | reject with `<name> runs only in an fsr --desktop window` or the window's message |
 | a `getBy` or `getAllBy` query | `TestingLibraryElementError` |
 
 ### Silent Degradations

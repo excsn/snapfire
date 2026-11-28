@@ -9,7 +9,8 @@ export interface TelemetryOptions {
     slowMs?: number;
 }
 /**
- * Reports this page view's web vitals once, when the page is hidden. It names the route pattern
- * the server gave and never the URL, and holds nothing about the person.
+ * Reports what a visit measured each time the page is hidden: the page's web vitals once, island mount times,
+ * client navigations, errors and the visit's session. Everything is filed under a route pattern the server named and
+ * never under a URL. The session id is random per visit and nothing names the person.
  */
 export declare function enableTelemetry(options: TelemetryOptions): void;

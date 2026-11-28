@@ -877,6 +877,9 @@ class Feed {
   unreachable = false;
   /** The response's HTTP status, 0 until its headers arrive. */
   status = 0;
+  /** The route pattern and the trace id the response named in `x-sf-route` and `x-sf-trace`, once its headers arrive. */
+  route: string | null = null;
+  trace: string | null = null;
   private settle: (ok: boolean) => void = () => {};
   private waiters: (() => void)[] = [];
 
@@ -934,6 +937,8 @@ function fetchFeed(url: URL, headers: Record<string, string>): Feed {
     try {
       res = await fetch(payloadUrl(url), { headers });
       feed.status = res.status;
+      feed.route = res.headers.get("x-sf-route");
+      feed.trace = res.headers.get("x-sf-trace");
       const payload = res.ok || (res.headers.get("content-type") ?? "").includes("x-sf-payload");
       feed.open(payload);
       if (!payload) return;
@@ -1200,7 +1205,19 @@ function scrollToFragment(hash: string): void {
 }
 
 /** Navigates to `href` by payload, from the document's current path unless `options` say otherwise. The eager wave is applied and history moves as soon as the sidecar arrives, deferred segments showing their fallbacks; each resolution fills its slot as it lands and the promise resolves once the payload has been applied whole. A navigation that changes only the query keeps the islands the page places again, unless `options.keep` says otherwise. An intercepted navigation opens in its slot without scrolling, as does one whose `options.scroll` is false; a step back or forward returns the window to where that entry was left; anything else scrolls to the element its fragment names or to the top. A fragment of the page already showing scrolls without fetching, as does a step back or forward within that page. */
+/** Hears each client navigation that applied its page: the milliseconds from the call until the new page was announced, with the route pattern and trace the server named. Deferred slots still streaming are not included. */
+export type NavigationListener = (route: string | null, ms: number, trace: string | null) => void;
+
+const navigationListeners = new Set<NavigationListener>();
+
+/** Calls `listener` after every client navigation from now on. Returns what stops it. */
+export function onNavigation(listener: NavigationListener): () => void {
+  navigationListeners.add(listener);
+  return () => navigationListeners.delete(listener);
+}
+
 export async function navigate(href: string, push = true, options: NavigateOptions = {}): Promise<void> {
+  const started = performance.now();
   const from = clickedAnchor;
   clickedAnchor = null;
   const url = new URL(href, window.location.href);
@@ -1271,6 +1288,8 @@ export async function navigate(href: string, push = true, options: NavigateOptio
   }
   showPending(null);
   announce();
+  const took = performance.now() - started;
+  navigationListeners.forEach((listener) => listener(feed.route, took, feed.trace));
   await drain(rows, eager.segments, gen);
 }
 

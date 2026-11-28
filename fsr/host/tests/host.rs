@@ -3770,6 +3770,14 @@ async fn catalogs_under_locales_reach_the_document_the_payload_and_t() {
   );
 }
 
+#[test]
+fn a_host_lists_its_route_patterns_for_whoever_files_reports_by_route() {
+  let host = Host::from(production(identified_dir(USERS)).join("app.toml")).unwrap().build().unwrap();
+  let mut patterns = host.route_patterns();
+  patterns.sort();
+  assert_eq!(patterns, vec!["/".to_owned(), "/login".to_owned(), "/who".to_owned()]);
+}
+
 #[tokio::test]
 async fn a_route_reading_only_the_identity_prerenders_for_anonymous_visitors_and_renders_live_for_a_signed_in_one() {
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
@@ -4828,14 +4836,6 @@ async fn the_longest_static_route_answers_whatever_order_the_roots_were_written_
   assert_eq!(response.status(), StatusCode::OK);
 }
 
-const SHELF_PLAN: &str = r#"(plan 2)
-(route /shelf
-  (node 0
-    shell#document
-    (slot content
-      (node 1
-        routes/layout.tsx#default
-        (source shelf.layout)
 async fn answered(host: &Host, method: &str, path: &str) -> (StatusCode, String) {
   let response = host.handle(Request::builder().method(method).uri(path).body(Bytes::new()).unwrap()).await;
   let status = response.status();
@@ -4881,6 +4881,14 @@ fn a_fallback_on_the_root_route_or_outside_the_root_s_directory_is_refused() {
   }
 }
 
+const SHELF_PLAN: &str = r#"(plan 2)
+(route /shelf
+  (node 0
+    shell#document
+    (slot content
+      (node 1
+        routes/layout.tsx#default
+        (source shelf.layout)
         (slot content (node 2 routes/shelf/page.tsx#default (source shelf.page)))
         (slot side (node 3 routes/slots/side/page.tsx#default (source shelf.side)))
         (slot late
@@ -8807,6 +8815,25 @@ async fn a_page_not_reported_names_no_trace_id() {
   let (host, _traces, _guard) = traced_host(false, "[trace]\nreport = [\"/docs\"]\n");
   let html = body_of(host.handle(Request::get("/").body(Bytes::new()).unwrap()).await).await;
   assert!(!html.contains("sf-trace"), "{html}");
+}
+
+#[tokio::test]
+async fn a_payload_names_its_route_pattern_and_on_a_reported_path_its_trace() {
+  let (host, traces, _guard) = traced_host(false, "[trace]\nreport = [\"/hello/{name}\"]\n");
+  let response = host.handle(Request::get("/hello/norm?__payload").body(Bytes::new()).unwrap()).await;
+  assert_eq!(response.headers().get("x-sf-route").map(|v| v.to_str().unwrap().to_owned()).as_deref(), Some("/hello/{name}"));
+  let trace = response.headers().get("x-sf-trace").expect("a reported path names its trace").to_str().unwrap().to_owned();
+  body_of(response).await;
+  let finished = traces.recent(1);
+  let id: String = finished[0].trace_id.iter().map(|byte| format!("{byte:02x}")).collect();
+  assert_eq!(trace, id);
+  assert_eq!(finished[0].root().unwrap().fields.get("route").map(ToString::to_string).as_deref(), Some("/hello/{name}"), "the root span records the route");
+
+  let unreported = host.handle(Request::get("/?__payload").body(Bytes::new()).unwrap()).await;
+  assert_eq!(unreported.headers().get("x-sf-route").map(|v| v.to_str().unwrap().to_owned()).as_deref(), Some("/"));
+  assert!(unreported.headers().get("x-sf-trace").is_none());
+  let html = host.handle(Request::get("/hello/norm").body(Bytes::new()).unwrap()).await;
+  assert!(html.headers().get("x-sf-route").is_none(), "a page names its route in its meta");
 }
 
 #[tokio::test]

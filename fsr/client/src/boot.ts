@@ -431,7 +431,25 @@ let lastMount: Promise<unknown> = Promise.resolve();
 /** Islands `remount` asked to mount afresh rather than hydrate the markup they hold. */
 const fresh = new WeakSet<Element>();
 
+/** Hears each island mount: its module, whether it failed and the milliseconds from the moment it was due to mount until it mounted. The time includes waiting behind earlier islands. */
+export type MountListener = (moduleId: string, ms: number, failed: boolean) => void;
+
+const mountListeners = new Set<MountListener>();
+
+/** Calls `listener` after every island mount from now on. Returns what stops it. */
+export function onIslandMount(listener: MountListener): () => void {
+  mountListeners.add(listener);
+  return () => mountListeners.delete(listener);
+}
+
+function heardMount(moduleId: string, started: number, failed: boolean): void {
+  if (mountListeners.size === 0) return;
+  const ms = performance.now() - started;
+  mountListeners.forEach((listener) => listener(moduleId, ms, failed));
+}
+
 function mountNow(entry: IslandEntry, moduleId: string, el: Element, props: Props): void {
+  const started = performance.now();
   const hydrate = !fresh.has(el) && serverRendered(el);
   fresh.delete(el);
   const island: Mounted = { entry, moduleId, handle: Promise.resolve(undefined), root: undefined, gone: false, props, regions: null, children: null, markup: null };
@@ -447,10 +465,12 @@ function mountNow(entry: IslandEntry, moduleId: string, el: Element, props: Prop
       if (island.gone) return undefined;
       island.root = value;
       el.setAttribute(MOUNTED, "");
+      heardMount(moduleId, started, false);
       return value;
     })
     .catch((err) => {
       console.warn(`sf: mounting ${moduleId} failed`, err);
+      heardMount(moduleId, started, true);
       return undefined;
     });
   lastMount = island.handle;

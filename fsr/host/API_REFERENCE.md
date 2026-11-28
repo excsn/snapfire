@@ -566,9 +566,10 @@ One `[[auth.methods]]` entry.
 
 `[trace]`.
 
-* `pub struct config::TraceSection { pub expose: Vec<String>, pub inline: Vec<String> }`. Each is empty when not written.
+* `pub struct config::TraceSection { pub expose: Vec<String>, pub inline: Vec<String>, pub report: Vec<String> }`. Each is empty when not written.
 * `expose`: the paths whose responses carry an `x-sf-request` token that `GET /__fsr/trace/{token}` reads back.
 * `inline`: the paths whose HTML pages end with their own trace.
+* `report`: the paths whose HTML pages name their trace id in `<meta name="sf-trace">` and whose payload responses name it in `x-sf-trace`, so a client report can point at the server's side of a slow page or navigation. The id reads nothing back.
 * Entries are route patterns: `/` is the home page alone and `/docs/{*rest}` is every path under `/docs`.
 
 ### CrawlSection
@@ -831,6 +832,7 @@ The running host: the tables a request reads and the sessions, which outlive a r
 * `report(&self) -> Arc<HostReport>`: what the host bound, as of the last reload.
 * `listen(&self) -> &str`: the configured address.
 * `locales(&self) -> Locales`: the locales the host serves and how it resolves a request's.
+* `route_patterns(&self) -> Vec<String>`: every page's route pattern, such as `/rooms/{id}`, as of the last reload.
 * `public(&self) -> ValueMap`: `[public]` as `ctx.config` sees it.
 * `catalogs(&self) -> Option<Arc<Catalogs>>`: the message catalogs loaded from `locales/`. `None` when there are none.
 * A document embeds the request locale's merged catalog as `<script type="application/json" data-sf-i18n="<tag>">`. A payload carries it as a `D` row, unless the request's `x-sf-catalog` header names that locale.
@@ -1037,6 +1039,8 @@ Every page or payload response also carries the following.
   * A fragment request is left as it is.
 * On a mounted site's routes, the site's stylesheets and a `<script type="module">` for its entry in the head. The payload gets an `E` row naming the entry.
 * Each sheet the plan's `module-sheets` rows name for the request's layouts, page, fallbacks and error boundaries, when the bundle holds it, by its served URL. It is an owned `<link rel="stylesheet" data-sf-css>` in the head and an entry in the payload's `C` row. A component sheet no row names stays linked on every document.
+* The route pattern that served it: `<meta name="sf-route">` on a page and an `x-sf-route` header on a payload. The root `request` span records it as `route`.
+* On a path `[trace] report` lists, the request's trace id: `<meta name="sf-trace">` on a page and an `x-sf-trace` header on a payload.
 
 ### IslandBody and IslandStep
 
@@ -1142,11 +1146,11 @@ A site's artifact as a host mounts it.
 * `from_cookie(&self, header: &str) -> Option<&str>`: the supported locale the cookie names.
 * `resolve(&self, path: &str, cookie: Option<&str>, accept_language: Option<&str>) -> Resolution`: the sources in `order`, the first that answers. The default when none does.
 * `pub const locale::DATA_FILE: &str = "generated/locale.data"`: where a build writes the locale data and the host reads it, relative to the application.
+* `pub const config::COLLECTIONS_FILE: &str = "generated/collections.json"`: where a site's build writes its collections as data and a mount reads them, relative to the application. The file is an object of collection names, each a list of entries in the payload's JSON.
 * `pub fn locale::cut(section: Option<&LocalesSection>, plan: &str) -> snapfire_fsr_ir::intl_data::Cut`: what an application's locale data is cut for. The locales are `supported` then `formats` as BCP 47 tags, `en` alone without a section. The word dictionaries are in when `plan` splits words or `dictionaries` is set.
 * `pub fn locale::install_data(config: &Config, plan: &str) -> Result<(), String>`: installs the data at `DATA_FILE` as what the program formats from. `Host::build` calls it.
   * A file that is not locale data, one another ICU4X release wrote and one cut for other locales, another default, another `unlisted` or without the word dictionaries the plan calls for are each refused.
   * No file is refused unless the host is built with `intl_compiled`.
-* `pub const config::COLLECTIONS_FILE: &str = "generated/collections.json"`: where a site's build writes its collections as data and a mount reads them, relative to the application. The file is an object of collection names, each a list of entries in the payload's JSON.
 * `pub fn locale::load_catalogs(app: &Path, default: &str) -> Result<Catalogs, String>`: the catalogs under `<app>/locales/*.toml`, one file per locale named by its tag.
   * Tables nest: `[cart]` then `empty = "…"` is the key `cart.empty`.
   * A string, number or boolean is kept as text. Any other value is refused, naming the file and the key.

@@ -319,6 +319,7 @@ impl Host {
       fibre.root = true,
       method = %req.method(),
       path = %req.uri().path(),
+      route = tracing::field::Empty,
       status = tracing::field::Empty,
       fibre.outcome = tracing::field::Empty,
     );
@@ -1198,6 +1199,21 @@ impl Host {
           .body(body.boxed_unsync())
           .expect("a response with a valid header");
         set_csp(t, &mode, nonce.as_deref(), &mut response);
+        let pattern = crate::render::route_pattern(t, &target_visit.path);
+        if let Some(pattern) = pattern {
+          tracing::Span::current().record("route", pattern);
+        }
+        if matches!(mode, RenderMode::Payload) {
+          if let Some(value) = pattern.and_then(|pattern| HeaderValue::from_str(pattern).ok()) {
+            response.headers_mut().insert("x-sf-route", value);
+          }
+          if t.trace_report.contains(&target_visit.path)
+            && let Some(trace) = self.traces.as_ref().and_then(|traces| traces.current())
+            && let Ok(value) = HeaderValue::from_str(&trace.trace_id.iter().map(|byte| format!("{byte:02x}")).collect::<String>())
+          {
+            response.headers_mut().insert("x-sf-trace", value);
+          }
+        }
         self.set_cookie(opened, &mut response).await;
         set_document_cache(opened, &mut response);
         response
@@ -1249,6 +1265,12 @@ impl Host {
 
 /// Whether the URL path `rest` names a file under `root`, read as `ServeDir`
 /// reads it: percent-decoded, with no component that leaves the directory.
+/// Whether the last segment of `rest` has an extension, as an asset's does
+/// and a page's path inside a single-page application does not.
+fn names_asset(rest: &str) -> bool {
+  rest.rsplit('/').next().is_some_and(|name| name.contains('.'))
+}
+
 fn names_file(root: &Path, rest: &str) -> bool {
   let Ok(decoded) = percent_encoding::percent_decode_str(rest).decode_utf8() else { return false };
   let mut path = root.to_path_buf();
@@ -1265,12 +1287,6 @@ fn names_file(root: &Path, rest: &str) -> bool {
 fn set_document_cache(opened: &Opened, response: &mut Response<Body>) {
   let headers = response.headers_mut();
   headers.append(header::VARY, HeaderValue::from_static("Cookie"));
-/// Whether the last segment of `rest` has an extension, as an asset's does
-/// and a page's path inside a single-page application does not.
-fn names_asset(rest: &str) -> bool {
-  rest.rsplit('/').next().is_some_and(|name| name.contains('.'))
-}
-
   if !opened.fresh || headers.contains_key(header::SET_COOKIE) {
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
   }

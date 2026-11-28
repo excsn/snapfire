@@ -291,7 +291,18 @@ function awaitingAnAncestor(el) {
 }
 let lastMount = Promise.resolve();
 const fresh = new WeakSet();
+const mountListeners = new Set();
+export function onIslandMount(listener) {
+    mountListeners.add(listener);
+    return ()=>mountListeners.delete(listener);
+}
+function heardMount(moduleId, started, failed) {
+    if (mountListeners.size === 0) return;
+    const ms = performance.now() - started;
+    mountListeners.forEach((listener)=>listener(moduleId, ms, failed));
+}
 function mountNow(entry, moduleId, el, props) {
+    const started = performance.now();
     const hydrate = !fresh.has(el) && serverRendered(el);
     fresh.delete(el);
     const island = {
@@ -319,9 +330,11 @@ function mountNow(entry, moduleId, el, props) {
         if (island.gone) return undefined;
         island.root = value;
         el.setAttribute(MOUNTED, "");
+        heardMount(moduleId, started, false);
         return value;
     }).catch((err)=>{
         console.warn(`sf: mounting ${moduleId} failed`, err);
+        heardMount(moduleId, started, true);
         return undefined;
     });
     lastMount = island.handle;

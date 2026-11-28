@@ -119,6 +119,10 @@ export declare const defineMounter: Mounter;
 export declare function hydrationMismatch(el: Element, detail?: unknown): void;
 /** Whether the server rendered this island's own markup, which is what decides hydrating over mounting. */
 export declare function serverRendered(el: Element): boolean;
+/** Hears each island mount: its module, whether it failed and the milliseconds from the moment it was due to mount until it mounted. The time includes waiting behind earlier islands. */
+export type MountListener = (moduleId: string, ms: number, failed: boolean) => void;
+/** Calls `listener` after every island mount from now on. Returns what stops it. */
+export declare function onIslandMount(listener: MountListener): () => void;
 /** Ends every island under `root`, `root` itself included when it is a marker, before the caller takes those nodes out of the document: a mount still waiting on its timing is called off, one whose loader is in flight mounts nothing when it lands and a mounted one is handed to its entry's `unmount`, nested islands before the island around them. What was mounted there is forgotten, so `islandState` answers null and `patchIsland` false. Call it on every node removed by anything other than a mounted root's own render, since a root left in a detached element keeps running: its effects never clean up and whatever they hold stays held. */
 export declare function discard(root: ParentNode): void;
 /** Readies every island under `root` for a stay outside the document that may end with the nodes put back. A mounted island whose entry pauses is paused and kept. So is a server island, which runs nothing in the browser. Any other island whose entry has an `unmount` is ended as `discard` ends it and its marker unmarked, so a later morph replaces it and a scan mounts it afresh; a mount still waiting on its timing the same. An island with no `unmount`, a custom element's, stays as it is: the browser disconnects the element and connects it again when the nodes come back. */

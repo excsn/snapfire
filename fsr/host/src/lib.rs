@@ -640,6 +640,11 @@ impl Host {
     self.live.read().clone()
   }
 
+  /// Every page's route pattern, such as `/rooms/{id}`.
+  pub fn route_patterns(&self) -> Vec<String> {
+    self.tables().app.patterns.clone()
+  }
+
   /// The lowered components and their interpreter, for stepping an island in
   /// server mode outside a request; `None` when nothing was lowered.
   pub fn lowered(&self) -> Option<Arc<snapfire_fsr_ir::IrEvaluator>> {

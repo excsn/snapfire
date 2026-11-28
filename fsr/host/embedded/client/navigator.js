@@ -787,6 +787,8 @@ class Feed {
     ok;
     unreachable = false;
     status = 0;
+    route = null;
+    trace = null;
     settle = ()=>{};
     waiters = [];
     constructor(){
@@ -836,6 +838,8 @@ function fetchFeed(url, headers) {
                 headers
             });
             feed.status = res.status;
+            feed.route = res.headers.get("x-sf-route");
+            feed.trace = res.headers.get("x-sf-trace");
             const payload = res.ok || (res.headers.get("content-type") ?? "").includes("x-sf-payload");
             feed.open(payload);
             if (!payload) return;
@@ -1035,7 +1039,13 @@ function scrollToFragment(hash) {
     if (target) target.scrollIntoView();
     else window.scrollTo(0, 0);
 }
+const navigationListeners = new Set();
+export function onNavigation(listener) {
+    navigationListeners.add(listener);
+    return ()=>navigationListeners.delete(listener);
+}
 export async function navigate(href, push = true, options = {}) {
+    const started = performance.now();
     const from = clickedAnchor;
     clickedAnchor = null;
     const url = new URL(href, window.location.href);
@@ -1109,6 +1119,8 @@ export async function navigate(href, push = true, options = {}) {
     }
     showPending(null);
     announce();
+    const took = performance.now() - started;
+    navigationListeners.forEach((listener)=>listener(feed.route, took, feed.trace));
     await drain(rows, eager.segments, gen);
 }
 export function currentDocumentPath() {

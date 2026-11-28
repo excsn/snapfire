@@ -1,3 +1,6 @@
+import { onIslandMount } from "./boot.js";
+import { onNavigation } from "./navigator.js";
+
 export interface TelemetryOptions {
   /** Where the report goes, as a POST of JSON. */
   beacon: string;
@@ -12,6 +15,14 @@ export interface TelemetryOptions {
 const MOBILE = /Mobi|Android|iPhone/;
 const TABLET = /iPad|Tablet/;
 const INTERACTION_FLOOR_MS = 40;
+const OTHER_ROUTE = "other";
+const MAX_ERRORS = 20;
+/** A keepalive request carries at most 64 KiB, so a session sends at most this many events. */
+const MAX_EVENTS = 200;
+const MAX_MESSAGE = 500;
+const MAX_STACK_LINES = 20;
+const SHIFT_GAP_MS = 1_000;
+const SHIFT_WINDOW_MS = 5_000;
 
 function deviceClass(agent: string): string {
   if (TABLET.test(agent)) return "tablet";
@@ -23,7 +34,7 @@ function traceOfPage(): string | undefined {
 }
 
 function routeOfPage(): string {
-  return document.querySelector('meta[name="sf-route"]')?.getAttribute("content") ?? "other";
+  return document.querySelector('meta[name="sf-route"]')?.getAttribute("content") ?? OTHER_ROUTE;
 }
 
 function observe(type: string, read: (entry: PerformanceEntry) => void, options: PerformanceObserverInit = {}): void {
@@ -31,30 +42,155 @@ function observe(type: string, read: (entry: PerformanceEntry) => void, options:
   new PerformanceObserver((list) => list.getEntries().forEach(read)).observe({ type, buffered: true, ...options });
 }
 
+function sessionId(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+interface Gathered {
+  samples: [string, number][];
+  counts: Map<string, number>;
+}
+
+interface SessionEvent {
+  atMs: number;
+  kind: string;
+  name: string;
+  durationMs?: number;
+  traceId?: string;
+}
+
+interface ErrorReport {
+  kind: string;
+  message: string;
+  stack: string;
+}
+
+interface LayoutShift extends PerformanceEntry {
+  value: number;
+  hadRecentInput: boolean;
+}
+
+/** The largest burst of layout shifts not caused by input: shifts less than a second apart within at most five seconds, as the web vitals define CLS. */
+function layoutShifts(): () => number {
+  let largest = 0;
+  let burst = 0;
+  let first = 0;
+  let last = 0;
+  observe("layout-shift", (entry) => {
+    const shift = entry as LayoutShift;
+    if (shift.hadRecentInput) return;
+    if (burst > 0 && shift.startTime - last < SHIFT_GAP_MS && shift.startTime - first < SHIFT_WINDOW_MS) {
+      burst += shift.value;
+    } else {
+      burst = shift.value;
+      first = shift.startTime;
+    }
+    last = shift.startTime;
+    largest = Math.max(largest, burst);
+  });
+  return () => largest;
+}
+
+function reported(error: unknown): ErrorReport {
+  const known = error instanceof Error ? error : null;
+  return {
+    kind: known?.name ?? typeof error,
+    message: (known ? known.message : String(error)).slice(0, MAX_MESSAGE),
+    stack: (known?.stack ?? "").split("\n").slice(0, MAX_STACK_LINES).join("\n"),
+  };
+}
+
 /**
- * Reports this page view's web vitals once, when the page is hidden. It names the route pattern
- * the server gave and never the URL, and holds nothing about the person.
+ * Reports what a visit measured each time the page is hidden: the page's web vitals once, island mount times,
+ * client navigations, errors and the visit's session. Everything is filed under a route pattern the server named and
+ * never under a URL. The session id is random per visit and nothing names the person.
  */
 export function enableTelemetry(options: TelemetryOptions): void {
   if (Math.random() >= (options.sample ?? 1)) return;
-  const samples = new Map<string, number>();
+  const landing = routeOfPage();
+  let route = landing;
+  const vitals = new Map<string, number>();
   const largest = (name: string, value: number): void => {
-    samples.set(name, Math.max(samples.get(name) ?? 0, value));
+    vitals.set(name, Math.max(vitals.get(name) ?? 0, value));
   };
   const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
-  if (navigation) samples.set("ttfb_ms", navigation.responseStart);
+  if (navigation) vitals.set("ttfb_ms", navigation.responseStart);
   observe("paint", (entry) => {
-    if (entry.name === "first-contentful-paint") samples.set("fcp_ms", entry.startTime);
+    if (entry.name === "first-contentful-paint") vitals.set("fcp_ms", entry.startTime);
   });
-  observe("largest-contentful-paint", (entry) => samples.set("lcp_ms", entry.startTime));
+  observe("largest-contentful-paint", (entry) => vitals.set("lcp_ms", entry.startTime));
   observe("event", (entry) => largest("inp_ms", entry.duration), { durationThreshold: INTERACTION_FLOOR_MS } as PerformanceObserverInit);
+  const shifts = layoutShifts();
 
-  let sent = false;
+  const pending = new Map<string, Gathered>();
+  const at = (name: string): Gathered => {
+    let held = pending.get(name);
+    if (!held) {
+      held = { samples: [], counts: new Map() };
+      pending.set(name, held);
+    }
+    return held;
+  };
+  const count = (name: string, on: string): void => {
+    const counts = at(on).counts;
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  };
+  const id = sessionId();
+  const events: SessionEvent[] = [];
+  const event = (kind: string, name: string, durationMs?: number, traceId?: string): void => {
+    if (events.length >= MAX_EVENTS) return;
+    const held: SessionEvent = { atMs: Math.round(performance.now()), kind, name };
+    if (durationMs !== undefined) held.durationMs = Math.round(durationMs);
+    if (traceId) held.traceId = traceId;
+    events.push(held);
+  };
+  let errors: ErrorReport[] = [];
+  const failed = (error: unknown): void => {
+    count("js_errors", route);
+    const report = reported(error);
+    event("error", report.kind);
+    if (errors.length < MAX_ERRORS) errors.push(report);
+  };
+
+  onIslandMount((_module, ms, broke) => {
+    at(route).samples.push(["island_mount_ms", ms]);
+    if (broke) count("island_failures", route);
+  });
+  onNavigation((to, ms, trace) => {
+    route = to ?? OTHER_ROUTE;
+    at(route).samples.push(["route_transition_ms", ms]);
+    event("navigation", route, ms, trace ?? undefined);
+  });
+  window.addEventListener("error", (e) => failed(e.error ?? e.message));
+  window.addEventListener("unhandledrejection", (e) => failed(e.reason));
+
+  let vitalsSent = false;
   document.addEventListener("visibilitychange", () => {
-    if (sent || document.visibilityState !== "hidden") return;
-    sent = true;
-    const slow = options.slowMs !== undefined && (samples.get("lcp_ms") ?? 0) >= options.slowMs;
-    const report = { app: options.app, version: options.version, route: routeOfPage(), device: deviceClass(navigator.userAgent), samples: [...samples], counts: [], traceId: slow ? traceOfPage() : undefined };
-    void fetch(options.beacon, { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(report) }).catch(() => {});
+    if (document.visibilityState !== "hidden") return;
+    if (!vitalsSent) {
+      vitalsSent = true;
+      vitals.set("cls", shifts());
+      at(landing).samples.unshift(...vitals);
+    }
+    at(route);
+    const slow = options.slowMs !== undefined && (vitals.get("lcp_ms") ?? 0) >= options.slowMs;
+    for (const [name, held] of pending) {
+      const report: Record<string, unknown> = {
+        app: options.app,
+        version: options.version,
+        route: name,
+        device: deviceClass(navigator.userAgent),
+        samples: held.samples,
+        counts: [...held.counts],
+        errors: name === route ? errors : [],
+      };
+      if (name === landing && slow) report.traceId = traceOfPage();
+      if (name === route) report.session = { id, durationMs: Math.round(performance.now()), events };
+      void fetch(options.beacon, { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(report) }).catch(() => {});
+    }
+    pending.clear();
+    errors = [];
   });
 }

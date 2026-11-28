@@ -25,6 +25,11 @@ pub(crate) struct Rendered {
 /// loader failed, since the entity the route names is what a crawler, a cache
 /// and a browser's history read the status for; a layout or a slot failing
 /// leaves the page and the status alone.
+/// The route pattern that serves `path`, which telemetry groups by since a path can hold anything.
+pub(crate) fn route_pattern<'t>(t: &'t Tables, path: &str) -> Option<&'t str> {
+  t.app.matcher.match_path(path).and_then(|matched| t.app.patterns.get(matched.entry.0 as usize)).map(String::as_str)
+}
+
 pub(crate) fn status_of(failed: Option<FailureKind>) -> StatusCode {
   failed.map(|kind| StatusCode::from_u16(kind.http_status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)).unwrap_or(StatusCode::OK)
 }
@@ -275,7 +280,7 @@ impl Host {
       extra.push(snapfire_fsr_core::Node::raw(shell::trace_meta(&trace.trace_id)));
     }
     if matches!(mode, RenderMode::Html)
-      && let Some(pattern) = t.app.matcher.match_path(&visit.path).and_then(|matched| t.app.patterns.get(matched.entry.0 as usize))
+      && let Some(pattern) = route_pattern(t, &visit.path)
     {
       extra.push(snapfire_fsr_core::Node::raw(shell::route_meta(pattern)));
     }
