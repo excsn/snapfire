@@ -94,7 +94,7 @@ Every block in every crate, one line each, sorted by what you would be looking f
 - **`snapfire_fsr_desktop::loader`**, the loader a packaged binary builds its host from: the project in development, `Contents/Resources/fsr` inside a `.app`, with the machine's own session key; **`packaged_name`**, whether the executable runs from a `.app`.
 - **`snapfire_fsr_host::config::Loader::packaged_or`** and **`packaged_tree`**, the same rule without the session key.
 - **`fsr-desktop`**, the stock host in a window, the binary `fsr package` ships for an application with no crate.
-- **`@snapfire/fsr/desktop`**, the page's bridge: `isDesktop`, `openFile`, `openFolder`, `allowedFolders`, `forgetFolder`, `saveFile`, `showInFolder`, `openExternal` and `onOpenFiles`.
+- **`@snapfire/fsr/desktop`**, the page's bridge: `isDesktop`, `openFile`, `openFolder`, `allowedFolders`, `forgetFolder`, `saveFile`, `showInFolder`, `openExternal`, `onOpenFiles`, `setMenus` and `onMenu`.
 - **`snapfire_fsr_desktop::Folders`**, folders kept as security-scoped bookmarks for a sandboxed app; **`[desktop] sandbox`**, the entitlements `fsr package` signs with.
 
 ## I want an AI client or a script to use the application

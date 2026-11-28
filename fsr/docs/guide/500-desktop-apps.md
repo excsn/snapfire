@@ -41,6 +41,8 @@ The window installs a bridge before the page's scripts run. A page reaches it th
 | `showInFolder(path)` | Finder opened on the file's folder | nothing |
 | `openExternal(url)` | an `http`, `https` or `mailto` link handed to the system | nothing |
 | `onOpenFiles(listener)` | the files macOS opens with a packaged app | a function that stops listening |
+| `setMenus(menus)` | the page's own menus in the menu bar, in place of those it set before | nothing |
+| `onMenu(listener)` | the id of each of the page's menu items chosen | a function that stops listening |
 
 The bridge answers with paths, not file contents. The page passes a path to an action and the host reads the file, because the host is the part with access to the disk:
 
@@ -63,7 +65,7 @@ async function save(name: string, folder: string) {
 }
 ```
 
-The same page runs in a browser, where every call but `isDesktop` and `onOpenFiles` rejects with `<name> runs only in an fsr --desktop window`. Check `isDesktop()` and fall back, as `open` does above with a hidden `<input type="file">`. The calls run in the browser, so a component that makes them is an island. `isDesktop()` is false during a server render, so read it in an event handler or an effect rather than while rendering. The client's usage guide and reference have every option.
+The same page runs in a browser, where every call but `isDesktop`, `onOpenFiles` and `onMenu` rejects with `<name> runs only in an fsr --desktop window`. Check `isDesktop()` and fall back, as `open` does above with a hidden `<input type="file">`. The calls run in the browser, so a component that makes them is an island. `isDesktop()` is false during a server render, so read it in an event handler or an effect rather than while rendering. The client's usage guide and reference have every option.
 
 ## Files opened from Finder
 
@@ -92,6 +94,46 @@ useEffect(() => onOpenFiles((paths) => void opening.current(paths)), []);
 ```
 
 The ref keeps the listener calling the current `openPaths`, so it sees the component's latest state rather than the state of its first render. Outside a packaged app `onOpenFiles` never calls its listener and returns a function that does nothing.
+
+## The page's own menus
+
+The menu bar holds the application's menu, Edit and History. A page adds its own menus between the application's menu and Edit with `setMenus`. It hears a choice through `onMenu`:
+
+```tsx
+import { useEffect } from "react";
+import { onMenu, setMenus } from "@snapfire/fsr/desktop";
+
+useEffect(() => {
+  setMenus([
+    {
+      title: t("ui.MENU_FILE"),
+      items: [
+        { id: "new", label: t("ui.NEW"), shortcut: "CmdOrCtrl+N" },
+        { label: t("ui.OPEN_RECENT"), items: recent.map((path, i) => ({ id: `recent:${i}`, label: path })) },
+        { separator: true },
+        { id: "save", label: t("ui.SAVE"), shortcut: "CmdOrCtrl+S" },
+      ],
+    },
+  ]);
+}, [locale, recent.join("\n")]);
+
+useEffect(() => onMenu((id) => run(id)), []);
+```
+
+The page writes the labels, so they follow its language. Each call replaces the menus the page set before, so a recent-files list or an enabled state is kept current by calling it again. The window refuses a shortcut it cannot read and an id used by two items. A shortcut the menu bar holds reaches the page as a menu choice, not as a key event. Leave shortcuts without Cmd or Ctrl, such as Shift+A, to the page's own key listener: in the menu bar they would also catch that key typed into a field.
+
+## The window's size and place
+
+The window opens at the size and place it closed at. It keeps them in `window.json` in the app's data directory. The first time it opens at `[desktop] width` by `height`, 1280 by 800 unless set. `min_width` and `min_height` stop it being made smaller than a layout needs:
+
+```toml
+[desktop]
+width = 1300
+height = 700
+min_width = 1300
+min_height = 700
+```
+ A size larger than every screen is shrunk to the largest one. A place whose screen is gone is left to the system.
 
 ## Loopback or the scheme
 

@@ -1353,7 +1353,8 @@ pub fn run(app: &Path, options: DevOptions) -> Result<(), BuildError> {
   #[cfg(feature = "desktop")]
   if options.desktop {
     let app = app.to_path_buf();
-    return crate::desktop::run(&crate::desktop::name(&app), None, move |window| watching(&app, options, Some(window)));
+    let size = crate::desktop::size(&app);
+    return crate::desktop::run_sized(&crate::desktop::name(&app), None, Vec::new(), size, move |window| watching(&app, options, Some(window)));
   }
   watching(app, options, None)
 }

@@ -38,4 +38,14 @@ export function onOpenFiles(listener) {
     if (!held || !held.onOpenFiles) return ()=>{};
     return held.onOpenFiles(listener);
 }
+export async function setMenus(menus) {
+    await call("setMenus", {
+        menus
+    });
+}
+export function onMenu(listener) {
+    const held = globalThis.__sfDesktop;
+    if (!held || !held.onMenu) return ()=>{};
+    return held.onMenu(listener);
+}
 //# sourceMappingURL=desktop.js.map

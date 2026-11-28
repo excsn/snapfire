@@ -19,6 +19,7 @@ pub struct Desktop {
   log: bool,
   /// `server.listen` when `[mcp] http` is on: where `/__fsr/mcp` answers while the pages stay on the scheme.
   mcp: Option<String>,
+  size: crate::WindowSize,
 }
 
 impl Desktop {
@@ -29,13 +30,14 @@ impl Desktop {
   /// files are the ones this process's arguments name.
   pub fn from_config(config: &Config) -> Self {
     let section = config.desktop.clone().unwrap_or_default();
+    let size = crate::WindowSize::from_section(&section);
     let name = section.name.filter(|name| !name.trim().is_empty()).unwrap_or_else(|| default_name(&config.root));
     let cookies = match section.cookies {
       DesktopCookies::Memory => None,
       DesktopCookies::Disk => crate::cookie_file(&name),
     };
     let mcp = config.mcp.http.then(|| config.server.listen.clone());
-    Self { name, cookies, files: launch_files(std::env::args_os().skip(1)), log: false, mcp }
+    Self { name, cookies, files: launch_files(std::env::args_os().skip(1)), log: false, mcp, size }
   }
 
   /// The name the window's title and the application menu lead with.
@@ -58,6 +60,11 @@ impl Desktop {
 
   pub fn app_name(&self) -> &str {
     &self.name
+  }
+
+  /// The size `[desktop]` gives the window and its minimum.
+  pub fn window_size(&self) -> crate::WindowSize {
+    self.size
   }
 
   /// Where the window serves MCP over HTTP, `None` unless `[mcp] http` is on.
@@ -87,7 +94,7 @@ impl Desktop {
     #[cfg(target_os = "macos")]
     crate::scripting::install(host.mcp(), runtime.clone());
     let handler = scheme(host, runtime, self.cookies, self.log);
-    crate::run_opening(&self.name, Some(handler), self.files, |window| {
+    crate::run_sized(&self.name, Some(handler), self.files, self.size, |window| {
       let (closed, waiting) = std::sync::mpsc::channel::<()>();
       window.on_close(move || {
         let _ = closed.send(());

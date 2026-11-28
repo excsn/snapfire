@@ -12,7 +12,9 @@ A SnapFire FSR host in a native window over the system webview, with menus, file
 * [2. The Window](#2-the-window)
   * [run](#run)
   * [Window](#window)
+  * [WindowState](#windowstate)
   * [Menus](#menus)
+  * [AppMenu](#appmenu)
 * [3. The Bridge](#3-the-bridge)
   * [BRIDGE_SCRIPT](#bridge_script)
   * [Method](#method)
@@ -72,11 +74,12 @@ The folders the user chose to keep. On macOS each is a security-scoped bookmark,
 ### run
 
 * `run<W, E>(name: &str, scheme: Option<Handler>, work: W) -> Result<(), E>` where `W: FnOnce(Window) -> Result<(), E> + Send + 'static` and `E: From<Error> + Send + 'static`: `run_opening` with no files.
-* `run_opening<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, work: W) -> Result<(), E>`: runs `work` on its own thread and the window on the calling thread.
+* `run_opening<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, work: W) -> Result<(), E>`: `run_sized` with `WindowSize::default()`.
+* `run_sized<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, size: WindowSize, work: W) -> Result<(), E>`: runs `work` on its own thread and the window on the calling thread. `Desktop::run` and the CLI's `--desktop` windows call it with `[desktop]`'s size.
 * With `scheme` the window opens `SCHEME_URL` answered by it. Without, it shows a waiting page until `Window::open`.
 * `files` and every file macOS opens with the app wait in an `Opened` for the page to take.
 * Returns the work's result when the work ends. It also returns when the window closes and the stop the work registered has run. With no stop registered, a closed window returns `Ok(())` at once.
-* The window opens 1280 by 800 titled `name`. It takes `window_title` of each document title the webview reports. Back and forward swipe gestures are on.
+* The window opens at `WindowSize::opening` of the state kept in `WINDOW_FILE`, titled `name`. It cannot be made smaller than the size's minimum. It takes `window_title` of each document title the webview reports. Back and forward swipe gestures are on.
 * `window_title(name: &str, page: &str) -> String`: `<name> - <page>`, else `name` when `page` is blank or equal to it.
 
 ### Window
@@ -84,6 +87,19 @@ The folders the user chose to keep. On macOS each is a security-scoped bookmark,
 * `pub struct Window`.
 * `Window::open(&self, url: String)`: loads `url` once its address accepts a TCP connection.
 * `Window::on_close(&self, stop: impl FnOnce() + Send + 'static)`: what closing the window runs before `run` waits for the work.
+
+### WindowState
+
+* `pub struct WindowState { pub x: f64, pub y: f64, pub width: f64, pub height: f64 }`: the window's outer top-left corner and inner size in logical pixels.
+* `WINDOW_FILE: &str`: `window.json`, under `data_dir_here` of the window's name. `run` reads it before opening the window and writes it when the window closes, unless the window is minimised.
+* `WindowState::load(dir: &Path) -> Option<WindowState>`: `None` when the file is missing, cannot be read or holds a value that is not finite.
+* `WindowState::save(&self, dir: &Path) -> Result<(), Error>`: creates `dir` when needed.
+* `WindowState::placed(&self, screens: &[Screen]) -> (Option<(f64, f64)>, (f64, f64))`: the corner when a screen still holds the title bar, else `None`. The size is kept between `MIN_WIDTH` × `MIN_HEIGHT` (480 × 320) and the largest screen.
+* `pub struct Screen { pub x: f64, pub y: f64, pub width: f64, pub height: f64 }`: a screen's area in logical pixels.
+* `pub struct WindowSize { pub width: f64, pub height: f64, pub min_width: Option<f64>, pub min_height: Option<f64> }`: the size the window opens at the first time and its minimum. `Default` is 1280 by 800 with no minimum.
+* `WindowSize::from_section(section: &DesktopSection) -> WindowSize`: `[desktop] width`, `height`, `min_width` and `min_height`, each absent one at its default.
+* `WindowSize::opening(&self, kept: Option<WindowState>, screens: &[Screen]) -> (Option<(f64, f64)>, (f64, f64))`: `kept` placed on `screens`, else this size with no corner. Neither side goes below the minimum.
+* `Desktop::window_size(&self) -> WindowSize`: the size `Desktop::from_config` read.
 
 ### Menus
 
@@ -96,6 +112,13 @@ The folders the user chose to keep. On macOS each is a security-scoped bookmark,
 * `pub enum Effect { Script(&'static str), Reload, Close }`. `Close` is handled as a close request.
 * `pub enum Platform { MacOs, Windows, Linux }`. `Platform::CURRENT` is the platform built for.
 
+### AppMenu
+
+* `pub struct AppMenu { pub title: String, pub items: Vec<AppItem> }`: a menu the page sets with `setMenus`. The page's menus sit after the first menu: the application's own on macOS, File elsewhere.
+* `pub enum AppItem { Action { id: String, label: String, shortcut: Option<String>, enabled: bool }, Separator, Submenu { label: String, items: Vec<AppItem> } }`. `shortcut` is in muda's accelerator syntax.
+* `check_menus(menus: &[AppMenu]) -> Result<(), String>`: refuses a shortcut muda cannot parse and an id used by two items, naming both.
+* `menu_script(id: &str) -> String`: `window.__sfDesktop&&window.__sfDesktop.menu(id)`, with `<` written `\u003c`, run in the page when one of its items is chosen.
+
 ## 3. The Bridge
 
 ### BRIDGE_SCRIPT
@@ -103,6 +126,7 @@ The folders the user chose to keep. On macOS each is a security-scoped bookmark,
 * `BRIDGE_SCRIPT: &str`: installed before the page's scripts as `window.__sfDesktop`.
 * `call(method, args)` posts `{ id, method, args }` through `window.ipc.postMessage` and answers a promise `settle(id, ok, value)` settles.
 * `onOpenFiles(listener)` adds a listener, calls `takeOpenedFiles` at once and returns the function that removes it. `opened()` calls `takeOpenedFiles` when a listener is held. A non-empty answer goes to every listener.
+* `onMenu(listener)` adds a listener and returns the function that removes it. `menu(id)` hands `id` to every listener.
 * `OPENED_SCRIPT: &str`: `window.__sfDesktop&&window.__sfDesktop.opened()`, run in the page when files arrive.
 * `settle_script(id: u64, result: &Result<serde_json::Value, String>) -> String`: `window.__sfDesktop.settle(id,ok,value)`, with `<` written `\u003c`.
 
@@ -110,9 +134,9 @@ The folders the user chose to keep. On macOS each is a security-scoped bookmark,
 
 * `bridge_call(body: &str) -> Result<Call, (Option<u64>, String)>`: reads one posted message. A refusal carries the id when there was one.
 * `pub struct Call { pub id: u64, pub method: Method }`.
-* `pub enum Method { OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> }, OpenExternal { url: String }, OpenFolder { title: Option<String>, directory: Option<String>, remember: bool }, AllowedFolders, ForgetFolder { path: String }, SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> }, ShowInFolder { path: String }, TakeOpenedFiles }`.
+* `pub enum Method { OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> }, OpenExternal { url: String }, OpenFolder { title: Option<String>, directory: Option<String>, remember: bool }, AllowedFolders, ForgetFolder { path: String }, SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> }, ShowInFolder { path: String }, TakeOpenedFiles, SetMenus { menus: Vec<AppMenu> } }`.
 * `OpenFolder` with `remember` keeps the chosen folder with `Folders::remember` before it answers. `AllowedFolders` answers `Folders::paths` and `ForgetFolder` answers `Folders::forget`, both over `Folders::here` of the window's name. `ForgetFolder` without a path is refused.
-* `OpenFile`, `OpenFolder` and `SaveFile` are answered through `rfd::FileDialog` on the window's thread. `OpenExternal` is answered through `open::that_detached` when `external_allowed` holds. `ShowInFolder` opens `folder_to_show(path)` and is refused when that is `None`. `TakeOpenedFiles` answers `Opened::take` as an array of strings.
+* `OpenFile`, `OpenFolder` and `SaveFile` are answered through `rfd::FileDialog` on the window's thread. `OpenExternal` is answered through `open::that_detached` when `external_allowed` holds. `ShowInFolder` opens `folder_to_show(path)` and is refused when that is `None`. `TakeOpenedFiles` answers `Opened::take` as an array of strings. `SetMenus` runs `check_menus`, replaces the page's menus in the bar and answers `null`. A menu without a title or an item without a label is refused, as is an action without an id.
 * `external_allowed(url: &str) -> bool`: `http`, `https` or `mailto` with something after the scheme.
 * `folder_to_show(path: &Path) -> Option<PathBuf>`: `path` when it is a folder, its parent when it is a file, `None` when it does not exist.
 

@@ -75,7 +75,7 @@ pub fn run(app: &Path, options: ServeOptions) -> Result<(), BuildError> {
       }
       return scheming(&app, options, section.cookies);
     }
-    return crate::desktop::run(&crate::desktop::name(&app), None, move |window| {
+    return crate::desktop::run_sized(&crate::desktop::name(&app), None, Vec::new(), crate::desktop::size(&app), move |window| {
       serving(&app, options, move |bound, tls| crate::desktop::url(bound, tls).map(|url| window.open(url)))
     });
   }
@@ -111,7 +111,7 @@ fn scheming(app: &Path, options: ServeOptions, cookies: snapfire_fsr_host::confi
   let poll = Config::load(&root).ok().as_ref().and_then(snapfire_fsr_sites::poll_of);
   let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| BuildError::Serve(format!("runtime: {e}")))?;
   let handler = crate::desktop::scheme(host.clone(), runtime.handle().clone(), file, options.verbose);
-  crate::desktop::run(&name, Some(handler), move |_window| {
+  crate::desktop::run_sized(&name, Some(handler), Vec::new(), crate::desktop::size(app), move |_window| {
     let _logging = logging;
     runtime.block_on(async move {
       snapfire_fsr_sites::watch(host, root, poll);

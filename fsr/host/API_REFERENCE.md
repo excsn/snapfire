@@ -591,9 +591,10 @@ One `[[auth.methods]]` entry.
 
 `[desktop]`. Read by `fsr --desktop`, `fsr package` and `snapfire_fsr_desktop`. The host reads none of it.
 
-* `pub struct config::DesktopSection { pub name: Option<String>, pub serve: DesktopServe, pub cookies: DesktopCookies, pub identifier: Option<String>, pub icon: Option<String>, pub version: Option<String>, pub minimum_macos: Option<String>, pub credits: Option<String>, pub sandbox: bool, pub shortcuts: bool, pub folders: Vec<DesktopFolder>, pub documents: Vec<DesktopDocument> }`, `#[non_exhaustive]`. Loading refuses `folders` without `sandbox`.
+* `pub struct config::DesktopSection { pub name: Option<String>, pub serve: DesktopServe, pub cookies: DesktopCookies, pub identifier: Option<String>, pub icon: Option<String>, pub version: Option<String>, pub minimum_macos: Option<String>, pub credits: Option<String>, pub sandbox: bool, pub shortcuts: bool, pub folders: Vec<DesktopFolder>, pub documents: Vec<DesktopDocument>, pub width: Option<u32>, pub height: Option<u32>, pub min_width: Option<u32>, pub min_height: Option<u32> }`, `#[non_exhaustive]`. Loading refuses `folders` without `sandbox`.
 * `pub enum config::DesktopFolder { Downloads, Pictures, Music, Movies }`, written in lowercase. `entitlement(self) -> &'static str` is the read-write entitlement that opens it.
 * `name`: the start of the window title, before the page's own title.
+* `width` and `height`: the window's size in logical pixels the first time it opens, 1280 and 800 when absent. Later launches open it as it closed. `min_width` and `min_height`: the smallest it can be made.
 * `identifier`, `icon`, `version`, `minimum_macos`, `credits`, `sandbox` and `documents` are what `fsr package` writes into a macOS app. `sandbox` (default false) signs it for the App Sandbox. `shortcuts` (default false) compiles the `#[mcp]` tools into App Intents. `icon` and `credits` are relative to the project root.
 * `pub struct config::DesktopDocument { pub name: String, pub extensions: Vec<String>, pub role: DocumentRole }`, `#[non_exhaustive]`: one `[[desktop.documents]]` table.
 * `pub enum config::DocumentRole { Viewer, Editor }`: `"viewer"` (default) or `"editor"`.

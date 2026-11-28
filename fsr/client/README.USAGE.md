@@ -1534,6 +1534,31 @@ export function OpenedFiles() {
 }
 ```
 
+A page can add its own menus to the menu bar. `setMenus` replaces them each time it is called, so a list such as recent files is kept current by calling it again. `onMenu` hears which item was chosen:
+
+```tsx
+import { useEffect } from "react";
+import { onMenu, setMenus } from "@snapfire/fsr/desktop";
+
+export function FileMenu({ recent, actions }: { recent: string[]; actions: Record<string, () => void> }) {
+  useEffect(() => {
+    setMenus([
+      {
+        title: "File",
+        items: [
+          { id: "new", label: "New", shortcut: "CmdOrCtrl+N" },
+          { label: "Open recent", items: recent.map((path, i) => ({ id: `recent:${i}`, label: path })) },
+          { separator: true },
+          { id: "save", label: "Save", shortcut: "CmdOrCtrl+S" },
+        ],
+      },
+    ]);
+  }, [recent.join("\n")]);
+  useEffect(() => onMenu((id) => actions[id]?.()), []);
+  return null;
+}
+```
+
 `@snapfire/fsr/client` does not carry it, so a page loads it only when the application imports it. The host names it in the import map only then. The same page runs in a browser without `--desktop`, where every call but `isDesktop` and `onOpenFiles` rejects with `<name> runs only in an fsr --desktop window`; a page can check `isDesktop()` first or catch the rejection and fall back. The calls run in the browser, so a component using them is an island. Under `fsr test` a spec can import the module and its calls reject, since no window answers them.
 
 ## Error Handling

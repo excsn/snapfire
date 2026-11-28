@@ -9,8 +9,88 @@ use crate::Opened;
 /// scripts: `call` posts `{ id, method, args }` over wry's IPC channel and
 /// answers with a promise that `settle` resolves when the process replies.
 /// `onOpenFiles` takes the files the system opened with the application, at
-/// once and again whenever `opened` says more arrived.
-pub const BRIDGE_SCRIPT: &str = r#"(()=>{if(window.__sfDesktop)return;let next=0;const waiting=new Map();const listeners=new Set();const call=(method,args)=>{const id=++next;return new Promise((resolve,reject)=>{waiting.set(id,{resolve,reject});window.ipc.postMessage(JSON.stringify({id,method,args:args??{}}));});};const take=()=>call("takeOpenedFiles").then(paths=>{if(paths&&paths.length)for(const listener of listeners)listener(paths);});window.__sfDesktop={call,settle(id,ok,value){const held=waiting.get(id);if(!held)return;waiting.delete(id);ok?held.resolve(value):held.reject(new Error(value));},onOpenFiles(listener){listeners.add(listener);take();return()=>{listeners.delete(listener);};},opened(){if(listeners.size)take();}};})();"#;
+/// once and again whenever `opened` says more arrived. `onMenu` hears the id
+/// of each of the page's own menu items clicked, which `menu` delivers.
+pub const BRIDGE_SCRIPT: &str = r#"(()=>{if(window.__sfDesktop)return;let next=0;const waiting=new Map();const listeners=new Set();const clicks=new Set();const call=(method,args)=>{const id=++next;return new Promise((resolve,reject)=>{waiting.set(id,{resolve,reject});window.ipc.postMessage(JSON.stringify({id,method,args:args??{}}));});};const take=()=>call("takeOpenedFiles").then(paths=>{if(paths&&paths.length)for(const listener of listeners)listener(paths);});window.__sfDesktop={call,settle(id,ok,value){const held=waiting.get(id);if(!held)return;waiting.delete(id);ok?held.resolve(value):held.reject(new Error(value));},onOpenFiles(listener){listeners.add(listener);take();return()=>{listeners.delete(listener);};},opened(){if(listeners.size)take();},onMenu(listener){clicks.add(listener);return()=>{clicks.delete(listener);};},menu(id){for(const listener of clicks)listener(id);}};})();"#;
+
+/// The script that hands a click on the page's menu item `id` to its listeners.
+pub fn menu_script(id: &str) -> String {
+  let id = serde_json::to_string(id).unwrap_or_else(|_| "\"\"".to_owned()).replace('<', "\\u003c");
+  format!("window.__sfDesktop&&window.__sfDesktop.menu({id})")
+}
+
+/// A menu the page adds to the menu bar, between the application's menu and
+/// Edit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppMenu {
+  pub title: String,
+  pub items: Vec<AppItem>,
+}
+
+/// One entry of a page's menu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AppItem {
+  /// An item whose click reaches the page's `onMenu` listeners as `id`.
+  /// `shortcut` is in the menu bar's syntax, such as `CmdOrCtrl+S` or `F1`.
+  Action { id: String, label: String, shortcut: Option<String>, enabled: bool },
+  Separator,
+  Submenu { label: String, items: Vec<AppItem> },
+}
+
+fn item_of(value: &serde_json::Value) -> Result<AppItem, String> {
+  if value.get("separator").and_then(serde_json::Value::as_bool) == Some(true) {
+    return Ok(AppItem::Separator);
+  }
+  let label = text_of(value, "label").ok_or("desktop.setMenus: an item needs a label")?;
+  if let Some(items) = value.get("items").and_then(serde_json::Value::as_array) {
+    return Ok(AppItem::Submenu { label, items: items.iter().map(item_of).collect::<Result<_, _>>()? });
+  }
+  let id = text_of(value, "id").ok_or_else(|| format!("desktop.setMenus: the item {label:?} needs an id"))?;
+  let enabled = value.get("enabled").and_then(serde_json::Value::as_bool).unwrap_or(true);
+  Ok(AppItem::Action { id, label, shortcut: text_of(value, "shortcut"), enabled })
+}
+
+fn menus_of(args: &serde_json::Value) -> Result<Vec<AppMenu>, String> {
+  let Some(menus) = args.get("menus").and_then(serde_json::Value::as_array) else { return Err("desktop.setMenus needs a list of menus".to_owned()) };
+  menus
+    .iter()
+    .map(|menu| {
+      let title = text_of(menu, "title").ok_or("desktop.setMenus: a menu needs a title")?;
+      let items = menu.get("items").and_then(serde_json::Value::as_array).map_or(Ok(Vec::new()), |items| items.iter().map(item_of).collect())?;
+      Ok(AppMenu { title, items })
+    })
+    .collect()
+}
+
+/// Refuses a shortcut the menu bar cannot read and an id used by two items,
+/// since a click could not then say which one it was.
+pub fn check_menus(menus: &[AppMenu]) -> Result<(), String> {
+  fn walk<'a>(items: &'a [AppItem], ids: &mut Vec<&'a str>) -> Result<(), String> {
+    for item in items {
+      match item {
+        AppItem::Action { id, shortcut, .. } => {
+          if ids.contains(&id.as_str()) {
+            return Err(format!("desktop.setMenus: the id {id:?} is used twice"));
+          }
+          ids.push(id);
+          if let Some(keys) = shortcut
+            && let Err(e) = keys.parse::<muda::accelerator::Accelerator>()
+          {
+            return Err(format!("desktop.setMenus: the shortcut {keys:?} of {id:?} cannot be read: {e}"));
+          }
+        }
+        AppItem::Separator => {}
+        AppItem::Submenu { items, .. } => walk(items, ids)?,
+      }
+    }
+    Ok(())
+  }
+  let mut ids = Vec::new();
+  for menu in menus {
+    walk(&menu.items, &mut ids)?;
+  }
+  Ok(())
+}
 
 /// What the page asks the process for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +112,8 @@ pub enum Method {
   ShowInFolder { path: String },
   /// The files the system opened with the application that no page has taken yet.
   TakeOpenedFiles,
+  /// The page's own menus, in place of those it set before.
+  SetMenus { menus: Vec<AppMenu> },
 }
 
 fn filters_of(args: &serde_json::Value) -> Vec<(String, Vec<String>)> {
@@ -84,6 +166,7 @@ pub fn bridge_call(body: &str) -> Result<Call, (Option<u64>, String)> {
       None => return Err((Some(id), "desktop.openExternal needs a url".to_owned())),
     },
     Some("takeOpenedFiles") => Method::TakeOpenedFiles,
+    Some("setMenus") => Method::SetMenus { menus: menus_of(&args).map_err(|why| (Some(id), why))? },
     other => return Err((Some(id), format!("desktop: `{}` is not a bridge method", other.unwrap_or_default()))),
   };
   Ok(Call { id, method })
@@ -107,7 +190,7 @@ pub fn settle_script(id: u64, result: &Result<serde_json::Value, String>) -> Str
 }
 
 /// Answers a call on the main thread, which the open dialog needs on macOS.
-pub(crate) fn answer(method: Method, opened: &mut Opened, folders: Option<&crate::Folders>) -> Result<serde_json::Value, String> {
+pub(crate) fn answer(method: Method, opened: &mut Opened, folders: Option<&crate::Folders>, menus: &mut crate::menus::Menus) -> Result<serde_json::Value, String> {
   let kept = || folders.ok_or_else(|| "desktop: no data directory to keep folders in".to_owned());
   match method {
     Method::OpenFile { multiple, filters } => {
@@ -160,6 +243,11 @@ pub(crate) fn answer(method: Method, opened: &mut Opened, folders: Option<&crate
       Ok(serde_json::Value::Null)
     }
     Method::TakeOpenedFiles => Ok(serde_json::Value::from(opened.take())),
+    Method::SetMenus { menus: wanted } => {
+      check_menus(&wanted)?;
+      menus.set_app(&wanted).map_err(|e| e.0)?;
+      Ok(serde_json::Value::Null)
+    }
   }
 }
 

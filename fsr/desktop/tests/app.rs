@@ -72,3 +72,13 @@ fn a_window_serves_mcp_on_the_listen_address_only_when_http_is_on() {
   let off = Config::load(project("mcp-off", "")).unwrap();
   assert_eq!(Desktop::from_config(&off).mcp_listen(), None);
 }
+
+#[test]
+fn the_window_opens_at_the_configured_size_and_keeps_to_its_minimum() {
+  use snapfire_fsr_desktop::WindowSize;
+  let sized = Config::load(project("sized", "\n[desktop]\nwidth = 1300\nheight = 700\nmin_width = 1300\nmin_height = 700\n")).unwrap();
+  assert_eq!(Desktop::from_config(&sized).window_size(), WindowSize { width: 1300.0, height: 700.0, min_width: Some(1300.0), min_height: Some(700.0) });
+  let plain = Config::load(project("plain", "")).unwrap();
+  assert_eq!(Desktop::from_config(&plain).window_size(), WindowSize::default());
+  assert_eq!(WindowSize::default(), WindowSize { width: 1280.0, height: 800.0, min_width: None, min_height: None });
+}

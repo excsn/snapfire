@@ -1576,6 +1576,18 @@ pub struct DesktopSection {
   /// `[[desktop.documents]]`: the kinds of file the app opens from Finder.
   #[serde(default)]
   pub documents: Vec<DesktopDocument>,
+  /// The window's width in logical pixels the first time it opens; absent, 1280.
+  #[serde(default)]
+  pub width: Option<u32>,
+  /// The window's height in logical pixels the first time it opens; absent, 800.
+  #[serde(default)]
+  pub height: Option<u32>,
+  /// The narrowest the window can be made.
+  #[serde(default)]
+  pub min_width: Option<u32>,
+  /// The shortest the window can be made.
+  #[serde(default)]
+  pub min_height: Option<u32>,
 }
 
 /// `[mcp]`. The tools are the native methods the build marked `#[mcp]`.
@@ -1602,7 +1614,7 @@ pub struct McpSection {
 pub const MCP_KEYS: [&str; 4] = ["http", "token", "name", "instructions"];
 
 /// The `[desktop]` keys, in the order a refusal names them.
-pub const DESKTOP_KEYS: [&str; 12] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "credits", "sandbox", "shortcuts", "folders", "documents"];
+pub const DESKTOP_KEYS: [&str; 16] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "credits", "sandbox", "shortcuts", "folders", "documents", "width", "height", "min_width", "min_height"];
 
 /// A standard folder of the user's that `[desktop] folders` opens to a sandboxed app.
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, schemars::JsonSchema)]

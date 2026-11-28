@@ -1,3 +1,23 @@
+/** An item of the page's own menu. A click hands `id` to every `onMenu` listener. `shortcut` is in the menu bar's syntax, such as `CmdOrCtrl+S`, `CmdOrCtrl+Shift+N` or `F1`. */
+export interface MenuAction {
+    id: string;
+    label: string;
+    shortcut?: string;
+    enabled?: boolean;
+}
+export interface MenuSeparator {
+    separator: true;
+}
+export interface Submenu {
+    label: string;
+    items: MenuItem[];
+}
+export type MenuItem = MenuAction | MenuSeparator | Submenu;
+/** A menu the page adds to the menu bar, between the application's menu and Edit. */
+export interface Menu {
+    title: string;
+    items: MenuItem[];
+}
 /** A filter in the open dialog: its label and the extensions it shows, without the dot. */
 export interface FileFilter {
     name: string;
@@ -40,3 +60,14 @@ export declare function showInFolder(path: string): Promise<void>;
  * Returns the function that stops listening. Outside a desktop window it never calls `listener`.
  */
 export declare function onOpenFiles(listener: (paths: string[]) => void): () => void;
+/**
+ * Puts the page's own menus in the menu bar, in place of those it set before; an empty list removes them.
+ * The window refuses a shortcut it cannot read and an id used by two items.
+ * Call it again to change a label, an enabled state or a list such as recent files.
+ */
+export declare function setMenus(menus: Menu[]): Promise<void>;
+/**
+ * Hands `listener` the id of each of the page's menu items the user chooses.
+ * Returns the function that stops listening. Outside a desktop window it never calls `listener`.
+ */
+export declare function onMenu(listener: (id: string) => void): () => void;

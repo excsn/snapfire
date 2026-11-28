@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use parking_lot::Mutex;
-use tao::dpi::LogicalSize;
+use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::platform::run_return::EventLoopExtRunReturn;
@@ -24,12 +24,14 @@ mod opened;
 mod scheme;
 #[cfg(target_os = "macos")]
 mod scripting;
+mod window;
 
 pub use app::{Desktop, MachineSession, loader, machine_session, packaged_name};
-pub use bridge::{BRIDGE_SCRIPT, Call, Method, bridge_call, external_allowed, folder_to_show, settle_script};
+pub use bridge::{AppItem, AppMenu, BRIDGE_SCRIPT, Call, Method, bridge_call, check_menus, external_allowed, folder_to_show, menu_script, settle_script};
 pub use folders::{FOLDERS_FILE, Folders};
 pub use menus::{Command, Effect, Entry, MenuSpec, Platform, effect, menus, shortcut};
 pub use opened::{OPENED_SCRIPT, Opened, launch_files};
+pub use window::{Screen, WINDOW_FILE, WindowSize, WindowState};
 pub use scheme::{CookieJar, Handler, SCHEME_URL, cookie_file, data_dir, data_dir_here, followable, scheme, streams, to_host};
 
 /// This crate's version, which `fsr package` installs `fsr-desktop` at.
@@ -111,6 +113,16 @@ where
   W: FnOnce(Window) -> Result<(), E> + Send + 'static,
   E: From<Error> + Send + 'static,
 {
+  run_sized(name, scheme, files, WindowSize::default(), work)
+}
+
+/// `run_opening` with the window opened at `size` the first time and kept
+/// to its minimum. Later launches open it where and as large as it closed.
+pub fn run_sized<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, size: WindowSize, work: W) -> Result<(), E>
+where
+  W: FnOnce(Window) -> Result<(), E> + Send + 'static,
+  E: From<Error> + Send + 'static,
+{
   let mut event_loop = EventLoopBuilder::<Shown>::with_user_event().build();
   let proxy = event_loop.create_proxy();
   let closing: Arc<Mutex<Option<Stop>>> = Arc::new(Mutex::new(None));
@@ -122,7 +134,25 @@ where
   });
   let failed = |what: &str, e: &dyn std::fmt::Display| E::from(Error(format!("desktop: {what}: {e}")));
 
-  let shown = WindowBuilder::new().with_title(name).with_inner_size(LogicalSize::new(1280.0, 800.0)).build(&event_loop).map_err(|e| failed("window", &e))?;
+  let kept_in = data_dir_here(name);
+  let screens: Vec<Screen> = event_loop
+    .available_monitors()
+    .map(|monitor| {
+      let scale = monitor.scale_factor();
+      let at = monitor.position().to_logical::<f64>(scale);
+      let size = monitor.size().to_logical::<f64>(scale);
+      Screen { x: at.x, y: at.y, width: size.width, height: size.height }
+    })
+    .collect();
+  let (at, (width, height)) = size.opening(kept_in.as_deref().and_then(WindowState::load), &screens);
+  let mut window = WindowBuilder::new().with_title(name).with_inner_size(LogicalSize::new(width, height));
+  if let Some((x, y)) = at {
+    window = window.with_position(LogicalPosition::new(x, y));
+  }
+  if size.min_width.is_some() || size.min_height.is_some() {
+    window = window.with_min_inner_size(LogicalSize::new(size.min_width.unwrap_or(0.0), size.min_height.unwrap_or(0.0)));
+  }
+  let shown = window.build(&event_loop).map_err(|e| failed("window", &e))?;
   let titles = event_loop.create_proxy();
   let bridged = event_loop.create_proxy();
   let builder = WebViewBuilder::new()
@@ -152,7 +182,7 @@ where
     builder.build_gtk(vbox)
   };
   let webview = webview.map_err(|e| failed("webview", &e))?;
-  let menus = menus::Menus::install(name, event_loop.create_proxy(), &shown).map_err(E::from)?;
+  let mut menus = menus::Menus::install(name, event_loop.create_proxy(), &shown).map_err(E::from)?;
   let mut opened = Opened::default();
   let folders = Folders::here(name);
   opened.push(files);
@@ -184,11 +214,15 @@ where
           closed = true;
           *flow = ControlFlow::Exit;
         }
-        None => {}
+        None => {
+          if let Some(page) = menus.app_item(&id) {
+            let _ = webview.evaluate_script(&menu_script(page));
+          }
+        }
       },
       Event::UserEvent(Shown::Bridge(body)) => {
         let (id, result) = match bridge_call(&body) {
-          Ok(call) => (Some(call.id), bridge::answer(call.method, &mut opened, folders.as_ref())),
+          Ok(call) => (Some(call.id), bridge::answer(call.method, &mut opened, folders.as_ref(), &mut menus)),
           Err((id, why)) => (id, Err(why)),
         };
         if let Some(id) = id {
@@ -203,6 +237,17 @@ where
       _ => {}
     }
   });
+  if let Some(dir) = &kept_in
+    && !shown.is_minimized()
+    && let Ok(at) = shown.outer_position()
+  {
+    let scale = shown.scale_factor();
+    let at = at.to_logical::<f64>(scale);
+    let size = shown.inner_size().to_logical::<f64>(scale);
+    if let Err(e) = (WindowState { x: at.x, y: at.y, width: size.width, height: size.height }).save(dir) {
+      eprintln!("{}", e.0);
+    }
+  }
   drop(webview);
   drop(shown);
 

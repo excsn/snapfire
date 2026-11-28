@@ -37,6 +37,12 @@ pub fn name(app: &Path) -> String {
   configured.unwrap_or_else(|| root.file_name().map_or_else(|| "fsr".to_owned(), |name| name.to_string_lossy().into_owned()))
 }
 
+/// The window's size and minimum from `[desktop]`, else 1280 by 800.
+pub fn size(app: &Path) -> WindowSize {
+  let root = crate::serve::project_root(app);
+  Config::load(&root).ok().and_then(|config| config.desktop).map_or_else(WindowSize::default, |desktop| WindowSize::from_section(&desktop))
+}
+
 /// What `[desktop] serve = "scheme"` takes away from this application.
 pub fn scheme_limits(manifest: &snapfire_fsr_plan::Manifest) -> Vec<String> {
   let mut limits: Vec<String> = crate::doctor::streaming_routes(manifest).iter().map(|pattern| format!("`{pattern}` has a loading boundary; it arrives whole once its loader finishes")).collect();

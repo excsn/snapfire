@@ -213,6 +213,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [openFolder, saveFile and showInFolder](#openfolder-savefile-and-showinfolder)
   * [allowedFolders and forgetFolder](#allowedfolders-and-forgetfolder)
   * [onOpenFiles](#onopenfiles)
+  * [setMenus and onMenu](#setmenus-and-onmenu)
   * [FileFilter and the Option Types](#filefilter-and-the-option-types)
 * [18. Error Handling](#18-error-handling)
   * [ActionFailure](#actionfailure)
@@ -1728,6 +1729,17 @@ The clipboard of a terminal program. Terminal only.
 * `onOpenFiles(listener: (paths: string[]) => void): () => void`: calls `listener` with the absolute paths of the files the system opens with the app: named at launch, chosen with Open With, dropped on its Dock icon or double-clicked in Finder.
 * Files that arrived before any page listened go to the first listener at once. Each file is handed to one page once.
 * Returns the function that stops listening. Outside a desktop window it returns a function that does nothing and never calls `listener`.
+
+### setMenus and onMenu
+
+* `setMenus(menus: Menu[]): Promise<void>`: puts the page's own menus in the menu bar between the application's menu and Edit, in place of those it set before. An empty list removes them.
+* Rejects when a shortcut cannot be read, when two items share an id or when an item has no label, a menu no title or an action no id. Rejects as `openFile` does outside a desktop window.
+* `onMenu(listener: (id: string) => void): () => void`: calls `listener` with the `id` of each of the page's items the user chooses. Returns the function that stops listening. Outside a desktop window it returns a function that does nothing.
+* `interface Menu { title: string; items: MenuItem[] }`.
+* `type MenuItem = MenuAction | MenuSeparator | Submenu`.
+* `interface MenuAction { id: string; label: string; shortcut?: string; enabled?: boolean }`: `shortcut` is in the menu bar's syntax, `CmdOrCtrl+S`, `CmdOrCtrl+Shift+N` or `F1`. `enabled` defaults to true. A shortcut the menu bar holds is not seen by the page's key listeners.
+* `interface MenuSeparator { separator: true }`.
+* `interface Submenu { label: string; items: MenuItem[] }`.
 
 ### FileFilter and the Option Types
 

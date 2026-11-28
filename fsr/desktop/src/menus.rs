@@ -116,8 +116,12 @@ pub fn menus(platform: Platform, name: &str) -> Vec<MenuSpec> {
 }
 
 pub(crate) struct Menus {
-  _bar: muda::Menu,
+  bar: muda::Menu,
   commands: Vec<(muda::MenuId, Command)>,
+  /// The page's own menus as they sit in the bar. `app_items` holds the
+  /// page's id for each of their items.
+  app: Vec<muda::Submenu>,
+  app_items: Vec<(muda::MenuId, String)>,
 }
 
 impl Menus {
@@ -154,11 +158,53 @@ impl Menus {
     MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
       let _ = proxy.lock().send_event(Shown::Menu(event.id));
     }));
-    Ok(Self { _bar: bar, commands })
+    Ok(Self { bar, commands, app: Vec::new(), app_items: Vec::new() })
   }
 
   pub(crate) fn command(&self, id: &muda::MenuId) -> Option<Command> {
     self.commands.iter().find(|(held, _)| held == id).map(|(_, command)| *command)
+  }
+
+  /// The page's id for a click on one of its own items.
+  pub(crate) fn app_item(&self, id: &muda::MenuId) -> Option<&str> {
+    self.app_items.iter().find(|(held, _)| held == id).map(|(_, page)| page.as_str())
+  }
+
+  /// Puts the page's menus in the bar after the first menu, the
+  /// application's own on macOS and File elsewhere, in place of those it set
+  /// before.
+  pub(crate) fn set_app(&mut self, menus: &[crate::AppMenu]) -> Result<(), Error> {
+    use muda::{MenuItem, PredefinedMenuItem, Submenu};
+    let failed = |e: muda::Error| Error(format!("desktop: menu: {e}"));
+    for old in self.app.drain(..) {
+      self.bar.remove(&old).map_err(failed)?;
+    }
+    self.app_items.clear();
+    fn fill(submenu: &Submenu, items: &[crate::AppItem], ids: &mut Vec<(muda::MenuId, String)>) -> Result<(), muda::Error> {
+      for item in items {
+        match item {
+          crate::AppItem::Action { id, label, shortcut, enabled } => {
+            let made = MenuItem::new(label, *enabled, shortcut.as_deref().and_then(|keys| keys.parse().ok()));
+            ids.push((made.id().clone(), id.clone()));
+            submenu.append(&made)?;
+          }
+          crate::AppItem::Separator => submenu.append(&PredefinedMenuItem::separator())?,
+          crate::AppItem::Submenu { label, items } => {
+            let nested = Submenu::new(label, true);
+            fill(&nested, items, ids)?;
+            submenu.append(&nested)?;
+          }
+        }
+      }
+      Ok(())
+    }
+    for (offset, menu) in menus.iter().enumerate() {
+      let submenu = Submenu::new(&menu.title, true);
+      fill(&submenu, &menu.items, &mut self.app_items).map_err(failed)?;
+      self.bar.insert(&submenu, 1 + offset).map_err(failed)?;
+      self.app.push(submenu);
+    }
+    Ok(())
   }
 }
 
