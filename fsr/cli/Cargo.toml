@@ -53,7 +53,7 @@ mdx-frontmatter = ["mdx", "snapfire_fsr_mdx/frontmatter"]
 # `fsr dev --desktop` and `fsr serve --desktop`: the app in a native window over the system webview.
 # `fsr dev --terminal`: the root page drawn in the terminal with Ink's elements.
 terminal = ["dep:crossterm", "dep:snapfire_fsr_terminal"]
-desktop = ["web", "dep:bytes", "dep:http", "dep:http-body-util", "dep:muda", "dep:open", "dep:rfd", "dep:tao", "dep:wry"]
+desktop = ["web", "dep:snapfire_fsr_desktop"]
 
 [dependencies]
 oxc_allocator = "0.155"
@@ -105,16 +105,9 @@ sha2 = "0.11"
 base64 = "0.23"
 thiserror = "2"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "net"] }
-bytes = { version = "1", optional = true }
 crossterm = { version = "0.29", optional = true }
 snapfire_fsr_terminal = { workspace = true, optional = true }
-http = { version = "1", optional = true }
-http-body-util = { version = "0.1", optional = true }
-muda = { version = "0.21", optional = true }
-open = { version = "5", optional = true }
-rfd = { version = "0.17", optional = true }
-tao = { version = "0.37", optional = true }
-wry = { version = "0.57", optional = true }
+snapfire_fsr_desktop = { workspace = true, optional = true }
 toml = "1"
 
 
@@ -128,6 +121,7 @@ bolero = "0.13"
 bytes = "1"
 http = "1"
 http-body-util = "0.1"
+muda = "0.21"
 proptest = "1"
 
 [[test]]

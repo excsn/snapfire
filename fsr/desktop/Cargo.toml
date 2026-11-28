@@ -1,0 +1,35 @@
+[package]
+name = "snapfire_fsr_desktop"
+version = "0.1.0"
+include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/API_REFERENCE.md", "/LICENSE"]
+description = "A SnapFire FSR host in a native window over the system webview, with menus, file dialogs and the files the system opens with the app."
+keywords = ["snapfire", "fsr", "desktop", "webview", "macos"]
+categories = ["gui", "web-programming"]
+edition = { workspace = true }
+authors = { workspace = true }
+license = { workspace = true }
+homepage = { workspace = true }
+repository = { workspace = true }
+readme = "README.md"
+
+[features]
+default = []
+
+[dependencies]
+snapfire_fsr_host.workspace = true
+bytes = "1"
+http = "1"
+http-body-util = "0.1"
+muda = "0.21"
+open = "5"
+parking_lot = "0.13"
+rfd = "0.17"
+serde.workspace = true
+serde_json.workspace = true
+tao = "0.37"
+thiserror = "2"
+tokio = { version = "1", features = ["rt", "rt-multi-thread"] }
+wry = "0.57"
+
+[dev-dependencies]
+snapfire_fsr_test_internal = { path = "../test_internal" }

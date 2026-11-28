@@ -7,6 +7,7 @@ members = [
   "assets",
   "auth",
   "cli",
+  "desktop",
   "host",
   "ir",
   "lint",
@@ -51,6 +52,7 @@ snapfire_fsr_assets = { path = "assets", version = "0.3.1" }
 snapfire_fsr_auth = { path = "auth", version = "0.15.0" }
 snapfire_fsr_cli = { path = "cli", version = "0.26.0" }
 snapfire_fsr_core = { path = "core", version = "0.11.0" }
+snapfire_fsr_desktop = { path = "desktop", version = "0.1.0" }
 snapfire_fsr_engine = { path = "engine", version = "0.6.5" }
 snapfire_fsr_host = { path = "host", version = "0.26.0" }
 snapfire_fsr_ir = { path = "ir", version = "0.22.0" }

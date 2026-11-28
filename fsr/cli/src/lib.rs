@@ -256,6 +256,13 @@ pub enum BuildError {
   Sites(String),
 }
 
+#[cfg(feature = "desktop")]
+impl From<snapfire_fsr_desktop::Error> for BuildError {
+  fn from(e: snapfire_fsr_desktop::Error) -> Self {
+    BuildError::Serve(e.0)
+  }
+}
+
 impl BuildError {
   /// A failed request to `url`, with every cause reqwest wraps, since its own message names none of them.
   pub(crate) fn http(url: String, error: reqwest::Error) -> Self {
