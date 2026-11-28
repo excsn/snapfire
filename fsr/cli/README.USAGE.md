@@ -43,6 +43,10 @@ How to lay out an application's routes, clients and schemas, run a build and rea
 * [Building a Shell](#building-a-shell)
 * [Serving Without a Rust Project](#serving-without-a-rust-project)
 * [Opening the App in a Window](#opening-the-app-in-a-window)
+* [Packaging a macOS App](#packaging-a-macos-app)
+  * [Opening the window from a crate's main](#opening-the-window-from-a-crates-main)
+  * [Receiving files from Finder](#receiving-files-from-finder)
+  * [Releasing with release_app](#releasing-with-release_app)
 * [Running a Terminal App](#running-a-terminal-app)
 * [Rendering a Route with Tera](#rendering-a-route-with-tera)
 * [Writing Pages in MDX](#writing-pages-in-mdx)
@@ -1462,6 +1466,105 @@ cookies = "disk"
 `fsr serve app --desktop` prints the routes that stream and refuses `--listen` under the scheme. `fsr doctor` reports a scheme window over a route that streams as a `desktop` finding.
 
 The window installs a bridge before the page's scripts run, which `@snapfire/fsr/desktop` calls: `openFile()` opens the system file dialog on the window's thread and `openExternal(url)` hands an `http`, `https` or `mailto` link to the system. Every host serves that module and names it in the page's import map when the application's bundle imports it, so the same page also runs in a browser, where both calls reject. The client's guide has the calls.
+
+## Packaging a macOS App
+
+`fsr package`, with the `desktop` feature, builds the application and writes a signed `.app`. A project with a `Cargo.toml` ships its own binary, built in release. A project without one ships `fsr-desktop`, the stock host in a window, built once into `~/.cache/snapfire/desktop/` as `fsr-server` is.
+
+```sh
+fsr package app                                   # dist/macos/<name>.app, signed ad hoc
+fsr package app --out build/mac
+fsr package app --sign "Developer ID Application: Example (TEAMID)"
+```
+
+The `[desktop]` section names the app. `identifier` is required. The rest have defaults:
+
+```toml
+[desktop]
+name = "Notes"                       # the .app, the menu and the window title
+identifier = "com.example.notes"     # CFBundleIdentifier
+icon = "icon.png"                    # relative to the project root; .png or .icns
+version = "1.2.0"                    # default: the crate's version, else 0.1.0
+minimum_macos = "13.0"               # default: 12.0
+
+[[desktop.documents]]                # the files Finder offers to open with the app
+name = "Note"
+extensions = ["md", "txt"]
+role = "viewer"                      # or "editor"
+```
+
+The output directory holds what the app is assembled from:
+
+```
+dist/macos/
+  Info.plist        # the template, @VERSION@ in both version keys
+  AppIcon.icns      # when [desktop] icon is set
+  fsr/              # the deploy tree fsr bundle writes
+  Notes.app/
+    Contents/MacOS/<binary>
+    Contents/Info.plist
+    Contents/Resources/AppIcon.icns
+    Contents/Resources/fsr/
+```
+
+The packaged app runs in production unless `RELEASE_ENV` says otherwise. It answers through `app://localhost` with no port, as `[desktop] serve = "scheme"` does. Its session key is one the machine makes on first launch and keeps in `~/Library/Application Support/<name>/session.toml`, so a `production.toml` that still holds the placeholder key does not stop it. The tree carries what `fsr bundle` carries: a `[files]` root is not in it.
+
+Check a package with the system's own tools:
+
+```sh
+codesign --verify --strict --verbose=1 dist/macos/Notes.app
+open dist/macos/Notes.app --stderr /tmp/notes.log --args --verbose   # fsr-desktop logs each request
+```
+
+### Opening the window from a crate's main
+
+A crate builds its host from `snapfire_fsr_desktop::loader`, which reads the project in development and the tree under `Contents/Resources/fsr` once packaged, then opens it with `Desktop`. `main` stays on the main thread, so it is not `#[tokio::main]`:
+
+```rust
+use std::sync::Arc;
+
+use snapfire_fsr_desktop::Desktop;
+use snapfire_fsr_host::Host;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+  let builder = Host::from(snapfire_fsr_desktop::loader(env!("CARGO_MANIFEST_DIR"))?)?;
+  let desktop = Desktop::from_config(builder.config());
+  let host = Arc::new(builder.native("studio", Arc::new(Studio::default())).build()?);
+  desktop.run(host)?;
+  Ok(())
+}
+```
+
+`Loader::packaged_or(path)` from `snapfire_fsr_host` finds the tree the same way without the machine's session key. It applies when the executable sits in `<Name>.app/Contents/MacOS` and `Contents/Resources/fsr` exists. Anywhere else, `cargo run` included, it reads `path`.
+
+### Receiving files from Finder
+
+A declared document type makes the app an Open With choice for those files and lets them be dropped on its Dock icon. The page subscribes once. Files that arrived before it did, the ones named at launch among them, are handed over at once:
+
+```ts
+import { onOpenFiles } from "@snapfire/fsr/desktop";
+import { navigate } from "@snapfire/fsr/client";
+
+useEffect(() => onOpenFiles((paths) => navigate(`/?path=${encodeURIComponent(paths[0])}`)), []);
+```
+
+### Releasing with release_app
+
+`release_app` builds, signs and notarizes from `release_app.toml`. It names what `fsr package` wrote. A resource directory is copied whole:
+
+```toml
+[bundle]
+name = "Notes.app"
+identifier = "com.example.notes"
+info_plist = "dist/macos/Info.plist"
+resources = ["dist/macos/fsr", "dist/macos/AppIcon.icns"]
+
+[[bundle.binary]]
+package = "notes"
+name = "notes"
+```
+
+Run `fsr package app` before `release_app check`, so the files it checks exist.
 
 ## Running a Terminal App
 

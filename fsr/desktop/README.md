@@ -1,0 +1,62 @@
+# snapfire_fsr_desktop
+
+A SnapFire FSR host in a native window over the system webview: WebKit on macOS and Linux, WebView2 on Windows. The window serves the host in process through `app://localhost`, with no port for another program to reach.
+
+Desktop mode is experimental and tried on macOS only. The Windows and Linux code has not been built or run.
+
+## What it gives an application
+
+- **A window from the application's own `main`.** `Desktop::from_config(...).run(host)` opens an `Arc<Host>` the application built, with its `.native(...)` modules and `.handler(...)` routes.
+- **A menu bar.** The application's menu holds Quit. Edit holds undo, redo and the clipboard. History holds Back, Forward and Reload.
+- **The bridge `@snapfire/fsr/desktop` calls.** The system's open, folder and save dialogs, Show in Finder and links opened in the system's browser.
+- **Files opened from Finder.** Open With, a drop on the Dock icon, a double-click and the files named at launch reach the page's `onOpenFiles`.
+- **A host that finds itself inside a `.app`.** `loader(env!("CARGO_MANIFEST_DIR"))` reads the project in development and the deploy tree under `Contents/Resources/fsr` once packaged, with a session key of the machine's own.
+- **`fsr-desktop`**, with the `stock` feature: the stock host in a window, the binary `fsr package` puts in an app with no crate.
+
+## Opening the host in a window
+
+```rust
+use std::sync::Arc;
+
+use snapfire_fsr_desktop::Desktop;
+use snapfire_fsr_host::Host;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+  let builder = Host::from(snapfire_fsr_desktop::loader(env!("CARGO_MANIFEST_DIR"))?)?;
+  let desktop = Desktop::from_config(builder.config());
+  let host = Arc::new(builder.build()?);
+  desktop.run(host)?;
+  Ok(())
+}
+```
+
+`run` must be called on the main thread on macOS, so `main` is not `#[tokio::main]`. The host's requests run on a runtime the window makes; `run_on` takes one the application made itself.
+
+## Packaging
+
+`fsr package app`, from an `fsr` built with the `desktop` feature, builds the crate in release and writes `dist/macos/<Name>.app`, signed ad hoc. The `[desktop]` section names it:
+
+```toml
+[desktop]
+name = "Notes"
+identifier = "com.example.notes"
+icon = "icon.png"
+
+[[desktop.documents]]
+name = "Note"
+extensions = ["md", "txt"]
+```
+
+The page takes the files macOS opens with the app:
+
+```ts
+import { onOpenFiles } from "@snapfire/fsr/desktop";
+
+onOpenFiles((paths) => console.log(paths));
+```
+
+The CLI's usage guide has the packaging chapter and `API_REFERENCE.md` has the surface.
+
+## License
+
+MPL-2.0.

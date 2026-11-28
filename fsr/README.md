@@ -81,9 +81,10 @@ The same application runs as a desktop app, as a lighter replacement for Electro
 cargo install snapfire_fsr_cli --features desktop
 fsr dev app --desktop
 fsr serve app --desktop
+fsr package app        # dist/macos/<name>.app, signed
 ```
 
-Desktop mode has been tried on macOS only. The Windows and Linux code is written but hasn't been built or run. Packaging and signing don't exist yet. [Opening the App in a Window](cli/README.USAGE.md#opening-the-app-in-a-window) covers the window, its menu, cookies and the `@snapfire/fsr/desktop` bridge to the system file dialog and browser.
+Desktop mode has been tried on macOS only. The Windows and Linux code is written but hasn't been built or run. [Opening the App in a Window](cli/README.USAGE.md#opening-the-app-in-a-window) covers the window, its menu, cookies and the `@snapfire/fsr/desktop` bridge to the system file dialog and browser. [Packaging a macOS App](cli/README.USAGE.md#packaging-a-macos-app) covers `fsr package`, the files Finder opens with the app and releasing it. An app with its own Rust `main` opens its host in the window through [`snapfire_fsr_desktop`](desktop/README.md).
 
 ## Terminal apps (experimental)
 

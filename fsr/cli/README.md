@@ -36,7 +36,7 @@ The default features cover a web application. Add `--features desktop` for a nat
 | `http` | with `stock` | OpenAPI contracts called over HTTP by the stock host |
 | `tls` | with `stock` | TLS in the stock host |
 | `client-source-maps` | off | The browser client's source maps, with its TypeScript, served beside it so devtools show the client's source; about 1.3 MB |
-| `desktop` | off | Experimental. It turns `web` on. `fsr dev --desktop` and `fsr serve --desktop`: the application in a native window over the system webview, through wry, tao and muda |
+| `desktop` | off | Experimental. It turns `web` on. `fsr dev --desktop` and `fsr serve --desktop`: the application in a native window over the system webview, through `snapfire_fsr_desktop`. `fsr package`: a signed macOS app |
 | `terminal` | off | Experimental. `fsr dev --terminal`: the root page run in the terminal with Ink's elements and `useInput`, through `snapfire_fsr_terminal` and crossterm. Needs no `web`, so `--no-default-features --features terminal` is an `fsr` without Tera or MDX |
 
 ## Commands
@@ -59,6 +59,7 @@ The default features cover a web application. Add `--features desktop` for a nat
 | `fsr doctor <app>` | Report what a deployment would find wrong before it ships |
 | `fsr prerender <app>` | Write the documents for every prerenderable route |
 | `fsr bundle <app>` | Write the deploy tree, checked first |
+| `fsr package <app>` | Write a signed macOS app with the deploy tree inside, with the `desktop` feature |
 | `fsr census <app>...` | Count what the build refuses or leaves to the browser, by cause |
 | `fsr sites <cmd>` | Mount sites in a shell: `link`, `unlink`, `list`, `pack`, `install`, `pin`, `hash` and `reload` |
 | `fsr ir view <app> <id>` | Print what the server runs for one loader, action, handler or component |

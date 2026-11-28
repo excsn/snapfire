@@ -1472,7 +1472,7 @@ const html = renderSegment(payload.tree, payload.segments!, ids);
 
 ## Calling the Desktop Window
 
-In a window opened by `fsr dev --desktop` or `fsr serve --desktop`, page code can ask the process for what a browser does not give it, through `@snapfire/fsr/desktop`. This is experimental and has two calls so far.
+In a window opened by `fsr dev --desktop`, `fsr serve --desktop` or a packaged app, page code can ask the process for what a browser does not give it, through `@snapfire/fsr/desktop`. This is experimental.
 
 ```tsx
 import { useState } from "react";
@@ -1491,6 +1491,19 @@ export function Attach() {
       <ul>{paths.map((path) => <li key={path}>{path}</li>)}</ul>
     </div>
   );
+}
+```
+
+A packaged app that declares document types receives the files macOS opens with it. `onOpenFiles` hands them over, including any that arrived before the page subscribed:
+
+```tsx
+import { useEffect } from "react";
+import { navigate } from "@snapfire/fsr/client";
+import { onOpenFiles } from "@snapfire/fsr/desktop";
+
+export function OpenedFiles() {
+  useEffect(() => onOpenFiles((paths) => navigate(`/?path=${encodeURIComponent(paths[0])}`)), []);
+  return null;
 }
 ```
 

@@ -211,6 +211,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [isDesktop](#isdesktop)
   * [openFile and openExternal](#openfile-and-openexternal)
   * [openFolder, saveFile and showInFolder](#openfolder-savefile-and-showinfolder)
+  * [onOpenFiles](#onopenfiles)
   * [FileFilter and the Option Types](#filefilter-and-the-option-types)
 * [18. Error Handling](#18-error-handling)
   * [ActionFailure](#actionfailure)
@@ -1714,6 +1715,12 @@ The clipboard of a terminal program. Terminal only.
 * `saveFile(options?: SaveFileOptions): Promise<string | null>`: the system's save dialog. Resolves to the absolute path chosen, `null` when the user cancels. Nothing is written to it.
 * `showInFolder(path: string): Promise<void>`: opens the system's file manager on the folder holding `path`, or on `path` itself when it is a folder. Rejects when `path` does not exist.
 * Each rejects as `openFile` does outside a desktop window.
+
+### onOpenFiles
+
+* `onOpenFiles(listener: (paths: string[]) => void): () => void`: calls `listener` with the absolute paths of the files the system opens with the app: named at launch, chosen with Open With, dropped on its Dock icon or double-clicked in Finder.
+* Files that arrived before any page listened go to the first listener at once. Each file is handed to one page once.
+* Returns the function that stops listening. Outside a desktop window it returns a function that does nothing and never calls `listener`.
 
 ### FileFilter and the Option Types
 

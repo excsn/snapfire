@@ -214,6 +214,15 @@ disallow = ["/drafts/"]           # beside /__fsr/, /_sf/ and /auth/ when [auth]
 name = "Storefront"               # leads the window's title, before the page's; the project directory's name without it
 serve = "loopback"                # the default; "scheme" answers app://localhost in process, where nothing streams
 cookies = "memory"                # the default; "disk" keeps a scheme window's cookies in the application's data directory
+identifier = "com.example.shop"   # fsr package: the bundle identifier, required to package
+icon = "icon.png"                 # fsr package: .png or .icns, relative to the project root
+version = "1.2.0"                 # fsr package: the app's version; the crate's without it
+minimum_macos = "13.0"            # fsr package: the oldest macOS it runs on; 12.0 without it
+
+[[desktop.documents]]             # fsr package: a kind of file Finder opens with the app
+name = "Receipt"
+extensions = ["pdf"]
+role = "viewer"                   # the default; or "editor"
 
 [mdx]                             # optional: read by an fsr built with its mdx features, none of it by the host
 frontmatter = false               # the default; true takes YAML or TOML frontmatter as export const meta
@@ -346,6 +355,12 @@ let host = Host::from(loader)?.build()?;
 ```
 
 The report prints which files were read in order and what was inferred. The host keeps the loader, so `reload` reads the same files the same way.
+
+A binary that runs from a macOS app reads the tree `fsr package` placed under `Contents/Resources/fsr`. Inside an app `Loader::packaged_or` reads that tree, in production unless `RELEASE_ENV` says otherwise. Anywhere else it reads the given path:
+
+```rust
+let host = Host::from(Loader::packaged_or(env!("CARGO_MANIFEST_DIR")))?.build()?;
+```
 
 ### A secret in the file
 

@@ -1,0 +1,146 @@
+# API Reference: snapfire_fsr_desktop
+
+A SnapFire FSR host in a native window over the system webview, with menus, file dialogs and the files the system opens with the app.
+
+## Contents
+
+* [1. Opening a Host](#1-opening-a-host)
+  * [Desktop](#desktop)
+  * [loader](#loader)
+  * [MachineSession](#machinesession)
+* [2. The Window](#2-the-window)
+  * [run](#run)
+  * [Window](#window)
+  * [Menus](#menus)
+* [3. The Bridge](#3-the-bridge)
+  * [BRIDGE_SCRIPT](#bridge_script)
+  * [Method](#method)
+  * [Opened](#opened)
+* [4. The Scheme](#4-the-scheme)
+  * [scheme](#scheme)
+  * [CookieJar](#cookiejar)
+  * [Data directory](#data-directory)
+* [5. fsr-desktop](#5-fsr-desktop)
+* [6. Errors](#6-errors)
+  * [Error](#error)
+
+## 1. Opening a Host
+
+### Desktop
+
+A host in a window of its own, answering `app://localhost` in process with no port, whatever `[desktop] serve` says.
+
+* `pub struct Desktop`, `Debug`, `Clone`.
+* `Desktop::from_config(config: &Config) -> Desktop`: the name is `[desktop] name`, else `packaged_name()`, else the project directory's name. Cookies last the run. Under `[desktop] cookies = "disk"` they sit in `cookie_file(name)`. The files are `launch_files` of the process's arguments.
+* `Desktop::name(self, name: impl Into<String>) -> Desktop`.
+* `Desktop::files(self, files: Vec<PathBuf>) -> Desktop`: the files `onOpenFiles` receives first, in place of the arguments'.
+* `Desktop::log(self, log: bool) -> Desktop`: a line per request on standard error.
+* `Desktop::app_name(&self) -> &str`.
+* `Desktop::run(self, host: Arc<Host>) -> Result<(), Error>`: opens the window on the calling thread and returns when it closes. The host's requests run on a multi-threaded runtime `run` builds.
+* `Desktop::run_on(self, host: Arc<Host>, runtime: tokio::runtime::Handle) -> Result<(), Error>`: the same, with the host's requests on `runtime`.
+* On macOS the calling thread must be the main thread.
+
+### loader
+
+* `loader(dev: impl AsRef<Path>) -> Result<Loader, Error>`: `Loader::packaged_or(dev)`. Inside a macOS app it adds `machine_session(data_dir_here(packaged_name()))`'s file as an extra configuration file, so `session.key` is the machine's own.
+* `packaged_name() -> Option<String>`: the stem of the `.app` this process runs from, when `packaged_tree` finds its tree.
+
+### MachineSession
+
+* `pub struct MachineSession { pub file: PathBuf, pub key: String }`, `#[non_exhaustive]`.
+* `machine_session(dir: &Path) -> Result<MachineSession, Error>`: the key in `dir/session.toml`, written as `[session] key = "<key>"` with 32 random bytes in hex, mode `0600` on Unix, when the file holds none.
+
+## 2. The Window
+
+### run
+
+* `run<W, E>(name: &str, scheme: Option<Handler>, work: W) -> Result<(), E>` where `W: FnOnce(Window) -> Result<(), E> + Send + 'static` and `E: From<Error> + Send + 'static`: `run_opening` with no files.
+* `run_opening<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, work: W) -> Result<(), E>`: runs `work` on its own thread and the window on the calling thread.
+* With `scheme` the window opens `SCHEME_URL` answered by it. Without, it shows a waiting page until `Window::open`.
+* `files` and every file macOS opens with the app wait in an `Opened` for the page to take.
+* Returns the work's result when the work ends. It also returns when the window closes and the stop the work registered has run. With no stop registered, a closed window returns `Ok(())` at once.
+* The window opens 1280 by 800 titled `name`. It takes `window_title` of each document title the webview reports. Back and forward swipe gestures are on.
+* `window_title(name: &str, page: &str) -> String`: `<name> - <page>`, else `name` when `page` is blank or equal to it.
+
+### Window
+
+* `pub struct Window`.
+* `Window::open(&self, url: String)`: loads `url` once its address accepts a TCP connection.
+* `Window::on_close(&self, stop: impl FnOnce() + Send + 'static)`: what closing the window runs before `run` waits for the work.
+
+### Menus
+
+* `menus(platform: Platform, name: &str) -> Vec<MenuSpec>`: the application's menu first on macOS and File first elsewhere, then Edit and History.
+* `pub struct MenuSpec { pub title: String, pub entries: Vec<Entry> }`.
+* `pub enum Entry { Command(Command), Undo, Redo, Cut, Copy, Paste, SelectAll, Separator }`.
+* `pub enum Command { Back, Forward, Reload, Quit }`. `Command::ALL` lists the four.
+* `shortcut(command: Command, platform: Platform) -> Option<&'static str>`, in muda's accelerator syntax. Windows' Quit has none.
+* `effect(command: Command) -> Effect`.
+* `pub enum Effect { Script(&'static str), Reload, Close }`. `Close` is handled as a close request.
+* `pub enum Platform { MacOs, Windows, Linux }`. `Platform::CURRENT` is the platform built for.
+
+## 3. The Bridge
+
+### BRIDGE_SCRIPT
+
+* `BRIDGE_SCRIPT: &str`: installed before the page's scripts as `window.__sfDesktop`.
+* `call(method, args)` posts `{ id, method, args }` through `window.ipc.postMessage` and answers a promise `settle(id, ok, value)` settles.
+* `onOpenFiles(listener)` adds a listener, calls `takeOpenedFiles` at once and returns the function that removes it. `opened()` calls `takeOpenedFiles` when a listener is held. A non-empty answer goes to every listener.
+* `OPENED_SCRIPT: &str`: `window.__sfDesktop&&window.__sfDesktop.opened()`, run in the page when files arrive.
+* `settle_script(id: u64, result: &Result<serde_json::Value, String>) -> String`: `window.__sfDesktop.settle(id,ok,value)`, with `<` written `\u003c`.
+
+### Method
+
+* `bridge_call(body: &str) -> Result<Call, (Option<u64>, String)>`: reads one posted message. A refusal carries the id when there was one.
+* `pub struct Call { pub id: u64, pub method: Method }`.
+* `pub enum Method { OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> }, OpenExternal { url: String }, OpenFolder { title: Option<String>, directory: Option<String> }, SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> }, ShowInFolder { path: String }, TakeOpenedFiles }`.
+* `OpenFile`, `OpenFolder` and `SaveFile` are answered through `rfd::FileDialog` on the window's thread. `OpenExternal` is answered through `open::that_detached` when `external_allowed` holds. `ShowInFolder` opens `folder_to_show(path)` and is refused when that is `None`. `TakeOpenedFiles` answers `Opened::take` as an array of strings.
+* `external_allowed(url: &str) -> bool`: `http`, `https` or `mailto` with something after the scheme.
+* `folder_to_show(path: &Path) -> Option<PathBuf>`: `path` when it is a folder, its parent when it is a file, `None` when it does not exist.
+
+### Opened
+
+* `pub struct Opened`, `Default`: the files no page has taken, in arrival order.
+* `Opened::push(&mut self, paths: impl IntoIterator<Item = PathBuf>) -> bool`: whether any arrived. A file opened twice is held twice.
+* `Opened::take(&mut self) -> Vec<String>`: every held path, once.
+* `launch_files(args: impl IntoIterator<Item = OsString>) -> Vec<PathBuf>`: each argument that does not start with `-` and names an existing path, canonicalized.
+
+## 4. The Scheme
+
+### scheme
+
+* `scheme(host: Arc<Host>, runtime: tokio::runtime::Handle, cookies: Option<PathBuf>, log: bool) -> Handler`: answers each `app://` request with `Host::handle` on `runtime`, the body collected whole.
+* `pub type Handler = Arc<dyn Fn(http::Request<Vec<u8>>, Box<dyn FnOnce(http::Response<Vec<u8>>) + Send>) + Send + Sync>`.
+* `SCHEME_URL`: `"app://localhost/"`. Windows serves it as `http://app.localhost/`.
+* `to_host(request: http::Request<Vec<u8>>, cookie: Option<String>) -> http::Request<Bytes>`: the path and query alone, with `Host: localhost` and the jar's `Cookie`.
+* `followable(response: http::Response<Vec<u8>>, navigation: bool) -> http::Response<Vec<u8>>`: a redirect answering a navigation becomes a `200` page that replaces itself with the location.
+* `streams(headers: &http::HeaderMap) -> bool`: `text/event-stream`, which is answered `204`.
+
+### CookieJar
+
+* `pub struct CookieJar`, `Default`, `Serialize`, `Deserialize`.
+* `CookieJar::store(&mut self, set_cookie: &str, now: u64) -> bool`: reads the name, the value and `Max-Age`. A `Max-Age` of `0` or less removes the cookie.
+* `CookieJar::header(&self, now: u64) -> Option<String>`.
+* `CookieJar::load(file: &Path, now: u64) -> CookieJar`: keeps what has not expired.
+* `CookieJar::save(&self, file: &Path) -> io::Result<()>`: writes every cookie with an end, mode `0600` on Unix.
+
+### Data directory
+
+* `data_dir(platform: Platform, name: &str, home: &Path, appdata: Option<&Path>, xdg_data: Option<&Path>) -> PathBuf`: `~/Library/Application Support/<name>` on macOS, `<appdata>/<name>` on Windows, `<xdg_data>/<name>` or `~/.local/share/<name>` on Linux.
+* `data_dir_here(name: &str) -> Option<PathBuf>`: `data_dir` on this machine, `None` without `HOME` or `USERPROFILE`.
+* `cookie_file(name: &str) -> Option<PathBuf>`: `cookies.json` under `data_dir_here(name)`.
+
+## 5. fsr-desktop
+
+* `fsr-desktop [--app <dir>] [--verbose] [<file>...]`, with the `stock` feature.
+* The app directory defaults to `app` under `packaged_tree` of the binary, else `app` beside the binary.
+* `RELEASE_ENV` defaults to `production`. Inside a macOS app `C5_SESSION__KEY` defaults to `machine_session`'s key.
+* `server.dev` on is refused with exit code 2, as is a configuration that does not load.
+* The files reach `onOpenFiles`. `--verbose` logs a line per request.
+* `VERSION: &str`: this crate's version.
+
+## 6. Errors
+
+### Error
+
+* `pub struct Error(pub String)`, `Debug`, `Clone`, `std::error::Error`. Its message starts with `desktop:`.

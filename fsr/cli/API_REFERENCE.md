@@ -23,6 +23,7 @@ The `fsr` binary and the library behind it: the commands, the build, the generat
   * [fsr census](#fsr-census)
   * [fsr ir view](#fsr-ir-view)
   * [fsr bundle](#fsr-bundle)
+  * [fsr package](#fsr-package)
   * [fsr serve](#fsr-serve)
   * [ServeOptions](#serveoptions)
   * [fsr prerender](#fsr-prerender)
@@ -62,11 +63,8 @@ The `fsr` binary and the library behind it: the commands, the build, the generat
   * [terminal](#terminal)
   * [Session](#session)
 * [5. Desktop Window](#5-desktop-window)
-  * [desktop::run](#desktoprun)
-  * [Window](#window)
-  * [Menus](#menus)
-  * [Bridge](#bridge)
-  * [Scheme](#scheme)
+  * [desktop](#desktop)
+  * [package](#package)
 * [6. Inference](#6-inference)
   * [Ts](#ts)
   * [Inferer](#inferer)
@@ -102,7 +100,7 @@ The `fsr` binary and the library behind it: the commands, the build, the generat
 
 Every command parses its arguments with clap. Each takes `--help`. A flag given without its value is an error. A usage error exits 2.
 
-Feature `web` (on by default) adds `fsr prerender`, `fsr bundle`, `fsr census`, `fsr use`, `fsr add`, `fsr types`, `fsr sites` and `fsr fonts`. Feature `test` (on by default) adds `fsr test`. Feature `terminal` adds `fsr run` and `fsr dev --terminal`. Feature `desktop` adds `--desktop` to `fsr dev` and `fsr serve`.
+Feature `web` (on by default) adds `fsr prerender`, `fsr bundle`, `fsr census`, `fsr use`, `fsr add`, `fsr types`, `fsr sites` and `fsr fonts`. Feature `test` (on by default) adds `fsr test`. Feature `terminal` adds `fsr run` and `fsr dev --terminal`. Feature `desktop` adds `--desktop` to `fsr dev` and `fsr serve` and adds `fsr package`.
 
 ### fsr new
 
@@ -412,6 +410,13 @@ The checks, by `Finding::check`:
 * `server::binary` builds the server with `cargo install` into `<cache>/snapfire/server/<version>/<arch>-<os>/bin/` once, in release mode, stripped and without debug information. Later calls reuse it. `<cache>` is `$XDG_CACHE_HOME`, else `~/.cache`.
 * An `fsr` built from a checkout builds the server from that checkout and keys the cache by its own executable as well.
 * `server::has_crate(root: &Path) -> bool`. `server::SERVER_BIN`: `"fsr-server"`. `server::SERVER_ENV`: `"FSR_SERVER"`.
+
+### fsr package
+
+* `fsr package <app dir> [<fsr build flags>] [--out <dir>] [--sign <identity>] [--no-doctor]`, with the `desktop` feature.
+* Runs `fsr build`, then `package::run`. Prints the app's path, its version and its signature, then the files beside it.
+* A typecheck error stops it with exit code 1 before anything is packaged.
+* `--out` defaults to `dist/macos` under the project. `--no-doctor` skips the doctor check `fsr bundle` runs.
 
 ### fsr serve
 
@@ -952,58 +957,36 @@ The locale data a build writes for the host.
 
 ## 5. Desktop Window
 
-### desktop::run
+### desktop
 
-* `desktop::run<W>(name: &str, scheme: Option<Handler>, work: W) -> Result<(), BuildError>` where `W: FnOnce(desktop::Window) -> Result<(), BuildError> + Send + 'static`: runs `work` on its own thread and the window on the calling thread.
-* On macOS the calling thread must be the main thread.
-* Returns the work's result when the work ends. It also returns when the window closes and the stop the work registered has run. With no stop registered, a closed window returns `Ok(())` at once.
-* The window opens titled `name` and takes `window_title` of each document title the webview reports.
-* Back and forward swipe gestures are on.
-* `run` installs the menu bar `desktop::menus` lays out.
+* `desktop` re-exports `snapfire_fsr_desktop`, with the `desktop` feature.
+* `impl From<snapfire_fsr_desktop::Error> for BuildError`: `BuildError::Serve` with the message.
 * `desktop::LOOPBACK`: `"127.0.0.1:0"`.
-
-### Window
-
-* `pub struct desktop::Window`.
-* `Window::open(&self, url: String)`: loads `url` once its address accepts a connection.
-* `Window::on_close(&self, stop: impl FnOnce() + Send + 'static)`: registers the stop.
 * `desktop::url(listen: &str, tls: bool) -> Result<String, BuildError>`: the URL the window opens for a listen address. A wildcard address maps to loopback. Port 0 and anything that is not an address are refused.
 * `desktop::name(app: &Path) -> String`: the configuration's `[desktop] name`, else the project directory's name.
-* `desktop::window_title(name: &str, page: &str) -> String`: `<name> - <page>`, else `name` when `page` is blank or equal to it.
-
-### Menus
-
-* `desktop::menus(platform: Platform, name: &str) -> Vec<MenuSpec>`. `pub struct MenuSpec`, `pub enum Entry`.
-* `pub enum Command { Back, Forward, Reload, Quit }`.
-* `desktop::shortcut(command: Command, platform: Platform) -> Option<&'static str>`.
-* `desktop::effect(command: Command) -> Effect`: `Effect::Script` runs in the page, `Effect::Reload` reloads it, `Effect::Close` is handled as a close request.
-* `pub enum Platform`. `Platform::CURRENT` is the platform built for.
-
-### Bridge
-
-* `desktop::BRIDGE_SCRIPT`: installed with `with_initialization_script` as `window.__sfDesktop`. Its `call(method, args)` posts `{ id, method, args }` through `window.ipc.postMessage`.
-* `desktop::bridge_call(body: &str) -> Result<Call, (Option<u64>, String)>`: reads one posted message. A refusal carries the id when there was one.
-* `pub struct Call { pub id: u64, pub method: Method }`.
-* `pub enum Method { OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> }, OpenExternal { url: String }, OpenFolder { title: Option<String>, directory: Option<String> }, SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> }, ShowInFolder { path: String } }`.
-* `OpenFile`, `OpenFolder` and `SaveFile` are answered through `rfd::FileDialog`. `OpenExternal` is answered through `open::that_detached` when `external_allowed` holds. `ShowInFolder` opens `folder_to_show(path)` through `open::that_detached` and is refused when that is `None`.
-* `desktop::folder_to_show(path: &Path) -> Option<PathBuf>`: `path` when it is a folder, its parent when it is a file, `None` when it does not exist.
-* `desktop::external_allowed(url: &str) -> bool`: `http`, `https` or `mailto` with something after the scheme.
-* `desktop::settle_script(id: u64, result: &Result<serde_json::Value, String>) -> String`: `window.__sfDesktop.settle(id, ok, value)`, with `<` written `<`.
-
-### Scheme
-
-* `desktop::scheme(host: Arc<Host>, runtime: tokio::runtime::Handle, cookies: Option<PathBuf>, log: bool) -> Handler`: answers each `app://` request with `Host::handle` on `runtime`, the body collected whole.
-* `pub type Handler = Arc<dyn Fn(http::Request<Vec<u8>>, Box<dyn FnOnce(http::Response<Vec<u8>>) + Send>) + Send + Sync>`.
-* `desktop::SCHEME_URL`: `"app://localhost/"`.
-* `desktop::to_host(request: http::Request<Vec<u8>>, cookie: Option<String>) -> http::Request<Bytes>`: the path and query alone, with `Host: localhost` and the jar's `Cookie`.
-* `desktop::followable(response: http::Response<Vec<u8>>, navigation: bool) -> http::Response<Vec<u8>>` and `desktop::streams(headers: &http::HeaderMap) -> bool`.
 * `desktop::scheme_limits(manifest: &Manifest) -> Vec<String>`: what the boot prints about the scheme.
-* `pub struct desktop::CookieJar`: holds what the host sets.
-* `CookieJar::store(&mut self, set_cookie: &str, now: u64) -> bool`: reads the name, value and `Max-Age`. A `Max-Age` of `0` or less removes the cookie.
-* `CookieJar::header(&self, now: u64) -> Option<String>`.
-* `CookieJar::load(file: &Path, now: u64) -> CookieJar`: keeps what has not expired.
-* `CookieJar::save(&self, file: &Path) -> io::Result<()>`: writes every cookie with an end, mode `0600` on Unix.
-* `[desktop] cookies = "disk"` puts the jar at `desktop::cookie_file(name: &str) -> Option<PathBuf>`: `cookies.json` under `desktop::data_dir(platform: Platform, name: &str, home: &Path, appdata: Option<&Path>, xdg_data: Option<&Path>) -> PathBuf`.
+
+### package
+
+* `package::run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError>`: packages an application already built.
+* A project with a `Cargo.toml` is built with `cargo build --release` and packages its binary under the binary target's name. A project without one packages `fsr-desktop` under that name.
+* The output directory holds `Info.plist` with `@VERSION@` in both version keys, `AppIcon.icns` when `[desktop] icon` is set, the deploy tree `fsr/` and `<name>.app`. The app is assembled from the other three.
+* `<name>.app/Contents` holds `MacOS/<executable>`, `Info.plist` with the version filled in, `Resources/AppIcon.icns` and `Resources/fsr/`.
+* The version is `[desktop] version`, else the crate's version, else `0.1.0`.
+* An `.icns` icon is copied. Any other image is resized with `sips` into an iconset and converted with `iconutil`. The path is relative to the project root.
+* The plist is checked with `plutil -lint`. The tree is `bundle::run_checked` into `<out>/fsr`.
+* The app is signed with `codesign --force --sign -` or with `--sign <identity> --options runtime --timestamp`. Then `codesign --verify --strict` checks it.
+* `pub struct PackageOptions { pub out: Option<PathBuf>, pub sign: Option<String>, pub check: bool }`, `#[non_exhaustive]`, `Default`. Setters `out`, `sign` and `check`, each returning `Self`.
+* `pub struct Packaged { pub app: PathBuf, pub version: String, pub out: PathBuf, pub plist: PathBuf, pub icon: Option<PathBuf>, pub tree: PathBuf, pub signed: String }`, `#[non_exhaustive]`. `signed` is the identity or `ad hoc`.
+* `package::spec_of(config: &Config, executable: &str, fallback: &str, icon: bool) -> Result<AppSpec, BuildError>`: the name is `[desktop] name`, else `fallback`. A missing `[desktop] identifier` is `BuildError::Bundle`.
+* `pub struct AppSpec { pub name: String, pub identifier: String, pub executable: String, pub icon: bool, pub minimum_macos: String, pub documents: Vec<DesktopDocument> }`, `#[non_exhaustive]`.
+* `package::info_plist(spec: &AppSpec) -> String`: `CFBundleName`, `CFBundleDisplayName`, `CFBundleIdentifier`, `CFBundleExecutable`, `CFBundlePackageType` `APPL`, both versions as `@VERSION@`, `LSMinimumSystemVersion`, `NSHighResolutionCapable`, `CFBundleIconFile` `AppIcon` with an icon and one `CFBundleDocumentTypes` entry per document with its name, extensions, role and `LSHandlerRank` `Alternate`.
+* `package::crate_binary(messages: &str, manifest: &Path) -> Result<CrateBinary, BuildError>`: the binary of the package at `manifest` among `cargo --message-format=json` lines. With several, the one named after the package's directory.
+* `pub struct CrateBinary { pub executable: PathBuf, pub name: String, pub version: String }`, `#[non_exhaustive]`.
+* `package::assemble(out: &Path, name: &str, binary: &Path, executable: &str, version: &str) -> Result<PathBuf, BuildError>`: lays out `<out>/<name>.app`, replacing one already there.
+* `package::sign(app: &Path, identity: Option<&str>) -> Result<(), BuildError>`.
+* `package::desktop_binary() -> Result<PathBuf, BuildError>`: `$FSR_DESKTOP`, else `fsr-desktop` from `snapfire_fsr_desktop` at its `VERSION` with the `stock` feature, built into `<cache>/snapfire/desktop/<version>/<arch>-<os>/bin/` as `server::binary` builds `fsr-server`.
+* `package::OUT`: `"dist/macos"`. `package::PLIST`: `"Info.plist"`. `package::ICON_FILE`: `"AppIcon.icns"`. `package::TREE`: `"fsr"`. `package::VERSION_MARK`: `"@VERSION@"`. `package::MINIMUM_MACOS`: `"12.0"`.
 
 ## 6. Inference
 

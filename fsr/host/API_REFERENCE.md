@@ -148,6 +148,9 @@ How an artifact is read: the path, the deployment, extra files and how secrets d
 
 * `pub struct Loader { .. }`. `Clone`, `Debug`. `From<P: AsRef<Path>>` is `Loader::at`.
 * `Loader::at(path: impl AsRef<Path>) -> Loader`: `path` is anything `locate` accepts, under `Deployment::from_env()`.
+* `Loader::packaged(exe: &Path, dev: impl AsRef<Path>) -> Loader`: `Loader::at(packaged_tree(exe))` when that is `Some`, with `release_env` `production` unless `RELEASE_ENV` is set. Otherwise `Loader::at(dev)`.
+* `Loader::packaged_or(dev: impl AsRef<Path>) -> Loader`: `packaged` for `std::env::current_exe()`, else `Loader::at(dev)`.
+* `config::packaged_tree(exe: &Path) -> Option<PathBuf>`: `<Name>.app/Contents/Resources/fsr` for an `exe` in `<Name>.app/Contents/MacOS`, when that directory exists. `config::PACKAGED_TREE`: `"fsr"`.
 * `deployment(self, deployment: Deployment) -> Self`: the deployment to read, in place of the environment's.
 * `extra(self, path: impl AsRef<Path>) -> Self`: one more file after the overlays, as `Located::extra`.
 * `secrets<F>(self, f: F) -> Self where F: Fn(&mut SecretOptions) + Send + Sync + 'static`: adjusts c5store's `SecretOptions` after the defaults are set. `SecretOptions` is re-exported from `config`.
@@ -584,10 +587,14 @@ One `[[auth.methods]]` entry.
 
 ### DesktopSection
 
-`[desktop]`. Read by `fsr --desktop`. The host reads none of it.
+`[desktop]`. Read by `fsr --desktop`, `fsr package` and `snapfire_fsr_desktop`. The host reads none of it.
 
-* `pub struct config::DesktopSection { pub name: Option<String>, pub serve: DesktopServe, pub cookies: DesktopCookies }`.
+* `pub struct config::DesktopSection { pub name: Option<String>, pub serve: DesktopServe, pub cookies: DesktopCookies, pub identifier: Option<String>, pub icon: Option<String>, pub version: Option<String>, pub minimum_macos: Option<String>, pub documents: Vec<DesktopDocument> }`, `#[non_exhaustive]`.
 * `name`: the start of the window title, before the page's own title.
+* `identifier`, `icon`, `version`, `minimum_macos` and `documents` are what `fsr package` writes into a macOS app. `icon` is relative to the project root.
+* `pub struct config::DesktopDocument { pub name: String, pub extensions: Vec<String>, pub role: DocumentRole }`, `#[non_exhaustive]`: one `[[desktop.documents]]` table.
+* `pub enum config::DocumentRole { Viewer, Editor }`: `"viewer"` (default) or `"editor"`.
+* `config::DESKTOP_KEYS`: the keys `[desktop]` takes. Any other is refused with `HostError::Config` naming it.
 * `pub enum config::DesktopServe { Loopback, Scheme }`: `"loopback"` (default) or `"scheme"`.
 * `pub enum config::DesktopCookies { Memory, Disk }`: `"memory"` (default) or `"disk"`.
 * Loading refuses any other value.
