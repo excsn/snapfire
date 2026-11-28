@@ -21,15 +21,15 @@ pub(crate) struct Rendered {
   pub(crate) failed: Option<FailureKind>,
 }
 
-/// The status a document answers with: the page's failure kind when its
-/// loader failed, since the entity the route names is what a crawler, a cache
-/// and a browser's history read the status for; a layout or a slot failing
-/// leaves the page and the status alone.
 /// The route pattern that serves `path`, which telemetry groups by since a path can hold anything.
 pub(crate) fn route_pattern<'t>(t: &'t Tables, path: &str) -> Option<&'t str> {
   t.app.matcher.match_path(path).and_then(|matched| t.app.patterns.get(matched.entry.0 as usize)).map(String::as_str)
 }
 
+/// The status a document answers with: the page's failure kind when its
+/// loader failed, since the entity the route names is what a crawler, a cache
+/// and a browser's history read the status for; a layout or a slot failing
+/// leaves the page and the status alone.
 pub(crate) fn status_of(failed: Option<FailureKind>) -> StatusCode {
   failed.map(|kind| StatusCode::from_u16(kind.http_status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)).unwrap_or(StatusCode::OK)
 }

@@ -1263,14 +1263,14 @@ impl Host {
   }
 }
 
-/// Whether the URL path `rest` names a file under `root`, read as `ServeDir`
-/// reads it: percent-decoded, with no component that leaves the directory.
 /// Whether the last segment of `rest` has an extension, as an asset's does
 /// and a page's path inside a single-page application does not.
 fn names_asset(rest: &str) -> bool {
   rest.rsplit('/').next().is_some_and(|name| name.contains('.'))
 }
 
+/// Whether the URL path `rest` names a file under `root`, read as `ServeDir`
+/// reads it: percent-decoded, with no component that leaves the directory.
 fn names_file(root: &Path, rest: &str) -> bool {
   let Ok(decoded) = percent_encoding::percent_decode_str(rest).decode_utf8() else { return false };
   let mut path = root.to_path_buf();
