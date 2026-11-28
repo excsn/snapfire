@@ -154,7 +154,7 @@ The Mac App Store takes only sandboxed apps. `[desktop] sandbox = true` signs th
 | `network.client` | WebKit's networking process, which the window's own pages go through |
 | `network.server` | only with `[mcp] http`, which listens |
 
-`Entitlements.plist` is written beside the app for `release_app` to sign with too. Inside the sandbox the app reads and writes only its own container and what the user chose. A file chosen in a dialog stays readable until the app quits. A folder the page opens with `remember: true` stays readable on every later launch:
+`Entitlements.plist` is written beside the app as well. Inside the sandbox the app reads and writes only its own container and what the user chose. A file chosen in a dialog stays readable until the app quits. A folder the page opens with `remember: true` stays readable on every later launch:
 
 ```tsx
 const folder = await openFolder({ title: "Open a folder of images", remember: true });
@@ -221,7 +221,7 @@ An ad hoc signature runs on the machine that made it. `--sign` with a Developer 
 
 ## Releasing
 
-The parts `fsr package` writes beside the app are the ones `release_app` takes, so a release builds, signs, notarizes and publishes the same app with no second copy of the plist, the icon or the tree. `release_app` copies a resource directory whole:
+`release_app` releases the app `fsr package` built. It signs it again with your Developer ID for a notarized dmg and a Homebrew cask, or with your App Store identities for a Mac App Store package. It keeps the entitlements the app was signed with, so the sandbox, the scripting dictionary and the Shortcuts actions all survive the release:
 
 ```toml
 name = "notes"
@@ -233,15 +233,20 @@ cask = "packaging/notes.rb"
 [bundle]
 name = "Notes.app"
 identifier = "com.example.notes"
-info_plist = "dist/macos/Info.plist"
-resources = ["dist/macos/fsr", "dist/macos/AppIcon.icns", "dist/macos/Credits.html"]
+app = "dist/macos/Notes.app"
 
-[[bundle.binary]]
-package = "notes"
-name = "notes"
+[store]
+profile = "packaging/notes.provisionprofile"
 ```
 
-Run `fsr package app` first, so the tree and plist are current, then `release_app build`.
+```sh
+fsr package app
+release_app build                  # the notarized dmg and the cask
+release_app store build            # the App Store package; needs [desktop] sandbox = true
+release_app store upload
+```
+
+`release_app check` fails when the app was built at another version than the crate's, so run `fsr package app` after a version bump.
 
 ## A worked example: Pymizer
 

@@ -1561,21 +1561,19 @@ useEffect(() => onOpenFiles((paths) => navigate(`/?path=${encodeURIComponent(pat
 
 ### Releasing with release_app
 
-`release_app` builds, signs and notarizes from `release_app.toml`. It names what `fsr package` wrote. A resource directory is copied whole:
+`release_app` signs the app `fsr package` built again with your Developer ID for a notarized dmg, or with your App Store identities for a Mac App Store package. It keeps the app's entitlements and everything in it:
 
 ```toml
 [bundle]
 name = "Notes.app"
 identifier = "com.example.notes"
-info_plist = "dist/macos/Info.plist"
-resources = ["dist/macos/fsr", "dist/macos/AppIcon.icns", "dist/macos/Credits.html"]
+app = "dist/macos/Notes.app"
 
-[[bundle.binary]]
-package = "notes"
-name = "notes"
+[store]
+profile = "packaging/notes.provisionprofile"
 ```
 
-Run `fsr package app` before `release_app check`, so the files it checks exist.
+Run `fsr package app` before `release_app check`, which fails when the app was built at another version than the crate's.
 
 ## Running a Terminal App
 
