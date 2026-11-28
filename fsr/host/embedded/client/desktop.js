@@ -1,3 +1,6 @@
+export function isDesktop() {
+    return Boolean(globalThis.__sfDesktop);
+}
 function call(method, args) {
     const held = globalThis.__sfDesktop;
     if (!held) return Promise.reject(new Error(`${method} runs only in an fsr --desktop window`));
@@ -9,6 +12,17 @@ export async function openFile(options = {}) {
 export async function openExternal(url) {
     await call("openExternal", {
         url
+    });
+}
+export async function openFolder(options = {}) {
+    return await call("openFolder", options);
+}
+export async function saveFile(options = {}) {
+    return await call("saveFile", options);
+}
+export async function showInFolder(path) {
+    await call("showInFolder", {
+        path
     });
 }
 //# sourceMappingURL=desktop.js.map

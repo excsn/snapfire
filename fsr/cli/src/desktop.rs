@@ -395,6 +395,29 @@ pub enum Method {
   OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> },
   /// A link opened in the system's browser or mail app.
   OpenExternal { url: String },
+  /// The system's folder dialog, titled and starting in `directory` when given.
+  OpenFolder { title: Option<String>, directory: Option<String> },
+  /// The system's save dialog, offering `name` in `directory` when given.
+  SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> },
+  /// The system's file manager opened on the folder holding `path`, or on `path` itself when it is a folder.
+  ShowInFolder { path: String },
+}
+
+fn filters_of(args: &serde_json::Value) -> Vec<(String, Vec<String>)> {
+  args.get("filters").and_then(serde_json::Value::as_array).map_or_else(Vec::new, |filters| {
+    filters
+      .iter()
+      .filter_map(|filter| {
+        let name = filter.get("name")?.as_str()?.to_owned();
+        let extensions = filter.get("extensions")?.as_array()?.iter().filter_map(|extension| extension.as_str().map(str::to_owned)).collect();
+        Some((name, extensions))
+      })
+      .collect()
+  })
+}
+
+fn text_of(args: &serde_json::Value, key: &str) -> Option<String> {
+  args.get(key).and_then(serde_json::Value::as_str).map(str::to_owned)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -412,18 +435,14 @@ pub fn bridge_call(body: &str) -> Result<Call, (Option<u64>, String)> {
   let method = match message.get("method").and_then(serde_json::Value::as_str) {
     Some("openFile") => {
       let multiple = args.get("multiple").and_then(serde_json::Value::as_bool).unwrap_or(false);
-      let filters = args.get("filters").and_then(serde_json::Value::as_array).map_or_else(Vec::new, |filters| {
-        filters
-          .iter()
-          .filter_map(|filter| {
-            let name = filter.get("name")?.as_str()?.to_owned();
-            let extensions = filter.get("extensions")?.as_array()?.iter().filter_map(|extension| extension.as_str().map(str::to_owned)).collect();
-            Some((name, extensions))
-          })
-          .collect()
-      });
-      Method::OpenFile { multiple, filters }
+      Method::OpenFile { multiple, filters: filters_of(&args) }
     }
+    Some("openFolder") => Method::OpenFolder { title: text_of(&args, "title"), directory: text_of(&args, "directory") },
+    Some("saveFile") => Method::SaveFile { name: text_of(&args, "name"), directory: text_of(&args, "directory"), filters: filters_of(&args) },
+    Some("showInFolder") => match text_of(&args, "path") {
+      Some(path) => Method::ShowInFolder { path },
+      None => return Err((Some(id), "desktop.showInFolder needs a path".to_owned())),
+    },
     Some("openExternal") => match args.get("url").and_then(serde_json::Value::as_str) {
       Some(url) => Method::OpenExternal { url: url.to_owned() },
       None => return Err((Some(id), "desktop.openExternal needs a url".to_owned())),
@@ -468,7 +487,45 @@ fn answer(method: Method) -> Result<serde_json::Value, String> {
       open::that_detached(&url).map_err(|e| format!("desktop.openExternal: {e}"))?;
       Ok(serde_json::Value::Null)
     }
+    Method::OpenFolder { title, directory } => {
+      let mut dialog = rfd::FileDialog::new();
+      if let Some(title) = title {
+        dialog = dialog.set_title(title);
+      }
+      if let Some(directory) = directory {
+        dialog = dialog.set_directory(directory);
+      }
+      Ok(dialog.pick_folder().map_or(serde_json::Value::Null, |path| serde_json::Value::from(path.display().to_string())))
+    }
+    Method::SaveFile { name, directory, filters } => {
+      let mut dialog = rfd::FileDialog::new();
+      for (label, extensions) in &filters {
+        dialog = dialog.add_filter(label, extensions);
+      }
+      if let Some(name) = name {
+        dialog = dialog.set_file_name(name);
+      }
+      if let Some(directory) = directory {
+        dialog = dialog.set_directory(directory);
+      }
+      Ok(dialog.save_file().map_or(serde_json::Value::Null, |path| serde_json::Value::from(path.display().to_string())))
+    }
+    Method::ShowInFolder { path } => {
+      let folder = folder_to_show(Path::new(&path)).ok_or_else(|| format!("desktop.showInFolder: `{path}` does not exist"))?;
+      open::that_detached(&folder).map_err(|e| format!("desktop.showInFolder: {e}"))?;
+      Ok(serde_json::Value::Null)
+    }
   }
+}
+
+/// The folder `showInFolder` opens for `path`: the path itself when it is a
+/// folder, the folder holding it when it is a file, `None` when it does not
+/// exist.
+pub fn folder_to_show(path: &Path) -> Option<PathBuf> {
+  if path.is_dir() {
+    return Some(path.to_path_buf());
+  }
+  path.is_file().then(|| path.parent().map(Path::to_path_buf)).flatten()
 }
 
 /// A menu item the window answers itself.

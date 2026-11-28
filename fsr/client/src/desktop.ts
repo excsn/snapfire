@@ -13,6 +13,22 @@ export interface OpenFileOptions {
   filters?: FileFilter[];
 }
 
+export interface OpenFolderOptions {
+  title?: string;
+  directory?: string;
+}
+
+export interface SaveFileOptions {
+  name?: string;
+  directory?: string;
+  filters?: FileFilter[];
+}
+
+/** Whether the page is in an `fsr --desktop` window, where the calls below answer. Always false on the server. */
+export function isDesktop(): boolean {
+  return Boolean((globalThis as { __sfDesktop?: Bridge }).__sfDesktop);
+}
+
 function call(method: string, args: unknown): Promise<unknown> {
   const held = (globalThis as { __sfDesktop?: Bridge }).__sfDesktop;
   if (!held) return Promise.reject(new Error(`${method} runs only in an fsr --desktop window`));
@@ -27,4 +43,19 @@ export async function openFile(options: OpenFileOptions = {}): Promise<string[] 
 /** Opens an `http`, `https` or `mailto` link in the system's browser or mail app. */
 export async function openExternal(url: string): Promise<void> {
   await call("openExternal", { url });
+}
+
+/** The system's folder dialog: the chosen folder's absolute path, `null` when the user cancels. */
+export async function openFolder(options: OpenFolderOptions = {}): Promise<string | null> {
+  return (await call("openFolder", options)) as string | null;
+}
+
+/** The system's save dialog: the absolute path the user chose, `null` when they cancel. Nothing is written. */
+export async function saveFile(options: SaveFileOptions = {}): Promise<string | null> {
+  return (await call("saveFile", options)) as string | null;
+}
+
+/** Opens the system's file manager on the folder holding `path`, or on `path` when it is a folder. */
+export async function showInFolder(path: string): Promise<void> {
+  await call("showInFolder", { path });
 }

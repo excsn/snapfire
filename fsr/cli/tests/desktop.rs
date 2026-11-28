@@ -183,6 +183,17 @@ fn a_bridge_call_reads_its_id_method_and_arguments() {
   assert_eq!(plain.method, Method::OpenFile { multiple: false, filters: Vec::new() });
   let external = desktop::bridge_call(r#"{"id":5,"method":"openExternal","args":{"url":"https://example.com/a"}}"#).unwrap();
   assert_eq!(external.method, Method::OpenExternal { url: "https://example.com/a".to_owned() });
+  let folder = desktop::bridge_call(r#"{"id":7,"method":"openFolder","args":{"title":"Export to","directory":"/tmp"}}"#).unwrap();
+  assert_eq!(folder.method, Method::OpenFolder { title: Some("Export to".to_owned()), directory: Some("/tmp".to_owned()) });
+  let bare_folder = desktop::bridge_call(r#"{"id":8,"method":"openFolder","args":{}}"#).unwrap();
+  assert_eq!(bare_folder.method, Method::OpenFolder { title: None, directory: None });
+  let save = desktop::bridge_call(r#"{"id":9,"method":"saveFile","args":{"name":"atlas.zip","directory":"/tmp","filters":[{"name":"Zip","extensions":["zip"]}]}}"#).unwrap();
+  assert_eq!(save.method, Method::SaveFile { name: Some("atlas.zip".to_owned()), directory: Some("/tmp".to_owned()), filters: vec![("Zip".to_owned(), vec!["zip".to_owned()])] });
+  let show = desktop::bridge_call(r#"{"id":10,"method":"showInFolder","args":{"path":"/tmp/atlas.png"}}"#).unwrap();
+  assert_eq!(show.method, Method::ShowInFolder { path: "/tmp/atlas.png".to_owned() });
+  let pathless = desktop::bridge_call(r#"{"id":11,"method":"showInFolder","args":{}}"#).unwrap_err();
+  assert_eq!(pathless.0, Some(11));
+  assert!(pathless.1.contains("path"), "{}", pathless.1);
   let unknown = desktop::bridge_call(r#"{"id":6,"method":"shell","args":{}}"#).unwrap_err();
   assert_eq!(unknown.0, Some(6), "an unknown method still answers its caller");
   assert!(unknown.1.contains("shell"), "{}", unknown.1);
@@ -205,4 +216,16 @@ fn a_result_reaches_the_page_through_the_bridge_it_installed() {
   assert_eq!(desktop::settle_script(3, &Ok(serde_json::json!(["/a b.png"]))), r#"window.__sfDesktop.settle(3,true,["/a b.png"])"#);
   assert_eq!(desktop::settle_script(4, &Ok(serde_json::Value::Null)), "window.__sfDesktop.settle(4,true,null)");
   assert_eq!(desktop::settle_script(5, &Err("no \"x\" </script>".to_owned())), r#"window.__sfDesktop.settle(5,false,"no \"x\" \u003c/script>")"#);
+}
+
+#[test]
+fn show_in_folder_opens_a_folder_itself_and_a_file_by_its_folder() {
+  let dir = std::env::temp_dir().join(format!("fsr-show-{}", std::process::id()));
+  std::fs::create_dir_all(&dir).unwrap();
+  let file = dir.join("atlas.png");
+  std::fs::write(&file, b"png").unwrap();
+  assert_eq!(desktop::folder_to_show(&dir), Some(dir.clone()));
+  assert_eq!(desktop::folder_to_show(&file), Some(dir.clone()));
+  assert_eq!(desktop::folder_to_show(&dir.join("missing.png")), None);
+  std::fs::remove_dir_all(&dir).unwrap();
 }

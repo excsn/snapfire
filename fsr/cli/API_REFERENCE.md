@@ -984,8 +984,9 @@ The locale data a build writes for the host.
 * `desktop::BRIDGE_SCRIPT`: installed with `with_initialization_script` as `window.__sfDesktop`. Its `call(method, args)` posts `{ id, method, args }` through `window.ipc.postMessage`.
 * `desktop::bridge_call(body: &str) -> Result<Call, (Option<u64>, String)>`: reads one posted message. A refusal carries the id when there was one.
 * `pub struct Call { pub id: u64, pub method: Method }`.
-* `pub enum Method { OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> }, OpenExternal { url: String } }`.
-* `OpenFile` is answered through `rfd::FileDialog`. `OpenExternal` is answered through `open::that_detached` when `external_allowed` holds.
+* `pub enum Method { OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> }, OpenExternal { url: String }, OpenFolder { title: Option<String>, directory: Option<String> }, SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> }, ShowInFolder { path: String } }`.
+* `OpenFile`, `OpenFolder` and `SaveFile` are answered through `rfd::FileDialog`. `OpenExternal` is answered through `open::that_detached` when `external_allowed` holds. `ShowInFolder` opens `folder_to_show(path)` through `open::that_detached` and is refused when that is `None`.
+* `desktop::folder_to_show(path: &Path) -> Option<PathBuf>`: `path` when it is a folder, its parent when it is a file, `None` when it does not exist.
 * `desktop::external_allowed(url: &str) -> bool`: `http`, `https` or `mailto` with something after the scheme.
 * `desktop::settle_script(id: u64, result: &Result<serde_json::Value, String>) -> String`: `window.__sfDesktop.settle(id, ok, value)`, with `<` written `<`.
 
