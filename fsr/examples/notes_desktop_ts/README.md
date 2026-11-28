@@ -10,6 +10,8 @@ A notes reader that runs in a desktop window. The loader reads the notes under `
 | The system's open dialog | `openFile` in `src/picker.tsx` |
 | A link handed to the system's browser | `openExternal` in `src/picker.tsx` |
 | The window's name and menu | `[desktop] name` in `config/app.toml` |
+| A file opened from Finder shown as the note | `onOpenFiles` in `src/picker.tsx` |
+| The app `fsr package` writes | `[desktop] identifier` and `[[desktop.documents]]` in `config/app.toml` |
 
 ## Run it
 
@@ -39,3 +41,17 @@ if (paths) navigate(`/?path=${encodeURIComponent(paths[0])}`);
 ```
 
 The dialog can pick any file, but the host reads only under `[files] roots`. A note picked from `app/notes/` opens. A file anywhere else shows the refusal the loader caught.
+
+## Packaging it
+
+`fsr package` writes `dist/macos/Notes.app`, signed ad hoc, with `fsr-desktop` as its binary:
+
+```sh
+fsr package app
+open dist/macos/Notes.app
+open -a "$PWD/dist/macos/Notes.app" app/notes/welcome.md
+```
+
+The second `open` hands the file to the running app. The page shows it through `onOpenFiles`. Markdown and text files offer Notes under Open With.
+
+The app's tree carries what `fsr bundle` carries. `app/notes/` is not part of it. In the packaged app the note list fails to read, so the page answers with an error until the notes are placed in `Notes.app/Contents/Resources/fsr/app/notes`.

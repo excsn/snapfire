@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { navigate } from "@snapfire/fsr/client";
-import { openExternal, openFile } from "@snapfire/fsr/desktop";
+import { onOpenFiles, openExternal, openFile } from "@snapfire/fsr/desktop";
 
 export function Picker() {
   const [said, setSaid] = useState("");
+  useEffect(() => onOpenFiles((paths) => navigate(`/?path=${encodeURIComponent(paths[0])}`)), []);
   const pick = async () => {
     try {
       const paths = await openFile({ filters: [{ name: "Notes", extensions: ["md", "txt"] }] });

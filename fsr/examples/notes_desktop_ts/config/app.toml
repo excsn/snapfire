@@ -9,6 +9,11 @@ title = "Notes"
 
 [desktop]
 name = "Notes"
+identifier = "dev.snapfire.examples.notes"
+
+[[desktop.documents]]
+name = "Note"
+extensions = ["md", "txt"]
 
 [files]
 roots = ["notes"]
