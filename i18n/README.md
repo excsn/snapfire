@@ -10,6 +10,8 @@ It also maps case under a locale as `toLocaleUpperCase` and `toLocaleLowerCase` 
 
 It names a time zone as `Date.prototype.toString` does, `Central European Summer Time` or `heure normale d’Europe centrale`, from CLDR's metazone names. You supply the zone rules through the `ZoneRules` trait.
 
+It finds the CLDR pattern `Intl.DateTimeFormat` writes a date in for any of its options, as V8 resolves them through ICU's pattern generator: `H:mm` for `{ hour: "numeric", minute: "2-digit" }` in `en-GB`. You format the pattern with your own names and digits.
+
 It has no dependencies.
 
 * The task guide is [README.USAGE.md](README.USAGE.md).
@@ -22,7 +24,7 @@ It has no dependencies.
 snapfire_i18n = "0"
 ```
 
-`embedded`, on by default, builds every locale's data into the crate, about 4.4 MB. The crate's own functions read it. Without it a program reads the bytes it holds through `Data::from_static`.
+`embedded`, on by default, builds every locale's data into the crate, about 4.9 MB. The crate's own functions read it. Without it a program reads the bytes it holds through `Data::from_static`.
 
 `display_names`, on by default, embeds the names `Intl.DisplayNames` writes, about 8 MB. Without it every display name is `None`.
 
@@ -43,8 +45,10 @@ The data is read in place. Nothing is parsed or held on the heap when a program 
 | Which Unicode release the case data is | `unicode_version` |
 | `Pacific Daylight Time` for a zone and an instant | `in_daylight`, `zone_name` |
 | `9/10/2024`, `7:37:20 PM` and `9/10/2024, 7:37:20 PM` with no options, in the Gregorian, Persian or Buddhist calendar | `numeric_date`, `clock`, `date_with_time` |
+| The pattern a date with options is written in: `H:mm`, `dd.MM.`, `MMMM y 'at' h a` | `date_pattern`, `best_pattern` |
+| `GMT+5:30` and `GMT+05:30` for an offset | `offset_name` |
 | `United Kingdom`, `American English`, `Euro` | `display_name`, with the `display_names` feature |
-| The data of a few locales in a file, 155 KB for `en` alone | `Data::trimmed`, `Data::from_static` |
+| The data of a few locales in a file, 158 KB for `en` alone | `Data::trimmed`, `Data::from_static` |
 
 ## License
 

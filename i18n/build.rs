@@ -62,11 +62,11 @@ fn zones(text: &str, records: &mut Records) {
       }
       "M" => periods.entry(f[1]).or_default().push(format!("{}\u{1f}{}\u{1f}{}", f[2], f[3], f[4])),
       "G" | "R" | "Z" => put(records, format!("z{}\t{}", f[0], f[1]), f[2..].join("\t")),
-      "P" | "D" | "F" | "Y" | "J" | "O" | "H" | "T" => {
+      "P" | "D" | "F" | "Y" | "J" | "O" | "H" | "T" | "W" | "X" => {
         locales.insert(f[1]);
         put(records, format!("z{}\t{}", f[0], f[1]), f[2..].join("\t"));
       }
-      "N" | "S" | "C" => {
+      "N" | "S" | "C" | "A" | "B" => {
         locales.insert(f[1]);
         put(records, format!("z{}\t{}\t{}", f[0], f[1], f[2]), f[3..].join("\t"));
       }

@@ -105,6 +105,21 @@ pub fn hour_cycle(tag: &str) -> &'static str {
   Data::embedded().hour_cycle(tag)
 }
 
+/// [`Data::date_pattern`] from the embedded data.
+pub fn date_pattern(tag: &str, options: &crate::DateOptions) -> Result<String, crate::DateOptionsError> {
+  Data::embedded().date_pattern(tag, options)
+}
+
+/// [`Data::best_pattern`] from the embedded data.
+pub fn best_pattern(tag: &str, skeleton: &str) -> Result<String, crate::DateOptionsError> {
+  Data::embedded().best_pattern(tag, skeleton)
+}
+
+/// [`Data::offset_name`] from the embedded data.
+pub fn offset_name(tag: &str, offset: i32, long: bool) -> String {
+  Data::embedded().offset_name(tag, offset, long)
+}
+
 /// [`Data::time_widths`] from the embedded data.
 pub fn time_widths(tag: &str, cycle: &str, minute: bool, second: bool) -> [bool; 3] {
   Data::embedded().time_widths(tag, cycle, minute, second)

@@ -27,6 +27,7 @@ Currency, percent and relative-time formatting and time zone names from CLDR dat
   * [in_daylight](#in_daylight)
   * [zone_name](#zone_name)
   * [short_zone_name](#short_zone_name)
+  * [offset_name](#offset_name)
   * [Calendar](#calendar)
   * [calendar](#calendar-1)
   * [numeric_date](#numeric_date)
@@ -41,14 +42,19 @@ Currency, percent and relative-time formatting and time zone names from CLDR dat
   * [supported](#supported)
   * [preferred_calendars](#preferred_calendars)
   * [region_zones](#region_zones)
-* [8. Display names](#8-display-names)
+* [8. Date patterns](#8-date-patterns)
+  * [DateOptions](#dateoptions)
+  * [date_pattern](#date_pattern)
+  * [best_pattern](#best_pattern)
+* [9. Display names](#9-display-names)
   * [NameKind](#namekind)
   * [display_name](#display_name)
   * [has_display_names](#has_display_names)
-* [9. Data](#9-data)
+* [10. Data](#10-data)
   * [Data](#data)
-* [10. Error handling](#10-error-handling)
+* [11. Error handling](#11-error-handling)
   * [Error](#error)
+  * [DateOptionsError](#dateoptionserror)
 
 ## 1. Locales
 
@@ -160,6 +166,10 @@ What a zone observes, from a time zone database the caller holds. Zones are IANA
 
 * `pub fn short_zone_name(locale: &str, zone: &str, ms: f64, rules: &impl ZoneRules) -> String`: the name `Intl.DateTimeFormat` writes under `timeZoneName: "short"` for the zone at the instant `ms`: `EDT` for `America/New_York` in `en-US`, else the short GMT format, `GMT+2` for `Europe/Paris` in `en-US`.
 
+### offset_name
+
+* `pub fn offset_name(tag: &str, offset: i32, long: bool) -> String`: `offset` seconds from UTC as `Intl.DateTimeFormat` writes it under `timeZoneName: "longOffset"` when `long`, else `"shortOffset"`: the locale's GMT format with its sign even at zero, `GMT+05:30` and `GMT+00:00` long, `GMT+5:30` and `GMT+0` short.
+
 ### Calendar
 
 * `pub enum Calendar { Gregorian, Persian, Buddhist }`: a calendar a numeric date is written in.
@@ -216,7 +226,31 @@ What a zone observes, from a time zone database the caller holds. Zones are IANA
 
 * `pub fn region_zones(region: &str) -> &'static [&'static str]`: the zones the tz database's `zone.tab` gives the region, by their canonical names and sorted, as `Intl.Locale.prototype.getTimeZones` lists them: `["Europe/Berlin", "Europe/Busingen"]` for `DE`. Empty for a region with none.
 
-## 8. Display names
+## 8. Date patterns
+
+The pattern an `Intl.DateTimeFormat` writes in, as V8 resolves its options. A style is the locale's own pattern. Field options are a skeleton matched against CLDR's `availableFormats` by ICU's `DateTimePatternGenerator`. The caller formats the pattern with the locale's names and digits.
+
+### DateOptions
+
+`#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]`. The options that choose the pattern, by their ECMA-402 names and values, each `None` when not given.
+
+* `pub weekday`, `pub era`: `Option<&str>`, `narrow`, `short` or `long`.
+* `pub year`, `pub day`, `pub hour`, `pub minute`, `pub second`: `Option<&str>`, `numeric` or `2-digit`.
+* `pub month`: `Option<&str>`, `numeric`, `2-digit`, `narrow`, `short` or `long`.
+* `pub fractional_second_digits`: `Option<u8>`, 1 to 3.
+* `pub time_zone_name`: `Option<&str>`, `short`, `long`, `shortOffset`, `longOffset`, `shortGeneric` or `longGeneric`.
+* `pub hour12`: `Option<bool>`; `pub hour_cycle`: `Option<&str>`, `h11`, `h12`, `h23` or `h24`.
+* `pub date_style`, `pub time_style`: `Option<&str>`, `full`, `long`, `medium` or `short`.
+
+### date_pattern
+
+* `pub fn date_pattern(tag: &str, options: &DateOptions) -> Result<String, DateOptionsError>`: the CLDR pattern `new Intl.DateTimeFormat(tag, options)` formats in, in the locale's `calendar`. A date style and a time style are joined by the date style's `atTime` pattern. Field options are written as the skeleton V8 builds and matched by [`best_pattern`](#best_pattern); no field and no style is a numeric year, month and day. `hour12` and `hourCycle` choose the hour field. A style given one is matched again from its own skeleton, as V8 does. Fractional seconds are written `s.SSS`, the separator left to the formatter: `"H:mm"` for `en-GB` with `{ hour: "numeric", minute: "2-digit" }`, `"dd/MM/y, hh:mm a"`, a narrow no-break space before the `a`, for `en-GB` with `{ dateStyle: "short", timeStyle: "short", hour12: true }`.
+
+### best_pattern
+
+* `pub fn best_pattern(tag: &str, skeleton: &str) -> Result<String, DateOptionsError>`: ICU's `DateTimePatternGenerator::getBestPattern` for a UTS 35 `skeleton` with the hour's length matched, as V8 asks for it. `j` is the locale's hour. The nearest of the locale's `availableFormats`, date and time styles and single fields is adjusted to the lengths asked for; a skeleton no pattern holds is a date and a time joined by the `atTime` glue the month and the weekday choose, a field still missing appended by `appendItems`. `"HH"` for `en-GB` and `j`.
+
+## 9. Display names
 
 The names `Intl.DisplayNames` writes, embedded with the `display_names` feature, on by default, which turns `embedded` on.
 
@@ -234,7 +268,7 @@ The names `Intl.DisplayNames` writes, embedded with the `display_names` feature,
 
 * `pub fn has_display_names() -> bool`: whether the build holds the display names.
 
-## 9. Data
+## 10. Data
 
 ### Data
 
@@ -245,15 +279,16 @@ The names `Intl.DisplayNames` writes, embedded with the `display_names` feature,
 * `pub fn trimmed(&self, locales: &[&str]) -> Vec<u8>`: the bytes of data holding the records of `locales`, of each locale they fall back to and of the root locale. Records that belong to no locale are kept: currency digits, zone and metazone tables and region tables.
 * `pub fn cldr_version(&self) -> &'static str`: the CLDR release the data was generated from.
 * `pub fn has_display_names(&self) -> bool`: whether the data holds the display names.
+* `pub fn digest(&self) -> u64`: a hash of the records the data holds. Two copies holding the same records have the same digest. A build of the crate that changes a record under the same CLDR release changes it.
 * `pub fn currency(&self, tag: &str, code: &str, display: Display) -> Result<Currency, Error>`: `Currency::new` from this data.
 * `pub fn percent(&self, tag: &str) -> Percent`: `Percent::new` from this data.
 * `pub fn relative(&self, tag: &str, unit: Unit, width: Width) -> Relative`: `Relative::new` from this data.
 * `pub fn preferred_calendars(&self, region: &str) -> Vec<&'static str>` and `pub fn region_zones(&self, region: &str) -> Vec<&'static str>`: the functions of the same names from this data, as vectors.
-* `in_daylight`, `zone_name`, `short_zone_name`, `calendar`, `numeric_date`, `numeric_date_parts`, `clock`, `date_with_time`, `duration_unit`, `time_separator`, `hour_cycle`, `time_widths`, `numbering_system`, `supported` and `display_name`: methods with the signatures of the functions of the same names, reading this data.
+* `in_daylight`, `zone_name`, `short_zone_name`, `offset_name`, `calendar`, `numeric_date`, `numeric_date_parts`, `clock`, `date_with_time`, `date_pattern`, `best_pattern`, `duration_unit`, `time_separator`, `hour_cycle`, `time_widths`, `numbering_system`, `supported` and `display_name`: methods with the signatures of the functions of the same names, reading this data.
 
-Every function of sections 3 to 5, 7 and 8 that reads CLDR data reads `Data::embedded()` and takes the `embedded` feature: `Currency::new`, `Percent::new`, `Relative::new` and the free functions.
+Every function of sections 3 to 5 and 7 to 9 that reads CLDR data reads `Data::embedded()` and takes the `embedded` feature: `Currency::new`, `Percent::new`, `Relative::new` and the free functions.
 
-## 10. Error handling
+## 11. Error handling
 
 ### Error
 
@@ -261,3 +296,11 @@ Every function of sections 3 to 5, 7 and 8 that reads CLDR data reads `Data::emb
 
 * `Error::NotACurrency(String)`: a currency code that is not three ASCII letters. Displays as `` `dollars` is not a currency code ``.
 * `Error::NotData`: bytes that are not this crate's data in the format this version reads.
+
+### DateOptionsError
+
+`#[derive(Clone, Debug, PartialEq, Eq)]`, `#[non_exhaustive]`, implements `std::error::Error`. Why [`date_pattern`](#date_pattern) gives no pattern.
+
+* `DateOptionsError::Value { option: &'static str, value: String }`: a value ECMA-402 does not list for the option. Displays as `RangeError: Value tiny out of range for Intl.DateTimeFormat options property month`.
+* `DateOptionsError::FieldWithStyle(&'static str)`: a field option beside `dateStyle` or `timeStyle`. Displays as `TypeError: Can't set option month when dateStyle or timeStyle is used`.
+* `DateOptionsError::Calendar`: a `-u-ca-` keyword naming a calendar other than the Gregorian, the Persian or the Buddhist, whose patterns the data does not hold.

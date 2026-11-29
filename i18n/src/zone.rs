@@ -16,6 +16,10 @@
 //! - `O locale hms Hms am pm`: the patterns a time is written in on a 12-hour and on a 24-hour clock and the abbreviated day period markers.
 //! - `H locale hour calendar`: the clock a locale writes times on (`h` or `H`) and the calendar it writes dates in (`gregorian`, `persian` or `buddhist`). A locale with no record has its parent's.
 //! - `C locale calendar date abbreviated narrow hms Hms am pm`: the pattern a date in a calendar other than the Gregorian is written in, the abbreviated and narrow names of the era its dates fall in and the calendar's own time patterns and day period markers, which ICU writes a time in when the date is in that calendar.
+//! - `A locale calendar skeleton pattern…`: the calendar's `availableFormats` the locale holds where its parent's differ, skeletons and patterns alternating. An empty pattern drops the parent's skeleton.
+//! - `B locale calendar date… time…`: the calendar's date patterns from full to short, then its time patterns from full to short.
+//! - `W locale full long medium short`: the `atTime` patterns that join a date to a time.
+//! - `X locale append… name…`: the `appendItems` pattern of each field in ICU's field order, then each field's display name.
 //! - `U locale width unit plural pattern`: a duration unit's pattern, `{0} hours`, at a width and a plural form.
 //! - `T locale separator`: the separator between hours, minutes and seconds.
 //! - `R region calendars…`: the calendars a region prefers, most preferred first, by their BCP 47 names.
@@ -41,7 +45,7 @@ pub enum Calendar {
 }
 
 impl Calendar {
-  fn name(self) -> &'static str {
+  pub(crate) fn name(self) -> &'static str {
     match self {
       Calendar::Gregorian => "gregorian",
       Calendar::Persian => "persian",
@@ -236,6 +240,12 @@ impl Data {
       }
     }
     self.short_gmt(&names, offset)
+  }
+
+  /// `offset` in seconds from UTC as `Intl.DateTimeFormat` writes it under `timeZoneName: "longOffset"` when `long`, else `"shortOffset"`: the locale's GMT format with the sign written even at zero, `GMT+05:30` and `GMT+00:00` long, `GMT+5:30` and `GMT+0` short.
+  pub fn offset_name(&self, tag: &str, offset: i32, long: bool) -> String {
+    let chain = self.locale_chain(tag);
+    if long { self.gmt(&chain, offset, true) } else { self.short_gmt(&chain, offset) }
   }
 
   /// `offset` in seconds as the short localized GMT format writes it: the hours unpadded and the minutes only when there are some, separated as the locale's hour format separates them: `GMT+2`, `GMT+5:30` and `GMT+0`.

@@ -14,17 +14,19 @@ mod names;
 mod pattern;
 mod percent;
 mod relative;
+mod skeleton;
 mod table;
 mod zone;
 
 pub use case::{lower_case, unicode_version, upper_case};
 pub use data::Data;
 #[cfg(feature = "embedded")]
-pub use embedded::{calendar, cldr_version, clock, date_with_time, display_name, duration_unit, has_display_names, hour_cycle, in_daylight, numbering_system, numeric_date, numeric_date_parts, preferred_calendars, region_zones, short_zone_name, supported, time_separator, time_widths, zone_name};
+pub use embedded::{best_pattern, calendar, cldr_version, clock, date_pattern, date_with_time, display_name, duration_unit, has_display_names, hour_cycle, in_daylight, numbering_system, numeric_date, numeric_date_parts, offset_name, preferred_calendars, region_zones, short_zone_name, supported, time_separator, time_widths, zone_name};
 pub use currency::{Currency, Display};
 pub use pattern::Sign;
 pub use percent::Percent;
 pub use relative::{Plural, Relative, Unit, Width};
+pub use skeleton::{DateOptions, DateOptionsError};
 pub use names::NameKind;
 pub use zone::{Calendar, ZoneRules};
 

@@ -108,6 +108,18 @@ impl Table {
     std::ptr::eq(self.records, other.records)
   }
 
+  /// A hash of the records, equal for two tables holding the same records in the same order.
+  pub(crate) fn digest(&self) -> u64 {
+    let mut chunks = self.records.chunks_exact(8);
+    let mut hash = 0;
+    for chunk in &mut chunks {
+      hash = mixed(hash, u64::from_le_bytes(chunk.try_into().unwrap_or([0; 8])));
+    }
+    let mut last = [0u8; 8];
+    last[..chunks.remainder().len()].copy_from_slice(chunks.remainder());
+    mixed(mixed(hash, u64::from_le_bytes(last)), self.records.len() as u64)
+  }
+
   /// Every key and its value, in the order they were written.
   pub(crate) fn records(&self) -> impl Iterator<Item = (&'static str, &'static str)> + use<> {
     let table = *self;

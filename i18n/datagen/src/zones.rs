@@ -1,4 +1,4 @@
-//! `snapfire_i18n_datagen --zones <cldr-json> <zone.tab> <out>`: the numeric date and time patterns and the time zone names of the `cldr-dates-full`, `cldr-cal-persian-full`, `cldr-cal-buddhist-full`, `cldr-numbers-full`, `cldr-core` and `cldr-bcp47` packages and the regions of a tz database `zone.tab`, in the line format `snapfire_i18n`'s `src/zone.rs` describes.
+//! `snapfire_i18n_datagen --zones <cldr-json> <zone.tab> <out>`: the date and time patterns (`availableFormats`, `appendItems` and `atTime` among them) and the time zone names of the `cldr-dates-full`, `cldr-cal-persian-full`, `cldr-cal-buddhist-full`, `cldr-numbers-full`, `cldr-core` and `cldr-bcp47` packages and the regions of a tz database `zone.tab`, in the line format `snapfire_i18n`'s `src/zone.rs` describes.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
@@ -88,6 +88,40 @@ struct Own {
   calendars: BTreeMap<&'static str, [String; 8]>,
   /// Duration unit patterns by width, unit and plural form, and the time separator.
   units: BTreeMap<String, String>,
+  /// Each calendar's `availableFormats`, skeleton and pattern, the `-alt-` and `-count-` forms left out.
+  skeletons: BTreeMap<&'static str, BTreeMap<String, String>>,
+  /// Each calendar's date patterns from full to short, then its time patterns from full to short.
+  styles: BTreeMap<&'static str, [String; 8]>,
+  /// The Gregorian `atTime` patterns from full to short, which join a date to a time in every calendar, as ICU joins them.
+  glue: [String; 4],
+  /// The Gregorian `appendItems` pattern of each field in ICU's field order, then each field's display name.
+  append: [String; 32],
+}
+
+/// The `appendItems` key of each field in ICU's `UDateTimePatternField` order, `*` for a field CLDR appends none for.
+const APPEND_KEYS: [&str; 16] = ["Era", "Year", "Quarter", "Month", "Week", "*", "Day-Of-Week", "*", "*", "Day", "*", "Hour", "Minute", "Second", "*", "Timezone"];
+
+/// The `dateFields` key whose display name each field of [`APPEND_KEYS`] is appended under.
+const FIELD_KEYS: [&str; 16] = ["era", "year", "quarter", "month", "week", "weekOfMonth", "weekday", "dayOfYear", "weekdayOfMonth", "day", "dayperiod", "hour", "minute", "second", "*", "zone"];
+
+/// A calendar's skeletons with their patterns and its style patterns, read from its `ca-*.json`.
+fn calendar_formats(at: Option<&Value>) -> (BTreeMap<String, String>, [String; 8]) {
+  let mut skeletons = BTreeMap::new();
+  if let Some(formats) = at.and_then(|at| at.pointer("/dateTimeFormats/availableFormats")).and_then(Value::as_object) {
+    for (skeleton, pattern) in formats {
+      if skeleton.contains("-alt-") || skeleton.contains("-count-") {
+        continue;
+      }
+      if let Some(pattern) = pattern.as_str() {
+        skeletons.insert(skeleton.clone(), pattern.to_owned());
+      }
+    }
+  }
+  let styles = std::array::from_fn(|i| {
+    let (group, style) = (if i < 4 { "dateFormats" } else { "timeFormats" }, ["full", "long", "medium", "short"][i % 4]);
+    text_at(at, &[group, style])
+  });
+  (skeletons, styles)
 }
 
 /// The calendars besides the Gregorian whose numeric dates are written from CLDR, with the index of the era their dates fall in.
@@ -190,7 +224,7 @@ pub(crate) fn generate(root: &Path, zone_tab: &Path) -> Result<String, String> {
     let format = |key: &str| str_at(tz, &[key]).unwrap_or("").to_owned();
     let calendar = read(&dates.join(&locale).join("ca-gregorian.json"))?;
     let formats = calendar.pointer(&format!("/main/{locale}/dates/calendars/gregorian/dateTimeFormats")).ok_or_else(|| format!("{locale}: no dateTimeFormats"))?;
-    let glue = match formats.get("short") {
+    let glue_short = match formats.get("short") {
       Some(Value::String(glue)) => glue.clone(),
       Some(other) => str_at(other, &["_value"]).unwrap_or("").to_owned(),
       None => String::new(),
@@ -205,10 +239,22 @@ pub(crate) fn generate(root: &Path, zone_tab: &Path) -> Result<String, String> {
       text_at(gregorian, &["dayPeriods", "format", "abbreviated", "pm"]),
     ];
     let hours = ["h", "H", "hm", "Hm"].map(|skeleton| text_at(gregorian, &["dateTimeFormats", "availableFormats", skeleton]));
+    let mut skeletons = BTreeMap::new();
+    let mut styles = BTreeMap::new();
+    let (own_skeletons, own_styles) = calendar_formats(gregorian);
+    skeletons.insert("gregorian", own_skeletons);
+    styles.insert("gregorian", own_styles);
+    let glue = ["full", "long", "medium", "short"].map(|style| Some(text_at(gregorian, &["dateTimeFormats-atTime", "standard", style])).filter(|g| !g.is_empty()).unwrap_or_else(|| text_at(gregorian, &["dateTimeFormats", style])));
+    let fields_json = read(&dates.join(&locale).join("dateFields.json")).ok();
+    let date_fields = fields_json.as_ref().and_then(|json| json.pointer(&format!("/main/{locale}/dates/fields")));
+    let append = std::array::from_fn(|i| if i < 16 { text_at(gregorian, &["dateTimeFormats", "appendItems", APPEND_KEYS[i]]) } else { text_at(date_fields, &[FIELD_KEYS[i - 16], "displayName"]) });
     let mut calendars = BTreeMap::new();
     for (name, era) in CALENDARS {
       let Ok(json) = read(&root.join(format!("cldr-cal-{name}-full/main")).join(&locale).join(format!("ca-{name}.json"))) else { continue };
       let at = json.pointer(&format!("/main/{locale}/dates/calendars/{name}"));
+      let (own_skeletons, own_styles) = calendar_formats(at);
+      skeletons.insert(name, own_skeletons);
+      styles.insert(name, own_styles);
       calendars.insert(name, [
         text_at(at, &["dateTimeFormats", "availableFormats", "yMd"]),
         text_at(at, &["dateTimeFormats", "availableFormats", "yyyyMd"]),
@@ -240,7 +286,7 @@ pub(crate) fn generate(root: &Path, zone_tab: &Path) -> Result<String, String> {
     }
     let system = read(&numbers.join(&locale).join("numbers.json")).ok().and_then(|n| str_at(&n, &["main", &locale, "numbers", "defaultNumberingSystem"]).map(str::to_owned));
     let digits = system.filter(|s| s != "latn").and_then(|s| systems.get(&s).and_then(|info| str_at(info, &["_digits"])).map(|digits| (digits.to_owned(), s)));
-    own.insert(locale, Own { names: found, short, formats: [format("gmtFormat"), format("gmtZeroFormat"), format("hourFormat")], digits, dates: [numeric, glue], at_time, clock, hours, calendars, units });
+    own.insert(locale, Own { names: found, short, formats: [format("gmtFormat"), format("gmtZeroFormat"), format("hourFormat")], digits, dates: [numeric, glue_short], at_time, clock, hours, calendars, units, skeletons, styles, glue, append });
   }
   let parent_of = |locale: &str| -> Option<String> {
     if locale == "und" {
@@ -370,6 +416,36 @@ pub(crate) fn generate(root: &Path, zone_tab: &Path) -> Result<String, String> {
         let fields = here.iter().map(|f| field(f)).collect::<Result<Vec<_>, _>>()?;
         writeln!(out, "C\t{locale}\t{name}\t{}", fields.join("\t")).unwrap();
       }
+    }
+    let parent_own = parent.as_deref().and_then(|p| own.get(p));
+    for name in std::iter::once("gregorian").chain(CALENDARS.map(|(name, _)| name)) {
+      let Some(here) = mine.skeletons.get(name) else { continue };
+      let above = parent_own.and_then(|p| p.skeletons.get(name));
+      let mut entries = Vec::new();
+      for (skeleton, pattern) in here {
+        if above.and_then(|a| a.get(skeleton)) != Some(pattern) {
+          entries.push(format!("{}\t{}", field(skeleton)?, field(pattern)?));
+        }
+      }
+      for skeleton in above.into_iter().flat_map(|a| a.keys()).filter(|s| !here.contains_key(*s)) {
+        entries.push(format!("{}\t", field(skeleton)?));
+      }
+      if !entries.is_empty() {
+        writeln!(out, "A\t{locale}\t{name}\t{}", entries.join("\t")).unwrap();
+      }
+      let styles = &mine.styles[name];
+      if parent_own.and_then(|p| p.styles.get(name)) != Some(styles) {
+        let fields = styles.iter().map(|f| field(f)).collect::<Result<Vec<_>, _>>()?;
+        writeln!(out, "B\t{locale}\t{name}\t{}", fields.join("\t")).unwrap();
+      }
+    }
+    if parent_own.map(|p| &p.glue) != Some(&mine.glue) {
+      let fields = mine.glue.iter().map(|f| field(f)).collect::<Result<Vec<_>, _>>()?;
+      writeln!(out, "W\t{locale}\t{}", fields.join("\t")).unwrap();
+    }
+    if parent_own.map(|p| &p.append) != Some(&mine.append) {
+      let fields = mine.append.iter().map(|f| field(f)).collect::<Result<Vec<_>, _>>()?;
+      writeln!(out, "X\t{locale}\t{}", fields.join("\t")).unwrap();
     }
     let resolved_unit = |locale: &str, key: &str| chain(locale).iter().find_map(|l| own.get(l).and_then(|o| o.units.get(key)).cloned());
     for key in mine.units.keys() {

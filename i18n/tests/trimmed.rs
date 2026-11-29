@@ -102,6 +102,16 @@ fn trimmed_data_trims_again_to_the_same_bytes() {
 }
 
 #[test]
+fn data_holding_the_same_records_has_the_same_digest() {
+  let (en, _) = trimmed(&["en"]);
+  let (again, _) = trimmed(&["en"]);
+  let (fr, _) = trimmed(&["fr"]);
+  assert_eq!(en.digest(), again.digest());
+  assert_ne!(en.digest(), fr.digest());
+  assert_ne!(en.digest(), Data::embedded().digest());
+}
+
+#[test]
 fn bytes_that_are_not_data_are_refused() {
   assert_eq!(Data::from_static(b"").unwrap_err(), Error::NotData);
   assert_eq!(Data::from_static(b"not a table at all").unwrap_err(), Error::NotData);

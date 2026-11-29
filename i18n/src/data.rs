@@ -17,7 +17,7 @@
 //! - `zG metazone`: the zone whose rules stand for the metazone's.
 //! - `zR region`: the calendars a region prefers, most preferred first.
 //! - `zZ region`: the zones a region holds.
-//! - `zP`, `zD`, `zF`, `zY`, `zJ`, `zO`, `zH` and `zT` `locale`, `zN`, `zS` and `zC` `locale key` and `zU locale width unit plural`: the records `zone.rs` describes under the same letters.
+//! - `zP`, `zD`, `zF`, `zY`, `zJ`, `zO`, `zH`, `zT`, `zW` and `zX` `locale`, `zN`, `zS` and `zC` `locale key`, `zA` and `zB` `locale calendar` and `zU locale width unit plural`: the records `zone.rs` describes under the same letters.
 //! - `nV`: the CLDR release the display names come from.
 //! - `nQ locale` and `nL`, `nR`, `nS`, `nC`, `nK` and `nF` `locale code`: the records `names.rs` describes under the same letters.
 
@@ -67,7 +67,7 @@ pub(crate) struct Numbers {
   pub plus: &'static str,
 }
 
-const LOCALE_KINDS: [&str; 21] = ["cL", "zE", "zP", "zD", "zF", "zY", "zJ", "zO", "zH", "zT", "zN", "zS", "zC", "zU", "nQ", "nL", "nR", "nS", "nC", "nK", "nF"];
+const LOCALE_KINDS: [&str; 25] = ["cL", "zE", "zP", "zD", "zF", "zY", "zJ", "zO", "zH", "zT", "zN", "zS", "zC", "zU", "zA", "zB", "zW", "zX", "nQ", "nL", "nR", "nS", "nC", "nK", "nF"];
 
 impl Data {
   /// The data built into the crate, every locale of the CLDR release.
@@ -94,6 +94,14 @@ impl Data {
   /// The CLDR release the data was generated from.
   pub fn cldr_version(&self) -> &'static str {
     self.get(&["cV"]).unwrap_or("")
+  }
+
+  /// A hash of the records the data holds, which changes when a build of the crate changes any of them under the same CLDR release.
+  pub fn digest(&self) -> u64 {
+    match self.names {
+      Some(names) if !names.is(&self.core) => self.core.digest().rotate_left(1) ^ names.digest(),
+      _ => self.core.digest(),
+    }
   }
 
   /// Whether the data holds the display names.

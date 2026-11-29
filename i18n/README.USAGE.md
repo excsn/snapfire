@@ -17,6 +17,7 @@ How to write currency amounts, percentages and relative times with snapfire_i18n
 * [Mapping Case Under a Locale](#mapping-case-under-a-locale)
 * [Naming a Time Zone](#naming-a-time-zone)
 * [Writing a Date With No Options](#writing-a-date-with-no-options)
+* [Finding the Pattern a Date Formats In](#finding-the-pattern-a-date-formats-in)
 * [Reading What a Formatter Resolves](#reading-what-a-formatter-resolves)
 * [Naming a Language, a Region or a Currency](#naming-a-language-a-region-or-a-currency)
 * [Cutting the Data to a Few Locales](#cutting-the-data-to-a-few-locales)
@@ -220,6 +221,17 @@ assert_eq!(short_zone_name("en-US", "Europe/Paris", september, &Rules), "GMT+2")
 
 ICU picks the metazone at the moment of the call, not at the instant being named, so pass the current time as `now`. Kathmandu in 1970 is `Nepal Time` even though Nepal then kept India's offset.
 
+`offset_name` writes an offset in seconds as `timeZoneName: "shortOffset"` and `"longOffset"` write it, the sign written even at zero:
+
+```rust
+use snapfire_i18n::offset_name;
+
+assert_eq!(offset_name("en", 19_800, false), "GMT+5:30");
+assert_eq!(offset_name("en", 19_800, true), "GMT+05:30");
+assert_eq!(offset_name("en", 0, false), "GMT+0");
+assert_eq!(offset_name("de", 7_200, true), "GMT+02:00");
+```
+
 ## Writing a Date With No Options
 
 `numeric_date` writes a Gregorian date as `toLocaleDateString()` does with no options. `clock` writes a time as `toLocaleTimeString()` does. `date_with_time` joins the two, as `toLocaleString()` does:
@@ -248,6 +260,42 @@ assert_eq!(numeric_date("fa-u-ca-gregory", 2024, 9, 10).as_deref(), Some("۲۰۲
 ```
 
 A keyword naming any other calendar, such as `ja-JP-u-ca-japanese`, gives `None`.
+
+## Finding the Pattern a Date Formats In
+
+`date_pattern` gives the CLDR pattern `new Intl.DateTimeFormat(tag, options)` writes in, resolved as V8 resolves it. A style is the locale's own pattern. Field options are a skeleton matched against the locale's `availableFormats` by ICU's pattern generator. Format the pattern with the locale's names and digits:
+
+```rust
+use snapfire_i18n::{date_pattern, DateOptions};
+
+let time = DateOptions { hour: Some("numeric"), minute: Some("2-digit"), ..Default::default() };
+assert_eq!(date_pattern("en-GB", &time).unwrap(), "H:mm");
+let digits = DateOptions { month: Some("2-digit"), day: Some("2-digit"), ..Default::default() };
+assert_eq!(date_pattern("de", &digits).unwrap(), "dd.MM.");
+let style = DateOptions { time_style: Some("short"), hour12: Some(false), ..Default::default() };
+assert_eq!(date_pattern("en", &style).unwrap(), "HH:mm");
+```
+
+A date and a time no single pattern holds are joined by the `atTime` glue the month and the weekday choose. A zone name is appended as the locale appends one:
+
+```rust
+use snapfire_i18n::{date_pattern, DateOptions};
+
+let both = DateOptions { year: Some("numeric"), month: Some("long"), hour: Some("numeric"), ..Default::default() };
+assert_eq!(date_pattern("en", &both).unwrap(), "MMMM y 'at' h\u{202f}a");
+let zoned = DateOptions { hour: Some("numeric"), minute: Some("2-digit"), time_zone_name: Some("short"), ..Default::default() };
+assert_eq!(date_pattern("en", &zoned).unwrap(), "h:mm\u{202f}a z");
+```
+
+`best_pattern` answers a UTS 35 skeleton directly, `j` standing for the locale's hour:
+
+```rust
+use snapfire_i18n::best_pattern;
+
+assert_eq!(best_pattern("en-GB", "j").unwrap(), "HH");
+```
+
+Fractional seconds come back as `s.SSS`, the decimal separator left to the formatter. A value ECMA-402 does not list, a field beside a style and a calendar the data holds no patterns for are a `DateOptionsError`.
 
 ## Reading What a Formatter Resolves
 
@@ -337,7 +385,7 @@ cargo run --release -p snapfire_i18n_datagen -- cldr i18n/data/cldr.txt
 
 Use the CLDR release the number formatter's data was built from, so the digits and the patterns agree.
 
-`data/zones.txt`, the zone names and the numeric date patterns, is written from the same cldr-json release with `--zones`. It also reads the `cldr-bcp47` package and the `zone.tab` of a tz database release, which lists the zones of each region:
+`data/zones.txt`, the zone names and the date patterns, `availableFormats` included, is written from the same cldr-json release with `--zones`. It also reads the `cldr-bcp47` package and the `zone.tab` of a tz database release, which lists the zones of each region:
 
 ```sh
 curl -LO https://data.iana.org/time-zones/releases/tzdata2026e.tar.gz
@@ -373,4 +421,15 @@ match Currency::new("en-US", "dollars", Display::Code) {
   Err(other) => panic!("{other}"),
   Ok(_) => unreachable!(),
 }
+```
+
+`date_pattern` fails with a `DateOptionsError` for a field beside a style, a value ECMA-402 does not list and a calendar the data holds no patterns for:
+
+```rust
+use snapfire_i18n::{date_pattern, DateOptions, DateOptionsError};
+
+let styled = DateOptions { date_style: Some("short"), month: Some("long"), ..Default::default() };
+assert_eq!(date_pattern("en", &styled), Err(DateOptionsError::FieldWithStyle("month")));
+let japanese = DateOptions { year: Some("numeric"), ..Default::default() };
+assert_eq!(date_pattern("ja-u-ca-japanese", &japanese), Err(DateOptionsError::Calendar));
 ```
