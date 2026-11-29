@@ -318,12 +318,16 @@ if (typeof globalThis.Intl === "undefined") {
   class DateTimeFormat {
     constructor(locales, options) {
       this.locale = pick(locales);
-      this.options = read("DateTimeFormat", options, { dateStyle: ["short", "medium", "long", "full"], timeStyle: ["short", "medium"], timeZone: ["UTC"], weekday: ["long", "short", "narrow"], year: ["numeric"], month: ["long", "short", "narrow"], day: ["numeric"] });
+      const text = ["narrow", "short", "long"];
+      const number = ["numeric", "2-digit"];
+      const styles = ["short", "medium", "long", "full"];
+      this.options = read("DateTimeFormat", options, { dateStyle: styles, timeStyle: styles, timeZone: [], weekday: text, era: text, year: number, month: [...number, ...text], day: number, hour: number, minute: number, second: number, fractionalSecondDigits: [], timeZoneName: ["short", "long", "shortOffset", "longOffset"], hour12: [], hourCycle: ["h11", "h12", "h23"] });
     }
     format(when) {
-      const { dateStyle, timeZone, ...rest } = this.options;
-      if (dateStyle === undefined && rest.timeStyle === undefined && Object.keys(rest).length === 0) throw new RangeError("Intl.DateTimeFormat without a dateStyle, a timeStyle or a part is not read under fsr test, as the server does not read it");
-      if (rest.timeStyle !== undefined && timeZone === undefined) throw new RangeError("Intl.DateTimeFormat with a timeStyle formats in the viewer's time zone; the server reads it with timeZone: \"UTC\"");
+      const { dateStyle, ...rest } = this.options;
+      if (dateStyle === undefined && Object.keys(rest).filter((key) => key !== "timeZone").length === 0) throw new RangeError("Intl.DateTimeFormat without a dateStyle, a timeStyle or a part is not read under fsr test, as the server does not read it");
+      const timed = ["timeStyle", "hour", "minute", "second", "fractionalSecondDigits", "timeZoneName"].some((key) => rest[key] !== undefined);
+      if (timed && rest.timeZone === undefined) throw new RangeError("Intl.DateTimeFormat with a time of day formats in the viewer's time zone; the server reads it with a timeZone such as \"UTC\"");
       return answer("intl.date", [instant(when), { ...rest, style: dateStyle, locale: this.locale }], this.locale);
     }
     resolvedOptions() {

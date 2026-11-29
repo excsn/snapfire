@@ -327,6 +327,8 @@ const INTL_CALLS: &str = r#"  const when = new Date("2025-06-15T12:00:00Z");
   expect(new Intl.RelativeTimeFormat("en-US", { numeric: "auto" }).format(-1, "day")).toEqual("yesterday");
   expect(new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(when)).toEqual("Jun 15, 2025, 12:00 PM");
   expect(when.toLocaleDateString("de-DE", { dateStyle: "long", timeZone: "UTC" })).toEqual("15. Juni 2025");
+  expect(new Intl.DateTimeFormat("en-US", { month: "2-digit", day: "2-digit", hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(when)).toEqual("06/15, 12:00 PM");
+  expect(new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZoneName: "short", timeZone: "America/New_York" }).format(when)).toEqual("8:00 AM EDT");
   expect(new Intl.ListFormat("en-US").format(["a", "b", "c"])).toEqual("a, b, and c");
 "#;
 
