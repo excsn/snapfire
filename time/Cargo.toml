@@ -1,6 +1,6 @@
 [package]
 name = "snapfire_time"
-version = "0.1.0"
+version = "0.1.1"
 include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/README.USAGE.md", "/API_REFERENCE.md", "/LICENSE"]
 description = "Time zones and calendar time for SnapFire, from a compiled time zone database or the host's own, as JavaScript reads them"
 keywords = ["snapfire", "time", "timezone", "temporal", "tzdb"]

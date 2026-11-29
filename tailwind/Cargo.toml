@@ -1,6 +1,6 @@
 [package]
 name = "snapfire_tailwind"
-version = "0.3.0"
+version = "0.3.1"
 include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/README.USAGE.md", "/API_REFERENCE.md", "/LICENSE", "/css/**"]
 description = "Tailwind CSS v4 in Rust: builds the stylesheet for a set of class names from a CSS-first configuration, with no Node"
 keywords = ["snapfire", "tailwind", "css", "utility"]

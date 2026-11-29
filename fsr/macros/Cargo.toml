@@ -1,6 +1,6 @@
 [package]
 name = "snapfire_fsr_macros"
-version = "0.8.2"
+version = "0.9.0"
 include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/README.USAGE.md", "/API_REFERENCE.md", "/LICENSE"]
 edition.workspace = true
 license.workspace = true

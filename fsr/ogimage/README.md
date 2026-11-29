@@ -17,7 +17,7 @@ In an FSR application you write `opengraph-image.tsx` or `twitter-image.tsx` bes
 
 ```toml
 [dependencies]
-snapfire_fsr_ogimage = "0.2"
+snapfire_fsr_ogimage = "0.3"
 ```
 
 The crate has no features and is pure Rust. A stripped release binary grows by about 1.9 MB.
