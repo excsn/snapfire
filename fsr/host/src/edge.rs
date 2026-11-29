@@ -556,9 +556,13 @@ impl Host {
         if rest.is_empty() || rest.starts_with('/') {
           let names = t.hashed_names.iter().find(|(at, _)| at == route).map(|(_, names)| names);
           let output = names.and_then(|names| names.get(&rest[1.min(rest.len())..])).map(|output| format!("/{output}"));
+          let dev = self.changed.is_some();
           let ask = |uri: &str| {
             let mut inner = Request::builder().method(req.method().clone()).uri(uri);
             for (name, value) in req.headers() {
+              if dev && is_conditional(name) {
+                continue;
+              }
               inner = inner.header(name, value);
             }
             dir.clone().oneshot(inner.body(Bytes::new()).expect("a request rebuilt from a request"))
@@ -592,10 +596,11 @@ impl Host {
                   .entry(header::ACCESS_CONTROL_ALLOW_ORIGIN)
                   .or_insert(HeaderValue::from_static("*"));
               }
-              if self.changed.is_some() {
-                response
-                  .headers_mut()
-                  .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+              if dev {
+                let headers = response.headers_mut();
+                headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+                headers.remove(header::LAST_MODIFIED);
+                headers.remove(header::ETAG);
               } else if t.static_cache.is_some() && is_hashed_name(rest) {
                 response
                   .headers_mut()
@@ -1299,6 +1304,11 @@ impl Host {
 /// and a page's path inside a single-page application does not.
 fn names_asset(rest: &str) -> bool {
   rest.rsplit('/').next().is_some_and(|name| name.contains('.'))
+}
+
+/// A request header that makes `ServeDir` answer from a validator. A file under `fsr dev` can be rewritten within the second its mtime names, so development sends no validator and answers none.
+fn is_conditional(name: &header::HeaderName) -> bool {
+  [header::IF_MODIFIED_SINCE, header::IF_NONE_MATCH, header::IF_MATCH, header::IF_UNMODIFIED_SINCE, header::IF_RANGE].contains(name)
 }
 
 /// Whether the URL path `rest` names a file under `root`, read as `ServeDir`

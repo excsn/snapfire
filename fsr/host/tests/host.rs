@@ -7210,6 +7210,33 @@ async fn the_assets_manifest_puts_the_policy_the_font_css_and_the_preloads_in_th
 }
 
 #[tokio::test]
+async fn a_file_rewritten_in_the_second_it_was_served_is_served_again_in_development() {
+  let dir = tuned_app_with(true, "", "", "");
+  let css = dir.join("public/app.css");
+  let second = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_800_000_000);
+  let write = |text: &str| {
+    std::fs::write(&css, text).unwrap();
+    std::fs::File::options().write(true).open(&css).unwrap().set_modified(second).unwrap();
+  };
+  write("a { color: red }");
+  let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+  let first = host.handle(Request::get("/static/app.css").body(Bytes::new()).unwrap()).await;
+  assert_eq!(first.status(), StatusCode::OK);
+  let validators: Vec<(header::HeaderName, String)> = [(header::LAST_MODIFIED, header::IF_MODIFIED_SINCE), (header::ETAG, header::IF_NONE_MATCH)]
+    .into_iter()
+    .filter_map(|(sent, asked)| first.headers().get(&sent).map(|v| (asked, v.to_str().unwrap().to_owned())))
+    .collect();
+  write("a { color: blue }");
+  let mut again = Request::get("/static/app.css");
+  for (name, value) in &validators {
+    again = again.header(name, value);
+  }
+  let again = host.handle(again.body(Bytes::new()).unwrap()).await;
+  assert_eq!(again.status(), StatusCode::OK, "the browser's copy is the old bytes, so a 304 keeps it");
+  assert_eq!(body_of(again).await, "a { color: blue }");
+}
+
+#[tokio::test]
 async fn a_hashed_static_name_is_immutable_and_a_plain_one_revalidates() {
   let dir = tuned_app_with(false, "", "", "");
   std::fs::write(dir.join("public/hero.0a1b2c3d.png"), b"png").unwrap();

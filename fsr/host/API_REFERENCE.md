@@ -267,7 +267,7 @@ The configuration the host reads.
 * `static_max_age: Option<u64>` (default unset): how long, in seconds, a browser may reuse a file from a `[[static]]` root whose name carries no content hash.
   * Unset sends `Cache-Control: no-cache` and answers 304 while the file is unchanged.
   * A number sends `public, max-age=<n>`. `0` sends no `Cache-Control`.
-  * Ignored under `dev`, where every static answer is `no-cache`.
+  * Ignored under `dev`, where every static answer is `no-cache` with no `Last-Modified` or `ETag`.
   * Never applies to a module or stylesheet of the application's bundle or a module of the embedded client. See [Bundle](#bundle).
 * `http2: bool` (default false): whether a served connection negotiates HTTP/2 as well as HTTP/1.1. Without `[server.tls]` this is h2c, which a browser does not use. `HostBuilder::http2` overrides it.
 * `trusted_origins: Vec<String>` (default empty): origins beside this site's own a write may come from, each `scheme://host[:port]`.
@@ -1037,7 +1037,7 @@ The routes the host answers itself.
   * Each of the three is 403 for a request carrying `Origin`.
   * The bundle id is a hash over every output `dist/.snapfire-build.json` lists, source maps aside. `-` without a bundle.
   * A served document's head carries `dev_script` with that moment's bundle id. `prerender` writes the plain head.
-  * Static files answer `Cache-Control: no-cache`.
+  * Static files answer `Cache-Control: no-cache` with no `Last-Modified` or `ETag`. A request's `If-Modified-Since`, `If-None-Match`, `If-Match`, `If-Unmodified-Since` and `If-Range` are ignored, so every request is answered with the file whole.
   * `GET /__fsr/traces`: the last 50 traces as `trace::to_value` writes them, newest last. `[]` when no collector was given to `traces`.
 * With a collector given to `traces`, on a path `trace.expose` covers (any path with `dev` on):
   * The response carries `x-sf-request: <id>.<hmac>`: the trace id and an HMAC-SHA256 of `fsr.trace:<id>` under the session keyring's current key.
