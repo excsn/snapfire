@@ -24,6 +24,27 @@ pub const CAPTURE_SCRIPT: &str = concat!("<script>", "window.__sfServer=[documen
 
 pub const FILL_SCRIPT: &str = concat!("<script>", "function __sfFill(n){var d=document.querySelector('script[data-sf-fill-data=\"'+n+'\"]'),j=d?JSON.parse(d.textContent):{},g=j.segments;if(d)d.remove();if(j.store)__sfStore(j.store);var t=document.querySelector('template[data-sf-fill=\"'+n+'\"]'),s=document.querySelector('[data-sf-slot=\"'+n+'\"]');if(t&&s){(window.__sfServer=window.__sfServer||[]).push(t.innerHTML);s.replaceWith(t.content);t.remove();if(g){var c=document.querySelector('script[data-sf-segments]');if(c){try{var j=JSON.parse(c.textContent),q=[j];while(q.length){var x=q.shift();if(x.s===n){x.c=g;break}q.push.apply(q,x.c)}c.textContent=JSON.stringify(j)}catch(e){}}}document.dispatchEvent(new CustomEvent('sf:fill',{detail:n}))}if(j.head)__sfHead(j.head)}function __sfRows(w){var H=document.head,C=H.childNodes,e=null,h=[],o=false,i,n;for(i=0;i<C.length;i++){n=C[i];if(n.nodeType==8){if(n.data=='sf-head')o=true;else if(n.data=='/sf-head'){e=n;break}}else if(o&&n.nodeType==1&&!n.hasAttribute('data-sf-script'))h.push(n)}if(!e)return;var K=function(x){return JSON.stringify([x.localName,Array.from(x.attributes,function(a){return[a.name,a.value]}).sort(),x.textContent])},k=h.map(K);w.forEach(function(r){var x=document.createElement(r.tag);r.attrs.forEach(function(a){x.setAttribute(a[0],a[1])});if(r.children!=null)x.textContent=r.children;var j=k.indexOf(K(x));if(j>=0){k.splice(j,1);h.splice(j,1)}else H.insertBefore(x,e)});h.forEach(function(x){x.remove()})}function __sfHead(h){if(h.head)__sfRows(h.head);if(h.title!=null)document.title=h.title;if(h.description!=null){var m=document.querySelector('meta[name=\"description\"]');if(!m){m=document.createElement('meta');m.name='description';document.head.appendChild(m)}m.content=h.description}(h.scripts||[]).forEach(function(a){var f=window.__sf&&window.__sf.script;if(f){f(a);return}var e=document.createElement('script');for(var k in a)e.setAttribute(k,a[k]);document.head.appendChild(e)})}function __sfStore(o){var g=window;if(g.__sfSeedApply){g.__sfSeedApply(o)}else{(g.__sfSeed=g.__sfSeed||[]).push(o)}}", "</script>");
 
+/// What React 19 writes as the `action` or `formAction` of a form whose action is a function, `actionJavaScriptURL` in `ReactFizzConfigDOM.js`.
+pub const FUNCTION_FORM_ACTION: &str = "javascript:throw new Error('React form unexpectedly submitted.')";
+
+/// React 19's script after a form whose action is a function: it holds a submission made before the island hydrates in `$$reactFormReplay`, which `react-dom/client` replays once it does. Written once per document, as React's server renderer writes it.
+pub const FORM_REPLAY_SCRIPT_BODY: &str = "addEventListener(\"submit\",function(a){if(!a.defaultPrevented){var b=a.target,d=a.submitter,c=b.action,e=d;if(d){var f=d.getAttribute(\"formAction\");null!=f&&(c=f,e=null)}\"javascript:throw new Error('React form unexpectedly submitted.')\"===c&&(a.preventDefault(),a=new FormData(b,e),c=b.ownerDocument||b,(c.$$reactFormReplay=c.$$reactFormReplay||[]).push(b,d,a))}});";
+
+/// Whether `html` holds an attribute whose value is [`FUNCTION_FORM_ACTION`].
+pub fn writes_function_form_action(html: &str) -> bool {
+  html.match_indices(FUNCTION_FORM_ACTION).any(|(at, _)| html[..at].ends_with("=\"") && html[at + FUNCTION_FORM_ACTION.len()..].starts_with('"'))
+}
+
+/// Appends the form replay script to `html` when it holds the first function form action of the document `replaying` tracks.
+fn with_form_replay(html: &mut String, replaying: &mut bool) {
+  if !*replaying && writes_function_form_action(html) {
+    *replaying = true;
+    html.push_str("<script>");
+    html.push_str(FORM_REPLAY_SCRIPT_BODY);
+    html.push_str("</script>");
+  }
+}
+
 /// The executable text that fills slot `n`.
 pub fn fill_call(n: u32) -> String {
   format!("__sfFill({n})")
@@ -332,9 +353,12 @@ pub fn html_stream(assembly: Assembly) -> impl Stream<Item = String> + Send {
   if !assembly.pending.is_empty() {
     first.push_str(FILL_SCRIPT);
   }
+  let mut replaying = false;
+  with_form_replay(&mut first, &mut replaying);
   let state = HtmlState {
     pending: PendingSet::new(assembly.pending),
     session,
+    replaying,
   };
 
   stream::once(async move { first }).chain(stream::unfold(state, |mut state| async move {
@@ -371,6 +395,7 @@ pub fn html_stream(assembly: Assembly) -> impl Stream<Item = String> + Send {
       chunk.push_str(&format!("<script type=\"application/json\" data-sf-fill-data=\"{slot}\">{}</script>", snapfire_fsr_payload::script_json(&Json::Object(data))));
     }
     chunk.push_str(&format!("<script>{}</script>", fill_call(slot)));
+    with_form_replay(&mut chunk, &mut state.replaying);
     Some((chunk, state))
   }))
 }
@@ -378,6 +403,8 @@ pub fn html_stream(assembly: Assembly) -> impl Stream<Item = String> + Send {
 struct HtmlState {
   pending: PendingSet,
   session: HtmlSession,
+  /// Whether the document has carried the form replay script.
+  replaying: bool,
 }
 
 /// The slot a layout's `children` fill, which is the chain from the shell down to the page.

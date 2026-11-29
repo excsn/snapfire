@@ -104,7 +104,11 @@ fn verdict(app: &Path) -> String {
     Ok(rendered) => rendered,
     Err(e) => return format!("ir fails: {}", e.message.lines().next().unwrap_or_default()),
   };
-  let ir = patterns::flatten(&rendered);
+  let mut ir = patterns::flatten(&rendered);
+  // The document writes React's form replay script after a function form action, where `renderToString` writes it at the end of the root.
+  if snapfire_fsr_runtime::stream::writes_function_form_action(&ir) {
+    ir.push_str(&format!("<script>{}</script>", snapfire_fsr_runtime::stream::FORM_REPLAY_SCRIPT_BODY));
+  }
   for package in ["react", "react-dom"] {
     copy(&patterns::root().join("template/app/vendor").join(package), &app.join("vendor").join(package));
   }

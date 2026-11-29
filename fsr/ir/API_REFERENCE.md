@@ -865,7 +865,7 @@ Each mark is followed by its payload and a NUL in `Rendered::html`.
 * `SUSPENDED = "suspended"`: the kind a step emits for each deferred a Suspense boundary waits on.
 * `ACT = "act"`: the kind a block in a step emits for an act it issues, `{ action, input }`.
 * `SERVER_MODE = "server"`: the island mode whose events round-trip to the server.
-* `FUNCTION_FORM_ACTION`: what React 19 writes as the `action` or `formAction` of a form whose action is a function.
+* `FUNCTION_FORM_ACTION`: what React 19 writes as the `action` or `formAction` of a form whose action is a function, re-exported from `snapfire_fsr_runtime::stream`.
 * `interp::FUNCTION_VALUE = "$fn"`: the tag of a function value.
 * `interp::CELL_VALUE = "$cell"`: the tag of a cell's handle.
 

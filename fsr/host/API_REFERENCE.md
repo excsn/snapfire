@@ -1236,7 +1236,7 @@ What the host bound. `Display` prints the full report and `brief` prints what ne
 * `site`: the application's own `[site]` name and prefix. One `site` row.
 * `sites`: the mounted sites. A `sites` row each, `billing at /billing from <artifact> <version> <hash>`. Another row names what the mount ignored.
 * `import_map_csp`: the `script-src` source covering the document's inline import map, `'sha256-<base64>'`. `None` without an import map. It is computed from the merged map of the shell and every mounted site. A `csp` row after the `client` row.
-* The capture script's source is the hash of `CAPTURE_SCRIPT_BODY`, the same on every page.
+* The capture script's source is the hash of `CAPTURE_SCRIPT_BODY`, the same on every page. The form replay script's is the hash of `FORM_REPLAY_SCRIPT_BODY`.
 * `csp`: `document.csp` with the import map's source substituted, the header an HTML response carries. `None` when unset. Printed on the line under the `csp` row, which says when it is unset.
 * `csp_report_only`: the same for `document.csp_report_only`.
 * `Display` prints the app's report, then the `services` rows, the `static` rows, the `config` sources and the `inferred` lines, with the rows above.

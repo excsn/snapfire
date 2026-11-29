@@ -1142,8 +1142,7 @@ pub fn html_attr_name(name: &str) -> &str {
   }
 }
 
-/// What React 19 writes as the `action` or `formAction` of a form whose action is a function, `actionJavaScriptURL` in `ReactFizzConfigDOM.js`.
-pub const FUNCTION_FORM_ACTION: &str = "javascript:throw new Error('React form unexpectedly submitted.')";
+pub use snapfire_fsr_runtime::stream::FUNCTION_FORM_ACTION;
 
 /// What React 19 writes in place of a `javascript:` URL, so hydration agrees with the server.
 const BLOCKED_JAVASCRIPT_URL: &str = "javascript:throw new Error('React has blocked a javascript: URL as a security precaution.')";

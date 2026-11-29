@@ -436,3 +436,61 @@ fn content_placed_at_a_named_place_lands_in_its_outlet_and_a_late_fill_names_the
   assert!(chunks[0].contains("<div id=\"modals\"><template data-sf-l=\"eager.tera#default\"></template><dialog>now</dialog><template data-sf-l-end></template></div>"), "{}", chunks[0]);
   assert!(chunks[1].starts_with("<template data-sf-l=\"late.tera#default\" data-sf-to=\"modals\"></template><dialog>later</dialog><template data-sf-l-end></template><template data-sf-fill"), "{}", chunks[1]);
 }
+
+const FORM: &str = "<form action=\"javascript:throw new Error('React form unexpectedly submitted.')\"><button>Go</button></form>";
+
+/// React's script that holds a submission made before the island hydrates, so `react-dom/client` replays it from `$$reactFormReplay`.
+const FORM_REPLAY: &str = "<script>addEventListener(\"submit\",function(a){if(!a.defaultPrevented){var b=a.target,d=a.submitter,c=b.action,e=d;if(d){var f=d.getAttribute(\"formAction\");null!=f&&(c=f,e=null)}\"javascript:throw new Error('React form unexpectedly submitted.')\"===c&&(a.preventDefault(),a=new FormData(b,e),c=b.ownerDocument||b,(c.$$reactFormReplay=c.$$reactFormReplay||[]).push(b,d,a))}});</script>";
+
+struct WithLate(&'static str);
+
+impl Evaluator for WithLate {
+  fn evaluate(&self, _module: &ModuleId, _props: &Data) -> NodeChunks {
+    Box::pin(stream::iter([Ok(Chunk::Node(Node::raw(self.0))), Ok(Chunk::Slot(SlotName("late".into())))]))
+  }
+}
+
+fn streamed(page: &'static str, late: Option<&'static str>) -> Vec<String> {
+  let mut plan = PlanNode::new(NodeId(0), ModuleId::new("shell.tera", "default"));
+  let mut evaluators: Vec<(&'static str, Arc<dyn Evaluator>)> = vec![("loading.tera", Arc::new(Skeleton))];
+  match late {
+    Some(late) => {
+      evaluators.push(("page.tera", Arc::new(WithLate(page))));
+      let mut shell = PlanNode::new(NodeId(1), ModuleId::new("page.tera", "default"));
+      shell.children.push((SlotName("late".into()), deferred_child(2, "late.tera", None)));
+      plan.children.push((SlotName("page".into()), shell));
+      evaluators.push(("late.tera", Arc::new(Leafy(late))));
+    }
+    None => {
+      evaluators.push(("page.tera", Arc::new(Leafy(page))));
+      plan.children.push((SlotName("page".into()), PlanNode::new(NodeId(1), ModuleId::new("page.tera", "default"))));
+    }
+  }
+  evaluators.push(("shell.tera", Arc::new(Shell("page"))));
+  let runtime = runtime_with(evaluators, DataSources::new());
+  let assembly = block_on(assemble(&runtime, &plan, &RequestCtx::anonymous(Params::new()), &Node::raw(""))).unwrap();
+  collect(html_stream(assembly))
+}
+
+#[test]
+fn a_document_with_a_function_form_action_carries_reacts_form_replay_script_once_after_the_form() {
+  let chunks = streamed(Box::leak(format!("{FORM}{FORM}").into_boxed_str()), None);
+  let first = &chunks[0];
+  assert_eq!(first.matches(FORM_REPLAY).count(), 1, "{first}");
+  assert!(first.find(FORM_REPLAY).unwrap() > first.rfind("</form>").unwrap(), "after the forms: {first}");
+}
+
+#[test]
+fn a_document_without_a_function_form_action_carries_no_form_replay_script() {
+  let chunks = streamed("<form action=\"/search\"><button>Go</button></form><p>javascript:throw new Error('React form unexpectedly submitted.')</p>", None);
+  assert!(chunks.iter().all(|c| !c.contains("$$reactFormReplay")), "{chunks:?}");
+}
+
+#[test]
+fn a_function_form_action_a_fill_brings_in_gets_the_script_with_that_fill_and_only_once_per_document() {
+  let chunks = streamed("<p>page</p>", Some(FORM));
+  assert!(!chunks[0].contains(FORM_REPLAY), "{}", chunks[0]);
+  assert_eq!(chunks[1..].iter().map(|c| c.matches(FORM_REPLAY).count()).sum::<usize>(), 1, "{chunks:?}");
+  let chunks = streamed(FORM, Some(FORM));
+  assert_eq!(chunks.iter().map(|c| c.matches(FORM_REPLAY).count()).sum::<usize>(), 1, "{chunks:?}");
+}

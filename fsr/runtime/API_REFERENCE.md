@@ -115,6 +115,7 @@ The request pipeline of SnapFire FSR: matching, resolution, data sources, evalua
   * [`segments_from_json`](#segments_from_json)
   * [`FILL_SCRIPT`](#fill_script)
   * [`CAPTURE_SCRIPT`](#capture_script)
+  * [`FORM_REPLAY_SCRIPT_BODY`](#form_replay_script_body)
 * [17. Reading a Payload](#17-reading-a-payload)
   * [`Row`](#row)
   * [`row_from_line`](#row_from_line)
@@ -1047,6 +1048,7 @@ The first item, in order:
 * `<script type="application/json" data-sf-store>` holding `contributions_to_json`, when there are contributions.
 * `CAPTURE_SCRIPT`.
 * `FILL_SCRIPT`, when `assembly.pending` is not empty.
+* `<script>` holding `FORM_REPLAY_SCRIPT_BODY`, when the item holds a function form action.
 
 Then one item per resolution, in order:
 
@@ -1054,6 +1056,7 @@ Then one item per resolution, in order:
 * `<template data-sf-fill="{slot}">{subtree}</template>`, the subtree in its segment's delimiters with every child segment delimited inside it.
 * `<script type="application/json" data-sf-fill-data="{slot}">{data}</script>`, when there is data. `data` holds `store` (the resolution's contributions), `segments` (its child segments) and `head` (its `H` row), each only when present.
 * `<script>__sfFill({slot})</script>`, from `fill_call(slot)`.
+* `<script>` holding `FORM_REPLAY_SCRIPT_BODY`, when the item holds a function form action and no item before it did.
 
 Encoding:
 
@@ -1107,6 +1110,13 @@ pub async fn fragment_html(assembly: Assembly, slot: Option<&str>) -> Option<Str
 ### CAPTURE_SCRIPT
 
 * `pub const CAPTURE_SCRIPT: &str`: a `<script>` that sets `window.__sfServer` to `[document.body.innerHTML]`. `CAPTURE_SCRIPT_BODY` is its text.
+
+### FORM_REPLAY_SCRIPT_BODY
+
+* `pub const FORM_REPLAY_SCRIPT_BODY: &str`: React 19's script for a form whose action is a function, as its server renderer writes it. A `submit` on a form whose action or submitter's `formAction` is `FUNCTION_FORM_ACTION` is prevented and pushed onto `document.$$reactFormReplay` as the form, the submitter and its `FormData`. `react-dom/client` replays each one once it hydrates.
+* `pub const FUNCTION_FORM_ACTION: &str`: what React 19 writes as the `action` or `formAction` of a form whose action is a function.
+* `pub fn writes_function_form_action(html: &str) -> bool`: whether `html` holds an attribute whose value is `FUNCTION_FORM_ACTION`.
+* `html_stream` writes the script once per document. `fragment_html` does not write it.
 
 ## 17. Reading a Payload
 

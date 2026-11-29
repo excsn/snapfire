@@ -6228,6 +6228,34 @@ async fn each_live_response_carries_a_fresh_nonce_its_policy_names() {
   }
 }
 
+const FORM_ACTION_PLAN: &str = r#"(plan 2)
+(route /form
+  (node 0
+    shell#document
+    (slot content (node 1 routes/form/page.tsx#default (cache-key routes/form/page.tsx#default)))))
+(component routes/form/page.tsx#default
+  (owner react)
+  (render (el form ((action "javascript:throw new Error('React form unexpectedly submitted.')")) (el button () "Go"))))
+"#;
+
+/// A form whose action is a function holds a submission made before its island hydrates: the document carries React's replay script once and an enforced `script-src` names it by hash.
+#[tokio::test]
+async fn a_function_form_action_carries_reacts_replay_script_which_the_policy_names() {
+  use base64::Engine;
+  use sha2::Digest;
+  let dir = csp_app("[document.csp]\nscript-src = [\"'self'\"]\n", false);
+  write_plan(&dir, FORM_ACTION_PLAN);
+  let host = Host::from(dir.join("app.toml")).unwrap().services_over(Arc::new(MockTransport::new())).build().unwrap();
+  let response = host.handle(Request::get("/form").body(Bytes::new()).unwrap()).await;
+  let policy = response.headers().get(header::CONTENT_SECURITY_POLICY).and_then(|v| v.to_str().ok()).expect("a policy").to_owned();
+  let html = body_of(response).await;
+  let script = html.split("<script>").skip(1).map(|part| &part[..part.find("</script>").expect("closed")]).find(|text| text.contains("$$reactFormReplay")).unwrap_or_else(|| panic!("the replay script: {html}"));
+  assert_eq!(html.matches("$$reactFormReplay=").count(), 1, "{html}");
+  assert!(html.find(script).unwrap() > html.find("</form>").unwrap(), "after the form: {html}");
+  let hash = format!("'sha256-{}'", base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(script.as_bytes())));
+  assert!(policy.contains(&hash), "{policy}");
+}
+
 async fn csp_of(host: &Host, path: &str) -> Option<String> {
   let response = host.handle(Request::get(path).body(Bytes::new()).unwrap()).await;
   response
