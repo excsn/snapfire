@@ -1001,7 +1001,7 @@ pub fn write(app: &Path, built: &Built) -> Result<Vec<PathBuf>, BuildError> {
 pub fn check(app: &Path, options: &Options, typecheck: &typecheck::Typecheck, report: impl FnOnce(&Built)) -> Result<(Built, Option<typecheck::Checked>), BuildError> {
   let built = build(app, options)?;
   write_generated(app, &built)?;
-  for (rel, content) in built.files.iter().filter(|(rel, _)| rel == "tsconfig.json" || rel.ends_with(&format!("/{}", types::FOREIGN_SHIM))) {
+  for (rel, content) in built.files.iter().filter(|(rel, _)| rel == "tsconfig.json" || rel == typecheck::BROWSER_CONFIG || rel.ends_with(&format!("/{}", types::FOREIGN_SHIM))) {
     let path = app.join(rel);
     if let Some(parent) = path.parent() {
       std::fs::create_dir_all(parent).map_err(|e| BuildError::Io(parent.to_path_buf(), e))?;

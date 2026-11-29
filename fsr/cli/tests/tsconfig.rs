@@ -27,16 +27,33 @@ fn compiler_options(built: &snapfire_fsr_cli::Built, file: &str) -> serde_json::
   serde_json::from_str::<serde_json::Value>(text).unwrap_or_else(|e| panic!("{file}: {e}\n{text}"))["compilerOptions"].clone()
 }
 
+const DOM: [&str; 5] = ["dom", "dom.iterable", "dom.asynciterable", "webworker.importscripts", "scripthost"];
+
+fn libs(first: &str) -> serde_json::Value {
+  serde_json::json!(std::iter::once(first).chain(DOM).collect::<Vec<_>>())
+}
+
 #[test]
-fn an_application_without_the_keys_is_checked_against_es2022_and_its_default_lib() {
+fn an_application_without_the_keys_checks_its_server_code_against_what_the_server_provides_and_its_browser_code_against_es2022() {
   let root = project("default", "");
   let app = root.join("app");
   let built = build(&app, &Options::beside(&app)).unwrap();
-  for file in ["tsconfig.json", "tsconfig.build.json"] {
-    let options = compiler_options(&built, file);
-    assert_eq!(options["target"], "es2022", "{file}");
-    assert!(options.get("lib").is_none(), "{file} leaves lib to the target: {options}");
-  }
+  let checked = compiler_options(&built, "tsconfig.json");
+  assert_eq!((&checked["target"], &checked["lib"]), (&serde_json::json!("es2022"), &libs("esnext")), "{checked}");
+  let bundled = compiler_options(&built, "tsconfig.build.json");
+  assert_eq!(bundled["target"], "es2022");
+  assert!(bundled.get("lib").is_none(), "snapfirec reads no lib: {bundled}");
+  let text = &built.files.iter().find(|(name, _)| name == "tsconfig.browser.json").expect("tsconfig.browser.json is written").1;
+  let browser: serde_json::Value = serde_json::from_str(text).unwrap();
+  assert_eq!(browser["extends"], "./tsconfig.json", "{browser}");
+  assert_eq!(browser["compilerOptions"]["lib"], libs("es2022"), "{browser}");
+  let include: Vec<&str> = browser["include"].as_array().unwrap().iter().filter_map(|f| f.as_str()).collect();
+  assert!(include.iter().all(|f| f.ends_with(".d.ts")) && include.contains(&"generated/**/*.d.ts"), "the browser check reads declarations and no other module: {browser}");
+  let files: Vec<&str> = browser["files"].as_array().unwrap().iter().filter_map(|f| f.as_str()).collect();
+  let bundle: serde_json::Value = serde_json::from_str(&built.files.iter().find(|(name, _)| name == "tsconfig.build.json").unwrap().1).unwrap();
+  let loaded: Vec<&str> = bundle["include"].as_array().unwrap().iter().filter_map(|f| f.as_str()).filter(|f| !f.contains('*')).collect();
+  assert!(!files.is_empty());
+  assert_eq!(files, loaded, "the browser check reads the modules the bundle compiles");
   std::fs::remove_dir_all(&root).unwrap();
 }
 
@@ -50,6 +67,8 @@ fn the_configuration_names_the_target_and_lib_every_tsconfig_carries() {
     assert_eq!(options["target"], "es2023", "{file}");
     assert_eq!(options["lib"], serde_json::json!(["es2023", "dom", "dom.iterable"]), "{file}");
   }
+  let browser: serde_json::Value = serde_json::from_str(&built.files.iter().find(|(name, _)| name == "tsconfig.browser.json").expect("written").1).unwrap();
+  assert_eq!(browser["compilerOptions"]["lib"], serde_json::json!(["es2023", "dom", "dom.iterable"]), "the configuration's lib checks both sides: {browser}");
   std::fs::remove_dir_all(&root).unwrap();
 }
 

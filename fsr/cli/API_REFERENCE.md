@@ -896,7 +896,7 @@ The locale data a build writes for the host.
 * `generated/elements.d.ts`: `types::element_declarations`.
 * `generated/tailwind.classes` (`tailwind::CLASSES_FILE`): written when a stylesheet under `styles/` imports Tailwind, from `tailwind::collect` over the plan. Passed to snapfirec as `--tailwind-classes`.
 * `generated/tailwind.cards.json` (`tailwind::CARDS_FILE`): written with card images in the plan, from `tailwind::card_table`, as `[{ class, min_width, declarations }]`.
-* `tsconfig.json`: `types::tsconfig`. `tsconfig.build.json`: `types::tsconfig_build`, with `jsx` `react` when the import map has `react`, else `@snapfire/fsr/client`.
+* `tsconfig.json`: `types::tsconfig`. `tsconfig.browser.json`: `types::tsconfig_browser`. `tsconfig.build.json`: `types::tsconfig_build`, with `jsx` `react` when the import map has `react`, else `@snapfire/fsr/client`.
 * `tsconfig.build.json` has a `files` list naming each island split out of a page.
 * `.fsr/test/tsconfig.json`: the same roots plus the specs.
 * `.fsr/bundle/<path>`: the browser copy of every module the build rewrote, read by snapfirec through `--overlay` in place of the original.
@@ -1049,12 +1049,13 @@ The locale data a build writes for the host.
 
 ### spawn
 
-* `pub fn spawn(app: &Path, options: &Typecheck) -> Result<Option<Child>, BuildError>`: starts the checker over `<app>/tsconfig.json` with `--format json`.
+* `pub fn spawn(app: &Path, options: &Typecheck) -> Result<Option<Running>, BuildError>`: starts the checker over `<app>/tsconfig.json` with `--format json`. It also starts one over `<app>/tsconfig.browser.json` when the build wrote one.
+* `pub struct Running`: the checks `spawn` started.
 * `None` when typechecking is off, the tsconfig has not been written or no checker is installed.
 
 ### finish
 
-* `pub fn finish(child: Option<Child>) -> Result<Option<Checked>, BuildError>`: waits and reads the report. Writes nothing.
+* `pub fn finish(running: Option<Running>) -> Result<Option<Checked>, BuildError>`: waits and reads one report: every diagnostic of `tsconfig.json`'s check and those of the browser's check in the modules `tsconfig.browser.json` lists that the first did not report. Writes nothing.
 * `BuildError::Typecheck` when the child printed nothing or something that is not a report.
 
 ### run
@@ -1065,6 +1066,7 @@ The locale data a build writes for the host.
 
 * `pub fn find_checker(explicit: Option<&Path>) -> PathBuf`: `explicit`, else `$SNAPFIRETC`, else `snapfiretc` beside the running binary, else the bare name for `PATH`.
 * `pub const CHECKER: &str = "snapfiretc"`.
+* `pub const BROWSER_CONFIG: &str = "tsconfig.browser.json"`.
 
 ### pin
 
@@ -1247,7 +1249,7 @@ The examples `--example` writes:
 ### tsconfig
 
 * `pub fn types::tsconfig(app: &Path, generated: bool, shim: bool, declared: bool, shadowed: &[(String, String)]) -> Result<String, BuildError>`.
-* `compilerOptions`: `target` and `lib` from `[build]` (`es2022` and no `lib` when absent), `module` esnext, `moduleResolution` bundler, `jsx` react-jsx, `strict`, `noEmit` and `skipLibCheck`.
+* `compilerOptions`: `target` and `lib` from `[build]`, `es2022` when absent and a `lib` of `esnext` with `dom`, `dom.iterable`, `dom.asynciterable`, `webworker.importscripts` and `scripthost` when absent, `module` esnext, `moduleResolution` bundler, `jsx` react-jsx, `strict`, `noEmit` and `skipLibCheck`.
 * `jsxImportSource` is `@snapfire/fsr/authoring` when the import map has no `react` and the app is not a terminal app.
 * `shadowed` pairs a component with the declaration it typechecks as. Every alias whose directory holds the component gets an exact `paths` entry to it.
 * With `declared`: `allowArbitraryExtensions`, `rootDirs` of `.` and `generated/vue` and a second target under `generated/vue/` for each alias.
@@ -1258,8 +1260,9 @@ The examples `--example` writes:
 * `include`: `<dir>/**/*` for each of `source_dirs`, `generated/**/*` when `generated`, `<types>/foreign.d.ts` when `shim` and each ambient entry.
 * The build passes `generated` as true. `fsr types` passes whether `generated/` exists.
 * `pub fn types::tsconfig_build(app: &Path, files: &[String], generated: &[String], jsx: &str) -> String`.
-* `tsconfig_build` writes `target` and `lib` as `tsconfig` does, `outDir` dist, `rootDir` `.`, `sourceMap`, `jsx` react-jsx and `jsxImportSource` `jsx`.
-* `tsconfig_build` includes each of `files` not in `generated`, the stylesheets, `generated/islands.ts` and `generated/client.ts`. `files` lists each of `generated` when there is any.
+* `tsconfig_build` writes `target` and the `lib` from `[build]` when there is one, `outDir` dist, `rootDir` `.`, `sourceMap`, `jsx` react-jsx and `jsxImportSource` `jsx`.
+* `tsconfig_build` includes each of `files` not in `generated`, the stylesheets, `generated/islands.ts`, `generated/client.ts` and `generated/config.ts`. `files` lists each of `generated` when there is any.
+* `pub fn types::tsconfig_browser(app: &Path, files: &[String], generated: &[String], shim: bool) -> Result<String, BuildError>`: `tsconfig.browser.json`, which extends `./tsconfig.json`, includes the declaration files `tsconfig` does and lists the modules `tsconfig_build` includes. Its `lib` is `[build] lib`, else the target's ECMAScript with the same browser libraries.
 * `pub fn types::element_declarations(app: &Path, layout: &Layout, elements: &[(String, String)]) -> Result<String, BuildError>`: `generated/elements.d.ts` for the tags and modules under `elements/`.
 * Each entry is `Placed<typeof TemplateN>`: the template's props over `Host`, with any other attribute allowed.
 * `Host` is React's `DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement>` when the import map has `react`, else the dialect's `Attributes`.

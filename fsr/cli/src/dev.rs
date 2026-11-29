@@ -38,7 +38,7 @@ const SETTLE: Duration = Duration::from_millis(120);
 const POLL: Duration = Duration::from_secs(1);
 
 /// Written by the build or the bundle, never a reason to run either.
-const IGNORED: &[&str] = &["generated", "dist", "types", "tsconfig.json", "tsconfig.build.json"];
+const IGNORED: &[&str] = &["generated", "dist", "types", "tsconfig.json", "tsconfig.build.json", crate::typecheck::BROWSER_CONFIG];
 
 /// Set in the environment of every cargo command `fsr dev` runs. A build script that calls
 /// [`emit`] skips it while this is set: the loop has already built every application and a

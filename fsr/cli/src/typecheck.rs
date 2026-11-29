@@ -15,6 +15,15 @@ use crate::BuildError;
 /// The checker binary, found the way `snapfirec` is.
 pub const CHECKER: &str = "snapfiretc";
 
+/// The tsconfig the build writes over the modules the browser loads, checked against the target's library where `tsconfig.json` is checked against the server's.
+pub const BROWSER_CONFIG: &str = "tsconfig.browser.json";
+
+/// The checks a build started: `tsconfig.json`'s and, when the build wrote one, [`BROWSER_CONFIG`]'s with the modules it lists.
+pub struct Running {
+  all: Child,
+  browser: Option<(Child, Vec<String>)>,
+}
+
 #[derive(Debug, Clone, Default)]
 #[non_exhaustive]
 pub struct Typecheck {
@@ -152,10 +161,10 @@ pub fn find_checker(explicit: Option<&Path>) -> PathBuf {
   }
 }
 
-/// Starts the checker over the app's `tsconfig.json`, so it runs while the
+/// Starts the checker over the app's `tsconfig.json` and its [`BROWSER_CONFIG`], so both run while the
 /// bundle compiles. `None` when typechecking is off, the tsconfig has not
 /// been written yet or no checker is installed.
-pub fn spawn(app: &Path, options: &Typecheck) -> Result<Option<Child>, BuildError> {
+pub fn spawn(app: &Path, options: &Typecheck) -> Result<Option<Running>, BuildError> {
   if !options.enabled || !app.join("tsconfig.json").is_file() {
     return Ok(None);
   }
@@ -163,8 +172,21 @@ pub fn spawn(app: &Path, options: &Typecheck) -> Result<Option<Child>, BuildErro
   if matches!(crate::install::ensure(&crate::install::CHECKER, &checker)?, crate::install::Ready::Skipped) {
     return Ok(None);
   }
-  let mut command = Command::new(&checker);
-  command.arg("--root").arg(app).args(["--config", "tsconfig.json", "--format", "json"]);
+  let Some(all) = started(&checker, app, "tsconfig.json", options)? else { return Ok(None) };
+  let browser = match std::fs::read_to_string(app.join(BROWSER_CONFIG)) {
+    Ok(text) => {
+      let files: Vec<String> = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|config| config["files"].as_array().map(|files| files.iter().filter_map(|f| f.as_str().map(str::to_owned)).collect())).unwrap_or_default();
+      started(&checker, app, BROWSER_CONFIG, options)?.map(|child| (child, files))
+    }
+    Err(_) => None,
+  };
+  Ok(Some(Running { all, browser }))
+}
+
+/// The checker started over `config`, `None` when it is not installed.
+fn started(checker: &Path, app: &Path, config: &str, options: &Typecheck) -> Result<Option<Child>, BuildError> {
+  let mut command = Command::new(checker);
+  command.arg("--root").arg(app).args(["--config", config, "--format", "json"]);
   if let Some(tsc) = &options.tsc {
     command.arg("--tsc").arg(tsc);
   }
@@ -181,16 +203,26 @@ pub fn spawn(app: &Path, options: &Typecheck) -> Result<Option<Child>, BuildErro
   }
 }
 
-/// Waits for a spawned checker and reads its report.
-pub fn finish(child: Option<Child>) -> Result<Option<Checked>, BuildError> {
-  let Some(child) = child else { return Ok(None) };
+/// Waits for the spawned checks and reads one report: every diagnostic of `tsconfig.json`'s check and those of the browser's check in the modules it lists that the first did not report.
+pub fn finish(running: Option<Running>) -> Result<Option<Checked>, BuildError> {
+  let Some(Running { all, browser }) = running else { return Ok(None) };
+  let mut checked = report(all)?;
+  if let Some((child, files)) = browser {
+    let seen: std::collections::HashSet<(Option<String>, u32, u32, String)> = checked.diagnostics.iter().map(|d| (d.file.clone(), d.line, d.column, d.code.clone())).collect();
+    let extra: Vec<Diagnostic> = report(child)?.diagnostics.into_iter().filter(|d| d.file.as_ref().is_some_and(|file| files.contains(file)) && !seen.contains(&(d.file.clone(), d.line, d.column, d.code.clone()))).collect();
+    checked.diagnostics.extend(extra);
+  }
+  Ok(Some(checked))
+}
+
+/// The report of one finished check.
+fn report(child: Child) -> Result<Checked, BuildError> {
   let output = child.wait_with_output().map_err(|e| BuildError::Typecheck(e.to_string()))?;
   let text = String::from_utf8_lossy(&output.stdout);
   if text.trim().is_empty() {
     return Err(BuildError::Typecheck(format!("exited with {} and printed nothing", output.status)));
   }
-  let checked: Checked = serde_json::from_str(text.trim()).map_err(|e| BuildError::Typecheck(format!("{e}: {}", text.trim())))?;
-  Ok(Some(checked))
+  serde_json::from_str(text.trim()).map_err(|e| BuildError::Typecheck(format!("{e}: {}", text.trim())))
 }
 
 /// Records the checker's default TypeScript version in the configuration beside `app` when its `[typecheck]` names none. `None` when a version is named, the project has no TOML configuration or no checker answers.

@@ -1105,6 +1105,22 @@ impl CompileOptions {
     }
     out
   }
+
+  /// The `target` line and the `lib` the application's modules are checked against: the configuration's, else what FSR's server provides, which is every built-in of the newest ECMAScript with the browser's types.
+  pub(crate) fn checked_lines(&self) -> String {
+    let lib = self.lib.clone().unwrap_or_else(|| libraries("esnext"));
+    format!("    \"target\": {},\n    \"lib\": {},\n", serde_json::to_string(&self.target).expect("a string serializes"), serde_json::to_string(&lib).expect("strings serialize"))
+  }
+
+  /// The `lib` the modules the browser loads are checked against: the configuration's, else the target's own library, which says what the application's browsers run.
+  pub(crate) fn browser_lib(&self) -> Vec<String> {
+    self.lib.clone().unwrap_or_else(|| libraries(&self.target.to_ascii_lowercase()))
+  }
+}
+
+/// The libraries TypeScript loads for `target` when no `lib` is named: the ECMAScript of the target with the browser's types.
+fn libraries(ecmascript: &str) -> Vec<String> {
+  [ecmascript, "dom", "dom.iterable", "dom.asynciterable", "webworker.importscripts", "scripthost"].iter().map(|lib| (*lib).to_owned()).collect()
 }
 
 /// `tsconfig.json` for the editor and `tsc --noEmit`: every package under
@@ -1147,13 +1163,9 @@ pub fn tsconfig(app: &Path, generated: bool, shim: bool, declared: bool, shadowe
   if generated {
     include.push("generated/**/*".to_owned());
   }
-  if shim {
-    include.push(format!("{types}/{FOREIGN_SHIM}"));
-  }
+  include.extend(declaration_includes(app, &layout, shim)?);
   for (name, typed) in declared_packages(app, &layout)? {
-    if typed.ambient {
-      include.push(format!("{types}/{name}/{}", typed.entry));
-    } else {
+    if !typed.ambient {
       paths.push((name.clone(), format!("./{types}/{name}/{}", typed.entry)));
     }
     paths.push((format!("{name}/*"), format!("./{types}/{name}/*")));
@@ -1180,7 +1192,7 @@ pub fn tsconfig(app: &Path, generated: bool, shim: bool, declared: bool, shadowe
     true => String::new(),
     false => format!("    \"jsxImportSource\": \"{AUTHORING_PACKAGE}\",\n"),
   };
-  let mut compile = CompileOptions::of(app).lines();
+  let mut compile = CompileOptions::of(app).checked_lines();
   if declared {
     compile.push_str(&format!("    \"allowArbitraryExtensions\": true,\n    \"rootDirs\": [\".\", \"./{}\"],\n", snapfire_fsr_lower::vue::PROPS_DECLARATION_DIR));
   }
@@ -1209,17 +1221,14 @@ pub fn tsconfig_build(app: &Path, files: &[String], generated: &[String], jsx: &
   for (i, (from, to)) in paths.iter().enumerate() {
     out.push_str(&format!("      \"{from}\": [\"{to}\"]{}\n", if i == last { "" } else { "," }));
   }
-  let mut include: Vec<String> = files.iter().filter(|file| !generated.contains(file)).cloned().collect();
-  // Sorted so a build writes the same file whatever order its roots were
-  // reached in; an application commits it.
-  include.sort();
+  let mut include = browser_modules(files, generated);
   // The stylesheets a page links compile beside the modules, so they are
   // minified with them and their `url()`s take the asset map's URLs.
   let styles = crate::assets::Sections::of(app).dirs.styles;
   if app.join(&styles).is_dir() {
-    include.push(format!("{styles}/**/*.css"));
+    let at = include.len() - BROWSER_GENERATED.len();
+    include.insert(at, format!("{styles}/**/*.css"));
   }
-  include.extend(["generated/islands.ts".to_owned(), "generated/client.ts".to_owned(), "generated/config.ts".to_owned()]);
   let include: Vec<String> = include.into_iter().map(|i| format!("\"{i}\"")).collect();
   out.push_str(&format!("    }}\n  }},\n  \"include\": [{}]", include.join(", ")));
   // A module the build generated exists in the bundle overlay alone, which
@@ -1231,6 +1240,41 @@ pub fn tsconfig_build(app: &Path, files: &[String], generated: &[String], jsx: &
   }
   out.push_str("\n}\n");
   out
+}
+
+/// The generated modules every browser bundle compiles.
+const BROWSER_GENERATED: [&str; 3] = ["generated/islands.ts", "generated/client.ts", "generated/config.ts"];
+
+/// The modules the browser loads that are on disk, sorted so a build writes the same list whatever order its roots were reached in, then [`BROWSER_GENERATED`]. `generated` are the ones the bundle overlay alone holds.
+fn browser_modules(files: &[String], generated: &[String]) -> Vec<String> {
+  let mut modules: Vec<String> = files.iter().filter(|file| !generated.contains(file)).cloned().collect();
+  modules.sort();
+  modules.extend(BROWSER_GENERATED.iter().map(|file| (*file).to_owned()));
+  modules
+}
+
+/// `tsconfig.browser.json`: `tsconfig.json` over the modules the browser loads alone, checked against [`CompileOptions::browser_lib`], so a built-in the server provides and the application's browsers lack is an error there and nowhere else.
+pub fn tsconfig_browser(app: &Path, files: &[String], generated: &[String], shim: bool) -> Result<String, BuildError> {
+  let lib = serde_json::to_string(&CompileOptions::of(app).browser_lib()).expect("strings serialize");
+  let quoted = |list: Vec<String>| list.into_iter().map(|file| serde_json::to_string(&file).expect("a string serializes")).collect::<Vec<_>>().join(", ");
+  let mut declared = vec!["generated/**/*.d.ts".to_owned()];
+  declared.extend(declaration_includes(app, &Layout::of(app)?, shim)?);
+  Ok(format!("{{\n  \"extends\": \"./tsconfig.json\",\n  \"compilerOptions\": {{\n    \"lib\": {lib}\n  }},\n  \"include\": [{}],\n  \"files\": [{}]\n}}\n", quoted(declared), quoted(browser_modules(files, generated))))
+}
+
+/// The declaration files `tsconfig.json` includes beside the sources: `<types>/foreign.d.ts` when `shim` and the entry of each ambient package under `types/`.
+fn declaration_includes(app: &Path, layout: &Layout, shim: bool) -> Result<Vec<String>, BuildError> {
+  let types = layout.types.trim_end_matches('/');
+  let mut include = Vec::new();
+  if shim {
+    include.push(format!("{types}/{FOREIGN_SHIM}"));
+  }
+  for (name, typed) in declared_packages(app, layout)? {
+    if typed.ambient {
+      include.push(format!("{types}/{name}/{}", typed.entry));
+    }
+  }
+  Ok(include)
 }
 
 /// `@snapfire/fsr/config` and the generated module it names, in both tsconfigs.

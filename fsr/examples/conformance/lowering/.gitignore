@@ -1,6 +1,7 @@
 app/generated/
 app/tsconfig.json
 app/tsconfig.build.json
+app/tsconfig.browser.json
 app/types/
 app/dist/
 app/.fsr/

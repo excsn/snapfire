@@ -57,3 +57,18 @@ fn a_loader_value_takes_the_prop_type_the_browser_rebuilds_it_as() {
   std::fs::remove_dir_all(&root).unwrap();
 }
 
+/// Needs `snapfiretc` on PATH, as `fsr build` does.
+#[test]
+fn server_code_is_checked_against_what_the_server_provides_and_browser_code_against_the_target() {
+  let loader = "export async function load() {\n  const half = new Float16Array([1.5]);\n  const stack: DisposableStack | null = null;\n  const suppressed = new SuppressedError(new Error(\"a\"), new Error(\"b\"));\n  const later: AsyncDisposableStack | null = null;\n  const day = Temporal.PlainDate.from(\"2025-01-02\").toString();\n  return { size: half.length, message: suppressed.message, day, none: stack === null && later === null, greeting: \"hi\" };\n}\n";
+  let main = "export const sorted = [3, 1].toSorted();\n";
+  let root = project("libs", &[("routes/page.loader.ts", loader), ("src/main.ts", main)]);
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  write(&app, &built).unwrap();
+  let checked = typecheck::run(&app, &Typecheck::default().enabled(true)).unwrap().expect("snapfiretc is on PATH");
+  let errors: Vec<String> = checked.diagnostics.iter().filter(|d| d.severity == "error").map(|d| d.to_string()).collect();
+  assert_eq!(errors.len(), 1, "{errors:#?}");
+  assert!(errors[0].contains("src/main.ts") && errors[0].contains("toSorted"), "{errors:#?}");
+  std::fs::remove_dir_all(&root).unwrap();
+}

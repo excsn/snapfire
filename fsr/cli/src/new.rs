@@ -291,7 +291,7 @@ pub fn create(root: &Path, options: NewOptions) -> Result<Created, BuildError> {
   Ok(created)
 }
 
-/// `generated/`, `tsconfig.json` and `tsconfig.build.json`, which is what the
+/// `generated/`, `tsconfig.json`, `tsconfig.build.json` and `tsconfig.browser.json`, which is what the
 /// editor resolves imports through. The bundler is not run: `dist/` is what
 /// serving needs and `fsr dev` writes it.
 pub(crate) fn generate(app: &Path) -> Result<Vec<PathBuf>, BuildError> {

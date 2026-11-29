@@ -2,6 +2,7 @@
 app/generated/
 app/tsconfig.json
 app/tsconfig.build.json
+app/tsconfig.browser.json
 # fetched by `fsr types`; read by the editor and tsc, never served
 app/types/
 # written by snapfirec and `fsr prerender app`; rebuilt from the sources

@@ -94,7 +94,7 @@ How to lay out an application's routes, clients and schemas, run a build and rea
 * **Lowered** is the owner of every source and action the build emits; the host may override any of them in Rust.
 * **Client** is a document under `clients/`, `<name>.openapi.json`, `<name>.proto` or `<name>.graphql`, imported as the service `<name>`; the host reaches the first over HTTP, the second over gRPC and the third by posting each operation to the endpoint.
 * **Schema** is a TypeScript module under `schemas/` whose exported interfaces become contract types; one named `Session` types `ctx.session`.
-* **Generated** is `generated/`, rewritten on every build: `plan.sexp`, `locale.data`, `services.d.ts`, `host.ts`, `contracts/`, `islands.ts` and `client.ts`, plus `tsconfig.json` and `tsconfig.build.json` beside it. All of it is build output, ignored by git and rebuilt by `fsr build` and `fsr dev`. The tsconfig maps `@snapfire/fsr` to `generated/fsr`, so a body imports `Ctx`, `action` and `fail` from that bare name and gets the app's own types.
+* **Generated** is `generated/`, rewritten on every build: `plan.sexp`, `locale.data`, `services.d.ts`, `host.ts`, `contracts/`, `islands.ts` and `client.ts`, plus `tsconfig.json`, `tsconfig.build.json` and `tsconfig.browser.json` beside it. All of it is build output, ignored by git and rebuilt by `fsr build` and `fsr dev`. The tsconfig maps `@snapfire/fsr` to `generated/fsr`, so a body imports `Ctx`, `action` and `fail` from that bare name and gets the app's own types.
 * **Vendor** is `vendor/`, committed: the runtime modules the browser loads, one directory per package, written by `fsr add` from esm.sh and named in `importmap.json`.
 * **Types** is `types/`, gitignored: the declarations of every package the import map names, one directory per package, written by `fsr types` and path-mapped by the generated tsconfig. Never served, never load-bearing.
 * **Layout** is where those live: `vendor/`, `types/`, `importmap.json` and `/static/js/vendor` by default; a site serves its vendor tree under its own prefix and an `xwpm.wmf` in the app names its own.
@@ -1105,7 +1105,7 @@ enabled = true
 
 `fsr new`, `fsr use`, `fsr add` and `fsr types` record the checker's default version when the file names none and print `recorded` for it, so every later build asks for the same compiler; a version already written by hand is never rewritten. `fsr check`, `fsr build`, `fsr dev` and `fsr test` never write the configuration. `fsr check` writes only what the checker reads: `generated/`, `tsconfig.json` and the type shims.
 
-The language the check reads is the application's too. Every tsconfig the build writes, the spec runner's included, carries `target = "es2022"` unless `[build]` says otherwise, so an ES2023 method such as `toSorted` or `findLast` fails the check until the target moves:
+The language the check reads is the application's too. The check runs twice. `tsconfig.json` checks every module against what FSR's server provides, the newest ECMAScript's built-ins with the browser's types, so a loader or an action may use `Float16Array`, `DisposableStack` or `Temporal`. `tsconfig.browser.json` checks the modules the browser loads against the target's own library. Every tsconfig the build writes, the spec runner's included, carries `target = "es2022"` unless `[build]` says otherwise, so an ES2023 method such as `toSorted` or `findLast` in a module the browser loads fails the check until the target moves:
 
 ```toml
 [build]
@@ -1113,7 +1113,7 @@ target = "es2023"
 lib = ["es2023", "dom", "dom.iterable"]
 ```
 
-`lib` is optional and replaces the target's own library when given, so a list without `dom` loses the browser's types. snapfirec does not downlevel or polyfill: the target says what the application's browsers run. A target before `es2017` is refused since the modules the build emits need an ES2017 engine. The build rewrites both tsconfigs every time, so edit the configuration rather than the files.
+`lib` is optional. When given it replaces both libraries, so one list checks the server's modules and the browser's. A list without `dom` loses the browser's types. snapfirec does not downlevel or polyfill: the target says what the application's browsers run. A target before `es2017` is refused since the modules the build emits need an ES2017 engine. The build rewrites both tsconfigs every time, so edit the configuration rather than the files.
 
 The flags override the file for one run: `--tsc-version <version>`, `--tsc <path>` for a compiler already on the machine, `--snapfiretc <path>` for the checker itself and `--no-typecheck` to skip it.
 
