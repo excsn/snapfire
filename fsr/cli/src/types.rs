@@ -296,14 +296,14 @@ pub(crate) fn encode(name: &str) -> String {
 
 /// The version of `name` to take: the highest release every range accepts,
 /// else the highest the first accepts, else `latest`.
-pub(crate) fn choose_version(client: &reqwest::blocking::Client, registry: &str, name: &str, ranges: &[range::Range]) -> Result<Option<String>, BuildError> {
+pub(crate) fn choose_version(client: &fibre_http::SyncClient, registry: &str, name: &str, ranges: &[range::Range]) -> Result<Option<String>, BuildError> {
   let url = format!("{registry}/{}", encode(name));
   let response = client
     .get(&url)
     .header("accept", "application/vnd.npm.install-v1+json")
     .send()
     .map_err(|e| BuildError::http(url.clone(), e))?;
-  if response.status() == reqwest::StatusCode::NOT_FOUND {
+  if response.status() == http::StatusCode::NOT_FOUND {
     return Ok(None);
   }
   if !response.status().is_success() {
@@ -320,7 +320,7 @@ pub(crate) fn choose_version(client: &reqwest::blocking::Client, registry: &str,
   Ok(doc.dist_tags.get("latest").cloned())
 }
 
-fn version_doc(client: &reqwest::blocking::Client, registry: &str, name: &str, version: &str) -> Result<VersionDoc, BuildError> {
+fn version_doc(client: &fibre_http::SyncClient, registry: &str, name: &str, version: &str) -> Result<VersionDoc, BuildError> {
   let url = format!("{registry}/{}/{version}", encode(name));
   let bytes = get(client, &url)?.ok_or_else(|| BuildError::Http(url.clone(), "HTTP 404".to_owned()))?;
   serde_json::from_slice(&bytes).map_err(|e| BuildError::Http(url, e.to_string()))
@@ -414,7 +414,7 @@ struct Fetched {
 /// itself when it declares them, else from DefinitelyTyped, each at the
 /// version [`choose_version`] picks for the ranges `asked` holds of it. The
 /// candidate the first range names is tried first.
-fn fetch_npm(client: &reqwest::blocking::Client, registry: &str, app: &Path, layout: &Layout, package: &str, asked: &[Asked]) -> Result<Option<Fetched>, BuildError> {
+fn fetch_npm(client: &fibre_http::SyncClient, registry: &str, app: &Path, layout: &Layout, package: &str, asked: &[Asked]) -> Result<Option<Fetched>, BuildError> {
   let dir = app.join(&layout.types).join(package);
   let mut candidates: Vec<(String, bool)> = vec![(package.to_owned(), false)];
   if !package.starts_with("@types/") {

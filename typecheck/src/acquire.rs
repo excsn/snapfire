@@ -156,14 +156,14 @@ pub fn resolve(options: &Options) -> Result<Resolved, Error> {
   fetch(options, &want, &platform, &dir)
 }
 
-fn client() -> Result<reqwest::blocking::Client, Error> {
-  reqwest::blocking::Client::builder()
+fn client() -> Result<fibre_http::SyncClient, Error> {
+  fibre_http::SyncClient::builder()
     .user_agent(concat!("snapfiretc/", env!("CARGO_PKG_VERSION")))
-    .build()
+    .and_then(fibre_http::ClientBuilder::build_sync)
     .map_err(|e| Error::Http(REGISTRY.to_owned(), e.to_string()))
 }
 
-fn get(client: &reqwest::blocking::Client, url: &str) -> Result<Vec<u8>, Error> {
+fn get(client: &fibre_http::SyncClient, url: &str) -> Result<Vec<u8>, Error> {
   let response = client.get(url).send().map_err(|e| Error::Http(url.to_owned(), e.to_string()))?;
   if !response.status().is_success() {
     return Err(Error::Http(url.to_owned(), format!("HTTP {}", response.status())));

@@ -262,7 +262,7 @@ impl<'a> Visit<'a> for Dynamic<'_> {
           BindingPattern::BindingIdentifier(i) => self.found.push(Held { local: i.name.to_string(), namespace: true, binding, dynamic: true }),
           BindingPattern::ObjectPattern(o) => {
             for prop in &o.properties {
-              if prop.shorthand || prop.computed {
+              if prop.shorthand || prop.key.is_computed() {
                 continue;
               }
               if let (PropertyKey::StaticIdentifier(key), BindingPattern::BindingIdentifier(value)) = (&prop.key, &prop.value) {

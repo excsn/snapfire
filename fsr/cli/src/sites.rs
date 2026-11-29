@@ -678,11 +678,11 @@ fn url(host: &str, path: &str) -> String {
 }
 
 fn send(
-  method: reqwest::Method,
+  method: http::Method,
   host: &str,
   path: &str,
   headers: &[(String, String)],
-) -> Result<(reqwest::StatusCode, String), BuildError> {
+) -> Result<(http::StatusCode, String), BuildError> {
   let target = url(host, path);
   let client = crate::vendor::client()?;
   let mut request = client.request(method, &target);
@@ -692,7 +692,7 @@ fn send(
   let response = request.send().map_err(|e| BuildError::http(target.clone(), e))?;
   let status = response.status();
   let body = response.text().map_err(|e| BuildError::http(target.clone(), e))?;
-  if status == reqwest::StatusCode::NOT_FOUND {
+  if status == http::StatusCode::NOT_FOUND {
     return Err(refuse(format!(
       "{target}: no such route. The host serves it only when it was built with the `sites_reload` feature and the application installed a sites mounter"
     )));
@@ -702,7 +702,7 @@ fn send(
 
 /// `GET /__fsr/sites` on one instance: what it is serving now.
 pub fn mounted(host: &str, headers: &[(String, String)]) -> Result<Instance, BuildError> {
-  let (status, body) = send(reqwest::Method::GET, host, "/__fsr/sites", headers)?;
+  let (status, body) = send(http::Method::GET, host, "/__fsr/sites", headers)?;
   if !status.is_success() {
     return Err(refuse(format!("{}: HTTP {status}", url(host, "/__fsr/sites"))));
   }
@@ -751,10 +751,10 @@ pub fn reload(hosts: &[String], headers: &[(String, String)], all: bool) -> Resu
   }
   let mut out = Vec::new();
   for host in hosts {
-    let (status, body) = send(reqwest::Method::POST, host, "/__fsr/sites/reload", headers)?;
+    let (status, body) = send(http::Method::POST, host, "/__fsr/sites/reload", headers)?;
     let answer: Answer = serde_json::from_str(&body)
       .map_err(|e| refuse(format!("{}: {e}", url(host, "/__fsr/sites/reload"))))?;
-    let refused = match status == reqwest::StatusCode::CONFLICT {
+    let refused = match status == http::StatusCode::CONFLICT {
       true => Some(answer.error.unwrap_or_else(|| format!("HTTP {status}"))),
       false if !status.is_success() => Some(format!("HTTP {status}")),
       false => None,

@@ -702,7 +702,7 @@ fn bind(pat: &js::BindingPattern, source: &str, out: &mut Vec<ImportBinding>) {
           out.push(ImportBinding { local: local.name.to_string(), source: source.to_owned(), imported: Some(local.name.to_string()) });
           continue;
         }
-        let Some(imported) = crate::prop_name(&prop.key, prop.computed).filter(|_| !matches!(prop.key, js::PropertyKey::NumericLiteral(_))) else { continue };
+        let Some(imported) = crate::prop_name(&prop.key, prop.key.is_computed()).filter(|_| !matches!(prop.key, js::PropertyKey::StaticNumericLiteral(_) | js::PropertyKey::NumericLiteral(_))) else { continue };
         if let js::BindingPattern::BindingIdentifier(local) = &prop.value {
           out.push(ImportBinding { local: local.name.to_string(), source: source.to_owned(), imported: Some(imported) });
         }

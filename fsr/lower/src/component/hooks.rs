@@ -359,7 +359,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
               parts.push((id.name.to_string(), p));
             }
             crate::syntax::Prop::KeyValue(kv) => {
-              let key = prop_name(&kv.key, kv.computed).ok_or_else(|| self.lowerer.residue(kv.key.span(), "a computed key in what a custom hook returns"))?;
+              let key = prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| self.lowerer.residue(kv.key.span(), "a computed key in what a custom hook returns"))?;
               parts.push((key, part(self, &kv.value)?));
             }
             other => return Err(self.lowerer.residue(other.span(), "a method in what a custom hook returns")),
@@ -447,7 +447,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
               }
             }
             crate::syntax::PatProp::KeyValue(kv) => {
-              let key = prop_name(&kv.key, kv.computed).ok_or_else(|| self.lowerer.residue(kv.key.span(), "a computed field in a pattern"))?;
+              let key = prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| self.lowerer.residue(kv.key.span(), "a computed field in a pattern"))?;
               let part = parts.iter().position(|(k, _)| *k == key).map(|at| parts.remove(at).1);
               part_into(self, &kv.value, part)?;
             }

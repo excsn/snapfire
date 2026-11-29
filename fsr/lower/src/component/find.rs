@@ -28,7 +28,7 @@ pub(super) fn island_alias_of(parsed: &Parsed, meanings: &crate::meaning::Meanin
         js::Expression::StringLiteral(s) => Some(crate::lossy(s.value)),
         _ => None,
       };
-      match prop_name(&kv.key, kv.computed).as_deref() {
+      match prop_name(&kv.key, kv.key.is_computed()).as_deref() {
         Some("when") => match value.as_deref() {
           Some("load" | "visible" | "idle") => when = value,
           _ => return Err((options.span(), "an island's `when` is \"load\", \"visible\" or \"idle\", written out".to_owned())),
@@ -225,7 +225,7 @@ pub(super) fn extends_react(parsed: &Parsed, class: &js::Class) -> bool {
 pub(super) fn find_class<'a>(parsed: &'a Parsed<'a>, export: &str) -> Option<(&'a js::Class<'a>, Found<'a>)> {
   let render = |class: &'a js::Class<'a>| {
     class.body.body.iter().find_map(|member| match member {
-      js::ClassElement::MethodDefinition(m) if !m.r#static && prop_name(&m.key, m.computed).as_deref() == Some("render") => {
+      js::ClassElement::MethodDefinition(m) if !m.r#static && prop_name(&m.key, m.key.is_computed()).as_deref() == Some("render") => {
         let body = m.value.body.as_ref()?;
         Some((class, Found::Declared(&m.value.params, &body.statements, body.span)))
       }

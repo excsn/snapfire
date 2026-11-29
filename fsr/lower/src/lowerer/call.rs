@@ -563,7 +563,7 @@ impl<'a> Lowerer<'a> {
             };
             let length = obj.properties.iter().find_map(|p| match p {
               js::ObjectPropertyKind::ObjectProperty(p) => match crate::syntax::prop_of(p) {
-                crate::syntax::Prop::KeyValue(kv) if prop_name(&kv.key, kv.computed).as_deref() == Some("length") => Some(&kv.value),
+                crate::syntax::Prop::KeyValue(kv) if prop_name(&kv.key, kv.key.is_computed()).as_deref() == Some("length") => Some(&kv.value),
                 _ => None,
               },
               _ => None,
@@ -649,7 +649,7 @@ impl<'a> Lowerer<'a> {
           let granularity = made.arguments.get(1).and_then(|options| match crate::syntax::arg_expr(options) {
             js::Expression::ObjectExpression(obj) => obj.properties.iter().find_map(|prop| match prop {
               js::ObjectPropertyKind::ObjectProperty(prop) => match crate::syntax::prop_of(prop) {
-                crate::syntax::Prop::KeyValue(kv) if prop_name(&kv.key, kv.computed).as_deref() == Some("granularity") => Some(&kv.value),
+                crate::syntax::Prop::KeyValue(kv) if prop_name(&kv.key, kv.key.is_computed()).as_deref() == Some("granularity") => Some(&kv.value),
                 _ => None,
               },
               _ => None,

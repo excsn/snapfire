@@ -651,7 +651,7 @@ pub(super) fn for_each_loop<'a>(b: crate::syntax::Build<'a>, call: &js::CallExpr
   }
   body.extend(continued(b, stmts));
   let length = js::Expression::new_static_member_expression(span, b.copy(&over), js::IdentifierName::new(span, b.str("length"), &b.ast()), false, &b.ast());
-  let start = js::VariableDeclarator::new(span, b.binding(&counter, span), None, Some(js::Expression::new_numeric_literal(span, 0.0, None, js::NumberBase::Decimal, &b.ast())), false, &b.ast());
+  let start = js::VariableDeclarator::new(span, b.binding(&counter, span), None, Some(js::Expression::new_numeric_literal(span, 0.0, None, &b.ast())), false, &b.ast());
   let init = js::ForStatementInit::new_variable_declaration(span, js::VariableDeclarationKind::Let, b.vec([start]), false, &b.ast());
   let test = js::Expression::new_binary_expression(span, b.ident(&counter, span), js::BinaryOperator::LessThan, length, &b.ast());
   let counted = js::SimpleAssignmentTarget::new_assignment_target_identifier(span, b.str(&counter), &b.ast());

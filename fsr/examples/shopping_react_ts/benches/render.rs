@@ -11,7 +11,8 @@ use std::sync::Barrier;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use criterion::{BenchmarkId, Criterion, black_box, criterion_group, criterion_main};
+use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
+use std::hint::black_box;
 use futures::future::LocalBoxFuture;
 use snapfire_fsr_cli::spec::{Prepared, prepare, test_bundle};
 use snapfire_fsr_cli::vendor::{ESM_HOST, VendorManifest};
@@ -328,9 +329,9 @@ fn bench(c: &mut Criterion) {
 
   let interpreter = Interpreter::default().with_consts(Some(Arc::new(built.manifest.consts.clone())));
   let rt = tokio::runtime::Builder::new_current_thread().build().expect("runtime");
-  let components_json = serde_json::to_string(&built.manifest.components).expect("components serialise");
+  let components_plan = snapfire_fsr_plan::Manifest::new(Vec::new()).with_components(built.manifest.components.clone()).to_sexpr();
 
-  c.bench_function("ir/load_components", |b| b.iter(|| serde_json::from_str::<Vec<snapfire_fsr_plan::ComponentEntry>>(black_box(&components_json)).expect("parses")));
+  c.bench_function("ir/load_components", |b| b.iter(|| snapfire_fsr_plan::Manifest::from_sexpr(black_box(&components_plan)).expect("parses")));
 
   let mut islands = std::collections::BTreeSet::new();
   for page in pages() {

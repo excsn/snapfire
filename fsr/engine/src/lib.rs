@@ -414,16 +414,22 @@ impl Engine {
   }
 
   fn drain_jobs(&self) -> Result<(), EngineError> {
-    loop {
-      match self.runtime.execute_pending_job() {
-        Ok(true) => continue,
-        Ok(false) => return Ok(()),
+    self.context.with(|ctx| loop {
+      match ctx.drain_jobs() {
+        Ok(()) => return Ok(()),
         Err(e) => {
-          let text = e.0.with(|ctx| CaughtError::from_error(&ctx, Error::Exception).to_string());
+          let text = match e.into_value(&ctx) {
+            Ok(value) => match value.as_object().and_then(|object| Exception::from_object(object.clone())) {
+              Some(exception) => CaughtError::Exception(exception),
+              None => CaughtError::Value(value),
+            }
+            .to_string(),
+            Err(error) => error.to_string(),
+          };
           self.state.console.borrow_mut().push(("error".to_owned(), format!("uncaught in a job: {text}")));
         }
       }
-    }
+    })
   }
 
   fn call_global<R: for<'js> rquickjs::FromJs<'js>>(&self, name: &str, args: impl for<'js> rquickjs::function::IntoArgs<'js>) -> Result<R, EngineError> {

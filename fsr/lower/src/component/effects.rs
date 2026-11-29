@@ -12,7 +12,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
       for prop in &object.properties {
         let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return Err(self.lowerer.residue(span, "a spread in `useAnimation`'s options")) };
         let crate::syntax::Prop::KeyValue(kv) = crate::syntax::prop_of(prop) else { return Err(self.lowerer.residue(span, "a `useAnimation` option that is not `key: value`")) };
-        let (js::PropertyKey::StaticIdentifier(key), false) = (&kv.key, kv.computed) else { return Err(self.lowerer.residue(span, "a `useAnimation` option named by an expression")) };
+        let (js::PropertyKey::StaticIdentifier(key), false) = (&kv.key, kv.key.is_computed()) else { return Err(self.lowerer.residue(span, "a `useAnimation` option named by an expression")) };
         match key.name.as_str() {
           "interval" => {
             let js::Expression::NumericLiteral(ms) = &kv.value else { return Err(self.lowerer.residue(span, "`useAnimation`'s `interval` is a number written out")) };
@@ -30,7 +30,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
       let (key, local) = match prop {
         crate::syntax::PatProp::Assign(assign) => (assign.key.name.to_string(), assign.key.name.to_string()),
         crate::syntax::PatProp::KeyValue(kv) => {
-          let (js::PropertyKey::StaticIdentifier(key), false, js::BindingPattern::BindingIdentifier(local)) = (&kv.key, kv.computed, &kv.value) else { return Err(self.lowerer.residue(span, "a pattern from `useAnimation`")) };
+          let (js::PropertyKey::StaticIdentifier(key), false, js::BindingPattern::BindingIdentifier(local)) = (&kv.key, kv.key.is_computed(), &kv.value) else { return Err(self.lowerer.residue(span, "a pattern from `useAnimation`")) };
           (key.name.to_string(), local.name.to_string())
         }
         crate::syntax::PatProp::Rest(_) => return Err(self.lowerer.residue(span, "a rest pattern from `useAnimation`")),
@@ -417,7 +417,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
         for prop in &object.properties {
           let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return Err(self.lowerer.residue(call.span, "a spread in `useInput`'s options")) };
           let crate::syntax::Prop::KeyValue(kv) = crate::syntax::prop_of(prop) else { return Err(self.lowerer.residue(call.span, "a `useInput` option that is not `key: value`")) };
-          match prop_name(&kv.key, kv.computed).as_deref() {
+          match prop_name(&kv.key, kv.key.is_computed()).as_deref() {
             Some("isActive") => active = Some(self.lowerer.expr(&kv.value)?),
             other => return Err(self.lowerer.residue(call.span, format!("`{}` in `useInput`'s options", other.unwrap_or("a computed key")))),
           }

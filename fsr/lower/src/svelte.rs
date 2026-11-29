@@ -299,13 +299,13 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
         js::ClassElement::PropertyDefinition(prop) if !prop.r#static => match &prop.key {
           js::PropertyKey::PrivateIdentifier(private) => (format!("#{}", private.name), prop.value.as_ref(), false),
           key => {
-            let key = crate::prop_name(key, prop.computed).ok_or_else(|| self.lowerer.residue(prop.span, "a computed class field"))?;
+            let key = crate::prop_name(key, prop.key.is_computed()).ok_or_else(|| self.lowerer.residue(prop.span, "a computed class field"))?;
             (key, prop.value.as_ref(), true)
           }
         },
         js::ClassElement::MethodDefinition(method) if matches!(method.key, js::PropertyKey::PrivateIdentifier(_)) || method.kind == js::MethodDefinitionKind::Constructor => continue,
         js::ClassElement::MethodDefinition(method) if !method.r#static => {
-          let key = crate::prop_name(&method.key, method.computed).ok_or_else(|| self.lowerer.residue(method.span, "a computed method name"))?;
+          let key = crate::prop_name(&method.key, method.key.is_computed()).ok_or_else(|| self.lowerer.residue(method.span, "a computed method name"))?;
           match method.kind {
             js::MethodDefinitionKind::Method => public.push((key, false)),
             js::MethodDefinitionKind::Get => {
@@ -453,7 +453,7 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
     for prop in &object.properties {
       let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return Err(self.residue_at(at, "a spread in `picture()` options".to_owned())) };
       let name = match crate::syntax::prop_of(prop) {
-        crate::syntax::Prop::KeyValue(kv) => crate::prop_name(&kv.key, kv.computed).ok_or_else(|| self.residue_at(at, "a computed key in `picture()` options".to_owned()))?,
+        crate::syntax::Prop::KeyValue(kv) => crate::prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| self.residue_at(at, "a computed key in `picture()` options".to_owned()))?,
         crate::syntax::Prop::Shorthand(id) => id.name.to_string(),
         _ => return Err(self.residue_at(at, "a `picture()` option that is not `key: value`".to_owned())),
       };
@@ -803,7 +803,7 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
             match prop {
               crate::syntax::PatProp::Assign(a) => self.prop_keys.push((a.key.name.to_string(), a.key.name.to_string())),
               crate::syntax::PatProp::KeyValue(kv) => {
-                if let (Some(key), js::BindingPattern::BindingIdentifier(local)) = (crate::prop_name(&kv.key, kv.computed), unwrap_assign(&kv.value)) {
+                if let (Some(key), js::BindingPattern::BindingIdentifier(local)) = (crate::prop_name(&kv.key, kv.key.is_computed()), unwrap_assign(&kv.value)) {
                   self.prop_keys.push((local.name.to_string(), key));
                 }
               }
@@ -1708,7 +1708,7 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
     for prop in &object.properties {
       let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return Err(self.at(at.0, at.1, "a spread in `link()` options")) };
       let name = match crate::syntax::prop_of(prop) {
-        crate::syntax::Prop::KeyValue(kv) => crate::prop_name(&kv.key, kv.computed).ok_or_else(|| self.at(at.0, at.1, "a computed key in `link()` options"))?,
+        crate::syntax::Prop::KeyValue(kv) => crate::prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| self.at(at.0, at.1, "a computed key in `link()` options"))?,
         crate::syntax::Prop::Shorthand(id) => id.name.to_string(),
         _ => return Err(self.at(at.0, at.1, "a `link()` option that is not `key: value`")),
       };
@@ -2722,7 +2722,7 @@ impl<'a> oxc_ast_visit::VisitMut<'a> for TopLevel<'_, 'a> {
           *expr = self.build.copy(crate::syntax::arg_expr(&call.arguments[0]));
         }
         Some("$effect.tracking") => *expr = self.build.boolean(false, span),
-        Some("$effect.pending") => *expr = js::Expression::new_numeric_literal(span, 0.0, None, oxc_syntax::number::NumberBase::Decimal, &self.build.ast()),
+        Some("$effect.pending") => *expr = js::Expression::new_numeric_literal(span, 0.0, None, &self.build.ast()),
         _ => {}
       }
     }

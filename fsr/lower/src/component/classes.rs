@@ -116,7 +116,7 @@ impl ComponentSet {
     for member in &class.body.body {
       match member {
         js::ClassElement::MethodDefinition(m) if !matches!(m.kind, js::MethodDefinitionKind::Set | js::MethodDefinitionKind::Constructor) => {
-          let Some(member_name) = crate::classes::member_name(&m.key, m.computed) else { continue };
+          let Some(member_name) = crate::classes::member_name(&m.key, m.key.is_computed()) else { continue };
           match (m.r#static, m.kind) {
             (true, _) => members.push((crate::classes::static_key(id, &member_name), Member::Static(&m.value))),
             (false, js::MethodDefinitionKind::Get) => members.push((crate::classes::class_getter_key(id, &member_name), Member::Instance(&m.value))),
@@ -124,7 +124,7 @@ impl ComponentSet {
           }
         }
         js::ClassElement::PropertyDefinition(p) if p.r#static => {
-          let (Some(member_name), Some(value)) = (crate::classes::member_name(&p.key, p.computed), p.value.as_ref()) else { continue };
+          let (Some(member_name), Some(value)) = (crate::classes::member_name(&p.key, p.key.is_computed()), p.value.as_ref()) else { continue };
           members.push((crate::classes::static_key(id, &member_name), Member::StaticField(value)));
         }
         _ => {}

@@ -3,7 +3,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use criterion::{black_box, BenchmarkId, Criterion};
+use criterion::{BenchmarkId, Criterion};
+use std::hint::black_box;
 use patterns::react::{react_engine, set_props};
 use patterns::{app_of, cases, flatten, normalised, outcome, root, without_fsr_markers, PAGE};
 use snapfire_fsr_core::ValueMap;

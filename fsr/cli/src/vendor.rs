@@ -189,18 +189,17 @@ pub fn package_of(specifier: &str) -> String {
   }
 }
 
-pub fn client() -> Result<reqwest::blocking::Client, BuildError> {
-  // esm.sh answers a bundle it has not built in time with a 408 after 30 s, which reqwest's blocking default of 30 s would cut off.
-  reqwest::blocking::Client::builder()
+pub fn client() -> Result<fibre_http::SyncClient, BuildError> {
+  // esm.sh answers a bundle it has not built in time with a 408 after 30 s.
+  fibre_http::SyncClient::builder()
     .user_agent(concat!("fsr/", env!("CARGO_PKG_VERSION")))
-    .timeout(std::time::Duration::from_secs(120))
-    .build()
+    .and_then(|builder| builder.timeout(std::time::Duration::from_secs(120)).build_sync())
     .map_err(|e| BuildError::http(ESM_HOST.to_owned(), e))
 }
 
-pub fn get(client: &reqwest::blocking::Client, url: &str) -> Result<Option<Vec<u8>>, BuildError> {
+pub fn get(client: &fibre_http::SyncClient, url: &str) -> Result<Option<Vec<u8>>, BuildError> {
   let response = client.get(url).send().map_err(|e| BuildError::http(url.to_owned(), e))?;
-  if response.status() == reqwest::StatusCode::NOT_FOUND {
+  if response.status() == http::StatusCode::NOT_FOUND {
     return Ok(None);
   }
   if !response.status().is_success() {
@@ -303,7 +302,7 @@ pub fn hosts(app: &Path, given: &[String]) -> Vec<String> {
 }
 
 /// The stub esm.sh answers for `spec` bundled with `external` left bare and the host that answered it, asking each of `hosts` in order. A host that fails passes the package on; one that has no such package or version ends the search, since the next would say the same.
-fn stub_from(client: &reqwest::blocking::Client, hosts: &[String], spec: &Spec, external: &[&str]) -> Result<(String, Option<Vec<u8>>), BuildError> {
+fn stub_from(client: &fibre_http::SyncClient, hosts: &[String], spec: &Spec, external: &[&str]) -> Result<(String, Option<Vec<u8>>), BuildError> {
   let mut failed = Vec::new();
   for host in hosts {
     match get(client, &bundle_url(host, spec, external)) {
@@ -531,7 +530,7 @@ fn unname_map(file: &Path) -> Result<(), BuildError> {
 /// leaves the module's bytes alone. A module whose map esm.sh lacks, or that
 /// esm.sh no longer serves, loses the comment. `fresh` packages were just
 /// vendored whole.
-fn repair_maps(app: &Path, layout: &Layout, manifest: &VendorManifest, client: &reqwest::blocking::Client, hosts: &[String], shared: &[String], fresh: &[&str]) -> Result<Vec<String>, BuildError> {
+fn repair_maps(app: &Path, layout: &Layout, manifest: &VendorManifest, client: &fibre_http::SyncClient, hosts: &[String], shared: &[String], fresh: &[&str]) -> Result<Vec<String>, BuildError> {
   let mut repaired = Vec::new();
   for (package, mut broken) in unmapped_modules(app, layout, manifest) {
     if fresh.contains(&package.as_str()) {
@@ -647,7 +646,7 @@ mod tests {
   #[test]
   fn a_request_that_times_out_says_it_timed_out() {
     let host = answering(None);
-    let client = reqwest::blocking::Client::builder().timeout(std::time::Duration::from_millis(200)).build().unwrap();
+    let client = fibre_http::SyncClient::builder().timeout(std::time::Duration::from_millis(200)).build_sync().unwrap();
     let message = get(&client, &format!("{host}/vue@3.5.44")).unwrap_err().to_string();
     assert!(message.contains("timed out"), "{message}");
   }

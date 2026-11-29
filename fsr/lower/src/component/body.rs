@@ -414,7 +414,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     for prop in &object.properties {
       let (key, local) = match prop {
         js::ObjectPropertyKind::ObjectProperty(p) => match crate::syntax::prop_of(p) {
-          crate::syntax::Prop::KeyValue(kv) => match (prop_name(&kv.key, kv.computed), &kv.value) {
+          crate::syntax::Prop::KeyValue(kv) => match (prop_name(&kv.key, kv.key.is_computed()), &kv.value) {
             (Some(key), js::Expression::Identifier(local)) => (key, local.name.to_string()),
             _ => return Err(self.lowerer.residue(prop.span(), "a `components` entry that is not a component's name")),
           },
@@ -474,7 +474,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     let picks = |value: &str| Expr::Compare(CompareOp::Eq, Box::new(Expr::Str(Box::new(key.clone()))), Box::new(Expr::lit_str(value)));
     for prop in crate::syntax::pat_props(pattern) {
       let (export, local) = match prop {
-        crate::syntax::PatProp::KeyValue(kv) => match (prop_name(&kv.key, kv.computed), &kv.value) {
+        crate::syntax::PatProp::KeyValue(kv) => match (prop_name(&kv.key, kv.key.is_computed()), &kv.value) {
           (Some(export), js::BindingPattern::BindingIdentifier(local)) => (export, local.name.to_string()),
           _ => return Err(self.lowerer.residue(prop.span(), "a nested pattern in an imported module's destructuring")),
         },
@@ -510,7 +510,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     for member in &class.body.body {
       match member {
         js::ClassElement::PropertyDefinition(p) if !p.r#static => {
-          let Some(key) = prop_name(&p.key, p.computed) else { return Err(self.lowerer.residue(p.span, "a computed class field")) };
+          let Some(key) = prop_name(&p.key, p.key.is_computed()) else { return Err(self.lowerer.residue(p.span, "a computed class field")) };
           let value = match p.value.as_ref().map(crate::meaning::bare) {
             None => Expr::Lit(Lit::Null),
             Some(js::Expression::ArrowFunctionExpression(_) | js::Expression::FunctionExpression(_)) => browser(),
@@ -524,7 +524,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
           }
         }
         js::ClassElement::MethodDefinition(m) if !m.r#static && m.kind != js::MethodDefinitionKind::Constructor => {
-          if let Some(key) = prop_name(&m.key, m.computed).filter(|k| k != "render") {
+          if let Some(key) = prop_name(&m.key, m.key.is_computed()).filter(|k| k != "render") {
             entries.push(Entry::Field(key, browser()));
           }
         }
@@ -598,7 +598,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
       js::BindingPattern::ObjectPattern(obj) => {
         self.children_name = crate::syntax::pat_props(obj).into_iter().find_map(|prop| match prop {
           crate::syntax::PatProp::Assign(a) if a.key.name.as_str() == "children" => Some("children".to_owned()),
-          crate::syntax::PatProp::KeyValue(kv) if prop_name(&kv.key, kv.computed).as_deref() == Some("children") => match &kv.value {
+          crate::syntax::PatProp::KeyValue(kv) if prop_name(&kv.key, kv.key.is_computed()).as_deref() == Some("children") => match &kv.value {
             js::BindingPattern::BindingIdentifier(local) => Some(local.name.to_string()),
             _ => None,
           },
@@ -615,7 +615,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
           for prop in crate::syntax::pat_props(obj) {
             let (local, key) = match prop {
               crate::syntax::PatProp::Assign(a) => (a.key.name.to_string(), a.key.name.to_string()),
-              crate::syntax::PatProp::KeyValue(kv) => match (prop_name(&kv.key, kv.computed), &kv.value) {
+              crate::syntax::PatProp::KeyValue(kv) => match (prop_name(&kv.key, kv.key.is_computed()), &kv.value) {
                 (Some(key), js::BindingPattern::BindingIdentifier(local)) => (local.name.to_string(), key),
                 _ => continue,
               },
@@ -630,7 +630,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
         for prop in crate::syntax::pat_props(obj) {
           let (local, key) = match prop {
             crate::syntax::PatProp::Assign(a) => (a.key.name.to_string(), a.key.name.to_string()),
-            crate::syntax::PatProp::KeyValue(kv) => match (prop_name(&kv.key, kv.computed), &kv.value) {
+            crate::syntax::PatProp::KeyValue(kv) => match (prop_name(&kv.key, kv.key.is_computed()), &kv.value) {
               (Some(key), js::BindingPattern::BindingIdentifier(local)) => (local.name.to_string(), key),
               _ => continue,
             },
@@ -780,7 +780,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
               for prop in &obj.properties {
                 let js::ObjectPropertyKind::ObjectProperty(p) = prop else { unreachable!("checked") };
                 let crate::syntax::Prop::KeyValue(kv) = crate::syntax::prop_of(p) else { unreachable!("checked") };
-                let key = prop_name(&kv.key, kv.computed).ok_or_else(|| self.lowerer.residue(kv.key.span(), "a numeric property name"))?;
+                let key = prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| self.lowerer.residue(kv.key.span(), "a numeric property name"))?;
                 let value = match self.handler_body(&kv.value) {
                   Ok(body) => {
                     self.lowered_handlers.push(Handler { event: format!("{local}.{key}"), body });
@@ -977,7 +977,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
       if is_this_props(init) {
         self.children_name = crate::syntax::pat_props(obj).into_iter().find_map(|prop| match prop {
           crate::syntax::PatProp::Assign(a) if a.key.name.as_str() == "children" => Some("children".to_owned()),
-          crate::syntax::PatProp::KeyValue(kv) if prop_name(&kv.key, kv.computed).as_deref() == Some("children") => match &kv.value {
+          crate::syntax::PatProp::KeyValue(kv) if prop_name(&kv.key, kv.key.is_computed()).as_deref() == Some("children") => match &kv.value {
             js::BindingPattern::BindingIdentifier(id) => Some(id.name.to_string()),
             _ => None,
           },
@@ -1005,7 +1005,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
         for prop in crate::syntax::pat_props(obj) {
           let (key, local) = match prop {
             crate::syntax::PatProp::Assign(a) => (a.key.name.to_string(), a.key.name.to_string()),
-            crate::syntax::PatProp::KeyValue(kv) => match (prop_name(&kv.key, kv.computed), &kv.value) {
+            crate::syntax::PatProp::KeyValue(kv) => match (prop_name(&kv.key, kv.key.is_computed()), &kv.value) {
               (Some(key), js::BindingPattern::BindingIdentifier(id)) => (key, id.name.to_string()),
               _ => return Err(self.lowerer.residue(prop.span(), "a `useFormStatus` field bound to other than a name")),
             },

@@ -340,7 +340,7 @@ impl<'a> Parsed<'a> {
   pub(crate) fn parse_expr_at(&self, source: &str, line: usize, column: usize) -> Result<js::Expression<'a>, String> {
     let padded = format!("{}{}{source}", "\n".repeat(line.saturating_sub(1)), " ".repeat(column.saturating_sub(1)));
     let text = self.arena().alloc_str(&padded);
-    let mut expr = oxc_parser::Parser::new(self.arena(), text, oxc_span::SourceType::ts()).parse_expression().map_err(|errors| errors.first().map(|e| e.message.to_string()).unwrap_or_default())?;
+    let mut expr = snapfire_fsr_ir::on_a_parse_stack(|| oxc_parser::Parser::new(self.arena(), text, oxc_span::SourceType::ts()).parse_expression()).map_err(|errors| errors.first().map(|e| e.message.to_string()).unwrap_or_default())?;
     let mut snippets = self.snippets.borrow_mut();
     let base = snippets.last().map(|s| s.base as usize + s.padded.len() + 1).unwrap_or(self.text().len() + 1) as u32;
     shift_spans(&mut expr, base);

@@ -81,7 +81,7 @@ pub(crate) fn style<'p>(cx: &mut impl Placer<'p>, attr: &Attr<'_>) -> Lowered<Ex
       }
       js::ObjectPropertyKind::ObjectProperty(p) => match crate::syntax::prop_of(p) {
         crate::syntax::Prop::KeyValue(kv) => {
-          let Some(key) = prop_name(&kv.key, kv.computed) else { return Err(refuse(cx, At::Span(kv.key.span()), "a computed style property")) };
+          let Some(key) = prop_name(&kv.key, kv.key.is_computed()) else { return Err(refuse(cx, At::Span(kv.key.span()), "a computed style property")) };
           (key, cx.lowerer().expr(&kv.value)?)
         }
         crate::syntax::Prop::Shorthand(id) => (id.name.to_string(), cx.lowerer().ident(id)?),

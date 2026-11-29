@@ -370,7 +370,7 @@ pub fn mdx_component_map(file: &str, source: &str) -> Result<Vec<(String, Mapped
         out.push((id.name.to_string(), MappedValue::Name(id.name.to_string())));
       }
       js::ObjectPropertyKind::ObjectProperty(p) if p.kind == js::PropertyKind::Init && !p.method => {
-        let Some(key) = prop_name(&p.key, p.computed) else { return Err(unreadable(p.key.span(), "a computed key in `useMDXComponents`")) };
+        let Some(key) = prop_name(&p.key, p.key.is_computed()) else { return Err(unreadable(p.key.span(), "a computed key in `useMDXComponents`")) };
         let value = match &p.value {
           js::Expression::Identifier(id) => MappedValue::Name(id.name.to_string()),
           other => MappedValue::Expr(parsed.range(other.span())),

@@ -129,7 +129,7 @@ fn attrs<'a>(b: Build<'a>, expr: &js::Expression<'a>) -> Option<Vec<js::JSXAttri
       for prop in &object.properties {
         out.push(match prop {
           js::ObjectPropertyKind::SpreadProperty(s) => spread(b, s.span, b.copy(&s.argument)),
-          js::ObjectPropertyKind::ObjectProperty(p) if p.kind != js::PropertyKind::Init || p.method || p.computed => return None,
+          js::ObjectPropertyKind::ObjectProperty(p) if p.kind != js::PropertyKind::Init || p.method || p.key.is_computed() => return None,
           js::ObjectPropertyKind::ObjectProperty(p) if p.shorthand => {
             let js::Expression::Identifier(id) = &p.value else { return None };
             attr(b, id.span, id.name.as_str(), b.copy(&p.value))
@@ -137,7 +137,7 @@ fn attrs<'a>(b: Build<'a>, expr: &js::Expression<'a>) -> Option<Vec<js::JSXAttri
           js::ObjectPropertyKind::ObjectProperty(p) => {
             let name = match &p.key {
               js::PropertyKey::StaticIdentifier(id) => id.name.to_string(),
-              js::PropertyKey::StringLiteral(s) => crate::lossy(s.value),
+              js::PropertyKey::StaticStringLiteral(s) | js::PropertyKey::StringLiteral(s) => crate::lossy(s.value),
               _ => return None,
             };
             attr(b, p.key.span(), &name, b.copy(&p.value))

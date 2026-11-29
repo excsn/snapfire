@@ -27,7 +27,7 @@ tz_system = []
 temporal_rs = { version = "0.2.6", default-features = false, features = ["std"] }
 timezone_provider = { version = "0.2.6", features = ["tzif"] }
 iana-time-zone = "0.1"
-tzif = "0.4"
+tzif = "0.5"
 combine = "4"
-jiff-tzdb = { version = "0.1", optional = true }
-parking_lot = "0.12"
+jiff-tzdb = { version = "1.0", optional = true }
+parking_lot = "0.13"

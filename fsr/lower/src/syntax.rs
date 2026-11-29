@@ -100,7 +100,7 @@ impl<'a> Build<'a> {
   }
 
   pub(crate) fn number(&self, value: f64, span: Span) -> js::Expression<'a> {
-    js::Expression::new_numeric_literal(span, value, None, js::NumberBase::Decimal, &self.ast())
+    js::Expression::new_numeric_literal(span, value, None, &self.ast())
   }
 
   pub(crate) fn binary(&self, left: js::Expression<'a>, op: js::BinaryOperator, right: js::Expression<'a>, span: Span) -> js::Expression<'a> {
@@ -405,11 +405,11 @@ pub(crate) fn target_pattern<'a>(b: Build<'a>, target: &js::AssignmentTargetPatt
               None => binding,
             };
             let key = js::PropertyKey::StaticIdentifier(b.boxed(js::IdentifierName::new(id.binding.span, b.str(name), &ast)));
-            props.push(js::BindingProperty::new(id.span, key, value, true, false, &ast));
+            props.push(js::BindingProperty::new(id.span, key, value, true, &ast));
           }
           js::AssignmentTargetProperty::AssignmentTargetPropertyProperty(pp) => {
             let value = maybe_default(b, &pp.binding)?;
-            props.push(js::BindingProperty::new(pp.span, b.copy(&pp.name), value, false, pp.computed, &ast));
+            props.push(js::BindingProperty::new(pp.span, b.copy(&pp.name), value, false, &ast));
           }
         }
       }

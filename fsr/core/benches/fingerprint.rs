@@ -1,4 +1,5 @@
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{criterion_group, criterion_main, Criterion};
+use std::hint::black_box;
 use snapfire_fsr_core::{Fingerprint, ModuleId, Node, TypedArray, Value, ValueMap};
 
 fn island(series_len: usize) -> Node {

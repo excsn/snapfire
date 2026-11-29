@@ -304,7 +304,7 @@ impl Scope {
         match function.params.items.first().map(|p| &p.pattern) {
           Some(BindingPattern::ObjectPattern(o)) => {
             for p in &o.properties {
-              if p.computed {
+              if p.key.is_computed() {
                 continue;
               }
               let js::PropertyKey::StaticIdentifier(k) = &p.key else { continue };

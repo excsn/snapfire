@@ -324,12 +324,12 @@ impl Pass for Metadata {
             report.note(&path, line, "a spread in `metadata` was not carried over");
             continue;
           };
-          if kv.kind != PropertyKind::Init || kv.method || kv.shorthand || kv.computed {
+          if kv.kind != PropertyKind::Init || kv.method || kv.shorthand || kv.key.is_computed() {
             continue;
           }
           let key = match &kv.key {
             PropertyKey::StaticIdentifier(i) => i.name.to_string(),
-            PropertyKey::StringLiteral(s) => lossy(s.value),
+            PropertyKey::StaticStringLiteral(s) | PropertyKey::StringLiteral(s) => lossy(s.value),
             _ => continue,
           };
           match (key.as_str(), strip(&kv.value)) {
@@ -407,7 +407,7 @@ fn constant(e: &Expression) -> bool {
     }),
     Expression::ObjectExpression(o) => o.properties.iter().all(|p| match p {
       ObjectPropertyKind::ObjectProperty(p) => {
-        p.kind == PropertyKind::Init && !p.method && !p.shorthand && !p.computed && matches!(p.key, PropertyKey::StaticIdentifier(_) | PropertyKey::StringLiteral(_) | PropertyKey::NumericLiteral(_)) && constant(&p.value)
+        p.kind == PropertyKind::Init && !p.method && !p.shorthand && !p.key.is_computed() && matches!(p.key, PropertyKey::StaticIdentifier(_) | PropertyKey::StaticStringLiteral(_) | PropertyKey::StringLiteral(_) | PropertyKey::StaticNumericLiteral(_) | PropertyKey::NumericLiteral(_)) && constant(&p.value)
       }
       ObjectPropertyKind::SpreadProperty(_) => false,
     }),

@@ -756,7 +756,7 @@ fn param_names(function: &js::Function) -> Vec<String> {
   let mut out = Vec::new();
   if let Some(BindingPattern::ObjectPattern(o)) = params(&function.params).first().and_then(Param::plain) {
     for p in &o.properties {
-      if let (js::PropertyKey::StaticIdentifier(k), false) = (&p.key, p.computed) {
+      if let (js::PropertyKey::StaticIdentifier(k), false) = (&p.key, p.key.is_computed()) {
         out.push(k.name.to_string());
       }
     }

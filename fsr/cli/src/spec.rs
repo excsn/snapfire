@@ -553,12 +553,12 @@ fn test_vendor(app: &Path, layout: &Layout, test_dir: &Path, shell: Option<&crat
 }
 
 /// Follows an esm.sh stub to its bundle, writes it under `dir/<specifier>/` with same-package imports rewritten to siblings and returns the file relative to `dir`.
-fn fetch_bundle(client: &reqwest::blocking::Client, url: &str, dir: &Path, specifier: &str) -> Result<String, BuildError> {
+fn fetch_bundle(client: &fibre_http::SyncClient, url: &str, dir: &Path, specifier: &str) -> Result<String, BuildError> {
   fetch_bundle_from(client, ESM_HOST, url, dir, specifier)
 }
 
 /// `fetch_bundle` against `host`. Every file the stub reaches is written again: the names carry no version, so a file left by an earlier version of the package would otherwise stand in for the new one.
-fn fetch_bundle_from(client: &reqwest::blocking::Client, host: &str, url: &str, dir: &Path, specifier: &str) -> Result<String, BuildError> {
+fn fetch_bundle_from(client: &fibre_http::SyncClient, host: &str, url: &str, dir: &Path, specifier: &str) -> Result<String, BuildError> {
   let stub = vendor::get(client, url)?.ok_or_else(|| BuildError::Http(url.to_owned(), "HTTP 404".to_owned()))?;
   let stub = String::from_utf8(stub).map_err(|e| BuildError::Http(url.to_owned(), e.to_string()))?;
   let path = vendor::stub_entry(&stub).ok_or_else(|| BuildError::Http(url.to_owned(), format!("esm.sh answered with no module path:\n{stub}")))?;
@@ -1325,7 +1325,7 @@ mod dev_build_tests {
     let host = registry();
     let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-dev-build-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    let client = reqwest::blocking::Client::new();
+    let client = fibre_http::SyncClient::new();
     for version in ["18.3.1", "19.3.1"] {
       let file = fetch_bundle_from(&client, &host, &format!("{host}/pkg@{version}?target=es2022&bundle&dev"), &dir, "pkg").unwrap();
       assert_eq!(std::fs::read_to_string(dir.join(file)).unwrap(), format!("export const version = \"{version}\";\n"));

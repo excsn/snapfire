@@ -306,7 +306,7 @@ fn declared_props(expr: &js::Expression, text: &dyn Fn(oxc_span::Span) -> String
       for prop in &defaults.properties {
         let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return None };
         let key = match crate::syntax::prop_of(prop) {
-          crate::syntax::Prop::KeyValue(kv) | crate::syntax::Prop::Method(kv) if !kv.computed => &kv.key,
+          crate::syntax::Prop::KeyValue(kv) | crate::syntax::Prop::Method(kv) if !kv.key.is_computed() => &kv.key,
           crate::syntax::Prop::Shorthand(id) => {
             keys.push(serde_json::to_string(id.name.as_str()).expect("a string serializes"));
             continue;
@@ -315,7 +315,7 @@ fn declared_props(expr: &js::Expression, text: &dyn Fn(oxc_span::Span) -> String
         };
         match key {
           js::PropertyKey::StaticIdentifier(id) => keys.push(serde_json::to_string(id.name.as_str()).expect("a string serializes")),
-          js::PropertyKey::StringLiteral(s) => keys.push(serde_json::to_string(&crate::lossy(s.value)).expect("a string serializes")),
+          js::PropertyKey::StaticStringLiteral(s) | js::PropertyKey::StringLiteral(s) => keys.push(serde_json::to_string(&crate::lossy(s.value)).expect("a string serializes")),
           _ => return None,
         }
       }
@@ -522,7 +522,7 @@ pub(crate) fn name_this<'a>(arena: &'a oxc_allocator::Allocator, module: &mut js
 fn prop_name_of_key(key: &js::PropertyKey) -> Option<String> {
   match key {
     js::PropertyKey::StaticIdentifier(i) => Some(i.name.to_string()),
-    js::PropertyKey::StringLiteral(s) => Some(crate::lossy(s.value)),
+    js::PropertyKey::StaticStringLiteral(s) | js::PropertyKey::StringLiteral(s) => Some(crate::lossy(s.value)),
     _ => None,
   }
 }

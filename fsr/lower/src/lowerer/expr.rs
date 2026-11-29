@@ -99,9 +99,9 @@ impl<'a> Lowerer<'a> {
             js::ObjectPropertyKind::ObjectProperty(p) => match crate::syntax::prop_of(p) {
               crate::syntax::Prop::Shorthand(id) => Entry::Field(id.name.to_string(), self.ident(id)?),
               crate::syntax::Prop::KeyValue(kv) => match kv.key.as_expression() {
-                Some(key) if kv.computed => Entry::Computed(self.as_text(key)?, self.expr(&kv.value)?),
+                Some(key) if kv.key.is_computed() => Entry::Computed(self.as_text(key)?, self.expr(&kv.value)?),
                 _ => {
-                  let key = prop_name(&kv.key, kv.computed).ok_or_else(|| self.residue(kv.key.span(), "a numeric property name"))?;
+                  let key = prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| self.residue(kv.key.span(), "a numeric property name"))?;
                   Entry::Field(key, self.expr(&kv.value)?)
                 }
               },

@@ -518,7 +518,7 @@ fn remote_still(app: &Path, provider: &str, id: &str) -> Option<ImageFacts> {
 }
 
 fn fetch(url: &str) -> Result<Vec<u8>, String> {
-  let client = reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(10)).build().map_err(|e| e.to_string())?;
+  let client = fibre_http::SyncClient::builder().timeout(std::time::Duration::from_secs(10)).build_sync().map_err(|e| e.to_string())?;
   client.get(url).send().and_then(|r| r.error_for_status()).and_then(|r| r.bytes()).map(|b| b.to_vec()).map_err(|e| format!("{url}: {e}"))
 }
 
@@ -786,9 +786,9 @@ pub fn add_from(app: &Path, spec: &str, provider_base: &str) -> Result<Vec<PathB
     format!("ital,wght@{}", tuples.join(";"))
   };
   let url = format!("{}/css2?family={}:{axes}&display=swap", provider_base.trim_end_matches('/'), family.replace(' ', "+"));
-  let client = reqwest::blocking::Client::builder()
+  let client = fibre_http::SyncClient::builder()
     .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
-    .build()
+    .and_then(fibre_http::ClientBuilder::build_sync)
     .map_err(|e| BuildError::http(url.clone(), e))?;
   let css = client.get(&url).send().and_then(|r| r.error_for_status()).and_then(|r| r.text()).map_err(|e| BuildError::http(url.clone(), e))?;
   let dir = app.join(&sections.dirs.fonts);

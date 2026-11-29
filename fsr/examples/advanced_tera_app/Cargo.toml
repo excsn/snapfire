@@ -15,7 +15,7 @@ snapfire_fsr_runtime = { path = "../../runtime" }
 snapfire_fsr_service = { path = "../../service" }
 snapfire_fsr_tera = { path = "../../tera" }
 fibre_logging = "0.6"
-parking_lot = "0.12"
+parking_lot = "0.13"
 futures-util = "0.3"
 tera = { version = "2", features = ["fast"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

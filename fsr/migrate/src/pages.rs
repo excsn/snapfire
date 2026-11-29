@@ -152,7 +152,7 @@ impl Pass for AppShell {
     }
     let page_props = object.properties.iter().find_map(|p| match (&p.key, &p.value, p.shorthand) {
       (PropertyKey::StaticIdentifier(k), _, true) if k.name == "pageProps" => Some(k.name.to_string()),
-      (PropertyKey::StaticIdentifier(k), BindingPattern::BindingIdentifier(i), false) if k.name == "pageProps" && !p.computed => Some(i.name.to_string()),
+      (PropertyKey::StaticIdentifier(k), BindingPattern::BindingIdentifier(i), false) if k.name == "pageProps" && !p.key.is_computed() => Some(i.name.to_string()),
       _ => None,
     });
     if let Some(name) = page_props {
@@ -549,7 +549,7 @@ fn rewrite_data_function(path: &str, text: &str, parsed: &Parsed, item: &Stateme
     };
     let field = |key: &str| {
       object.properties.iter().find_map(|p| match p {
-        ObjectPropertyKind::ObjectProperty(prop) if prop.kind == PropertyKind::Init && !prop.method && !prop.shorthand && !prop.computed && prop_name(&prop.key).as_deref() == Some(key) => Some(&prop.value),
+        ObjectPropertyKind::ObjectProperty(prop) if prop.kind == PropertyKind::Init && !prop.method && !prop.shorthand && !prop.key.is_computed() && prop_name(&prop.key).as_deref() == Some(key) => Some(&prop.value),
         _ => None,
       })
     };
@@ -603,7 +603,7 @@ fn context(path: &str, text: &str, parsed: &Parsed, param: Option<&Param>, body:
       let mut kept = Vec::new();
       let mut dropped = false;
       for prop in &object.properties {
-        let key = if prop.computed { None } else { prop_name(&prop.key) };
+        let key = if prop.key.is_computed() { None } else { prop_name(&prop.key) };
         match key {
           Some(key) if UNREAD_CONTEXT.contains(&key.as_str()) => {
             dropped = true;
@@ -688,7 +688,7 @@ fn paths_text(text: &str, parsed: &Parsed, paths: &Expression) -> String {
         break;
       };
       let params = o.properties.iter().find_map(|p| match p {
-        ObjectPropertyKind::ObjectProperty(prop) if prop.kind == PropertyKind::Init && !prop.method && !prop.shorthand && !prop.computed && prop_name(&prop.key).as_deref() == Some("params") => Some(&text[parsed.range(prop.value.span())]),
+        ObjectPropertyKind::ObjectProperty(prop) if prop.kind == PropertyKind::Init && !prop.method && !prop.shorthand && !prop.key.is_computed() && prop_name(&prop.key).as_deref() == Some("params") => Some(&text[parsed.range(prop.value.span())]),
         _ => None,
       });
       match params {
@@ -710,7 +710,7 @@ fn paths_text(text: &str, parsed: &Parsed, paths: &Expression) -> String {
 fn prop_name(key: &PropertyKey) -> Option<String> {
   match key {
     PropertyKey::StaticIdentifier(i) => Some(i.name.to_string()),
-    PropertyKey::StringLiteral(s) => Some(lossy(s.value)),
+    PropertyKey::StaticStringLiteral(s) | PropertyKey::StringLiteral(s) => Some(lossy(s.value)),
     _ => None,
   }
 }

@@ -88,7 +88,7 @@ pub(crate) fn awaiting_loop<'a>(parsed: &'a Parsed<'a>, stmt: &js::Statement<'_>
       let (items, index) = (format!("$items{}", lo(span)), format!("$i{}", lo(span)));
       let init = vec![
         decl(js::VariableDeclarationKind::Const, binding(&items), b.copy(&for_of.right)),
-        decl(js::VariableDeclarationKind::Let, binding(&index), js::Expression::new_numeric_literal(span, 0.0, None, oxc_syntax::number::NumberBase::Decimal, &ast)),
+        decl(js::VariableDeclarationKind::Let, binding(&index), js::Expression::new_numeric_literal(span, 0.0, None, &ast)),
       ];
       let length = js::Expression::new_static_member_expression(span, ident(&items), js::IdentifierName::new(span, b.str("length"), &ast), false, &ast);
       let test = js::Expression::new_binary_expression(span, ident(&index), js::BinaryOperator::LessThan, length, &ast);

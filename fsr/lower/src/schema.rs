@@ -55,7 +55,7 @@ pub fn read_schema(file: &str, source: &str) -> Result<Vec<SchemaType>, LowerErr
           let js::TSSignature::TSPropertySignature(prop) = member else {
             return Err(parsed.residue(member.span(), "a method or index signature in a schema").into());
           };
-          let (js::PropertyKey::StaticIdentifier(key), false) = (&prop.key, prop.computed) else {
+          let (js::PropertyKey::StaticIdentifier(key), false) = (&prop.key, prop.key.is_computed()) else {
             return Err(parsed.residue(prop.key.span(), "a computed property name in a schema").into());
           };
           let ann = prop.type_annotation.as_ref().ok_or_else(|| parsed.residue(prop.span, "a schema field without a type"))?;
@@ -207,8 +207,8 @@ pub fn read_session_defaults(file: &str, source: &str) -> Result<SessionDefaults
           return Err(parsed.residue(p.span, "`defaults` entries are `key: literal`").into());
         }
         let key = match &p.key {
-          js::PropertyKey::StaticIdentifier(id) if !p.computed => id.name.to_string(),
-          js::PropertyKey::StringLiteral(s) if !p.computed => crate::lossy(s.value),
+          js::PropertyKey::StaticIdentifier(id) if !p.key.is_computed() => id.name.to_string(),
+          js::PropertyKey::StaticStringLiteral(s) | js::PropertyKey::StringLiteral(s) if !p.key.is_computed() => crate::lossy(s.value),
           other => return Err(parsed.residue(other.span(), "a computed key in `defaults`").into()),
         };
         out.push((key, lowerer.literal(&p.value)?));

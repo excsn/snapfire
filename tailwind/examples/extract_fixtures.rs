@@ -765,7 +765,7 @@ impl<'s> Extractor<'s> {
           };
           let key = match &p.key {
             PropertyKey::StaticIdentifier(id) => id.name.to_string(),
-            PropertyKey::StringLiteral(s) => s.value.display().to_string(),
+            PropertyKey::StaticStringLiteral(s) | PropertyKey::StringLiteral(s) => s.value.display().to_string(),
             _ => return None,
           };
           map.insert(key, self.json_of(&p.value)?);

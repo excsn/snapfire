@@ -294,7 +294,7 @@ fn rendered(parsed: &crate::syntax::Parsed, text: &str, e: &Expression) -> Optio
             .properties
             .iter()
             .map(|p| match p {
-              ObjectPropertyKind::ObjectProperty(prop) if prop.computed => "[computed]".to_owned(),
+              ObjectPropertyKind::ObjectProperty(prop) if prop.key.is_computed() => "[computed]".to_owned(),
               ObjectPropertyKind::ObjectProperty(prop) => prop_key(&prop.key),
               ObjectPropertyKind::SpreadProperty(_) => "...".to_owned(),
             })
@@ -313,9 +313,9 @@ fn rendered(parsed: &crate::syntax::Parsed, text: &str, e: &Expression) -> Optio
 fn prop_key(key: &PropertyKey) -> String {
   match key {
     PropertyKey::StaticIdentifier(id) => id.name.to_string(),
-    PropertyKey::StringLiteral(s) => lossy(s.value),
-    PropertyKey::NumericLiteral(n) => n.value.to_string(),
-    PropertyKey::BigIntLiteral(b) => b.value.to_string(),
+    PropertyKey::StaticStringLiteral(s) | PropertyKey::StringLiteral(s) => lossy(s.value),
+    PropertyKey::StaticNumericLiteral(n) | PropertyKey::NumericLiteral(n) => n.value.to_string(),
+    PropertyKey::StaticBigIntLiteral(b) | PropertyKey::BigIntLiteral(b) => b.value.to_string(),
     _ => "[computed]".to_owned(),
   }
 }

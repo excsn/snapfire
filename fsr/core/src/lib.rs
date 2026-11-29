@@ -41,3 +41,14 @@ pub fn on_enough_stack<T>(f: impl FnOnce() -> T) -> T {
   }
   stacker::maybe_grow(STACK_MARGIN, STACK_GROWTH, f)
 }
+
+/// The stack [`on_a_parse_stack`] gives `f`. A parser recurses once per level the source nests and never calls back to grow the stack, so its whole depth has to fit in what it starts with. The pages are only reserved until they are touched.
+const PARSE_STACK: usize = 32 << 20;
+
+/// `f` on a stack of its own, for a recursion such as a dependency's parser that cannot call [`on_enough_stack`] as it goes.
+pub fn on_a_parse_stack<T>(f: impl FnOnce() -> T) -> T {
+  if cfg!(miri) {
+    return f();
+  }
+  stacker::grow(PARSE_STACK, f)
+}

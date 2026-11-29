@@ -244,7 +244,7 @@ fn is_package_name(name: &str) -> bool {
 
 /// The version document and the tarball's files, refused when the tarball does
 /// not hash to the integrity the registry published for it.
-fn fetch(client: &reqwest::blocking::Client, registry: &str, name: &str, version: &str) -> Result<Package, BuildError> {
+fn fetch(client: &fibre_http::SyncClient, registry: &str, name: &str, version: &str) -> Result<Package, BuildError> {
   let url = format!("{registry}/{}/{version}", encode(name));
   let bytes = vendor::get(client, &url)?.ok_or_else(|| BuildError::Http(url.clone(), "HTTP 404: no such package or version".to_owned()))?;
   let doc: Published = serde_json::from_slice(&bytes).map_err(|e| BuildError::Http(url.clone(), e.to_string()))?;

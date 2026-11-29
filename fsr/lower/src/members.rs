@@ -83,9 +83,9 @@ pub(crate) fn fresh_accumulator<'a>(b: syntax::Build<'a>, arrow: &js::ArrowFunct
     if !matches!(member.object(), js::Expression::Identifier(id) if id.name.as_str() == acc) {
       return None;
     }
-    let (key, computed) = match syntax::prop(member) {
-      syntax::MemberProp::Ident(name) => (js::PropertyKey::StaticIdentifier(b.boxed(b.copy(name))), false),
-      syntax::MemberProp::Computed(computed) => (js::PropertyKey::from(b.copy(computed)), true),
+    let key = match syntax::prop(member) {
+      syntax::MemberProp::Ident(name) => js::PropertyKey::StaticIdentifier(b.boxed(b.copy(name))),
+      syntax::MemberProp::Computed(computed) => js::PropertyKey::from(b.copy(computed)),
       syntax::MemberProp::Private(_) => return None,
     };
     if i > 0 {
@@ -98,7 +98,7 @@ pub(crate) fn fresh_accumulator<'a>(b: syntax::Build<'a>, arrow: &js::ArrowFunct
         return None;
       }
     }
-    props.push(js::ObjectPropertyKind::new_object_property(assign.span, js::PropertyKind::Init, key, b.copy(&assign.right), false, false, computed, &ast));
+    props.push(js::ObjectPropertyKind::new_object_property(assign.span, js::PropertyKind::Init, key, b.copy(&assign.right), false, false, &ast));
   }
   let object = js::Expression::new_object_expression(arrow.span, b.vec(props), &ast);
   let mut made = b.copy(arrow);
@@ -113,8 +113,8 @@ pub(crate) fn prop_name(key: &js::PropertyKey, computed: bool) -> Option<String>
   }
   match key {
     js::PropertyKey::StaticIdentifier(id) => Some(id.name.to_string()),
-    js::PropertyKey::StringLiteral(s) => Some(lossy(s.value)),
-    js::PropertyKey::NumericLiteral(n) => Some(snapfire_fsr_ir::interp::number_key(n.value)),
+    js::PropertyKey::StaticStringLiteral(s) | js::PropertyKey::StringLiteral(s) => Some(lossy(s.value)),
+    js::PropertyKey::StaticNumericLiteral(n) | js::PropertyKey::NumericLiteral(n) => Some(snapfire_fsr_ir::interp::number_key(n.value)),
     _ => None,
   }
 }

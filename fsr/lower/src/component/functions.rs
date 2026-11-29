@@ -515,7 +515,7 @@ pub(super) fn member_kinds(parsed: &Parsed, ty: &js::TSType, depth: usize) -> Ve
       .iter()
       .filter_map(|member| {
         let js::TSSignature::TSPropertySignature(prop) = member else { return None };
-        let (js::PropertyKey::StaticIdentifier(key), false) = (&prop.key, prop.computed) else { return None };
+        let (js::PropertyKey::StaticIdentifier(key), false) = (&prop.key, prop.key.is_computed()) else { return None };
         crate::Kind::of_type(&prop.type_annotation.as_ref()?.type_annotation).map(|kind| (key.name.to_string(), kind))
       })
       .collect()
@@ -590,7 +590,7 @@ pub(crate) fn bind_object(lowerer: &mut Lowerer<'_>, obj: &js::ObjectPattern, ta
         lowerer.scope.push((name, bound));
       }
       crate::syntax::PatProp::KeyValue(kv) => {
-        let key = prop_name(&kv.key, kv.computed).ok_or_else(|| lowerer.residue(kv.key.span(), "a computed field in a pattern"))?;
+        let key = prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| lowerer.residue(kv.key.span(), "a computed field in a pattern"))?;
         taken.push(key.clone());
         bind_pattern(lowerer, &kv.value, target.clone().field(key))?;
       }

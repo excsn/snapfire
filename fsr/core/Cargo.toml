@@ -28,7 +28,7 @@ xxhash-rust = { version = "0.8", features = ["xxh3"] }
 snapfire_fsr_test_internal = { path = "../test_internal" }
 serde = { version = "1", features = ["derive"] }
 proptest = "1"
-criterion = "0.5"
+criterion = "0.8"
 
 [[bench]]
 name = "fingerprint"

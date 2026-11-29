@@ -579,7 +579,7 @@ impl ComponentSet {
         for prop in &object.properties {
           let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return Err(refused()) };
           let crate::syntax::Prop::KeyValue(kv) = crate::syntax::prop_of(prop) else { return Err(refused()) };
-          let Some(key) = prop_name(&kv.key, kv.computed) else { return Err(refused()) };
+          let Some(key) = prop_name(&kv.key, kv.key.is_computed()) else { return Err(refused()) };
           match (key.as_str(), unwrap_literal(&kv.value)) {
             ("name", value) => out.name = text(value).ok_or_else(refused)?,
             ("force", js::Expression::BooleanLiteral(b)) => out.force = b.value,
@@ -988,7 +988,7 @@ impl ComponentSet {
             for prop in &object.properties {
               let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return Err(refused()) };
               let crate::syntax::Prop::KeyValue(kv) = crate::syntax::prop_of(prop) else { return Err(refused()) };
-              let Some(key) = prop_name(&kv.key, kv.computed) else { return Err(refused()) };
+              let Some(key) = prop_name(&kv.key, kv.key.is_computed()) else { return Err(refused()) };
               let js::Expression::NumericLiteral(n) = unwrap_literal(&kv.value) else { return Err(refused()) };
               if n.value < 1.0 || n.value.fract() != 0.0 {
                 return Err(refused());

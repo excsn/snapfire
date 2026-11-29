@@ -51,7 +51,7 @@ pub fn linked_contract() -> Result<Contract, crate::ContractError> {
   Ok(linked)
 }
 
-#[ctor::ctor]
+#[ctor::ctor(unsafe)]
 fn write_linked_contract_when_asked() {
   let Some(out) = std::env::var_os(CONTRACT_OUT) else { return };
   let written = std::panic::catch_unwind(linked_contract)

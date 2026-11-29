@@ -101,7 +101,7 @@ pub enum Probe<'a> {
 
 /// Whether every probe answers with a success within ten seconds. When one does not, `SKIPPED <test>: <url> ...` goes to stderr, which nextest shows for the targets `fsr/.config/nextest.toml` names and `cargo test` shows always.
 pub fn answers(test: &str, probes: &[Probe<'_>]) -> bool {
-  let client = match reqwest::blocking::Client::builder().timeout(Duration::from_secs(10)).build() {
+  let client = match fibre_http::SyncClient::builder().timeout(Duration::from_secs(10)).build_sync() {
     Ok(client) => client,
     Err(e) => return skipped(test, &format!("no HTTP client ({e})")),
   };

@@ -93,7 +93,10 @@ pub(crate) struct Analysed<'a> {
 
 pub(crate) fn analyse<'a>(arena: &'a Allocator, source: &str, source_type: SourceType) -> Analysed<'a> {
   let text = arena.alloc_str(source);
-  let parsed = oxc_parser::Parser::new(arena, text, source_type).parse();
-  let scoping = SemanticBuilder::new().build(&parsed.program).semantic.into_scoping();
+  let (parsed, scoping) = snapfire_fsr_ir::on_a_parse_stack(|| {
+    let parsed = oxc_parser::Parser::new(arena, text, source_type).parse();
+    let scoping = SemanticBuilder::new().build(&parsed.program).semantic.into_scoping();
+    (parsed, scoping)
+  });
   Analysed { program: parsed.program, scope: Scope::new(scoping), errors: parsed.diagnostics.into_vec().into_iter().filter(|d| d.severity == oxc_diagnostics::Severity::Error).collect() }
 }

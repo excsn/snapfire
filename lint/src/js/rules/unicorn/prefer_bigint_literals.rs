@@ -5,13 +5,12 @@ use oxc_diagnostics::OxcDiagnostic;
 use crate::js::declare_rule;
 use oxc_semantic::IsGlobalReference;
 use oxc_span::{GetSpan, Span};
-use oxc_syntax::number::{BigintBase, NumberBase};
 
 use crate::js::{
     AstNode,
     context::LintContext,
     rule::Rule,
-    utils::{integer_literal_loses_precision, pad_fix_with_token_boundary},
+    utils::{BigintBase, NumberBase, integer_literal_loses_precision, number_base, pad_fix_with_token_boundary},
 };
 
 fn prefer_bigint_literals_diagnostic(span: Span) -> OxcDiagnostic {
@@ -132,7 +131,7 @@ impl Rule for PreferBigintLiterals {
                             .with_note("Integer literal loses precision"),
                     );
                 } else if let Some(mut replacement) =
-                    bigint_literal_from_numeric(raw_text, numeric_literal.base)
+                    bigint_literal_from_numeric(raw_text, number_base(numeric_literal))
                 {
                     ctx.diagnostic_with_fix(
                         prefer_bigint_literals_diagnostic(arg.span()),

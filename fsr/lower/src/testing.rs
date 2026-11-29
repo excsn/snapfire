@@ -709,7 +709,7 @@ fn binding_of(parsed: &Parsed, pat: &js::BindingPattern) -> Lowered<Binding> {
         let (field, local) = match prop {
           crate::syntax::PatProp::Assign(a) => (a.key.name.to_string(), a.key.name.to_string()),
           crate::syntax::PatProp::KeyValue(kv) => {
-            let key = prop_name(&kv.key, kv.computed).ok_or_else(|| parsed.residue(kv.key.span(), "a computed field"))?;
+            let key = prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| parsed.residue(kv.key.span(), "a computed field"))?;
             let js::BindingPattern::BindingIdentifier(local) = &kv.value else {
               return Err(parsed.residue(kv.value.span(), "a nested pattern"));
             };
@@ -893,7 +893,7 @@ impl<'a> TestLowerer<'a> {
       let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { continue };
       match crate::syntax::prop_of(prop) {
         crate::syntax::Prop::Shorthand(id) if id.name.as_str() == "data" => return self.lowerer.expr(&prop.value),
-        crate::syntax::Prop::KeyValue(kv) if prop_name(&kv.key, kv.computed).as_deref() == Some("data") => return self.lowerer.expr(&kv.value),
+        crate::syntax::Prop::KeyValue(kv) if prop_name(&kv.key, kv.key.is_computed()).as_deref() == Some("data") => return self.lowerer.expr(&kv.value),
         _ => {}
       }
     }
@@ -1103,7 +1103,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
             js::ObjectPropertyKind::SpreadProperty(spread) => entries.push(Entry::Spread(self.lowerer.expr(&spread.argument)?)),
             js::ObjectPropertyKind::ObjectProperty(p) => match crate::syntax::prop_of(p) {
               crate::syntax::Prop::KeyValue(kv) => {
-                let key = prop_name(&kv.key, kv.computed).ok_or_else(|| self.lowerer.residue(kv.key.span(), "a computed key beside a matcher"))?;
+                let key = prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| self.lowerer.residue(kv.key.span(), "a computed key beside a matcher"))?;
                 entries.push(Entry::Field(key, self.expected(&kv.value)?));
               }
               crate::syntax::Prop::Shorthand(id) => {
@@ -1298,7 +1298,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
     };
     match crate::syntax::prop_of(p) {
       crate::syntax::Prop::KeyValue(kv) => {
-        let key = prop_name(&kv.key, kv.computed).ok_or_else(|| self.parsed.residue(kv.key.span(), "a computed key in a mock"))?;
+        let key = prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| self.parsed.residue(kv.key.span(), "a computed key in a mock"))?;
         Ok((key, &kv.value))
       }
       other => Err(self.parsed.residue(other.span(), "a mock entry must be `key: value`")),

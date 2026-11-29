@@ -124,7 +124,7 @@ pub(crate) fn describe(id: String, class: &js::Class) -> ClassInfo {
   for member in &class.body.body {
     match member {
       js::ClassElement::MethodDefinition(m) => {
-        let Some(name) = member_name(&m.key, m.computed) else { continue };
+        let Some(name) = member_name(&m.key, m.key.is_computed()) else { continue };
         let list = match (m.r#static, m.kind) {
           (_, js::MethodDefinitionKind::Constructor) => continue,
           (false, js::MethodDefinitionKind::Method) => &mut info.methods,
@@ -136,7 +136,7 @@ pub(crate) fn describe(id: String, class: &js::Class) -> ClassInfo {
         list.push(name);
       }
       js::ClassElement::PropertyDefinition(p) if p.r#static => {
-        if let Some(name) = member_name(&p.key, p.computed) {
+        if let Some(name) = member_name(&p.key, p.key.is_computed()) {
           info.static_fields.push(name);
         }
       }
@@ -269,7 +269,7 @@ fn field_kinds(class: &js::Class, aliases: &[(String, crate::AliasKind)]) -> Vec
       if p.r#static {
         continue;
       }
-      let (Some(name), Some(kind)) = (member_name(&p.key, p.computed), p.type_annotation.as_deref().and_then(|t| crate::Kind::of_type_in(&t.type_annotation, aliases)).or_else(|| p.value.as_ref().and_then(crate::made_kind))) else { continue };
+      let (Some(name), Some(kind)) = (member_name(&p.key, p.key.is_computed()), p.type_annotation.as_deref().and_then(|t| crate::Kind::of_type_in(&t.type_annotation, aliases)).or_else(|| p.value.as_ref().and_then(crate::made_kind))) else { continue };
       out.push((name, kind));
     }
   }
@@ -373,7 +373,7 @@ fn constructor(lowerer: &mut Lowerer<'_>, id: &str, parent: Option<&str>, class:
       if prop.r#static {
         continue;
       }
-      let Some(key) = member_name(&prop.key, prop.computed) else { return Err(lowerer.residue(prop.span, "a computed class field")) };
+      let Some(key) = member_name(&prop.key, prop.key.is_computed()) else { return Err(lowerer.residue(prop.span, "a computed class field")) };
       let value = match &prop.value {
         Some(value) => {
           let mut value = b.copy(value);

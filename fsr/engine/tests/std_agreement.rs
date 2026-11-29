@@ -65,9 +65,7 @@ impl Browser {
     // Bare QuickJS has no TextEncoder; this one writes the UTF-8 bytes a browser's does.
     context.with(|ctx| ctx.eval::<(), _>("globalThis.TextEncoder = class { encode(s) { return Uint8Array.from(unescape(encodeURIComponent(s)), (c) => c.charCodeAt(0)); } };").unwrap());
     let promise = context.with(|ctx| Persistent::save(&ctx, Module::import(&ctx, std_js.to_str().unwrap()).unwrap()));
-    while runtime.is_job_pending() {
-      runtime.execute_pending_job().unwrap();
-    }
+    context.with(|ctx| ctx.drain_jobs().unwrap());
     context.with(|ctx| {
       let namespace: Object = promise.restore(&ctx).unwrap().result::<Object>().expect("settled").unwrap_or_else(|_| panic!("importing std.js: {:?}", ctx.catch()));
       ctx.globals().set("__std", namespace).unwrap();

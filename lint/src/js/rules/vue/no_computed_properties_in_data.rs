@@ -142,7 +142,7 @@ fn collect_computed_names<'a>(options: &ObjectExpression<'a>) -> FxHashSet<&'a s
         .properties
         .iter()
         .filter_map(|entry| match entry {
-            ObjectPropertyKind::ObjectProperty(prop) if !prop.computed => Some(prop),
+            ObjectPropertyKind::ObjectProperty(prop) if !prop.key.is_computed() => Some(prop),
             _ => None,
         })
         // Numeric keys are not valid identifiers to reference via `this`.

@@ -170,9 +170,9 @@ impl Menus {
     }
     attach(&bar, window)?;
     let proxy = Mutex::new(proxy);
-    MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+    MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
       let _ = proxy.lock().send_event(Shown::Menu(event.id));
-    }));
+    })));
     Ok(Self { bar, commands, app: Vec::new(), app_items: Vec::new() })
   }
 

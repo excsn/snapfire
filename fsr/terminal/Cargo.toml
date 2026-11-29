@@ -13,5 +13,5 @@ repository = { workspace = true }
 
 [dependencies]
 base64 = "0.23"
-taffy = { version = "0.15", default-features = false, features = ["std", "taffy_tree", "flexbox", "content_size"] }
+taffy = { version = "0.16", default-features = false, features = ["std", "taffy_tree", "flexbox", "content_size"] }
 unicode-width = "0.2"

@@ -16,7 +16,7 @@ license = { workspace = true }
 
 [dependencies]
 bitflags = "2.13"
-convert_case = "0.10"
+convert_case = "0.12"
 cow-utils = "0.1.3"
 fast-glob = "1.1"
 globset = "0.4"
@@ -27,20 +27,20 @@ javascript-globals = "2"
 lazy-regex = "3.6"
 markdown = "1"
 memchr = "2.8"
-oxc_allocator = "0.155"
-oxc_ast = "0.155"
-oxc_ast_visit = "0.155"
-oxc_cfg = "0.155"
-oxc_codegen = { version = "0.155", default-features = false }
-oxc_diagnostics = "0.155"
-oxc_ecmascript = { version = "0.155", features = ["side_effects"] }
+oxc_allocator = "0.160"
+oxc_ast = "0.160"
+oxc_ast_visit = "0.160"
+oxc_cfg = "0.160"
+oxc_codegen = { version = "0.160", default-features = false }
+oxc_diagnostics = "0.160"
+oxc_ecmascript = { version = "0.160", features = ["side_effects"] }
 oxc_index = "5"
-oxc_parser = "0.155"
-oxc_regular_expression = "0.155"
-oxc_semantic = { version = "0.155", features = ["cfg", "linter"] }
-oxc_span = "0.155"
-oxc_str = { version = "0.155", features = ["serialize"] }
-oxc_syntax = "0.155"
+oxc_parser = "0.160"
+oxc_regular_expression = "0.160"
+oxc_semantic = { version = "0.160", features = ["cfg", "linter"] }
+oxc_span = "0.160"
+oxc_str = { version = "0.160", features = ["serialize"] }
+oxc_syntax = "0.160"
 parking_lot = "0.13"
 phf = { version = "0.14", features = ["macros"] }
 rustc-hash = "2"

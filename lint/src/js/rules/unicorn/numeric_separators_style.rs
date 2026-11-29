@@ -3,14 +3,19 @@
 use cow_utils::CowUtils;
 use oxc_ast::{
     AstKind,
-    ast::{BigIntLiteral, BigintBase, NumberBase, NumericLiteral},
+    ast::{BigIntLiteral, NumericLiteral},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use crate::js::declare_rule;
 use oxc_span::Span;
 use serde::{Deserialize, Serialize};
 
-use crate::js::{AstNode, context::LintContext, rule::Rule};
+use crate::js::{
+    AstNode,
+    context::LintContext,
+    rule::Rule,
+    utils::{BigintBase, NumberBase, bigint_base, number_base},
+};
 
 fn numeric_separators_style_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Invalid group length in numeric value.")
@@ -228,7 +233,7 @@ impl Rule for NumericSeparatorsStyle {
         match node.kind() {
             AstKind::NumericLiteral(number) => {
                 let raw = number.raw.as_ref().unwrap().as_str();
-                if !raw.contains('_') && self.skip_number_separator(number.base) {
+                if !raw.contains('_') && self.skip_number_separator(number_base(number)) {
                     return;
                 }
 
@@ -243,7 +248,7 @@ impl Rule for NumericSeparatorsStyle {
             }
             AstKind::BigIntLiteral(number) => {
                 let raw = number.raw.unwrap().as_str();
-                if !raw.contains('_') && self.skip_bigint_separator(number.base) {
+                if !raw.contains('_') && self.skip_bigint_separator(bigint_base(number)) {
                     return;
                 }
 
@@ -283,10 +288,8 @@ impl NumericSeparatorsStyle {
     }
 
     fn format_number(&self, number: &NumericLiteral) -> String {
-        use oxc_syntax::number::NumberBase;
-
         let raw = number.raw.as_ref().unwrap();
-        match number.base {
+        match number_base(number) {
             NumberBase::Binary => self.format_binary(raw),
             NumberBase::Decimal | NumberBase::Float => self.format_decimal(raw),
             NumberBase::Hex => self.format_hex(raw),
@@ -295,10 +298,8 @@ impl NumericSeparatorsStyle {
     }
 
     fn format_bigint(&self, number: &BigIntLiteral, raw: &str) -> String {
-        use oxc_syntax::number::BigintBase;
-
         let raw_without_bigint_n_suffix = &raw[..raw.len() - 1];
-        let mut formatted = match number.base {
+        let mut formatted = match bigint_base(number) {
             BigintBase::Binary => self.format_binary(raw_without_bigint_n_suffix),
             BigintBase::Decimal => self.format_decimal(raw_without_bigint_n_suffix),
             BigintBase::Hex => self.format_hex(raw_without_bigint_n_suffix),

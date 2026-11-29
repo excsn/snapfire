@@ -1,11 +1,71 @@
 // Derived from oxc_linter at oxc crates_v0.155.0, MIT License, Copyright (c) 2024-present VoidZero Inc. & Contributors.
 
 use cow_utils::CowUtils;
-use oxc_ast::ast::NumericLiteral;
-use oxc_syntax::number::NumberBase;
+use oxc_ast::ast::{BigIntLiteral, NumericLiteral};
 use std::borrow::Cow;
 
 const MAX_OBVIOUSLY_SAFE_SIGNIFICANT_DIGITS: usize = 15;
+
+/// The base oxc's lexer gave a numeric literal before oxc 0.160 dropped the field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NumberBase {
+    Float,
+    Decimal,
+    Binary,
+    Octal,
+    Hex,
+}
+
+impl NumberBase {
+    pub fn is_base_10(self) -> bool {
+        matches!(self, Self::Float | Self::Decimal)
+    }
+}
+
+/// The base of a bigint literal, as `NumberBase` for a number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BigintBase {
+    Decimal,
+    Binary,
+    Octal,
+    Hex,
+}
+
+/// `node`'s base read from its source text the way oxc 0.155's lexer read it: a `0b`, `0o` or `0x` prefix, a legacy
+/// octal of `0` and the digits 0 to 7, a float when it has a decimal point or an exponent with a fraction, else decimal.
+pub fn number_base(node: &NumericLiteral) -> NumberBase {
+    let Some(raw) = node.raw.as_ref().map(|raw| raw.as_str()) else {
+        return if node.value.fract() == 0.0 { NumberBase::Decimal } else { NumberBase::Float };
+    };
+    let bytes = raw.as_bytes();
+    if bytes.len() > 1 && bytes[0] == b'0' {
+        match bytes[1] {
+            b'b' | b'B' => return NumberBase::Binary,
+            b'o' | b'O' => return NumberBase::Octal,
+            b'x' | b'X' => return NumberBase::Hex,
+            b'0'..=b'7' if bytes[1..].iter().all(|b| matches!(b, b'0'..=b'7')) => return NumberBase::Octal,
+            _ => {}
+        }
+    }
+    if raw.contains('.') {
+        NumberBase::Float
+    } else if raw.contains(['e', 'E']) && node.value.fract() != 0.0 {
+        NumberBase::Float
+    } else {
+        NumberBase::Decimal
+    }
+}
+
+/// `node`'s base read from its `0b`, `0o` or `0x` prefix, else decimal.
+pub fn bigint_base(node: &BigIntLiteral) -> BigintBase {
+    let raw = node.raw.as_ref().map_or("", |raw| raw.as_str()).as_bytes();
+    match (raw.first(), raw.get(1)) {
+        (Some(b'0'), Some(b'b' | b'B')) => BigintBase::Binary,
+        (Some(b'0'), Some(b'o' | b'O')) => BigintBase::Octal,
+        (Some(b'0'), Some(b'x' | b'X')) => BigintBase::Hex,
+        _ => BigintBase::Decimal,
+    }
+}
 
 struct RawNum<'a> {
     int: &'a str,
@@ -292,7 +352,7 @@ fn normalize(num: &str, parse_as_float: bool) -> Option<ScientificNotation<'_>> 
 }
 
 pub fn loses_precision(node: &'_ NumericLiteral) -> bool {
-    if node.base.is_base_10() {
+    if number_base(node).is_base_10() {
         base_ten_loses_precision(node)
     } else {
         not_base_ten_loses_precision(node)
@@ -499,7 +559,7 @@ fn to_precision(mut num: f64, precision: usize) -> String {
 /// Unlike `loses_precision`, integer fixes must preserve every digit, including trailing zeros.
 pub fn integer_literal_loses_precision(node: &NumericLiteral) -> bool {
     let raw = node.raw.as_ref().unwrap().as_str();
-    if node.base != NumberBase::Decimal || raw.contains(['e', 'E']) {
+    if number_base(node) != NumberBase::Decimal || raw.contains(['e', 'E']) {
         return loses_precision(node);
     }
 

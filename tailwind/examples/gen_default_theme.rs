@@ -17,8 +17,8 @@ fn quote(s: &str) -> String {
 fn key(k: &PropertyKey) -> String {
   match k {
     PropertyKey::StaticIdentifier(id) => id.name.to_string(),
-    PropertyKey::StringLiteral(s) => s.value.display().to_string(),
-    PropertyKey::NumericLiteral(n) => n.raw.map(|r| r.to_string()).unwrap_or_else(|| n.value.to_string()),
+    PropertyKey::StaticStringLiteral(s) | PropertyKey::StringLiteral(s) => s.value.display().to_string(),
+    PropertyKey::StaticNumericLiteral(n) | PropertyKey::NumericLiteral(n) => n.raw.map(|r| r.to_string()).unwrap_or_else(|| n.value.to_string()),
     other => panic!("unsupported key {other:?}"),
   }
 }

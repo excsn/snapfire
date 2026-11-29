@@ -27,7 +27,7 @@ impl<'a> Lowerer<'a> {
     let granularity = made.arguments.get(1).map(|options| match crate::syntax::arg_expr(options) {
       js::Expression::ObjectExpression(obj) => obj.properties.iter().find_map(|prop| match prop {
         js::ObjectPropertyKind::ObjectProperty(prop) => match crate::syntax::prop_of(prop) {
-          crate::syntax::Prop::KeyValue(kv) if prop_name(&kv.key, kv.computed).as_deref() == Some("granularity") => Some(match &kv.value {
+          crate::syntax::Prop::KeyValue(kv) if prop_name(&kv.key, kv.key.is_computed()).as_deref() == Some("granularity") => Some(match &kv.value {
             js::Expression::StringLiteral(s) => crate::lossy(s.value),
             _ => String::new(),
           }),
@@ -115,7 +115,7 @@ impl<'a> Lowerer<'a> {
       for prop in &obj.properties {
         let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return Err(self.residue(obj.span, format!("a spread in `Intl.{formatter}` options"))) };
         let crate::syntax::Prop::KeyValue(kv) = crate::syntax::prop_of(prop) else { return Err(self.residue(obj.span, format!("an `Intl.{formatter}` option written other than `key: value`"))) };
-        let key = prop_name(&kv.key, kv.computed).ok_or_else(|| self.residue(kv.key.span(), format!("a computed `Intl.{formatter}` option")))?;
+        let key = prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| self.residue(kv.key.span(), format!("a computed `Intl.{formatter}` option")))?;
         options.push((key, &kv.value));
       }
     }
@@ -155,7 +155,7 @@ impl<'a> Lowerer<'a> {
     let Some(js::Expression::ObjectExpression(obj)) = made.get(1).map(|a| strip_parens(crate::syntax::arg_expr(a))) else { return Ok(None) };
     let [js::ObjectPropertyKind::ObjectProperty(prop)] = &obj.properties[..] else { return Ok(None) };
     let crate::syntax::Prop::KeyValue(kv) = crate::syntax::prop_of(prop) else { return Ok(None) };
-    let (Some("timeZone"), js::Expression::StringLiteral(zone)) = (prop_name(&kv.key, kv.computed).as_deref(), &kv.value) else { return Ok(None) };
+    let (Some("timeZone"), js::Expression::StringLiteral(zone)) = (prop_name(&kv.key, kv.key.is_computed()).as_deref(), &kv.value) else { return Ok(None) };
     let (locale, _) = self.intl_made("DateTimeFormat", &made[..1])?;
     Ok(Some(self.numeric_in_zone(value, &crate::lossy(zone.value), locale, mode)))
   }

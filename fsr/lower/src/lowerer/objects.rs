@@ -14,7 +14,7 @@ impl<'a> Lowerer<'a> {
           js::ObjectPropertyKind::ObjectProperty(p) => match crate::syntax::prop_of(p) {
             crate::syntax::Prop::Shorthand(id) => args.push((id.name.to_string(), self.ident(id)?)),
             crate::syntax::Prop::KeyValue(kv) => {
-              let key = prop_name(&kv.key, kv.computed).ok_or_else(|| self.residue(kv.key.span(), "a computed argument name"))?;
+              let key = prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| self.residue(kv.key.span(), "a computed argument name"))?;
               args.push((key, self.expr(&kv.value)?));
             }
             other => return Err(self.residue(other.span(), "a method in the arguments")),

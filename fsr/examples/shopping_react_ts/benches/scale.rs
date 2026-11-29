@@ -14,7 +14,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use criterion::{BenchmarkId, Criterion, black_box, criterion_group, criterion_main};
+use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
+use std::hint::black_box;
 use snapfire_fsr_cli::spec::prepare;
 use snapfire_fsr_cli::{Options, build};
 use snapfire_fsr_core::{Value, ValueMap};

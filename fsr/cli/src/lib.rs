@@ -266,9 +266,8 @@ impl From<snapfire_fsr_desktop::Error> for BuildError {
 }
 
 impl BuildError {
-  /// A failed request to `url`, with every cause reqwest wraps, since its own message names none of them.
-  pub(crate) fn http(url: String, error: reqwest::Error) -> Self {
-    let error = error.without_url();
+  /// A failed request to `url`, with every cause the error wraps.
+  pub(crate) fn http(url: String, error: fibre_http::Error) -> Self {
     let mut message = error.to_string();
     let mut source = std::error::Error::source(&error);
     while let Some(cause) = source {

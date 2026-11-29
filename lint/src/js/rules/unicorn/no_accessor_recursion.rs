@@ -279,10 +279,10 @@ fn get_member_expr_key_name<'a>(expr: &MemberExpressionKind<'a>) -> Option<JSStr
 fn is_property_or_method_def<'a>(parent: &'a AstNode<'a>) -> bool {
     match parent.kind() {
         AstKind::ObjectProperty(obj_prop) => {
-            !obj_prop.computed && matches!(obj_prop.kind, PropertyKind::Get | PropertyKind::Set)
+            !obj_prop.key.is_computed() && matches!(obj_prop.kind, PropertyKind::Get | PropertyKind::Set)
         }
         AstKind::MethodDefinition(method_def) => {
-            !method_def.computed
+            !method_def.key.is_computed()
                 && matches!(method_def.kind, MethodDefinitionKind::Get | MethodDefinitionKind::Set)
         }
         _ => false,

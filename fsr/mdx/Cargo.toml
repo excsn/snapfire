@@ -21,11 +21,11 @@ highlight = ["dep:syntect", "dep:two-face"]
 frontmatter = ["dep:yaml-rust2", "dep:toml"]
 
 [dependencies]
-oxc_allocator = "0.155"
-oxc_ast = "0.155"
-oxc_diagnostics = "0.155"
-oxc_parser = "0.155"
-oxc_span = "0.155"
+oxc_allocator = "0.160"
+oxc_ast = "0.160"
+oxc_diagnostics = "0.160"
+oxc_parser = "0.160"
+oxc_span = "0.160"
 markdown = "1"
 serde_json.workspace = true
 thiserror = "2"

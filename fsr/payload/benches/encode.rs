@@ -1,4 +1,5 @@
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{criterion_group, criterion_main, Criterion};
+use std::hint::black_box;
 use snapfire_fsr_core::{ModuleId, Node, TypedArray, Value, ValueMap};
 use snapfire_fsr_payload::{html_serialize, serialize_page, value_to_json};
 

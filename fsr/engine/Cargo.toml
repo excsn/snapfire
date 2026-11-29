@@ -14,10 +14,10 @@ repository = { workspace = true }
 readme = "README.md"
 
 [dependencies]
-fibre = "0.6"
+fibre = "0.7"
 futures-util = "0.3"
 parking_lot = "0.13"
-rquickjs = { version = "0.14", features = ["loader"] }
+rquickjs = { version = "0.15", features = ["loader"] }
 thiserror = "2"
 tokio = { version = "1", features = ["rt"] }
 

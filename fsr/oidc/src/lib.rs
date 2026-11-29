@@ -176,7 +176,7 @@ struct Keys {
 /// service holds and the host does not.
 pub struct OidcProvider {
   config: OidcConfig,
-  http: reqwest::Client,
+  http: fibre_http::AsyncClient,
   discovery: Mutex<Option<(Arc<Discovery>, Instant)>>,
   keys: Mutex<Keys>,
 }
@@ -215,7 +215,7 @@ fn invalid(why: impl Into<String>) -> AuthError {
 
 impl OidcProvider {
   pub fn new(config: OidcConfig) -> Self {
-    Self { config, http: reqwest::Client::new(), discovery: Mutex::new(None), keys: Mutex::new(Keys { set: Vec::new(), fetched: None }) }
+    Self { config, http: fibre_http::AsyncClient::new(), discovery: Mutex::new(None), keys: Mutex::new(Keys { set: Vec::new(), fetched: None }) }
   }
 
   pub fn config(&self) -> &OidcConfig {

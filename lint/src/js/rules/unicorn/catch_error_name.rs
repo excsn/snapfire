@@ -10,7 +10,7 @@ use oxc_diagnostics::OxcDiagnostic;
 use crate::js::declare_rule;
 use oxc_span::Span;
 use oxc_str::CompactStr;
-use oxc_syntax::{identifier::is_identifier_name, symbol::SymbolId};
+use oxc_syntax::{identifier::is_identifier_name, scope::ScopeId, symbol::SymbolId};
 use serde::Deserialize;
 
 use crate::js::{
@@ -131,7 +131,11 @@ impl Rule for CatchErrorName {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::CatchParameter(catch_param) => {
-                self.check_binding_identifier(ctx, &catch_param.pattern);
+                let body = match ctx.nodes().parent_kind(node.id()) {
+                    AstKind::CatchClause(clause) => Some(clause.body.scope_id()),
+                    _ => None,
+                };
+                self.check_binding_identifier(ctx, &catch_param.pattern, body);
             }
             AstKind::CallExpression(call_expr) => {
                 if let Some(member_expr) = call_expr.callee.as_member_expression() {
@@ -189,10 +193,11 @@ impl CatchErrorName {
         };
 
         let Some(arg) = first_arg else { return };
-        self.check_binding_identifier(ctx, &arg.pattern);
+        self.check_binding_identifier(ctx, &arg.pattern, None);
     }
 
-    fn check_binding_identifier(&self, ctx: &LintContext, binding_pattern_kind: &BindingPattern) {
+    /// `body` is a catch clause's block, whose bindings oxc keeps in a scope below the parameter's.
+    fn check_binding_identifier(&self, ctx: &LintContext, binding_pattern_kind: &BindingPattern, body: Option<ScopeId>) {
         if let BindingPattern::BindingIdentifier(binding_ident) = binding_pattern_kind {
             if self.is_name_allowed(&binding_ident.name) {
                 return;
@@ -204,7 +209,7 @@ impl CatchErrorName {
                 return;
             }
 
-            let fixed_name = self.get_fixed_name(ctx, symbol_id);
+            let fixed_name = self.get_fixed_name(ctx, symbol_id, body);
             ctx.diagnostic_with_fix(
                 catch_error_name_diagnostic(
                     binding_ident.name.as_str(),
@@ -237,12 +242,13 @@ impl CatchErrorName {
         }
     }
 
-    fn get_fixed_name(&self, ctx: &LintContext, symbol_id: SymbolId) -> CompactStr {
+    fn get_fixed_name(&self, ctx: &LintContext, symbol_id: SymbolId, body: Option<ScopeId>) -> CompactStr {
         let scoping = ctx.scoping();
         let scope_id = scoping.symbol_scope_id(symbol_id);
         let mut name = self.name.clone().into_compact_string();
 
         while scoping.find_binding(scope_id, name.as_str().into()).is_some()
+            || body.is_some_and(|body| scoping.get_binding(body, name.as_str().into()).is_some())
             || scoping.get_resolved_references(symbol_id).any(|reference| {
                 scoping.find_binding(reference.scope_id(), name.as_str().into()).is_some()
             })

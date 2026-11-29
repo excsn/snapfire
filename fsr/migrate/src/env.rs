@@ -233,7 +233,7 @@ fn route_component(tree: &mut Tree, path: &str, kind: &str, text: &str, parsed: 
     Some((param, BindingPattern::ObjectPattern(obj))) => {
       let pattern = parsed.range(obj.span);
       let have: Vec<String> = obj.properties.iter().filter_map(|p| match &p.key {
-        js::PropertyKey::StaticIdentifier(i) if !p.computed => Some(i.name.to_string()),
+        js::PropertyKey::StaticIdentifier(i) if !p.key.is_computed() => Some(i.name.to_string()),
         _ => None,
       }).collect();
       let added: Vec<&str> = names.iter().copied().filter(|n| !have.iter().any(|h| h == n)).collect();

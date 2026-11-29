@@ -271,7 +271,7 @@ fn literal(expression: &Expression<'_>) -> Option<Value> {
         let ObjectPropertyKind::ObjectProperty(property) = property else { return None };
         let key = match &property.key {
           PropertyKey::StaticIdentifier(id) => id.name.to_string(),
-          PropertyKey::StringLiteral(s) => s.value.as_str()?.to_owned(),
+          PropertyKey::StaticStringLiteral(s) | PropertyKey::StringLiteral(s) => s.value.as_str()?.to_owned(),
           _ => return None,
         };
         map.insert(key, literal(&property.value)?);
