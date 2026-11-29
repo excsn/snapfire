@@ -362,7 +362,7 @@ impl Project {
     }
     let shell = App::open(app, options)?;
     let cargo = shell.dir.parent().map(Path::to_path_buf).filter(|p| p.join("Cargo.toml").is_file());
-    let sites = site_apps(&shell.dir);
+    let sites = path_sites(&shell.dir).into_iter().map(|(_, dir)| dir);
     let mut apps = vec![shell];
     for dir in sites {
       let mut options = DevOptions::beside(&dir);
@@ -553,13 +553,14 @@ fn shell_under(app: &Path, options: &DevOptions) -> Result<Option<PathBuf>, Buil
 
 /// The app directory of every site the shell's configuration mounts from a path: those are
 /// working trees the loop builds. A `name@version` row is a release and is served as it is.
-fn site_apps(shell: &Path) -> Vec<PathBuf> {
+/// The sites `shell`'s `[sites]` table mounts from a working tree, `version = "path"`, by name with each one's app directory. A site mounted by version is already packed and is not listed.
+pub fn path_sites(shell: &Path) -> Vec<(String, PathBuf)> {
   let root = crate::serve::project_root(shell);
   let Ok(config) = Config::load(&root) else { return Vec::new() };
   let resolved = match snapfire_fsr_sites::resolve(&config) {
     Ok(resolved) => resolved,
     Err(e) => {
-      eprintln!("dev: sites not built: {e}");
+      eprintln!("sites not built: {e}");
       return Vec::new();
     }
   };
@@ -567,9 +568,9 @@ fn site_apps(shell: &Path) -> Vec<PathBuf> {
     .into_iter()
     .filter(|site| site.version == "path")
     .filter_map(|site| match Config::load(&site.artifact) {
-      Ok(config) => Some(config.app),
+      Ok(config) => Some((site.name, config.app)),
       Err(e) => {
-        eprintln!("dev: site {} not built: {e}", site.name);
+        eprintln!("site {} not built: {e}", site.name);
         None
       }
     })

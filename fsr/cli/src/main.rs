@@ -171,7 +171,7 @@ struct Run {
   args: Vec<String>,
 }
 
-#[derive(Args)]
+#[derive(Args, Clone)]
 struct Build {
   /// The application directory.
   app_dir: PathBuf,
@@ -241,7 +241,7 @@ struct Check {
   typecheck: TypecheckFlags,
 }
 
-#[derive(Args)]
+#[derive(Args, Clone)]
 struct TypecheckFlags {
   /// Builds without typechecking.
   #[arg(long)]
@@ -707,7 +707,13 @@ fn run_build(args: &Build) -> Result<bool, ExitCode> {
   types_row(emitted.checked.as_ref(), args.verbose);
   let clean = emitted.checked.as_ref().is_none_or(|checked| checked.errors() == 0);
   snapfire_fsr_cli::dev::run_programs("after", &programs.after, &programs, &mut declared).map_err(failed)?;
-  Ok(clean)
+  let mut sites_clean = true;
+  for (name, dir) in snapfire_fsr_cli::dev::path_sites(&args.app_dir) {
+    println!("site {name}: {}", dir.display());
+    let site = Build { app_dir: dir, shell: None, slot: None, public_path: None, ..args.clone() };
+    sites_clean &= run_build(&site)?;
+  }
+  Ok(clean && sites_clean)
 }
 
 #[cfg(feature = "desktop")]

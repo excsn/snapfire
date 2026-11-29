@@ -209,6 +209,7 @@ Feature `web` (on by default) adds `fsr prerender`, `fsr bundle`, `fsr census`, 
 
 * `fsr build <app dir> [--shell <module id>] [--slot <name>] [--public-path <prefix>] [--snapfirec <path>] [--strict] [--verbose] [--no-typecheck] [--tsc <path>] [--tsc-version <version>] [--snapfiretc <path>]`
 * Runs the `[build] before` programs, then `assemble`, then the `[build] after` programs, each through `dev::run_programs`.
+* Then builds each site `dev::path_sites` lists the same way, with the same flags but `--shell`, `--slot` and `--public-path`, after printing `site <name>: <dir>`. The exit status is a failure when the shell or any site failed.
 * Prints the report to stdout.
 * Writes `generated/plan.sexp`, `generated/locale.data`, `generated/contracts/<client>.json` per document, `generated/contracts/schemas.json`, `generated/uploads.d.ts`, `generated/native.d.ts`, `generated/tools.json`, `generated/services.d.ts`, `generated/elements.d.ts`, `generated/host.ts`, `generated/islands.ts`, `generated/client.ts`, `tsconfig.json` and `tsconfig.build.json`, each under `<app dir>`.
 * Then bundles the browser modules into `<app dir>/dist/` with `snapfirec`.
@@ -281,6 +282,7 @@ Feature `web` (on by default) adds `fsr prerender`, `fsr bundle`, `fsr census`, 
 * `dev::run_program(root: &Path, key: &str, project: &Path, app: &Path) -> Result<Vec<PathBuf>, BuildError>`: `cargo build --message-format=json-render-diagnostics` in `project` with `OWNS_BUILD` set, then its one binary run from `root` with `FSR_ROOT` and `FSR_APP` set.
 * `run_program` returns the paths its `DECLARE` lines named, resolved against `root`. It prints every other line.
 * A missing `Cargo.toml`, a failed build, a build that made other than one binary and a non-zero exit are each `BuildError::Dev` naming `[build] <key> <project>`.
+* `dev::path_sites(shell: &Path) -> Vec<(String, PathBuf)>`: each site the `[sites]` table beside `shell` mounts with `version = "path"`, by name with its app directory. A table that does not resolve leaves every site out. A site whose configuration does not load is left out. Each prints a line on stderr.
 
 ### fsr run
 

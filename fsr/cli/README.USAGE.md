@@ -2407,13 +2407,7 @@ fsr build app
 cargo build --release
 ```
 
-A shell with sites builds the shell first, since each site reads the shell's `generated/shell.json`:
-
-```sh
-fsr build app
-fsr build sites/docs/app
-cargo build --release
-```
+A shell with sites builds each site its `[sites]` table mounts with `version = "path"` after the shell, since each site reads the shell's `generated/shell.json`. One `fsr build app` does all of it and prints `site <name>: <dir>` before each site's report. A site mounted by version is already packed and is not built.
 
 `fsr dev` does both on every change. Content an application compiles from, such as markdown turned into a module, is written by a `[build] before` program, which `fsr build` and `fsr dev` run ahead of the build.
 

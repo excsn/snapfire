@@ -449,3 +449,21 @@ fn a_sites_add_of_a_framework_its_shell_serves_drops_the_sites_own_copy() {
   let map = read_import_map(&app, &layout).unwrap();
   assert_eq!(map["imports"]["react"], "/static/js/vendor/react/react.bundle.mjs");
 }
+
+#[test]
+fn building_a_shell_builds_each_site_it_mounts_by_path_after_it() {
+  let (shell, site) = pair("build");
+  sites::link(&shell, &site, "/handbook", None).unwrap();
+  let snapfire = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/debug");
+  let out = std::process::Command::new(env!("CARGO_BIN_EXE_fsr"))
+    .arg("build")
+    .arg(shell.join("app"))
+    .env("PATH", format!("{}:{}", snapfire.display(), std::env::var("PATH").unwrap_or_default()))
+    .output()
+    .unwrap();
+  let printed = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+  assert!(out.status.success(), "{printed}");
+  assert!(shell.join("app/generated/plan.sexp").is_file(), "{printed}");
+  assert!(site.join("app/generated/plan.sexp").is_file(), "the site a fsr dev of the shell serves is built by a fsr build of it: {printed}");
+  assert!(printed.contains("handbook"), "the site's build is reported under its name: {printed}");
+}
