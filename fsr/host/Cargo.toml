@@ -125,6 +125,7 @@ snapfire_fsr_test_internal = { path = "../test_internal" }
 # The tests sign in, so they build the host with every sign-in method.
 snapfire_fsr_host = { path = ".", features = ["auth", "oidc", "passkey", "share_cards", "http", "intl_compiled"] }
 snapfire_fsr_macros.workspace = true
+snapfire_i18n = { path = "../../i18n", version = "0.2.0" }
 jsonschema = { version = "0", default-features = false }
 proptest = "1"
 bolero = "0.13"

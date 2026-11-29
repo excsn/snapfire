@@ -103,7 +103,7 @@ pub fn install_data(config: &crate::Config, plan: &str, lowers: bool) -> Result<
     };
     return Err(format!("{} was cut for the locales {} and the application now calls for {}; `fsr build` writes it again", path.display(), described(&held), described(&wanted)));
   }
-  IntlData::from_static(Box::leak(bytes.into_boxed_slice())).map_err(|e| format!("{}: {e}", path.display()))?.install();
+  IntlData::from_static(Box::leak(bytes.into_boxed_slice())).map_err(|e| format!("{}: {e}; `fsr build` writes it again", path.display()))?.install();
   Ok(())
 }
 

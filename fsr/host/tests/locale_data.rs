@@ -48,6 +48,20 @@ fn cut(locales: &[&str], default: &str, unlisted: Unlisted) -> Vec<u8> {
   IntlData::packed_from_compiled(&Cut::new(locales.iter().map(|tag| (*tag).to_owned()).collect(), default.to_owned(), unlisted))
 }
 
+/// A cut whose snapfire_i18n table names the schema after this version's.
+fn another_schema(locales: &[&str], default: &str, unlisted: Unlisted) -> Vec<u8> {
+  let listed = Cut::new(locales.iter().map(|tag| (*tag).to_owned()).collect(), default.to_owned(), unlisted);
+  let mut tables = snapfire_i18n::Data::embedded().trimmed(locales);
+  let (schema, other) = (snapfire_i18n::SCHEMA.to_string(), (snapfire_i18n::SCHEMA + 1).to_string());
+  let mut record = vec![2, schema.len() as u8, 0];
+  record.extend_from_slice(b"sV");
+  record.extend_from_slice(schema.as_bytes());
+  let at = tables.windows(record.len()).position(|window| window == record).expect("the cut holds the schema record");
+  assert_eq!(other.len(), schema.len());
+  tables[at + 5..at + record.len()].copy_from_slice(other.as_bytes());
+  IntlData::packed(snapfire_fsr_ir::intl_data::COMPILED_ICU, &tables, &listed)
+}
+
 #[test]
 fn a_host_formats_from_the_data_cut_for_its_locales_and_refuses_any_other() {
   let dir = app_dir();
@@ -56,6 +70,10 @@ fn a_host_formats_from_the_data_cut_for_its_locales_and_refuses_any_other() {
   std::fs::write(&file, b"not locale data").unwrap();
   let garbage = refusal(&dir);
   assert!(garbage.contains("locale.data") && garbage.contains("`fsr build` writes it again"), "{garbage}");
+
+  std::fs::write(&file, another_schema(&["fr-FR", "en"], "fr-FR", Unlisted::Error)).unwrap();
+  let schema = refusal(&dir);
+  assert!(schema.contains("locale.data") && schema.contains(&format!("laid out for snapfire_i18n schema {} and this version reads schema {}", snapfire_i18n::SCHEMA + 1, snapfire_i18n::SCHEMA)) && schema.contains("`fsr build` writes it again"), "{schema}");
 
   std::fs::write(&file, cut(&["en"], "en", Unlisted::Fallback)).unwrap();
   let other = refusal(&dir);
