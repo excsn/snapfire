@@ -36,7 +36,7 @@ One bare specifier is not residue: `@snapfire/fsr/client`, the standard library'
 | --- | --- | --- |
 | `new Intl.NumberFormat(locale, options).format(n)` | none | a server render, the browser and every host body |
 | `new Intl.NumberFormat(locale, { style: "currency", currency }).format(n)` | none | a server render, the browser and every host body |
-| `new Intl.DateTimeFormat(locale, { dateStyle, timeZone: "UTC" }).format(when)` | none | a server render, the browser and every host body |
+| `new Intl.DateTimeFormat(locale, options).format(when)` | none | a server render, the browser and every host body |
 | `new Intl.PluralRules(locale, options).select(n)` | none | a server render, the browser and every host body |
 | `new Intl.ListFormat(locale, options).format(items)` | none | a server render, the browser and every host body |
 | `new Intl.Collator(locale, options).compare(a, b)` | none | a server render, the browser and every host body |
@@ -56,9 +56,9 @@ One bare specifier is not residue: `@snapfire/fsr/client`, the standard library'
 | `formatter.formatToParts(value, unit) of an Intl.RelativeTimeFormat` | none | a server render, the browser and every host body |
 | `new Date(ms).toTimeString()` | none | every host body; in a component the browser fills it in |
 | `new Date(ms).toString(), String(date) and a date in a template` | none | every host body; in a component the browser fills it in |
-| `text.toLocaleUpperCase(locale)` | none | a server render, the browser and every host body |
-| `text.toLocaleLowerCase(locale)` | none | a server render, the browser and every host body |
-| `text.toLocaleUpperCase() and text.toLocaleLowerCase() with no locale` | none | every host body; in a component the browser fills it in |
+| `text.toLocaleUpperCase(locale), in a component the page's locale when none is given` | none | a server render, the browser and every host body |
+| `text.toLocaleLowerCase(locale), in a component the page's locale when none is given` | none | a server render, the browser and every host body |
+| `text.toLocaleUpperCase() and text.toLocaleLowerCase() with no locale in a body, under the system's` | none | every host body |
 | `a `timeZone` named in `Intl.DateTimeFormat` options` | none | a server render, the browser and every host body |
 | `Intl.DateTimeFormat().resolvedOptions().timeZone` | none | every host body; in a component the browser fills it in |
 | `formatter.formatToParts(date) of an Intl.DateTimeFormat` | none | a server render, the browser and every host body |

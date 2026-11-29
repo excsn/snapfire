@@ -122,7 +122,28 @@ The calls it covers:
 | `d.toLocaleDateString(...)`, `d.toLocaleTimeString(...)` | the date's milliseconds |
 | `a.localeCompare(b, locales, options)` | both strings |
 
-A call is matched by everything that decides its answer, so the same formatter in a loop over different values records each value. A formatter written without a locale is given the page's locale on both sides first, so the two match. The results stay held while the document is open, so a later render that makes the same call writes the same text.
+A call is matched by everything that decides its answer, so the same formatter in a loop over different values records each value. A formatter written without a locale is given the page's locale on both sides first, so the two match. `toLocaleUpperCase()` and `toLocaleLowerCase()` with no locale map case under the page's locale on both sides the same way. The results stay held while the document is open, so a later render that makes the same call writes the same text.
+
+### Every date option
+
+The server resolves an `Intl.DateTimeFormat`'s options the way V8 does. It builds the same skeleton from them, picks the nearest of the locale's CLDR formats as ICU's pattern generator picks it and writes that pattern. So a component can write any field option the browser reads:
+
+```tsx
+const when = new Date("2025-06-15T12:00:00Z");
+const day = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+const zoned = new Intl.DateTimeFormat("en-US", { timeStyle: "long", timeZone: "America/New_York" });
+return <p>{day.format(when)} · {zoned.format(when)}</p>;
+```
+
+The server writes `15/06, 12:00 · 8:00:00 AM EDT`, the text Chrome writes for the same options. Numeric and two-digit months, days and hours, `era`, `fractionalSecondDigits`, `hour12`, `hourCycle`, `timeZoneName` and every `timeStyle` lower. So do `toLocaleTimeString` and `toLocaleString` given options, with the fields ECMA-402 adds to each when the options name none.
+
+Where a browser can still write something else:
+
+- **A call the server never made.** The replay answers only the calls the server made, with the same arguments. A row added after a click formats with the browser's own data. Until a browser carries CLDR 49, that row can read differently from the server's rows beside it: for `{ year: "numeric", month: "numeric", day: "numeric" }` in Korean the server writes `2025/1/2` and Chrome 158 writes `2025. 1. 2.`.
+- **A locale the app does not list.** The server carries data only for the locales in the app's `[locales]`. An app with no `[locales]` carries `en` alone. It formats any other locale as the default locale. The build warns with the tag: `` `ko` is named in the code and is not in [locales] (en); the server formats it as en and a browser as ko ``. The replay keeps the first render in step, so a call the server made reads in the default locale in the browser too. A call the server never made reads in the named locale. Add the locale to `[locales]` to have the server write it.
+- **Another engine.** ECMA-402 lets each engine choose its own pattern for a set of options. The server chooses V8's. Firefox and Safari match options with ICU as well, so they mostly agree. Where their ICU or CLDR release differs, a call they make themselves can differ in the same way.
+- **The viewer's time zone.** The server never knows it. A time of day needs a `timeZone` written in place, `"UTC"` or an IANA zone such as `"Europe/Paris"`. Without one the value is the viewer's and the browser fills it in, as [The viewer's clock as text](#the-viewers-clock-as-text) shows.
+- **What the server does not write.** The build refuses each of these and names it: `dayPeriod` (CLDR's flexible day periods such as "in the afternoon"), `hourCycle: "h24"`, the generic zone names `shortGeneric` and `longGeneric` and a field beside a `dateStyle` or `timeStyle`. A locale whose calendar is neither the Gregorian, the Persian nor the Buddhist, `ja-JP-u-ca-japanese` for one, formats `weekday`, `year`, `month`, `day` and a style and refuses any other option when the server runs it.
 
 None of this is written in the application. No locale data goes to the browser either, only the results of the calls the page made. Since hydration no longer depends on which CLDR a browser has, fsr takes new locale data as soon as ICU4X ships it.
 
@@ -136,4 +157,4 @@ Change the log line to `console.log("board rendered at", new Date().toLocaleTime
 
 Now render the time instead: `<p className="status">{new Date().toLocaleTimeString()}</p>` and rebuild the same way. The report still lists `Board` as `lowered` and adds a `browser` row for the line: the server writes the paragraph empty and the browser fills it once the board hydrates. `Clock.tsx` on the same page does this on purpose, with a currency and a weekday formatted on the server beside it. Make the value choose something instead, `<p className={new Date().getHours() > 6 ? "day" : "night"}>`: this app sets `[build] strict = true`, so the build refuses `Board` and names the line, since strict mode lets nothing fall back to the browser without saying so. Remove `strict` and rebuild: `Board` is `client`, the page around it is in the HTML and the board appears once the browser draws it. Put the line back.
 
-The `Ordinal` island on the same page formats an `es-ES` ordinal and an `en-IN` time on state, two of the calls where CLDR 49 and Chrome's CLDR 48 disagree. Load `/idioms` in Chrome: the button reads `1 one 3:00:00 PM`, the server's text. The console has no hydration error. Click it: the button reads `2 other 4:00:00 pm`, since neither call was made on the server and Chrome formats both with its own data. Run `Intl.PluralRules` in Chrome's console on `1` to see its own answer, `other`.
+The `Ordinal` island on the same page formats an `es-ES` ordinal, an `en-IN` time and a `ko` date on state. This app has no `[locales]`, so the build warns about all three tags and the server formats them as `en`. Load `/idioms` in Chrome: the button reads `1 one 3:00:00 PM 1/1/2025, 3 PM`, the server's text. The console has no hydration error. Click it: the button reads `2 other 4:00:00 pm 2025. 1. 1. 오후 4시`, since none of the calls was made on the server and Chrome formats them with its own data. Run `Intl.PluralRules` in Chrome's console on `1` to see its own answer, `other`.
