@@ -43,9 +43,7 @@ pub fn run(opts: &Options, mut build: Build) -> Result<()> {
       }
     } else {
       build.has_error = false;
-      for path in &changed {
-        build::refresh(opts, &mut build, path);
-      }
+      build::refresh_all(opts, &mut build, &changed);
     }
 
     changed.clear();

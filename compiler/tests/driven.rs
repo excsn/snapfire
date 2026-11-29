@@ -218,3 +218,47 @@ fn test_driven_takes_an_islands_new_class_into_the_stylesheet() {
   assert_eq!(driven.rebuild(&["src/Clock.tsx"]), REBUILT);
   assert!(css().contains(".italic"), "{}", css());
 }
+
+/// `panel` reads `button` from `button`, so the build it starts with offers what it imports.
+fn importing_fixture() -> Fixture {
+  let fixture = Fixture::new("computed-root");
+  fs::write(fixture.root().join("src/ui/button.ts"), "export const button = 1;\n").unwrap();
+  fs::write(fixture.root().join("src/ui/panel.ts"), "import { button } from \"./button.js\";\nexport const panel = button;\n").unwrap();
+  fixture
+}
+
+#[test]
+fn test_driven_checks_imports_once_the_whole_batch_is_compiled() {
+  for order in [["src/ui/panel.ts", "src/ui/button.ts"], ["src/ui/button.ts", "src/ui/panel.ts"]] {
+    let fixture = importing_fixture();
+    let mut driven = Driven::start(fixture.root());
+
+    fs::write(fixture.root().join("src/ui/button.ts"), "export const button = 1;\nexport const extra = 2;\n").unwrap();
+    fs::write(fixture.root().join("src/ui/panel.ts"), "import { button, extra } from \"./button.js\";\nexport const panel = button + extra;\n").unwrap();
+
+    assert_eq!(driven.rebuild(&order), REBUILT, "a new export and its first import in one batch, in the order {order:?}");
+    assert!(panel(&fixture).contains("extra"));
+  }
+}
+
+#[test]
+fn test_driven_refuses_an_import_an_unchanged_module_still_makes() {
+  let fixture = importing_fixture();
+  let mut driven = Driven::start(fixture.root());
+
+  fs::write(fixture.root().join("src/ui/button.ts"), "export const other = 1;\n").unwrap();
+  assert_eq!(driven.rebuild(&["src/ui/button.ts"]), FAILED, "panel was not compiled again but still imports the name button dropped");
+
+  fs::write(fixture.root().join("src/ui/panel.ts"), "import { other } from \"./button.js\";\nexport const panel = other;\n").unwrap();
+  assert_eq!(driven.rebuild(&["src/ui/panel.ts"]), REBUILT, "the import is mended, so the refusal ends");
+}
+
+#[test]
+fn test_driven_refuses_a_batch_that_imports_a_name_nothing_exports() {
+  let fixture = importing_fixture();
+  let mut driven = Driven::start(fixture.root());
+
+  fs::write(fixture.root().join("src/ui/panel.ts"), "import { missing } from \"./button.js\";\nexport const panel = missing;\n").unwrap();
+  assert_eq!(driven.rebuild(&["src/ui/panel.ts"]), FAILED);
+  assert_eq!(driven.rebuild(&["src/ui/panel.ts"]), FAILED, "sent again unchanged, it is refused again");
+}

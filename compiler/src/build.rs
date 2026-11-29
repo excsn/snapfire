@@ -86,10 +86,12 @@ pub struct Build {
   /// The sources that carry each external, so a map that cannot resolve one names who asked for it.
   pub importers: BTreeMap<String, BTreeSet<String>>,
   pub graph: Graph,
-  /// Every relative specifier the output carries, paired with the module that
-  /// named it. Collected rather than checked in place, because whether a target
-  /// was produced is only knowable once every job and every asset has landed.
-  pub references: Vec<(PathBuf, Import)>,
+  /// Every relative specifier the output carries, by the module that names it.
+  /// Checked once every job and every asset of a pass has landed, since only
+  /// then is it known which targets exist and what each one exports. A module
+  /// compiled again replaces its own entry; the rest stay, so a module that
+  /// stops exporting a name is checked against importers that did not change.
+  pub references: BTreeMap<PathBuf, Vec<Import>>,
   /// Every image and font the output names, by where it was emitted.
   pub assets: BTreeMap<PathBuf, Emitted>,
   /// The sources that named an asset the map does not define, with the assets.
@@ -332,7 +334,7 @@ pub fn full(opts: &Options, banner: bool) -> Result<Build> {
     externals: Vec::new(),
     importers: BTreeMap::new(),
     graph: Graph::default(),
-    references: Vec::new(),
+    references: BTreeMap::new(),
     assets: BTreeMap::new(),
     misses: BTreeMap::new(),
     asset_importers: HashMap::new(),
@@ -484,9 +486,7 @@ impl Build {
   pub fn remap(&mut self, opts: &Options) -> Result<()> {
     self.compiler.set_asset_map(load_asset_map(opts)?);
     let waiting: Vec<PathBuf> = self.misses.keys().cloned().collect();
-    for source in waiting {
-      refresh(opts, self, &source);
-    }
+    refresh_all(opts, self, &waiting);
     Ok(())
   }
 }
@@ -515,6 +515,15 @@ pub fn refresh(opts: &Options, build: &mut Build, path: &Path) {
   }
   refresh_one(opts, build, path);
   build.refreshing.remove(path);
+}
+
+/// Compiles every path of one batch, then checks the imports of the whole output once, so a
+/// module is never checked against a target the same batch has yet to compile.
+pub fn refresh_all(opts: &Options, build: &mut Build, paths: &[PathBuf]) {
+  for path in paths {
+    refresh(opts, build, path);
+  }
+  check_graph(opts, build);
 }
 
 fn refresh_one(opts: &Options, build: &mut Build, path: &Path) {
@@ -554,7 +563,6 @@ fn refresh_one(opts: &Options, build: &mut Build, path: &Path) {
     report(build, result, &mut referenced);
   }
 
-  check_graph(opts, build);
   if !build.source_classes.is_empty() && build.reread_source_classes(path) {
     build.read_vendor_classes(opts);
     write_package_classes(opts, build);
@@ -1393,9 +1401,7 @@ fn report(build: &mut Build, result: JobResult, referenced: &mut Vec<PathBuf>) {
   build.externals.extend(result.externals);
   // A declaration is never fetched by a browser, so it is not a node in the graph a page preloads.
   if result.emit != Emit::Declaration {
-    build
-    .references
-    .extend(result.imports.iter().map(|import| (result.dest.clone(), import.clone())));
+    build.references.insert(result.dest.clone(), result.imports.clone());
 
   build.surfaces.insert(result.dest.clone(), result.surface);
 
@@ -1454,10 +1460,9 @@ fn write_variant(map_options: MapOptions, dest: &Path, asset: &Asset, output: Ou
 /// fixed point of following those edges. A star from a bare specifier leaves the
 /// set open, since only the page supplying that module knows what it carries.
 fn check_graph(opts: &Options, build: &mut Build) {
-  let references = std::mem::take(&mut build.references);
   let offered = resolve_surfaces(&build.surfaces);
 
-  for (module, import) in references {
+  for (module, import) in build.references.iter().flat_map(|(module, imports)| imports.iter().map(move |import| (module, import))) {
     let dir = module.parent().unwrap_or(&build.out_dir).to_path_buf();
     let target = crate::graph::normalise(&dir.join(&import.specifier));
 

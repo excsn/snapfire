@@ -102,3 +102,28 @@ fn test_watch_survives_a_compile_error() {
     fs::read_to_string(&output).is_ok_and(|c| c.contains('7'))
   });
 }
+
+#[test]
+fn test_watch_refuses_an_import_an_unchanged_module_still_makes() {
+  let fixture = Fixture::new("computed-root");
+  fs::write(fixture.root().join("src/ui/button.ts"), "export const button = 1;\n").unwrap();
+  fs::write(fixture.root().join("src/ui/panel.ts"), "import { button } from \"./button.js\";\nexport const panel = button;\n").unwrap();
+  let errors = fixture.root().join("watch.err");
+  let mut cmd: Command = get_snapfirec_cmd();
+  let child = cmd
+    .arg("--root")
+    .arg(fixture.root())
+    .arg("--watch")
+    .stdout(Stdio::null())
+    .stderr(fs::File::create(&errors).unwrap())
+    .spawn()
+    .expect("failed to start the watcher");
+  let _watcher = Watcher(child);
+
+  until("the first build", || fixture.root().join("dist/panel.js").is_file());
+  fs::write(fixture.root().join("src/ui/button.ts"), "export const other = 1;\n").unwrap();
+
+  until("panel's import of the dropped name to be refused", || {
+    fs::read_to_string(&errors).is_ok_and(|e| e.contains("imports 'button' from './button.js', which does not export it"))
+  });
+}
