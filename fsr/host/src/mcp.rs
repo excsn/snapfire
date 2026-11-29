@@ -130,7 +130,11 @@ impl Server {
       },
       Some(_) => return Err("`arguments` is an object".to_owned()),
     };
-    let answered = match self.natives.call(&tool.module, &tool.method, args).await {
+    let answered = match self.natives.call_sync(&tool.module, &tool.method, args.clone()) {
+      Some(answered) => answered,
+      None => self.natives.call(&tool.module, &tool.method, args).await,
+    };
+    let answered = match answered {
       Ok(value) => value,
       Err(e) => return Ok(failed(&e.message)),
     };

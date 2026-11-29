@@ -33,6 +33,10 @@ impl Words {
   pub async fn unlisted(&self) -> String {
     "never reached".to_owned()
   }
+
+  pub fn whisper(&self, word: String) -> Shouted {
+    Shouted { text: word.to_lowercase(), error: String::new() }
+  }
 }
 
 const TOOLS: &str = r#"{"tools":[
@@ -297,4 +301,20 @@ fn the_scripting_definition_is_one_suite_answering_through_the_desktop_command_c
   assert!(sdef.contains(&format!("<cocoa class=\"{}\"/>", snapfire_fsr_host::mcp::SCRIPT_COMMAND_CLASS)), "{sdef}");
   assert!(sdef.contains("<parameter name=\"path\" code=\"P001\" type=\"text\" optional=\"no\" description=\"path\"><cocoa key=\"path\"/></parameter>"), "{sdef}");
   assert!(sdef.contains("<result type=\"text\" description=\"the answer as JSON\"/>"), "{sdef}");
+}
+
+#[tokio::test]
+async fn a_tool_the_build_read_as_fn_is_answered_like_an_async_one() {
+  let dir = app("");
+  std::fs::write(
+    dir.join(TOOLS_FILE),
+    r#"{"tools":[{"name":"words_whisper","module":"words","method":"whisper","description":"Whispers a word.","inputSchema":{"type":"object","properties":{"word":{"type":"string"}},"required":["word"]}}]}"#,
+  )
+  .unwrap();
+  let host = Host::from(dir.join("app.toml")).unwrap().native("words", Arc::new(Words)).build().unwrap();
+  let answer = host.mcp().call_tool("words_whisper", json!({"word":"HEY"})).await.unwrap();
+  assert_eq!(answer["isError"], false, "{answer}");
+  assert_eq!(answer["structuredContent"], json!({"text":"hey","error":""}));
+  let printed = snapfire_fsr_host::mcp::command(&host.mcp(), &words(&["call", "words_whisper", "word=HEY"])).await.unwrap();
+  assert!(printed.contains("\"hey\""), "{printed}");
 }
