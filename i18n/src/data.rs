@@ -30,8 +30,8 @@ use crate::Error;
 /// CLDR data to format from. [`Data::embedded`] is what the crate's own functions read. [`Data::from_static`] reads what [`Data::trimmed`] wrote.
 #[derive(Clone, Copy)]
 pub struct Data {
-  core: Table,
-  names: Option<Table>,
+  core: Table<'static>,
+  names: Option<Table<'static>>,
 }
 
 impl std::fmt::Debug for Data {
@@ -87,13 +87,23 @@ impl Data {
 
   /// The data `bytes` hold, as [`Data::trimmed`] wrote them. Data laid out for another [`crate::SCHEMA`] is refused.
   pub fn from_static(bytes: &'static [u8]) -> Result<Data, Error> {
+    let table = Self::opened(bytes)?;
+    Ok(Data { core: table, names: table.get(&["nV"]).map(|_| table) })
+  }
+
+  /// Whether `bytes` are data [`Data::from_static`] reads: a table [`Data::trimmed`] wrote, laid out for this [`crate::SCHEMA`]. The records are not read.
+  pub fn check(bytes: &[u8]) -> Result<(), Error> {
+    Self::opened(bytes).map(|_| ())
+  }
+
+  fn opened(bytes: &[u8]) -> Result<Table<'_>, Error> {
     let table = Table::open(bytes).ok_or(Error::NotData)?;
     table.get(&["cV"]).ok_or(Error::NotData)?;
     let schema = table.get(&["sV"]);
     if schema != Some(crate::SCHEMA.to_string().as_str()) {
       return Err(Error::Schema(schema.map(str::to_owned)));
     }
-    Ok(Data { core: table, names: table.get(&["nV"]).map(|_| table) })
+    Ok(table)
   }
 
   /// The CLDR release the data was generated from.

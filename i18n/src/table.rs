@@ -13,9 +13,9 @@ const HEADER: usize = 16;
 
 /// A table read in place.
 #[derive(Clone, Copy)]
-pub(crate) struct Table {
-  slots: &'static [u8],
-  records: &'static [u8],
+pub(crate) struct Table<'a> {
+  slots: &'a [u8],
+  records: &'a [u8],
 }
 
 const SEED: u64 = 0x517c_c1b7_2722_0a95;
@@ -65,9 +65,9 @@ fn u32_at(bytes: &[u8], at: usize) -> Option<usize> {
   Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?) as usize)
 }
 
-impl Table {
+impl<'a> Table<'a> {
   /// The table `bytes` hold, `None` for bytes that are not one of this version.
-  pub(crate) fn open(bytes: &'static [u8]) -> Option<Table> {
+  pub(crate) fn open(bytes: &'a [u8]) -> Option<Table<'a>> {
     if bytes.get(..MAGIC.len())? != MAGIC {
       return None;
     }
@@ -80,7 +80,7 @@ impl Table {
   }
 
   /// The key and the value of the record at `at` and the offset of the record after it.
-  fn record(&self, at: usize) -> Option<(&'static [u8], &'static [u8], usize)> {
+  fn record(&self, at: usize) -> Option<(&'a [u8], &'a [u8], usize)> {
     let key_len = usize::from(*self.records.get(at)?);
     let value_len = usize::from(u16::from_le_bytes(self.records.get(at + 1..at + 3)?.try_into().ok()?));
     let key = self.records.get(at + 3..at + 3 + key_len)?;
@@ -89,7 +89,7 @@ impl Table {
   }
 
   /// The value under the key `parts` joined by tabs.
-  pub(crate) fn get(&self, parts: &[&str]) -> Option<&'static str> {
+  pub(crate) fn get(&self, parts: &[&str]) -> Option<&'a str> {
     let count = self.slots.len() / 4;
     let mut slot = slot_of(hash(parts.iter().copied()), count);
     for _ in 0..count {
@@ -104,7 +104,7 @@ impl Table {
   }
 
   /// Whether `other` reads the same bytes.
-  pub(crate) fn is(&self, other: &Table) -> bool {
+  pub(crate) fn is(&self, other: &Table<'_>) -> bool {
     std::ptr::eq(self.records, other.records)
   }
 
@@ -121,7 +121,7 @@ impl Table {
   }
 
   /// Every key and its value, in the order they were written.
-  pub(crate) fn records(&self) -> impl Iterator<Item = (&'static str, &'static str)> + use<> {
+  pub(crate) fn records(&self) -> impl Iterator<Item = (&'a str, &'a str)> + use<'a> {
     let table = *self;
     let mut at = 0;
     std::iter::from_fn(move || {
@@ -172,7 +172,7 @@ pub(crate) fn write<'a>(records: impl IntoIterator<Item = (&'a str, &'a str)>) -
 mod tests {
   use super::{write, Table};
 
-  fn leaked(records: &[(&str, &str)]) -> Table {
+  fn leaked(records: &[(&str, &str)]) -> Table<'static> {
     Table::open(Box::leak(write(records.iter().copied()).unwrap().into_boxed_slice())).unwrap()
   }
 

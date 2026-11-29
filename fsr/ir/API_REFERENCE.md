@@ -1640,7 +1640,7 @@ What a terminal handler asks its terminal for, the action its `Stmt::Act` names.
 * `pub const intl_data::COMPILED_ICU: &[u8]`: every locale's ICU4X data. Takes the `intl_compiled` feature.
 * `IntlData::packed(icu: &[u8], tables: &[u8], cut: &Cut) -> Vec<u8>`: the bytes `from_static` reads, from an ICU4X blob and a snapfire_i18n table both cut for `cut`.
 * `IntlData::packed_from_compiled(cut: &Cut) -> Vec<u8>`: `packed` with every locale's ICU4X data and `cut`'s locales of snapfire_i18n's. Takes `intl_compiled`.
-* `IntlData::cut_of(bytes: &[u8]) -> Result<Cut, IntlDataError>`: what `bytes` say they were cut for. The data is not read.
+* `IntlData::cut_of(bytes: &[u8]) -> Result<Cut, IntlDataError>`: what `bytes` say they were cut for. The data is not read. `IntlDataError::Tables` for tables of another `snapfire_i18n::SCHEMA`, so a build writes such a file again.
 * `IntlData::from_static(bytes: &'static [u8]) -> Result<IntlData, IntlDataError>`
 * `IntlData::compiled() -> &'static IntlData`: every locale's data, cut for nothing. Takes `intl_compiled`.
 * `install(self)`: makes this the data the program formats from, in place of what it installed before. The data is kept for as long as the program runs.

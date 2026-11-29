@@ -80,6 +80,26 @@ fn bytes_that_are_not_locale_data_are_refused() {
   assert_eq!(IntlData::from_static(&whole[..whole.len() - 1]).unwrap_err(), IntlDataError::NotData);
 }
 
+/// Locale data for `en` whose snapfire_i18n table names the schema after this version's.
+fn another_schema() -> Vec<u8> {
+  let mut tables = snapfire_i18n::Data::embedded().trimmed(&["en"]);
+  let (schema, other) = (snapfire_i18n::SCHEMA.to_string(), (snapfire_i18n::SCHEMA + 1).to_string());
+  let mut record = vec![2, schema.len() as u8, 0];
+  record.extend_from_slice(b"sV");
+  record.extend_from_slice(schema.as_bytes());
+  let at = tables.windows(record.len()).position(|window| window == record).expect("the cut holds the schema record");
+  assert_eq!(other.len(), schema.len());
+  tables[at + 5..at + record.len()].copy_from_slice(other.as_bytes());
+  IntlData::packed(COMPILED_ICU, &tables, &Cut::new(vec!["en".to_owned()], "en".to_owned(), Unlisted::Fallback))
+}
+
+#[test]
+fn what_data_another_snapfire_i18n_schema_wrote_was_cut_for_is_refused() {
+  let refused = format!("the snapfire_i18n data does not load: the data is laid out for snapfire_i18n schema {} and this version reads schema {}", snapfire_i18n::SCHEMA + 1, snapfire_i18n::SCHEMA);
+  assert_eq!(IntlData::cut_of(&another_schema()).map_err(|e| e.to_string()), Err(refused.clone()));
+  assert_eq!(IntlData::from_static(Box::leak(another_schema().into_boxed_slice())).map(|_| ()).map_err(|e| e.to_string()), Err(refused));
+}
+
 #[test]
 fn data_another_icu_release_wrote_is_refused() {
   let whole = packed(&["en"], "en", Unlisted::Fallback).to_vec();

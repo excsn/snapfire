@@ -198,7 +198,7 @@ impl IntlData {
     Self::packed(COMPILED_ICU, &snapfire_i18n::Data::embedded().trimmed(&listed), cut)
   }
 
-  /// What `bytes` say they were cut for, when they are locale data of this version and ICU4X release. The data itself is not read.
+  /// What `bytes` say they were cut for, when they are locale data of this version, ICU4X release and snapfire_i18n schema. The data itself is not read.
   pub fn cut_of(bytes: &[u8]) -> Result<Cut, IntlDataError> {
     Self::parts(bytes).map(|(cut, _, _)| cut)
   }
@@ -211,6 +211,7 @@ impl IntlData {
     let mut next = || part(bytes, &mut at).ok_or(IntlDataError::NotData);
     let described = std::str::from_utf8(next()?).map_err(|_| IntlDataError::NotData)?;
     let (icu, tables) = (next()?, next()?);
+    snapfire_i18n::Data::check(tables).map_err(|e| IntlDataError::Tables(e.to_string()))?;
     let value = |name: &str| described.lines().find_map(|line| line.split_once('\t').filter(|(key, _)| *key == name).map(|(_, value)| value)).ok_or(IntlDataError::NotData);
     if value("icu")? != ICU {
       return Err(IntlDataError::Icu(value("icu")?.to_owned()));

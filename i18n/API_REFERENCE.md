@@ -277,6 +277,7 @@ The names `Intl.DisplayNames` writes, embedded with the `display_names` feature,
 
 * `pub fn embedded() -> Data`: every locale's data, built into the crate. Takes the `embedded` feature. The display names are held with the `display_names` feature.
 * `pub fn from_static(bytes: &'static [u8]) -> Result<Data, Error>`: the data `bytes` hold, as `trimmed` wrote them. `Error::NotData` for other bytes and `Error::Schema` for data laid out for another `SCHEMA`.
+* `pub fn check(bytes: &[u8]) -> Result<(), Error>`: whether `from_static` reads `bytes`, without reading the records: `Error::NotData` and `Error::Schema` as it gives them.
 * `pub fn trimmed(&self, locales: &[&str]) -> Vec<u8>`: the bytes of data holding the records of `locales`, of each locale they fall back to and of the root locale. Records that belong to no locale are kept: currency digits, zone and metazone tables and region tables.
 * `pub fn cldr_version(&self) -> &'static str`: the CLDR release the data was generated from.
 * `pub fn has_display_names(&self) -> bool`: whether the data holds the display names.

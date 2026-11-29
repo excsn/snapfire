@@ -88,6 +88,21 @@ fn a_cut_formats_its_locales_as_every_locales_data_does() {
 }
 
 #[test]
+fn a_cut_another_snapfire_i18n_schema_wrote_is_made_again() {
+  let listed = cut(&["en"], "en");
+  let mut tables = snapfire_i18n::Data::embedded().trimmed(&["en"]);
+  let (schema, other) = (snapfire_i18n::SCHEMA.to_string(), (snapfire_i18n::SCHEMA + 1).to_string());
+  let mut record = vec![2, schema.len() as u8, 0];
+  record.extend_from_slice(b"sV");
+  record.extend_from_slice(schema.as_bytes());
+  let at = tables.windows(record.len()).position(|window| window == record).expect("the cut holds the schema record");
+  tables[at + 5..at + record.len()].copy_from_slice(other.as_bytes());
+  let current = intl::data(&listed, None).unwrap();
+  let stale = IntlData::packed(snapfire_fsr_ir::intl_data::COMPILED_ICU, &tables, &listed);
+  assert_eq!(intl::data(&listed, Some(stale)).unwrap(), current, "the cut is made again for this schema");
+}
+
+#[test]
 fn a_list_the_host_would_refuse_is_refused_at_the_build() {
   let refusal = intl::data(&cut(&["en"], "fr"), None).unwrap_err().to_string();
   assert!(refusal.contains("[locales]") && refusal.contains("`fr`"), "{refusal}");
