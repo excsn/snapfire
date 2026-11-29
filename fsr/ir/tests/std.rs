@@ -77,6 +77,25 @@ fn dates_take_a_style_in_utc() {
 }
 
 #[test]
+fn a_date_in_a_calendar_without_patterns_refuses_an_option_it_does_not_read() {
+  let day = 1_788_566_400_000.0;
+  let options = |pairs: &[(&str, &str)]| Value::Map(pairs.iter().map(|(k, v)| ((*k).to_owned(), s(v))).collect());
+  let japanese = |key: &str, value: &str| call("ja_JP", "intl.date", vec![n(day), options(&[("locale", "ja-JP-u-ca-japanese"), (key, value), ("timeZone", "UTC")])]);
+  for (key, value) in [("hour", "numeric"), ("minute", "2-digit"), ("era", "short"), ("timeZoneName", "short"), ("hourCycle", "h23")] {
+    let refused = japanese(key, value).unwrap_err();
+    assert!(refused.contains(&format!("`{key}`")) && refused.contains("japanese"), "{key}: {refused}");
+  }
+  assert_eq!(japanese("month", "long"), Ok(s("9月")));
+}
+
+#[test]
+fn a_date_in_a_locale_other_than_the_requests_is_written_in_that_locale() {
+  let three_pm = 1_735_743_600_000.0;
+  let options = Value::Map([("locale", "ko"), ("year", "numeric"), ("month", "numeric"), ("day", "numeric"), ("hour", "numeric"), ("timeZone", "UTC")].iter().map(|(k, v)| ((*k).to_owned(), s(v))).collect());
+  assert_eq!(call("en_US", "intl.date", vec![n(three_pm), options]), Ok(s("2025/1/1 오후 3시")));
+}
+
+#[test]
 fn plural_categories_follow_the_locale() {
   assert_eq!(call("en_US", "intl.plural", vec![n(1.0)]), Ok(s("one")));
   assert_eq!(call("en_US", "intl.plural", vec![n(2.0)]), Ok(s("other")));

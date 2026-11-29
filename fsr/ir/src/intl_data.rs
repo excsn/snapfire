@@ -21,11 +21,14 @@ pub const ICU: &str = "2.4";
 #[cfg(feature = "intl_compiled")]
 pub const COMPILED_ICU: &[u8] = include_bytes!("../data/icu.postcard");
 
-/// What names the data built into the crate: a cut says which data it was taken from by this.
+/// What names the data built into the crate: a cut says which data it was taken from by this. It hashes the ICU4X blob and the snapfire_i18n records, so a build that changes either writes a cut again.
 #[cfg(feature = "intl_compiled")]
 pub fn compiled_source() -> &'static str {
   static SOURCE: OnceLock<String> = OnceLock::new();
-  SOURCE.get_or_init(|| format!("icu4x-{ICU}-{:016x}-cldr-{}", xxhash_rust::xxh3::xxh3_64(COMPILED_ICU), snapfire_i18n::Data::embedded().cldr_version()))
+  SOURCE.get_or_init(|| {
+    let tables = snapfire_i18n::Data::embedded();
+    format!("icu4x-{ICU}-{:016x}-cldr-{}-{:016x}", xxhash_rust::xxh3::xxh3_64(COMPILED_ICU), tables.cldr_version(), tables.digest())
+  })
 }
 
 /// Whether the plan `text` splits words with `Intl.Segmenter`, which takes dictionaries a cut otherwise leaves out. A plan that does not parse and a granularity the plan computes both count as splitting words.

@@ -29,6 +29,12 @@ fn what_bytes_were_cut_for_is_read_without_the_data() {
 }
 
 #[test]
+fn the_source_a_cut_names_changes_with_the_snapfire_i18n_records() {
+  let digest = format!("{:016x}", snapfire_i18n::Data::embedded().digest());
+  assert!(snapfire_fsr_ir::intl_data::compiled_source().contains(&digest), "{}", snapfire_fsr_ir::intl_data::compiled_source());
+}
+
+#[test]
 fn the_data_built_into_the_crate_is_cut_for_nothing() {
   assert_eq!(IntlData::compiled().cut(), None);
   assert_eq!(formats_in(IntlData::compiled(), "sw-KE"), Ok("sw-KE".to_owned()));

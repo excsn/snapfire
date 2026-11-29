@@ -324,20 +324,39 @@ fn currency(ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
   Ok(Value::str(currency.format(&digits, sign)))
 }
 
-/// `intl.date(when, style?)`: a calendar date in UTC at `dateStyle`
-/// `short`, `medium` (the default), `long` or `full`, or at the browser's
-/// `weekday`, `year`, `month` and `day` options given as an object, which may
-/// also name a `locale`. `when` is milliseconds since the epoch or an ISO
-/// 8601 string.
+/// `intl.date(when, style?)`: what `Intl.DateTimeFormat` writes for `when` with the same options. `style` is a `dateStyle` of `short`, `medium` (the default), `long` or `full`. It may instead be an object of the options, which may also name a `locale` and a `timeZone`, `UTC` or an IANA zone. Without a `timeZone` the instant is written as UTC. `when` is milliseconds since the epoch or an ISO 8601 string. A locale in the Gregorian, Persian or Buddhist calendar formats in the pattern [`snapfire_i18n::Data::date_pattern`] resolves the options to, as V8 does; any other calendar reads `weekday`, `year`, `month`, `day`, `dateStyle` and a `timeStyle` of `short` or `medium`.
 pub(super) fn date(ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
   let what = "intl.date";
-  let ms = match args.first() {
+  let instant = match args.first() {
     Some(Value::Str(s)) => super::time::parse_iso(s).ok_or_else(|| Fail::internal(format!("{what}: `{s}` is not an ISO 8601 date")))?,
     _ => number(what, args, 0)?,
   };
+  let named = match args.get(1) {
+    Some(Value::Map(map)) => match map.get("timeZone") {
+      Some(Value::Str(zone)) if !zone.eq_ignore_ascii_case("UTC") => Some(zone.to_string()),
+      Some(Value::Str(_) | Value::Null | Value::Undefined) | None => None,
+      Some(other) => return Err(Fail::internal(format!("{what}: `timeZone` wants a string, got {}", snapfire_fsr_core::ext::kind_name(other)))),
+    },
+    _ => None,
+  };
+  let offset = match &named {
+    Some(zone) => super::time::offset_in(instant, zone)?,
+    None => 0.0,
+  };
+  let ms = instant - offset * 60_000.0;
+  let locale = locale_for(what, ambient, args.get(1))?;
+  if let Some(calendar) = intl()?.tables().calendar(&locale.to_string()) {
+    let out = patterned(what, &locale, calendar, args.get(1), instant, named.as_deref(), -(offset * 60.0) as i32)?;
+    return Ok(Value::str(out.replace('\u{202f}', " ")));
+  }
+  if let Some(Value::Map(map)) = args.get(1) {
+    if let Some(key) = map.keys().find(|key| !matches!(key.as_str(), "locale" | "style" | "timeStyle" | "timeZone" | "weekday" | "year" | "month" | "day")) {
+      let calendar = locale.extensions.unicode.keywords.get(&icu_locale_core::extensions::unicode::key!("ca")).map_or_else(String::new, |value| value.to_string());
+      return Err(Fail::internal(format!("{what}: `{key}` in the `{calendar}` calendar, which fsr holds no patterns for; there `weekday`, `year`, `month`, `day`, `dateStyle` and a `timeStyle` of `short` or `medium` are read")));
+    }
+  }
   let (y, m, d) = super::time::civil_from_ms(ms);
   let date = Date::try_new_iso(y as i32, m as u8, d as u8).map_err(|e| data(what, e))?;
-  let locale = locale_for(what, ambient, args.get(1))?;
   let prefs = (&locale).into();
   let part = |name: &str| -> Result<Option<String>, Fail> {
     let Some(Value::Map(options)) = args.get(1) else { return Ok(None) };
@@ -438,6 +457,246 @@ pub(super) fn date(ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
   };
   Ok(Value::str(out))
 }
+
+/// The date and time `options` ask for at `instant`, written in the pattern [`snapfire_i18n::Data::date_pattern`] gives them for `locale` in `calendar`, at the wall-clock time `offset` seconds from UTC in `zone`, UTC when it is `None`. A zone field is the zone's name from `snapfire_i18n`; the generic names and an `h24` hour are not written. No field and no style is the `medium` date style.
+fn patterned(what: &str, locale: &Locale, calendar: snapfire_i18n::Calendar, options: Option<&Value>, instant: f64, zone: Option<&str>, offset: i32) -> Result<String, Fail> {
+  let local = instant + f64::from(offset) * 1000.0;
+  let map = match options {
+    Some(Value::Map(map)) => Some(map),
+    _ => None,
+  };
+  let word = |key: &str| -> Result<Option<String>, Fail> {
+    match map.and_then(|m| m.get(key)) {
+      None | Some(Value::Null | Value::Undefined) => Ok(None),
+      Some(Value::Str(s)) => Ok(Some(s.to_string())),
+      Some(other) => Err(Fail::internal(format!("{what}: `{key}` wants a string, got {}", snapfire_fsr_core::ext::kind_name(other)))),
+    }
+  };
+  const WORDS: [&str; 12] = ["weekday", "era", "year", "month", "day", "hour", "minute", "second", "timeZoneName", "hourCycle", "dateStyle", "timeStyle"];
+  let mut words: [Option<String>; 12] = Default::default();
+  for (slot, key) in words.iter_mut().zip(WORDS) {
+    *slot = word(key)?;
+  }
+  if words[10].is_none() {
+    words[10] = match options {
+      Some(Value::Str(style)) => Some(style.to_string()),
+      _ => word("style")?,
+    };
+  }
+  let hour12 = match map.and_then(|m| m.get("hour12")) {
+    None | Some(Value::Null | Value::Undefined) => None,
+    Some(Value::Bool(b)) => Some(*b),
+    Some(other) => return Err(Fail::internal(format!("{what}: `hour12` wants a boolean, got {}", snapfire_fsr_core::ext::kind_name(other)))),
+  };
+  let fraction = match map.and_then(|m| m.get("fractionalSecondDigits")) {
+    None | Some(Value::Null | Value::Undefined) => None,
+    Some(v) => {
+      let n = number(what, std::slice::from_ref(v), 0)?;
+      if !(1.0..=3.0).contains(&n) || n.fract() != 0.0 {
+        return Err(Fail::internal(format!("RangeError: fractionalSecondDigits value is out of range: {n}")));
+      }
+      Some(n as u8)
+    }
+  };
+  let given = |i: usize| words[i].as_deref();
+  if fraction.is_none() && (0..8).chain([8, 10, 11]).all(|i| given(i).is_none()) {
+    words[10] = Some("medium".to_owned());
+  }
+  let given = |i: usize| words[i].as_deref();
+  let asked = snapfire_i18n::DateOptions {
+    weekday: given(0),
+    era: given(1),
+    year: given(2),
+    month: given(3),
+    day: given(4),
+    hour: given(5),
+    minute: given(6),
+    second: given(7),
+    fractional_second_digits: fraction,
+    time_zone_name: given(8),
+    hour12,
+    hour_cycle: given(9),
+    date_style: given(10),
+    time_style: given(11),
+  };
+  let tag = locale.to_string();
+  let tables = intl()?.tables();
+  let resolved = tables.date_pattern(&tag, &asked).map_err(|e| match e {
+    snapfire_i18n::DateOptionsError::Value { option: "dateStyle", value } => Fail::internal(format!("{what}: `{value}` is not a style; short, medium, long or full")),
+    other => Fail::internal(other.to_string()),
+  })?;
+  let (text, fields) = zones_marked(&resolved);
+  let zone_id = zone.unwrap_or("UTC");
+  let mut zones = Vec::with_capacity(fields.len());
+  for (letter, width) in fields {
+    let source = snapfire_time::source().map_err(|e| Fail::internal(e.to_string()))?;
+    let rules = Zones(source);
+    zones.push(match (letter, width) {
+      ('z', 1..=3) => tables.short_zone_name(&tag, zone_id, instant, &rules),
+      ('z', _) => tables.zone_name(&tag, zone_id, tables.in_daylight(zone_id, snapfire_time::equivalent_time(instant), &rules), instant, &rules),
+      ('O', 1) => tables.offset_name(&tag, offset, false),
+      ('O', _) => tables.offset_name(&tag, offset, true),
+      _ => return Err(Fail::internal(format!("{what}: `timeZoneName: \"shortGeneric\"` and `\"longGeneric\"`, the generic zone names, are not written"))),
+    });
+  }
+  if text.split('\'').step_by(2).any(|unquoted| unquoted.contains('k')) {
+    return Err(Fail::internal(format!("{what}: `hourCycle: \"h24\"`, which writes midnight as 24, is not written")));
+  }
+  let (y, m, d) = super::time::civil_from_ms(local);
+  let (h, min, s, milli) = super::time::clock_from_ms(local);
+  let iso = Date::try_new_iso(y as i32, m as u8, d as u8).map_err(|e| data(what, e))?;
+  let time = Time::try_new(h as u8, min as u8, s as u8, milli as u32 * 1_000_000).map_err(|e| data(what, e))?;
+  let written = match calendar {
+    snapfire_i18n::Calendar::Gregorian => written_in!(icu_calendar::cal::Gregorian, what, locale, &text, iso, time),
+    snapfire_i18n::Calendar::Persian => written_in!(icu_calendar::cal::Persian, what, locale, &text, iso, time),
+    snapfire_i18n::Calendar::Buddhist => written_in!(icu_calendar::cal::Buddhist, what, locale, &text, iso, time),
+  }?;
+  PARTS.with(|parts| {
+    if let Some(collected) = parts.borrow_mut().as_mut() {
+      let mut named = zones.iter();
+      let mut split = Vec::with_capacity(collected.len());
+      for (kind, value) in collected.drain(..) {
+        let mut pieces = value.split(ZONE_MARK).peekable();
+        while let Some(piece) = pieces.next() {
+          if !piece.is_empty() {
+            split.push((kind.clone(), piece.to_owned()));
+          }
+          if pieces.peek().is_some() {
+            split.push(("timeZoneName".to_owned(), named.next().cloned().unwrap_or_default()));
+          }
+        }
+      }
+      *collected = split;
+    }
+  });
+  let mut named = zones.iter();
+  let mut out = String::with_capacity(written.len());
+  let mut pieces = written.split(ZONE_MARK).peekable();
+  while let Some(piece) = pieces.next() {
+    out.push_str(piece);
+    if pieces.peek().is_some() {
+      out.push_str(named.next().map_or("", String::as_str));
+    }
+  }
+  Ok(out)
+}
+
+/// The character a zone field is written as until its name replaces it, from the Private Use Area.
+const ZONE_MARK: char = '\u{e000}';
+
+/// `pattern` with each zone field quoted as [`ZONE_MARK`] and the fields in the order they stood, each its letter and width.
+fn zones_marked(pattern: &str) -> (String, Vec<(char, usize)>) {
+  let mut out = String::with_capacity(pattern.len());
+  let mut fields = Vec::new();
+  let mut quoted = false;
+  let mut chars = pattern.chars().peekable();
+  while let Some(c) = chars.next() {
+    if c == '\'' {
+      quoted = !quoted;
+      out.push(c);
+      continue;
+    }
+    if !quoted && matches!(c, 'z' | 'Z' | 'O' | 'v' | 'V' | 'X' | 'x') {
+      let mut width = 1;
+      while chars.peek() == Some(&c) {
+        chars.next();
+        width += 1;
+      }
+      fields.push((c, width));
+      out.push('\'');
+      out.push(ZONE_MARK);
+      out.push('\'');
+      continue;
+    }
+    out.push(c);
+  }
+  (out, fields)
+}
+
+/// A pattern's names in one locale and calendar, loaded for that pattern.
+struct Named<C: icu_datetime::scaffold::CldrCalendar> {
+  names: icu_datetime::pattern::FixedCalendarDateTimeNames<C, icu_datetime::fieldsets::enums::CompositeDateTimeFieldSet>,
+  pattern: icu_datetime::pattern::DateTimePattern,
+}
+
+/// The ISO `date`, `time` and `zone` written in the pattern `text` in the calendar `$calendar`, the names the pattern needs loaded once for each thread, the parts collected for `formatToParts` when it asked for them.
+macro_rules! written_in {
+  ($calendar:ty, $what:expr, $locale:expr, $text:expr, $date:expr, $time:expr) => {{
+    use std::hash::{Hash, Hasher};
+    let (what, locale, text): (&str, &Locale, &str) = ($what, $locale, $text);
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    let held = made(locale, hasher.finish(), |intl| {
+      let pattern: icu_datetime::pattern::DateTimePattern = text.parse().map_err(|e| data(what, e))?;
+      let mut names = icu_datetime::pattern::FixedCalendarDateTimeNames::<$calendar, icu_datetime::fieldsets::enums::CompositeDateTimeFieldSet>::try_new_with_buffer_provider(intl.icu(), locale.into()).map_err(|e| data(what, e))?;
+      load_names!(names, intl, what, text);
+      Ok(Named { names, pattern })
+    })?;
+    let input = icu_datetime::input::DateTime { date: $date.to_calendar(<$calendar>::default()), time: $time };
+    let formatted = held.names.with_pattern_unchecked(&held.pattern).format(&input);
+    PARTS.with(|parts| {
+      if let Some(collected) = parts.borrow_mut().as_mut() {
+        let mut sink = Collector { parts: Vec::new(), current: None };
+        let _ = writeable::TryWriteable::try_write_to_parts(&formatted, &mut sink);
+        collected.extend(sink.parts);
+      }
+    });
+    writeable::TryWriteable::try_write_to_string(&formatted).map(|s| s.into_owned()).map_err(|(e, _)| data(what, e))
+  }};
+}
+
+/// Loads into `$names` the era, month, weekday and day period names each field of the pattern `$text` writes, at the width it writes them, as ICU4X's `load_for_pattern` reads a field.
+macro_rules! load_names {
+  ($names:ident, $intl:ident, $what:ident, $text:ident) => {{
+    use icu_datetime::pattern::{DayPeriodNameLength as P, MonthNameLength as M, WeekdayNameLength as W, YearNameLength as Y};
+    use icu_provider::buf::AsDeserializingBufferProvider;
+    let provider = $intl.icu().as_deserializing();
+    let mut quoted = false;
+    let mut chars = $text.chars().peekable();
+    while let Some(c) = chars.next() {
+      if c == '\'' {
+        quoted = !quoted;
+        continue;
+      }
+      if quoted || !c.is_ascii_alphabetic() {
+        continue;
+      }
+      let mut width = 1;
+      while chars.peek() == Some(&c) {
+        chars.next();
+        width += 1;
+      }
+      let loaded = match (c, width) {
+        ('G', 1..=3) => $names.load_year_names(&provider, Y::Abbreviated).map(|_| ()),
+        ('G', 4) => $names.load_year_names(&provider, Y::Wide).map(|_| ()),
+        ('G', _) => $names.load_year_names(&provider, Y::Narrow).map(|_| ()),
+        ('M', 1 | 2) => $names.load_month_names(&provider, M::Numeric).map(|_| ()),
+        ('L', 1 | 2) => $names.load_month_names(&provider, M::StandaloneNumeric).map(|_| ()),
+        ('M', 3) => $names.load_month_names(&provider, M::Abbreviated).map(|_| ()),
+        ('M', 4) => $names.load_month_names(&provider, M::Wide).map(|_| ()),
+        ('M', 5) => $names.load_month_names(&provider, M::Narrow).map(|_| ()),
+        ('L', 3) => $names.load_month_names(&provider, M::StandaloneAbbreviated).map(|_| ()),
+        ('L', 4) => $names.load_month_names(&provider, M::StandaloneWide).map(|_| ()),
+        ('L', 5) => $names.load_month_names(&provider, M::StandaloneNarrow).map(|_| ()),
+        ('E', 1..=3) | ('e', 3) => $names.load_weekday_names(&provider, W::Abbreviated).map(|_| ()),
+        ('E' | 'e', 4) => $names.load_weekday_names(&provider, W::Wide).map(|_| ()),
+        ('E' | 'e', 5) => $names.load_weekday_names(&provider, W::Narrow).map(|_| ()),
+        ('E' | 'e', 6) => $names.load_weekday_names(&provider, W::Short).map(|_| ()),
+        ('c', 3) => $names.load_weekday_names(&provider, W::StandaloneAbbreviated).map(|_| ()),
+        ('c', 4) => $names.load_weekday_names(&provider, W::StandaloneWide).map(|_| ()),
+        ('c', 5) => $names.load_weekday_names(&provider, W::StandaloneNarrow).map(|_| ()),
+        ('c', 6) => $names.load_weekday_names(&provider, W::StandaloneShort).map(|_| ()),
+        ('a' | 'b', 1..=3) => $names.load_day_period_names(&provider, P::Abbreviated).map(|_| ()),
+        ('a' | 'b', 4) => $names.load_day_period_names(&provider, P::Wide).map(|_| ()),
+        ('a' | 'b', _) => $names.load_day_period_names(&provider, P::Narrow).map(|_| ()),
+        _ => Ok(()),
+      };
+      loaded.map_err(|e| data($what, e))?;
+    }
+  }};
+}
+use load_names;
+use written_in;
 
 /// `toLocaleTimeString(locale?)` of an instant in this machine's local time zone: the time CLDR's patterns write on the clock the locale's region keeps. `Invalid Date` for an invalid instant. Without a locale, the system's.
 pub fn local_time(ms: f64, locale: Option<&str>) -> Result<String, Fail> {
