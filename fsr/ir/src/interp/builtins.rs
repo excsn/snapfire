@@ -1769,8 +1769,8 @@ pub(super) fn builtin(name: Builtin, args: Vec<Value>) -> Result<Value, Fail> {
       }
     }
     Builtin::Radix => {
-      if let (Value::Bytes(bytes), Some(Value::Str(encoding))) = (arg(0)?, args.get(1)) {
-        return crate::std::crypto::encode("toString", bytes, encoding);
+      if let (Value::Bytes(_), Some(Value::Str(encoding))) = (arg(0)?, args.get(1)) {
+        return Err(Fail::internal(format!("`toString({encoding:?})` of a `Uint8Array`: JavaScript reads no encoding there and writes the numbers; write `.toHex()` or `.toBase64()`")));
       }
       let radix = match args.get(1) {
         None | Some(Value::Null | Value::Undefined) => 10.0,

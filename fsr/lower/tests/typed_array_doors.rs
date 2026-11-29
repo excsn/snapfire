@@ -140,3 +140,20 @@ fn an_island_mounts_with_a_typed_array_prop_in_the_value_model_s_form() {
   assert_eq!(mount.get("bytes"), Some(&Value::Bytes(b"hi".to_vec())));
   assert_eq!(mount.get("samples"), Some(&f32s(&[1.5])));
 }
+
+#[test]
+fn bytes_a_service_answers_write_as_a_uint8array_does() {
+  let source = format!("{HEAD}function hex(bytes: Uint8Array): string {{\n  return bytes.toHex();\n}}\nexport async function load({{ services }}: Ctx) {{\n  const bytes = await services.vault.get({{}});\n  const made = new TextEncoder().encode(\"hello\");\n  return {{ text: String(bytes), template: `${{bytes}}`, plain: bytes.toString(), made: String(made), hex: hex(bytes) }};\n}}\n");
+  let fields = loaded(&source, &ctx(&Arc::new(Vault::default())));
+  for (name, expected) in [("text", "104,101,108,108,111"), ("template", "104,101,108,108,111"), ("plain", "104,101,108,108,111"), ("made", "104,101,108,108,111"), ("hex", "68656c6c6f")] {
+    assert_eq!(field(&fields, name), Value::str(expected), "{name}");
+  }
+}
+
+#[test]
+fn a_node_encoding_given_to_a_uint8arrays_to_string_is_refused_with_the_standard_methods() {
+  let source = format!("{HEAD}export async function load({{ services }}: Ctx) {{\n  const bytes: Uint8Array = await services.vault.get({{}});\n  return {{ hex: bytes.toString(\"hex\") }};\n}}\n");
+  let body = snapfire_fsr_lower::lower_loader("page.loader.ts", &source).unwrap_or_else(|e| panic!("{e}"));
+  let failed = futures::executor::block_on(Interpreter::default().run(&body, &ctx(&Arc::new(Vault::default())), None)).err().map(|fail| fail.message);
+  assert!(failed.as_deref().is_some_and(|message| message.contains("`toString(\"hex\")`") && message.contains("`.toHex()`") && message.contains("`.toBase64()`")), "{failed:?}");
+}

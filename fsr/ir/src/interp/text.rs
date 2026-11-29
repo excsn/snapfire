@@ -78,7 +78,14 @@ pub(super) fn plain_text_into(value: &Value, out: &mut String) -> Result<bool, F
     Value::F64(f) => snapfire_fsr_core::json::write_number(out, *f),
     Value::F32(f) => snapfire_fsr_core::json::write_number(out, f64::from(*f)),
     Value::Str(s) => out.push_str(s.as_str()),
-    Value::Bytes(bytes) => out.push_str(&String::from_utf8_lossy(bytes)),
+    Value::Bytes(bytes) => {
+      for (at, byte) in bytes.iter().enumerate() {
+        if at > 0 {
+          out.push(',');
+        }
+        out.push_str(itoa::Buffer::new().format(*byte));
+      }
+    }
     Value::Seq(items) if items.kind() == Collection::Set => out.push_str("[object Set]"),
     Value::Map(map) if map.kind() == Collection::Map => out.push_str("[object Map]"),
     Value::Seq(items) => return on_enough_stack(|| array_text_into(items, out)),
