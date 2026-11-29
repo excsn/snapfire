@@ -1731,7 +1731,7 @@ The clipboard of a terminal program. Terminal only.
 
 * `openFolder(options?: OpenFolderOptions): Promise<string | null>`: the system's folder dialog. Resolves to the chosen folder's absolute path, `null` when the user cancels. With `remember: true` the folder stays readable on later launches, by the window and by the app's binary when an AI client starts it. Rejects when it cannot be kept.
 * `saveFile(options?: SaveFileOptions): Promise<string | null>`: the system's save dialog. Resolves to the absolute path chosen, `null` when the user cancels. Nothing is written to it.
-* `showInFolder(path: string): Promise<void>`: opens the system's file manager on the folder holding `path`, or on `path` itself when it is a folder. Rejects when `path` does not exist.
+* `showInFolder(path: string): Promise<void>`: opens the system's file manager on the folder holding `path`. When `path` is a folder it opens on `path` itself. Rejects when `path` does not exist.
 * Each rejects as `openFile` does outside a desktop window.
 
 ### allowedFolders and forgetFolder

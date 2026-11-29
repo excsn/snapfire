@@ -35,7 +35,7 @@ The attributes and the derive that give a lowered TypeScript body Rust to call.
 
 * `#[tool]` or `#[tool(read_only)]`, `#[tool(destructive)]`, `#[tool(idempotent)]` or `#[tool(destructive, idempotent)]` on a `pub` method of a `#[native]` block: emits the method unchanged.
 * `fsr build` reads the mark, the method's doc comment and its signature into `generated/tools.json`, which the host serves over MCP, AppleScript, Shortcuts and the command line.
-* Any other flag, or `read_only` with `destructive`, is a compile error.
+* Any other flag is a compile error. So is `read_only` with `destructive`.
 
 ## 2. Services
 

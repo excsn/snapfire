@@ -178,7 +178,7 @@ end tell
 
 The command answers the tool's result as JSON text. A failed call raises error -10000 with the result as its message, so `try` catches it. Script Editor's Open Dictionary shows the commands with their descriptions.
 
-The command runs in the app that is already open, or launches it, on the window's thread. The window waits for the answer like the script does. macOS asks the user once before another app may script it.
+The command runs on the window's thread of the app, which is launched first when it is not open. The window waits for the answer like the script does. macOS asks the user once before another app may script it.
 
 ## Shortcuts
 
@@ -192,7 +192,7 @@ shortcuts = true
 
 `fsr package` then does three things:
 
-1. It writes one Swift App Intent per tool into `dist/macos/Intents/`, named and described like the AppleScript command, and compiles it.
+1. It writes one Swift App Intent per tool into `dist/macos/Intents/` and compiles it. Each is named and described like the AppleScript command.
 2. It builds the binary with `cargo rustc` so the compiled intents are linked into it. Only the binary relinks.
 3. It runs Xcode's App Intents metadata processor into `Metadata.appintents`, which the app carries in `Contents/Resources`.
 

@@ -29,7 +29,6 @@ Currency, percent and relative-time formatting and time zone names from CLDR dat
   * [short_zone_name](#short_zone_name)
   * [offset_name](#offset_name)
   * [Calendar](#calendar)
-  * [calendar](#calendar-1)
   * [numeric_date](#numeric_date)
   * [numeric_date_parts](#numeric_date_parts)
   * [clock](#clock)
@@ -174,9 +173,6 @@ What a zone observes, from a time zone database the caller holds. Zones are IANA
 ### Calendar
 
 * `pub enum Calendar { Gregorian, Persian, Buddhist }`: a calendar a numeric date is written in.
-
-### calendar
-
 * `pub fn calendar(tag: &str) -> Option<Calendar>`: the calendar the tag's `-u-ca-` keyword names, else the one CLDR's region of the locale prefers: `Persian` for `fa` and `ps`, `Buddhist` for `th`. `None` when the keyword names another calendar.
 
 ### numeric_date

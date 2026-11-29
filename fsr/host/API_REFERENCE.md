@@ -1396,7 +1396,7 @@ MCP, in `tools::mcp`:
   * 401 with `WWW-Authenticate: Bearer` without `Authorization: Bearer <token>`.
   * 403 when `Origin` is present and not `localhost`, `127.0.0.1` or `[::1]` on any port.
   * 405 with `Allow: POST` for any other method.
-  * A POST of one message is answered 200 `application/json`, or 202 with no body for a notification. A body that is not JSON is 400.
+  * A POST of one message is answered 200 `application/json`. A notification is answered 202 with no body. A body that is not JSON is 400.
 
 AppleScript and Shortcuts, in `tools::script`:
 

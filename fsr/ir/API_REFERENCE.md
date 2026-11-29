@@ -37,8 +37,7 @@ The translated form of FSR's server TypeScript, its two text forms, the interpre
 * [3. The S-Expression Form](#3-the-s-expression-form)
   * [`Sx`](#sx)
   * [`parse`](#parse)
-  * [`forms`](#forms)
-  * [`Forms`](#forms-1)
+  * [`Forms`](#forms)
   * [`print`](#print)
   * [`read_all`](#read_all)
   * [`expr_to_sx`](#expr_to_sx)
@@ -468,12 +467,9 @@ Every `_to_sx` and `_from_sx` pair round-trips: `parse(print(to(x))) == to(x)` a
 * `\n`, `\r` and `\t` are those characters. Any other escape is the whole character after it, so `\é` is `é`.
 * A syntax error names its line.
 
-### forms
-
-* `pub fn forms(src: &str) -> Forms<'_>`: the top-level forms, read one at a time.
-
 ### Forms
 
+* `pub fn forms(src: &str) -> Forms<'_>`: the top-level forms, read one at a time.
 * `pub struct Forms<'a>`: `Iterator<Item = Result<Sx, SexprError>>`. After an error it yields nothing more.
 
 ### print
