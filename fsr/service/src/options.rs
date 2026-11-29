@@ -47,6 +47,7 @@ impl TransportOptions {
   }
 
   /// The options set here that `supported` leaves out, as the first refusal.
+  #[cfg(any(feature = "grpc", feature = "http", feature = "graphql"))]
   pub(crate) fn refuse(&self, transport: &str, supported: &[&str]) -> Result<(), TransportError> {
     let set = [
       ("root_certificate", !self.roots.is_empty()),

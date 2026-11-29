@@ -2,6 +2,7 @@
 //!
 //! The bytes are `SFINTL`, a zero byte and the format's version, then three parts, each written as its length in four little-endian bytes followed by its bytes: what the data was cut for, the ICU4X blob and the snapfire_i18n table. The first part is lines of a name, a tab and a value: `icu`, `locales` separated by commas, `default`, `unlisted`, `words` and `source`.
 
+#[cfg(feature = "intl_compiled")]
 use std::sync::OnceLock;
 
 use icu_locale::fallback::LocaleFallbacker;
