@@ -24,6 +24,7 @@ fsr dev app
 * **A failing backend doesn't take the page down.** Loaders run in parallel. When one fails, only the part of the page that asked for it shows an error.
 
 * **Islands that hydrate cleanly.** React hydrates over the server's markup, per island: on load, when visible or when idle. `fsr test` fails on a hydration mismatch before it reaches a browser.
+* **Formatting that hydrates in every browser.** The server records each `Intl` result an island's render computed and the browser's first render answers the same call with it. Safari, Firefox and an older Chrome hydrate the server's text whatever CLDR they carry. No locale data ships to the browser.
 
 * **Type-safe server actions.** Actions work from JavaScript and from plain HTML forms. Each one gets a typed call site. The runtime validates input against the schema and checks CSRF before the action runs.
 

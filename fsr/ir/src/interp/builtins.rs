@@ -1627,6 +1627,7 @@ pub(super) fn builtin(name: Builtin, args: Vec<Value>) -> Result<Value, Fail> {
     Builtin::LooseEq => Value::Bool(loose_equal(arg(0)?, arg(1)?)?),
     Builtin::MapKey => Value::str(map_key(arg(0)?)?),
     Builtin::HeapOn | Builtin::Overwrite => Value::Null,
+    Builtin::Replay => arg(1)?.clone(),
     Builtin::AsMap | Builtin::AsSet | Builtin::AsError | Builtin::AsOpaque | Builtin::TypedNew | Builtin::TypedLike | Builtin::TypedField | Builtin::Spread => unreachable!("taken before the match"),
     Builtin::CopyDeep => own_copy(arg(0)?),
     Builtin::MapOf => match arg(0)? {

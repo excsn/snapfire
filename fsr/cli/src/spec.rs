@@ -635,7 +635,7 @@ fn compile(app: &Path, test_dir: &Path, bundle: &str, plugins: &mut crate::plugi
   let config = format!("{TEST_DIR}/tsconfig.json");
   let import_map = format!("{TEST_DIR}/importmap.json");
   let mut command = Command::new(&snapfirec);
-  command.current_dir(app).args(["--config", &config, "--source-map", "--public-path", bundle, "--import-map", &import_map, "--locale-from", snapfire_fsr_lower::meaning::PAGE_LOCALE_MODULE]);
+  command.current_dir(app).args(["--config", &config, "--source-map", "--public-path", bundle, "--import-map", &import_map, "--locale-from", snapfire_fsr_lower::meaning::PAGE_LOCALE_MODULE, "--intl-replay", snapfire_fsr_lower::meaning::INTL_REPLAY_MODULE]);
   if app.join(dev::BUNDLE_OVERLAY).is_dir() {
     command.args(["--overlay", dev::BUNDLE_OVERLAY]);
   }

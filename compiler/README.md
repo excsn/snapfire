@@ -90,6 +90,7 @@ Then read `example/dist`, which is what a browser would be served.
 | `--public-path <PREFIX>` | The URL prefix the output is served under, recorded in `.snapfire-build.json`. | none |
 | `--import-map <PATH>` | Fails the build when an external is missing from this map. | off |
 | `--locale-from <SPECIFIER>` | A module exporting `localeTag()`. Every `Intl` formatter or `toLocale*` call written without a locale uses the page's locale from it. | off |
+| `--intl-replay <SPECIFIER>` | A module exporting `Intl` and the `toLocale*` and `localeCompare` functions. Every `Intl` use and every one of those calls goes through it. | off |
 | `--overlay <PATH>` | Reads a file from this directory in place of the one at the same path under `--root`. | off |
 | `--asset-map <PATH>` | Rewrites image and font references from this map and emits none. | off |
 | `--tailwind-classes <PATH>` | Extra classes to generate Tailwind utilities for, one per line. | none |

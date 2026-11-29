@@ -79,6 +79,10 @@ struct Args {
   #[arg(long, value_name = "SPECIFIER")]
   locale_from: Option<String>,
 
+  /// The module every `Intl` call and every `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` and `localeCompare` call goes through, so a hydrating island answers the calls the server made with the server's results
+  #[arg(long, value_name = "SPECIFIER")]
+  intl_replay: Option<String>,
+
   /// Directory whose files stand in for the root's at the same relative path
   #[arg(long)]
   overlay: Option<PathBuf>,
@@ -162,6 +166,7 @@ fn main() -> Result<()> {
     declaration: args.declaration,
     public_path: args.public_path.map(|p| if p.ends_with('/') { p } else { format!("{p}/") }),
     locale_from: args.locale_from,
+    intl_replay: args.intl_replay,
     import_map: args.import_map,
     overlay: args.overlay,
     asset_map: args.asset_map,

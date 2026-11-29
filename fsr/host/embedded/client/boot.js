@@ -4,6 +4,7 @@ import { loadDeclaredScripts, loadMarkedScript } from "./script.js";
 import { settlePlaced, unplaced } from "./places.js";
 import { enablePwa } from "./pwa.js";
 import { CHILDREN_ATTR, MARKUP_ATTR, REGION_KEY, SSR_ATTR } from "./render.js";
+import { holdCalls } from "./replay.js";
 import { endServer, isServerIsland, mountServer, patchServer, pauseServer, resumeServer } from "./server.js";
 import { adopt, isPending, whenSettled } from "./store.js";
 import { decodeValue, isRef } from "./values.js";
@@ -103,21 +104,26 @@ export function registeredIslands() {
 export function deferredIslands() {
     return deferred;
 }
+const HOISTED = "$h";
 function rawPropsFor(root, id) {
     const script = root.querySelector(`script[data-sf-props="${id}"]`) ?? document.querySelector(`script[data-sf-props="${id}"]`);
     if (!script || !script.textContent) return {};
     return JSON.parse(script.textContent);
 }
 function propsFor(root, id) {
-    return decodeValue(rawPropsFor(root, id));
+    const props = decodeValue(rawPropsFor(root, id));
+    holdCalls(props[HOISTED]);
+    return props;
 }
 export function markerProps(marker) {
     const next = marker.nextElementSibling;
     const script = next?.tagName === "SCRIPT" && next.getAttribute("data-sf-props") === marker.id ? next : null;
     const encoded = script?.textContent ? JSON.parse(script.textContent) : {};
+    const props = decodeValue(encoded);
+    holdCalls(props[HOISTED]);
     return {
         script,
-        props: decodeValue(encoded),
+        props,
         encoded
     };
 }

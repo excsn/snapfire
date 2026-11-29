@@ -10,6 +10,7 @@ import { setLocale } from "./locale.js";
 import { applyHead, clearRouterCache, enableNavigation } from "./navigator.js";
 import { prettyDOM, waitFor, within, type BoundQueries, type WaitForOptions } from "./queries.js";
 import { PLACED_END, PLACED_ISLAND, PLACED_OPEN } from "./render.js";
+import { holdCalls } from "./replay.js";
 import type { Hoisted } from "./react.js";
 import { adopt, contribute, decodeContributions, reset } from "./store.js";
 import { decodeValue, encodeValue, SfValue } from "./values.js";
@@ -762,6 +763,7 @@ async function renderReact(module: string | null, element: ReactElement, contain
   if (rendered !== null) {
     const { html, hoisted } = JSON.parse(rendered) as { html: string; hoisted: SfValue };
     writeHtml(container, html);
+    holdCalls(decodeValue(hoisted));
     root = hydrateRoot(container, withHoisted(decodeValue(hoisted) as Hoisted, element));
     hydrated = module;
   } else {

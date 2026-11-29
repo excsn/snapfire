@@ -1,6 +1,6 @@
 use crate::assets::{self, Emitted};
 use crate::config::{Aliases, Jsx, MapMode, MapOptions};
-use crate::transforms::{AssetUrls, Mapped, Import, ImportRewriter, PageLocale, StripConsole, relative_specifier};
+use crate::transforms::{AssetUrls, Mapped, Import, ImportRewriter, IntlReplay, PageLocale, StripConsole, relative_specifier};
 use anyhow::{Context, Result, anyhow};
 use lightningcss::dependencies::{Dependency, DependencyOptions};
 use lightningcss::rules::CssRule;
@@ -206,15 +206,22 @@ pub struct Compiler {
   overlay: Option<(PathBuf, PathBuf)>,
   /// The module whose `localeTag()` a formatter written without a locale takes.
   locale_from: Option<String>,
+  /// The module whose `Intl` and `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` and `localeCompare` every call goes through.
+  intl_replay: Option<String>,
 }
 
 impl Compiler {
   pub fn new(targets: Option<Browsers>, jsx: Jsx, aliases: Aliases, urls: AssetUrls) -> Self {
-    Self { targets, jsx, aliases, urls, overlay: None, locale_from: None }
+    Self { targets, jsx, aliases, urls, overlay: None, locale_from: None, intl_replay: None }
   }
 
   pub fn with_locale_from(mut self, specifier: Option<String>) -> Self {
     self.locale_from = specifier;
+    self
+  }
+
+  pub fn with_intl_replay(mut self, specifier: Option<String>) -> Self {
+    self.intl_replay = specifier;
     self
   }
 
@@ -383,6 +390,11 @@ impl Compiler {
 
       let program = match &self.locale_from {
         Some(specifier) => program.apply(&mut fold_pass(PageLocale::new(specifier.clone(), unresolved_mark))),
+        None => program,
+      };
+
+      let program = match &self.intl_replay {
+        Some(specifier) => program.apply(&mut fold_pass(IntlReplay::new(specifier.clone(), unresolved_mark))),
         None => program,
       };
 

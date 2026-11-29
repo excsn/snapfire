@@ -27,6 +27,29 @@ impl<'a> Lowerer<'a> {
     matches!(granularity.flatten().as_deref(), None | Some("grapheme"))
   }
 
+  /// `lower` of `inputs`, on a web render path bound to names first and its value a `Replay` of the call the browser's copy makes: `form`, such as `NumberFormat#format`, the locales and options `made` writes and the inputs. Anywhere else `lower` of `inputs` as they are.
+  pub(crate) fn replayed(&mut self, form: &str, made: &[js::Argument], inputs: Vec<Expr>, lower: impl FnOnce(&mut Self, Vec<Expr>) -> Lowered<Expr>) -> Lowered<Expr> {
+    if self.reaches(Reach::Terminal) || !self.on_render_path() {
+      return lower(self, inputs);
+    }
+    let names: Vec<String> = inputs.iter().map(|_| self.temp()).collect();
+    let written = |i: usize| made.get(i).map(|a| strip_parens(crate::syntax::arg_expr(a))).filter(|e| !matches!(e, js::Expression::Identifier(id) if id.name.as_str() == "undefined"));
+    let locales = match written(0) {
+      None => Expr::Ext { module: "intl".to_owned(), name: "localeTag".to_owned(), args: Vec::new() },
+      Some(e) => self.expr(e)?,
+    };
+    let options = match written(1) {
+      None => Expr::Lit(Lit::Null),
+      Some(e) => self.expr(e)?,
+    };
+    let mut call = vec![Entry::Item(Expr::lit_str(form)), Entry::Item(locales), Entry::Item(options)];
+    call.extend(names.iter().map(|name| Entry::Item(Expr::Var(name.clone()))));
+    let value = lower(self, names.iter().map(|name| Expr::Var(name.clone())).collect())?;
+    let mut block: Vec<Stmt> = names.into_iter().zip(inputs).map(|(name, expr)| Stmt::Let { name, expr }).collect();
+    block.push(Stmt::Return(Expr::Builtin { name: Builtin::Replay, args: vec![Expr::Array(call), value] }));
+    Ok(Expr::Block(block))
+  }
+
   /// `collator.compare` as a value, a function of two strings, when `collator` is an `Intl.Collator`.
   pub(crate) fn collator_compare(&mut self, member: &js::MemberExpression) -> Lowered<Option<Expr>> {
     if !matches!(crate::syntax::prop(member), crate::syntax::MemberProp::Ident(p) if p.name.as_str() == "compare") {
@@ -34,7 +57,7 @@ impl<'a> Lowerer<'a> {
     }
     let Some(made) = self.formatter_of(member.object()).filter(|made| platform_object(made) == Some("Collator")) else { return Ok(None) };
     let (a, b) = (self.temp(), self.temp());
-    let body = self.intl_call("Collator", &made.arguments, vec![Expr::Var(a.clone()), Expr::Var(b.clone())], made.span)?;
+    let body = self.replayed("Collator#compare", &made.arguments, vec![Expr::Var(a.clone()), Expr::Var(b.clone())], |me, values| me.intl_call("Collator", &made.arguments, values, made.span))?;
     Ok(Some(Expr::Lambda { params: vec![a, b], body: Box::new(body) }))
   }
 
@@ -282,6 +305,10 @@ impl<'a> Lowerer<'a> {
     for a in &call.arguments {
       values.push(self.expr(crate::syntax::arg_expr(a))?);
     }
+    self.replayed(&format!("{formatter}#formatToParts"), &made.arguments, values, |me, values| me.parts_of(formatter, made, call, values))
+  }
+
+  fn parts_of(&mut self, formatter: &str, made: &js::NewExpression, call: &js::CallExpression, mut values: Vec<Expr>) -> Lowered<Expr> {
     if values.is_empty() {
       values.push(Expr::Lit(Lit::Undefined));
     }

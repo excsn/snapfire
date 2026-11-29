@@ -440,6 +440,7 @@ impl Env {
         Ok(Value::Null)
       }
       Builtin::MapKey | Builtin::MapOf => self.keyed(*name, values),
+      Builtin::Replay => Ok(self.replay(values)),
       Builtin::Join => self.join(values),
       Builtin::LooseEq if values.iter().any(converts_itself) => {
         let mut values = values.into_iter();
@@ -602,6 +603,16 @@ impl Env {
       return compare(op, &l, &r);
     }
     compare(op, &l, &r)
+  }
+
+  /// `Replay` of a call and its value: the value, recorded under the call when a render records hoisted values.
+  pub(super) fn replay(&mut self, values: Vec<Value>) -> Value {
+    let mut values = values.into_iter();
+    let (call, value) = (values.next().unwrap_or(Value::Undefined), values.next().unwrap_or(Value::Undefined));
+    if let Some(hoists) = &mut self.hoists {
+      hoists.record_call(&call, &value);
+    }
+    value
   }
 
   /// `MapKey` or `MapOf` on their arguments: an object or an array is kept under its identity, anything else under its text.

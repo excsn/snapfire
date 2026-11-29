@@ -280,6 +280,7 @@ impl Env {
           }
           match name {
             Builtin::MapKey | Builtin::MapOf => self.keyed(*name, values),
+            Builtin::Replay => Ok(self.replay(values)),
             Builtin::Join => self.join(values),
             Builtin::LooseEq if values.iter().any(converts_itself) => {
               let mut values = values.into_iter();

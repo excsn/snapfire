@@ -843,6 +843,11 @@ impl Hoists {
     }
     self.spelled = key;
   }
+
+  /// Records `value` as what the `Intl` call `call` answered, under [`crate::replay::key`] of it.
+  pub fn record_call(&mut self, call: &Value, value: &Value) {
+    self.table.insert(crate::replay::key(call), value.clone());
+  }
 }
 
 /// The furthest instant a JavaScript `Date` holds, in milliseconds either side of the epoch; past it a date is invalid.

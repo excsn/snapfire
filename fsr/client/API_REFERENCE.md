@@ -124,6 +124,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [markLinks](#marklinks)
   * [currentDocumentPath](#currentdocumentpath)
   * [currentAddressPath](#currentaddresspath)
+  * [Intl, holdCalls and the toLocale functions](#intl-holdcalls-and-the-tolocale-functions)
 * [10. The React Mounter](#10-the-react-mounter)
   * [reactMounter](#reactmounter)
   * [reactPatcher](#reactpatcher)
@@ -238,6 +239,7 @@ ES module entry points, resolved through an import map. There is no package mani
 | `@snapfire/fsr/template` | `dist/template.js` | `Embed`, `Island`, `island`, `Link`, `Picture`, `Slot`, `createContext` and `use` from the JSX runtime, types `ImageAsset`, `PictureProps` and `LinkProps` | none |
 | `@snapfire/fsr/client/elements` | `dist/elements.js` | `shadowOf` | none |
 | `@snapfire/fsr/client/htmx` | `dist/htmx.js` | `bindHtmx`, `HtmxProcessor` | none |
+| `@snapfire/fsr/client/replay` | `dist/replay.js` | [Intl, holdCalls and the toLocale functions](#intl-holdcalls-and-the-tolocale-functions) | none |
 | `@snapfire/fsr/client/testing` | `dist/testing.js` | section 16 | none |
 | `@snapfire/fsr` | `dist/native.js` | `native` | none |
 | `@snapfire/fsr/desktop` | `dist/desktop.js` | section 17 | none |
@@ -1093,6 +1095,19 @@ The document's locale as the application spells it, `fr_FR` or `fr`. The server 
 ### currentAddressPath
 
 * `currentAddressPath(): string`: the path and search the navigator last put in the address bar. Equal to `currentDocumentPath()` unless an intercept is open. Empty before `enableNavigation` runs.
+
+### Intl, holdCalls and the toLocale functions
+
+`@snapfire/fsr/client/replay`. The server records each `Intl` result a hydrating island's render computed among the island's hoisted values, `$h`, under a key starting `$i`. The browser's copy answers the same call with the same result, so the first render writes the server's markup whatever locale data the browser has. `fsr dev`, `fsr bundle` and `fsr test` build every module with `snapfirec --intl-replay @snapfire/fsr/client/replay`, which routes the calls here.
+
+* `Intl: typeof globalThis.Intl`: the browser's `Intl`, except that `NumberFormat`, `DateTimeFormat`, `Collator`, `PluralRules`, `ListFormat`, `RelativeTimeFormat`, `DisplayNames` and `DurationFormat` are subclasses whose `format`, `formatToParts`, `formatRange`, `formatRangeToParts`, `select`, `selectRange`, `compare` and `of` go through `answered`. `format` and `compare` stay bound getters. The three that may be called without `new` still can be.
+* `toLocaleString(target: unknown, ...args: unknown[]): string`: `target.toLocaleString(...args)`. A number's, a bigint's and a date's go through `answered`. An array's items each go through it, joined by commas.
+* `toLocaleDateString(target, ...args)`, `toLocaleTimeString(target, ...args)`: a date's go through `answered`. Anything else calls its own method.
+* `localeCompare(target: unknown, other: unknown, ...args: unknown[]): number`: a string's goes through `answered`.
+* `answered<T>(call: readonly unknown[], compute: () => T): T`: a copy of the recorded result for `call`, `[form, locales, options, ...inputs]`, else `compute()`. `form` names the constructor or the type and the method: `NumberFormat#format`, `Number#toLocaleString`, `String#localeCompare`.
+* `callKey(call: readonly unknown[]): string`: the key `call` is recorded under. It is `$i` and the call as JSON, with an object's keys sorted, `undefined` left out of an object and written `null` elsewhere, numbers and bigints as `String` writes them and dates as their milliseconds.
+* `holdCalls(hoisted: unknown): void`: holds the recorded calls in an island's `$h`. The boot calls it for every island whose props it reads.
+* A held result answers its call for as long as the document is open, so a later render that makes the same call writes the same text.
 
 ## 10. The React Mounter
 

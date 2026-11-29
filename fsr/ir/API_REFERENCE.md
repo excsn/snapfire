@@ -66,6 +66,7 @@ The translated form of FSR's server TypeScript, its two text forms, the interpre
   * [`Emitted`](#emitted)
   * [`HandlerRef`](#handlerref)
   * [`Hoists`](#hoists)
+  * [`replay`](#replay)
   * [`Step`](#step)
   * [`rendered_nodes`](#rendered_nodes)
   * [Render functions](#render-functions)
@@ -263,7 +264,7 @@ Queries:
 
 The pure functions a body may call by name. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `#[non_exhaustive]`.
 
-* `pub enum Builtin { Round, Floor, Ceil, Abs, Min, Max, ToFixed, Repeat, Join, Trim, Upper, Lower, Includes, StartsWith, EndsWith, Split, Replace, EncodeUriComponent, DecodeUriComponent, LocaleNumber, Range, Omit, Slice, At, IndexOf, Concat, Reverse, PadStart, PadEnd, Substring, Json, JsonParse, Pow, Sqrt, Trunc, Sign, MinOf, MaxOf, DateMs, DatePart, IsoString, FromEntries, Unique, HasKey, ClassNames, TypeOf, IsArray, IsError, WriteBack, Log, LogOf, Throw, ComponentRef, IsElement, CloneElement, FormEncode, FormGet, FormHas, FormGetAll, FormEntries, ClassOf, CallMethod, GetMember, FormSet, FormAppend, FormDelete, UrlParse, Response, ResponseJson, ResponseRedirect, RedirectTo, RequestNew, ResponseMember, ResponseHeaderGet, ResponseHeaderSet, Uint8Array, UrlPart, UrlSet, RegexTest, Match, MatchAll, Search, ReplaceAll, Checked, LooseMatch, LooseEq, HeapOn, Overwrite, CopyDeep, MapKey, MapOf, AsMap, AsSet, AsError, Is, UrlTry, SymbolKeys, SymbolNew, SymbolDescription, SymbolKeyFor, RegExpEscape, TypedNew, TypedLike, TypedField, AsOpaque, IsNaN, IsNullish, ParseInt, ParseFloat, Substr, IsWellFormed, ToWellFormed, Exec, UtcString, EncodeUri, DecodeUri, SameValue, FromCharCode, FromCodePoint, DateUtc, ToPrecision, ToExponential, Normalize, ToSpliced, ArrayWith, Fill, CopyWithin, Iterate, Spread, Splice, ExecFrom, TestFrom, Tagged, TaggedPayload, IsTagged, ElementOf, ViewGet, ViewSet, Segments, Settle, LastIndexOf, CharAt, CharCodeAt, Math, CodePointAt, Radix, Graphemes, SetAt, Emit }`
+* `pub enum Builtin { Round, Floor, Ceil, Abs, Min, Max, ToFixed, Repeat, Join, Trim, Upper, Lower, Includes, StartsWith, EndsWith, Split, Replace, EncodeUriComponent, DecodeUriComponent, LocaleNumber, Range, Omit, Slice, At, IndexOf, Concat, Reverse, PadStart, PadEnd, Substring, Json, JsonParse, Pow, Sqrt, Trunc, Sign, MinOf, MaxOf, DateMs, DatePart, IsoString, FromEntries, Unique, HasKey, ClassNames, TypeOf, IsArray, IsError, WriteBack, Log, LogOf, Throw, ComponentRef, IsElement, CloneElement, FormEncode, FormGet, FormHas, FormGetAll, FormEntries, ClassOf, CallMethod, GetMember, FormSet, FormAppend, FormDelete, UrlParse, Response, ResponseJson, ResponseRedirect, RedirectTo, RequestNew, ResponseMember, ResponseHeaderGet, ResponseHeaderSet, Uint8Array, UrlPart, UrlSet, RegexTest, Match, MatchAll, Search, ReplaceAll, Checked, LooseMatch, LooseEq, HeapOn, Overwrite, CopyDeep, MapKey, MapOf, AsMap, AsSet, AsError, Is, UrlTry, SymbolKeys, SymbolNew, SymbolDescription, SymbolKeyFor, RegExpEscape, Replay, TypedNew, TypedLike, TypedField, AsOpaque, IsNaN, IsNullish, ParseInt, ParseFloat, Substr, IsWellFormed, ToWellFormed, Exec, UtcString, EncodeUri, DecodeUri, SameValue, FromCharCode, FromCodePoint, DateUtc, ToPrecision, ToExponential, Normalize, ToSpliced, ArrayWith, Fill, CopyWithin, Iterate, Spread, Splice, ExecFrom, TestFrom, Tagged, TaggedPayload, IsTagged, ElementOf, ViewGet, ViewSet, Segments, Settle, LastIndexOf, CharAt, CharCodeAt, Math, CodePointAt, Radix, Graphemes, SetAt, Emit }`
 * `pub fn atom(self) -> &'static str`: the builtin's name in the plan, `from-char-code` for `FromCharCode`.
 
 ### Entry
@@ -767,6 +768,14 @@ The handler a step runs. Root re-export. `Debug`, `Clone`, `PartialEq`, `Eq`, `#
 * `id(&self, id: u32) -> String`: the `useId` string, `ID_OPEN`, the hoist key and `ID_CLOSE`.
 * `path_key(&self) -> String`: the steps joined by `.`, `c<id>` for a keyed placement. Empty at the island's own component.
 * `record(&mut self, id: u32, value: Value)`: records a value. A key recorded twice with different values is removed.
+* `record_call(&mut self, call: &Value, value: &Value)`: records what an `Intl` call answered, under `replay::key(call)`.
+
+### replay
+
+`snapfire_fsr_ir::replay`: the key an `Intl` call's result is recorded under. `@snapfire/fsr/client/replay` writes the same key from the call's JavaScript values, so a hydrating island's first render in the browser answers the call with the server's result.
+
+* `pub const PREFIX: &str = "$i"`: what every key starts with.
+* `key(call: &Value) -> String`: `PREFIX` and `call` as JSON. An object's keys are sorted by UTF-16 code unit and an `undefined` field is left out. Elsewhere `undefined` is `null`. A number or an integer is written as `String(n)` writes it and a date or a bigint as its payload. Bytes, a typed array, a reference and any other variant are `null`.
 
 ### Step
 
@@ -1345,6 +1354,7 @@ Every builtin, by variant:
 | `SymbolDescription` | A symbol's `description`, `undefined` for one made with none. |
 | `SymbolKeyFor` | `Symbol.keyFor(symbol)`: the key `Symbol.for` registered it under, `undefined` for any other symbol. |
 | `RegExpEscape` | `RegExp.escape(text)`: the text with each character a pattern would read as syntax escaped, as ECMA-262's `EncodeForRegExpEscape` writes it. |
+| `Replay` | `replay(call, value)`: `value`. Under a render it is also recorded in the environment's `Hoists` with `record_call`. `call` is `[form, locales, options, ...inputs]` as the browser's `Intl` call is written. Its s-expression form is `(replay call value)`. |
 | `TypedNew` | `new <element>Array(source)`: a typed array of the element named, `Int16`, from a length, an array or another typed array. |
 | `TypedLike` | Its second argument, an array, as a typed array of the first one's element type; any other first argument answers the array. |
 | `TypedField` | A typed array's `byteLength`, `byteOffset` or `BYTES_PER_ELEMENT`. With an element named, that element's `BYTES_PER_ELEMENT`. |

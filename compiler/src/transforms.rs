@@ -9,8 +9,8 @@ use crate::config::Aliases;
 use swc_core::common::{Mark, SyntaxContext, DUMMY_SP};
 use swc_core::ecma::ast::{
   BindingIdent, CallExpr, Callee, Decl, Expr, ExprOrSpread, ExprStmt, ExportSpecifier, Ident, IdentName,
-  ImportDecl, ImportNamedSpecifier, ImportSpecifier, KeyValueProp, Lit, MemberExpr, MemberProp, MetaPropExpr, MetaPropKind, ModuleDecl,
-  ModuleExportName, ModuleItem, NewExpr, Number, ObjectLit, Pat, Prop, PropName, PropOrSpread, Stmt, Str, VarDecl,
+  ImportDecl, ImportNamedSpecifier, ImportSpecifier, Invalid, KeyValueProp, Lit, MemberExpr, MemberProp, MetaPropExpr, MetaPropKind, ModuleDecl,
+  ModuleExportName, ModuleItem, NewExpr, Number, ObjectLit, ParenExpr, Pat, Prop, PropName, PropOrSpread, Stmt, Str, VarDecl,
   VarDeclKind, VarDeclarator,
 };
 use swc_core::ecma::visit::{Fold, FoldWith};
@@ -609,6 +609,76 @@ impl Fold for PageLocale {
       };
       items.insert(0, ModuleItem::ModuleDecl(ModuleDecl::Import(import)));
     }
+    items
+  }
+}
+
+/// What a call of one of these on a value is routed through in the replay module, which exports a function of the same name taking the value first.
+const REPLAYED_METHODS: [&str; 4] = ["toLocaleString", "toLocaleDateString", "toLocaleTimeString", "localeCompare"];
+
+/// Every use of the global `Intl` and every call of a [`REPLAYED_METHODS`] method on a value routed through `specifier`, whose `Intl` and functions answer a call the server made while it rendered a hydrating island with the server's result. A local named `Intl`, an optional call and a call on `super` are left as written.
+pub struct IntlReplay {
+  specifier: String,
+  unresolved: Mark,
+  locals: Vec<(&'static str, Ident)>,
+  used: Vec<&'static str>,
+}
+
+impl IntlReplay {
+  pub fn new(specifier: String, unresolved: Mark) -> Self {
+    let locals = std::iter::once("Intl").chain(REPLAYED_METHODS).map(|name| (name, Ident::new(format!("__sf_{name}").into(), DUMMY_SP, SyntaxContext::empty().apply_mark(Mark::new())))).collect();
+    Self { specifier, unresolved, locals, used: Vec::new() }
+  }
+
+  fn local(&mut self, name: &str) -> Ident {
+    let (name, ident) = self.locals.iter().find(|(n, _)| *n == name).expect("a replayed name");
+    if !self.used.contains(name) {
+      self.used.push(name);
+    }
+    ident.clone()
+  }
+}
+
+impl Fold for IntlReplay {
+  fn fold_expr(&mut self, e: Expr) -> Expr {
+    let e = e.fold_children_with(self);
+    match e {
+      Expr::Ident(id) if id.sym == "Intl" && id.ctxt.outer() == self.unresolved => Expr::Ident(self.local("Intl")),
+      Expr::Call(mut call) => {
+        let Callee::Expr(callee) = &mut call.callee else { return Expr::Call(call) };
+        let Expr::Member(MemberExpr { obj, prop: MemberProp::Ident(prop), .. }) = &mut **callee else { return Expr::Call(call) };
+        let Some(method) = REPLAYED_METHODS.iter().find(|m| prop.sym == **m) else { return Expr::Call(call) };
+        let target = std::mem::replace(obj, Box::new(Expr::Invalid(Invalid { span: DUMMY_SP })));
+        let target = match *target {
+          Expr::Paren(ParenExpr { expr, .. }) => expr,
+          other => Box::new(other),
+        };
+        let mut args = vec![ExprOrSpread { spread: None, expr: target }];
+        args.append(&mut call.args);
+        call.callee = Callee::Expr(Box::new(Expr::Ident(self.local(method))));
+        call.args = args;
+        Expr::Call(call)
+      }
+      other => other,
+    }
+  }
+
+  fn fold_module_items(&mut self, items: Vec<ModuleItem>) -> Vec<ModuleItem> {
+    let mut items = items.fold_children_with(self);
+    if self.used.is_empty() {
+      return items;
+    }
+    let mut used = self.used.clone();
+    used.sort_unstable();
+    let specifiers = used
+      .into_iter()
+      .map(|name| {
+        let local = self.locals.iter().find(|(n, _)| *n == name).map(|(_, ident)| ident.clone()).expect("a replayed name");
+        ImportSpecifier::Named(ImportNamedSpecifier { span: DUMMY_SP, local, imported: Some(ModuleExportName::Ident(Ident::new_no_ctxt(name.into(), DUMMY_SP))), is_type_only: false })
+      })
+      .collect();
+    let import = ImportDecl { span: DUMMY_SP, specifiers, src: Box::new(Str { span: DUMMY_SP, value: self.specifier.clone().into(), raw: None }), type_only: false, with: None, phase: Default::default() };
+    items.insert(0, ModuleItem::ModuleDecl(ModuleDecl::Import(import)));
     items
   }
 }

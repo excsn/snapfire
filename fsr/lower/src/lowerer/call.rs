@@ -721,7 +721,7 @@ impl<'a> Lowerer<'a> {
           for a in &call.arguments {
             values.push(self.expr(crate::syntax::arg_expr(a))?);
           }
-          let expr = self.intl_call(formatter, &made.arguments, values, made.span)?;
+          let expr = self.replayed(&format!("{formatter}#{method}"), &made.arguments, values, |me, values| me.intl_call(formatter, &made.arguments, values, made.span))?;
           return Ok(self.candidate(call.span, expr));
         }
       }
@@ -976,10 +976,13 @@ impl<'a> Lowerer<'a> {
       }
       "toTimeString" if (self.reaches(Reach::Terminal) || !self.on_render_path()) && call.arguments.is_empty() => Ok(Expr::Ext { module: "intl".to_owned(), name: "timeString".to_owned(), args: vec![*target] }),
       "toLocaleTimeString" if call.arguments.len() == 2 && self.kind_of(member.object()) == Some(Kind::Date) => {
-        if let Some(expr) = self.date_in_zone(&call.arguments, (*target).clone(), "time")? {
-          return Ok(self.candidate(call.span, expr));
-        }
-        let expr = self.intl_format("DateTimeFormat", &call.arguments, *target, call.span)?;
+        let expr = self.replayed("Date#toLocaleTimeString", &call.arguments, vec![*target], |me, mut values| {
+          let target = values.remove(0);
+          match me.date_in_zone(&call.arguments, target.clone(), "time")? {
+            Some(expr) => Ok(expr),
+            None => me.intl_format("DateTimeFormat", &call.arguments, target, call.span),
+          }
+        })?;
         Ok(self.candidate(call.span, expr))
       }
       "toLocaleTimeString" if (self.reaches(Reach::Terminal) || !self.on_render_path()) && call.arguments.len() <= 1 => {
@@ -1068,11 +1071,12 @@ impl<'a> Lowerer<'a> {
           Some(arg) => self.expr(crate::syntax::arg_expr(arg))?,
           None => Expr::lit_str("undefined"),
         };
-        self.intl_call("Collator", call.arguments.get(1..).unwrap_or_default(), vec![*target, other], call.span)
+        let made = call.arguments.get(1..).unwrap_or_default();
+        self.replayed("String#localeCompare", made, vec![*target, other], |me, values| me.intl_call("Collator", made, values, call.span))
       }
       "toLocaleDateString" => {
         let made = &call.arguments[..call.arguments.len().min(2)];
-        let expr = self.intl_format("DateTimeFormat", made, *target, call.span)?;
+        let expr = self.replayed("Date#toLocaleDateString", made, vec![*target], |me, mut values| me.intl_format("DateTimeFormat", made, values.remove(0), call.span))?;
         Ok(self.candidate(call.span, expr))
       }
       "toSorted" | "sort" | "toReversed" | "reverse" => {
@@ -1196,10 +1200,13 @@ impl<'a> Lowerer<'a> {
         let made = &call.arguments[..call.arguments.len().min(2)];
         let options = made.get(1).is_some_and(|o| !matches!(strip_parens(crate::syntax::arg_expr(o)), js::Expression::Identifier(id) if id.name.as_str() == "undefined"));
         if options {
-          if let Some(expr) = self.date_in_zone(made, (*target).clone(), "both")? {
-            return Ok(self.candidate(call.span, expr));
-          }
-          let expr = self.intl_format("DateTimeFormat", made, *target, call.span)?;
+          let expr = self.replayed("Date#toLocaleString", made, vec![*target], |me, mut values| {
+            let target = values.remove(0);
+            match me.date_in_zone(made, target.clone(), "both")? {
+              Some(expr) => Ok(expr),
+              None => me.intl_format("DateTimeFormat", made, target, call.span),
+            }
+          })?;
           return Ok(self.candidate(call.span, expr));
         }
         if self.on_render_path() && !self.reaches(Reach::Terminal) {
@@ -1219,8 +1226,8 @@ impl<'a> Lowerer<'a> {
           let kind = Expr::Builtin { name: Builtin::TypeOf, args: vec![value] };
           Expr::Logic(LogicOp::Or, Box::new(Expr::Compare(CompareOp::Eq, Box::new(kind.clone()), Box::new(Expr::lit_str("number")))), Box::new(Expr::Compare(CompareOp::Eq, Box::new(kind), Box::new(Expr::lit_str("bigint")))))
         };
-        let number = self.intl_format("NumberFormat", &call.arguments, Expr::Var(held.clone()), call.span)?;
-        let item_number = self.intl_format("NumberFormat", &call.arguments, Expr::Var(item.clone()), call.span)?;
+        let number = self.replayed("Number#toLocaleString", &call.arguments, vec![Expr::Var(held.clone())], |me, mut values| me.intl_format("NumberFormat", &call.arguments, values.remove(0), call.span))?;
+        let item_number = self.replayed("Number#toLocaleString", &call.arguments, vec![Expr::Var(item.clone())], |me, mut values| me.intl_format("NumberFormat", &call.arguments, values.remove(0), call.span))?;
         let item_text = Expr::Ternary(Box::new(numeric(Expr::Var(item.clone()))), Box::new(item_number), Box::new(Expr::Ternary(Box::new(Expr::Builtin { name: Builtin::IsNullish, args: vec![Expr::Var(item.clone())] }), Box::new(Expr::lit_str("")), Box::new(Expr::Str(Box::new(Expr::Var(item.clone())))))));
         let items = Expr::Map(Box::new(Expr::Var(held.clone())), Box::new(Expr::Lambda { params: vec![item], body: Box::new(item_text) }));
         let joined = Expr::Builtin { name: Builtin::Join, args: vec![items, Expr::lit_str(",")] };
@@ -1239,6 +1246,7 @@ impl<'a> Lowerer<'a> {
           } else {
             Expr::Ext { module: "intl".to_owned(), name: "localDate".to_owned(), args: vec![ms.clone(), locale, Expr::Lit(Lit::Bool(true))] }
           };
+          let date = self.replayed("Date#toLocaleString", &call.arguments, vec![Expr::Var(held.clone())], |_, _| Ok(date))?;
           Expr::Ternary(Box::new(Expr::Builtin { name: Builtin::IsNullish, args: vec![ms] }), Box::new(scalar), Box::new(date))
         };
         let formatted = Expr::Block(vec![Stmt::Let { name: held.clone(), expr: *target }, Stmt::Return(Expr::Ternary(Box::new(Expr::Builtin { name: Builtin::IsArray, args: vec![Expr::Var(held)] }), Box::new(joined), Box::new(scalar)))]);

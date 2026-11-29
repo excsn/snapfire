@@ -182,6 +182,8 @@ impl App {
       crate::assets::MAP_FILE,
       "--locale-from",
       snapfire_fsr_lower::meaning::PAGE_LOCALE_MODULE,
+      "--intl-replay",
+      snapfire_fsr_lower::meaning::INTL_REPLAY_MODULE,
     ]);
     if self.production {
       command.args(["--minify", "compact"]);

@@ -366,6 +366,8 @@ pub enum Builtin {
   SymbolKeyFor,
   /// `RegExp.escape(text)`: the text with each character a pattern would read as syntax escaped, as ECMA-262's `EncodeForRegExpEscape` writes it.
   RegExpEscape,
+  /// `replay(call, value)`: `value`, which a render records among its hoisted values under [`crate::replay::key`] of `call`, `[form, locales, options, ...inputs]` as the browser's `Intl` call is written, so the browser's first render answers that call with the server's result.
+  Replay,
   /// `new <element>Array(source)`: a typed array of the element named, `Int16`, from a length, an array or another typed array.
   TypedNew,
   /// Its second argument, an array, as a typed array of the first one's element type; any other first argument answers the array.

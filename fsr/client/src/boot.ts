@@ -4,6 +4,7 @@ import { loadDeclaredScripts, loadMarkedScript } from "./script.js";
 import { settlePlaced, unplaced } from "./places.js";
 import { enablePwa } from "./pwa.js";
 import { CHILDREN_ATTR, MARKUP_ATTR, REGION_KEY, SSR_ATTR } from "./render.js";
+import { holdCalls } from "./replay.js";
 import { endServer, isServerIsland, mountServer, patchServer, pauseServer, resumeServer } from "./server.js";
 import { adopt, isPending, whenSettled } from "./store.js";
 import { decodeValue, isRef, SfValue } from "./values.js";
@@ -219,6 +220,9 @@ export function deferredIslands(): ReadonlyMap<string, DeferredIsland> {
   return deferred;
 }
 
+/** The props key an island's hoisted values ride under, among them the `Intl` calls the server answered. */
+const HOISTED = "$h";
+
 function rawPropsFor(root: ParentNode, id: string): unknown {
   const script = root.querySelector(`script[data-sf-props="${id}"]`) ?? document.querySelector(`script[data-sf-props="${id}"]`);
   if (!script || !script.textContent) return {};
@@ -226,7 +230,9 @@ function rawPropsFor(root: ParentNode, id: string): unknown {
 }
 
 function propsFor(root: ParentNode, id: string): Props {
-  return decodeValue(rawPropsFor(root, id)) as Props;
+  const props = decodeValue(rawPropsFor(root, id)) as Props;
+  holdCalls(props[HOISTED]);
+  return props;
 }
 
 /** An island marker's props script beside it and the props it holds, decoded and as written. */
@@ -234,7 +240,9 @@ export function markerProps(marker: Element): { script: Element | null; props: P
   const next = marker.nextElementSibling;
   const script = next?.tagName === "SCRIPT" && next.getAttribute("data-sf-props") === marker.id ? next : null;
   const encoded = script?.textContent ? JSON.parse(script.textContent) : {};
-  return { script, props: decodeValue(encoded) as Props, encoded };
+  const props = decodeValue(encoded) as Props;
+  holdCalls(props[HOISTED]);
+  return { script, props, encoded };
 }
 
 /** Mounters whose adapter renders an island of its own kind nested in one it mounts inside that island's tree, with what says which of those islands it takes when it does not take them all. */

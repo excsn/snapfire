@@ -108,3 +108,32 @@ fn a_formatter_written_without_a_locale_takes_the_page_locale_when_one_is_named(
   let content = fs::read_to_string(plain.root().join("dist/main.js")).unwrap();
   assert!(!content.contains("localeTag") && content.contains("new Intl.NumberFormat().format(1234.5)"), "{content}");
 }
+
+#[test]
+fn every_intl_call_goes_through_the_replay_module_when_one_is_named() {
+  let fixture = Fixture::new("page-locale");
+  let mut cmd = get_snapfirec_cmd();
+  run_snapfirec(cmd.arg("--root").arg(fixture.root()).arg("--locale-from").arg("@snapfire/fsr/client/intl").arg("--intl-replay").arg("@snapfire/fsr/client/replay"));
+  let content = fs::read_to_string(fixture.root().join("dist/main.js")).unwrap();
+  for written in [
+    "import { Intl as __sf_Intl, localeCompare as __sf_localeCompare, toLocaleDateString as __sf_toLocaleDateString, toLocaleString as __sf_toLocaleString } from \"@snapfire/fsr/client/replay\";",
+    "new __sf_Intl.NumberFormat(__sf_localeTag()).format(1234.5)",
+    "new __sf_Intl.DateTimeFormat(__sf_localeTag(), {",
+    "__sf_Intl.Collator(__sf_localeTag()).compare(\"a\", \"b\")",
+    "__sf_toLocaleString(1234.5, __sf_localeTag())",
+    "__sf_toLocaleDateString(new Date(0), __sf_localeTag(), {",
+    "__sf_localeCompare(\"a\", \"b\", __sf_localeTag())",
+    "new __sf_Intl.NumberFormat(\"de-DE\").format(1)",
+    "__sf_toLocaleString(1, \"fr-FR\")",
+    "__sf_localeCompare(\"a\", \"b\", \"sv\")",
+    "return new Intl.NumberFormat();",
+  ] {
+    assert!(content.contains(written), "{written} in:\n{content}");
+  }
+
+  let plain = Fixture::new("page-locale");
+  let mut cmd = get_snapfirec_cmd();
+  run_snapfirec(cmd.arg("--root").arg(plain.root()).arg("--locale-from").arg("@snapfire/fsr/client/intl"));
+  let content = fs::read_to_string(plain.root().join("dist/main.js")).unwrap();
+  assert!(!content.contains("__sf_Intl") && !content.contains("__sf_toLocaleString"), "{content}");
+}

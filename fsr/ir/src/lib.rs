@@ -16,6 +16,7 @@ pub mod native;
 pub mod prepared;
 pub mod std;
 pub mod render;
+pub mod replay;
 pub mod sexpr;
 mod shadow;
 
