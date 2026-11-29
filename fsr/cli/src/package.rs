@@ -56,6 +56,8 @@ pub struct AppSpec {
   pub sandbox: bool,
   /// `[desktop] folders`: the standard folders the sandbox opens.
   pub folders: Vec<DesktopFolder>,
+  /// `[desktop] category`, without the `public.app-category.` prefix.
+  pub category: Option<String>,
   /// `[mcp] http`: the app listens, which a sandbox must allow.
   pub listens: bool,
   /// The app has `#[mcp]` tools, so it carries `SDEF` and AppleScript can call them.
@@ -74,7 +76,7 @@ pub fn spec_of(config: &Config, executable: &str, fallback: &str, icon: bool) ->
   if section.shortcuts && !at_least(&minimum_macos, (13, 0)) {
     return Err(BuildError::Bundle(format!("package: [desktop] shortcuts needs minimum_macos = \"13.0\" or later, since App Intents arrived in macOS 13; it is {minimum_macos}")));
   }
-  Ok(AppSpec { name, identifier, executable: executable.to_owned(), icon, minimum_macos, documents: section.documents, sandbox: section.sandbox, folders: section.folders, listens: config.mcp.http, scriptable: false, shortcuts: section.shortcuts })
+  Ok(AppSpec { name, identifier, executable: executable.to_owned(), icon, minimum_macos, documents: section.documents, sandbox: section.sandbox, folders: section.folders, category: section.category, listens: config.mcp.http, scriptable: false, shortcuts: section.shortcuts })
 }
 
 /// Whether the version `version`, such as `13.4`, is at least `(major, minor)`.
@@ -275,6 +277,9 @@ pub fn info_plist(spec: &AppSpec) -> String {
   text("CFBundleShortVersionString", VERSION_MARK);
   text("CFBundleVersion", VERSION_MARK);
   text("LSMinimumSystemVersion", &spec.minimum_macos);
+  if let Some(category) = &spec.category {
+    text("LSApplicationCategoryType", &format!("public.app-category.{category}"));
+  }
   if spec.icon {
     text("CFBundleIconFile", ICON_FILE.trim_end_matches(".icns"));
   }

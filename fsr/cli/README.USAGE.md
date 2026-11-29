@@ -1489,6 +1489,7 @@ minimum_macos = "13.0"               # default: 12.0
 credits = "credits.html"             # .html or .rtf, shown in the About panel; none by default
 sandbox = true                       # sign for the App Sandbox, which the Mac App Store requires
 folders = ["downloads"]              # standard folders the sandbox opens: downloads, pictures, music, movies
+category = "graphics-design"         # LSApplicationCategoryType, which the Mac App Store requires
 
 [[desktop.documents]]                # the files Finder offers to open with the app
 name = "Note"

@@ -237,6 +237,7 @@ minimum_macos = "13.0"               # default: 12.0
 credits = "credits.html"             # .html or .rtf, shown in the About panel; none by default
 sandbox = true                       # sign for the App Sandbox; default false
 folders = ["downloads"]              # standard folders the sandbox opens: downloads, pictures, music, movies
+category = "graphics-design"         # LSApplicationCategoryType, which the Mac App Store requires
 shortcuts = true                     # the #[mcp] tools as Shortcuts actions; needs minimum_macos 13.0 and Xcode
 ```
 

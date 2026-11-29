@@ -591,7 +591,8 @@ One `[[auth.methods]]` entry.
 
 `[desktop]`. Read by `fsr --desktop`, `fsr package` and `snapfire_fsr_desktop`. The host reads none of it.
 
-* `pub struct config::DesktopSection { pub name: Option<String>, pub serve: DesktopServe, pub cookies: DesktopCookies, pub identifier: Option<String>, pub icon: Option<String>, pub version: Option<String>, pub minimum_macos: Option<String>, pub credits: Option<String>, pub sandbox: bool, pub shortcuts: bool, pub folders: Vec<DesktopFolder>, pub documents: Vec<DesktopDocument>, pub width: Option<u32>, pub height: Option<u32>, pub min_width: Option<u32>, pub min_height: Option<u32> }`, `#[non_exhaustive]`. Loading refuses `folders` without `sandbox`.
+* `pub struct config::DesktopSection { pub name: Option<String>, pub serve: DesktopServe, pub cookies: DesktopCookies, pub identifier: Option<String>, pub icon: Option<String>, pub version: Option<String>, pub minimum_macos: Option<String>, pub credits: Option<String>, pub sandbox: bool, pub shortcuts: bool, pub folders: Vec<DesktopFolder>, pub category: Option<String>, pub documents: Vec<DesktopDocument>, pub width: Option<u32>, pub height: Option<u32>, pub min_width: Option<u32>, pub min_height: Option<u32> }`, `#[non_exhaustive]`. Loading refuses `folders` without `sandbox` and a `category` outside `APP_CATEGORIES`.
+* `pub const config::APP_CATEGORIES: [&str; 40]`: the App Store categories without their `public.app-category.` prefix, such as `graphics-design` and `puzzle-games`.
 * `pub enum config::DesktopFolder { Downloads, Pictures, Music, Movies }`, written in lowercase. `entitlement(self) -> &'static str` is the read-write entitlement that opens it.
 * `name`: the start of the window title, before the page's own title.
 * `width` and `height`: the window's size in logical pixels the first time it opens, 1280 and 800 when absent. Later launches open it as it closed. `min_width` and `min_height`: the smallest it can be made.

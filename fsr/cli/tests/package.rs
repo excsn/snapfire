@@ -179,6 +179,20 @@ fn a_sandboxed_app_is_entitled_to_the_folders_the_user_chose_and_their_bookmarks
 }
 
 #[test]
+fn the_category_is_the_app_store_s_uti_in_the_info_plist() {
+  let config = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\ncategory = \"graphics-design\"\n")).unwrap();
+  let plist = read_plist(&package::info_plist(&package::spec_of(&config, "notes", "notes", false).unwrap()).replace(package::VERSION_MARK, "1"));
+  assert_eq!(plist["LSApplicationCategoryType"], "public.app-category.graphics-design");
+
+  let none = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\n")).unwrap();
+  let plist = read_plist(&package::info_plist(&package::spec_of(&none, "notes", "notes", false).unwrap()).replace(package::VERSION_MARK, "1"));
+  assert!(plist.get("LSApplicationCategoryType").is_none(), "{plist}");
+
+  let unknown = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\ncategory = \"graphics\"\n")).unwrap_err().to_string();
+  assert!(unknown.contains("graphics-design") && unknown.contains("photography"), "the refusal lists the categories: {unknown}");
+}
+
+#[test]
 fn a_sandboxed_app_is_entitled_to_the_standard_folders_it_names() {
   let config = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\nsandbox = true\nfolders = [\"downloads\", \"pictures\", \"music\", \"movies\"]\n")).unwrap();
   let entitlements = read_plist(&package::entitlements(&package::spec_of(&config, "notes", "notes", false).unwrap()).unwrap());

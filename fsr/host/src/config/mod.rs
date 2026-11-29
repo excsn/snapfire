@@ -1573,6 +1573,9 @@ pub struct DesktopSection {
   /// The standard folders a sandboxed app reads and writes without asking, beyond what the user chooses in a dialog.
   #[serde(default)]
   pub folders: Vec<DesktopFolder>,
+  /// The App Store category, one of `APP_CATEGORIES`, which the Mac App Store requires.
+  #[serde(default)]
+  pub category: Option<String>,
   /// `[[desktop.documents]]`: the kinds of file the app opens from Finder.
   #[serde(default)]
   pub documents: Vec<DesktopDocument>,
@@ -1614,7 +1617,17 @@ pub struct McpSection {
 pub const MCP_KEYS: [&str; 4] = ["http", "token", "name", "instructions"];
 
 /// The `[desktop]` keys, in the order a refusal names them.
-pub const DESKTOP_KEYS: [&str; 16] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "credits", "sandbox", "shortcuts", "folders", "documents", "width", "height", "min_width", "min_height"];
+pub const DESKTOP_KEYS: [&str; 17] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "credits", "sandbox", "shortcuts", "folders", "category", "documents", "width", "height", "min_width", "min_height"];
+
+/// The categories `[desktop] category` takes: Apple's `public.app-category.` UTIs without that prefix.
+pub const APP_CATEGORIES: [&str; 40] = [
+  "business", "developer-tools", "education", "entertainment", "finance", "games", "graphics-design", "healthcare-fitness",
+  "lifestyle", "medical", "music", "news", "photography", "productivity", "reference", "social-networking", "sports",
+  "travel", "utilities", "video", "weather", "action-games", "adventure-games", "arcade-games", "board-games",
+  "card-games", "casino-games", "dice-games", "educational-games", "family-games", "kids-games", "music-games",
+  "puzzle-games", "racing-games", "role-playing-games", "simulation-games", "sports-games", "strategy-games",
+  "trivia-games", "word-games",
+];
 
 /// A standard folder of the user's that `[desktop] folders` opens to a sandboxed app.
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, schemars::JsonSchema)]

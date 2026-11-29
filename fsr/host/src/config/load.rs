@@ -590,6 +590,11 @@ impl Config {
       }
       let section: DesktopSection = serde_json::from_value(serde_json::Value::Object(json))
         .map_err(|e| HostError::Config(at.clone(), format!("desktop: {e}")))?;
+      if let Some(category) = &section.category
+        && !APP_CATEGORIES.contains(&category.as_str())
+      {
+        return Err(HostError::Config(at.clone(), format!("desktop.category {category:?} is not an App Store category; it is one of {}", APP_CATEGORIES.join(", "))));
+      }
       if !section.folders.is_empty() && !section.sandbox {
         return Err(HostError::Config(at.clone(), "desktop.folders opens folders to a sandboxed app; set sandbox = true or remove it, since an app outside the sandbox reaches them already".to_owned()));
       }
