@@ -97,6 +97,9 @@ fn a_formatter_written_without_a_locale_takes_the_page_locale_when_one_is_named(
     "new Intl.NumberFormat(\"de-DE\")",
     ".toLocaleString(\"fr-FR\")",
     "\"a\".localeCompare(\"b\", \"sv\")",
+    "\"istanbul\".toLocaleUpperCase(__sf_localeTag())",
+    "\"I\".toLocaleLowerCase(__sf_localeTag())",
+    "\"istanbul\".toLocaleUpperCase(\"tr\")",
     ".NumberFormat();",
   ] {
     assert!(content.contains(written), "{written} in:\n{content}");

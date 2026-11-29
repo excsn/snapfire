@@ -40,7 +40,7 @@
 * `--overlay <dir>`: a directory whose files stand in for the root's at the same relative path. A file `files` names may exist in the overlay alone.
 * `--strip-log`: remove every `console.log` call statement.
 * `--strip-debug`: remove every `console.debug` call statement.
-* `--locale-from <specifier>`: the module whose `localeTag()` export is the page's locale. An `Intl` formatter, `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` or `localeCompare` called without a locale is given `localeTag()`.
+* `--locale-from <specifier>`: the module whose `localeTag()` export is the page's locale. An `Intl` formatter, `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString`, `toLocaleUpperCase`, `toLocaleLowerCase` or `localeCompare` called without a locale is given `localeTag()`.
 * `--intl-replay <specifier>`: the module every use of the global `Intl` and every `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` and `localeCompare` call goes through. It exports `Intl` and one function per method that takes the value first. A local named `Intl`, an optional call and a call on `super` are left as written.
 * `--source-map`: a `.map` beside each output. Same as `compilerOptions.sourceMap`.
 * `--inline-source-map`: the source map embedded in each output as a data URI. Same as `compilerOptions.inlineSourceMap`. The build refuses it together with `--source-map` or `sourceMap`.

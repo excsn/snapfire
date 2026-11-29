@@ -213,7 +213,7 @@ snapfirec
 | `--inline-source-map` | Embed each map as a data URI | `inlineSourceMap` |
 | `--minify[=compact\|full]` | Additionally emit a minified `.min` graph | off |
 | `--public-path <PREFIX>` | URL prefix for the preload manifest | paths, not URLs |
-| `--locale-from <SPECIFIER>` | Give a formatter written without a locale `localeTag()` from this module: `new Intl.NumberFormat()` and the other `Intl` constructors, `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` and `localeCompare`, with the locale missing or `undefined`. A call that names a locale and a local named `Intl` are left alone. | off |
+| `--locale-from <SPECIFIER>` | Give a formatter written without a locale `localeTag()` from this module: `new Intl.NumberFormat()` and the other `Intl` constructors, `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString`, `toLocaleUpperCase`, `toLocaleLowerCase` and `localeCompare`, with the locale missing or `undefined`. A call that names a locale and a local named `Intl` are left alone. | off |
 | `--intl-replay <SPECIFIER>` | Route every use of the global `Intl` and every `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` and `localeCompare` call through this module: `Intl` becomes its `Intl` export and `x.toLocaleString(a)` becomes `toLocaleString(x, a)`. A local named `Intl`, an optional call and a call on `super` are left alone. | off |
 | `--import-map <PATH>` | Fail the build if an external is not in this map | off |
 | `-w`, `--watch` | Rebuild whenever a source changes | off |

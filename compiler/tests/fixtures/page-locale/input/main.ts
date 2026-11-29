@@ -7,6 +7,9 @@ export const f = "a".localeCompare("b");
 export const g = new Intl.NumberFormat("de-DE").format(1);
 export const h = (1).toLocaleString("fr-FR");
 export const i = "a".localeCompare("b", "sv");
+export const j = "istanbul".toLocaleUpperCase();
+export const k = "I".toLocaleLowerCase(undefined);
+export const l = "istanbul".toLocaleUpperCase("tr");
 export function shadowed(Intl: { NumberFormat: new () => unknown }) {
   return new Intl.NumberFormat();
 }

@@ -518,7 +518,7 @@ impl Fold for StripConsole {
 /// The `Intl` constructors whose first argument is the locale.
 const FORMATTERS: [&str; 6] = ["NumberFormat", "DateTimeFormat", "ListFormat", "PluralRules", "Collator", "RelativeTimeFormat"];
 
-/// A formatter, `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` or `localeCompare` written with no locale, or with `undefined`, given `localeTag()` from `specifier`, so the browser formats under the page's locale as the server does rather than under its own language. A call that names a locale is left as written, and so is a local named `Intl`.
+/// A formatter, `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString`, `toLocaleUpperCase`, `toLocaleLowerCase` or `localeCompare` written with no locale, or with `undefined`, given `localeTag()` from `specifier`, so the browser formats and maps case under the page's locale as the server does rather than under its own language. A call that names a locale is left as written, and so is a local named `Intl`.
 pub struct PageLocale {
   specifier: String,
   unresolved: Mark,
@@ -579,7 +579,7 @@ impl Fold for PageLocale {
     let at = match &**callee {
       callee if self.is_formatter(callee) => Some(0),
       Expr::Member(MemberExpr { prop: MemberProp::Ident(prop), .. }) => match &*prop.sym {
-        "toLocaleString" | "toLocaleDateString" | "toLocaleTimeString" => Some(0),
+        "toLocaleString" | "toLocaleDateString" | "toLocaleTimeString" | "toLocaleUpperCase" | "toLocaleLowerCase" => Some(0),
         "localeCompare" if !n.args.is_empty() => Some(1),
         _ => None,
       },
