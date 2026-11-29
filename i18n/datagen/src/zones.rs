@@ -8,20 +8,24 @@ use serde_json::Value;
 
 use crate::{field, locales, read, str_at};
 
-/// Milliseconds since 1970-01-01 UTC of a CLDR `YYYY-MM-DD HH:MM` time.
+/// Milliseconds since 1970-01-01 UTC of a CLDR `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS` time.
 fn millis(text: &str) -> Result<i64, String> {
   let bad = || format!("`{text}` is not a CLDR time");
   let (date, time) = text.split_once(' ').ok_or_else(bad)?;
   let d: Vec<i64> = date.split('-').map(|p| p.parse().map_err(|_| bad())).collect::<Result<_, _>>()?;
   let t: Vec<i64> = time.split(':').map(|p| p.parse().map_err(|_| bad())).collect::<Result<_, _>>()?;
   let [year, month, day] = d[..] else { return Err(bad()) };
-  let [hour, minute] = t[..] else { return Err(bad()) };
+  let (hour, minute, second) = match t[..] {
+    [hour, minute] => (hour, minute, 0),
+    [hour, minute, second] => (hour, minute, second),
+    _ => return Err(bad()),
+  };
   let y = if month <= 2 { year - 1 } else { year };
   let era = y.div_euclid(400);
   let yoe = y - era * 400;
   let doy = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
   let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
-  Ok(((days * 24 + hour) * 60 + minute) * 60_000)
+  Ok((((days * 24 + hour) * 60 + minute) * 60 + second) * 1000)
 }
 
 /// Each zone under `node` by its path, with the metazone periods it lists.
@@ -393,4 +397,16 @@ pub(crate) fn generate(root: &Path, zone_tab: &Path) -> Result<String, String> {
     }
   }
   Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+  use super::millis;
+
+  #[test]
+  fn a_cldr_time_reads_with_or_without_its_seconds() {
+    assert_eq!(millis("1972-01-07 00:44"), Ok(63_593_040_000));
+    assert_eq!(millis("1972-01-07 00:44:30"), Ok(63_593_070_000));
+    assert!(millis("1972-01-07").is_err());
+  }
 }
