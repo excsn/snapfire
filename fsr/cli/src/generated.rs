@@ -480,8 +480,8 @@ pub(crate) fn client_module(contract: &Contract, routes: &[Route], layouts: &[St
   out
 }
 
-/// How the browser reads a value the server wrote: an integer that fits a double arrives as a `number`, so a `bigint` is either.
-pub(crate) const WIRE: &str = "/** A value as the browser reads it from the payload: an integer that fits a double arrives as a number. */\ntype Wire<T> = T extends bigint ? bigint | number : T extends Date | URL | RegExp ? T : T extends Map<infer K, infer V> ? Map<Wire<K>, Wire<V>> : T extends Set<infer V> ? Set<Wire<V>> : T extends readonly (infer U)[] ? Wire<U>[] : T extends (...args: never[]) => unknown ? T : T extends object ? { [K in keyof T]: Wire<T[K]> } : T;\n\n";
+/// How the browser reads a value the server wrote: an integer that fits a double arrives as a `number`, so a `bigint` is either. A typed array, a `DataView`, an `ArrayBuffer`, a `Date`, a `URL` and a `RegExp` arrive as themselves.
+pub(crate) const WIRE: &str = "/** A value as the browser reads it from the payload: an integer that fits a double arrives as a number. */\ntype Wire<T> = T extends bigint ? bigint | number : T extends Date | URL | RegExp | ArrayBuffer | ArrayBufferView ? T : T extends Map<infer K, infer V> ? Map<Wire<K>, Wire<V>> : T extends Set<infer V> ? Set<Wire<V>> : T extends readonly (infer U)[] ? Wire<U>[] : T extends (...args: never[]) => unknown ? T : T extends object ? { [K in keyof T]: Wire<T[K]> } : T;\n\n";
 
 /// What `export` of the TypeScript module at `module`, a path under the app, resolves to as the browser reads it, through the checker's own types: `None` for a module that is not TypeScript.
 pub(crate) fn typed_export(module: Option<&str>, export: &str) -> Option<String> {

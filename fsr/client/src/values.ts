@@ -66,6 +66,9 @@ export type SfValue =
   | SfValue[]
   | Date
   | URL
+  | ArrayBuffer
+  | DataView
+  | RegExp
   | Map<SfValue, SfValue>
   | Set<SfValue>
   | RefValue
@@ -73,12 +76,17 @@ export type SfValue =
   | DoubleValue
   | { [key: string]: SfValue };
 
-/** The variant tags a `Date`, a `Map`, a `Set`, a `URL` and a `bigint` travel under. The server reads the payload as the plain value it lowers the type to; the browser makes the real type. */
+/** The variant tags a `Date`, a `Map`, a `Set`, a `URL`, a `bigint`, an `ArrayBuffer`, a `DataView` and a `RegExp` travel under. The server reads the payload as the plain value it lowers the type to; the browser makes the real type. */
 const DATE_TAG = "$date";
 const MAP_TAG = "$map";
 const SET_TAG = "$set";
 const BIGINT_TAG = "$bigint";
 const URL_TAG = "$url";
+/** An `ArrayBuffer` and a `DataView` travel as their bytes. */
+const ARRAY_BUFFER_TAG = "$arraybuffer";
+const DATA_VIEW_TAG = "$dataview";
+/** A `RegExp` travels as its source and its flags. */
+const REGEXP_TAG = "$regexp";
 /** A Temporal value travels as its type's name and its canonical string, `["PlainDate", "2024-02-29"]`. */
 const TEMPORAL_TAG = "$temporal";
 const TEMPORAL_TYPES = ["Instant", "PlainDate", "PlainTime", "PlainDateTime", "ZonedDateTime", "Duration"] as const;
@@ -183,6 +191,14 @@ function decodeTagged(obj: { [key: string]: unknown }): SfValue {
           return BigInt(decodeValue(payload) as number | bigint | string);
         case URL_TAG:
           return new URL(decodeValue(payload) as string);
+        case ARRAY_BUFFER_TAG:
+          return (decodeValue(payload) as Uint8Array<ArrayBuffer>).buffer;
+        case DATA_VIEW_TAG:
+          return new DataView((decodeValue(payload) as Uint8Array<ArrayBuffer>).buffer);
+        case REGEXP_TAG: {
+          const [source, flags] = decodeValue(payload) as [string, string];
+          return new RegExp(source, flags);
+        }
         case TEMPORAL_TAG: {
           const [name, text] = decodeValue(payload) as [string, string];
           const temporal = temporalGlobal();
@@ -245,6 +261,9 @@ export function encodeValue(v: SfValue): unknown {
     throw new Error("bigint outside the value model's integer range");
   }
   if (v instanceof Uint8Array) return { $: "b", v: base64FromBytes(v) };
+  if (v instanceof ArrayBuffer) return { $: "var", t: ARRAY_BUFFER_TAG, p: { $: "b", v: base64FromBytes(new Uint8Array(v)) } };
+  if (v instanceof DataView) return { $: "var", t: DATA_VIEW_TAG, p: { $: "b", v: base64FromBytes(new Uint8Array(v.buffer as ArrayBuffer, v.byteOffset, v.byteLength)) } };
+  if (v instanceof RegExp) return { $: "var", t: REGEXP_TAG, p: [v.source, v.flags] };
   if (ArrayBuffer.isView(v)) {
     const view = v as ArrayBufferView;
     const known = TYPED_ARRAYS.find(([, name]) => {

@@ -94,6 +94,48 @@ fn a_typed_prop_the_placement_cannot_see_is_still_tagged_for_the_island() {
   assert_eq!(mount.get("items"), Some(&Value::Variant { tag: typed::SET.to_owned(), payload: Some(Box::new(Value::seq(vec![Value::str("a"), Value::str("b")]))) }));
 }
 
+fn buffer_view_and_pattern() -> [(&'static str, Value); 3] {
+  [
+    ("buffer", Value::Variant { tag: typed::ARRAY_BUFFER.to_owned(), payload: Some(Box::new(Value::Bytes(vec![0, 0]))) }),
+    ("view", Value::Variant { tag: typed::DATA_VIEW.to_owned(), payload: Some(Box::new(Value::Bytes(vec![0, 7]))) }),
+    ("pattern", Value::Variant { tag: typed::REGEXP.to_owned(), payload: Some(Box::new(Value::seq(vec![Value::str("a+"), Value::str("g")]))) }),
+  ]
+}
+
+const BUFFERS_PAGE: &str = "import Viewer from \"@src/Viewer\";\nexport default function Page() {\n  const view = new DataView(new ArrayBuffer(2));\n  view.setUint8(1, 7);\n  return <Viewer buffer={new ArrayBuffer(2)} view={view} pattern={/a+/g} />;\n}\n";
+
+#[test]
+fn an_island_mounts_with_an_array_buffer_a_data_view_and_a_regexp_as_themselves() {
+  let typed = "import { useState } from \"react\";\nexport default function Viewer({ buffer, view, pattern }: { buffer: ArrayBuffer; view: DataView; pattern: RegExp }) {\n  const [n, setN] = useState(0);\n  return <button onClick={() => setN(n + 1)}>{buffer.byteLength}{view.getUint8(1)}{pattern.source}{n}</button>;\n}\n";
+  let untyped = "import { useState } from \"react\";\nexport default function Viewer({ buffer, view, pattern }) {\n  const [n, setN] = useState(0);\n  return <button onClick={() => setN(n + 1)}>{n}</button>;\n}\n";
+  for (tag, island, file) in [("buffers_typed", typed, "src/Viewer.tsx"), ("buffers_placed", untyped, "src/Viewer.js")] {
+    let rendered = render(tag, &[(file, island), ("routes/page.tsx", BUFFERS_PAGE)]).unwrap_or_else(|e| panic!("{tag}: {e}"));
+    let mount = rendered.islands[0].mount_props();
+    for (prop, expected) in buffer_view_and_pattern() {
+      assert_eq!(mount.get(prop), Some(&expected), "{tag} {prop}: {mount:?}");
+    }
+  }
+}
+
+#[test]
+fn an_island_mounts_with_a_value_as_what_it_is_when_nothing_names_its_type() {
+  let island = "import { useState } from \"react\";\nexport default function Viewer({ v }) {\n  const [n, setN] = useState(0);\n  return <button onClick={() => setN(n + 1)}>{n}</button>;\n}\n";
+  let page = "import Viewer from \"@src/Viewer\";\nfunction made() {\n  const view = new DataView(new ArrayBuffer(2));\n  view.setUint8(1, 7);\n  return { map: new Map([[\"a\", 1]]), set: new Set([\"s\"]), buffer: new ArrayBuffer(2), view, pattern: /a+/g, nested: [{ inner: new Set([\"t\"]) }] };\n}\nexport default function Page() {\n  return <Viewer v={made()} />;\n}\n";
+  let rendered = render("by_value", &[("src/Viewer.js", island), ("routes/page.tsx", page)]).unwrap();
+  let mount = rendered.islands[0].mount_props();
+  let Some(Value::Map(v)) = mount.get("v") else { panic!("{mount:?}") };
+  let pairs = Value::seq(vec![Value::seq(vec![Value::str("a"), Value::F64(1.0)])]);
+  assert_eq!(v.get("map"), Some(&Value::Variant { tag: typed::MAP.to_owned(), payload: Some(Box::new(pairs)) }), "{v:?}");
+  assert_eq!(v.get("set"), Some(&Value::Variant { tag: typed::SET.to_owned(), payload: Some(Box::new(Value::seq(vec![Value::str("s")]))) }), "{v:?}");
+  for (prop, expected) in buffer_view_and_pattern() {
+    assert_eq!(v.get(prop), Some(&expected), "{prop}: {v:?}");
+  }
+  let inner = Value::Variant { tag: typed::SET.to_owned(), payload: Some(Box::new(Value::seq(vec![Value::str("t")]))) };
+  let mut object = ValueMap::default();
+  object.insert("inner".to_owned(), inner);
+  assert_eq!(v.get("nested"), Some(&Value::seq(vec![Value::Map(object)])), "{v:?}");
+}
+
 #[test]
 fn instanceof_on_a_value_of_unknown_kind_is_refused_with_a_hint() {
   let out = html("unknown", &[("src/Viewer.js", "export default function Viewer({ v }) {\n  return <p>{v instanceof Map ? 1 : 0}</p>;\n}\n"), ("routes/page.tsx", "import Viewer from \"@src/Viewer\";\nexport default function Page() {\n  return <><Viewer v={new Map()} /><Viewer v={new Set()} /></>;\n}\n")]);

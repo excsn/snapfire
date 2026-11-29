@@ -10,7 +10,7 @@ use snapfire_fsr_core::{Value, ValueMap};
 /// The field a lowered regular expression keeps its source under.
 pub const PATTERN: &str = snapfire_fsr_core::value::typed::REGEX;
 /// The field it keeps its flags under.
-pub const FLAGS: &str = "$flags";
+pub const FLAGS: &str = snapfire_fsr_core::value::typed::REGEX_FLAGS;
 /// The longest pattern compiled, in characters.
 pub const MAX_PATTERN: usize = 1024;
 /// The longest subject matched, in bytes.

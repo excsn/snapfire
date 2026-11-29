@@ -549,7 +549,7 @@ impl<'a> Lowerer<'a> {
       if let Some(name) = self.member_name(member) {
         match (collection, name.as_str()) {
           (_, "byteLength") => return Ok(Expr::Length(Box::new(target))),
-          (Some(Kind::View), "buffer") => return Ok(target),
+          (Some(Kind::View), "buffer") => return Ok(Expr::Builtin { name: Builtin::AsBuffer, args: vec![target] }),
           (Some(Kind::View), "byteOffset") => return Ok(Expr::Lit(Lit::Float(0.0))),
           _ => {}
         }

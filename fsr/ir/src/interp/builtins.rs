@@ -821,12 +821,14 @@ pub(super) fn builtin(name: Builtin, args: Vec<Value>) -> Result<Value, Fail> {
   if matches!(name, Builtin::TypedNew | Builtin::TypedLike | Builtin::TypedField) {
     return typed_builtin(name, &args);
   }
-  if matches!(name, Builtin::AsMap | Builtin::AsSet | Builtin::AsError | Builtin::AsOpaque) {
+  if matches!(name, Builtin::AsMap | Builtin::AsSet | Builtin::AsError | Builtin::AsOpaque | Builtin::AsBuffer | Builtin::AsView) {
     return Ok(match (name, args.into_iter().next()) {
       (Builtin::AsMap, Some(Value::Map(map))) => Value::Map(map.with_kind(Collection::Map)),
       (Builtin::AsError, Some(Value::Map(map))) => Value::Map(map.with_kind(Collection::Error)),
       (Builtin::AsOpaque, Some(Value::Map(map))) => Value::Map(map.with_kind(Collection::Opaque)),
       (Builtin::AsOpaque, Some(Value::Seq(items))) => Value::Seq(items.with_kind(Collection::Opaque)),
+      (Builtin::AsBuffer, Some(Value::Seq(items))) => Value::Seq(items.with_kind(Collection::Buffer)),
+      (Builtin::AsView, Some(Value::Seq(items))) => Value::Seq(items.with_kind(Collection::View)),
       (Builtin::AsSet, Some(Value::Seq(items))) => Value::Seq(items.with_kind(Collection::Set)),
       (_, other) => other.unwrap_or(Value::Undefined),
     });
@@ -1628,7 +1630,7 @@ pub(super) fn builtin(name: Builtin, args: Vec<Value>) -> Result<Value, Fail> {
     Builtin::MapKey => Value::str(map_key(arg(0)?)?),
     Builtin::HeapOn | Builtin::Overwrite => Value::Null,
     Builtin::Replay => arg(1)?.clone(),
-    Builtin::AsMap | Builtin::AsSet | Builtin::AsError | Builtin::AsOpaque | Builtin::TypedNew | Builtin::TypedLike | Builtin::TypedField | Builtin::Spread => unreachable!("taken before the match"),
+    Builtin::AsMap | Builtin::AsSet | Builtin::AsError | Builtin::AsOpaque | Builtin::AsBuffer | Builtin::AsView | Builtin::TypedNew | Builtin::TypedLike | Builtin::TypedField | Builtin::Spread => unreachable!("taken before the match"),
     Builtin::CopyDeep => own_copy(arg(0)?),
     Builtin::MapOf => match arg(0)? {
       Value::Seq(pairs) => {
@@ -1937,7 +1939,7 @@ fn typed_builtin(name: Builtin, args: &[Value]) -> Result<Value, Fail> {
           if field == "buffer" {
             let bytes = element.pack(&items).ok_or_else(|| Fail::internal("a typed array holding an item that is not a number"))?;
             let bytes: Vec<Value> = bytes.into_iter().map(|b| Value::F64(f64::from(b))).collect();
-            return Ok(Value::Seq(snapfire_fsr_core::ValueSeq::from(bytes).with_kind(Collection::Opaque)));
+            return Ok(Value::Seq(snapfire_fsr_core::ValueSeq::from(bytes).with_kind(Collection::Buffer)));
           }
           let length = items.len() as f64;
           Ok(Value::F64(match field {

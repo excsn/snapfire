@@ -376,6 +376,10 @@ pub enum Builtin {
   TypedField,
   /// Its argument, an object or the bytes of a buffer, marked as one of the platform's whose fields JavaScript does not enumerate.
   AsOpaque,
+  /// Its argument, the bytes of an `ArrayBuffer`, marked as one.
+  AsBuffer,
+  /// Its argument, the bytes of a buffer, marked as a `DataView` over them.
+  AsView,
   /// The global `isNaN(x)`: whether `Number(x)` is NaN.
   IsNaN,
   /// `x == null`: whether `x` is null or undefined.

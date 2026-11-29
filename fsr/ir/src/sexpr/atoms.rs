@@ -239,6 +239,8 @@ pub(crate) fn builtin_sym(b: Builtin) -> &'static str {
     Builtin::TypedLike => "typed-like",
     Builtin::TypedField => "typed-field",
     Builtin::AsOpaque => "as-opaque",
+    Builtin::AsBuffer => "as-buffer",
+    Builtin::AsView => "as-view",
     Builtin::AsSet => "as-set",
     Builtin::Emit => "emit",
   }
@@ -394,6 +396,8 @@ pub(crate) fn builtin_of(s: &str) -> Option<Builtin> {
     "typed-like" => Builtin::TypedLike,
     "typed-field" => Builtin::TypedField,
     "as-opaque" => Builtin::AsOpaque,
+    "as-buffer" => Builtin::AsBuffer,
+    "as-view" => Builtin::AsView,
     "as-set" => Builtin::AsSet,
     "emit" => Builtin::Emit,
     _ => return None,

@@ -87,6 +87,8 @@ Constraints:
   * `$date`: a number of milliseconds, to that number.
   * `$bigint`: an integer or a decimal string, to `Value::Int`.
   * `$url`: a string, to that `Value::Str`.
+  * `$arraybuffer` and `$dataview`: bytes, to a `Value::Seq` of their numbers marked `Collection::Buffer` or `Collection::View`.
+  * `$regexp`: `[source, flags]`, to the object a body holds a regular expression as, with `lastIndex` 0.
 * `value_to_json` writes a typed variant like any other `var`.
 
 ### Tag Table

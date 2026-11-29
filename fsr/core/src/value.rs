@@ -164,6 +164,10 @@ pub enum Collection {
   Error,
   /// An object of the platform's whose fields JavaScript does not enumerate, such as an `Intl.Locale` or a `DisposableStack`: JSON writes it as `{}`.
   Opaque,
+  /// An `ArrayBuffer` or a `SharedArrayBuffer`: an array of its bytes, numbers from 0 to 255. JSON writes it as `{}`.
+  Buffer,
+  /// A `DataView` over a buffer of its own: an array of its bytes, as a `Buffer` holds them. JSON writes it as `{}`.
+  View,
   /// A typed array of the element named while a body works on it: an array of its items already converted to it. A write converts what it writes and JSON writes the items as an object of their indexes. It leaves the body as `Value::Bytes` or a `Value::TypedArray`.
   Typed(TypedElement),
 }
@@ -765,6 +769,12 @@ pub mod typed {
   pub const URL: &str = "$url";
   /// A Temporal value: its type's name and its canonical string, `["PlainDate", "2024-02-29"]`.
   pub const TEMPORAL: &str = "$temporal";
+  /// An `ArrayBuffer`: its bytes, which the server holds as an array of numbers from 0 to 255.
+  pub const ARRAY_BUFFER: &str = "$arraybuffer";
+  /// A `DataView` over a buffer of its own: its bytes, held as an `ArrayBuffer`'s are.
+  pub const DATA_VIEW: &str = "$dataview";
+  /// A regular expression: its source and its flags. The server holds it as the object [`REGEX`] marks.
+  pub const REGEXP: &str = "$regexp";
   /// A symbol from `Symbol.for(key)`: its key, so two of the same key are the same symbol.
   pub const SYMBOL: &str = "$symbol";
   /// `JSON.rawJSON(text)`: the JSON text `JSON.stringify` writes as it is.
@@ -777,12 +787,14 @@ pub mod typed {
   pub const WRAPPER: &str = "$wrapper";
   /// The field holding a regular expression's pattern in the object that stands for it, beside its flags and its `lastIndex`.
   pub const REGEX: &str = "$regex";
+  /// The field holding a regular expression's flags in the object that stands for it.
+  pub const REGEX_FLAGS: &str = "$flags";
   /// A function value: its payload indexes the closure table of the run that made it.
   pub const FUNCTION: &str = "$fn";
   /// `new Request(url, init)`: its payload an object holding the request's `url`, `method` and the other fields the Fetch standard gives it.
   pub const REQUEST: &str = "$request";
 
-  pub const ALL: [&str; 6] = [DATE, MAP, SET, BIGINT, URL, TEMPORAL];
+  pub const ALL: [&str; 9] = [DATE, MAP, SET, BIGINT, URL, TEMPORAL, ARRAY_BUFFER, DATA_VIEW, REGEXP];
 
   /// The description of the symbol held under `key`: `Symbol.iterator` for `@@iterator`, the key `Symbol.for` registered for `@@for:key`, the description `Symbol(description)` gave for `@@#n:description`, `None` for `@@#n`.
   pub fn symbol_description(key: &str) -> Option<String> {

@@ -738,7 +738,7 @@ impl<'a> Lowerer<'a> {
     if self.kind_of(member.object()) == Some(Kind::Buffer) && method == "slice" {
       let mut args = vec![self.expr(member.object())?];
       args.extend(self.plain_args(call)?);
-      return Ok(crate::opaque_object(Expr::Builtin { name: Builtin::Slice, args }));
+      return Ok(Expr::Builtin { name: Builtin::AsBuffer, args: vec![Expr::Builtin { name: Builtin::Slice, args }] });
     }
     if self.kind_of(member.object()) == Some(Kind::View) && method.starts_with("get") {
       let target = self.expr(member.object())?;

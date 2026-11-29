@@ -72,15 +72,18 @@ impl Kind {
     match self {
       Kind::Map => Some(typed::MAP),
       Kind::Set => Some(typed::SET),
-      Kind::Query | Kind::Browser | Kind::Response | Kind::Scope | Kind::WeakMap | Kind::WeakSet | Kind::WeakRef | Kind::Registry | Kind::Wrapper | Kind::Buffer | Kind::View | Kind::Stack | Kind::Proxy | Kind::Locale | Kind::Typed | Kind::Iterator | Kind::Error | Kind::RegExp | Kind::Request | Kind::Symbol => None,
+      Kind::Query | Kind::Browser | Kind::Response | Kind::Scope | Kind::WeakMap | Kind::WeakSet | Kind::WeakRef | Kind::Registry | Kind::Wrapper | Kind::Stack | Kind::Proxy | Kind::Locale | Kind::Typed | Kind::Iterator | Kind::Error | Kind::Request | Kind::Symbol => None,
       Kind::Url => Some(typed::URL),
       Kind::Date => Some(typed::DATE),
       Kind::BigInt => Some(typed::BIGINT),
       Kind::Temporal => Some(typed::TEMPORAL),
+      Kind::Buffer => Some(typed::ARRAY_BUFFER),
+      Kind::View => Some(typed::DATA_VIEW),
+      Kind::RegExp => Some(typed::REGEXP),
     }
   }
 
-  /// The kind a type annotation names: `Map<K, V>`, `Set<T>`, `Date`, `URLSearchParams`, `URL`, a typed array or `bigint`.
+  /// The kind a type annotation names: `Map<K, V>`, `Set<T>`, `Date`, `URLSearchParams`, `URL`, a typed array, an `ArrayBuffer`, a `DataView`, a `RegExp` or `bigint`.
   pub(crate) fn of_type(ty: &js::TSType) -> Option<Kind> {
     Kind::of_type_in(ty, &[])
   }
@@ -99,6 +102,9 @@ impl Kind {
           "Date" => Some(Kind::Date),
           "URLSearchParams" => Some(Kind::Query),
           "URL" => Some(Kind::Url),
+          "ArrayBuffer" | "SharedArrayBuffer" => Some(Kind::Buffer),
+          "DataView" => Some(Kind::View),
+          "RegExp" => Some(Kind::RegExp),
           name if snapfire_fsr_service::TypedElement::of_constructor(name).is_some() => Some(Kind::Typed),
           name => match aliases.iter().find(|(n, _)| n == name).map(|(_, kind)| *kind)? {
             AliasKind::Fixed(kind) => Some(kind),

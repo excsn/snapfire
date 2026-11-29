@@ -133,7 +133,7 @@ The `$` key is always written first and the remaining keys follow in the order l
 
 ### Typed Variants
 
-A `var` whose tag is `$map`, `$set`, `$date` or `$bigint` carries a JavaScript `Map`, `Set`, `Date` or `BigInt`, which the value model has no arm for. The browser half makes the real type from it. `json_to_value` reads the payload as the plain value the server works with instead of a `Value::Variant`: a `$map`'s `[key, value]` pairs become a `Value::Map` keyed by each key's text, a `$set`'s array is the array, a `$date`'s milliseconds are the number and a `$bigint` is the integer.
+A `var` whose tag is `$map`, `$set`, `$date`, `$bigint`, `$arraybuffer`, `$dataview` or `$regexp` carries a JavaScript `Map`, `Set`, `Date`, `BigInt`, `ArrayBuffer`, `DataView` or `RegExp`, which the value model has no arm for. The browser half makes the real type from it. `json_to_value` reads the payload as the plain value the server works with instead of a `Value::Variant`: a `$map`'s `[key, value]` pairs become a `Value::Map` keyed by each key's text, a `$set`'s array is the array, a `$date`'s milliseconds are the number and a `$bigint` is the integer.
 
 ```rust
 use snapfire_fsr_payload::json_to_value;

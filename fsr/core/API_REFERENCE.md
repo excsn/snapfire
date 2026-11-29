@@ -245,6 +245,9 @@ Which JavaScript collection an object or array stands for. `Clone`, `Copy`, `Deb
 * `Plain`, the default.
 * `Map`: a JavaScript `Map`, kept as an object of its keys.
 * `Set`: a JavaScript `Set`, kept as an array of its items.
+* `Opaque`: an object of the platform's whose fields JavaScript does not enumerate, such as an `Intl.Locale`. JSON writes it as `{}`.
+* `Buffer`: an `ArrayBuffer` or a `SharedArrayBuffer`, kept as an array of its bytes. JSON writes it as `{}`.
+* `View`: a `DataView` over a buffer of its own, kept as a `Buffer` is. JSON writes it as `{}`.
 * `Typed(TypedElement)`: a typed array while a lowered body works on it, kept as an array of its items already converted to the element. It leaves the body as `Value::Bytes` or a `Value::TypedArray`.
 * Equality, the fingerprint and the wire ignore it.
 
@@ -304,12 +307,17 @@ The tags of a `Value::Variant` that stands for a JavaScript value with no arm of
 * `pub const BIGINT: &str = "$bigint"`: payload is an integer.
 * `pub const URL: &str = "$url"`: payload is the href.
 * `pub const TEMPORAL: &str = "$temporal"`: payload is `[type, text]`, a `Temporal` type's name and its canonical string.
+* `pub const ARRAY_BUFFER: &str = "$arraybuffer"`: payload is the buffer's bytes, `Value::Bytes`.
+* `pub const DATA_VIEW: &str = "$dataview"`: payload is the view's bytes, `Value::Bytes`.
+* `pub const REGEXP: &str = "$regexp"`: payload is `[source, flags]`.
+* `pub const ALL: [&str; 9]`: the tags above from `DATE` to `REGEXP`, the ones the browser makes a real type from.
 * `pub const SYMBOL: &str = "$symbol"`: a symbol from `Symbol.for`, payload its key. JSON leaves it out of an object and writes `null` in an array.
 * `pub const RAW_JSON: &str = "$rawJSON"`: `JSON.rawJSON(text)`, payload the text JSON writes as it is.
 * `pub const PROTOTYPE: &str = "$prototype"`: a built-in constructor's `prototype`, payload the constructor's name.
 * `pub const DEFERRED: &str = "$deferred"`: the field marking the object that stands for a promise `Promise.withResolvers()` made.
 * `pub const WRAPPER: &str = "$wrapper"`: `new Number`, `new Boolean` or `new String`, payload the primitive it wraps, which JSON writes.
 * `pub const REGEX: &str = "$regex"`: the field holding a regular expression's pattern in the object that stands for it. JSON writes that object as `{}`.
+* `pub const REGEX_FLAGS: &str = "$flags"`: the field holding its flags.
 * `pub const ALL: [&str; 6]`
 * `pub fn temporal(value: &Value) -> Option<(&str, &str)>`: a Temporal value's type name and string.
 * `pub fn temporal_value(kind: &str, text: &str) -> Value`: the Temporal value of type `kind` whose string is `text`.

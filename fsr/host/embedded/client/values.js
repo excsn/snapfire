@@ -45,6 +45,9 @@ const MAP_TAG = "$map";
 const SET_TAG = "$set";
 const BIGINT_TAG = "$bigint";
 const URL_TAG = "$url";
+const ARRAY_BUFFER_TAG = "$arraybuffer";
+const DATA_VIEW_TAG = "$dataview";
+const REGEXP_TAG = "$regexp";
 const TEMPORAL_TAG = "$temporal";
 const TEMPORAL_TYPES = [
     "Instant",
@@ -183,6 +186,15 @@ function decodeTagged(obj) {
                         return BigInt(decodeValue(payload));
                     case URL_TAG:
                         return new URL(decodeValue(payload));
+                    case ARRAY_BUFFER_TAG:
+                        return decodeValue(payload).buffer;
+                    case DATA_VIEW_TAG:
+                        return new DataView(decodeValue(payload).buffer);
+                    case REGEXP_TAG:
+                        {
+                            const [source, flags] = decodeValue(payload);
+                            return new RegExp(source, flags);
+                        }
                     case TEMPORAL_TAG:
                         {
                             const [name, text] = decodeValue(payload);
@@ -259,6 +271,30 @@ export function encodeValue(v) {
     if (v instanceof Uint8Array) return {
         $: "b",
         v: base64FromBytes(v)
+    };
+    if (v instanceof ArrayBuffer) return {
+        $: "var",
+        t: ARRAY_BUFFER_TAG,
+        p: {
+            $: "b",
+            v: base64FromBytes(new Uint8Array(v))
+        }
+    };
+    if (v instanceof DataView) return {
+        $: "var",
+        t: DATA_VIEW_TAG,
+        p: {
+            $: "b",
+            v: base64FromBytes(new Uint8Array(v.buffer, v.byteOffset, v.byteLength))
+        }
+    };
+    if (v instanceof RegExp) return {
+        $: "var",
+        t: REGEXP_TAG,
+        p: [
+            v.source,
+            v.flags
+        ]
     };
     if (ArrayBuffer.isView(v)) {
         const view = v;

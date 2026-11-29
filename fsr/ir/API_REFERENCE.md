@@ -264,7 +264,7 @@ Queries:
 
 The pure functions a body may call by name. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `#[non_exhaustive]`.
 
-* `pub enum Builtin { Round, Floor, Ceil, Abs, Min, Max, ToFixed, Repeat, Join, Trim, Upper, Lower, Includes, StartsWith, EndsWith, Split, Replace, EncodeUriComponent, DecodeUriComponent, LocaleNumber, Range, Omit, Slice, At, IndexOf, Concat, Reverse, PadStart, PadEnd, Substring, Json, JsonParse, Pow, Sqrt, Trunc, Sign, MinOf, MaxOf, DateMs, DatePart, IsoString, FromEntries, Unique, HasKey, ClassNames, TypeOf, IsArray, IsError, WriteBack, Log, LogOf, Throw, ComponentRef, IsElement, CloneElement, FormEncode, FormGet, FormHas, FormGetAll, FormEntries, ClassOf, CallMethod, GetMember, FormSet, FormAppend, FormDelete, UrlParse, Response, ResponseJson, ResponseRedirect, RedirectTo, RequestNew, ResponseMember, ResponseHeaderGet, ResponseHeaderSet, Uint8Array, UrlPart, UrlSet, RegexTest, Match, MatchAll, Search, ReplaceAll, Checked, LooseMatch, LooseEq, HeapOn, Overwrite, CopyDeep, MapKey, MapOf, AsMap, AsSet, AsError, Is, UrlTry, SymbolKeys, SymbolNew, SymbolDescription, SymbolKeyFor, RegExpEscape, Replay, TypedNew, TypedLike, TypedField, AsOpaque, IsNaN, IsNullish, ParseInt, ParseFloat, Substr, IsWellFormed, ToWellFormed, Exec, UtcString, EncodeUri, DecodeUri, SameValue, FromCharCode, FromCodePoint, DateUtc, ToPrecision, ToExponential, Normalize, ToSpliced, ArrayWith, Fill, CopyWithin, Iterate, Spread, Splice, ExecFrom, TestFrom, Tagged, TaggedPayload, IsTagged, ElementOf, ViewGet, ViewSet, Segments, Settle, LastIndexOf, CharAt, CharCodeAt, Math, CodePointAt, Radix, Graphemes, SetAt, Emit }`
+* `pub enum Builtin { Round, Floor, Ceil, Abs, Min, Max, ToFixed, Repeat, Join, Trim, Upper, Lower, Includes, StartsWith, EndsWith, Split, Replace, EncodeUriComponent, DecodeUriComponent, LocaleNumber, Range, Omit, Slice, At, IndexOf, Concat, Reverse, PadStart, PadEnd, Substring, Json, JsonParse, Pow, Sqrt, Trunc, Sign, MinOf, MaxOf, DateMs, DatePart, IsoString, FromEntries, Unique, HasKey, ClassNames, TypeOf, IsArray, IsError, WriteBack, Log, LogOf, Throw, ComponentRef, IsElement, CloneElement, FormEncode, FormGet, FormHas, FormGetAll, FormEntries, ClassOf, CallMethod, GetMember, FormSet, FormAppend, FormDelete, UrlParse, Response, ResponseJson, ResponseRedirect, RedirectTo, RequestNew, ResponseMember, ResponseHeaderGet, ResponseHeaderSet, Uint8Array, UrlPart, UrlSet, RegexTest, Match, MatchAll, Search, ReplaceAll, Checked, LooseMatch, LooseEq, HeapOn, Overwrite, CopyDeep, MapKey, MapOf, AsMap, AsSet, AsError, Is, UrlTry, SymbolKeys, SymbolNew, SymbolDescription, SymbolKeyFor, RegExpEscape, Replay, TypedNew, TypedLike, TypedField, AsOpaque, AsBuffer, AsView, IsNaN, IsNullish, ParseInt, ParseFloat, Substr, IsWellFormed, ToWellFormed, Exec, UtcString, EncodeUri, DecodeUri, SameValue, FromCharCode, FromCodePoint, DateUtc, ToPrecision, ToExponential, Normalize, ToSpliced, ArrayWith, Fill, CopyWithin, Iterate, Spread, Splice, ExecFrom, TestFrom, Tagged, TaggedPayload, IsTagged, ElementOf, ViewGet, ViewSet, Segments, Settle, LastIndexOf, CharAt, CharCodeAt, Math, CodePointAt, Radix, Graphemes, SetAt, Emit }`
 * `pub fn atom(self) -> &'static str`: the builtin's name in the plan, `from-char-code` for `FromCharCode`.
 
 ### Entry
@@ -723,7 +723,8 @@ A component rendered as an island. `Debug`, `Clone`, `PartialEq`, `#[non_exhaust
 * `key`: the region this placement owns, keyed as `Hoists::key` keys a hoist.
 * `rendered`: false for a module the server has no body for, one held for a pending store key and one left to the browser.
 * `mount_props(&self) -> ValueMap`: the props the browser mounts the island with.
-* `mount_props` drops every handler reference and the `$t` key. A prop that `$t` names is wrapped in a `Value::Variant` of its tag. A `$map` carries the object's `[key, value]` pairs and a null prop stays null.
+* `mount_props` drops every handler reference and the `$t` key. A prop that `$t` names is wrapped in a `Value::Variant` of its tag. A `$map` carries the object's `[key, value]` pairs, an `$arraybuffer` and a `$dataview` their bytes, a `$regexp` its source and flags. A null prop stays null.
+* Any other prop is wrapped by what each value inside it is, at any depth: a `Map` or `Set` collection, a `Buffer` or `View` collection and a regular expression's object each become the variant of its tag.
 * `mount_props` adds `$h` when anything was hoisted, `$k` when `key` is set and `$aw` when `awaits` is not empty.
 * In server mode `mount_props` adds `$s`. When `reads` is not empty it also adds `$sk` and `$sv`.
 * In browser mode `mount_props` adds `$sv` when `rendered_store` is not empty.
@@ -1358,7 +1359,9 @@ Every builtin, by variant:
 | `TypedNew` | `new <element>Array(source)`: a typed array of the element named, `Int16`, from a length, an array or another typed array. |
 | `TypedLike` | Its second argument, an array, as a typed array of the first one's element type; any other first argument answers the array. |
 | `TypedField` | A typed array's `byteLength`, `byteOffset` or `BYTES_PER_ELEMENT`. With an element named, that element's `BYTES_PER_ELEMENT`. |
-| `AsOpaque` | Its argument, an object or the bytes of a buffer, marked as one of the platform's whose fields JavaScript does not enumerate. |
+| `AsOpaque` | Its argument, an object or an array, marked as one of the platform's whose fields JavaScript does not enumerate. |
+| `AsBuffer` | Its argument, the bytes of an `ArrayBuffer`, marked as one: `Collection::Buffer`. |
+| `AsView` | Its argument, the bytes of a buffer, marked as a `DataView` over them: `Collection::View`. |
 | `IsNaN` | The global `isNaN(x)`: whether `Number(x)` is NaN. |
 | `IsNullish` | `x == null`: whether `x` is null or undefined. |
 | `ParseInt` | `parseInt(s, radix)` over `String(s)`: a radix of 0 or none reads 10 (16 after `0x`); one outside 2 to 36 is NaN. |

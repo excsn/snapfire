@@ -1349,7 +1349,7 @@ The narrowing rule is the safe-integer range: a tagged integer inside it becomes
 
 ### Maps, Sets, Dates and Bigints
 
-A `var` tag of `$map`, `$set`, `$date` or `$bigint` is a JavaScript value the server's model has no arm for. It decodes to the real type, so an island's `Map<string, number>` prop is a `Map` and `instanceof` holds:
+A `var` tag of `$map`, `$set`, `$date`, `$bigint`, `$arraybuffer`, `$dataview` or `$regexp` is a JavaScript value the server's model has no arm for. It decodes to the real type, so an island's `Map<string, number>` prop is a `Map` and `instanceof` holds:
 
 ```ts
 decodeValue({ $: "var", t: "$map", p: [["alice", 100]] });  // Map { "alice" => 100 }

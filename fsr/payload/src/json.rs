@@ -106,7 +106,7 @@ pub fn value_to_json(value: &Value) -> Json {
   }
 }
 
-/// The plain value a typed variant's payload stands for: a `$map` as the object its pairs key by `String(key)`, a `$set` as its array, a `$date` as its milliseconds, a `$url` as its href and a `$bigint` as its integer. A `$temporal` stays the variant, which is the value the server holds.
+/// The plain value a typed variant's payload stands for: a `$map` as the object its pairs key by `String(key)`, a `$set` as its array, a `$date` as its milliseconds, a `$url` as its href, a `$bigint` as its integer, an `$arraybuffer` and a `$dataview` as an array of their bytes and a `$regexp` as the object a body holds one as. A `$temporal` stays the variant, which is the value the server holds.
 fn typed_payload(tag: &str, payload: &Json) -> Result<Value, DecodeError> {
   let value = json_to_value(payload)?;
   match tag {
@@ -149,6 +149,26 @@ fn typed_payload(tag: &str, payload: &Json) -> Result<Value, DecodeError> {
     typed::TEMPORAL => match &value {
       Value::Seq(parts) if parts.len() == 2 && parts.iter().all(|p| matches!(p, Value::Str(_))) => Ok(Value::Variant { tag: typed::TEMPORAL.to_owned(), payload: Some(Box::new(value)) }),
       _ => Err(err("tag `$temporal` field `p` must be a type name and a string")),
+    },
+    typed::ARRAY_BUFFER | typed::DATA_VIEW => match value {
+      Value::Bytes(bytes) => {
+        let kind = if tag == typed::DATA_VIEW { snapfire_fsr_core::value::Collection::View } else { snapfire_fsr_core::value::Collection::Buffer };
+        Ok(Value::Seq(snapfire_fsr_core::ValueSeq::from(bytes.iter().map(|byte| Value::F64(f64::from(*byte))).collect::<Vec<_>>()).with_kind(kind)))
+      }
+      _ => Err(err(format!("tag `{tag}` field `p` must be bytes"))),
+    },
+    typed::REGEXP => match &value {
+      Value::Seq(parts) => match parts.as_slice() {
+        [Value::Str(pattern), Value::Str(flags)] => {
+          let mut map = ValueMap::default();
+          map.insert(typed::REGEX.to_owned(), Value::Str(pattern.clone()));
+          map.insert(typed::REGEX_FLAGS.to_owned(), Value::Str(flags.clone()));
+          map.insert("lastIndex".to_owned(), Value::F64(0.0));
+          Ok(Value::Map(map))
+        }
+        _ => Err(err("tag `$regexp` field `p` must be a source and flags")),
+      },
+      _ => Err(err("tag `$regexp` field `p` must be a source and flags")),
     },
     _ => unreachable!("typed_payload takes a typed tag"),
   }

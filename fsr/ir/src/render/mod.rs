@@ -195,15 +195,79 @@ pub const FUNCTIONS_PROP: &str = "$f";
 
 pub use snapfire_fsr_core::value::typed;
 
-/// `value` wrapped in the typed variant `tag` names, when its shape is the one that tag carries: a `$map` takes an object and sends its pairs, the others send the value as it is. A null prop stays null.
+/// `value` wrapped in the typed variant `tag` names, when its shape is the one that tag carries: a `$map` takes an object and sends its pairs, an `$arraybuffer` and a `$dataview` send their bytes, a `$regexp` sends its source and flags and the others send the value as it is. A null prop stays null.
 fn typed_value(tag: &str, value: &Value) -> Value {
   let payload = match (tag, value) {
     (_, Value::Null | Value::Undefined) => return Value::Null,
     (typed::MAP, Value::Map(map)) => Value::Seq(map.iter().map(|(k, v)| Value::seq(vec![Value::str(k.clone()), v.clone()])).collect()),
     (typed::SET, Value::Seq(_)) | (typed::DATE | typed::BIGINT, Value::Int(_) | Value::UInt(_) | Value::F64(_) | Value::F32(_)) | (typed::URL, Value::Str(_)) => value.clone(),
+    (typed::ARRAY_BUFFER | typed::DATA_VIEW, Value::Seq(items)) => match items.iter().map(byte_of).collect::<Option<Vec<u8>>>() {
+      Some(bytes) => Value::Bytes(bytes),
+      None => return value.clone(),
+    },
+    (typed::REGEXP, _) => match crate::jsregex::of(value) {
+      Some((pattern, flags)) => Value::seq(vec![Value::str(pattern), Value::str(flags)]),
+      None => return value.clone(),
+    },
     _ => return value.clone(),
   };
   Value::Variant { tag: tag.to_owned(), payload: Some(Box::new(payload)) }
+}
+
+/// The tag a value's own kind travels under: a `Map`, a `Set`, an `ArrayBuffer`, a `DataView` or a regular expression.
+fn kind_tag(value: &Value) -> Option<&'static str> {
+  use snapfire_fsr_core::Collection;
+  match value {
+    Value::Map(map) if map.kind() == Collection::Map => Some(typed::MAP),
+    Value::Map(_) if crate::jsregex::of(value).is_some() => Some(typed::REGEXP),
+    Value::Seq(items) => match items.kind() {
+      Collection::Set => Some(typed::SET),
+      Collection::Buffer => Some(typed::ARRAY_BUFFER),
+      Collection::View => Some(typed::DATA_VIEW),
+      _ => None,
+    },
+    _ => None,
+  }
+}
+
+/// `value` with each value inside it down to `depth` levels wrapped in the tag its own kind travels under, so the browser makes the real type whatever names it. `None` when nothing inside it changes.
+fn tagged_by_kind(value: &Value, depth: usize) -> Option<Value> {
+  let inner = depth.checked_sub(1)?;
+  let rebuilt = match value {
+    Value::Seq(items) => {
+      let mut changed: Option<Vec<Value>> = None;
+      for (at, item) in items.iter().enumerate() {
+        if let Some(item) = tagged_by_kind(item, inner) {
+          changed.get_or_insert_with(|| items.to_vec())[at] = item;
+        }
+      }
+      changed.map(|changed| Value::Seq(snapfire_fsr_core::ValueSeq::from(changed).with_kind(items.kind())))
+    }
+    Value::Map(map) => {
+      let mut changed: Option<ValueMap> = None;
+      for (key, field) in map.iter() {
+        if let Some(field) = tagged_by_kind(field, inner) {
+          changed.get_or_insert_with(|| map.clone()).insert(key.clone(), field);
+        }
+      }
+      changed.map(Value::Map)
+    }
+    Value::Variant { tag, payload: Some(payload) } => tagged_by_kind(payload, inner).map(|payload| Value::Variant { tag: tag.clone(), payload: Some(Box::new(payload)) }),
+    _ => None,
+  };
+  match kind_tag(value) {
+    Some(tag) => Some(typed_value(tag, rebuilt.as_ref().unwrap_or(value))),
+    None => rebuilt,
+  }
+}
+
+/// The byte an `ArrayBuffer`'s item holds: a whole number from 0 to 255.
+fn byte_of(item: &Value) -> Option<u8> {
+  match item {
+    Value::F64(n) if n.fract() == 0.0 => u8::try_from(*n as i64).ok(),
+    Value::Int(n) => u8::try_from(*n).ok(),
+    _ => None,
+  }
 }
 
 impl RenderedIsland {
@@ -220,7 +284,7 @@ impl RenderedIsland {
       .filter(|(name, value)| handler_token(value).is_none() && *name != TYPES_PROP)
       .map(|(name, value)| match types.and_then(|t| t.get(name.as_str())) {
         Some(Value::Str(tag)) => (name.clone(), typed_value(tag.as_str(), value)),
-        _ => (name.clone(), value.clone()),
+        _ => (name.clone(), tagged_by_kind(value, crate::interp::MAX_NESTING).unwrap_or_else(|| value.clone())),
       })
       .collect();
     if !self.body.hoisted.is_empty() {

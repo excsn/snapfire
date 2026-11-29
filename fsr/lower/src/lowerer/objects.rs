@@ -288,9 +288,9 @@ let inner = inner_expr.as_member_expression().expect("matched as a member");
       ("ArrayBuffer" | "SharedArrayBuffer", length) => {
         let slot = self.temp();
         let length = Expr::Num(Box::new(length.unwrap_or(Expr::Lit(Lit::Float(0.0)))));
-        Ok(crate::opaque_object(Expr::Map(Box::new(Expr::Builtin { name: Builtin::Range, args: vec![length] }), Box::new(Expr::Lambda { params: vec![slot], body: Box::new(Expr::Lit(Lit::Float(0.0))) }))))
+        Ok(Expr::Builtin { name: Builtin::AsBuffer, args: vec![Expr::Map(Box::new(Expr::Builtin { name: Builtin::Range, args: vec![length] }), Box::new(Expr::Lambda { params: vec![slot], body: Box::new(Expr::Lit(Lit::Float(0.0))) }))] })
       }
-      ("DataView", Some(buffer)) => Ok(buffer),
+      ("DataView", Some(buffer)) => Ok(Expr::Builtin { name: Builtin::AsView, args: vec![buffer] }),
       ("Proxy", Some(target)) => {
         let handler = match args.get(1) {
           Some(a) => self.expr(crate::syntax::arg_expr(a))?,
