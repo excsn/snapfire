@@ -91,6 +91,7 @@ Read as JSONC, with comments and trailing commas.
 * Two sources that write one output fail the build.
 * A file of a plugin's extension, `.vue` or `.svelte`, is compiled by that plugin and written under its source name.
 * `--source-map` adds `<output>.map` beside each output. `--declaration` adds `<output>.d.ts`. `--minify` adds `<name>.min.<ext>`.
+* Each output and each copied file is written to `.<name>.<pid>.tmp` beside it and renamed over it. A reader that opened the file before a rebuild reads that build's bytes whole.
 * After a build with no failure, a file the previous build listed in `outputs` that this build did not write is removed. Nothing else in the output directory is touched.
 
 ### .snapfire-build.json

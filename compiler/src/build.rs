@@ -1434,7 +1434,7 @@ fn write_variant(map_options: MapOptions, dest: &Path, asset: &Asset, output: Ou
       let map_path = with_suffix(dest, ".map");
       let name = map_path.file_name().unwrap_or_default().to_string_lossy();
       code.push_str(&format!("{}{}{}", comment.0, name, comment.1));
-      fs::write(&map_path, json).with_context(|| format!("Failed to write {:?}", map_path))?;
+      replace(&map_path, json.as_bytes()).with_context(|| format!("Failed to write {:?}", map_path))?;
     }
     (MapMode::Inline, Some(json)) => {
       let encoded = base64::engine::general_purpose::STANDARD.encode(json);
@@ -1446,7 +1446,16 @@ fn write_variant(map_options: MapOptions, dest: &Path, asset: &Asset, output: Ou
     _ => {}
   }
 
-  fs::write(dest, code).with_context(|| format!("Failed to write {:?}", dest))
+  replace(dest, code.as_bytes()).with_context(|| format!("Failed to write {:?}", dest))
+}
+
+/// Writes `bytes` to `dest` through a file beside it renamed over `dest`, so a reader that already opened `dest`, such as a dev server streaming it, reads one build's output whole.
+fn replace(dest: &Path, bytes: &[u8]) -> std::io::Result<()> {
+  let name = dest.file_name().unwrap_or_default().to_string_lossy();
+  let staged = dest.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
+  fs::write(&staged, bytes).and_then(|()| fs::rename(&staged, dest)).inspect_err(|_| {
+    let _ = fs::remove_file(&staged);
+  })
 }
 
 /// Two failures the emitted graph cannot report for itself, over one pass of
@@ -1601,7 +1610,7 @@ fn copy_assets(opts: &Options, build: &mut Build, referenced: Vec<PathBuf>) {
 
     println!("   Copying: {:?}", relative_path);
 
-    match fs::copy(&path, &dest_path) {
+    match fs::read(&path).and_then(|bytes| replace(&dest_path, &bytes)) {
       Ok(_) => build.emitted += 1,
       Err(e) => {
         eprintln!("❌ Error copying {:?}: {}", path, e);

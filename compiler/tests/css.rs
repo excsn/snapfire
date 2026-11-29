@@ -154,3 +154,23 @@ fn test_minified_css_defines_the_light_dark_switches_it_lowers_to() {
   assert!(minified.contains("--lightningcss-light:initial"), "{minified}");
   assert!(minified.contains("prefers-color-scheme:dark"), "{minified}");
 }
+
+#[test]
+fn a_reader_that_opened_an_output_before_a_rebuild_reads_the_whole_output_it_opened() {
+  use std::io::Read;
+  let fixture = Fixture::new("css-processing");
+  run_snapfirec(get_snapfirec_cmd().arg("--root").arg(fixture.root()));
+  let output = fixture.root().join("dist/styles.css");
+  let first = fs::read(&output).unwrap();
+  let mut held = fs::File::open(&output).unwrap();
+
+  let source = fixture.root().join("input/styles.css");
+  let edited = format!("{}\n.added {{ color: red }}\n", fs::read_to_string(&source).unwrap());
+  fs::write(&source, edited).unwrap();
+  run_snapfirec(get_snapfirec_cmd().arg("--root").arg(fixture.root()));
+
+  let mut read = Vec::new();
+  held.read_to_end(&mut read).unwrap();
+  assert_eq!(String::from_utf8_lossy(&read), String::from_utf8_lossy(&first), "a server streaming the file it opened sends one build's bytes, never the next build's written over them");
+  assert!(fs::read_to_string(&output).unwrap().contains(".added"), "the path names the new build");
+}
