@@ -3,10 +3,17 @@
 use snapfire_fsr_core::Value;
 use snapfire_fsr_ir::{Ambient, Extensions};
 
-/// Where ICU4X's data is known to differ from Chrome's, by form, locale and options. Reported, not failed. ICU4X pads the day of an `en-IN` medium date; it glues an `es-ES` full date to its time with "a las" where Chrome writes a comma.
-const KNOWN: &[(&str, &str, &str)] = &[
-  ("intl.date", "en-IN", r#"{"dateStyle":"medium","timeStyle":"short"}"#),
-  ("intl.date", "es-ES", r#"{"dateStyle":"full","timeStyle":"medium"}"#),
+/// Where fsr's data is known to differ from Chrome's, by form, locale (`*` for any), options and an argument the call must be given (empty for any). Reported, not failed. ICU4X pads the day of an `en-IN` medium date and glues an `es-ES` full date to its time with "a las" where Chrome writes a comma. CLDR 49, which Chrome 158 does not carry yet, makes `es-ES` ordinals of 1, 3, 21 and 23 `one`, writes `en-IN` times with `PM` where CLDR 48 wrote `pm` and gives CHF the narrow symbol `Fr.`.
+const KNOWN: &[(&str, &str, &str, &str)] = &[
+  ("intl.date", "en-IN", r#"{"dateStyle":"medium","timeStyle":"short"}"#, ""),
+  ("intl.date", "es-ES", r#"{"dateStyle":"full","timeStyle":"medium"}"#, ""),
+  ("intl.plural", "es-ES", r#"{"type":"ordinal"}"#, ""),
+  ("intl.date", "en-IN", r#"{"timeStyle":"short"}"#, ""),
+  ("intl.date", "en-IN", r#"{"timeStyle":"medium"}"#, ""),
+  ("intl.date", "en-IN", r#"{"dateStyle":"short","timeStyle":"short"}"#, ""),
+  ("intl.date", "en-IN", r#"{"dateStyle":"long","timeStyle":"short"}"#, ""),
+  ("intl.date", "en-IN", r#"{"dateStyle":"full","timeStyle":"medium"}"#, ""),
+  ("intl.currency", "*", r#"{"display":"narrowSymbol"}"#, "CHF"),
 ];
 
 fn to_value(json: &serde_json::Value) -> Value {
@@ -73,7 +80,8 @@ fn agrees_with_chrome(fixture: &str) {
       let line = format!("{name} {} {} {}: {got:?}, Chrome {want:?}", case["loc"], case["a"], case["o"]);
       let loc = case["loc"].as_str().unwrap();
       let options = case["o"].to_string();
-      match KNOWN.iter().any(|(k, l, o)| *k == name && *l == loc && *o == options) {
+      let given = |arg: &str| arg.is_empty() || case["a"].as_array().is_some_and(|args| args.iter().any(|a| a.as_str() == Some(arg)));
+      match KNOWN.iter().any(|(k, l, o, arg)| *k == name && (*l == "*" || *l == loc) && *o == options && given(arg)) {
         true => known.push(line),
         false => wrong.push(line),
       }

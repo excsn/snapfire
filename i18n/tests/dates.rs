@@ -1,4 +1,4 @@
-//! Each row is a locale, then what node v26.8.1 (ICU 78.3, CLDR 48) writes under `timeZone: "UTC"`: `toLocaleDateString`, `toLocaleString` and `toLocaleTimeString` of 2024-09-10 23:37:20, `toLocaleDateString` of 0987-01-05 and `toLocaleTimeString` of 00:05:09.
+//! Each row is a locale, then what node v26.8.1 (ICU 78.3, CLDR 48) writes, except where `CLDR_49` gives the newer data's answer, under `timeZone: "UTC"`: `toLocaleDateString`, `toLocaleString` and `toLocaleTimeString` of 2024-09-10 23:37:20, `toLocaleDateString` of 0987-01-05 and `toLocaleTimeString` of 00:05:09.
 
 use snapfire_i18n::{clock, date_with_time, numeric_date};
 
@@ -52,10 +52,25 @@ const NODE: &[(&str, &str, &str, &str, &str, &str)] = &[
   ("he", "10.9.2024", "10.9.2024, 23:37:20", "23:37:20", "5.1.987", "0:05:09"),
 ];
 
+/// What CLDR 49 writes where node's CLDR 48 wrote otherwise: `ko` dates are `y/M/d`, `ks` dates `y-MM-dd` and `ps` dates slashed with two-digit fields. A row the crate's CLDR 48 data answered as node did.
+const CLDR_49: &[(&str, &str, &str)] = &[
+  ("ko-KR", "date", "2024/9/10"),
+  ("ko-KR", "date and time", "2024/9/10 오후 11:37:20"),
+  ("ko-KR", "early date", "987/1/5"),
+  ("ps", "date", "AP ۱۴۰۳/۰۶/۲۰"),
+  ("ps", "date and time", "AP ۱۴۰۳/۰۶/۲۰ ۲۳:۳۷:۲۰"),
+  ("ps", "early date", "AP ۳۶۵/۱۰/۱۵"),
+  ("ps", "midnight", "۰۰:۰۵:۰۹"),
+  ("ks", "date", "۲۰۲۴-۰۹-۱۰"),
+  ("ks", "date and time", "۲۰۲۴-۰۹-۱۰, ۱۱:۳۷:۲۰ PM"),
+  ("ks", "early date", "۹۸۷-۰۱-۰۵"),
+];
+
 #[test]
 fn a_date_with_no_options_is_written_as_node_writes_it() {
   let mut failed = Vec::new();
   let mut check = |tag: &str, what: &str, got: Option<String>, want: &str| {
+    let want = CLDR_49.iter().find(|(t, w, _)| *t == tag && *w == what).map_or(want, |(_, _, newer)| *newer);
     if got.as_deref() != Some(want) {
       failed.push(format!("{tag} {what}: got {got:?}, want {want}"));
     }

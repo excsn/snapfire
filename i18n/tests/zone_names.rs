@@ -8,6 +8,9 @@ const NOW: f64 = 1_794_312_000_000.0;
 /// Rows the compiled rules answer differently from node's tz 2026c: tz 2026e keeps Manitoba and the Northwest Territories on daylight time from November 2026, the equivalent year V8 reads for 1900.
 const NEWER_RULES: &[(&str, &str, &str)] = &[("America/Inuvik", "-2208988800000", "Mountain Daylight Time"), ("America/Winnipeg", "-2208988800000", "Central Daylight Time")];
 
+/// The rows CLDR 49 names differently from node's CLDR 48, in the node file's format, each with the newer name. `SNAPFIRE_I18N_WRITE_CLDR49=1` writes the file again from what the crate answers. Run it only after the data changed with the code unchanged and this test passed on the old data, so every row it writes differs because of the data.
+const CLDR_49: &str = include_str!("node/zone_names.cldr49.txt");
+
 struct Compiled;
 
 impl ZoneRules for Compiled {
@@ -23,6 +26,12 @@ impl ZoneRules for Compiled {
 #[test]
 fn a_zone_is_named_as_node_names_it() {
   let rows = include_str!("node/zone_names.txt");
+  let newer: std::collections::HashMap<(&str, &str, &str), &str> = CLDR_49.lines().map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
+    [zone, locale, at, name] => ((zone, locale, at), name),
+    _ => panic!("a row of four fields: {line}"),
+  }).collect();
+  let writing = std::env::var_os("SNAPFIRE_I18N_WRITE_CLDR49").is_some();
+  let mut written = String::new();
   let mut failed = Vec::new();
   let mut total = 0;
   for line in rows.lines() {
@@ -32,9 +41,17 @@ fn a_zone_is_named_as_node_names_it() {
     total += 1;
     let daylight = in_daylight(zone, equivalent_time(ms), &Compiled);
     let got = zone_name(locale, zone, daylight, NOW, &Compiled);
+    if writing && got != want {
+      written.push_str(&format!("{zone}\t{locale}\t{at}\t{got}\n"));
+    }
+    let want = newer.get(&(zone, locale, at)).copied().unwrap_or(want);
     if got != want {
       failed.push(format!("{zone} {locale} {ms}: got {got}, want {want}"));
     }
+  }
+  if writing {
+    std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/node/zone_names.cldr49.txt"), written).unwrap();
+    return;
   }
   assert!(failed.is_empty(), "{} of {total}:\n{}", failed.len(), failed.join("\n"));
 }

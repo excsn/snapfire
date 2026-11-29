@@ -53,5 +53,5 @@ fn relative_time_picks_the_pattern_for_the_plural_and_the_word_for_auto() {
 #[test]
 fn a_tag_falls_back_through_its_parents() {
   assert_eq!(Currency::new("zh-TW", "USD", Display::Symbol).unwrap().shown(), "US$");
-  assert_eq!(snapfire_i18n::cldr_version(), "48.2.1");
+  assert_eq!(snapfire_i18n::cldr_version(), "49.0.0");
 }

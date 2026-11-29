@@ -47,6 +47,9 @@ const EN: &[(&str, &str)] = &[
   ("new Date(1726011440123).toLocaleTimeString(\"zh-Hant\")", "\"下午7:37:20\""),
 ];
 
+/// What CLDR 49 answers where node's CLDR 48 answered otherwise: `ps` writes its Persian dates with slashes.
+const CLDR_49: &[(&str, &str)] = &[("new Date(1726011440123).toLocaleDateString(\"ps\")", "\"AP ۱۴۰۳/۰۶/۲۰\"")];
+
 #[test]
 fn a_date_is_written_in_this_machines_zone_and_locale() {
   // SAFETY: this target holds one test, so no other thread reads the environment.
@@ -57,7 +60,7 @@ fn a_date_is_written_in_this_machines_zone_and_locale() {
     std::env::remove_var("LC_TIME");
     std::env::set_var("LANG", "en_US.UTF-8");
   }
-  let mut failed: Vec<String> = EN.iter().filter_map(|(expr, want)| (answer(expr) != *want).then(|| format!("{expr}\n    got {}\n    want {want}", answer(expr)))).collect();
+  let mut failed: Vec<String> = EN.iter().map(|(expr, want)| CLDR_49.iter().find(|(e, _)| e == expr).map_or((*expr, *want), |newer| *newer)).filter_map(|(expr, want)| (answer(expr) != want).then(|| format!("{expr}\n    got {}\n    want {want}", answer(expr)))).collect();
 
   unsafe { std::env::set_var("LANG", "de_DE.UTF-8") };
   let mut check = |expr: &str, want: &str| {

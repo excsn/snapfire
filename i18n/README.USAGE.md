@@ -330,8 +330,8 @@ assert!(!data.supported("de"));
 `data/cldr.txt` is written by the `datagen` crate beside this one from a cldr-json release. It reads the `cldr-core`, `cldr-numbers-full` and `cldr-dates-full` packages:
 
 ```sh
-curl -LO https://github.com/unicode-org/cldr-json/releases/download/48.2.1/cldr-48.2.1-json-full.zip
-unzip -q cldr-48.2.1-json-full.zip -d cldr
+curl -LO https://github.com/unicode-org/cldr-json/releases/download/49.0.0/cldr-49.0.0-json-full.zip
+unzip -q cldr-49.0.0-json-full.zip -d cldr
 cargo run --release -p snapfire_i18n_datagen -- cldr i18n/data/cldr.txt
 ```
 
@@ -340,8 +340,8 @@ Use the CLDR release the number formatter's data was built from, so the digits a
 `data/zones.txt`, the zone names and the numeric date patterns, is written from the same cldr-json release with `--zones`. It also reads the `cldr-bcp47` package and the `zone.tab` of a tz database release, which lists the zones of each region:
 
 ```sh
-curl -LO https://data.iana.org/time-zones/releases/tzdata2026c.tar.gz
-mkdir tzdata && tar -xzf tzdata2026c.tar.gz -C tzdata
+curl -LO https://data.iana.org/time-zones/releases/tzdata2026e.tar.gz
+mkdir tzdata && tar -xzf tzdata2026e.tar.gz -C tzdata
 cargo run --release -p snapfire_i18n_datagen -- --zones cldr tzdata/zone.tab i18n/data/zones.txt
 ```
 

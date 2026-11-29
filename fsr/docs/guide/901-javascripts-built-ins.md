@@ -71,9 +71,11 @@ export async function load() {
 
 `Math.sin`, `Math.cbrt` and the other transcendental functions answer the correctly rounded result, as Chrome 158 does. Node v26 runs an older V8 whose results are one unit in the last place off for some arguments. The list marks the two members the test caught.
 
-fsr's locale data is CLDR 48.2.1 with ICU 78, from ICU4X 2.3. Chrome 158 bundles ICU 78.2, which carries CLDR 48. node v26.8.1 ships CLDR 48.0. Where fsr and node differ fsr follows its own data. `new Intl.Locale("az-Arab").getNumberingSystems()` answers `arabext` in fsr and `latn` in node.
+fsr's locale data is CLDR 49 with ICU 79, from ICU4X 2.4. Chrome 158 bundles ICU 78.2, which carries CLDR 48. node v26.8.1 ships CLDR 48.0. Where fsr and a browser or node differ fsr follows its own data. `new Intl.PluralRules("es-ES", { type: "ordinal" }).select(1)` answers `one` in fsr and `other` in Chrome 158.
 
 A browser with other locale data can format the same value differently from fsr. Safari, Firefox and an older or newer Chrome each carry their own CLDR.
+
+Hydration does not depend on the browser's data. The server records each `Intl` result a hydrating island's render computed and sends it with the island. The island's first render in the browser answers the same call with that result, so it writes the server's markup. A call the server never made, such as one on a value the viewer typed, formats with the browser's own data.
 
 ### Where the locale data is
 
@@ -83,26 +85,27 @@ A browser with other locale data can format the same value differently from fsr.
 
 ### Moving to newer locale data
 
-`ir/Cargo.toml` holds the ICU4X crates at `~2.3`. ICU4X 2.4 carries CLDR 49, which Chrome does not ship yet. Under it `es-ES` ordinals for 1, 3, 21 and 23 answer `one` where Chrome answers `other`. Its `en-IN` times read `PM` where Chrome writes `pm`.
+A newer CLDR can move as soon as ICU4X ships it. A browser with older data still hydrates the server's markup, since an island's first render answers each `Intl` call with the server's result. The browser's own data only shows in a call the server never made.
 
-Chrome moves to a new ICU when a commit titled `Roll ICU from 78.2 to ...` lands on [chromium/deps/icu](https://chromium.googlesource.com/chromium/deps/icu/+log/refs/heads/main). It reaches Chrome stable with the first milestone that branches after it. To see which CLDR a Chrome carries, run this in it:
-
-```js
-new Intl.PluralRules("es-ES", { type: "ordinal" }).select(1) // "other" on CLDR 48, "one" on CLDR 49
-```
-
-Once Chrome stable answers `one`:
-
-1. Raise the `icu_*` requirements in `ir/Cargo.toml` and `cli/Cargo.toml` to the ICU4X release that carries Chrome's CLDR and set `ICU` in `ir/src/intl_data.rs` to it.
-2. Write `ir/data/icu.postcard` again with that release's `icu4x-datagen`, from a release build of a test that links every `intl` function:
+1. Raise the `icu_*` requirements in `ir/Cargo.toml` and `cli/Cargo.toml` to the new ICU4X release and set `ICU` in `ir/src/intl_data.rs` to it.
+2. Fetch the sources that release was tested with: the cldr-json `full` zip, the ICU export zip, the Unicode release's `UCD.zip` with its emoji files and the tz database.
+3. Write `ir/data/icu.postcard` again with that release's exporter, reading the markers from a release build of a test that links every `intl` function:
 
    ```sh
    cargo test -p snapfire_fsr_ir --release --test std --no-run
    icu4x-datagen --markers-for-bin target/release/deps/std-<hash> --locales full --format blob --deduplication none \
      --segmenter-models cjdict burmesedict khmerdict laodict thaidict --out ir/data/icu.postcard --overwrite
    ```
-3. Record `ir/tests/fixtures/intl_chrome.json` and `intl_chrome_currency.json` again in that Chrome.
-4. Run `cargo test -p snapfire_fsr_ir --test intl_browser`.
+4. Write `snapfire_i18n`'s tables again with `snapfire_i18n_datagen`, from the cldr-json, `zone.tab` and the UCD of the Rust toolchain's Unicode release, `char::UNICODE_VERSION`, since its case mapping falls back to the standard library's. Each one writes a file under `i18n/data/`:
+
+   ```sh
+   snapfire_i18n_datagen <cldr-json> i18n/data/cldr.txt
+   snapfire_i18n_datagen --zones <cldr-json> <zone.tab> i18n/data/zones.txt
+   snapfire_i18n_datagen --names <cldr-json> i18n/data/names.txt
+   snapfire_i18n_datagen --ucd <ucd-dir> i18n/data/ucd.txt
+   ```
+5. Run `cargo test -p snapfire_fsr_ir --test intl_browser`. A row the new data answers differently from Chrome goes into `KNOWN` there.
+6. Run `snapfire_i18n`'s tests. They compare with node's output. The rows the new data changes are kept in `CLDR_49` lists and `tests/node/*.cldr49.txt` files. `SNAPFIRE_I18N_WRITE_CLDR49=1` writes those files again. Run it only with the code unchanged since the tests last passed on the old data.
 
 ## Known limits
 

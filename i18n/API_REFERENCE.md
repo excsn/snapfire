@@ -56,7 +56,7 @@ Every constructor takes a BCP 47 tag as `&str`. `_` separates subtags as `-` doe
 
 ### cldr_version
 
-* `pub fn cldr_version() -> &'static str`: the CLDR release the embedded data was generated from, `"48.2.1"`. Takes the `embedded` feature.
+* `pub fn cldr_version() -> &'static str`: the CLDR release the embedded data was generated from, `"49.0.0"`. Takes the `embedded` feature.
 
 ## 2. Signs
 

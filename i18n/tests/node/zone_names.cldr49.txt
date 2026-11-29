@@ -1,0 +1,413 @@
+America/Coyhaique	en-US	0	Chile Summer Time
+America/Coyhaique	en-US	631152000000	Chile Summer Time
+America/Coyhaique	en-US	946684800000	Chile Summer Time
+America/Coyhaique	en-US	962409600000	Chile Standard Time
+America/Coyhaique	en-US	1704067200000	Chile Summer Time
+America/Coyhaique	en-US	1720000000000	Chile Standard Time
+America/Coyhaique	en-US	1767225600000	Chile Summer Time
+America/Coyhaique	en-US	1782864000000	Chile Summer Time
+America/Coyhaique	en-US	-2208988800000	Chile Summer Time
+America/Punta_Arenas	en-US	0	Chile Summer Time
+America/Punta_Arenas	en-US	631152000000	Chile Summer Time
+America/Punta_Arenas	en-US	946684800000	Chile Summer Time
+America/Punta_Arenas	en-US	962409600000	Chile Standard Time
+America/Punta_Arenas	en-US	1704067200000	Chile Summer Time
+America/Punta_Arenas	en-US	1720000000000	Chile Summer Time
+America/Punta_Arenas	en-US	1767225600000	Chile Summer Time
+America/Punta_Arenas	en-US	1782864000000	Chile Summer Time
+America/Punta_Arenas	en-US	-2208988800000	Chile Summer Time
+Asia/Urumqi	en-US	0	Ürümqi Time
+Asia/Urumqi	en-US	631152000000	Ürümqi Time
+Asia/Urumqi	en-US	946684800000	Ürümqi Time
+Asia/Urumqi	en-US	962409600000	Ürümqi Time
+Asia/Urumqi	en-US	1704067200000	Ürümqi Time
+Asia/Urumqi	en-US	1720000000000	Ürümqi Time
+Asia/Urumqi	en-US	1767225600000	Ürümqi Time
+Asia/Urumqi	en-US	1782864000000	Ürümqi Time
+Asia/Urumqi	en-US	-2208988800000	Ürümqi Time
+Europe/Guernsey	en-US	962409600000	British Summer Time
+Europe/Guernsey	en-US	1720000000000	British Summer Time
+Europe/Guernsey	en-US	1782864000000	British Summer Time
+Europe/Isle_of_Man	en-US	962409600000	British Summer Time
+Europe/Isle_of_Man	en-US	1720000000000	British Summer Time
+Europe/Isle_of_Man	en-US	1782864000000	British Summer Time
+Europe/Jersey	en-US	962409600000	British Summer Time
+Europe/Jersey	en-US	1720000000000	British Summer Time
+Europe/Jersey	en-US	1782864000000	British Summer Time
+Indian/Kerguelen	en-US	0	French Southern Territories Time
+Indian/Kerguelen	en-US	631152000000	French Southern Territories Time
+Indian/Kerguelen	en-US	946684800000	French Southern Territories Time
+Indian/Kerguelen	en-US	962409600000	French Southern Territories Time
+Indian/Kerguelen	en-US	1704067200000	French Southern Territories Time
+Indian/Kerguelen	en-US	1720000000000	French Southern Territories Time
+Indian/Kerguelen	en-US	1767225600000	French Southern Territories Time
+Indian/Kerguelen	en-US	1782864000000	French Southern Territories Time
+Indian/Kerguelen	en-US	-2208988800000	French Southern Territories Time
+Pacific/Apia	en-US	0	West Samoa Standard Time
+Pacific/Apia	en-US	631152000000	West Samoa Standard Time
+Pacific/Apia	en-US	946684800000	West Samoa Standard Time
+Pacific/Apia	en-US	962409600000	West Samoa Standard Time
+Pacific/Apia	en-US	1704067200000	West Samoa Standard Time
+Pacific/Apia	en-US	1720000000000	West Samoa Standard Time
+Pacific/Apia	en-US	1767225600000	West Samoa Standard Time
+Pacific/Apia	en-US	1782864000000	West Samoa Standard Time
+Pacific/Apia	en-US	-2208988800000	West Samoa Standard Time
+Pacific/Honolulu	en-US	0	Hawaii Time
+Pacific/Honolulu	en-US	631152000000	Hawaii Time
+Pacific/Honolulu	en-US	946684800000	Hawaii Time
+Pacific/Honolulu	en-US	962409600000	Hawaii Time
+Pacific/Honolulu	en-US	1704067200000	Hawaii Time
+Pacific/Honolulu	en-US	1720000000000	Hawaii Time
+Pacific/Honolulu	en-US	1767225600000	Hawaii Time
+Pacific/Honolulu	en-US	1782864000000	Hawaii Time
+Pacific/Honolulu	en-US	-2208988800000	Hawaii Time
+Pacific/Midway	en-US	0	American Samoa Time
+Pacific/Midway	en-US	631152000000	American Samoa Time
+Pacific/Midway	en-US	946684800000	American Samoa Time
+Pacific/Midway	en-US	962409600000	American Samoa Time
+Pacific/Midway	en-US	1704067200000	American Samoa Time
+Pacific/Midway	en-US	1720000000000	American Samoa Time
+Pacific/Midway	en-US	1767225600000	American Samoa Time
+Pacific/Midway	en-US	1782864000000	American Samoa Time
+Pacific/Midway	en-US	-2208988800000	American Samoa Time
+Pacific/Pago_Pago	en-US	0	American Samoa Time
+Pacific/Pago_Pago	en-US	631152000000	American Samoa Time
+Pacific/Pago_Pago	en-US	946684800000	American Samoa Time
+Pacific/Pago_Pago	en-US	962409600000	American Samoa Time
+Pacific/Pago_Pago	en-US	1704067200000	American Samoa Time
+Pacific/Pago_Pago	en-US	1720000000000	American Samoa Time
+Pacific/Pago_Pago	en-US	1767225600000	American Samoa Time
+Pacific/Pago_Pago	en-US	1782864000000	American Samoa Time
+Pacific/Pago_Pago	en-US	-2208988800000	American Samoa Time
+America/Coyhaique	de-DE	0	Chilenische Sommerzeit
+America/Coyhaique	de-DE	631152000000	Chilenische Sommerzeit
+America/Coyhaique	de-DE	946684800000	Chilenische Sommerzeit
+America/Coyhaique	de-DE	962409600000	Chilenische Normalzeit
+America/Coyhaique	de-DE	1704067200000	Chilenische Sommerzeit
+America/Coyhaique	de-DE	1720000000000	Chilenische Normalzeit
+America/Coyhaique	de-DE	1767225600000	Chilenische Sommerzeit
+America/Coyhaique	de-DE	1782864000000	Chilenische Sommerzeit
+America/Coyhaique	de-DE	-2208988800000	Chilenische Sommerzeit
+America/Scoresbysund	de-DE	0	Grönländische Normalzeit
+America/Scoresbysund	de-DE	631152000000	Grönländische Normalzeit
+America/Scoresbysund	de-DE	946684800000	Grönländische Normalzeit
+America/Scoresbysund	de-DE	962409600000	Grönländische Sommerzeit
+America/Scoresbysund	de-DE	1704067200000	Grönländische Normalzeit
+America/Scoresbysund	de-DE	1720000000000	Grönländische Sommerzeit
+America/Scoresbysund	de-DE	1767225600000	Grönländische Normalzeit
+America/Scoresbysund	de-DE	1782864000000	Grönländische Sommerzeit
+America/Scoresbysund	de-DE	-2208988800000	Grönländische Normalzeit
+Pacific/Honolulu	de-DE	0	Hawaii-Normalzeit
+Pacific/Honolulu	de-DE	631152000000	Hawaii-Normalzeit
+Pacific/Honolulu	de-DE	946684800000	Hawaii-Normalzeit
+Pacific/Honolulu	de-DE	962409600000	Hawaii-Normalzeit
+Pacific/Honolulu	de-DE	1704067200000	Hawaii-Normalzeit
+Pacific/Honolulu	de-DE	1720000000000	Hawaii-Normalzeit
+Pacific/Honolulu	de-DE	1767225600000	Hawaii-Normalzeit
+Pacific/Honolulu	de-DE	1782864000000	Hawaii-Normalzeit
+Pacific/Honolulu	de-DE	-2208988800000	Hawaii-Normalzeit
+America/Coyhaique	fr-FR	0	heure d’été du Chili
+America/Coyhaique	fr-FR	631152000000	heure d’été du Chili
+America/Coyhaique	fr-FR	946684800000	heure d’été du Chili
+America/Coyhaique	fr-FR	962409600000	heure normale du Chili
+America/Coyhaique	fr-FR	1704067200000	heure d’été du Chili
+America/Coyhaique	fr-FR	1720000000000	heure normale du Chili
+America/Coyhaique	fr-FR	1767225600000	heure d’été du Chili
+America/Coyhaique	fr-FR	1782864000000	heure d’été du Chili
+America/Coyhaique	fr-FR	-2208988800000	heure d’été du Chili
+America/Scoresbysund	fr-FR	0	heure normale du Groenland
+America/Scoresbysund	fr-FR	631152000000	heure normale du Groenland
+America/Scoresbysund	fr-FR	946684800000	heure normale du Groenland
+America/Scoresbysund	fr-FR	962409600000	heure d’été du Groenland
+America/Scoresbysund	fr-FR	1704067200000	heure normale du Groenland
+America/Scoresbysund	fr-FR	1720000000000	heure d’été du Groenland
+America/Scoresbysund	fr-FR	1767225600000	heure normale du Groenland
+America/Scoresbysund	fr-FR	1782864000000	heure d’été du Groenland
+America/Scoresbysund	fr-FR	-2208988800000	heure normale du Groenland
+Pacific/Apia	fr-FR	0	heure normale des Samoa occidentales
+Pacific/Apia	fr-FR	631152000000	heure normale des Samoa occidentales
+Pacific/Apia	fr-FR	946684800000	heure normale des Samoa occidentales
+Pacific/Apia	fr-FR	962409600000	heure normale des Samoa occidentales
+Pacific/Apia	fr-FR	1704067200000	heure normale des Samoa occidentales
+Pacific/Apia	fr-FR	1720000000000	heure normale des Samoa occidentales
+Pacific/Apia	fr-FR	1767225600000	heure normale des Samoa occidentales
+Pacific/Apia	fr-FR	1782864000000	heure normale des Samoa occidentales
+Pacific/Apia	fr-FR	-2208988800000	heure normale des Samoa occidentales
+Pacific/Honolulu	fr-FR	0	heure d’Hawaï
+Pacific/Honolulu	fr-FR	631152000000	heure d’Hawaï
+Pacific/Honolulu	fr-FR	946684800000	heure d’Hawaï
+Pacific/Honolulu	fr-FR	962409600000	heure d’Hawaï
+Pacific/Honolulu	fr-FR	1704067200000	heure d’Hawaï
+Pacific/Honolulu	fr-FR	1720000000000	heure d’Hawaï
+Pacific/Honolulu	fr-FR	1767225600000	heure d’Hawaï
+Pacific/Honolulu	fr-FR	1782864000000	heure d’Hawaï
+Pacific/Honolulu	fr-FR	-2208988800000	heure d’Hawaï
+America/Coyhaique	ja-JP	0	チリ夏時間
+America/Coyhaique	ja-JP	631152000000	チリ夏時間
+America/Coyhaique	ja-JP	946684800000	チリ夏時間
+America/Coyhaique	ja-JP	962409600000	チリ標準時
+America/Coyhaique	ja-JP	1704067200000	チリ夏時間
+America/Coyhaique	ja-JP	1720000000000	チリ標準時
+America/Coyhaique	ja-JP	1767225600000	チリ夏時間
+America/Coyhaique	ja-JP	1782864000000	チリ夏時間
+America/Coyhaique	ja-JP	-2208988800000	チリ夏時間
+America/Edmonton	ja-JP	0	米国山岳部標準時
+America/Edmonton	ja-JP	631152000000	米国山岳部標準時
+America/Edmonton	ja-JP	946684800000	米国山岳部標準時
+America/Edmonton	ja-JP	962409600000	米国山岳部夏時間
+America/Edmonton	ja-JP	1704067200000	米国山岳部標準時
+America/Edmonton	ja-JP	1720000000000	米国山岳部夏時間
+America/Edmonton	ja-JP	1767225600000	米国山岳部標準時
+America/Edmonton	ja-JP	1782864000000	米国山岳部夏時間
+America/Edmonton	ja-JP	-2208988800000	米国山岳部夏時間
+America/Phoenix	ja-JP	0	米国山岳部標準時
+America/Phoenix	ja-JP	631152000000	米国山岳部標準時
+America/Phoenix	ja-JP	946684800000	米国山岳部標準時
+America/Phoenix	ja-JP	962409600000	米国山岳部標準時
+America/Phoenix	ja-JP	1704067200000	米国山岳部標準時
+America/Phoenix	ja-JP	1720000000000	米国山岳部標準時
+America/Phoenix	ja-JP	1767225600000	米国山岳部標準時
+America/Phoenix	ja-JP	1782864000000	米国山岳部標準時
+America/Phoenix	ja-JP	-2208988800000	米国山岳部標準時
+America/Scoresbysund	ja-JP	0	グリーンランド標準時
+America/Scoresbysund	ja-JP	631152000000	グリーンランド標準時
+America/Scoresbysund	ja-JP	946684800000	グリーンランド標準時
+America/Scoresbysund	ja-JP	962409600000	グリーンランド夏時間
+America/Scoresbysund	ja-JP	1704067200000	グリーンランド標準時
+America/Scoresbysund	ja-JP	1720000000000	グリーンランド夏時間
+America/Scoresbysund	ja-JP	1767225600000	グリーンランド標準時
+America/Scoresbysund	ja-JP	1782864000000	グリーンランド夏時間
+America/Scoresbysund	ja-JP	-2208988800000	グリーンランド標準時
+Pacific/Apia	ja-JP	0	西サモア標準時
+Pacific/Apia	ja-JP	631152000000	西サモア標準時
+Pacific/Apia	ja-JP	946684800000	西サモア標準時
+Pacific/Apia	ja-JP	962409600000	西サモア標準時
+Pacific/Apia	ja-JP	1704067200000	西サモア標準時
+Pacific/Apia	ja-JP	1720000000000	西サモア標準時
+Pacific/Apia	ja-JP	1767225600000	西サモア標準時
+Pacific/Apia	ja-JP	1782864000000	西サモア標準時
+Pacific/Apia	ja-JP	-2208988800000	西サモア標準時
+Pacific/Honolulu	ja-JP	0	ハワイ時間
+Pacific/Honolulu	ja-JP	631152000000	ハワイ時間
+Pacific/Honolulu	ja-JP	946684800000	ハワイ時間
+Pacific/Honolulu	ja-JP	962409600000	ハワイ時間
+Pacific/Honolulu	ja-JP	1704067200000	ハワイ時間
+Pacific/Honolulu	ja-JP	1720000000000	ハワイ時間
+Pacific/Honolulu	ja-JP	1767225600000	ハワイ時間
+Pacific/Honolulu	ja-JP	1782864000000	ハワイ時間
+Pacific/Honolulu	ja-JP	-2208988800000	ハワイ時間
+America/Coyhaique	ar-EG	0	توقيت تشيلي الصيفي
+America/Coyhaique	ar-EG	631152000000	توقيت تشيلي الصيفي
+America/Coyhaique	ar-EG	946684800000	توقيت تشيلي الصيفي
+America/Coyhaique	ar-EG	962409600000	توقيت تشيلي الرسمي
+America/Coyhaique	ar-EG	1704067200000	توقيت تشيلي الصيفي
+America/Coyhaique	ar-EG	1720000000000	توقيت تشيلي الرسمي
+America/Coyhaique	ar-EG	1767225600000	توقيت تشيلي الصيفي
+America/Coyhaique	ar-EG	1782864000000	توقيت تشيلي الصيفي
+America/Coyhaique	ar-EG	-2208988800000	توقيت تشيلي الصيفي
+America/Scoresbysund	ar-EG	0	توقيت غرينلاند الرسمي
+America/Scoresbysund	ar-EG	631152000000	توقيت غرينلاند الرسمي
+America/Scoresbysund	ar-EG	946684800000	توقيت غرينلاند الرسمي
+America/Scoresbysund	ar-EG	962409600000	توقيت غرينلاند الصيفي
+America/Scoresbysund	ar-EG	1704067200000	توقيت غرينلاند الرسمي
+America/Scoresbysund	ar-EG	1720000000000	توقيت غرينلاند الصيفي
+America/Scoresbysund	ar-EG	1767225600000	توقيت غرينلاند الرسمي
+America/Scoresbysund	ar-EG	1782864000000	توقيت غرينلاند الصيفي
+America/Scoresbysund	ar-EG	-2208988800000	توقيت غرينلاند الرسمي
+Pacific/Apia	ar-EG	0	توقيت ساموا الغربية الرسمي
+Pacific/Apia	ar-EG	631152000000	توقيت ساموا الغربية الرسمي
+Pacific/Apia	ar-EG	946684800000	توقيت ساموا الغربية الرسمي
+Pacific/Apia	ar-EG	962409600000	توقيت ساموا الغربية الرسمي
+Pacific/Apia	ar-EG	1704067200000	توقيت ساموا الغربية الرسمي
+Pacific/Apia	ar-EG	1720000000000	توقيت ساموا الغربية الرسمي
+Pacific/Apia	ar-EG	1767225600000	توقيت ساموا الغربية الرسمي
+Pacific/Apia	ar-EG	1782864000000	توقيت ساموا الغربية الرسمي
+Pacific/Apia	ar-EG	-2208988800000	توقيت ساموا الغربية الرسمي
+Pacific/Honolulu	ar-EG	0	توقيت هاواي
+Pacific/Honolulu	ar-EG	631152000000	توقيت هاواي
+Pacific/Honolulu	ar-EG	946684800000	توقيت هاواي
+Pacific/Honolulu	ar-EG	962409600000	توقيت هاواي
+Pacific/Honolulu	ar-EG	1704067200000	توقيت هاواي
+Pacific/Honolulu	ar-EG	1720000000000	توقيت هاواي
+Pacific/Honolulu	ar-EG	1767225600000	توقيت هاواي
+Pacific/Honolulu	ar-EG	1782864000000	توقيت هاواي
+Pacific/Honolulu	ar-EG	-2208988800000	توقيت هاواي
+America/Coyhaique	hi-IN	0	चिली ग्रीष्मकालीन समय
+America/Coyhaique	hi-IN	631152000000	चिली ग्रीष्मकालीन समय
+America/Coyhaique	hi-IN	946684800000	चिली ग्रीष्मकालीन समय
+America/Coyhaique	hi-IN	962409600000	चिली मानक समय
+America/Coyhaique	hi-IN	1704067200000	चिली ग्रीष्मकालीन समय
+America/Coyhaique	hi-IN	1720000000000	चिली मानक समय
+America/Coyhaique	hi-IN	1767225600000	चिली ग्रीष्मकालीन समय
+America/Coyhaique	hi-IN	1782864000000	चिली ग्रीष्मकालीन समय
+America/Coyhaique	hi-IN	-2208988800000	चिली ग्रीष्मकालीन समय
+America/Scoresbysund	hi-IN	0	ग्रीनलैंड मानक समय
+America/Scoresbysund	hi-IN	631152000000	ग्रीनलैंड मानक समय
+America/Scoresbysund	hi-IN	946684800000	ग्रीनलैंड मानक समय
+America/Scoresbysund	hi-IN	962409600000	ग्रीनलैंड ग्रीष्मकालीन समय
+America/Scoresbysund	hi-IN	1704067200000	ग्रीनलैंड मानक समय
+America/Scoresbysund	hi-IN	1720000000000	ग्रीनलैंड ग्रीष्मकालीन समय
+America/Scoresbysund	hi-IN	1767225600000	ग्रीनलैंड मानक समय
+America/Scoresbysund	hi-IN	1782864000000	ग्रीनलैंड ग्रीष्मकालीन समय
+America/Scoresbysund	hi-IN	-2208988800000	ग्रीनलैंड मानक समय
+Pacific/Honolulu	hi-IN	0	हवाई समय
+Pacific/Honolulu	hi-IN	631152000000	हवाई समय
+Pacific/Honolulu	hi-IN	946684800000	हवाई समय
+Pacific/Honolulu	hi-IN	962409600000	हवाई समय
+Pacific/Honolulu	hi-IN	1704067200000	हवाई समय
+Pacific/Honolulu	hi-IN	1720000000000	हवाई समय
+Pacific/Honolulu	hi-IN	1767225600000	हवाई समय
+Pacific/Honolulu	hi-IN	1782864000000	हवाई समय
+Pacific/Honolulu	hi-IN	-2208988800000	हवाई समय
+America/Coyhaique	zh-CN	0	智利夏令时间
+America/Coyhaique	zh-CN	631152000000	智利夏令时间
+America/Coyhaique	zh-CN	946684800000	智利夏令时间
+America/Coyhaique	zh-CN	962409600000	智利标准时间
+America/Coyhaique	zh-CN	1704067200000	智利夏令时间
+America/Coyhaique	zh-CN	1720000000000	智利标准时间
+America/Coyhaique	zh-CN	1767225600000	智利夏令时间
+America/Coyhaique	zh-CN	1782864000000	智利夏令时间
+America/Coyhaique	zh-CN	-2208988800000	智利夏令时间
+America/Scoresbysund	zh-CN	0	格陵兰岛标准时间
+America/Scoresbysund	zh-CN	631152000000	格陵兰岛标准时间
+America/Scoresbysund	zh-CN	946684800000	格陵兰岛标准时间
+America/Scoresbysund	zh-CN	962409600000	格陵兰岛夏令时间
+America/Scoresbysund	zh-CN	1704067200000	格陵兰岛标准时间
+America/Scoresbysund	zh-CN	1720000000000	格陵兰岛夏令时间
+America/Scoresbysund	zh-CN	1767225600000	格陵兰岛标准时间
+America/Scoresbysund	zh-CN	1782864000000	格陵兰岛夏令时间
+America/Scoresbysund	zh-CN	-2208988800000	格陵兰岛标准时间
+Pacific/Honolulu	zh-CN	0	夏威夷-阿留申标准时
+Pacific/Honolulu	zh-CN	631152000000	夏威夷-阿留申标准时
+Pacific/Honolulu	zh-CN	946684800000	夏威夷-阿留申标准时
+Pacific/Honolulu	zh-CN	962409600000	夏威夷-阿留申标准时
+Pacific/Honolulu	zh-CN	1704067200000	夏威夷-阿留申标准时
+Pacific/Honolulu	zh-CN	1720000000000	夏威夷-阿留申标准时
+Pacific/Honolulu	zh-CN	1767225600000	夏威夷-阿留申标准时
+Pacific/Honolulu	zh-CN	1782864000000	夏威夷-阿留申标准时
+Pacific/Honolulu	zh-CN	-2208988800000	夏威夷-阿留申标准时
+America/Coyhaique	es-ES	0	hora de verano de Chile
+America/Coyhaique	es-ES	631152000000	hora de verano de Chile
+America/Coyhaique	es-ES	946684800000	hora de verano de Chile
+America/Coyhaique	es-ES	962409600000	hora estándar de Chile
+America/Coyhaique	es-ES	1704067200000	hora de verano de Chile
+America/Coyhaique	es-ES	1720000000000	hora estándar de Chile
+America/Coyhaique	es-ES	1767225600000	hora de verano de Chile
+America/Coyhaique	es-ES	1782864000000	hora de verano de Chile
+America/Coyhaique	es-ES	-2208988800000	hora de verano de Chile
+America/Scoresbysund	es-ES	0	hora estándar de Groenlandia
+America/Scoresbysund	es-ES	631152000000	hora estándar de Groenlandia
+America/Scoresbysund	es-ES	946684800000	hora estándar de Groenlandia
+America/Scoresbysund	es-ES	962409600000	hora de verano de Groenlandia
+America/Scoresbysund	es-ES	1704067200000	hora estándar de Groenlandia
+America/Scoresbysund	es-ES	1720000000000	hora de verano de Groenlandia
+America/Scoresbysund	es-ES	1767225600000	hora estándar de Groenlandia
+America/Scoresbysund	es-ES	1782864000000	hora de verano de Groenlandia
+America/Scoresbysund	es-ES	-2208988800000	hora estándar de Groenlandia
+Europe/Dublin	es-ES	962409600000	hora estándar de Irlanda
+Europe/Dublin	es-ES	1720000000000	hora estándar de Irlanda
+Europe/Dublin	es-ES	1782864000000	hora estándar de Irlanda
+Pacific/Honolulu	es-ES	0	hora estándar de Hawái y Aleutianas
+Pacific/Honolulu	es-ES	631152000000	hora estándar de Hawái y Aleutianas
+Pacific/Honolulu	es-ES	946684800000	hora estándar de Hawái y Aleutianas
+Pacific/Honolulu	es-ES	962409600000	hora estándar de Hawái y Aleutianas
+Pacific/Honolulu	es-ES	1704067200000	hora estándar de Hawái y Aleutianas
+Pacific/Honolulu	es-ES	1720000000000	hora estándar de Hawái y Aleutianas
+Pacific/Honolulu	es-ES	1767225600000	hora estándar de Hawái y Aleutianas
+Pacific/Honolulu	es-ES	1782864000000	hora estándar de Hawái y Aleutianas
+Pacific/Honolulu	es-ES	-2208988800000	hora estándar de Hawái y Aleutianas
+America/Coyhaique	ru-RU	0	Чили, летнее время
+America/Coyhaique	ru-RU	631152000000	Чили, летнее время
+America/Coyhaique	ru-RU	946684800000	Чили, летнее время
+America/Coyhaique	ru-RU	962409600000	Чили, стандартное время
+America/Coyhaique	ru-RU	1704067200000	Чили, летнее время
+America/Coyhaique	ru-RU	1720000000000	Чили, стандартное время
+America/Coyhaique	ru-RU	1767225600000	Чили, летнее время
+America/Coyhaique	ru-RU	1782864000000	Чили, летнее время
+America/Coyhaique	ru-RU	-2208988800000	Чили, летнее время
+America/Scoresbysund	ru-RU	0	Гренландия, стандартное время
+America/Scoresbysund	ru-RU	631152000000	Гренландия, стандартное время
+America/Scoresbysund	ru-RU	946684800000	Гренландия, стандартное время
+America/Scoresbysund	ru-RU	962409600000	Гренландия, летнее время
+America/Scoresbysund	ru-RU	1704067200000	Гренландия, стандартное время
+America/Scoresbysund	ru-RU	1720000000000	Гренландия, летнее время
+America/Scoresbysund	ru-RU	1767225600000	Гренландия, стандартное время
+America/Scoresbysund	ru-RU	1782864000000	Гренландия, летнее время
+America/Scoresbysund	ru-RU	-2208988800000	Гренландия, стандартное время
+Pacific/Honolulu	ru-RU	0	Гавайское стандартное время
+Pacific/Honolulu	ru-RU	631152000000	Гавайское стандартное время
+Pacific/Honolulu	ru-RU	946684800000	Гавайское стандартное время
+Pacific/Honolulu	ru-RU	962409600000	Гавайское стандартное время
+Pacific/Honolulu	ru-RU	1704067200000	Гавайское стандартное время
+Pacific/Honolulu	ru-RU	1720000000000	Гавайское стандартное время
+Pacific/Honolulu	ru-RU	1767225600000	Гавайское стандартное время
+Pacific/Honolulu	ru-RU	1782864000000	Гавайское стандартное время
+Pacific/Honolulu	ru-RU	-2208988800000	Гавайское стандартное время
+Africa/Windhoek	pt-BR	946684800000	+02:00 GMT
+America/Coyhaique	pt-BR	0	Horário de Verão do Chile
+America/Coyhaique	pt-BR	631152000000	Horário de Verão do Chile
+America/Coyhaique	pt-BR	946684800000	Horário de Verão do Chile
+America/Coyhaique	pt-BR	962409600000	Horário Padrão do Chile
+America/Coyhaique	pt-BR	1704067200000	Horário de Verão do Chile
+America/Coyhaique	pt-BR	1720000000000	Horário Padrão do Chile
+America/Coyhaique	pt-BR	1767225600000	Horário de Verão do Chile
+America/Coyhaique	pt-BR	1782864000000	Horário de Verão do Chile
+America/Coyhaique	pt-BR	-2208988800000	Horário de Verão do Chile
+America/Scoresbysund	pt-BR	0	Horário Padrão da Groenlândia
+America/Scoresbysund	pt-BR	631152000000	Horário Padrão da Groenlândia
+America/Scoresbysund	pt-BR	946684800000	Horário Padrão da Groenlândia
+America/Scoresbysund	pt-BR	962409600000	Horário de Verão da Groenlândia
+America/Scoresbysund	pt-BR	1704067200000	Horário Padrão da Groenlândia
+America/Scoresbysund	pt-BR	1720000000000	Horário de Verão da Groenlândia
+America/Scoresbysund	pt-BR	1767225600000	Horário Padrão da Groenlândia
+America/Scoresbysund	pt-BR	1782864000000	Horário de Verão da Groenlândia
+America/Scoresbysund	pt-BR	-2208988800000	Horário Padrão da Groenlândia
+America/Whitehorse	pt-BR	962409600000	-07:00 GMT
+Antarctica/Troll	pt-BR	1720000000000	+02:00 GMT
+Antarctica/Troll	pt-BR	1782864000000	+02:00 GMT
+Asia/Almaty	pt-BR	962409600000	+05:00 GMT
+Asia/Amman	pt-BR	0	+03:00 GMT
+Asia/Amman	pt-BR	631152000000	+03:00 GMT
+Asia/Amman	pt-BR	946684800000	+03:00 GMT
+Asia/Amman	pt-BR	962409600000	+03:00 GMT
+Asia/Amman	pt-BR	1704067200000	+03:00 GMT
+Asia/Amman	pt-BR	1720000000000	+03:00 GMT
+Asia/Amman	pt-BR	1767225600000	+03:00 GMT
+Asia/Amman	pt-BR	1782864000000	+03:00 GMT
+Asia/Amman	pt-BR	-2208988800000	+03:00 GMT
+Pacific/Honolulu	pt-BR	0	Horário do Havaí
+Pacific/Honolulu	pt-BR	631152000000	Horário do Havaí
+Pacific/Honolulu	pt-BR	946684800000	Horário do Havaí
+Pacific/Honolulu	pt-BR	962409600000	Horário do Havaí
+Pacific/Honolulu	pt-BR	1704067200000	Horário do Havaí
+Pacific/Honolulu	pt-BR	1720000000000	Horário do Havaí
+Pacific/Honolulu	pt-BR	1767225600000	Horário do Havaí
+Pacific/Honolulu	pt-BR	1782864000000	Horário do Havaí
+Pacific/Honolulu	pt-BR	-2208988800000	Horário do Havaí
+Etc/GMT+5	pt-BR	0	-05:00 GMT
+Etc/GMT+5	pt-BR	631152000000	-05:00 GMT
+Etc/GMT+5	pt-BR	946684800000	-05:00 GMT
+Etc/GMT+5	pt-BR	962409600000	-05:00 GMT
+Etc/GMT+5	pt-BR	1704067200000	-05:00 GMT
+Etc/GMT+5	pt-BR	1720000000000	-05:00 GMT
+Etc/GMT+5	pt-BR	1767225600000	-05:00 GMT
+Etc/GMT+5	pt-BR	1782864000000	-05:00 GMT
+Etc/GMT+5	pt-BR	-2208988800000	-05:00 GMT
+Etc/GMT-14	pt-BR	0	+14:00 GMT
+Etc/GMT-14	pt-BR	631152000000	+14:00 GMT
+Etc/GMT-14	pt-BR	946684800000	+14:00 GMT
+Etc/GMT-14	pt-BR	962409600000	+14:00 GMT
+Etc/GMT-14	pt-BR	1704067200000	+14:00 GMT
+Etc/GMT-14	pt-BR	1720000000000	+14:00 GMT
+Etc/GMT-14	pt-BR	1767225600000	+14:00 GMT
+Etc/GMT-14	pt-BR	1782864000000	+14:00 GMT
+Etc/GMT-14	pt-BR	-2208988800000	+14:00 GMT
+Factory	pt-BR	0	+00:00 GMT
+Factory	pt-BR	631152000000	+00:00 GMT
+Factory	pt-BR	946684800000	+00:00 GMT
+Factory	pt-BR	962409600000	+00:00 GMT
+Factory	pt-BR	1704067200000	+00:00 GMT
+Factory	pt-BR	1720000000000	+00:00 GMT
+Factory	pt-BR	1767225600000	+00:00 GMT
+Factory	pt-BR	1782864000000	+00:00 GMT
+Factory	pt-BR	-2208988800000	+00:00 GMT

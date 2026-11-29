@@ -38,19 +38,19 @@ url = "2"
 fixed_decimal = { version = "0.7", features = ["ryu"] }
 futures-util = "0.3"
 getrandom = "0.3"
-# ICU4X 2.3 carries CLDR 48, the data Chrome's ICU 78 ships. docs/guide/901-javascripts-built-ins.md says when to move.
-icu_calendar = { version = "~2.3", default-features = false, features = ["serde"] }
-icu_collator = { version = "~2.3", default-features = false, features = ["serde"] }
-icu_datetime = { version = "~2.3", default-features = false, features = ["serde"] }
-icu_decimal = { version = "~2.3", default-features = false, features = ["serde"] }
-icu_list = { version = "~2.3", default-features = false, features = ["serde"] }
-icu_locale_core = "~2.3"
-icu_plurals = { version = "~2.3", default-features = false, features = ["serde"] }
-icu_segmenter = { version = "~2.3", default-features = false, features = ["serde"] }
-icu_locale = { version = "~2.3", default-features = false, features = ["serde"] }
-icu_provider = { version = "~2.3", features = ["deserialize_postcard_1", "sync"] }
-icu_provider_adapters = "~2.3"
-icu_provider_blob = { version = "~2.3", features = ["alloc"] }
+# ICU4X 2.4 carries CLDR 49. docs/guide/901-javascripts-built-ins.md says how to move to newer data.
+icu_calendar = { version = "2.4", default-features = false, features = ["serde"] }
+icu_collator = { version = "2.4", default-features = false, features = ["serde"] }
+icu_datetime = { version = "2.4", default-features = false, features = ["serde"] }
+icu_decimal = { version = "2.4", default-features = false, features = ["serde"] }
+icu_list = { version = "2.4", default-features = false, features = ["serde"] }
+icu_locale_core = "2.4"
+icu_plurals = { version = "2.4", default-features = false, features = ["serde"] }
+icu_segmenter = { version = "2.4", default-features = false, features = ["serde"] }
+icu_locale = { version = "2.4", default-features = false, features = ["serde"] }
+icu_provider = { version = "2.4", features = ["deserialize_postcard_1", "sync"] }
+icu_provider_adapters = "2.4"
+icu_provider_blob = { version = "2.4", features = ["alloc"] }
 writeable = "0.6"
 indexmap.workspace = true
 serde_json.workspace = true

@@ -15,7 +15,7 @@ use crate::locales::{Locales, LocalesError, Refused, Unlisted};
 const MAGIC: &[u8; 8] = b"SFINTL\x00\x01";
 
 /// The ICU4X release whose data this crate reads. A blob another release wrote is refused.
-pub const ICU: &str = "2.3";
+pub const ICU: &str = "2.4";
 
 /// Every locale's ICU4X data, the blob [`IntlData::compiled`] reads and a build cuts an application's from.
 #[cfg(feature = "intl_compiled")]

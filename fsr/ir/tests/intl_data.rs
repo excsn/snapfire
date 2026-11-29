@@ -77,7 +77,8 @@ fn bytes_that_are_not_locale_data_are_refused() {
 #[test]
 fn data_another_icu_release_wrote_is_refused() {
   let whole = packed(&["en"], "en", Unlisted::Fallback).to_vec();
-  let at = whole.windows(8).position(|window| window == b"icu\t2.3\n").unwrap();
+  let written = format!("icu\t{}\n", snapfire_fsr_ir::intl_data::ICU);
+  let at = whole.windows(written.len()).position(|window| window == written.as_bytes()).unwrap();
   let mut other = whole.clone();
   other[at + 6] = b'9';
   assert_eq!(IntlData::from_static(Box::leak(other.into_boxed_slice())).unwrap_err(), IntlDataError::Icu("2.9".to_owned()));

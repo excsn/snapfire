@@ -20,10 +20,18 @@ const NODE: &[(&str, &str, &str, [bool; 3], [bool; 3])] = &[
   ("my", "mymr", "h23", [true, true, true], [true, true, true]),
 ];
 
+/// The rows CLDR 49 answers differently from node's CLDR 48. `it` writes an hour alone as `HH`. `ps` writes `H`, `H:mm` and `H:mm:ss` of its Persian calendar as `HH`, `HH:mm` and `HH:mm:ss`. `ko-CN` writes `{ hour, minute, second }` as `HH:mm:ss` where it wrote `H시 m분 s초`.
+const CLDR_49: &[(&str, &str, &str, [bool; 3], [bool; 3])] = &[
+  ("it", "latn", "h23", [true, true, true], [true, true, true]),
+  ("ko-CN", "latn", "h23", [false, true, true], [true, true, true]),
+  ("ps", "arabext", "h23", [true, true, true], [true, true, true]),
+];
+
 #[test]
 fn a_locales_numbering_system_hour_cycle_and_time_widths_are_what_node_resolves() {
   let mut wrong = Vec::new();
-  for (tag, numbering, cycle, [hour, hm_hour, hm_minute], hms) in NODE {
+  for row in NODE {
+    let (tag, numbering, cycle, [hour, hm_hour, hm_minute], hms) = CLDR_49.iter().find(|newer| newer.0 == row.0).unwrap_or(row);
     let on = snapfire_i18n::hour_cycle(tag);
     let (alone, with_minute) = (snapfire_i18n::time_widths(tag, on, false, false), snapfire_i18n::time_widths(tag, on, true, false));
     let got = (snapfire_i18n::numbering_system(tag), on, [alone[0], with_minute[0], with_minute[1]], snapfire_i18n::time_widths(tag, on, true, true));

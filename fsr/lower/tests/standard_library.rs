@@ -936,12 +936,19 @@ fn a_time_of_day_under_a_computed_locale_reads_as_one_written_in_place() {
   }
 }
 
+/// What CLDR 49 answers where node's CLDR 48 answered otherwise: `ps` writes its Persian dates with slashes.
+const CLDR_49: &[(&str, &str)] = &[
+  ("new Date(1726011440123).toLocaleString(\"ps\", { timeZone: \"UTC\" })", "\"AP ۱۴۰۳/۰۶/۲۰ ۲۳:۳۷:۲۰\""),
+  ("new Date(1726011440123).toLocaleDateString(\"ps\", { timeZone: \"UTC\" })", "\"AP ۱۴۰۳/۰۶/۲۰\""),
+];
+
 #[test]
 fn standard_methods_on_values_made_in_place_and_the_statics_answer_what_node_answers() {
   let failed: Vec<String> = METHODS_AGREE_WITH_NODE
     .iter()
+    .map(|(expr, want)| CLDR_49.iter().find(|(e, _)| e == expr).map_or((*expr, *want), |newer| *newer))
     .filter_map(|(expr, want)| match lower_loader("l.ts", &loader(expr)).map_err(|e| e.to_string()).and_then(|body| returned(&body)) {
-      Ok(Value::Map(fields)) if fields.get("v") == Some(&Value::str(*want)) => None,
+      Ok(Value::Map(fields)) if fields.get("v") == Some(&Value::str(want)) => None,
       other => Some(format!("{expr}\n    got {other:?}\n    want {want}")),
     })
     .collect();
