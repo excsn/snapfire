@@ -85,10 +85,50 @@ fn a_date_formats_by_its_parts() {
   assert_eq!(page("{new Intl.DateTimeFormat(\"en-US\", { weekday: \"long\", year: \"numeric\", month: \"long\", day: \"numeric\" }).format(when)}").as_deref(), Ok("<p>Sunday, June 15, 2025</p>"));
   assert_eq!(page("{new Intl.DateTimeFormat(\"de-DE\", { weekday: \"long\" }).format(when)}").as_deref(), Ok("<p>Sonntag</p>"));
   assert_eq!(page("{new Intl.DateTimeFormat(\"en-US\", { year: \"numeric\", month: \"long\" }).format(when)}").as_deref(), Ok("<p>June 2025</p>"));
-  let out = page("{new Intl.DateTimeFormat(\"en-US\", { year: \"numeric\", month: \"numeric\", day: \"numeric\" }).format(when)}");
-  assert!(out.as_ref().is_err_and(|e| e.contains("a numeric month")), "{out:?}");
-  let out = page("{new Intl.DateTimeFormat(\"en-US\", { hour: \"numeric\" }).format(when)}");
-  assert!(out.as_ref().is_err_and(|e| e.contains("the date formatting option `hour`")), "{out:?}");
+  assert_eq!(page("{new Intl.DateTimeFormat(\"en-US\", { year: \"numeric\", month: \"numeric\", day: \"numeric\" }).format(when)}").as_deref(), Ok("<p>6/15/2025</p>"));
+  let viewer = "export default function Page() {\n  return <p>{new Intl.DateTimeFormat(\"en-US\", { hour: \"numeric\" }).format(new Date(\"2025-06-15T12:00:00Z\"))}</p>;\n}\n";
+  let dir = app("hour_viewer_zone", &[("routes/page.tsx", viewer)]);
+  let mut set = ComponentSet::new(&dir);
+  set.lower("routes/page.tsx#default").unwrap_or_else(|e| panic!("{e}"));
+  let texts = format!("{:?}", set.browser_texts);
+  assert!(texts.contains("viewer's time zone"), "{texts}");
+}
+
+#[test]
+fn every_field_option_the_browser_reads_formats_in_the_pattern_v8_resolves() {
+  assert_eq!(page("{new Intl.DateTimeFormat(\"en-US\", { month: \"2-digit\", day: \"2-digit\", timeZone: \"UTC\" }).format(when)}").as_deref(), Ok("<p>06/15</p>"));
+  assert_eq!(page("{new Intl.DateTimeFormat(\"en-US\", { hour: \"numeric\", minute: \"2-digit\", timeZone: \"UTC\" }).format(when)}").as_deref(), Ok("<p>12:00 PM</p>"));
+  assert_eq!(page("{new Intl.DateTimeFormat(\"en-US\", { hour: \"numeric\", hour12: false, timeZone: \"UTC\" }).format(when)}").as_deref(), Ok("<p>12</p>"));
+  assert_eq!(page("{new Intl.DateTimeFormat(\"en-US\", { timeStyle: \"long\", timeZone: \"UTC\" }).format(when)}").as_deref(), Ok("<p>12:00:00 PM UTC</p>"));
+  assert_eq!(page("{new Intl.DateTimeFormat(\"en-US\", { era: \"short\", year: \"numeric\", timeZone: \"UTC\" }).format(when)}").as_deref(), Ok("<p>2025 AD</p>"));
+  assert_eq!(page("{new Intl.DateTimeFormat(\"en-US\", { minute: \"2-digit\", second: \"2-digit\", fractionalSecondDigits: 3, timeZone: \"UTC\" }).format(when)}").as_deref(), Ok("<p>00:00.000</p>"));
+  assert_eq!(page("{new Intl.DateTimeFormat(\"en-US\", { hour: \"numeric\", minute: \"2-digit\", timeZoneName: \"short\", timeZone: \"America/New_York\" }).format(when)}").as_deref(), Ok("<p>8:00 AM EDT</p>"));
+}
+
+#[test]
+fn each_to_locale_method_adds_the_fields_ecma_402_defaults_it_to() {
+  assert_eq!(page("{when.toLocaleTimeString(\"en-US\", { timeZone: \"UTC\", hour12: false })}").as_deref(), Ok("<p>12:00:00</p>"));
+  assert_eq!(page("{when.toLocaleDateString(\"en-US\", { timeZone: \"UTC\", month: \"short\" })}").as_deref(), Ok("<p>Jun</p>"));
+  assert_eq!(page("{when.toLocaleString(\"en-US\", { timeZone: \"UTC\", hour12: false })}").as_deref(), Ok("<p>6/15/2025, 12:00:00</p>"));
+  let out = page("{when.toLocaleTimeString(\"en-US\", { dateStyle: \"short\", timeZone: \"UTC\" })}");
+  assert!(out.as_ref().is_err_and(|e| e.contains("`dateStyle`")), "{out:?}");
+}
+
+#[test]
+fn a_date_option_the_server_cannot_write_is_named() {
+  for (options, named) in [
+    ("{ hour: \"numeric\", dayPeriod: \"short\", timeZone: \"UTC\" }", "`dayPeriod`"),
+    ("{ hour: \"numeric\", hourCycle: \"h24\", timeZone: \"UTC\" }", "h24"),
+    ("{ hour: \"numeric\", timeZoneName: \"shortGeneric\", timeZone: \"UTC\" }", "generic"),
+    ("{ dateStyle: \"short\", month: \"long\", timeZone: \"UTC\" }", "`month`"),
+  ] {
+    let out = page(&format!("{{new Intl.DateTimeFormat(\"en-US\", {options}).format(when)}}"));
+    assert!(out.as_ref().is_err_and(|e| e.contains(named)), "{options}: {out:?}");
+  }
+  let loader = "export async function load() {\n  return { at: new Intl.DateTimeFormat(\"en-US\", { hour: \"numeric\", timeZoneName: \"short\" }).format(new Date(0)) };\n}\n";
+  let dir = app("loader_zone_name", &[("routes/a/page.loader.ts", loader)]);
+  let err = ComponentSet::new(&dir).lower_loader("routes/a/page.loader.ts").err().map(|e| e.to_string()).unwrap_or_default();
+  assert!(err.contains("`timeZoneName`") && err.contains("this machine's zone"), "{err}");
 }
 
 #[test]
@@ -133,8 +173,7 @@ fn number_and_date_formats_read_grouping_sign_integer_digits_and_time_styles() {
   set.lower("routes/page.tsx#default").unwrap_or_else(|e| panic!("{e}"));
   let texts = format!("{:?}", set.browser_texts);
   assert!(texts.contains("viewer's time zone") && texts.contains("timeZone: \\\"UTC\\\""), "{texts}");
-  let out = page("{new Intl.DateTimeFormat(\"en-US\", { timeStyle: \"long\", timeZone: \"UTC\" }).format(when)}");
-  assert!(out.as_ref().is_err_and(|e| e.contains("`timeStyle: \"long\"`") && e.contains("`timeStyle: \"medium\"`")), "{out:?}");
+  assert_eq!(page("{new Intl.DateTimeFormat(\"en-US\", { timeStyle: \"full\", timeZone: \"UTC\" }).format(when)}").as_deref(), Ok("<p>12:00:00 PM Coordinated Universal Time</p>"));
   let out = page("{new Intl.NumberFormat(\"en-US\", { notation: \"compact\" }).format(1234)}");
   assert!(out.as_ref().is_err_and(|e| e.contains("`notation`")), "{out:?}");
 }

@@ -980,7 +980,7 @@ impl<'a> Lowerer<'a> {
           let target = values.remove(0);
           match me.date_in_zone(&call.arguments, target.clone(), "time")? {
             Some(expr) => Ok(expr),
-            None => me.intl_format("DateTimeFormat", &call.arguments, target, call.span),
+            None => me.date_format(&call.arguments, target, call.span, super::intl::Defaults::Time),
           }
         })?;
         Ok(self.candidate(call.span, expr))
@@ -1057,7 +1057,7 @@ impl<'a> Lowerer<'a> {
         let args = match given.map(|given| (written_locale(given), given)) {
           Some((Some(Some(tag)), _)) => vec![*target, Expr::lit_str(tag)],
           None | Some((Some(None), _)) if server_default => vec![*target, intl("systemLocale", Vec::new())],
-          None | Some((Some(None), _)) => return Err(self.browser_only(member.span(), format!("`.{method}()`, which reads the viewer's locale"))),
+          None | Some((Some(None), _)) => vec![*target, intl("localeTag", Vec::new())],
           Some((None, computed)) => {
             let locales = self.expr(computed)?;
             let fallback = if server_default { intl("systemLocale", Vec::new()) } else { intl("localeTag", Vec::new()) };
@@ -1076,7 +1076,7 @@ impl<'a> Lowerer<'a> {
       }
       "toLocaleDateString" => {
         let made = &call.arguments[..call.arguments.len().min(2)];
-        let expr = self.replayed("Date#toLocaleDateString", made, vec![*target], |me, mut values| me.intl_format("DateTimeFormat", made, values.remove(0), call.span))?;
+        let expr = self.replayed("Date#toLocaleDateString", made, vec![*target], |me, mut values| me.date_format(made, values.remove(0), call.span, super::intl::Defaults::Date))?;
         Ok(self.candidate(call.span, expr))
       }
       "toSorted" | "sort" | "toReversed" | "reverse" => {
@@ -1204,7 +1204,7 @@ impl<'a> Lowerer<'a> {
             let target = values.remove(0);
             match me.date_in_zone(made, target.clone(), "both")? {
               Some(expr) => Ok(expr),
-              None => me.intl_format("DateTimeFormat", made, target, call.span),
+              None => me.date_format(made, target, call.span, super::intl::Defaults::All),
             }
           })?;
           return Ok(self.candidate(call.span, expr));

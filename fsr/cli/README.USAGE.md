@@ -2092,7 +2092,7 @@ export function Stars({ reviews }: { reviews: bigint | number }) {
 
 A formatter, `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` or `localeCompare` written without a locale formats under the page's locale on both sides. The server formats under the request's locale. In the browser, the compiler gives the call `localeTag()` from `@snapfire/fsr/client/intl`, the document's locale, in place of the browser's own language, which the path prefix, the locale cookie or the app's `[locales]` can make differ. A locale written in the code formats the same everywhere.
 
-`Intl.NumberFormat` reads `style` (`decimal`, `percent` or `currency` with `currency` and `currencyDisplay`), the fraction digits, `minimumIntegerDigits`, `useGrouping` and `signDisplay`. `Intl.DateTimeFormat` reads `dateStyle`, `timeStyle` `short` or `medium` and the `weekday`, `year`, `month` and `day` parts, in UTC: a `timeStyle` needs `timeZone: "UTC"` written, since without it the browser formats in the viewer's zone. `Intl.PluralRules` reads `type`, `Intl.Collator` reads `sensitivity` and `numeric`, `Intl.RelativeTimeFormat` reads `numeric` and `style` and `Intl.ListFormat` reads `type` and `style`. An option outside those names itself in the refusal:
+`Intl.NumberFormat` reads `style` (`decimal`, `percent` or `currency` with `currency` and `currencyDisplay`), the fraction digits, `minimumIntegerDigits`, `useGrouping` and `signDisplay`. `Intl.DateTimeFormat` reads `dateStyle`, `timeStyle`, the fields `weekday`, `era`, `year`, `month`, `day`, `hour`, `minute`, `second` and `fractionalSecondDigits`, `timeZoneName` (`short`, `long`, `shortOffset` or `longOffset`), `hour12`, `hourCycle` (`h11`, `h12` or `h23`) and `timeZone`, and formats in the pattern V8 resolves the options to. A time of day needs a `timeZone` written, `"UTC"` or an IANA zone, since without one the browser formats in the viewer's zone. `Intl.PluralRules` reads `type`, `Intl.Collator` reads `sensitivity` and `numeric`, `Intl.RelativeTimeFormat` reads `numeric` and `style` and `Intl.ListFormat` reads `type` and `style`. An option outside those names itself in the refusal:
 
 ```
 routes/a/page.loader.ts:2:20: the `Intl.NumberFormat` option `notation`; `style`, `minimumFractionDigits`, `maximumFractionDigits`, `minimumIntegerDigits`, `useGrouping` and `signDisplay` are read
@@ -2117,7 +2117,7 @@ The table is written from the build's own list, so it holds what the build reads
 | --- | --- | --- |
 | `new Intl.NumberFormat(locale, options).format(n)` | none | a server render, the browser and every host body |
 | `new Intl.NumberFormat(locale, { style: "currency", currency }).format(n)` | none | a server render, the browser and every host body |
-| `new Intl.DateTimeFormat(locale, { dateStyle, timeZone: "UTC" }).format(when)` | none | a server render, the browser and every host body |
+| `new Intl.DateTimeFormat(locale, options).format(when)` | none | a server render, the browser and every host body |
 | `new Intl.PluralRules(locale, options).select(n)` | none | a server render, the browser and every host body |
 | `new Intl.ListFormat(locale, options).format(items)` | none | a server render, the browser and every host body |
 | `new Intl.Collator(locale, options).compare(a, b)` | none | a server render, the browser and every host body |
@@ -2137,9 +2137,9 @@ The table is written from the build's own list, so it holds what the build reads
 | `formatter.formatToParts(value, unit) of an Intl.RelativeTimeFormat` | none | a server render, the browser and every host body |
 | `new Date(ms).toTimeString()` | none | every host body; in a component the browser fills it in |
 | `new Date(ms).toString(), String(date) and a date in a template` | none | every host body; in a component the browser fills it in |
-| `text.toLocaleUpperCase(locale)` | none | a server render, the browser and every host body |
-| `text.toLocaleLowerCase(locale)` | none | a server render, the browser and every host body |
-| `text.toLocaleUpperCase() and text.toLocaleLowerCase() with no locale` | none | every host body; in a component the browser fills it in |
+| `text.toLocaleUpperCase(locale), in a component the page's locale when none is given` | none | a server render, the browser and every host body |
+| `text.toLocaleLowerCase(locale), in a component the page's locale when none is given` | none | a server render, the browser and every host body |
+| `text.toLocaleUpperCase() and text.toLocaleLowerCase() with no locale in a body, under the system's` | none | every host body |
 | `a `timeZone` named in `Intl.DateTimeFormat` options` | none | a server render, the browser and every host body |
 | `Intl.DateTimeFormat().resolvedOptions().timeZone` | none | every host body; in a component the browser fills it in |
 | `formatter.formatToParts(date) of an Intl.DateTimeFormat` | none | a server render, the browser and every host body |

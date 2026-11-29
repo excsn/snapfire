@@ -724,6 +724,9 @@ const PLATFORM_ALSO: [(&str, Reach); 8] = [
   ("new Intl.Segmenter(locale, { granularity: \"grapheme\" }).segment(text)", Reach::Terminal),
 ];
 
+/// The members whose platform form only a body writes, so a component never leaves it to the browser: a component writes the same call through another member.
+const BODY_ONLY_FORMS: [(&str, &str); 1] = [("intl", "systemLocale")];
+
 fn runs_in(reach: Reach, platform: bool) -> &'static str {
   match reach {
     Reach::Render => "a server render, the browser and every host body",
@@ -737,7 +740,8 @@ fn runs_in(reach: Reach, platform: bool) -> &'static str {
 pub fn reference() -> String {
   let mut out = String::from("| Write | Import | Runs in |\n| --- | --- | --- |\n");
   for member in snapfire_fsr_ir::STANDARD.iter().filter(|m| m.platform.is_some()) {
-    out.push_str(&format!("| `{}` | none | {} |\n", member.platform.unwrap_or_default(), runs_in(member.reach, true)));
+    let component = !BODY_ONLY_FORMS.contains(&(member.module, member.name));
+    out.push_str(&format!("| `{}` | none | {} |\n", member.platform.unwrap_or_default(), runs_in(member.reach, component)));
   }
   for (form, reach) in PLATFORM_ALSO {
     out.push_str(&format!("| `{form}` | none | {} |\n", runs_in(reach, true)));

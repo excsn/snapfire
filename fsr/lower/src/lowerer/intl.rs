@@ -1,5 +1,18 @@
 use crate::*;
 
+/// The fields ECMA-402's `ToDateTimeOptions` adds when the options name none, by the method that formats.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Defaults {
+  /// `Intl.DateTimeFormat`'s `format`: a year, a month and a day when no date or time field is named.
+  Format,
+  /// `toLocaleDateString`: a year, a month and a day when no date field is named.
+  Date,
+  /// `toLocaleTimeString`: an hour, a minute and a second when no time field is named.
+  Time,
+  /// `toLocaleString`: all six when no date or time field is named.
+  All,
+}
+
 impl<'a> Lowerer<'a> {
   /// Leaves an `Intl.Segmenter` on a web render path to the browser, which splits by its own Unicode tables. A body and a terminal page split by ICU's.
   pub(crate) fn grapheme_segmenter(&mut self, made: &js::NewExpression) -> Lowered<()> {
@@ -203,100 +216,128 @@ impl<'a> Lowerer<'a> {
         entries.extend(self.intl_options("ListFormat", &options, &[("type", &["conjunction", "disjunction", "unit"]), ("style", &["long", "short", "narrow"])], span)?);
         Ok(Expr::Ext { module: "intl".to_owned(), name: "list".to_owned(), args: vec![value, Expr::Object(entries)] })
       }
-      _ => {
-        if let [(key, js::Expression::StringLiteral(zone))] = &options[..] {
-          if key == "timeZone" {
-            return Ok(self.numeric_in_zone(value, &crate::lossy(zone.value), locale_entry, "date"));
-          }
-        }
-        let named = literal(&options, "timeZone").filter(|zone| zone != "UTC");
-        let options: Vec<(String, &js::Expression)> = if named.is_some() { options.into_iter().filter(|(k, _)| k != "timeZone").collect() } else { options };
-        let zone_given = named.is_some() || options.iter().any(|(k, _)| k == "timeZone");
-        if options.iter().any(|(k, v)| k == "timeZone" && !matches!(v, js::Expression::StringLiteral(_))) {
-          return Err(self.residue(span, "a `timeZone` that is not written in place"));
-        }
-        // A named zone reads the same on the server and in the browser: the instant moves by that zone's offset and is written as UTC.
-        let value = match &named {
-          Some(name) => self.shifted_into(value, name),
-          None => value,
-        };
-        // A body formats in this machine's zone, as node does: the instant moves by its offset and is written as UTC.
-        let local = !zone_given && (self.reaches(Reach::Terminal) || !self.on_render_path());
-        if local && options.is_empty() {
-          let tag = match locale_entry {
-            Some(Entry::Field(_, tag)) => tag,
-            _ => Expr::Lit(Lit::Null),
-          };
-          return Ok(Expr::Ext { module: "intl".to_owned(), name: "localDate".to_owned(), args: vec![value, tag, Expr::Lit(Lit::Bool(false))] });
-        }
-        let value = if local {
-          let at = self.temp();
-          let offset = Expr::Ext { module: "time".to_owned(), name: "localOffset".to_owned(), args: vec![Expr::Var(at.clone())] };
-          let shifted = Expr::Arith(ArithOp::Sub, Box::new(Expr::Var(at.clone())), Box::new(Expr::Arith(ArithOp::Mul, Box::new(offset), Box::new(Expr::Lit(Lit::Float(60_000.0))))));
-          Expr::Block(vec![Stmt::Let { name: at, expr: Expr::Num(Box::new(value)) }, Stmt::Return(shifted)])
-        } else {
-          value
-        };
-        if let Some((_, time_style)) = options.iter().find(|(k, _)| k == "timeStyle") {
-          if !zone_given && !local {
-            return Err(self.browser_only(span, "a time of day without `timeZone: \"UTC\"`, which the browser formats in the viewer's time zone"));
-          }
-          if let js::Expression::StringLiteral(s) = time_style {
-            let text = crate::lossy(s.value);
-            if !matches!(text.as_str(), "short" | "medium") {
-              return Err(self.residue(time_style.span(), format!("`timeStyle: \"{text}\"`, which names the time zone; `timeStyle: \"short\"` and `timeStyle: \"medium\"` are read")));
-            }
-          }
-          let mut entries: Vec<Entry> = locale_entry.into_iter().collect();
-          for (key, v) in &options {
-            match key.as_str() {
-              "timeZone" => {}
-              "timeStyle" => entries.push(Entry::Field("timeStyle".to_owned(), self.expr(v)?)),
-              "dateStyle" => entries.push(Entry::Field("style".to_owned(), self.expr(v)?)),
-              other => return Err(self.residue(span, format!("the `Intl.DateTimeFormat` option `{other}` beside `timeStyle`; `dateStyle` and `timeZone: \"UTC\"` are read"))),
-            }
-          }
-          return Ok(Expr::Ext { module: "intl".to_owned(), name: "date".to_owned(), args: vec![value, Expr::Object(entries)] });
-        }
-        if let Some(style) = literal(&options, "dateStyle") {
-          if let Some((other, _)) = options.iter().find(|(k, _)| !matches!(k.as_str(), "dateStyle" | "timeZone")) {
-            return Err(self.residue(span, format!("the `Intl.DateTimeFormat` option `{other}` beside `dateStyle`; `timeStyle` and `timeZone: \"UTC\"` are read")));
-          }
-          return Ok(match locale_entry {
-            None => Expr::Ext { module: "intl".to_owned(), name: "date".to_owned(), args: vec![value, Expr::lit_str(style)] },
-            Some(locale) => Expr::Ext { module: "intl".to_owned(), name: "date".to_owned(), args: vec![value, Expr::Object(vec![Entry::Field("style".to_owned(), Expr::lit_str(style)), locale])] },
-          });
-        }
-        // The parts the server formats through a field set: a text month or
-        // weekday, a numeric year and day.
-        let mut entries: Vec<Entry> = locale_entry.into_iter().collect();
-        for (key, v) in &options {
-          let text = match v {
-            js::Expression::StringLiteral(s) => crate::lossy(s.value),
-            _ => return Err(self.residue(v.span(), format!("a `{key}` that is not written in place"))),
-          };
-          let read = match (key.as_str(), text.as_str()) {
-            ("timeZone", _) => continue,
-            ("weekday" | "month", "long" | "short" | "narrow") => true,
-            ("year" | "day", "numeric") => true,
-            ("month", "numeric" | "2-digit") => return Err(self.residue_with(v.span(), "a numeric month", "`month: \"short\"` or a `dateStyle`; the server has no digits that agree with the browser's")),
-            ("weekday" | "month" | "year" | "day", _) => false,
-            _ => return Err(self.residue(span, format!("the date formatting option `{key}`; `dateStyle`, `timeStyle`, `weekday`, `year`, `month`, `day` and `timeZone: \"UTC\"` are read"))),
-          };
-          if !read {
-            return Err(self.residue(v.span(), format!("`{key}: \"{text}\"`")));
-          }
-          entries.push(Entry::Field(key.clone(), Expr::lit_str(text)));
-        }
-        if !entries.iter().any(|e| matches!(e, Entry::Field(k, _) if matches!(k.as_str(), "weekday" | "year" | "month" | "day"))) {
-          if options.is_empty() {
-            return Err(self.browser_only(span, "a date formatted with no options, which reads the viewer's time zone and locale"));
-          }
-          return Err(self.residue_with(span, "a date formatted without a `dateStyle` or a part", "`{ dateStyle: \"medium\" }` or `{ weekday: \"long\" }` names a format the server and the browser write the same way"));
-        }
-        Ok(Expr::Ext { module: "intl".to_owned(), name: "date".to_owned(), args: vec![value, Expr::Object(entries)] })
+      _ => self.date_format(made, value, span, Defaults::Format),
+    }
+  }
+
+  /// `new Intl.DateTimeFormat(locale, options).format(value)` and `toLocaleDateString`, `toLocaleTimeString` and `toLocaleString` of a date under `defaults`, the fields ECMA-402's `ToDateTimeOptions` adds when the options name none. A `timeZone` written in place, `UTC` or an IANA zone, is passed on for the server to read the instant in. A time of day without one is the viewer's, which the browser fills in; a body reads it in this machine's zone.
+  pub(crate) fn date_format(&mut self, made: &[js::Argument], value: Expr, span: Span, defaults: Defaults) -> Lowered<Expr> {
+    const DATE_FIELDS: [&str; 5] = ["weekday", "era", "year", "month", "day"];
+    const TIME_FIELDS: [&str; 6] = ["dayPeriod", "hour", "minute", "second", "fractionalSecondDigits", "timeZoneName"];
+    let (locale_entry, options) = self.intl_made("DateTimeFormat", made)?;
+    if let [(key, js::Expression::StringLiteral(zone))] = &options[..] {
+      if key == "timeZone" && matches!(defaults, Defaults::Format | Defaults::Date) {
+        return Ok(self.numeric_in_zone(value, &crate::lossy(zone.value), locale_entry, "date"));
       }
     }
+    let zone = match options.iter().find(|(k, _)| k == "timeZone") {
+      Some((_, js::Expression::StringLiteral(zone))) => Some(crate::lossy(zone.value)),
+      Some(_) => return Err(self.residue(span, "a `timeZone` that is not written in place")),
+      None => None,
+    };
+    let options: Vec<(String, &js::Expression)> = options.into_iter().filter(|(k, _)| k != "timeZone").collect();
+    // A body formats in this machine's zone, as node does: the instant moves by its offset and is written as UTC.
+    let local = zone.is_none() && (self.reaches(Reach::Terminal) || !self.on_render_path());
+    if local && options.is_empty() {
+      let tag = match locale_entry {
+        Some(Entry::Field(_, tag)) => tag,
+        _ => Expr::Lit(Lit::Null),
+      };
+      return Ok(match defaults {
+        Defaults::Time => Expr::Ext { module: "intl".to_owned(), name: "localTime".to_owned(), args: vec![value, tag] },
+        _ => Expr::Ext { module: "intl".to_owned(), name: "localDate".to_owned(), args: vec![value, tag, Expr::Lit(Lit::Bool(defaults == Defaults::All))] },
+      });
+    }
+    let value = if local {
+      let at = self.temp();
+      let offset = Expr::Ext { module: "time".to_owned(), name: "localOffset".to_owned(), args: vec![Expr::Var(at.clone())] };
+      let shifted = Expr::Arith(ArithOp::Sub, Box::new(Expr::Var(at.clone())), Box::new(Expr::Arith(ArithOp::Mul, Box::new(offset), Box::new(Expr::Lit(Lit::Float(60_000.0))))));
+      Expr::Block(vec![Stmt::Let { name: at, expr: Expr::Num(Box::new(value)) }, Stmt::Return(shifted)])
+    } else {
+      value
+    };
+    let named = |key: &str| options.iter().any(|(k, _)| k == key);
+    let styled = named("dateStyle") || named("timeStyle");
+    if let Some(field) = DATE_FIELDS.iter().chain(&TIME_FIELDS).find(|f| styled && named(f)) {
+      return Err(self.residue(span, format!("`{field}` beside a `dateStyle` or `timeStyle`, which `Intl.DateTimeFormat` refuses with a `TypeError`")));
+    }
+    match defaults {
+      Defaults::Date if named("timeStyle") => return Err(self.residue(span, "`timeStyle` in `toLocaleDateString`, which refuses it with a `TypeError`")),
+      Defaults::Time if named("dateStyle") => return Err(self.residue(span, "`dateStyle` in `toLocaleTimeString`, which refuses it with a `TypeError`")),
+      _ => {}
+    }
+    let mut entries: Vec<Entry> = locale_entry.into_iter().collect();
+    for (key, v) in &options {
+      let text = match v {
+        js::Expression::StringLiteral(s) => Some(crate::lossy(s.value)),
+        _ => None,
+      };
+      let allowed: &[&str] = match key.as_str() {
+        "weekday" | "era" => &["narrow", "short", "long"],
+        "year" | "day" | "hour" | "minute" | "second" => &["numeric", "2-digit"],
+        "month" => &["numeric", "2-digit", "narrow", "short", "long"],
+        "timeZoneName" => &["short", "long", "shortOffset", "longOffset"],
+        "hourCycle" => &["h11", "h12", "h23"],
+        "dateStyle" | "timeStyle" => &["full", "long", "medium", "short"],
+        "hour12" | "fractionalSecondDigits" => &[],
+        "dayPeriod" => return Err(self.residue(v.span(), "`dayPeriod`, CLDR's flexible day periods such as \"in the afternoon\", which the server does not write")),
+        other => return Err(self.residue(span, format!("the `Intl.DateTimeFormat` option `{other}`; `weekday`, `era`, `year`, `month`, `day`, `hour`, `minute`, `second`, `fractionalSecondDigits`, `timeZoneName`, `hour12`, `hourCycle`, `dateStyle`, `timeStyle` and `timeZone` are read"))),
+      };
+      match key.as_str() {
+        "hour12" if matches!(v, js::Expression::BooleanLiteral(_)) => {}
+        "hour12" => return Err(self.residue(v.span(), "an `hour12` that is not `true` or `false` written in place")),
+        "fractionalSecondDigits" if matches!(v, js::Expression::NumericLiteral(n) if matches!(n.value, 1.0 | 2.0 | 3.0)) => {}
+        "fractionalSecondDigits" => return Err(self.residue(v.span(), "a `fractionalSecondDigits` that is not 1, 2 or 3 written in place")),
+        _ => match text.as_deref() {
+          None => return Err(self.residue(v.span(), format!("a `{key}` that is not written in place"))),
+          Some(value) if !allowed.contains(&value) => {
+            let reason = match (key.as_str(), value) {
+              ("hourCycle", "h24") => "`hourCycle: \"h24\"`, which writes midnight as 24 and the server does not write".to_owned(),
+              ("timeZoneName", "shortGeneric" | "longGeneric") => format!("`timeZoneName: \"{value}\"`, a generic zone name, which the server does not write; `short`, `long`, `shortOffset` and `longOffset` are read"),
+              _ => format!("`{key}: \"{value}\"`; {} are read", list_and(&allowed.iter().map(|a| format!("`\"{a}\"`")).collect::<Vec<_>>())),
+            };
+            return Err(self.residue(v.span(), reason));
+          }
+          Some(_) => {}
+        },
+      }
+      if key == "timeZoneName" && local {
+        return Err(self.residue(v.span(), "`timeZoneName` with no `timeZone`, which names this machine's zone; give a `timeZone` written in place"));
+      }
+      if key == "timeStyle" && local && matches!(text.as_deref(), Some("long" | "full")) {
+        return Err(self.residue(v.span(), "a `timeStyle` of `long` or `full` with no `timeZone`, which names this machine's zone; give a `timeZone` written in place"));
+      }
+      let name = if key == "dateStyle" { "style".to_owned() } else { key.clone() };
+      entries.push(Entry::Field(name, self.expr(v)?));
+    }
+    let has_date = DATE_FIELDS.iter().any(|f| named(f));
+    let has_time = TIME_FIELDS.iter().any(|f| named(f));
+    let needs_defaults = !styled && match defaults {
+      Defaults::Format => !has_date && !has_time,
+      Defaults::Date => !has_date,
+      Defaults::Time => !has_time,
+      Defaults::All => !has_date && !has_time,
+    };
+    let mut timed = has_time || named("timeStyle");
+    if needs_defaults {
+      let added: &[&str] = match defaults {
+        Defaults::Format | Defaults::Date => &["year", "month", "day"],
+        Defaults::Time => &["hour", "minute", "second"],
+        Defaults::All => &["year", "month", "day", "hour", "minute", "second"],
+      };
+      timed |= matches!(defaults, Defaults::Time | Defaults::All);
+      entries.extend(added.iter().map(|f| Entry::Field((*f).to_owned(), Expr::lit_str("numeric"))));
+    }
+    if timed && zone.is_none() && !local {
+      return Err(self.browser_only(span, "a time of day without `timeZone: \"UTC\"`, which the browser formats in the viewer's time zone"));
+    }
+    if options.is_empty() && zone.is_none() && !local && matches!(defaults, Defaults::Format | Defaults::Date) {
+      return Err(self.browser_only(span, "a date formatted with no options, which reads the viewer's time zone and locale"));
+    }
+    if let Some(zone) = zone {
+      entries.push(Entry::Field("timeZone".to_owned(), Expr::lit_str(zone)));
+    }
+    Ok(Expr::Ext { module: "intl".to_owned(), name: "date".to_owned(), args: vec![value, Expr::Object(entries)] })
   }
 
   /// `formatter.formatToParts(value)` of an `Intl.NumberFormat`, an `Intl.DateTimeFormat`, an `Intl.ListFormat` or an `Intl.RelativeTimeFormat`: the call that formats it, written in parts.

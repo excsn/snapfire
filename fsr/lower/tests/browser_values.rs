@@ -114,12 +114,11 @@ fn a_browser_value_at_the_root_or_under_a_placement_is_left_to_the_browser_too()
 }
 
 #[test]
-fn locale_case_without_a_locale_is_left_to_the_browser_and_with_one_is_written_by_the_server() {
-  let page = "export default function Page() {\n  return <p><b>{\"istanbul\".toLocaleUpperCase()}</b><i>{\"istanbul\".toLocaleUpperCase(\"tr\")}</i></p>;\n}\n";
+fn locale_case_without_a_locale_is_written_under_the_pages_locale_and_with_one_under_that_one() {
+  let page = "export default function Page() {\n  return <p><b>{\"istanbul\".toLocaleUpperCase()}</b><i>{\"istanbul\".toLocaleUpperCase(\"tr\")}</i><u>{\"I\".toLocaleLowerCase()}</u></p>;\n}\n";
   let out = lower("case", &[("routes/page.tsx", page)]).unwrap();
-  assert_eq!(out.html, "<p><b></b><i>\u{130}STANBUL</i></p>");
-  assert_eq!(out.set.browser_texts.len(), 1, "{:?}", out.set.browser_texts);
-  assert!(out.set.browser_texts[0].1.contains("reads the viewer's locale"), "{:?}", out.set.browser_texts);
+  assert_eq!(out.html, "<p><b>ISTANBUL</b><i>\u{130}STANBUL</i><u>i</u></p>");
+  assert!(out.set.browser_texts.is_empty(), "{:?}", out.set.browser_texts);
   let computed = "export default function Page() {\n  const tag = [\"tr\"][0];\n  return <p>{\"istanbul\".toLocaleUpperCase(tag)}</p>;\n}\n";
   let out = lower("computed", &[("routes/page.tsx", computed)]).unwrap();
   assert_eq!(out.html, "<p>\u{130}STANBUL</p>");
