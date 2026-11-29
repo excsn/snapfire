@@ -7,6 +7,9 @@ use std::path::Path;
 #[path = "src/table.rs"]
 mod table;
 
+#[path = "src/schema.rs"]
+mod schema;
+
 type Records = BTreeMap<String, String>;
 
 fn put(records: &mut Records, key: String, value: String) {
@@ -114,12 +117,14 @@ fn written(out: &Path, name: &str, records: &Records) {
 fn main() {
   println!("cargo::rerun-if-changed=build.rs");
   println!("cargo::rerun-if-changed=src/table.rs");
+  println!("cargo::rerun-if-changed=src/schema.rs");
   let out = std::env::var_os("OUT_DIR").expect("OUT_DIR");
   let out = Path::new(&out);
   if std::env::var_os("CARGO_FEATURE_EMBEDDED").is_none() {
     return;
   }
   let mut core = Records::new();
+  put(&mut core, "sV".to_owned(), schema::SCHEMA.to_string());
   formats(&text("cldr.txt"), &mut core);
   zones(&text("zones.txt"), &mut core);
   written(out, "core.table", &core);

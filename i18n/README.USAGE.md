@@ -411,7 +411,7 @@ Use the Unicode release of the Rust toolchain that builds the crate, since the d
 
 ## Error Handling
 
-`Currency::new` and `Data::currency` fail with `Error::NotACurrency`, which holds the code that is not three ASCII letters. `Data::from_static` fails with `Error::NotData` for bytes `Data::trimmed` did not write:
+`Currency::new` and `Data::currency` fail with `Error::NotACurrency`, which holds the code that is not three ASCII letters. `Data::from_static` fails with `Error::NotData` for bytes `Data::trimmed` did not write. It fails with `Error::Schema` for data another release of the crate wrote under a different record layout, which `Data::trimmed` from the release that reads it writes again:
 
 ```rust
 use snapfire_i18n::{Currency, Display, Error};

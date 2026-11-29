@@ -1,6 +1,6 @@
 //! Data trimmed to a list of locales formats those locales as the whole data does and holds no other locale.
 
-use snapfire_i18n::{Data, Display, Error, NameKind, Plural, Sign, Unit, Width, ZoneRules};
+use snapfire_i18n::{Data, Display, Error, NameKind, Plural, Sign, Unit, Width, ZoneRules, SCHEMA};
 
 struct Eastern;
 
@@ -109,6 +109,30 @@ fn data_holding_the_same_records_has_the_same_digest() {
   assert_eq!(en.digest(), again.digest());
   assert_ne!(en.digest(), fr.digest());
   assert_ne!(en.digest(), Data::embedded().digest());
+}
+
+/// `bytes` with the schema record's key and value replaced by others of the same lengths.
+fn schema_record_rewritten(mut bytes: Vec<u8>, key: &str, value: &str) -> &'static [u8] {
+  let schema = SCHEMA.to_string();
+  let mut record = vec![2, schema.len() as u8, 0];
+  record.extend_from_slice(b"sV");
+  record.extend_from_slice(schema.as_bytes());
+  let at = bytes.windows(record.len()).position(|window| window == record).expect("the cut holds the schema record");
+  assert_eq!((key.len(), value.len()), (2, schema.len()));
+  bytes[at + 3..at + 5].copy_from_slice(key.as_bytes());
+  bytes[at + 5..at + record.len()].copy_from_slice(value.as_bytes());
+  Box::leak(bytes.into_boxed_slice())
+}
+
+#[test]
+fn data_laid_out_for_another_schema_is_refused() {
+  let other = (SCHEMA + 1).to_string();
+  let laid_out = Data::from_static(schema_record_rewritten(Data::embedded().trimmed(&["en"]), "sV", &other));
+  assert_eq!(laid_out.unwrap_err(), Error::Schema(Some(other.clone())));
+  let unnamed = Data::from_static(schema_record_rewritten(Data::embedded().trimmed(&["en"]), "sW", &SCHEMA.to_string()));
+  assert_eq!(unnamed.unwrap_err(), Error::Schema(None));
+  assert_eq!(Error::Schema(Some(other.clone())).to_string(), format!("the data is laid out for snapfire_i18n schema {other} and this version reads schema {SCHEMA}"));
+  assert_eq!(Error::Schema(None).to_string(), format!("the data names no snapfire_i18n schema and this version reads schema {SCHEMA}"));
 }
 
 #[test]

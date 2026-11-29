@@ -14,12 +14,14 @@ mod names;
 mod pattern;
 mod percent;
 mod relative;
+mod schema;
 mod skeleton;
 mod table;
 mod zone;
 
 pub use case::{lower_case, unicode_version, upper_case};
 pub use data::Data;
+pub use schema::SCHEMA;
 #[cfg(feature = "embedded")]
 pub use embedded::{best_pattern, calendar, cldr_version, clock, date_pattern, date_with_time, display_name, duration_unit, has_display_names, hour_cycle, in_daylight, numbering_system, numeric_date, numeric_date_parts, offset_name, preferred_calendars, region_zones, short_zone_name, supported, time_separator, time_widths, zone_name};
 pub use currency::{Currency, Display};
@@ -37,6 +39,8 @@ pub enum Error {
   NotACurrency(String),
   /// Bytes that are not this crate's data in the format this version reads.
   NotData,
+  /// Data laid out for another [`SCHEMA`], with the schema it names, `None` for data written before tables named one.
+  Schema(Option<String>),
 }
 
 impl std::fmt::Display for Error {
@@ -44,6 +48,8 @@ impl std::fmt::Display for Error {
     match self {
       Error::NotACurrency(code) => write!(f, "`{code}` is not a currency code"),
       Error::NotData => write!(f, "the bytes are not snapfire_i18n data this version reads"),
+      Error::Schema(Some(named)) => write!(f, "the data is laid out for snapfire_i18n schema {named} and this version reads schema {SCHEMA}"),
+      Error::Schema(None) => write!(f, "the data names no snapfire_i18n schema and this version reads schema {SCHEMA}"),
     }
   }
 }

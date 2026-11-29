@@ -52,6 +52,7 @@ Currency, percent and relative-time formatting and time zone names from CLDR dat
   * [has_display_names](#has_display_names)
 * [10. Data](#10-data)
   * [Data](#data)
+  * [SCHEMA](#schema)
 * [11. Error handling](#11-error-handling)
   * [Error](#error)
   * [DateOptionsError](#dateoptionserror)
@@ -275,7 +276,7 @@ The names `Intl.DisplayNames` writes, embedded with the `display_names` feature,
 `#[derive(Clone, Copy)]`, implements `Debug`. The CLDR records a call formats from. The bytes are read in place.
 
 * `pub fn embedded() -> Data`: every locale's data, built into the crate. Takes the `embedded` feature. The display names are held with the `display_names` feature.
-* `pub fn from_static(bytes: &'static [u8]) -> Result<Data, Error>`: the data `bytes` hold, as `trimmed` wrote them. `Error::NotData` for other bytes.
+* `pub fn from_static(bytes: &'static [u8]) -> Result<Data, Error>`: the data `bytes` hold, as `trimmed` wrote them. `Error::NotData` for other bytes and `Error::Schema` for data laid out for another `SCHEMA`.
 * `pub fn trimmed(&self, locales: &[&str]) -> Vec<u8>`: the bytes of data holding the records of `locales`, of each locale they fall back to and of the root locale. Records that belong to no locale are kept: currency digits, zone and metazone tables and region tables.
 * `pub fn cldr_version(&self) -> &'static str`: the CLDR release the data was generated from.
 * `pub fn has_display_names(&self) -> bool`: whether the data holds the display names.
@@ -288,6 +289,10 @@ The names `Intl.DisplayNames` writes, embedded with the `display_names` feature,
 
 Every function of sections 3 to 5 and 7 to 9 that reads CLDR data reads `Data::embedded()` and takes the `embedded` feature: `Currency::new`, `Percent::new`, `Relative::new` and the free functions.
 
+### SCHEMA
+
+* `pub const SCHEMA: u32`: the layout of the records the crate reads, which is the kinds there are, the parts of each key and the fields of each value. Every table the crate writes names it. A release that changes the layout raises it, so data written by an older or newer release with another layout is refused by `from_static`.
+
 ## 11. Error handling
 
 ### Error
@@ -296,6 +301,7 @@ Every function of sections 3 to 5 and 7 to 9 that reads CLDR data reads `Data::e
 
 * `Error::NotACurrency(String)`: a currency code that is not three ASCII letters. Displays as `` `dollars` is not a currency code ``.
 * `Error::NotData`: bytes that are not this crate's data in the format this version reads.
+* `Error::Schema(Option<String>)`: data laid out for another `SCHEMA`, holding the schema it names, `None` for data written before tables named one. Displays as `the data is laid out for snapfire_i18n schema 2 and this version reads schema 1` or `the data names no snapfire_i18n schema and this version reads schema 1`.
 
 ### DateOptionsError
 

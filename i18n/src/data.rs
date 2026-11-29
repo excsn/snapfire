@@ -2,6 +2,7 @@
 //!
 //! `build.rs` writes the embedded tables from the text files `datagen` writes under `data/`. A key is a record's kind and what it is of, joined by tabs. A value's fields are separated by tabs.
 //!
+//! - `sV`: the [`crate::SCHEMA`] the records are laid out for.
 //! - `cV`: the CLDR release.
 //! - `cF CODE`: a currency's fraction digits, `*` for the default.
 //! - `cL locale`: the ids of a locale's numbers, currency symbols and relative-time fields.
@@ -84,10 +85,14 @@ impl Data {
     })
   }
 
-  /// The data `bytes` hold, as [`Data::trimmed`] wrote them.
+  /// The data `bytes` hold, as [`Data::trimmed`] wrote them. Data laid out for another [`crate::SCHEMA`] is refused.
   pub fn from_static(bytes: &'static [u8]) -> Result<Data, Error> {
     let table = Table::open(bytes).ok_or(Error::NotData)?;
     table.get(&["cV"]).ok_or(Error::NotData)?;
+    let schema = table.get(&["sV"]);
+    if schema != Some(crate::SCHEMA.to_string().as_str()) {
+      return Err(Error::Schema(schema.map(str::to_owned)));
+    }
     Ok(Data { core: table, names: table.get(&["nV"]).map(|_| table) })
   }
 
@@ -151,5 +156,71 @@ impl Data {
     let names = self.names.filter(|names| !names.is(&self.core));
     let records = self.core.records().chain(names.into_iter().flat_map(|names| names.records())).filter(|(key, _)| keeps(key));
     crate::table::write(records).expect("snapfire_i18n data: records read from a table fit one")
+  }
+}
+
+#[cfg(all(test, feature = "display_names"))]
+mod tests {
+  use std::collections::BTreeMap;
+
+  use super::Data;
+  use crate::SCHEMA;
+
+  /// Each record kind with the parts of its key and the fields of its value, `None` where the count varies between records.
+  const LAYOUT: &[(&str, usize, Option<usize>)] = &[
+    ("cA", 2, Some(1)),
+    ("cF", 2, Some(1)),
+    ("cL", 2, Some(3)),
+    ("cN", 2, Some(6)),
+    ("cR", 3, Some(1)),
+    ("cS", 3, Some(4)),
+    ("cV", 1, Some(1)),
+    ("cr", 2, Some(3)),
+    ("nC", 3, Some(1)),
+    ("nF", 3, Some(1)),
+    ("nK", 3, Some(1)),
+    ("nL", 3, Some(1)),
+    ("nQ", 2, Some(2)),
+    ("nR", 3, Some(1)),
+    ("nS", 3, Some(1)),
+    ("nV", 1, Some(1)),
+    ("sV", 1, Some(1)),
+    ("zA", 3, None),
+    ("zB", 3, Some(8)),
+    ("zC", 3, Some(7)),
+    ("zD", 2, Some(2)),
+    ("zE", 2, Some(1)),
+    ("zF", 2, Some(3)),
+    ("zG", 2, Some(1)),
+    ("zH", 2, Some(2)),
+    ("zJ", 2, Some(4)),
+    ("zK", 2, Some(1)),
+    ("zM", 2, Some(1)),
+    ("zN", 3, Some(2)),
+    ("zO", 2, Some(4)),
+    ("zP", 2, Some(1)),
+    ("zR", 2, None),
+    ("zS", 3, Some(2)),
+    ("zT", 2, Some(1)),
+    ("zU", 5, Some(1)),
+    ("zV", 1, Some(1)),
+    ("zW", 2, Some(4)),
+    ("zX", 2, Some(32)),
+    ("zY", 2, Some(2)),
+    ("zZ", 2, None),
+  ];
+
+  #[test]
+  fn the_record_layout_is_the_one_its_schema_names() {
+    let data = Data::embedded();
+    let mut layout: BTreeMap<&str, (usize, Option<usize>)> = BTreeMap::new();
+    let names = data.names.filter(|names| !names.is(&data.core));
+    for (key, value) in data.core.records().chain(names.into_iter().flat_map(|names| names.records())) {
+      let kind = key.split('\t').next().unwrap_or("");
+      let (parts, fields) = (key.split('\t').count(), value.split('\t').count());
+      layout.entry(kind).and_modify(|held| held.1 = held.1.filter(|count| *count == fields)).or_insert((parts, Some(fields)));
+    }
+    let found: Vec<(&str, usize, Option<usize>)> = layout.into_iter().map(|(kind, (parts, fields))| (kind, parts, fields)).collect();
+    assert_eq!((SCHEMA, found.as_slice()), (1, LAYOUT), "a change to the record layout raises SCHEMA and pins the new layout here");
   }
 }
