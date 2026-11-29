@@ -1,5 +1,5 @@
 //! `#[native]` on an `impl` block: the methods a body may reach as
-//! `ctx.native.<name>.<method>()`; `#[mcp]` on one of them offers it to AI clients too. `#[service]` on an `impl` block: a service
+//! `ctx.native.<name>.<method>()`; `#[tool]` on one of them offers it to AI clients, AppleScript, Shortcuts and the command line too. `#[service]` on an `impl` block: a service
 //! a body calls as `ctx.services.<name>.<method>()`, served in process, its
 //! contract written from the signatures. `#[derive(Record)]` on a struct or
 //! an enum: a record or a union either may name.
@@ -141,16 +141,17 @@ pub fn native(_attr: TokenStream, item: TokenStream) -> TokenStream {
   expanded.into()
 }
 
-/// `#[mcp]` on a method of a `#[native]` impl: offers it to AI clients as an MCP tool. `fsr build` reads the mark, the
-/// method's doc comment and its signature into `generated/mcp.json`; the method itself is left as it is. `read_only` says
+/// `#[tool]` on a method of a `#[native]` impl: offers it as a tool to AI clients over MCP, to AppleScript and Shortcuts
+/// and to the binary's command line. `fsr build` reads the mark, the method's doc comment and its signature into
+/// `generated/tools.json`; the method itself is left as it is. `read_only` says
 /// it changes nothing; `destructive` that it may delete or overwrite; `idempotent` that calling it again with the same
 /// arguments does nothing more.
 #[proc_macro_attribute]
-pub fn mcp(attr: TokenStream, item: TokenStream) -> TokenStream {
+pub fn tool(attr: TokenStream, item: TokenStream) -> TokenStream {
   let flags = parse_macro_input!(attr with syn::punctuated::Punctuated::<syn::Ident, syn::Token![,]>::parse_terminated);
   for flag in &flags {
     if !["read_only", "destructive", "idempotent"].contains(&flag.to_string().as_str()) {
-      return err(flag, "#[mcp] takes read_only, destructive and idempotent");
+      return err(flag, "#[tool] takes read_only, destructive and idempotent");
     }
   }
   let has = |name: &str| flags.iter().any(|f| f == name);

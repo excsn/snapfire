@@ -1,4 +1,4 @@
-//! MCP: the native methods a build marked `#[mcp]`, served as tools at `/__fsr/mcp` and over stdio.
+//! The native methods a build marked `#[tool]`, served over MCP at `/__fsr/mcp` and over stdio, as a command line and as AppleScript commands.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -7,7 +7,7 @@ use bytes::Bytes;
 use http::{Request, StatusCode, header};
 use serde_json::{Value as Json, json};
 use snapfire_fsr_host::Host;
-use snapfire_fsr_host::mcp::TOOLS_FILE;
+use snapfire_fsr_host::tools::TOOLS_FILE;
 use snapfire_fsr_macros::{Record, native};
 use snapfire_fsr_test_internal::body_of;
 
@@ -48,29 +48,29 @@ const TOOLS: &str = r#"{"tools":[
    "inputSchema":{"type":"object","properties":{}}}
 ]}"#;
 
-fn app(mcp: &str) -> PathBuf {
+fn app(config: &str) -> PathBuf {
   static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
   let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-mcp-test-{}-{n}", std::process::id()));
+  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-tools-test-{}-{n}", std::process::id()));
   let _ = std::fs::remove_dir_all(&dir);
   std::fs::create_dir_all(dir.join("generated")).unwrap();
   std::fs::write(dir.join("generated/plan.sexp"), "(plan 2)\n").unwrap();
   std::fs::write(dir.join(TOOLS_FILE), TOOLS).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"test-key\"\n\n[desktop]\nname = \"Shouter\"\n{mcp}")).unwrap();
+  std::fs::write(dir.join("app.toml"), format!("[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"test-key\"\n\n[desktop]\nname = \"Shouter\"\n{config}")).unwrap();
   dir
 }
 
-fn host(mcp: &str) -> Arc<Host> {
-  Arc::new(Host::from(app(mcp).join("app.toml")).unwrap().native("words", Arc::new(Words)).build().unwrap())
+fn host(config: &str) -> Arc<Host> {
+  Arc::new(Host::from(app(config).join("app.toml")).unwrap().native("words", Arc::new(Words)).build().unwrap())
 }
 
 async fn ask(host: &Host, message: Json) -> Option<Json> {
-  host.mcp().answer(message).await
+  host.tools().answer(message).await
 }
 
 #[tokio::test]
 async fn initialize_names_the_app_and_offers_tools() {
-  let host = host("\n[mcp]\ninstructions = \"Shout words.\"\n");
+  let host = host("\n[tools]\ninstructions = \"Shout words.\"\n");
   let answer = ask(&host, json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}})).await.unwrap();
   assert_eq!(answer["id"], 1);
   assert_eq!(answer["result"]["protocolVersion"], "2025-06-18");
@@ -82,7 +82,7 @@ async fn initialize_names_the_app_and_offers_tools() {
   let older = ask(&host, json!({"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{}}})).await.unwrap();
   assert_eq!(older["result"]["protocolVersion"], "2024-11-05", "a version the server speaks is answered with itself");
   let unknown = ask(&host, json!({"jsonrpc":"2.0","id":3,"method":"initialize","params":{"protocolVersion":"1999-01-01","capabilities":{}}})).await.unwrap();
-  assert_eq!(unknown["result"]["protocolVersion"], snapfire_fsr_host::mcp::PROTOCOL_VERSIONS[0], "anything else gets the newest it speaks");
+  assert_eq!(unknown["result"]["protocolVersion"], snapfire_fsr_host::tools::mcp::PROTOCOL_VERSIONS[0], "anything else gets the newest it speaks");
 }
 
 #[tokio::test]
@@ -143,7 +143,7 @@ async fn stdio_answers_one_line_per_request() {
     r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"words_shout","arguments":{"word":"a","times":3}}}"#, "\n",
   );
   let mut out = Vec::new();
-  snapfire_fsr_host::mcp::serve_lines(host.mcp(), tokio::io::BufReader::new(input.as_bytes()), &mut out).await.unwrap();
+  snapfire_fsr_host::tools::mcp::serve_lines(host.tools(), tokio::io::BufReader::new(input.as_bytes()), &mut out).await.unwrap();
   let lines: Vec<Json> = String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
   assert_eq!(lines.len(), 3, "{lines:?}");
   assert_eq!(lines[0]["id"], 1);
@@ -172,7 +172,7 @@ async fn http_is_off_unless_the_configuration_turns_it_on() {
 
 #[tokio::test]
 async fn http_needs_the_token_and_refuses_a_page_from_another_origin() {
-  let host = host("\n[mcp]\nhttp = true\ntoken = \"secret-token\"\n");
+  let host = host("\n[tools]\nhttp = true\ntoken = \"secret-token\"\n");
   assert_eq!(host.handle(post(PING, None, None)).await.status(), StatusCode::UNAUTHORIZED);
   assert_eq!(host.handle(post(PING, Some("wrong"), None)).await.status(), StatusCode::UNAUTHORIZED);
   assert_eq!(host.handle(post(PING, Some("secret-token"), Some("https://evil.example"))).await.status(), StatusCode::FORBIDDEN);
@@ -191,10 +191,10 @@ async fn http_needs_the_token_and_refuses_a_page_from_another_origin() {
 
 #[test]
 fn http_without_a_token_is_refused_at_boot() {
-  let Err(e) = Host::from(app("\n[mcp]\nhttp = true\n").join("app.toml")).and_then(|b| b.native("words", Arc::new(Words)).build()) else {
+  let Err(e) = Host::from(app("\n[tools]\nhttp = true\n").join("app.toml")).and_then(|b| b.native("words", Arc::new(Words)).build()) else {
     panic!("the host booted with an open MCP endpoint")
   };
-  assert!(e.to_string().contains("mcp.token"), "{e}");
+  assert!(e.to_string().contains("tools.token"), "{e}");
 }
 
 async fn over_tcp(at: std::net::SocketAddr, request: &str) -> String {
@@ -208,7 +208,7 @@ async fn over_tcp(at: std::net::SocketAddr, request: &str) -> String {
 
 #[tokio::test]
 async fn an_mcp_listener_answers_the_tools_and_nothing_else() {
-  let host = host("\n[mcp]\nhttp = true\ntoken = \"t0ken\"\n");
+  let host = host("\n[tools]\nhttp = true\ntoken = \"t0ken\"\n");
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let at = listener.local_addr().unwrap();
   tokio::spawn(host.clone().serve_mcp_listener(listener));
@@ -224,7 +224,7 @@ async fn an_mcp_listener_answers_the_tools_and_nothing_else() {
 async fn an_mcp_listener_needs_http_turned_on() {
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let err = host("").serve_mcp_listener(listener).await.unwrap_err();
-  assert!(err.to_string().contains("[mcp] http"), "{err}");
+  assert!(err.to_string().contains("[tools] http"), "{err}");
 }
 
 fn words(args: &[&str]) -> Vec<String> {
@@ -234,7 +234,7 @@ fn words(args: &[&str]) -> Vec<String> {
 #[tokio::test]
 async fn the_command_line_lists_the_tools_with_their_arguments() {
   let host = host("");
-  let listed = snapfire_fsr_host::mcp::command(&host.mcp(), &words(&["tools"])).await.unwrap();
+  let listed = snapfire_fsr_host::tools::command(&host.tools(), &words(&["tools"])).await.unwrap();
   assert!(listed.contains("words_shout  Shouts a word, as loud as it can.\n"), "the first sentence on one line: {listed}");
   assert!(listed.contains("  word=<string>"), "{listed}");
   assert!(listed.contains("  times=<number>"), "{listed}");
@@ -244,17 +244,17 @@ async fn the_command_line_lists_the_tools_with_their_arguments() {
 #[tokio::test]
 async fn the_command_line_calls_a_tool_with_each_value_read_as_its_schema_says() {
   let host = host("");
-  let answered = snapfire_fsr_host::mcp::command(&host.mcp(), &words(&["call", "words_shout", "word=ab", "times=2"])).await.unwrap();
+  let answered = snapfire_fsr_host::tools::command(&host.tools(), &words(&["call", "words_shout", "word=ab", "times=2"])).await.unwrap();
   let json: Json = serde_json::from_str(&answered).unwrap();
   assert_eq!(json, json!({"text": "ABAB", "error": ""}));
 }
 
 #[tokio::test]
 async fn the_command_line_refuses_what_the_tool_would_not_take() {
-  let server = host("").mcp();
+  let server = host("").tools();
   let run = |args: &[&str]| {
     let (server, args) = (server.clone(), words(args));
-    async move { snapfire_fsr_host::mcp::command(&server, &args).await.unwrap_err() }
+    async move { snapfire_fsr_host::tools::command(&server, &args).await.unwrap_err() }
   };
   assert!(run(&["call", "words_shout", "word=ab"]).await.contains("needs times"), "a required argument");
   assert!(run(&["call", "words_shout", "word=ab", "times=two"]).await.contains("times is a number"));
@@ -265,13 +265,13 @@ async fn the_command_line_refuses_what_the_tool_would_not_take() {
   assert!(run(&["frob"]).await.contains("tools") , "the usage names both commands");
 }
 
-fn tool(name: &str, properties: Json, required: Json) -> snapfire_fsr_host::mcp::Tool {
+fn tool(name: &str, properties: Json, required: Json) -> snapfire_fsr_host::tools::Tool {
   serde_json::from_value(json!({"name": name, "module": "m", "method": "x", "description": "Does <things> & more.", "inputSchema": {"type": "object", "properties": properties, "required": required}})).unwrap()
 }
 
 #[test]
 fn each_tool_is_an_applescript_command_named_by_its_method_with_a_labelled_parameter_per_argument() {
-  use snapfire_fsr_host::mcp::{ScriptKind, script_commands};
+  use snapfire_fsr_host::tools::script::{ScriptKind, script_commands};
   let tools = vec![
     tool("images_measure", json!({"path": {"type": "string"}, "decodingSpeed": {"type": "number"}, "strict": {"type": "boolean"}, "tags": {"type": "array"}}), json!(["path"])),
     tool("images_replace_all", json!({"path": {"type": "string"}}), json!(["path"])),
@@ -287,18 +287,18 @@ fn each_tool_is_an_applescript_command_named_by_its_method_with_a_labelled_param
 #[test]
 fn two_tools_with_one_method_name_keep_their_module_in_the_command() {
   let tools = vec![tool("images_list", json!({}), json!([])), tool("folders_list", json!({}), json!([]))];
-  let names: Vec<String> = snapfire_fsr_host::mcp::script_commands(&tools).into_iter().map(|c| c.name).collect();
+  let names: Vec<String> = snapfire_fsr_host::tools::script::script_commands(&tools).into_iter().map(|c| c.name).collect();
   assert_eq!(names, ["images list", "folders list"]);
 }
 
 #[test]
 fn the_scripting_definition_is_one_suite_answering_through_the_desktop_command_class() {
   let tools = vec![tool("images_measure", json!({"path": {"type": "string"}}), json!(["path"]))];
-  let sdef = snapfire_fsr_host::mcp::scripting_definition("Notes & Co", &tools);
+  let sdef = snapfire_fsr_host::tools::script::scripting_definition("Notes & Co", &tools);
   assert!(sdef.starts_with("<?xml"), "{sdef}");
   assert!(sdef.contains("<suite name=\"Notes &amp; Co Suite\" code=\"FSRt\""), "{sdef}");
   assert!(sdef.contains("<command name=\"measure\" code=\"FSRtC001\" description=\"Does &lt;things&gt; &amp; more.\">"), "{sdef}");
-  assert!(sdef.contains(&format!("<cocoa class=\"{}\"/>", snapfire_fsr_host::mcp::SCRIPT_COMMAND_CLASS)), "{sdef}");
+  assert!(sdef.contains(&format!("<cocoa class=\"{}\"/>", snapfire_fsr_host::tools::script::SCRIPT_COMMAND_CLASS)), "{sdef}");
   assert!(sdef.contains("<parameter name=\"path\" code=\"P001\" type=\"text\" optional=\"no\" description=\"path\"><cocoa key=\"path\"/></parameter>"), "{sdef}");
   assert!(sdef.contains("<result type=\"text\" description=\"the answer as JSON\"/>"), "{sdef}");
 }
@@ -312,9 +312,9 @@ async fn a_tool_the_build_read_as_fn_is_answered_like_an_async_one() {
   )
   .unwrap();
   let host = Host::from(dir.join("app.toml")).unwrap().native("words", Arc::new(Words)).build().unwrap();
-  let answer = host.mcp().call_tool("words_whisper", json!({"word":"HEY"})).await.unwrap();
+  let answer = host.tools().call_tool("words_whisper", json!({"word":"HEY"})).await.unwrap();
   assert_eq!(answer["isError"], false, "{answer}");
   assert_eq!(answer["structuredContent"], json!({"text":"hey","error":""}));
-  let printed = snapfire_fsr_host::mcp::command(&host.mcp(), &words(&["call", "words_whisper", "word=HEY"])).await.unwrap();
+  let printed = snapfire_fsr_host::tools::command(&host.tools(), &words(&["call", "words_whisper", "word=HEY"])).await.unwrap();
   assert!(printed.contains("\"hey\""), "{printed}");
 }

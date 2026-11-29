@@ -1291,12 +1291,12 @@ impl HostBuilder {
         ));
       }
     }
-    let mcp = {
-      let tools = crate::mcp::read_tools(&config.app).map_err(|why| HostError::Config(config.app.join(crate::mcp::TOOLS_FILE), why))?;
-      let name = config.mcp.name.clone().or_else(|| config.desktop.as_ref().and_then(|d| d.name.clone())).unwrap_or_else(|| "fsr".to_owned());
+    let tools = {
+      let tools = crate::tools::read_tools(&config.app).map_err(|why| HostError::Config(config.app.join(crate::tools::TOOLS_FILE), why))?;
+      let name = config.tools.name.clone().or_else(|| config.desktop.as_ref().and_then(|d| d.name.clone())).unwrap_or_else(|| "fsr".to_owned());
       let version = config.desktop.as_ref().and_then(|d| d.version.clone()).unwrap_or_else(|| "0.0.0".to_owned());
-      let server = crate::mcp::Server::new(tools, app.natives.clone(), name, version, config.mcp.instructions.clone());
-      (server, config.mcp.token.clone().filter(|_| config.mcp.http))
+      let server = crate::tools::Server::new(tools, app.natives.clone(), name, version, config.tools.instructions.clone());
+      (server, config.tools.token.clone().filter(|_| config.tools.http))
     };
     Ok((
       Tables {
@@ -1338,7 +1338,7 @@ impl HostBuilder {
         crawl,
         probes,
         report: Arc::new(report),
-        mcp,
+        tools,
         theme: shell_theme,
         themes,
       },

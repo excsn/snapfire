@@ -115,10 +115,10 @@ where
 
 impl Host {
   /// Serves `/__fsr/mcp` alone on `listener`, every other path a 404, until the listener fails: MCP over HTTP for a host
-  /// whose pages are on no port, a desktop window's. Refused unless `[mcp] http` is on.
+  /// whose pages are on no port, a desktop window's. Refused unless `[tools] http` is on.
   pub async fn serve_mcp_listener(self: Arc<Self>, listener: tokio::net::TcpListener) -> std::io::Result<()> {
-    if self.tables().mcp.1.is_none() {
-      return Err(std::io::Error::other("MCP over HTTP needs [mcp] http = true and a token"));
+    if self.tables().tools.1.is_none() {
+      return Err(std::io::Error::other("MCP over HTTP needs [tools] http = true and a token"));
     }
     loop {
       let (stream, _) = listener.accept().await?;
@@ -127,7 +127,7 @@ impl Host {
         let service = hyper::service::service_fn(move |req: Request<hyper::body::Incoming>| {
           let host = host.clone();
           async move {
-            if req.uri().path() != crate::mcp::ROUTE {
+            if req.uri().path() != crate::tools::mcp::ROUTE {
               return Ok::<_, Infallible>(crate::edge::text_response(StatusCode::NOT_FOUND, "this port answers MCP at /__fsr/mcp only".to_owned()));
             }
             let (parts, body) = req.into_parts();

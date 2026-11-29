@@ -1,5 +1,5 @@
-//! AppleScript: the `#[mcp]` tools as the commands of the scripting dictionary `fsr package` writes, answered by
-//! `snapfire_fsr_host::mcp::SCRIPT_COMMAND_CLASS`, which this module registers with the Objective-C runtime.
+//! AppleScript: the `#[tool]` tools as the commands of the scripting dictionary `fsr package` writes, answered by
+//! `snapfire_fsr_host::tools::script::SCRIPT_COMMAND_CLASS`, which this module registers with the Objective-C runtime.
 
 use std::sync::OnceLock;
 
@@ -8,10 +8,10 @@ use objc2::runtime::AnyObject;
 use objc2::{ClassType, define_class};
 use objc2_foundation::{NSNumber, NSScriptCommand, NSString};
 use serde_json::Value as Json;
-use snapfire_fsr_host::mcp::{self, ScriptKind};
+use snapfire_fsr_host::tools::{self, script::{self, ScriptKind}};
 
-/// What the commands call: the window's host's MCP server and the runtime its calls run on.
-static SERVING: OnceLock<(mcp::Server, tokio::runtime::Handle)> = OnceLock::new();
+/// What the commands call: the window's host's tools and the runtime its calls run on.
+static SERVING: OnceLock<(tools::Server, tokio::runtime::Handle)> = OnceLock::new();
 
 /// The AppleScript error a refused command raises, `errAEEventFailed`.
 const COMMAND_FAILED: isize = -10000;
@@ -43,7 +43,7 @@ impl ToolCommand {
   fn answer(&self) -> Result<String, String> {
     let (server, runtime) = SERVING.get().ok_or("the window serves no tools")?;
     let name = self.commandDescription().commandName().to_string();
-    let commands = mcp::script_commands(server.tools());
+    let commands = script::script_commands(server.tools());
     let command = commands.iter().find(|c| c.name == name).ok_or_else(|| format!("no command `{name}`"))?;
     let mut arguments = serde_json::Map::new();
     if let Some(given) = self.evaluatedArguments() {
@@ -52,7 +52,7 @@ impl ToolCommand {
         arguments.insert(parameter.key.clone(), json_of(&value, parameter.kind)?);
       }
     }
-    runtime.block_on(mcp::script_call(server, &name, arguments))
+    runtime.block_on(script::script_call(server, &name, arguments))
   }
 }
 
@@ -71,13 +71,13 @@ fn json_of(value: &AnyObject, kind: ScriptKind) -> Result<Json, String> {
   }
 }
 
-/// Whether the window serves `#[mcp]` tools, so its menu offers their AI client setup.
+/// Whether the window serves `#[tool]` tools, so its menu offers their AI client setup.
 pub(crate) fn has_tools() -> bool {
   SERVING.get().is_some()
 }
 
 /// Registers the command class over `server`. The first call wins; a window opens once per process.
-pub(crate) fn install(server: mcp::Server, runtime: tokio::runtime::Handle) {
+pub(crate) fn install(server: tools::Server, runtime: tokio::runtime::Handle) {
   if server.tools().is_empty() {
     return;
   }

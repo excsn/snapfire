@@ -99,11 +99,11 @@ Every block in every crate, one line each, sorted by what you would be looking f
 
 ## I want an AI client or a script to use the application
 
-- **`#[mcp]`** on a `#[native]` method, with `read_only`, `destructive` or `idempotent`: the method as an MCP tool, described by its doc comment (chapter [207](207-ai-clients-and-the-command-line.md)).
-- **`snapfire_fsr_cli::native::mcp_tools`**, the `generated/mcp.json` the build writes from the marks.
-- **`Host::serve_mcp_stdio`**, the tools over standard input and output; **`Host::mcp`**, the `mcp::Server` that answers each message.
-- **`[mcp] http`** and **`token`**, the tools at `/__fsr/mcp`; **`Host::serve_mcp_listener`**, that route alone on a listener, which a desktop window opens.
-- **`snapfire_fsr_host::mcp::command`**, `tools` and `call <tool> key=value...` from the application's own binary.
+- **`#[tool]`** on a `#[native]` method, with `read_only`, `destructive` or `idempotent`: the method as a tool, described by its doc comment (chapter [207](207-ai-clients-and-the-command-line.md)).
+- **`snapfire_fsr_cli::native::tools_file`**, the `generated/tools.json` the build writes from the marks.
+- **`Host::serve_mcp_stdio`**, the tools over standard input and output; **`Host::tools`**, the `tools::Server` that answers each call.
+- **`[tools] http`** and **`token`**, the tools at `/__fsr/mcp`; **`Host::serve_mcp_listener`**, that route alone on a listener, which a desktop window opens.
+- **`snapfire_fsr_host::tools::command`**, `tools` and `call <tool> key=value...` from the application's own binary.
 
 ## I want the tools
 

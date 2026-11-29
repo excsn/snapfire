@@ -12,7 +12,7 @@ Desktop mode is experimental and tried on macOS only. The Windows and Linux code
 - **The bridge `@snapfire/fsr/desktop` calls.** The system's open, folder and save dialogs, Show in Finder and links opened in the system's browser.
 - **Files opened from Finder.** Open With, a drop on the Dock icon, a double-click and the files named at launch reach the page's `onOpenFiles`.
 - **A host that finds itself inside a `.app`.** `loader(env!("CARGO_MANIFEST_DIR"))` reads the project in development and the deploy tree under `Contents/Resources/fsr` once packaged, with a session key of the machine's own.
-- **AI clients and scripts.** Native methods marked `#[mcp]` are tools an AI client calls through the app's binary over stdio. With `[mcp] http` the window also answers `/__fsr/mcp` on loopback, with a token made per machine and kept beside the session key.
+- **AI clients and scripts.** Native methods marked `#[tool]` are tools an AI client calls through the app's binary over stdio. With `[tools] http` the window also answers `/__fsr/mcp` on loopback, with a token made per machine and kept beside the session key.
 - **`fsr-desktop`**, with the `stock` feature: the stock host in a window, the binary `fsr package` puts in an app with no crate.
 
 ## Opening the host in a window

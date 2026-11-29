@@ -26,7 +26,7 @@ pub const ICON_FILE: &str = "AppIcon.icns";
 /// directory and in `Contents/Resources`.
 pub const CREDITS_FILES: [&str; 2] = ["Credits.html", "Credits.rtf"];
 
-/// The scripting dictionary of an app with `#[mcp]` tools, in the output directory and in `Contents/Resources`.
+/// The scripting dictionary of an app with `#[tool]` tools, in the output directory and in `Contents/Resources`.
 pub const SDEF: &str = "Tools.sdef";
 
 /// The entitlements a sandboxed app is signed with, in the output directory.
@@ -58,9 +58,9 @@ pub struct AppSpec {
   pub folders: Vec<DesktopFolder>,
   /// `[desktop] category`, without the `public.app-category.` prefix.
   pub category: Option<String>,
-  /// `[mcp] http`: the app listens, which a sandbox must allow.
+  /// `[tools] http`: the app listens, which a sandbox must allow.
   pub listens: bool,
-  /// The app has `#[mcp]` tools, so it carries `SDEF` and AppleScript can call them.
+  /// The app has `#[tool]` tools, so it carries `SDEF` and AppleScript can call them.
   pub scriptable: bool,
   /// `[desktop] shortcuts`: the tools as App Intents, compiled into the binary.
   pub shortcuts: bool,
@@ -76,7 +76,7 @@ pub fn spec_of(config: &Config, executable: &str, fallback: &str, icon: bool) ->
   if section.shortcuts && !at_least(&minimum_macos, (13, 0)) {
     return Err(BuildError::Bundle(format!("package: [desktop] shortcuts needs minimum_macos = \"13.0\" or later, since App Intents arrived in macOS 13; it is {minimum_macos}")));
   }
-  Ok(AppSpec { name, identifier, executable: executable.to_owned(), icon, minimum_macos, documents: section.documents, sandbox: section.sandbox, folders: section.folders, category: section.category, listens: config.mcp.http, scriptable: false, shortcuts: section.shortcuts })
+  Ok(AppSpec { name, identifier, executable: executable.to_owned(), icon, minimum_macos, documents: section.documents, sandbox: section.sandbox, folders: section.folders, category: section.category, listens: config.tools.http, scriptable: false, shortcuts: section.shortcuts })
 }
 
 /// Whether the version `version`, such as `13.4`, is at least `(major, minor)`.
@@ -104,7 +104,7 @@ fn xcrun(args: &[&str]) -> Result<String, BuildError> {
 }
 
 /// Writes and compiles `swift_intents` into `dir`, answering the linker arguments that put it in the binary.
-fn compile_intents(dir: &Path, tools: &[snapfire_fsr_host::mcp::Tool], minimum: &str) -> Result<Vec<String>, BuildError> {
+fn compile_intents(dir: &Path, tools: &[snapfire_fsr_host::tools::Tool], minimum: &str) -> Result<Vec<String>, BuildError> {
   std::fs::create_dir_all(dir).map_err(|e| BuildError::Io(dir.to_path_buf(), e))?;
   std::fs::write(dir.join("Intents.swift"), swift_intents(tools)).map_err(|e| BuildError::Io(dir.join("Intents.swift"), e))?;
   std::fs::write(dir.join("protocols.json"), INTENT_PROTOCOLS).map_err(|e| BuildError::Io(dir.join("protocols.json"), e))?;
@@ -195,8 +195,8 @@ fn capitalized(words: &str) -> String {
 /// The Swift of one App Intent per tool, named and described as the AppleScript commands are, each calling the tool
 /// through `fsr_intent_call`, which `snapfire_fsr_desktop` exports. A tool's result is the intent's string value; a
 /// failed call throws its text.
-pub fn swift_intents(tools: &[snapfire_fsr_host::mcp::Tool]) -> String {
-  use snapfire_fsr_host::mcp::{ScriptKind, script_commands};
+pub fn swift_intents(tools: &[snapfire_fsr_host::tools::Tool]) -> String {
+  use snapfire_fsr_host::tools::script::{ScriptKind, script_commands};
   let mut out = String::from(SWIFT_PRELUDE);
   for command in script_commands(tools) {
     let type_name: String = command.name.split(' ').map(capitalized).collect::<String>() + "Intent";
@@ -232,7 +232,7 @@ pub fn swift_intents(tools: &[snapfire_fsr_host::mcp::Tool]) -> String {
   out
 }
 
-const SWIFT_PRELUDE: &str = r#"// Written by fsr package from generated/mcp.json.
+const SWIFT_PRELUDE: &str = r#"// Written by fsr package from generated/tools.json.
 import AppIntents
 import Foundation
 
@@ -314,7 +314,7 @@ pub fn info_plist(spec: &AppSpec) -> String {
 /// The entitlements plist for a sandboxed `spec`, `None` for one outside the sandbox: the App Sandbox, read and write
 /// access to what the user chooses in a dialog, app-scoped bookmarks so a chosen folder stays readable across launches,
 /// outgoing connections, which WebKit's networking process needs even for an app's own pages, listening when
-/// `[mcp] http` serves on a port and each folder `[desktop] folders` names.
+/// `[tools] http` serves on a port and each folder `[desktop] folders` names.
 pub fn entitlements(spec: &AppSpec) -> Option<String> {
   if !spec.sandbox {
     return None;
@@ -594,11 +594,11 @@ pub fn run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError> 
   let link = match section.shortcuts {
     true => {
       if !crate::server::has_crate(&root) {
-        return Err(BuildError::Bundle("package: [desktop] shortcuts needs an application with a crate of its own, whose #[mcp] methods are the actions".to_owned()));
+        return Err(BuildError::Bundle("package: [desktop] shortcuts needs an application with a crate of its own, whose #[tool] methods are the actions".to_owned()));
       }
-      let tools = snapfire_fsr_host::mcp::read_tools(&config.app).map_err(BuildError::Bundle)?;
+      let tools = snapfire_fsr_host::tools::read_tools(&config.app).map_err(BuildError::Bundle)?;
       if tools.is_empty() {
-        return Err(BuildError::Bundle("package: [desktop] shortcuts needs #[mcp] native methods; fsr build lists none".to_owned()));
+        return Err(BuildError::Bundle("package: [desktop] shortcuts needs #[tool] native methods; fsr build lists none".to_owned()));
       }
       let minimum = section.minimum_macos.clone().unwrap_or_else(|| MINIMUM_MACOS.to_owned());
       compile_intents(&intents, &tools, &minimum)?
@@ -639,11 +639,11 @@ pub fn run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError> 
   let mut spec = spec_of(&config, &executable, &directory, icon.is_some())?;
   let tree = out.join(TREE);
   crate::bundle::run_checked(app, &tree, options.check)?;
-  let tools = snapfire_fsr_host::mcp::read_tools(&tree.join(snapfire_fsr_sites::layout::APP)).map_err(BuildError::Bundle)?;
+  let tools = snapfire_fsr_host::tools::read_tools(&tree.join(snapfire_fsr_sites::layout::APP)).map_err(BuildError::Bundle)?;
   let sdef = out.join(SDEF);
   spec.scriptable = !tools.is_empty();
   match spec.scriptable {
-    true => std::fs::write(&sdef, snapfire_fsr_host::mcp::scripting_definition(&spec.name, &tools)).map_err(|e| BuildError::Io(sdef.clone(), e))?,
+    true => std::fs::write(&sdef, snapfire_fsr_host::tools::script::scripting_definition(&spec.name, &tools)).map_err(|e| BuildError::Io(sdef.clone(), e))?,
     false if sdef.exists() => std::fs::remove_file(&sdef).map_err(|e| BuildError::Io(sdef.clone(), e))?,
     false => {}
   }

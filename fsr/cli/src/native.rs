@@ -20,8 +20,8 @@ pub struct NativeMethod {
   pub returns: String,
   /// `fn` rather than `async fn`, so it can answer without suspending.
   pub is_sync: bool,
-  /// `#[mcp]`: the method is also an MCP tool.
-  pub mcp: Option<McpMark>,
+  /// `#[tool]`: the method is also a tool.
+  pub tool: Option<ToolMark>,
   /// The method's doc comment, each line without its leading space.
   pub doc: Option<String>,
   /// The arguments as a JSON Schema object, keyed by their camelCase names.
@@ -32,10 +32,10 @@ pub struct NativeMethod {
   pub rust_name: String,
 }
 
-/// What `#[mcp(...)]` said about a tool.
+/// What `#[tool(...)]` said about a tool.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
-pub struct McpMark {
+pub struct ToolMark {
   pub read_only: bool,
   pub destructive: bool,
   pub idempotent: bool,
@@ -208,7 +208,7 @@ fn read_file(
         args,
         returns,
         is_sync: f.sig.asyncness.is_none(),
-        mcp: mcp_mark(&f.attrs),
+        tool: tool_mark(&f.attrs),
         doc: doc_of(&f.attrs),
         input_schema,
         output_schema,
@@ -349,10 +349,10 @@ fn ts_type(ty: &syn::Type, wanted: &mut Vec<String>) -> String {
   }
 }
 
-/// `#[mcp]` or `#[mcp(read_only, ...)]` among `attrs`.
-fn mcp_mark(attrs: &[syn::Attribute]) -> Option<McpMark> {
-  let attr = attrs.iter().find(|a| is_attr(a, "mcp"))?;
-  let mut mark = McpMark::default();
+/// `#[tool]` or `#[tool(read_only, ...)]` among `attrs`.
+fn tool_mark(attrs: &[syn::Attribute]) -> Option<ToolMark> {
+  let attr = attrs.iter().find(|a| is_attr(a, "tool"))?;
+  let mut mark = ToolMark::default();
   if matches!(attr.meta, syn::Meta::List(_)) {
     let _ = attr.parse_nested_meta(|meta| {
       if meta.path.is_ident("read_only") {
@@ -483,14 +483,14 @@ fn record_schema(name: &str, items: &Items, inside: &mut Vec<String>) -> serde_j
   json!({ "oneOf": arms })
 }
 
-/// `generated/mcp.json`: every `#[mcp]` method as an MCP tool named `<module>_<method>`, with the module and the
+/// `generated/tools.json`: every `#[tool]` method as a tool named `<module>_<method>`, with the module and the
 /// method name the host dispatches it to. An application with none writes an empty list.
-pub fn mcp_tools(found: &Natives) -> String {
+pub fn tools_file(found: &Natives) -> String {
   use serde_json::json;
   let mut tools = Vec::new();
   for module in &found.modules {
     for method in &module.methods {
-      let Some(mark) = method.mcp else { continue };
+      let Some(mark) = method.tool else { continue };
       let mut tool = json!({
         "name": format!("{}_{}", module.name, method.rust_name),
         "module": module.name,

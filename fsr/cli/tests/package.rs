@@ -170,9 +170,9 @@ fn a_sandboxed_app_is_entitled_to_the_folders_the_user_chose_and_their_bookmarks
   assert_eq!(entitlements["com.apple.security.network.client"], true, "the webview's own process needs it");
   assert!(entitlements.get("com.apple.security.network.server").is_none(), "{entitlements}");
 
-  let served = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\nsandbox = true\n\n[mcp]\nhttp = true\ntoken = \"t\"\n")).unwrap();
+  let served = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\nsandbox = true\n\n[tools]\nhttp = true\ntoken = \"t\"\n")).unwrap();
   let entitlements = read_plist(&package::entitlements(&package::spec_of(&served, "notes", "notes", false).unwrap()).unwrap());
-  assert_eq!(entitlements["com.apple.security.network.server"], true, "[mcp] http listens");
+  assert_eq!(entitlements["com.apple.security.network.server"], true, "[tools] http listens");
 
   let plain = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\n")).unwrap();
   assert!(package::entitlements(&package::spec_of(&plain, "notes", "notes", false).unwrap()).is_none(), "no sandbox, no entitlements");
@@ -223,7 +223,7 @@ fn an_app_with_tools_is_scriptable_through_the_dictionary_written_beside_it() {
   assert_eq!(plist["OSAScriptingDefinition"], package::SDEF);
 }
 
-fn tools() -> Vec<snapfire_fsr_host::mcp::Tool> {
+fn tools() -> Vec<snapfire_fsr_host::tools::Tool> {
   serde_json::from_value(serde_json::json!([
     {"name": "images_measure", "module": "images", "method": "measure", "description": "Measures an image. More.",
      "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "decodingSpeed": {"type": "number"}, "strict": {"type": "boolean"}, "tags": {"type": "array"}}, "required": ["path", "strict"]}},

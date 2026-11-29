@@ -189,14 +189,14 @@ fn joined_response(head: snapfire_fsr_runtime::HttpResponse, body: Body) -> Resp
 
 /// `/__fsr/mcp`, MCP's HTTP transport answering each POST with JSON and offering no event stream. The token comes first,
 /// then the origin: a page elsewhere must not reach the tools through a browser on this machine.
-async fn mcp_over_http(req: &Request<Bytes>, server: &crate::mcp::Server, token: &str) -> Response<Body> {
+async fn mcp_over_http(req: &Request<Bytes>, server: &crate::tools::Server, token: &str) -> Response<Body> {
   let bearer = req.headers().get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "));
-  if !bearer.is_some_and(|presented| crate::mcp::token_matches(presented, token)) {
-    let mut response = text_response(StatusCode::UNAUTHORIZED, "send the [mcp] token as a bearer token".to_owned());
+  if !bearer.is_some_and(|presented| crate::tools::mcp::token_matches(presented, token)) {
+    let mut response = text_response(StatusCode::UNAUTHORIZED, "send the [tools] token as a bearer token".to_owned());
     response.headers_mut().insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
     return response;
   }
-  if !crate::mcp::local_origin(req.headers().get(header::ORIGIN).and_then(|v| v.to_str().ok())) {
+  if !crate::tools::mcp::local_origin(req.headers().get(header::ORIGIN).and_then(|v| v.to_str().ok())) {
     return text_response(StatusCode::FORBIDDEN, "MCP answers a page on this machine only".to_owned());
   }
   if req.method() != Method::POST {
@@ -441,10 +441,10 @@ impl Host {
         None => text_response(StatusCode::NOT_FOUND, "no such trace".to_owned()),
       };
     }
-    if path == crate::mcp::ROUTE
-      && let Some(token) = t.mcp.1.as_deref()
+    if path == crate::tools::mcp::ROUTE
+      && let Some(token) = t.tools.1.as_deref()
     {
-      return mcp_over_http(&req, &t.mcp.0, token).await;
+      return mcp_over_http(&req, &t.tools.0, token).await;
     }
     if self.changed.is_some() {
       // `fsr dev` calls the control routes with no `Origin`; a request

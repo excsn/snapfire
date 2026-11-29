@@ -17,7 +17,7 @@ pub struct Desktop {
   cookies: Option<PathBuf>,
   files: Vec<PathBuf>,
   log: bool,
-  /// `server.listen` when `[mcp] http` is on: where `/__fsr/mcp` answers while the pages stay on the scheme.
+  /// `server.listen` when `[tools] http` is on: where `/__fsr/mcp` answers while the pages stay on the scheme.
   mcp: Option<String>,
   size: crate::WindowSize,
 }
@@ -36,7 +36,7 @@ impl Desktop {
       DesktopCookies::Memory => None,
       DesktopCookies::Disk => crate::cookie_file(&name),
     };
-    let mcp = config.mcp.http.then(|| config.server.listen.clone());
+    let mcp = config.tools.http.then(|| config.server.listen.clone());
     Self { name, cookies, files: launch_files(std::env::args_os().skip(1)), log: false, mcp, size }
   }
 
@@ -67,7 +67,7 @@ impl Desktop {
     self.size
   }
 
-  /// Where the window serves MCP over HTTP, `None` unless `[mcp] http` is on.
+  /// Where the window serves MCP over HTTP, `None` unless `[tools] http` is on.
   pub fn mcp_listen(&self) -> Option<&str> {
     self.mcp.as_deref()
   }
@@ -83,7 +83,7 @@ impl Desktop {
   /// `run`, with the host's requests on `runtime`.
   pub fn run_on(self, host: Arc<Host>, runtime: tokio::runtime::Handle) -> Result<(), Error> {
     if let Some(listen) = &self.mcp {
-      let listener = runtime.block_on(tokio::net::TcpListener::bind(listen)).map_err(|e| Error(format!("desktop: [mcp] http on {listen}: {e}")))?;
+      let listener = runtime.block_on(tokio::net::TcpListener::bind(listen)).map_err(|e| Error(format!("desktop: [tools] http on {listen}: {e}")))?;
       let serving = host.clone();
       runtime.spawn(async move {
         if let Err(e) = serving.serve_mcp_listener(listener).await {
@@ -92,7 +92,7 @@ impl Desktop {
       });
     }
     #[cfg(target_os = "macos")]
-    crate::scripting::install(host.mcp(), runtime.clone());
+    crate::scripting::install(host.tools(), runtime.clone());
     let handler = scheme(host, runtime, self.cookies, self.log);
     crate::run_sized(&self.name, Some(handler), self.files, self.size, |window| {
       let (closed, waiting) = std::sync::mpsc::channel::<()>();
@@ -123,7 +123,7 @@ pub fn packaged_name() -> Option<String> {
 pub struct MachineSession {
   pub file: PathBuf,
   pub key: String,
-  /// The bearer token `/__fsr/mcp` takes as `[mcp] token`, which an AI client reads from `file`.
+  /// The bearer token `/__fsr/mcp` takes as `[tools] token`, which an AI client reads from `file`.
   pub mcp_token: String,
 }
 
@@ -148,7 +148,7 @@ pub fn machine_session(dir: &Path) -> Result<MachineSession, Error> {
   options.write(true).create(true).truncate(true);
   #[cfg(unix)]
   std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-  let written = format!("[session]\nkey = \"{key}\"\n\n[mcp]\ntoken = \"{mcp_token}\"\n");
+  let written = format!("[session]\nkey = \"{key}\"\n\n[tools]\ntoken = \"{mcp_token}\"\n");
   std::io::Write::write_all(&mut options.open(&file).map_err(failed)?, written.as_bytes()).map_err(failed)?;
   Ok(MachineSession { file, key, mcp_token })
 }

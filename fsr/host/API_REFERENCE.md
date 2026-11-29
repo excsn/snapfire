@@ -43,7 +43,7 @@ The stock FSR host: `config/` and the build's artifacts served as a `tower::Serv
   * [TraceSection](#tracesection)
   * [CrawlSection](#crawlsection)
   * [DesktopSection](#desktopsection)
-  * [McpSection](#mcpsection)
+  * [ToolsSection](#toolssection)
   * [PwaSection](#pwasection)
   * [FilesSection](#filessection)
   * [MdxSection](#mdxsection)
@@ -91,7 +91,7 @@ The stock FSR host: `config/` and the build's artifacts served as a `tower::Serv
 * [4. Serving](#4-serving)
   * [HostService](#hostservice)
   * [Host::serve](#hostserve)
-  * [mcp](#mcp)
+  * [tools](#tools)
   * [actix](#actix)
   * [tls](#tls)
   * [socket](#socket)
@@ -596,7 +596,7 @@ One `[[auth.methods]]` entry.
 * `pub enum config::DesktopFolder { Downloads, Pictures, Music, Movies }`, written in lowercase. `entitlement(self) -> &'static str` is the read-write entitlement that opens it.
 * `name`: the start of the window title, before the page's own title.
 * `width` and `height`: the window's size in logical pixels the first time it opens, 1280 and 800 when absent. Later launches open it as it closed. `min_width` and `min_height`: the smallest it can be made.
-* `identifier`, `icon`, `version`, `minimum_macos`, `credits`, `sandbox` and `documents` are what `fsr package` writes into a macOS app. `sandbox` (default false) signs it for the App Sandbox. `shortcuts` (default false) compiles the `#[mcp]` tools into App Intents. `icon` and `credits` are relative to the project root.
+* `identifier`, `icon`, `version`, `minimum_macos`, `credits`, `sandbox` and `documents` are what `fsr package` writes into a macOS app. `sandbox` (default false) signs it for the App Sandbox. `shortcuts` (default false) compiles the `#[tool]` tools into App Intents. `icon` and `credits` are relative to the project root.
 * `pub struct config::DesktopDocument { pub name: String, pub extensions: Vec<String>, pub role: DocumentRole }`, `#[non_exhaustive]`: one `[[desktop.documents]]` table.
 * `pub enum config::DocumentRole { Viewer, Editor }`: `"viewer"` (default) or `"editor"`.
 * `config::DESKTOP_KEYS`: the keys `[desktop]` takes. Any other is refused with `HostError::Config` naming it.
@@ -604,16 +604,16 @@ One `[[auth.methods]]` entry.
 * `pub enum config::DesktopCookies { Memory, Disk }`: `"memory"` (default) or `"disk"`.
 * Loading refuses any other value.
 
-### McpSection
+### ToolsSection
 
-`[mcp]`: how the `#[mcp]` native methods are served to AI clients. Stdio needs none of it.
+`[tools]`: how the `#[tool]` native methods are served over HTTP and what an MCP client is told. Stdio, AppleScript and the command line need none of it.
 
-* `pub struct config::McpSection { pub http: bool, pub token: Option<String>, pub name: Option<String>, pub instructions: Option<String> }`, `#[non_exhaustive]`, `Default`.
+* `pub struct config::ToolsSection { pub http: bool, pub token: Option<String>, pub name: Option<String>, pub instructions: Option<String> }`, `#[non_exhaustive]`, `Default`.
 * `http` (default false): answer MCP at `/__fsr/mcp`.
-* `token`: the bearer token `/__fsr/mcp` requires. `http` without a non-empty `token` is refused at load with `HostError::Config` naming `mcp.token`.
+* `token`: the bearer token `/__fsr/mcp` requires. `http` without a non-empty `token` is refused at load with `HostError::Config` naming `tools.token`.
 * `name`: the `serverInfo.name` a client is told. Default `[desktop] name`, else `fsr`. The version is `[desktop] version`, else `0.0.0`.
 * `instructions`: what the client is told the tools are for.
-* `config::MCP_KEYS`: the keys `[mcp]` takes. Any other is refused with `HostError::Config` naming it.
+* `config::TOOLS_KEYS`: the keys `[tools]` takes. Any other is refused with `HostError::Config` naming it.
 
 ### PwaSection
 
@@ -1023,7 +1023,7 @@ The routes the host answers itself.
 * `POST /_sf/island/<module>`: one step of an island in server mode. See [IslandBody and IslandStep](#islandbody-and-islandstep).
 * `GET /static/js/fsr/<name>`: the embedded client, unless a `StaticRoot` claims the prefix. See [client](#client).
 * `/manifest.webmanifest` and `/sw.js`, with `[pwa]`. See [PwaSection](#pwasection).
-* `/__fsr/mcp`, with `[mcp] http`: MCP's HTTP transport. See [mcp](#mcp).
+* `/__fsr/mcp`, with `[tools] http`: MCP's HTTP transport. See [tools](#tools).
 * `robots.txt` and the sitemap at the paths `[crawl]` names. See [CrawlSection](#crawlsection).
 * A `GET` or `HEAD` an `App::images` row matches: the card image, after the session opens.
   * Outside `dev`, a prerendered file for the path when the directory is current. Else the bytes kept for the path and props. Else a draw.
@@ -1368,40 +1368,45 @@ What a document gains from the manifest:
   * `serve_listener` calls it on the configured signal. Does nothing without `[server.tls]`.
 * `LIFELINE: &str = "FSR_HOST_LIFELINE"`: set in a host's environment, `HostBuilder::build` watches stdin. When stdin closes the process sends itself SIGTERM, then exits after five seconds.
 
-### mcp
+### tools
 
-The native methods `fsr build` read as `#[mcp]`, served as MCP tools.
+The native methods `fsr build` read as `#[tool]`, offered over MCP, as AppleScript commands and Shortcuts actions and as the binary's command line.
 
-* `mcp::TOOLS_FILE: &str = "generated/mcp.json"`: the tools, under the application directory. The host reads it at build and at each reload. A missing file is no tools. One that does not parse is `HostError::Config`.
+* `tools::TOOLS_FILE: &str = "generated/tools.json"`: the tools, under the application directory. The host reads it at build and at each reload. A missing file is no tools. One that does not parse is `HostError::Config`.
+* `pub struct tools::Tool { pub name: String, pub module: String, pub method: String, pub description: Option<String>, pub input_schema: Json, pub output_schema: Option<Json>, pub annotations: Option<Json> }`: one entry of the tools file. `module` and `method` say which native answers it and are not shown to a client.
+* `tools::read_tools(app: &Path) -> Result<Vec<Tool>, String>`.
+* `pub struct tools::Server`, `Clone`: the tools of one host and the natives that answer them.
+  * `Server::new(tools: Vec<Tool>, natives: Arc<Natives>, name, version, instructions: Option<String>) -> Server`. `name`, `version` and `instructions` are what an MCP client is told.
+  * `Server::tools(&self) -> &[Tool]`.
+  * `async fn Server::call_tool(&self, tool: &str, arguments: Json) -> Result<Json, String>`: one call, answering MCP's call result. It answers `content` with the answer as JSON text and `structuredContent` when the answer is an object. `isError` is true when the answer has a non-empty `error` string or the native refused the call. An unknown tool is `Err`.
+* `Host::tools(&self) -> tools::Server`: the tools over this host's natives, as of the last reload.
+* `async fn tools::command(server: &Server, args: &[String]) -> Result<String, String>`: the command line.
+  * `["tools"]` lists each tool with the first sentence of its description and one `key=<type>` line per argument, `(optional)` when not required.
+  * `["call", tool, "key=value", ...]` reads each value as its schema's type says: a number, `true` or `false`, the text for a string and JSON otherwise. An unknown key, a missing required one or a value of the wrong type is `Err` before the call.
+
+MCP, in `tools::mcp`:
+
 * `mcp::PROTOCOL_VERSIONS: [&str; 4]`: `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`. `initialize` answers the version asked for when it is listed, else the first.
 * `mcp::ROUTE: &str = "/__fsr/mcp"`.
-* `pub struct mcp::Tool { pub name: String, pub module: String, pub method: String, pub description: Option<String>, pub input_schema: Json, pub output_schema: Option<Json>, pub annotations: Option<Json> }`: one entry of the tools file. `module` and `method` say which native answers it and are not shown to a client.
-* `mcp::read_tools(app: &Path) -> Result<Vec<Tool>, String>`.
-* `pub struct mcp::Server`, `Clone`: answers the messages for one host.
-  * `Server::new(tools: Vec<Tool>, natives: Arc<Natives>, name, version, instructions: Option<String>) -> Server`.
-  * `Server::tools(&self) -> &[Tool]`.
-  * `async fn Server::answer(&self, message: serde_json::Value) -> Option<serde_json::Value>`: one JSON-RPC message. `None` for a notification or a response. Answers `initialize`, `ping`, `tools/list` and `tools/call`. Anything else is -32601. An unknown tool is -32602. A message that is not an object, such as a batch, is -32600.
-  * A `tools/call` answers `content` with the answer as JSON text and `structuredContent` when the answer is an object. `isError` is true when the answer has a non-empty `error` string or the native refused the call.
-* `Host::mcp(&self) -> mcp::Server`: the server over this host's natives, as of the last reload.
+* `async fn Server::answer(&self, message: serde_json::Value) -> Option<serde_json::Value>`: one JSON-RPC message. `None` for a notification or a response. Answers `initialize`, `ping`, `tools/list` and `tools/call`. Anything else is -32601. An unknown tool is -32602. A message that is not an object, such as a batch, is -32600.
 * `async fn Host::serve_mcp_stdio(&self) -> std::io::Result<()>`: one message per line on stdin, one answer per line on stdout, until stdin closes.
 * `async fn mcp::serve_lines(server: Server, input: impl AsyncBufRead + Unpin, output: impl AsyncWrite + Unpin) -> std::io::Result<()>`: the same over any reader and writer. A line that is not JSON is answered -32700.
-* `async fn Host::serve_mcp_listener(self: Arc<Self>, listener: tokio::net::TcpListener) -> std::io::Result<()>`: answers `/__fsr/mcp` alone on `listener`, every other path 404, until the listener fails. `Err` at once without `[mcp] http`.
-* `/__fsr/mcp` over `Host::handle`, with `[mcp] http`:
+* `async fn Host::serve_mcp_listener(self: Arc<Self>, listener: tokio::net::TcpListener) -> std::io::Result<()>`: answers `/__fsr/mcp` alone on `listener`, every other path 404, until the listener fails. `Err` at once without `[tools] http`.
+* `/__fsr/mcp` over `Host::handle`, with `[tools] http`:
   * 401 with `WWW-Authenticate: Bearer` without `Authorization: Bearer <token>`.
   * 403 when `Origin` is present and not `localhost`, `127.0.0.1` or `[::1]` on any port.
   * 405 with `Allow: POST` for any other method.
   * A POST of one message is answered 200 `application/json`, or 202 with no body for a notification. A body that is not JSON is 400.
-* `mcp::script_commands(tools: &[Tool]) -> Vec<ScriptCommand>`: each tool as an AppleScript command named by its method in words, or by the whole tool name when two share a method.
+
+AppleScript and Shortcuts, in `tools::script`:
+
+* `script::script_commands(tools: &[Tool]) -> Vec<ScriptCommand>`: each tool as an AppleScript command named by its method in words. When two tools share a method, the command takes the whole tool name.
   * `pub struct ScriptCommand { pub name: String, pub code: String, pub tool: String, pub description: String, pub parameters: Vec<ScriptParameter> }`. `code` is `FSRtC001` onward.
   * `pub struct ScriptParameter { pub name: String, pub key: String, pub code: String, pub kind: ScriptKind, pub optional: bool }`. `name` is the camelCase key in words. `code` is `P001` onward, one per name across the dictionary.
   * `pub enum ScriptKind { Text, Real, Boolean, Json }`. `Json` is an array or an object passed as JSON text.
-* `mcp::scripting_definition(title: &str, tools: &[Tool]) -> String`: the `.sdef` with one suite, code `FSRt`, whose commands answer through `SCRIPT_COMMAND_CLASS` and return text.
-* `mcp::SCRIPT_COMMAND_CLASS: &str = "FSRToolCommand"`.
-* `async fn mcp::script_call(server: &Server, command: &str, arguments: Map<String, Json>) -> Result<String, String>`: calls the tool behind a command. `Ok` is the answer's JSON text. `Err` is a failed call's text or an unknown command.
-* `async fn Server::call_tool(&self, tool: &str, arguments: Json) -> Result<Json, String>`: `tools/call` of one tool, answering MCP's call result.
-* `async fn mcp::command(server: &Server, args: &[String]) -> Result<String, String>`: the command line.
-  * `["tools"]` lists each tool with the first sentence of its description and one `key=<type>` line per argument, `(optional)` when not required.
-  * `["call", tool, "key=value", ...]` reads each value as its schema's type says: a number, `true` or `false`, the text for a string and JSON otherwise. An unknown key, a missing required one or a value of the wrong type is `Err` before the call.
+* `script::scripting_definition(title: &str, tools: &[Tool]) -> String`: the `.sdef` with one suite, code `FSRt`, whose commands answer through `SCRIPT_COMMAND_CLASS` and return text.
+* `script::SCRIPT_COMMAND_CLASS: &str = "FSRToolCommand"`.
+* `async fn script::script_call(server: &Server, command: &str, arguments: Map<String, Json>) -> Result<String, String>`: calls the tool behind a command. `Ok` is the answer's JSON text. `Err` is a failed call's text or an unknown command.
   * `Ok` is the answer as indented JSON. A failed call is `Err` with the answer's text.
 
 ### actix

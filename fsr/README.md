@@ -32,7 +32,7 @@ fsr dev app
 
 * **Parallel and intercepted routes from folder names.** There is no special routing syntax.
 
-* **AI agents and scripts can use the app.** Mark a Rust method `#[mcp]` and it is an MCP tool, a command-line command, an AppleScript command and a Shortcuts action, as well as the call the page makes, all from one declaration. See [AI agents and scripts](#ai-agents-and-scripts-experimental).
+* **AI agents and scripts can use the app.** Mark a Rust method `#[tool]` and it is an MCP tool, a command-line command, an AppleScript command and a Shortcuts action, as well as the call the page makes, all from one declaration. See [AI agents and scripts](#ai-agents-and-scripts-experimental).
 
 * **Tests without Node.** `fsr test` tests loaders, actions, rendering, hydration, navigation and page behaviour inside the application.
 
@@ -97,7 +97,7 @@ An application's own functions can be offered to AI agents, scripts and the term
 #[native]
 impl Tools {
   /// Encodes the image at `path` and scores how close it looks to the original, writing nothing.
-  #[mcp(read_only)]
+  #[tool(read_only)]
   pub async fn measure(&self, path: String, settings: String, target: f64) -> Measured { /* ... */ }
 }
 ```

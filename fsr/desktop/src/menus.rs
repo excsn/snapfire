@@ -12,7 +12,7 @@ pub enum Command {
   Forward,
   Reload,
   Quit,
-  /// Shows how an AI client starts the app's `#[mcp]` tools.
+  /// Shows how an AI client starts the app's `#[tool]` tools.
   Agents,
 }
 

@@ -1,4 +1,4 @@
-//! What an AI client needs to start the app's `#[mcp]` tools, shown from the application menu.
+//! What an AI client needs to start the app's `#[tool]` tools, shown from the application menu.
 
 use std::path::Path;
 

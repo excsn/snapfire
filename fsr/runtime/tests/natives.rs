@@ -123,20 +123,20 @@ struct Clock;
 
 #[native]
 impl Clock {
-  /// The hour, as an MCP tool too.
-  #[snapfire_fsr_macros::mcp(read_only)]
+  /// The hour, as a tool too.
+  #[snapfire_fsr_macros::tool(read_only)]
   pub fn hour(&self) -> u32 {
     9
   }
 
-  #[snapfire_fsr_macros::mcp(destructive, idempotent)]
+  #[snapfire_fsr_macros::tool(destructive, idempotent)]
   pub async fn reset(&self, to: u32) -> u32 {
     to
   }
 }
 
 #[test]
-fn a_method_marked_mcp_is_still_an_ordinary_native_method() {
+fn a_method_marked_tool_is_still_an_ordinary_native_method() {
   let mut natives = Natives::new();
   natives.register("clock", Arc::new(Clock) as Arc<dyn Native>);
   let handle = NativeHandle::new(Arc::new(natives));

@@ -1089,7 +1089,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     (snapfire_fsr_host::assets::ASSETS_FILE.to_owned(), serde_json::to_string_pretty(&assets_manifest).expect("an assets manifest serializes") + "\n"),
     (assets::MAP_FILE.to_owned(), assets::map_text(&resolver, &assets_manifest.fonts)),
     ("generated/native.d.ts".to_owned(), native::declarations(&natives)),
-    (snapfire_fsr_host::mcp::TOOLS_FILE.to_owned(), native::mcp_tools(&natives)),
+    (snapfire_fsr_host::tools::TOOLS_FILE.to_owned(), native::tools_file(&natives)),
     ("generated/services.d.ts".to_owned(), declarations),
     ("generated/elements.d.ts".to_owned(), types::element_declarations(app, &layout, &elements)?),
     ("generated/head.ts".to_owned(), HEAD_HELPERS.to_owned()),

@@ -221,14 +221,14 @@ version = "1.2.0"                 # fsr package: the app's version; the crate's 
 minimum_macos = "13.0"            # fsr package: the oldest macOS it runs on; 12.0 without it
 credits = "credits.html"          # fsr package: .html or .rtf the About panel shows, relative to the project root
 sandbox = false                   # fsr package: true signs the app for the App Sandbox, which the Mac App Store requires
-shortcuts = false                 # fsr package: true makes the #[mcp] tools Shortcuts actions; needs minimum_macos 13.0
+shortcuts = false                 # fsr package: true makes the #[tool] tools Shortcuts actions; needs minimum_macos 13.0
 
 [[desktop.documents]]             # fsr package: a kind of file Finder opens with the app
 name = "Receipt"
 extensions = ["pdf"]
 role = "viewer"                   # the default; or "editor"
 
-[mcp]                             # optional: the #[mcp] native methods for AI clients; stdio needs none of it
+[tools]                           # optional: the #[tool] native methods over HTTP and what an MCP client is told
 http = false                      # the default; true answers MCP at /__fsr/mcp
 token = "..."                     # the bearer token /__fsr/mcp requires; required with http
 name = "Storefront"               # serverInfo.name; [desktop] name without it
@@ -1251,7 +1251,7 @@ The same pair has to be registered wherever the host is built, a test's `Host::f
 
 ## Offering Native Methods to AI Clients
 
-A native method marked `#[mcp]` is also an MCP tool, which `fsr build` lists in `generated/mcp.json`. The host serves the tools three ways: over stdio for a client that starts the binary, at `/__fsr/mcp` for one that reaches a running host and as a command line.
+A native method marked `#[tool]` is also a tool, which `fsr build` lists in `generated/tools.json`. The host serves the tools three ways: over MCP on stdio for a client that starts the binary, over MCP at `/__fsr/mcp` for one that reaches a running host and as a command line.
 
 ```rust
 let host = Arc::new(Host::from("config")?.native("tools", Arc::new(Tools)).build()?);
@@ -1259,7 +1259,7 @@ let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
 let args: Vec<String> = std::env::args().skip(1).collect();
 match args.first().map(String::as_str) {
   Some("--mcp") => runtime.block_on(host.serve_mcp_stdio())?,
-  Some("tools" | "call") => match runtime.block_on(snapfire_fsr_host::mcp::command(&host.mcp(), &args)) {
+  Some("tools" | "call") => match runtime.block_on(snapfire_fsr_host::tools::command(&host.tools(), &args)) {
     Ok(text) => println!("{text}"),
     Err(why) => {
       eprintln!("{why}");
@@ -1273,7 +1273,7 @@ match args.first().map(String::as_str) {
 Under `--mcp` nothing else may print to stdout. Over HTTP the route needs a token:
 
 ```toml
-[mcp]
+[tools]
 http = true
 token = "..."
 ```

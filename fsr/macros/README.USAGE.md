@@ -97,15 +97,15 @@ A `fn` answers a value and an `async fn` answers a promise; the build reads whic
 
 ### Offering a Method to AI Clients
 
-`#[mcp]` on a method makes it an MCP tool as well, which an AI client or the application's command line can call:
+`#[tool]` on a method makes it a tool as well, which an AI client over MCP, AppleScript, Shortcuts or the application's command line can call:
 
 ```rust
-use snapfire_fsr_macros::{mcp, native};
+use snapfire_fsr_macros::{native, tool};
 
 #[native]
 impl Digest {
   /// Counts the words in each body and adds them up.
-  #[mcp(read_only)]
+  #[tool(read_only)]
   pub fn words(&self, bodies: Vec<String>) -> i64 {
     bodies.iter().map(|b| b.split_whitespace().count() as i64).sum()
   }

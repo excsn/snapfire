@@ -1,4 +1,4 @@
-//! `generated/mcp.json`: the `#[mcp]` methods of the `#[native]` impls as MCP tools, with schemas read from their signatures.
+//! `generated/tools.json`: the `#[tool]` methods of the `#[native]` impls as tools, with schemas read from their signatures.
 
 use std::path::PathBuf;
 
@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use snapfire_fsr_cli::native;
 
 fn src(name: &str, text: &str) -> PathBuf {
-  let dir = std::env::temp_dir().join(format!("fsr-mcp-tools-{name}-{}", std::process::id()));
+  let dir = std::env::temp_dir().join(format!("fsr-tools-file-{name}-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&dir);
   std::fs::create_dir_all(&dir).unwrap();
   std::fs::write(dir.join("lib.rs"), text).unwrap();
@@ -37,12 +37,12 @@ impl Images {
   /// Shrinks the image at `path`.
   ///
   /// `target` is -1 for none.
-  #[mcp(read_only)]
+  #[tool(read_only)]
   pub async fn shrink(&self, path: String, target: f64, tags: Vec<String>, strict: bool, limit: Option<u32>) -> Shrunk {
     todo!()
   }
 
-  #[mcp(destructive, idempotent)]
+  #[tool(destructive, idempotent)]
   pub fn replace_all(&self) -> bool {
     todo!()
   }
@@ -54,7 +54,7 @@ impl Images {
 "#;
 
 fn tools(dir: &std::path::Path) -> Vec<Value> {
-  let text = native::mcp_tools(&native::read(dir).unwrap());
+  let text = native::tools_file(&native::read(dir).unwrap());
   let manifest: Value = serde_json::from_str(&text).unwrap();
   manifest["tools"].as_array().unwrap().clone()
 }

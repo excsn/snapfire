@@ -72,8 +72,8 @@ pub struct Config {
   /// `[desktop]`: the native window `fsr dev --desktop` and `fsr serve
   /// --desktop` open; the host reads none of it.
   pub desktop: Option<DesktopSection>,
-  /// `[mcp]`: how the `#[mcp]` native methods are served to AI clients; stdio needs none of it.
-  pub mcp: McpSection,
+  /// `[tools]`: how the `#[tool]` native methods are served over HTTP and what an MCP client is told; stdio, AppleScript and the command line need none of it.
+  pub tools: ToolsSection,
   /// `[pwa]`: the web app manifest and the service worker the host serves; absent means neither.
   pub pwa: Option<PwaSection>,
   /// `[files]`: the directories a body's `file` calls reach, relative to the application; none means `file` reaches nothing.
@@ -1567,7 +1567,7 @@ pub struct DesktopSection {
   /// Runs the app in the App Sandbox, which the Mac App Store requires.
   #[serde(default)]
   pub sandbox: bool,
-  /// Offers the `#[mcp]` tools as Shortcuts actions, which needs `minimum_macos` 13.0 or later and Xcode.
+  /// Offers the `#[tool]` tools as Shortcuts actions, which needs `minimum_macos` 13.0 or later and Xcode.
   #[serde(default)]
   pub shortcuts: bool,
   /// The standard folders a sandboxed app reads and writes without asking, beyond what the user chooses in a dialog.
@@ -1593,14 +1593,14 @@ pub struct DesktopSection {
   pub min_height: Option<u32>,
 }
 
-/// `[mcp]`. The tools are the native methods the build marked `#[mcp]`.
+/// `[tools]`. The tools are the native methods the build marked `#[tool]`.
 /// `http` serves them at `/__fsr/mcp` to a client that sends `token` as a
 /// bearer token. `name` and `instructions` are what a client is told on
 /// connecting; the name defaults to `[desktop] name`.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct McpSection {
+pub struct ToolsSection {
   #[serde(default)]
   pub http: bool,
   /// The bearer token `/__fsr/mcp` requires; required when `http` is on.
@@ -1613,8 +1613,8 @@ pub struct McpSection {
   pub instructions: Option<String>,
 }
 
-/// The `[mcp]` keys, in the order a refusal names them.
-pub const MCP_KEYS: [&str; 4] = ["http", "token", "name", "instructions"];
+/// The `[tools]` keys, in the order a refusal names them.
+pub const TOOLS_KEYS: [&str; 4] = ["http", "token", "name", "instructions"];
 
 /// The `[desktop]` keys, in the order a refusal names them.
 pub const DESKTOP_KEYS: [&str; 17] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "credits", "sandbox", "shortcuts", "folders", "category", "documents", "width", "height", "min_width", "min_height"];
@@ -1780,7 +1780,7 @@ const SECTIONS: &[&str] = &[
   "trace",
   "crawl",
   "desktop",
-  "mcp",
+  "tools",
   "pwa",
   "files",
   "mdx",
@@ -1924,7 +1924,7 @@ pub fn config_schema() -> serde_json::Value {
     ("trace", of::<TraceSection>(&mut generator)),
     ("crawl", of::<CrawlSection>(&mut generator)),
     ("desktop", of::<DesktopSection>(&mut generator)),
-    ("mcp", of::<McpSection>(&mut generator)),
+    ("tools", of::<ToolsSection>(&mut generator)),
     ("pwa", of::<PwaSection>(&mut generator)),
     ("files", of::<FilesSection>(&mut generator)),
     ("mdx", serde_json::json!({

@@ -6,7 +6,7 @@ The attributes and the derive that give a lowered TypeScript body Rust to call.
 
 * [1. Native Modules](#1-native-modules)
   * [native](#native)
-  * [mcp](#mcp)
+  * [tool](#tool)
 * [2. Services](#2-services)
   * [service](#service)
   * [cache](#cache)
@@ -31,10 +31,10 @@ The attributes and the derive that give a lowered TypeScript body Rust to call.
 * Registered with the host builder's `native(name, Arc::new(value))`; a body calls it as `ctx.native.<name>.<method>({ ... })`.
 * Dependencies of the crate using it: `snapfire_fsr_runtime`, `snapfire_fsr_core`.
 
-### mcp
+### tool
 
-* `#[mcp]` or `#[mcp(read_only)]`, `#[mcp(destructive)]`, `#[mcp(idempotent)]` or `#[mcp(destructive, idempotent)]` on a `pub` method of a `#[native]` block: emits the method unchanged.
-* `fsr build` reads the mark, the method's doc comment and its signature into `generated/mcp.json`, which the host serves as MCP tools.
+* `#[tool]` or `#[tool(read_only)]`, `#[tool(destructive)]`, `#[tool(idempotent)]` or `#[tool(destructive, idempotent)]` on a `pub` method of a `#[native]` block: emits the method unchanged.
+* `fsr build` reads the mark, the method's doc comment and its signature into `generated/tools.json`, which the host serves over MCP, AppleScript, Shortcuts and the command line.
 * Any other flag, or `read_only` with `destructive`, is a compile error.
 
 ## 2. Services

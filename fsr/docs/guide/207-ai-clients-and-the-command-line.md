@@ -6,7 +6,7 @@ The question this chapter answers: how does an AI agent, a script or a person at
 
 ## One mark, three ways in
 
-A native method (chapter [201](201-graduating-to-rust.md)) is already typed from its Rust signature for the page. Mark it `#[mcp]` and it is also offered outside the page:
+A native method (chapter [201](201-graduating-to-rust.md)) is already typed from its Rust signature for the page. Mark it `#[tool]` and it is also offered outside the page:
 
 - **MCP over stdio**: an AI client such as Claude Code or Claude Desktop starts the application's binary and calls its tools over standard input and output.
 - **MCP over HTTP**: a client reaches a running application at `/__fsr/mcp` with a bearer token.
@@ -19,7 +19,7 @@ MCP is the Model Context Protocol, the way AI clients find and call tools. All o
 ## Marking a method
 
 ```rust
-use snapfire_fsr_macros::{Record, mcp, native};
+use snapfire_fsr_macros::{Record, native, tool};
 
 #[derive(Record)]
 pub struct Measured {
@@ -36,20 +36,20 @@ impl Tools {
   /// Encodes the image at `path` and scores it, writing nothing.
   ///
   /// `target` is the lowest score to accept, -1 for none.
-  #[mcp(read_only)]
+  #[tool(read_only)]
   pub async fn measure(&self, path: String, target: f64) -> Measured {
     todo!()
   }
 
   /// Writes the encode beside the source.
-  #[mcp(destructive)]
+  #[tool(destructive)]
   pub async fn compress(&self, path: String) -> Measured {
     todo!()
   }
 }
 ```
 
-`fsr build` writes `generated/mcp.json` from the marks:
+`fsr build` writes `generated/tools.json` from the marks:
 
 | From | Becomes |
 | --- | --- |
@@ -83,7 +83,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   match args.first().map(String::as_str) {
     Some("--mcp") => return Ok(runtime.block_on(host.serve_mcp_stdio())?),
     Some("tools" | "call") => {
-      match runtime.block_on(snapfire_fsr_host::mcp::command(&host.mcp(), &args)) {
+      match runtime.block_on(snapfire_fsr_host::tools::command(&host.tools(), &args)) {
         Ok(text) => println!("{text}"),
         Err(why) => {
           eprintln!("{why}");
@@ -109,10 +109,10 @@ During development point it at `target/debug/<name>` after `fsr build`, which wr
 
 A packaged app shows its users the same setup. On macOS, an app with tools has **Use with AI Agents…** under About in its application menu. It opens a panel with the Claude Code command in a monospaced box and buttons that copy it and the `mcpServers` entry for other clients. Both name the binary the app runs from. A sandboxed app's panel adds that the tools reach Downloads and the folders opened in its window.
 
-`[mcp]` in `app.toml` names the server and tells the client what the tools are for. Both are optional:
+`[tools]` in `app.toml` names the server and tells the client what the tools are for. Both are optional:
 
 ```toml
-[mcp]
+[tools]
 name = "Pymizer"              # default: [desktop] name, else "fsr"
 instructions = "Compresses images on this machine. Scores are SSIMULACRA2: 90 and up looks identical."
 ```
@@ -124,7 +124,7 @@ The version a client sees is `[desktop] version`, the same one `fsr package` wri
 A running application can serve the tools at `/__fsr/mcp`. It is off unless the configuration turns it on. It needs a token:
 
 ```toml
-[mcp]
+[tools]
 http = true
 token = "..."                 # required with http; keep it out of committed files
 ```

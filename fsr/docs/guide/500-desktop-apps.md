@@ -194,7 +194,7 @@ The Mac App Store takes only sandboxed apps. `[desktop] sandbox = true` signs th
 | `files.user-selected.read-write` | reading and writing what the user chooses in a dialog or drops on the app |
 | `files.bookmarks.app-scope` | keeping a chosen folder readable across launches |
 | `network.client` | WebKit's networking process, which the window's own pages go through |
-| `network.server` | only with `[mcp] http`, which listens |
+| `network.server` | only with `[tools] http`, which listens |
 | `files.downloads.read-write` | only with `folders = ["downloads"]` |
 | `assets.pictures.read-write` | only with `folders = ["pictures"]`; `music` and `movies` work the same way |
 
@@ -212,7 +212,7 @@ Signing for the store, with an Apple Distribution identity, a provisioning profi
 
 ## AI clients and scripts
 
-A packaged app can be used by an AI agent or a script as well as by a person. Mark native methods `#[mcp]` (chapter [207](207-ai-clients-and-the-command-line.md)) and have `main` check for `--mcp`, `tools` and `call` before it opens the window. Then the binary inside the app is the server and the command:
+A packaged app can be used by an AI agent or a script as well as by a person. Mark native methods `#[tool]` (chapter [207](207-ai-clients-and-the-command-line.md)) and have `main` check for `--mcp`, `tools` and `call` before it opens the window. Then the binary inside the app is the server and the command:
 
 ```sh
 claude mcp add pymizer -- /Applications/Pymizer.app/Contents/MacOS/pymizer --mcp
@@ -221,7 +221,7 @@ claude mcp add pymizer -- /Applications/Pymizer.app/Contents/MacOS/pymizer --mcp
 
 The tools file is part of the tree `fsr package` copies in, so the packaged binary offers the same tools as the development one. The app is also scriptable: each tool is an AppleScript command and, with `[desktop] shortcuts`, a Shortcuts action, as chapter 207 shows. Started that way the binary opens no window. It runs in production and reads the machine's own `session.toml` like the window does.
 
-With `[mcp] http = true` the window also answers `/__fsr/mcp` on `server.listen` while the pages stay on `app://`. Nothing else answers on that port. The token is in the same `session.toml` under `[mcp]`, made on first launch.
+With `[tools] http = true` the window also answers `/__fsr/mcp` on `server.listen` while the pages stay on `app://`. Nothing else answers on that port. The token is in the same `session.toml` under `[tools]`, made on first launch.
 
 ## `fsr package`
 
@@ -238,7 +238,7 @@ credits = "credits.html"             # .html or .rtf, shown in the About panel; 
 sandbox = true                       # sign for the App Sandbox; default false
 folders = ["downloads"]              # standard folders the sandbox opens: downloads, pictures, music, movies
 category = "graphics-design"         # LSApplicationCategoryType, which the Mac App Store requires
-shortcuts = true                     # the #[mcp] tools as Shortcuts actions; needs minimum_macos 13.0 and Xcode
+shortcuts = true                     # the #[tool] tools as Shortcuts actions; needs minimum_macos 13.0 and Xcode
 ```
 
 ```sh
