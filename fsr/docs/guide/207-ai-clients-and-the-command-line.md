@@ -107,6 +107,8 @@ claude mcp add pymizer -- /Applications/Pymizer.app/Contents/MacOS/pymizer --mcp
 
 During development point it at `target/debug/<name>` after `fsr build`, which writes the tools file the binary reads.
 
+A packaged app shows its users the same setup. On macOS, an app with tools has **Use with AI Agents…** under About in its application menu. It opens a panel with the Claude Code command in a monospaced box and buttons that copy it and the `mcpServers` entry for other clients. Both name the binary the app runs from. A sandboxed app's panel adds that the tools reach Downloads and the folders opened in its window.
+
 `[mcp]` in `app.toml` names the server and tells the client what the tools are for. Both are optional:
 
 ```toml

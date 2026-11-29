@@ -103,13 +103,15 @@ The folders the user chose to keep. On macOS each is a security-scoped bookmark,
 
 ### Menus
 
-* `menus(platform: Platform, name: &str) -> Vec<MenuSpec>`: the application's menu first on macOS with About above Quit. File first elsewhere, then Edit and History.
+* `menus(platform: Platform, name: &str, tools: bool) -> Vec<MenuSpec>`: the application's menu first on macOS with About above Quit. Use with AI Agents… sits under About when `tools`. File first elsewhere, then Edit and History.
 * `pub struct MenuSpec { pub title: String, pub entries: Vec<Entry> }`.
 * `pub enum Entry { Command(Command), About, Undo, Redo, Cut, Copy, Paste, SelectAll, Separator }`. `About` opens the system's About panel with the name and version from `Info.plist` and the `Credits.html` or `Credits.rtf` in `Contents/Resources`.
-* `pub enum Command { Back, Forward, Reload, Quit }`. `Command::ALL` lists the four.
+* `pub enum Command { Back, Forward, Reload, Quit, Agents }`. `Command::ALL` lists the five.
 * `shortcut(command: Command, platform: Platform) -> Option<&'static str>`, in muda's accelerator syntax. Windows' Quit has none.
 * `effect(command: Command) -> Effect`.
-* `pub enum Effect { Script(&'static str), Reload, Close }`. `Close` is handled as a close request.
+* `pub enum Effect { Script(&'static str), Reload, Close, Agents }`. `Close` is handled as a close request. `Agents` shows the AI client setup panel on macOS.
+* `pub struct AgentSetup { pub claude_code: String, pub json: String, pub text: String }`.
+* `agent_setup(name: &str, exe: &Path, sandboxed: bool) -> AgentSetup`: the `claude mcp add` command for `exe`, quoted when the path needs it, the `mcpServers` entry other clients take and the panel's text, which shows neither. `sandboxed` adds what the tools can reach. The server is named after `name` in lowercase with dashes.
 * `pub enum Platform { MacOs, Windows, Linux }`. `Platform::CURRENT` is the platform built for.
 
 ### AppMenu

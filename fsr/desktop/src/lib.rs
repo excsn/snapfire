@@ -16,6 +16,7 @@ use tao::platform::run_return::EventLoopExtRunReturn;
 use tao::window::WindowBuilder;
 use wry::WebViewBuilder;
 
+mod agents;
 mod app;
 mod bridge;
 mod folders;
@@ -26,6 +27,7 @@ mod scheme;
 mod scripting;
 mod window;
 
+pub use agents::{AgentSetup, agent_setup};
 pub use app::{Desktop, MachineSession, loader, machine_session, packaged_name};
 pub use bridge::{AppItem, AppMenu, BRIDGE_SCRIPT, Call, Method, bridge_call, check_menus, external_allowed, folder_to_show, menu_script, settle_script};
 pub use folders::{FOLDERS_FILE, Folders};
@@ -182,7 +184,11 @@ where
     builder.build_gtk(vbox)
   };
   let webview = webview.map_err(|e| failed("webview", &e))?;
-  let mut menus = menus::Menus::install(name, event_loop.create_proxy(), &shown).map_err(E::from)?;
+  #[cfg(target_os = "macos")]
+  let tools = scripting::has_tools();
+  #[cfg(not(target_os = "macos"))]
+  let tools = false;
+  let mut menus = menus::Menus::install(name, tools, event_loop.create_proxy(), &shown).map_err(E::from)?;
   let mut opened = Opened::default();
   let folders = Folders::here(name);
   opened.push(files);
@@ -213,6 +219,10 @@ where
         Some(Effect::Close) => {
           closed = true;
           *flow = ControlFlow::Exit;
+        }
+        Some(Effect::Agents) => {
+          #[cfg(target_os = "macos")]
+          agents::show(name);
         }
         None => {
           if let Some(page) = menus.app_item(&id) {

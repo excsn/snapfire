@@ -72,7 +72,7 @@ fn back_and_forward_walk_the_page_history_reload_reloads_and_quit_closes() {
 #[test]
 fn macos_leads_with_the_app_menu_and_windows_and_linux_with_file() {
   use desktop::Platform;
-  let titles = |platform| desktop::menus(platform, "Uploads").iter().map(|menu| menu.title.clone()).collect::<Vec<_>>();
+  let titles = |platform| desktop::menus(platform, "Uploads", false).iter().map(|menu| menu.title.clone()).collect::<Vec<_>>();
   assert_eq!(titles(Platform::MacOs), ["Uploads", "Edit", "History"]);
   assert_eq!(titles(Platform::Windows), ["File", "Edit", "History"]);
   assert_eq!(titles(Platform::Linux), ["File", "Edit", "History"]);
@@ -81,7 +81,7 @@ fn macos_leads_with_the_app_menu_and_windows_and_linux_with_file() {
 #[test]
 fn the_macos_app_menu_opens_with_about_and_the_others_have_none() {
   use desktop::{Command, Entry, Platform};
-  let first = |platform| desktop::menus(platform, "Uploads").remove(0).entries;
+  let first = |platform| desktop::menus(platform, "Uploads", false).remove(0).entries;
   assert_eq!(first(Platform::MacOs), [Entry::About, Entry::Separator, Entry::Command(Command::Quit)]);
   assert_eq!(first(Platform::Windows), [Entry::Command(Command::Quit)]);
   assert_eq!(first(Platform::Linux), [Entry::Command(Command::Quit)]);

@@ -71,6 +71,11 @@ fn json_of(value: &AnyObject, kind: ScriptKind) -> Result<Json, String> {
   }
 }
 
+/// Whether the window serves `#[mcp]` tools, so its menu offers their AI client setup.
+pub(crate) fn has_tools() -> bool {
+  SERVING.get().is_some()
+}
+
 /// Registers the command class over `server`. The first call wins; a window opens once per process.
 pub(crate) fn install(server: mcp::Server, runtime: tokio::runtime::Handle) {
   if server.tools().is_empty() {

@@ -12,10 +12,12 @@ pub enum Command {
   Forward,
   Reload,
   Quit,
+  /// Shows how an AI client starts the app's `#[mcp]` tools.
+  Agents,
 }
 
 impl Command {
-  pub const ALL: [Command; 4] = [Command::Back, Command::Forward, Command::Reload, Command::Quit];
+  pub const ALL: [Command; 5] = [Command::Back, Command::Forward, Command::Reload, Command::Quit, Command::Agents];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,6 +43,8 @@ pub enum Effect {
   Script(&'static str),
   Reload,
   Close,
+  /// The panel with the AI client setup.
+  Agents,
 }
 
 /// Quit closes the window as its close button does, so the work's stop runs.
@@ -50,6 +54,7 @@ pub fn effect(command: Command) -> Effect {
     Command::Forward => Effect::Script("history.forward()"),
     Command::Reload => Effect::Reload,
     Command::Quit => Effect::Close,
+    Command::Agents => Effect::Agents,
   }
 }
 
@@ -66,6 +71,7 @@ pub fn shortcut(command: Command, platform: Platform) -> Option<&'static str> {
     (_, Command::Reload) => Some("Ctrl+R"),
     (Platform::Windows, Command::Quit) => None,
     (Platform::Linux, Command::Quit) => Some("Ctrl+Q"),
+    (_, Command::Agents) => None,
   }
 }
 
@@ -77,6 +83,7 @@ fn label(command: Command, platform: Platform, name: &str) -> String {
     (Command::Quit, Platform::MacOs) => format!("Quit {name}"),
     (Command::Quit, Platform::Windows) => "Exit".to_owned(),
     (Command::Quit, Platform::Linux) => "Quit".to_owned(),
+    (Command::Agents, _) => "Use with AI Agents…".to_owned(),
   }
 }
 
@@ -102,10 +109,18 @@ pub enum Entry {
 }
 
 /// The menu bar on `platform`: the application's own menu first on macOS,
-/// with About above Quit, File first elsewhere, then Edit and History.
-pub fn menus(platform: Platform, name: &str) -> Vec<MenuSpec> {
+/// with About above Quit, File first elsewhere, then Edit and History. An
+/// app with `tools` offers their AI client setup under About on macOS.
+pub fn menus(platform: Platform, name: &str, tools: bool) -> Vec<MenuSpec> {
   let first = match platform {
-    Platform::MacOs => MenuSpec { title: name.to_owned(), entries: vec![Entry::About, Entry::Separator, Entry::Command(Command::Quit)] },
+    Platform::MacOs => {
+      let mut entries = vec![Entry::About];
+      if tools {
+        entries.push(Entry::Command(Command::Agents));
+      }
+      entries.extend([Entry::Separator, Entry::Command(Command::Quit)]);
+      MenuSpec { title: name.to_owned(), entries }
+    }
     Platform::Windows | Platform::Linux => MenuSpec { title: "File".to_owned(), entries: vec![Entry::Command(Command::Quit)] },
   };
   vec![
@@ -125,13 +140,13 @@ pub(crate) struct Menus {
 }
 
 impl Menus {
-  pub(crate) fn install(name: &str, proxy: EventLoopProxy<Shown>, window: &tao::window::Window) -> Result<Self, Error> {
+  pub(crate) fn install(name: &str, tools: bool, proxy: EventLoopProxy<Shown>, window: &tao::window::Window) -> Result<Self, Error> {
     use muda::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
     let failed = |e: muda::Error| Error(format!("desktop: menu: {e}"));
     let platform = Platform::CURRENT;
     let bar = Menu::new();
     let mut commands = Vec::new();
-    for spec in menus(platform, name) {
+    for spec in menus(platform, name, tools) {
       let submenu = Submenu::new(&spec.title, true);
       for entry in spec.entries {
         let added = match entry {
