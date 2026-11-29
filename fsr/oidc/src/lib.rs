@@ -2,6 +2,8 @@
 //! any issuer's discovery document (OpenID Connect Core 1.0 section 3.1, RFC 7636), the ID token
 //! verified against the issuer's published keys and the tokens refreshed with its refresh token.
 
+#![forbid(unsafe_code)]
+
 mod jwt;
 
 use std::collections::BTreeMap;

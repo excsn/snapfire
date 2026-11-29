@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 pub mod actions;
 pub mod assembler;
 pub mod cache;

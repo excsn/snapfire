@@ -1,6 +1,8 @@
 //! Passkeys as an `IdentityProvider`: WebAuthn sign-in and enrolment with the relying party's
 //! checks done over `ring` and the credentials kept in a `PasskeyStore`.
 
+#![forbid(unsafe_code)]
+
 mod store;
 pub mod webauthn;
 

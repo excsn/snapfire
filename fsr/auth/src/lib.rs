@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 mod auth;
 mod compose;
 mod dev;

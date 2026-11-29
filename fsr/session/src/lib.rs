@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 mod codec;
 mod csrf;
 mod keyring;

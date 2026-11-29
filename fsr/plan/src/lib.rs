@@ -2,6 +2,8 @@
 //! its own format rather than serde on the runtime types, so the file can gain
 //! a field without the vocabulary crate gaining a dependency.
 
+#![forbid(unsafe_code)]
+
 use snapfire_fsr_core::{CacheKey, DataSourceId, ModuleId, NodeId, PlanNode, SlotName};
 use snapfire_fsr_ir::ast::Consts;
 use snapfire_fsr_ir::{Body, Component};
