@@ -763,3 +763,275 @@ fn snake(name: &str) -> String {
   }
   out
 }
+
+/// How a field or variant is named in the serialized form: `#[serde(rename = "...")]`, else the container's
+/// `rename_all` applied, else the Rust name. `None` for a field serde leaves out.
+struct SerdeName {
+  name: Option<String>,
+  skip: bool,
+}
+
+fn serde_rename_all(attrs: &[syn::Attribute]) -> syn::Result<Option<String>> {
+  let mut rule = None;
+  for attr in attrs.iter().filter(|a| a.path().is_ident("serde")) {
+    attr.parse_nested_meta(|meta| {
+      if meta.path.is_ident("rename_all") {
+        rule = Some(meta.value()?.parse::<syn::LitStr>()?.value());
+      } else if meta.input.peek(syn::Token![=]) {
+        meta.value()?.parse::<syn::Expr>()?;
+      } else if meta.input.peek(syn::token::Paren) {
+        meta.parse_nested_meta(|inner| {
+          if inner.input.peek(syn::Token![=]) {
+            inner.value()?.parse::<syn::Expr>()?;
+          }
+          Ok(())
+        })?;
+      }
+      Ok(())
+    })?;
+  }
+  Ok(rule)
+}
+
+fn serde_name(attrs: &[syn::Attribute]) -> syn::Result<SerdeName> {
+  let mut out = SerdeName { name: None, skip: false };
+  for attr in attrs.iter().filter(|a| a.path().is_ident("serde")) {
+    attr.parse_nested_meta(|meta| {
+      if meta.path.is_ident("rename") {
+        if meta.input.peek(syn::Token![=]) {
+          out.name = Some(meta.value()?.parse::<syn::LitStr>()?.value());
+        } else {
+          meta.parse_nested_meta(|inner| {
+            let value = inner.value()?.parse::<syn::LitStr>()?.value();
+            if inner.path.is_ident("serialize") {
+              out.name = Some(value);
+            }
+            Ok(())
+          })?;
+        }
+      } else if meta.path.is_ident("skip") || meta.path.is_ident("skip_serializing") {
+        out.skip = true;
+      } else if meta.path.is_ident("flatten") {
+        return Err(meta.error("`Options` lists a struct's own keys; a flattened field is not supported"));
+      } else if meta.input.peek(syn::Token![=]) {
+        meta.value()?.parse::<syn::Expr>()?;
+      } else if meta.input.peek(syn::token::Paren) {
+        meta.parse_nested_meta(|inner| {
+          if inner.input.peek(syn::Token![=]) {
+            inner.value()?.parse::<syn::Expr>()?;
+          }
+          Ok(())
+        })?;
+      }
+      Ok(())
+    })?;
+  }
+  Ok(out)
+}
+
+/// `words` joined as serde's `rename_all` rule writes them.
+fn cased(words: &[String], rule: &str) -> Option<String> {
+  let capital = |w: &String| {
+    let mut chars = w.chars();
+    chars.next().map(|first| first.to_uppercase().chain(chars).collect::<String>()).unwrap_or_default()
+  };
+  Some(match rule {
+    "lowercase" => words.concat(),
+    "UPPERCASE" => words.concat().to_uppercase(),
+    "PascalCase" => words.iter().map(capital).collect(),
+    "camelCase" => words.iter().enumerate().map(|(i, w)| if i == 0 { w.clone() } else { capital(w) }).collect(),
+    "snake_case" => words.join("_"),
+    "SCREAMING_SNAKE_CASE" => words.join("_").to_uppercase(),
+    "kebab-case" => words.join("-"),
+    "SCREAMING-KEBAB-CASE" => words.join("-").to_uppercase(),
+    _ => return None,
+  })
+}
+
+/// A snake_case field name's words, lowercased.
+fn field_words(name: &str) -> Vec<String> {
+  name.strip_prefix("r#").unwrap_or(name).split('_').filter(|w| !w.is_empty()).map(str::to_lowercase).collect()
+}
+
+/// A PascalCase variant name's words, lowercased.
+fn variant_words(name: &str) -> Vec<String> {
+  let mut words: Vec<String> = Vec::new();
+  for c in name.strip_prefix("r#").unwrap_or(name).chars() {
+    if c.is_uppercase() || words.is_empty() {
+      words.push(String::new());
+    }
+    words.last_mut().expect("a word").extend(c.to_lowercase());
+  }
+  words
+}
+
+/// The serialized name of a field (`variant` false) or a variant under `rule`. serde keeps a field's underscores for
+/// `lowercase` and `UPPERCASE` and runs a variant's words together, and so does this.
+fn serialized_name(name: &str, rule: Option<&str>, variant: bool) -> syn::Result<String> {
+  let bare = name.strip_prefix("r#").unwrap_or(name);
+  let Some(rule) = rule else { return Ok(bare.to_owned()) };
+  let words = if variant { variant_words(bare) } else { field_words(bare) };
+  let named = match (variant, rule) {
+    (false, "lowercase") => Some(bare.to_lowercase()),
+    (false, "UPPERCASE") => Some(bare.to_uppercase()),
+    _ => cased(&words, rule),
+  };
+  named.ok_or_else(|| syn::Error::new(proc_macro2::Span::call_site(), format!("`rename_all = \"{rule}\"` is not a serde rule")))
+}
+
+/// A field's `///` lines joined with spaces.
+fn doc_text(attrs: &[syn::Attribute]) -> String {
+  let lines: Vec<String> = attrs
+    .iter()
+    .filter(|a| a.path().is_ident("doc"))
+    .filter_map(|a| match &a.meta {
+      syn::Meta::NameValue(nv) => match &nv.value {
+        syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(s), .. }) => Some(s.value().trim().to_owned()),
+        _ => None,
+      },
+      _ => None,
+    })
+    .filter(|line| !line.is_empty())
+    .collect();
+  lines.join(" ")
+}
+
+#[derive(Default)]
+struct OptionAttrs {
+  min: Option<f64>,
+  max: Option<f64>,
+  choices: Option<String>,
+  skip: bool,
+}
+
+fn number_of(meta: &syn::meta::ParseNestedMeta) -> syn::Result<f64> {
+  let expr: syn::Expr = meta.value()?.parse()?;
+  let (negative, lit) = match &expr {
+    syn::Expr::Unary(syn::ExprUnary { op: syn::UnOp::Neg(_), expr, .. }) => (true, expr.as_ref()),
+    other => (false, other),
+  };
+  let value = match lit {
+    syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(i), .. }) => i.base10_parse::<f64>()?,
+    syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Float(f), .. }) => f.base10_parse::<f64>()?,
+    other => return Err(syn::Error::new_spanned(other, "a number")),
+  };
+  Ok(if negative { -value } else { value })
+}
+
+fn option_attrs(attrs: &[syn::Attribute]) -> syn::Result<OptionAttrs> {
+  let mut out = OptionAttrs::default();
+  for attr in attrs.iter().filter(|a| a.path().is_ident("option")) {
+    attr.parse_nested_meta(|meta| {
+      if meta.path.is_ident("min") {
+        out.min = Some(number_of(&meta)?);
+      } else if meta.path.is_ident("max") {
+        out.max = Some(number_of(&meta)?);
+      } else if meta.path.is_ident("choices") {
+        out.choices = Some(meta.value()?.parse::<syn::LitStr>()?.value());
+      } else if meta.path.is_ident("skip") {
+        out.skip = true;
+      } else {
+        return Err(meta.error("`option` takes `min = n`, `max = n`, `choices = \"a, b\"` or `skip`"));
+      }
+      Ok(())
+    })?;
+  }
+  Ok(out)
+}
+
+/// `Options` for a settings struct: each field serde writes, under the name serde writes it, with the kind its type
+/// lists as, its value in `Default::default()` and its `///` text. `#[option(min = n, max = n)]` gives a range,
+/// `#[option(choices = "a, b")]` the values a string takes and `#[option(skip)]` leaves a field out. On a unit enum it
+/// is `OptionKind`: a string taking each variant's serde name.
+#[proc_macro_derive(Options, attributes(option))]
+pub fn options(item: TokenStream) -> TokenStream {
+  let input = parse_macro_input!(item as syn::DeriveInput);
+  match options_impl(&input) {
+    Ok(tokens) => tokens.into(),
+    Err(e) => e.to_compile_error().into(),
+  }
+}
+
+fn options_impl(input: &syn::DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
+  let ident = &input.ident;
+  let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
+  let rule = serde_rename_all(&input.attrs)?;
+  match &input.data {
+    syn::Data::Enum(data) => {
+      let mut names = Vec::new();
+      for variant in &data.variants {
+        if !matches!(variant.fields, syn::Fields::Unit) {
+          return Err(syn::Error::new_spanned(variant, "`Options` on an enum lists unit variants as a string's values"));
+        }
+        let serde = serde_name(&variant.attrs)?;
+        if serde.skip {
+          continue;
+        }
+        names.push(match serde.name {
+          Some(name) => name,
+          None => serialized_name(&variant.ident.to_string(), rule.as_deref(), true)?,
+        });
+      }
+      Ok(quote! {
+        impl #impl_generics ::snapfire_fsr_core::options::OptionKind for #ident #ty_generics #where_clause {
+          fn kind() -> &'static str {
+            "string"
+          }
+
+          fn values() -> ::std::vec::Vec<::std::string::String> {
+            ::std::vec![#(::std::string::String::from(#names)),*]
+          }
+        }
+      })
+    }
+    syn::Data::Struct(syn::DataStruct { fields: syn::Fields::Named(fields), .. }) => {
+      let mut entries = Vec::new();
+      for field in &fields.named {
+        let serde = serde_name(&field.attrs)?;
+        let attrs = option_attrs(&field.attrs)?;
+        if serde.skip || attrs.skip {
+          continue;
+        }
+        let rust = field.ident.as_ref().expect("named").to_string();
+        let key = match serde.name {
+          Some(name) => name,
+          None => serialized_name(&rust, rule.as_deref(), false)?,
+        };
+        let ty = &field.ty;
+        let description = doc_text(&field.attrs);
+        let min = match attrs.min {
+          Some(n) => quote! { ::std::option::Option::Some(#n) },
+          None => quote! { ::std::option::Option::None },
+        };
+        let max = match attrs.max {
+          Some(n) => quote! { ::std::option::Option::Some(#n) },
+          None => quote! { ::std::option::Option::None },
+        };
+        let values = match attrs.choices {
+          Some(list) => quote! { ::snapfire_fsr_core::options::choices(#list) },
+          None => quote! { <#ty as ::snapfire_fsr_core::options::OptionKind>::values() },
+        };
+        entries.push(quote! {
+          ::snapfire_fsr_core::options::OptionInfo {
+            key: ::std::string::String::from(#key),
+            kind: ::std::string::String::from(<#ty as ::snapfire_fsr_core::options::OptionKind>::kind()),
+            default: ::snapfire_fsr_core::options::default_text(defaults.get(#key)),
+            min: #min,
+            max: #max,
+            values: #values,
+            description: ::std::string::String::from(#description),
+          }
+        });
+      }
+      Ok(quote! {
+        impl #impl_generics ::snapfire_fsr_core::options::Options for #ident #ty_generics #where_clause {
+          fn options() -> ::std::vec::Vec<::snapfire_fsr_core::options::OptionInfo> {
+            let defaults = ::snapfire_fsr_core::options::serialized(&<Self as ::std::default::Default>::default());
+            ::std::vec![#(#entries),*]
+          }
+        }
+      })
+    }
+    _ => Err(syn::Error::new_spanned(input, "`Options` is for a struct with named fields or a unit enum")),
+  }
+}

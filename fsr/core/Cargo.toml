@@ -26,6 +26,7 @@ xxhash-rust = { version = "0.8", features = ["xxh3"] }
 
 [dev-dependencies]
 snapfire_fsr_test_internal = { path = "../test_internal" }
+snapfire_fsr_macros = { path = "../macros" }
 serde = { version = "1", features = ["derive"] }
 proptest = "1"
 criterion = "0.8"

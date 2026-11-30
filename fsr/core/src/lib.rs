@@ -8,6 +8,7 @@ pub mod lock;
 mod fingerprint;
 pub mod module_id;
 pub mod node;
+pub mod options;
 pub mod plan;
 pub mod record;
 pub mod time;
