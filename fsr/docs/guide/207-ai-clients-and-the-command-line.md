@@ -102,7 +102,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 Then point the AI client at the binary. For Claude Code:
 
 ```sh
-claude mcp add pymizer -- /Applications/Pymizer.app/Contents/MacOS/pymizer --mcp
+claude mcp add --scope user pymizer -- /Applications/Pymizer.app/Contents/MacOS/pymizer --mcp
 ```
 
 During development point it at `target/debug/<name>` after `fsr build`, which writes the tools file the binary reads.

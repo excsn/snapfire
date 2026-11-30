@@ -15,7 +15,7 @@ pub struct AgentSetup {
 pub fn agent_setup(name: &str, exe: &Path, sandboxed: bool) -> AgentSetup {
   let server = server_name(name);
   let binary = exe.display().to_string();
-  let claude_code = format!("claude mcp add {server} -- {} --mcp", shell_word(&binary));
+  let claude_code = format!("claude mcp add --scope user {server} -- {} --mcp", shell_word(&binary));
   let json = serde_json::to_string_pretty(&serde_json::json!({ "mcpServers": { &server: { "command": binary, "args": ["--mcp"] } } })).unwrap_or_default();
   let mut text = "Copy the command for Claude Code, or the server entry for Claude Desktop, Cursor and other MCP clients.".to_owned();
   if sandboxed {

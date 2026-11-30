@@ -215,7 +215,7 @@ Signing for the store, with an Apple Distribution identity, a provisioning profi
 A packaged app can be used by an AI agent or a script as well as by a person. Mark native methods `#[tool]` (chapter [207](207-ai-clients-and-the-command-line.md)) and have `main` check for `--mcp`, `tools` and `call` before it opens the window. Then the binary inside the app is the server and the command:
 
 ```sh
-claude mcp add pymizer -- /Applications/Pymizer.app/Contents/MacOS/pymizer --mcp
+claude mcp add --scope user pymizer -- /Applications/Pymizer.app/Contents/MacOS/pymizer --mcp
 /Applications/Pymizer.app/Contents/MacOS/pymizer call tools_measure path=photo.png target=85
 ```
 

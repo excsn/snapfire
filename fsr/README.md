@@ -105,7 +105,7 @@ impl Tools {
 `fsr build` turns the mark, the doc comment and the signature into an MCP tool with its input and output schemas. The application's binary then answers in three ways:
 
 ```sh
-claude mcp add pymizer -- /Applications/Pymizer.app/Contents/MacOS/pymizer --mcp   # an AI client over stdio
+claude mcp add --scope user pymizer -- /Applications/Pymizer.app/Contents/MacOS/pymizer --mcp   # an AI client over stdio
 pymizer tools                                                                       # the tools, from a terminal
 pymizer call tools_measure path=photo.png 'settings={"codec":{"kind":"avif"}}' target=85
 ```
