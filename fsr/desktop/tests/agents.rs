@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use snapfire_fsr_desktop::{Command, Effect, Entry, Platform, agent_setup, effect, menus};
+use snapfire_fsr_desktop::{Command, CommandsPanel, Copyable, Effect, Entry, Platform, agent_setup, effect, menus, sandboxed, shell_word};
 
 #[test]
 fn an_app_with_tools_offers_its_ai_agent_setup_in_the_application_menu() {
@@ -23,4 +23,39 @@ fn the_setup_names_the_binary_the_app_runs_from() {
   let spaced = agent_setup("Photo Tool", Path::new("/Applications/Photo Tool.app/Contents/MacOS/photo-tool"), true);
   assert_eq!(spaced.claude_code, "claude mcp add --scope user photo-tool -- '/Applications/Photo Tool.app/Contents/MacOS/photo-tool' --mcp");
   assert!(spaced.text.contains("Downloads") && spaced.text.contains("folders you opened"), "a sandboxed app says what its tools reach: {}", spaced.text);
+}
+
+#[test]
+fn the_agent_panel_is_a_commands_panel_showing_the_claude_code_command_with_both_copyable() {
+  let setup = agent_setup("Pymizer", Path::new("/Applications/Pymizer.app/Contents/MacOS/pymizer"), false);
+  assert_eq!(
+    setup.panel("Pymizer"),
+    CommandsPanel {
+      title: "Use Pymizer with AI Agents".to_owned(),
+      text: setup.text.clone(),
+      commands: vec![
+        Copyable { label: "Copy Claude Code Command".to_owned(), text: setup.claude_code.clone() },
+        Copyable { label: "Copy Server JSON".to_owned(), text: setup.json.clone() },
+      ],
+    }
+  );
+}
+
+#[test]
+fn a_word_is_quoted_for_a_shell_only_when_it_needs_it() {
+  assert_eq!(shell_word("/Applications/Pymizer.app/Contents/MacOS/pymizer"), "/Applications/Pymizer.app/Contents/MacOS/pymizer");
+  assert_eq!(shell_word("/Applications/Texture Packer FSR.app/Contents/MacOS/texture-packer"), "'/Applications/Texture Packer FSR.app/Contents/MacOS/texture-packer'");
+  assert_eq!(shell_word("it's"), r"'it'\''s'");
+  assert_eq!(shell_word("$HOME"), "'$HOME'");
+  assert_eq!(shell_word(""), "''", "an empty word is still one word");
+}
+
+#[test]
+fn an_app_is_sandboxed_when_the_system_gave_it_a_container() {
+  // SAFETY: nextest runs each test in its own process, so nothing else reads the environment meanwhile.
+  unsafe { std::env::remove_var("APP_SANDBOX_CONTAINER_ID") };
+  assert!(!sandboxed());
+  // SAFETY: as above.
+  unsafe { std::env::set_var("APP_SANDBOX_CONTAINER_ID", "com.example.tool") };
+  assert!(sandboxed());
 }

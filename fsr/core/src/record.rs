@@ -215,6 +215,7 @@ scalar! {
   f32 => Type::F32,
   f64 => Type::F64,
   String => Type::Str,
+  std::path::PathBuf => Type::Str,
   crate::Dynamic => Type::Dynamic,
   str => Type::Str,
 }
@@ -347,6 +348,12 @@ impl FromNativeValue for String {
   }
 }
 
+impl FromNativeValue for std::path::PathBuf {
+  fn from_native_value(value: Value) -> Option<Self> {
+    String::from_native_value(value).map(std::path::PathBuf::from)
+  }
+}
+
 impl FromNativeValue for bool {
   fn from_native_value(value: Value) -> Option<Self> {
     match value {
@@ -435,6 +442,12 @@ impl IntoNativeValue for () {
 impl IntoNativeValue for String {
   fn into_native_value(self) -> Value {
     Value::str(self)
+  }
+}
+
+impl IntoNativeValue for std::path::PathBuf {
+  fn into_native_value(self) -> Value {
+    Value::str(self.display().to_string())
   }
 }
 

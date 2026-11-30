@@ -110,3 +110,31 @@ fn an_app_with_no_marked_method_writes_an_empty_list() {
   let dir = src("none", "pub struct Plain;\n\n#[native]\nimpl Plain {\n  pub fn one(&self) -> String {\n    todo!()\n  }\n}\n");
   assert!(tools(&dir).is_empty());
 }
+
+#[test]
+fn a_path_argument_or_field_is_a_string_in_the_path_format() {
+  let dir = src(
+    "paths",
+    r#"
+pub struct Job {
+  pub sprites: Vec<std::path::PathBuf>,
+  pub name: String,
+}
+
+pub struct Packer;
+
+#[native]
+impl Packer {
+  #[tool]
+  pub async fn pack(&self, job: Job, out: PathBuf, also: Option<PathBuf>) -> String {
+    todo!()
+  }
+}
+"#,
+  );
+  let schema = &tools(&dir)[0]["inputSchema"];
+  assert_eq!(schema["properties"]["out"], json!({"type":"string","format":"path"}));
+  assert_eq!(schema["properties"]["also"], json!({"type":["string","null"],"format":"path"}));
+  assert_eq!(schema["properties"]["job"]["properties"]["sprites"], json!({"type":"array","items":{"type":"string","format":"path"}}));
+  assert_eq!(schema["properties"]["job"]["properties"]["name"], json!({"type":"string"}));
+}

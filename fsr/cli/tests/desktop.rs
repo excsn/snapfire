@@ -241,3 +241,32 @@ fn show_in_folder_opens_a_folder_itself_and_a_file_by_its_folder() {
   assert_eq!(desktop::folder_to_show(&dir.join("missing.png")), None);
   std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_bridge_call_reads_remember_remembered_files_and_request_access() {
+  use desktop::Method;
+  let remember = desktop::bridge_call(r#"{"id":1,"method":"remember","args":{"paths":["/art/hero.ftpp"]}}"#).unwrap();
+  assert_eq!(remember.method, Method::Remember { paths: vec!["/art/hero.ftpp".to_owned()], create: false });
+  let created = desktop::bridge_call(r#"{"id":2,"method":"remember","args":{"paths":["/art/new.ftpp"],"create":true}}"#).unwrap();
+  assert_eq!(created.method, Method::Remember { paths: vec!["/art/new.ftpp".to_owned()], create: true });
+  assert!(desktop::bridge_call(r#"{"id":3,"method":"remember","args":{}}"#).unwrap_err().1.contains("paths"));
+  assert_eq!(desktop::bridge_call(r#"{"id":4,"method":"rememberedFiles"}"#).unwrap().method, Method::RememberedFiles);
+  let access = desktop::bridge_call(r#"{"id":5,"method":"requestAccess","args":{"paths":["/art/a.png","/art/b.png"],"reason":"The project's sprites"}}"#).unwrap();
+  assert_eq!(access.method, Method::RequestAccess { paths: vec!["/art/a.png".to_owned(), "/art/b.png".to_owned()], reason: Some("The project's sprites".to_owned()) });
+  assert!(desktop::bridge_call(r#"{"id":6,"method":"requestAccess","args":{"reason":"x"}}"#).unwrap_err().1.contains("paths"));
+}
+
+#[test]
+fn a_bridge_call_reads_is_sandboxed_copy_text_and_show_commands() {
+  use desktop::{CommandsPanel, Copyable, Method};
+  assert_eq!(desktop::bridge_call(r#"{"id":1,"method":"isSandboxed"}"#).unwrap().method, Method::IsSandboxed);
+  assert_eq!(desktop::bridge_call(r#"{"id":2,"method":"copyText","args":{"text":"fsr --version"}}"#).unwrap().method, Method::CopyText { text: "fsr --version".to_owned() });
+  assert!(desktop::bridge_call(r#"{"id":3,"method":"copyText","args":{}}"#).unwrap_err().1.contains("text"));
+  let shown = desktop::bridge_call(r#"{"id":4,"method":"showCommands","args":{"title":"Install the CLI","text":"Run it in a terminal.","commands":[{"label":"Copy Command","text":"ln -s a b"}]}}"#).unwrap();
+  assert_eq!(
+    shown.method,
+    Method::ShowCommands(CommandsPanel { title: "Install the CLI".to_owned(), text: "Run it in a terminal.".to_owned(), commands: vec![Copyable { label: "Copy Command".to_owned(), text: "ln -s a b".to_owned() }] })
+  );
+  assert!(desktop::bridge_call(r#"{"id":5,"method":"showCommands","args":{"title":"x","commands":[]}}"#).unwrap_err().1.contains("commands"), "a panel copies at least one command");
+  assert!(desktop::bridge_call(r#"{"id":6,"method":"showCommands","args":{"commands":[{"label":"a","text":"b"}]}}"#).unwrap_err().1.contains("title"));
+}

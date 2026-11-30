@@ -11,7 +11,10 @@ use snapfire_fsr_core::{Value, ValueMap};
 use snapfire_fsr_runtime::{NativeHandle, Natives};
 
 pub mod mcp;
+pub mod reach;
 pub mod script;
+
+pub use reach::{Reach, on_denied, reach};
 
 /// Where `fsr build` writes the tools, under the application directory.
 pub const TOOLS_FILE: &str = "generated/tools.json";
@@ -56,12 +59,19 @@ pub struct Server {
   name: String,
   version: String,
   instructions: Option<String>,
+  window: bool,
 }
 
 impl Server {
   /// `name`, `version` and `instructions` are what an MCP client is told about the server.
   pub fn new(tools: Vec<Tool>, natives: Arc<Natives>, name: impl Into<String>, version: impl Into<String>, instructions: Option<String>) -> Self {
-    Server { tools: Arc::new(tools), natives: NativeHandle::new(natives), name: name.into(), version: version.into(), instructions }
+    Server { tools: Arc::new(tools), natives: NativeHandle::new(natives), name: name.into(), version: version.into(), instructions, window: false }
+  }
+
+  /// Whether the application has a window, where a refused path argument tells the user to open its folder.
+  pub fn in_window(mut self, window: bool) -> Self {
+    self.window = window;
+    self
   }
 
   pub fn tools(&self) -> &[Tool] {
@@ -86,6 +96,11 @@ impl Server {
       },
       Some(_) => return Err("`arguments` is an object".to_owned()),
     };
+    let mut paths = Vec::new();
+    reach::path_arguments(&tool.input_schema, params.get("arguments").unwrap_or(&Json::Null), &mut paths);
+    if let Some(why) = reach::refusal(&paths, &self.name, self.window) {
+      return Ok(failed(&why));
+    }
     let answered = match self.natives.call_sync(&tool.module, &tool.method, args.clone()) {
       Some(answered) => answered,
       None => self.natives.call(&tool.module, &tool.method, args).await,

@@ -59,3 +59,47 @@ fn only_a_folder_is_remembered() {
   let err = Folders::at(&data).remember(&file).unwrap_err().to_string();
   assert!(err.contains("not a folder"), "{err}");
 }
+
+#[test]
+fn a_remembered_file_is_restored_by_a_later_launch_and_listed_apart_from_the_folders() {
+  let data = scratch("files");
+  let project = scratch("project").join("hero.ftpp");
+  std::fs::write(&project, b"{}").unwrap();
+  let photos = scratch("photos-beside");
+  let folders = Folders::at(&data);
+  folders.remember(&photos).unwrap();
+  folders.remember_file(&project).unwrap();
+  folders.remember_file(&project).unwrap();
+  assert_eq!(folders.paths(), vec![photos.clone()], "a kept file is not a folder");
+  assert_eq!(folders.files(), vec![project.clone()], "a file is kept once");
+
+  let later = Folders::at(&data);
+  assert_eq!(later.restore(), vec![photos, project.clone()], "a new process resolves the folders and the files");
+  assert!(later.forget(&project).unwrap());
+  assert!(Folders::at(&data).files().is_empty());
+}
+
+#[test]
+fn a_file_that_is_gone_is_dropped_when_the_others_are_restored() {
+  let data = scratch("file-gone");
+  let holder = scratch("file-holder");
+  let (kept, removed) = (holder.join("kept.ftpp"), holder.join("removed.ftpp"));
+  std::fs::write(&kept, b"{}").unwrap();
+  std::fs::write(&removed, b"{}").unwrap();
+  let folders = Folders::at(&data);
+  folders.remember_file(&kept).unwrap();
+  folders.remember_file(&removed).unwrap();
+  std::fs::remove_file(&removed).unwrap();
+  assert_eq!(Folders::at(&data).restore(), vec![kept.clone()]);
+  assert_eq!(Folders::at(&data).files(), vec![kept]);
+}
+
+#[test]
+fn only_a_file_is_remembered_as_a_file() {
+  let data = scratch("not-file");
+  let err = Folders::at(&data).remember_file(&scratch("a-folder")).unwrap_err().to_string();
+  assert!(err.contains("not a file"), "{err}");
+  let missing = scratch("missing-holder").join("never-written.ftpp");
+  let err = Folders::at(&data).remember_file(&missing).unwrap_err().to_string();
+  assert!(err.contains("not a file"), "{err}");
+}

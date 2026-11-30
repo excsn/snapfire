@@ -33,12 +33,18 @@ The window installs a bridge before the page's scripts run. A page reaches it th
 | Call | What it does | Answers |
 | --- | --- | --- |
 | `isDesktop()` | whether the page is in a desktop window | `boolean` |
-| `openFile({ multiple, filters })` | the system's open dialog | the chosen paths or `null` |
+| `openFile({ multiple, filters, remember })` | the system's open dialog; `remember` keeps each file readable on later launches | the chosen paths or `null` |
 | `openFolder({ title, directory, remember })` | the system's folder dialog; `remember` keeps the folder readable on later launches | the chosen path or `null` |
 | `allowedFolders()` | the folders kept with `remember` | their paths |
-| `forgetFolder(path)` | stops keeping one | whether it was kept |
-| `saveFile({ name, directory, filters })` | the system's save dialog, which asks before replacing a file | the chosen path or `null` |
+| `forgetFolder(path)` | stops keeping a folder or a file | whether it was kept |
+| `remember(paths)` | keeps files or folders the app can read now, such as those `onOpenFiles` hands over | nothing |
+| `rememberedFiles()` | the files kept with `remember` | their paths |
+| `requestAccess(paths, { reason })` | the folder dialog for the folders holding the paths the app cannot read | `{ granted, missing, absent }` |
+| `saveFile({ name, directory, filters, remember })` | the system's save dialog, which asks before replacing a file; `remember` writes an empty file where none was and keeps it | the chosen path or `null` |
 | `showInFolder(path)` | Finder opened on the file's folder | nothing |
+| `isSandboxed()` | whether the app runs in the App Sandbox | `boolean` |
+| `copyText(text)` | the text put on the system clipboard | nothing |
+| `showCommands({ title, text, commands })` | a panel showing the first command, with a button that copies each | the index copied or `null` |
 | `openExternal(url)` | an `http`, `https` or `mailto` link handed to the system | nothing |
 | `onOpenFiles(listener)` | the files macOS opens with a packaged app | a function that stops listening |
 | `setMenus(menus)` | the page's own menus in the menu bar, in place of those it set before | nothing |
@@ -207,6 +213,23 @@ const folder = await openFolder({ title: "Open a folder of images", remember: tr
 ```
 
 The folder is kept as a security-scoped bookmark in the app's data directory, which in the sandbox is inside its container. `loader` restores the bookmarks each time the binary starts, before the host reads anything. That includes the binary an AI client starts with `--mcp`, so a tool can read a folder the user opened in the window once. A folder that was moved is found under its new path. One that was deleted is dropped. `allowedFolders` and `forgetFolder` let the page show the list and remove from it.
+
+A single file is kept the same way. A list of recent projects stays openable when every project is kept as it is opened or saved:
+
+```tsx
+const chosen = await openFile({ filters: [{ name: "Project", extensions: ["ftpp"] }], remember: true });
+const saved = await saveFile({ name: "hero.ftpp", remember: true });
+onOpenFiles((paths) => remember(paths));
+const recent = await rememberedFiles();
+```
+
+A project that names other files, such as the sprites it packs, asks for the ones the app cannot read after it is opened:
+
+```tsx
+const access = await requestAccess(project.sprites, { reason: "This project's sprites are outside the folders Texture Packer can read" });
+```
+
+`requestAccess` opens the folder dialog once for each group of unreadable paths, in the deepest folder that holds the group. It keeps the folder the user chooses. A group is the paths under one folder of the home folder, of a volume or of the root. The answer lists the paths the app can read now, those still refused and those with nothing there. A path directly in the home folder, a volume or the root is never asked for.
 
 Signing for the store, with an Apple Distribution identity, a provisioning profile and an installer package, is not part of `fsr package` yet.
 

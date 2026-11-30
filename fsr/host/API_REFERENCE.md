@@ -1377,9 +1377,13 @@ The native methods `fsr build` read as `#[tool]`, offered over MCP, as AppleScri
 * `tools::read_tools(app: &Path) -> Result<Vec<Tool>, String>`.
 * `pub struct tools::Server`, `Clone`: the tools of one host and the natives that answer them.
   * `Server::new(tools: Vec<Tool>, natives: Arc<Natives>, name, version, instructions: Option<String>) -> Server`. `name`, `version` and `instructions` are what an MCP client is told.
+  * `Server::in_window(self, window: bool) -> Server`: whether a refused path tells the user to open its folder in the app's window. The host sets it when the configuration has `[desktop]`.
   * `Server::tools(&self) -> &[Tool]`.
   * `async fn Server::call_tool(&self, tool: &str, arguments: Json) -> Result<Json, String>`: one call, answering MCP's call result. It answers `content` with the answer as JSON text and `structuredContent` when the answer is an object. `isError` is true when the answer has a non-empty `error` string or the native refused the call. An unknown tool is `Err`.
 * `Host::tools(&self) -> tools::Server`: the tools over this host's natives, as of the last reload.
+* Before a call, every argument the input schema marks `"format": "path"`, through arrays and nested objects, is checked with `reach`. A path not there yet is checked through the nearest folder above it that is. When one is refused, the `on_denied` refresh runs once and the paths are checked again. A path still refused answers an `isError` result naming the folder: "`<path>` is outside the folders `<name>` can reach. Open `<folder>` in `<name>`'s window, then call the tool again."
+* `pub enum tools::Reach { Reachable, Denied, Absent }`. `tools::reach(path: &Path) -> Reach`: whether this process reads a folder's listing or a file's bytes. `Absent` when nothing is at the path.
+* `tools::on_denied(refresh: impl Fn() + Send + Sync + 'static)`: runs before a path argument is refused. The first call wins.
 * `async fn tools::command(server: &Server, args: &[String]) -> Result<String, String>`: the command line.
   * `["tools"]` lists each tool with the first sentence of its description and one `key=<type>` line per argument, `(optional)` when not required.
   * `["call", tool, "key=value", ...]` reads each value as its schema's type says: a number, `true` or `false`, the text for a string and JSON otherwise. An unknown key, a missing required one or a value of the wrong type is `Err` before the call.

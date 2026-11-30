@@ -114,6 +114,37 @@ pub enum Method {
   TakeOpenedFiles,
   /// The page's own menus, in place of those it set before.
   SetMenus { menus: Vec<AppMenu> },
+  /// Keeps each of `paths`, a file or a folder this process can read now, readable by later launches. `create` writes an
+  /// empty file first where nothing is, for a path the save dialog just returned.
+  Remember { paths: Vec<String>, create: bool },
+  /// The files `remember` kept.
+  RememberedFiles,
+  /// Opens the folder dialog for the folders holding whichever of `paths` this process cannot read, with `reason` as its
+  /// message, keeps each folder chosen and answers which paths it can read now.
+  RequestAccess { paths: Vec<String>, reason: Option<String> },
+  /// Whether the app runs in the App Sandbox.
+  IsSandboxed,
+  /// Puts `text` on the system clipboard.
+  CopyText { text: String },
+  /// Shows a panel of commands to copy and answers the index of the one copied, `null` when none was.
+  ShowCommands(crate::CommandsPanel),
+}
+
+fn panel_of(args: &serde_json::Value) -> Result<crate::CommandsPanel, String> {
+  let title = text_of(args, "title").ok_or("desktop.showCommands needs a title")?;
+  let commands: Vec<crate::Copyable> = args
+    .get("commands")
+    .and_then(serde_json::Value::as_array)
+    .map(|commands| commands.iter().filter_map(|c| Some(crate::Copyable { label: text_of(c, "label")?, text: text_of(c, "text")? })).collect())
+    .unwrap_or_default();
+  if commands.is_empty() {
+    return Err("desktop.showCommands needs commands, each with a label and a text".to_owned());
+  }
+  Ok(crate::CommandsPanel { title, text: text_of(args, "text").unwrap_or_default(), commands })
+}
+
+fn texts_of(args: &serde_json::Value, key: &str) -> Option<Vec<String>> {
+  args.get(key)?.as_array()?.iter().map(|value| value.as_str().map(str::to_owned)).collect()
 }
 
 fn filters_of(args: &serde_json::Value) -> Vec<(String, Vec<String>)> {
@@ -167,6 +198,21 @@ pub fn bridge_call(body: &str) -> Result<Call, (Option<u64>, String)> {
     },
     Some("takeOpenedFiles") => Method::TakeOpenedFiles,
     Some("setMenus") => Method::SetMenus { menus: menus_of(&args).map_err(|why| (Some(id), why))? },
+    Some("remember") => match texts_of(&args, "paths") {
+      Some(paths) => Method::Remember { paths, create: args.get("create").and_then(serde_json::Value::as_bool).unwrap_or(false) },
+      None => return Err((Some(id), "desktop.remember needs paths, a list of strings".to_owned())),
+    },
+    Some("rememberedFiles") => Method::RememberedFiles,
+    Some("isSandboxed") => Method::IsSandboxed,
+    Some("copyText") => match text_of(&args, "text") {
+      Some(text) => Method::CopyText { text },
+      None => return Err((Some(id), "desktop.copyText needs a text".to_owned())),
+    },
+    Some("showCommands") => Method::ShowCommands(panel_of(&args).map_err(|why| (Some(id), why))?),
+    Some("requestAccess") => match texts_of(&args, "paths") {
+      Some(paths) => Method::RequestAccess { paths, reason: text_of(&args, "reason") },
+      None => return Err((Some(id), "desktop.requestAccess needs paths, a list of strings".to_owned())),
+    },
     other => return Err((Some(id), format!("desktop: `{}` is not a bridge method", other.unwrap_or_default()))),
   };
   Ok(Call { id, method })
@@ -248,7 +294,51 @@ pub(crate) fn answer(method: Method, opened: &mut Opened, folders: Option<&crate
       menus.set_app(&wanted).map_err(|e| e.0)?;
       Ok(serde_json::Value::Null)
     }
+    Method::Remember { paths, create } => {
+      let kept = kept()?;
+      for path in paths.iter().map(Path::new) {
+        if create && !path.exists() {
+          std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(path).map_err(|e| format!("desktop.remember: {}: {e}", path.display()))?;
+        }
+        match path.is_dir() {
+          true => kept.remember(path),
+          false => kept.remember_file(path),
+        }
+        .map_err(|e| e.0)?;
+      }
+      Ok(serde_json::Value::Null)
+    }
+    Method::IsSandboxed => Ok(serde_json::Value::Bool(crate::sandboxed())),
+    Method::CopyText { text } => crate::copy_text(&text).map(|()| serde_json::Value::Null).map_err(|e| e.0),
+    Method::ShowCommands(panel) => Ok(crate::show_commands(&panel).map_or(serde_json::Value::Null, serde_json::Value::from)),
+    Method::RememberedFiles => Ok(serde_json::Value::from(kept()?.files().iter().map(|p| p.display().to_string()).collect::<Vec<_>>())),
+    Method::RequestAccess { paths, reason } => {
+      let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+      let missing = crate::sort_paths(&paths).missing;
+      if !missing.is_empty() {
+        let kept = kept()?;
+        for folder in crate::folders_to_ask(&missing, user_home().as_deref()) {
+          let choose = format!("Choose {} to give access to it.", folder.display());
+          let title = reason.as_ref().map_or_else(|| choose.clone(), |reason| format!("{reason}. {choose}"));
+          let Some(chosen) = rfd::FileDialog::new().set_title(title).set_directory(&folder).pick_folder() else { continue };
+          kept.remember(&chosen).map_err(|e| e.0)?;
+        }
+      }
+      let access = crate::sort_paths(&paths);
+      let list = |paths: &[PathBuf]| serde_json::Value::from(paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>());
+      Ok(serde_json::json!({ "granted": list(&access.granted), "missing": list(&access.missing), "absent": list(&access.absent) }))
+    }
   }
+}
+
+/// The user's own home folder. Inside the App Sandbox `HOME` names the app's container under it.
+fn user_home() -> Option<PathBuf> {
+  let home = std::env::var_os("HOME").map(PathBuf::from)?;
+  let text = home.display().to_string();
+  Some(match text.find("/Library/Containers/") {
+    Some(at) => PathBuf::from(&text[..at]),
+    None => home,
+  })
 }
 
 /// The folder `showInFolder` opens for `path`: the path itself when it is a

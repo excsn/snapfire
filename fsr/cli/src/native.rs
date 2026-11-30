@@ -321,7 +321,7 @@ fn ts_type(ty: &syn::Type, wanted: &mut Vec<String>) -> String {
       let name = last.ident.to_string();
       let inner = |wanted: &mut Vec<String>| -> Option<String> { generic_args(last).first().map(|t| ts_type(t, wanted)) };
       match name.as_str() {
-        "String" | "str" => "string".to_owned(),
+        "String" | "str" | "PathBuf" | "Path" => "string".to_owned(),
         "bool" => "boolean".to_owned(),
         "f32" | "f64" | "i8" | "i16" | "i32" | "u8" | "u16" | "u32" => "number".to_owned(),
         "i64" | "u64" | "i128" | "u128" | "usize" | "isize" => "bigint".to_owned(),
@@ -407,6 +407,7 @@ fn schema(ty: &syn::Type, items: &Items, inside: &mut Vec<String>) -> serde_json
   let first = || generic_args(last).first().copied();
   match last.ident.to_string().as_str() {
     "String" | "str" => json!({ "type": "string" }),
+    "PathBuf" | "Path" => json!({ "type": "string", "format": "path" }),
     "bool" => json!({ "type": "boolean" }),
     "f32" | "f64" | "i8" | "i16" | "i32" | "u8" | "u16" | "u32" | "i64" | "u64" | "i128" | "u128" | "usize" | "isize" => json!({ "type": "number" }),
     "Option" => match first().map(|t| schema(t, items, inside)) {

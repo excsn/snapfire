@@ -39,3 +39,14 @@ fn a_vec_of_any_other_number_stays_a_list() {
   assert_eq!(7u8.into_native_value(), Value::Int(7));
   assert_eq!(u8::from_native_value(Value::Int(7)), Some(7));
 }
+
+#[test]
+fn a_path_crosses_as_its_text() {
+  use std::path::PathBuf;
+  assert_eq!(PathBuf::contract_type(), Type::Str);
+  assert_eq!(<Vec<PathBuf>>::contract_type(), Type::list(Type::Str));
+  assert_eq!(PathBuf::from("/art/hero.png").into_native_value(), Value::str("/art/hero.png"));
+  assert_eq!(PathBuf::from_native_value(Value::str("/art/hero.png")), Some(PathBuf::from("/art/hero.png")));
+  assert_eq!(Option::<PathBuf>::from_native_value(Value::Null), Some(None));
+  assert_eq!(PathBuf::from_native_value(Value::Int(3)), None);
+}

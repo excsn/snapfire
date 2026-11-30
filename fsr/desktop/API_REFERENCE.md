@@ -9,12 +9,14 @@ A SnapFire FSR host in a native window over the system webview, with menus, file
   * [loader](#loader)
   * [MachineSession](#machinesession)
   * [Folders](#folders)
+  * [Access](#access)
 * [2. The Window](#2-the-window)
   * [run](#run)
   * [Window](#window)
   * [WindowState](#windowstate)
   * [Menus](#menus)
   * [AppMenu](#appmenu)
+  * [CommandsPanel](#commandspanel)
 * [3. The Bridge](#3-the-bridge)
   * [BRIDGE_SCRIPT](#bridge_script)
   * [Method](#method)
@@ -58,16 +60,26 @@ A host in a window of its own, answering `app://localhost` in process with no po
 
 ### Folders
 
-The folders the user chose to keep. On macOS each is a security-scoped bookmark, so an app in the App Sandbox reads it again on a later launch and so does its binary when an AI client starts it. Elsewhere the path itself is kept.
+The folders and files the user chose to keep. On macOS each is a security-scoped bookmark, so an app in the App Sandbox reads it again on a later launch and so does its binary when an AI client starts it. Elsewhere the path itself is kept.
 
 * `pub struct Folders`, `Debug`, `Clone`.
 * `FOLDERS_FILE: &str = "folders.json"`: the file under the data directory, mode `0600` on Unix.
 * `Folders::at(dir: &Path) -> Folders`. `Folders::here(name: &str) -> Option<Folders>`: under `data_dir_here(name)`.
 * `Folders::remember(&self, folder: &Path) -> Result<(), Error>`: keeps `folder`, replacing its bookmark when it was kept. Not a folder is `Error`.
-* `Folders::forget(&self, folder: &Path) -> Result<bool, Error>`: `false` when it was not kept.
-* `Folders::paths(&self) -> Vec<PathBuf>`: in the order they were chosen.
-* `Folders::restore(&self) -> Vec<PathBuf>`: resolves each bookmark and starts access to it for the life of the process. A folder that no longer resolves is dropped from the file. A stale bookmark is made again under the folder's new path.
-* `loader` calls `restore` inside a macOS app before anything reads the configuration.
+* `Folders::remember_file(&self, file: &Path) -> Result<(), Error>`: keeps one file the same way. A folder or a missing path is `Error`.
+* `Folders::forget(&self, path: &Path) -> Result<bool, Error>`: stops keeping a folder or a file; `false` when it was not kept.
+* `Folders::paths(&self) -> Vec<PathBuf>`: the kept folders, in the order they were chosen.
+* `Folders::files(&self) -> Vec<PathBuf>`: the kept files, in the order they were chosen.
+* `Folders::restore(&self) -> Vec<PathBuf>`: resolves each bookmark, folders and files in the order kept. Access to each starts for the life of the process. One that no longer resolves is dropped from the file. A stale bookmark is made again under the new path.
+* `loader` calls `restore` inside a macOS app before anything reads the configuration. It also registers `restore` with `snapfire_fsr_host::tools::on_denied`, so a tool refused a path restores again before the refusal.
+
+### Access
+
+Which of a list of paths this process can read. The folders to ask the user for so it reads the rest.
+
+* `pub struct Access { pub granted: Vec<PathBuf>, pub missing: Vec<PathBuf>, pub absent: Vec<PathBuf> }`, `#[non_exhaustive]`: each list in the order the paths were given. `missing` is refused to the process; `absent` has nothing at the path.
+* `sort_paths(paths: &[PathBuf]) -> Access`: by `snapfire_fsr_host::tools::reach` of each path.
+* `folders_to_ask(paths: &[PathBuf], home: Option<&Path>) -> Vec<PathBuf>`: one folder for the paths under each folder of `home`, of a volume or of the root, in the order the paths first name them. Each is the deepest folder holding all of its paths. Home, a volume and the root are never answered, so a path directly in one of them is left out.
 
 ## 2. The Window
 
@@ -111,8 +123,19 @@ The folders the user chose to keep. On macOS each is a security-scoped bookmark,
 * `effect(command: Command) -> Effect`.
 * `pub enum Effect { Script(&'static str), Reload, Close, Agents }`. `Close` is handled as a close request. `Agents` shows the AI client setup panel on macOS.
 * `pub struct AgentSetup { pub claude_code: String, pub json: String, pub text: String }`.
-* `agent_setup(name: &str, exe: &Path, sandboxed: bool) -> AgentSetup`: the `claude mcp add --scope user` command for `exe`, quoted when the path needs it, the `mcpServers` entry other clients take and the panel's text, which shows neither. `sandboxed` adds what the tools can reach. The server is named after `name` in lowercase with dashes.
+* `agent_setup(name: &str, exe: &Path, sandboxed: bool) -> AgentSetup`: the `claude mcp add --scope user` command for `exe`, quoted when the path needs it, the `mcpServers` entry other clients take and the panel's text, which shows neither. `sandboxed` adds what the tools can reach. The server is named after `name` in lowercase with dashes. The command is quoted with `shell_word`.
+* `AgentSetup::panel(&self, name: &str) -> CommandsPanel`: the panel `Effect::Agents` shows with `show_commands`. The Claude Code command is shown and copied by the first button, the server entry by the second.
 * `pub enum Platform { MacOs, Windows, Linux }`. `Platform::CURRENT` is the platform built for.
+
+### CommandsPanel
+
+The parts the AI agents panel is built from, for an app's own panels and setup instructions.
+
+* `pub struct CommandsPanel { pub title: String, pub text: String, pub commands: Vec<Copyable> }`. `pub struct Copyable { pub label: String, pub text: String }`.
+* `show_commands(panel: &CommandsPanel) -> Option<usize>`: an alert with the title, the text and the first command in a monospaced box, a button per command and Done. The pressed button's command is copied to the clipboard and its index answered. `None` for Done, off the main thread and off macOS.
+* `copy_text(text: &str) -> Result<(), Error>`: puts `text` on the system clipboard. `Error` off macOS.
+* `shell_word(word: &str) -> String`: `word` as one word for a POSIX shell. A word of letters, digits and `/._-+` is kept as written; anything else, the empty word included, goes in single quotes.
+* `sandboxed() -> bool`: whether `APP_SANDBOX_CONTAINER_ID` is set, which macOS does for a process in the App Sandbox.
 
 ### AppMenu
 
@@ -136,8 +159,11 @@ The folders the user chose to keep. On macOS each is a security-scoped bookmark,
 
 * `bridge_call(body: &str) -> Result<Call, (Option<u64>, String)>`: reads one posted message. A refusal carries the id when there was one.
 * `pub struct Call { pub id: u64, pub method: Method }`.
-* `pub enum Method { OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> }, OpenExternal { url: String }, OpenFolder { title: Option<String>, directory: Option<String>, remember: bool }, AllowedFolders, ForgetFolder { path: String }, SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> }, ShowInFolder { path: String }, TakeOpenedFiles, SetMenus { menus: Vec<AppMenu> } }`.
+* `pub enum Method { OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> }, OpenExternal { url: String }, OpenFolder { title: Option<String>, directory: Option<String>, remember: bool }, AllowedFolders, ForgetFolder { path: String }, SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> }, ShowInFolder { path: String }, TakeOpenedFiles, SetMenus { menus: Vec<AppMenu> }, Remember { paths: Vec<String>, create: bool }, RememberedFiles, RequestAccess { paths: Vec<String>, reason: Option<String> }, IsSandboxed, CopyText { text: String }, ShowCommands(CommandsPanel) }`.
 * `OpenFolder` with `remember` keeps the chosen folder with `Folders::remember` before it answers. `AllowedFolders` answers `Folders::paths` and `ForgetFolder` answers `Folders::forget`, both over `Folders::here` of the window's name. `ForgetFolder` without a path is refused.
+* `Remember` keeps each path, a folder with `Folders::remember` and anything else with `Folders::remember_file`. With `create` an empty file is written first where nothing is. `RememberedFiles` answers `Folders::files`. Either without `paths`, a list of strings, is refused.
+* `IsSandboxed` answers `sandboxed()`. `CopyText` answers `copy_text` and is refused without a text. `ShowCommands` answers `show_commands` with the index or `null`. It is refused without a title or without a command that has both a label and a text.
+* `RequestAccess` sorts the paths with `sort_paths`. For each of `folders_to_ask(missing, home)` it opens the folder dialog in that folder, with `reason` and the folder to choose as its message. It keeps the folder chosen with `Folders::remember`. It answers `{ granted, missing, absent }` sorted again. `home` is the user's home folder, the part of `HOME` before `/Library/Containers/` inside the sandbox.
 * `OpenFile`, `OpenFolder` and `SaveFile` are answered through `rfd::FileDialog` on the window's thread. `OpenExternal` is answered through `open::that_detached` when `external_allowed` holds. `ShowInFolder` opens `folder_to_show(path)` and is refused when that is `None`. `TakeOpenedFiles` answers `Opened::take` as an array of strings. `SetMenus` runs `check_menus`, replaces the page's menus in the bar and answers `null`. A menu without a title or an item without a label is refused, as is an action without an id.
 * `external_allowed(url: &str) -> bool`: `http`, `https` or `mailto` with something after the scheme.
 * `folder_to_show(path: &Path) -> Option<PathBuf>`: `path` when it is a folder, its parent when it is a file, `None` when it does not exist.

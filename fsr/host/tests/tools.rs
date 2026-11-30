@@ -37,6 +37,14 @@ impl Words {
   pub fn whisper(&self, word: String) -> Shouted {
     Shouted { text: word.to_lowercase(), error: String::new() }
   }
+
+  pub async fn size(&self, file: String, into: Option<String>) -> Shouted {
+    let _ = into;
+    match std::fs::read(&file) {
+      Ok(bytes) => Shouted { text: bytes.len().to_string(), error: String::new() },
+      Err(e) => Shouted { text: String::new(), error: format!("{file}: {e}") },
+    }
+  }
 }
 
 const TOOLS: &str = r#"{"tools":[
@@ -317,4 +325,70 @@ async fn a_tool_the_build_read_as_fn_is_answered_like_an_async_one() {
   assert_eq!(answer["structuredContent"], json!({"text":"hey","error":""}));
   let printed = snapfire_fsr_host::tools::command(&host.tools(), &words(&["call", "words_whisper", "word=HEY"])).await.unwrap();
   assert!(printed.contains("\"hey\""), "{printed}");
+}
+
+const PATH_TOOLS: &str = r#"{"tools":[
+  {"name":"words_size","module":"words","method":"size","description":"Measures a file.",
+   "inputSchema":{"type":"object","properties":{"file":{"type":"string","format":"path"},"into":{"type":["string","null"],"format":"path"}},"required":["file"]}}
+]}"#;
+
+fn path_host(config: &str) -> Arc<Host> {
+  let dir = app(config);
+  std::fs::write(dir.join(TOOLS_FILE), PATH_TOOLS).unwrap();
+  Arc::new(Host::from(dir.join("app.toml")).unwrap().native("words", Arc::new(Words)).build().unwrap())
+}
+
+fn shut_folder(name: &str) -> (PathBuf, PathBuf) {
+  use std::os::unix::fs::PermissionsExt;
+  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-tools-reach-{name}-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&dir);
+  let shut = dir.join("shut");
+  std::fs::create_dir_all(&shut).unwrap();
+  std::fs::write(shut.join("hero.png"), b"png").unwrap();
+  std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o000)).unwrap();
+  (dir, shut)
+}
+
+fn open_again(shut: &std::path::Path) {
+  use std::os::unix::fs::PermissionsExt;
+  std::fs::set_permissions(shut, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[tokio::test]
+async fn a_path_argument_the_process_cannot_reach_is_refused_naming_the_folder_to_open_in_the_window() {
+  let host = path_host("");
+  let (_dir, shut) = shut_folder("refused");
+  let file = shut.join("hero.png");
+  let answer = ask(&host, json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"words_size","arguments":{"file":file.display().to_string()}}})).await.unwrap();
+  open_again(&shut);
+  let text = answer["result"]["content"][0]["text"].as_str().unwrap().to_owned();
+  assert_eq!(answer["result"]["isError"], true, "{answer}");
+  assert_eq!(
+    text,
+    format!("`{}` is outside the folders Shouter can reach. Open `{}` in Shouter's window, then call the tool again.", file.display(), shut.display()),
+  );
+}
+
+#[tokio::test]
+async fn a_path_still_to_be_written_is_reached_through_the_folder_it_goes_in() {
+  let host = path_host("");
+  let (dir, shut) = shut_folder("unwritten");
+  std::fs::write(dir.join("here.png"), b"png!").unwrap();
+  let fine = ask(&host, json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"words_size","arguments":{"file":dir.join("here.png").display().to_string(),"into":dir.join("new/out.png").display().to_string()}}})).await.unwrap();
+  let refused = ask(&host, json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"words_size","arguments":{"file":dir.join("here.png").display().to_string(),"into":shut.join("out.png").display().to_string()}}})).await.unwrap();
+  open_again(&shut);
+  assert_eq!(fine["result"]["structuredContent"], json!({"text":"4","error":""}), "{fine}");
+  assert_eq!(refused["result"]["isError"], true, "{refused}");
+  assert!(refused["result"]["content"][0]["text"].as_str().unwrap().contains(&format!("Open `{}`", shut.display())), "{refused}");
+}
+
+#[tokio::test]
+async fn a_refused_path_is_tried_again_once_the_process_restores_its_folders() {
+  let host = path_host("");
+  let (_dir, shut) = shut_folder("restored");
+  let reopen = shut.clone();
+  snapfire_fsr_host::tools::on_denied(move || open_again(&reopen));
+  let answer = ask(&host, json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"words_size","arguments":{"file":shut.join("hero.png").display().to_string()}}})).await.unwrap();
+  open_again(&shut);
+  assert_eq!(answer["result"]["structuredContent"], json!({"text":"3","error":""}), "{answer}");
 }

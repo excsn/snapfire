@@ -156,11 +156,16 @@ pub fn machine_session(dir: &Path) -> Result<MachineSession, Error> {
 /// The loader an application's `main` builds its host from:
 /// `Loader::packaged_or(dev)`. Inside a macOS app it also reads the
 /// `machine_session` file in the app's data directory, so sessions are
-/// signed with this machine's own key over any the app shipped with.
+/// signed with this machine's own key over any the app shipped with, and
+/// restores the kept folders and files, again whenever a tool is refused a path.
 pub fn loader(dev: impl AsRef<Path>) -> Result<Loader, Error> {
   let loader = Loader::packaged_or(dev);
   let Some(name) = packaged_name() else { return Ok(loader) };
   let dir = crate::data_dir_here(&name).ok_or_else(|| Error("desktop: no home directory to keep the session key in".to_owned()))?;
-  crate::Folders::at(&dir).restore();
+  let folders = crate::Folders::at(&dir);
+  folders.restore();
+  snapfire_fsr_host::tools::on_denied(move || {
+    folders.restore();
+  });
   Ok(loader.extra(machine_session(&dir)?.file))
 }

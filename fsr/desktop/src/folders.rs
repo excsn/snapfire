@@ -1,4 +1,4 @@
-//! The folders the user chose to keep. On macOS each is a security-scoped bookmark, so an app in the App Sandbox can read
+//! The folders and files the user chose to keep. On macOS each is a security-scoped bookmark, so an app in the App Sandbox can read
 //! it again on a later launch and so can the same binary when an AI client starts it. Elsewhere the path itself is kept.
 
 use std::path::{Path, PathBuf};
@@ -20,6 +20,9 @@ struct Entry {
   path: String,
   /// The bookmark in hex; empty where the platform has none.
   bookmark: String,
+  /// A single file rather than a folder.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  file: bool,
 }
 
 /// The kept folders in one data directory.
@@ -60,15 +63,27 @@ impl Folders {
     if !folder.is_dir() {
       return Err(Error(format!("desktop: folders: {} is not a folder", folder.display())));
     }
-    let bookmark = platform::bookmark(folder).map_err(|why| Error(format!("desktop: folders: {}: {why}", folder.display())))?;
-    let path = folder.display().to_string();
+    self.keep(folder, false)
+  }
+
+  /// Keeps `file`, which the user just chose or opened with the app, so later launches can read it.
+  pub fn remember_file(&self, file: &Path) -> Result<(), Error> {
+    if !file.is_file() {
+      return Err(Error(format!("desktop: folders: {} is not a file", file.display())));
+    }
+    self.keep(file, true)
+  }
+
+  fn keep(&self, at: &Path, file: bool) -> Result<(), Error> {
+    let bookmark = platform::bookmark(at).map_err(|why| Error(format!("desktop: folders: {}: {why}", at.display())))?;
+    let path = at.display().to_string();
     let mut kept = self.read();
     kept.folders.retain(|entry| entry.path != path);
-    kept.folders.push(Entry { path, bookmark: hex(&bookmark) });
+    kept.folders.push(Entry { path, bookmark: hex(&bookmark), file });
     self.write(&kept)
   }
 
-  /// Stops keeping `folder`; `false` when it was not kept.
+  /// Stops keeping `folder` or a kept file; `false` when it was not kept.
   pub fn forget(&self, folder: &Path) -> Result<bool, Error> {
     let path = folder.display().to_string();
     let mut kept = self.read();
@@ -82,11 +97,17 @@ impl Folders {
 
   /// The kept folders, in the order they were chosen.
   pub fn paths(&self) -> Vec<PathBuf> {
-    self.read().folders.into_iter().map(|entry| PathBuf::from(entry.path)).collect()
+    self.read().folders.into_iter().filter(|entry| !entry.file).map(|entry| PathBuf::from(entry.path)).collect()
   }
 
-  /// Resolves every kept folder and opens it to this process for the rest of its life. A folder that no longer resolves
-  /// is dropped from the file; one whose bookmark went stale, after a move or a rename, is kept again under its new path.
+  /// The kept files, in the order they were chosen.
+  pub fn files(&self) -> Vec<PathBuf> {
+    self.read().folders.into_iter().filter(|entry| entry.file).map(|entry| PathBuf::from(entry.path)).collect()
+  }
+
+  /// Resolves every kept folder and file and opens it to this process for the rest of its life. One that no longer
+  /// resolves is dropped from the file; one whose bookmark went stale, after a move or a rename, is kept again under its
+  /// new path.
   pub fn restore(&self) -> Vec<PathBuf> {
     let kept = self.read();
     let mut restored = Vec::new();
@@ -94,12 +115,12 @@ impl Folders {
     for entry in &kept.folders {
       let Some(bytes) = unhex(&entry.bookmark) else { continue };
       match platform::resolve(Path::new(&entry.path), &bytes) {
-        Some((path, stale)) if path.is_dir() => {
+        Some((path, stale)) if if entry.file { path.is_file() } else { path.is_dir() } => {
           let bookmark = match stale {
             true => platform::bookmark(&path).map(|b| hex(&b)).unwrap_or_else(|_| entry.bookmark.clone()),
             false => entry.bookmark.clone(),
           };
-          entries.push(Entry { path: path.display().to_string(), bookmark });
+          entries.push(Entry { path: path.display().to_string(), bookmark, file: entry.file });
           restored.push(path);
         }
         _ => {}
@@ -131,15 +152,15 @@ mod platform {
   use objc2::runtime::Bool;
   use objc2_foundation::{NSData, NSString, NSURL, NSURLBookmarkCreationOptions, NSURLBookmarkResolutionOptions};
 
-  pub(super) fn bookmark(folder: &Path) -> Result<Vec<u8>, String> {
-    let url = NSURL::fileURLWithPath(&NSString::from_str(&folder.display().to_string()));
+  pub(super) fn bookmark(at: &Path) -> Result<Vec<u8>, String> {
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&at.display().to_string()));
     url
       .bookmarkDataWithOptions_includingResourceValuesForKeys_relativeToURL_error(NSURLBookmarkCreationOptions::WithSecurityScope, None, None)
       .map(|data| data.to_vec())
       .map_err(|e| e.localizedDescription().to_string())
   }
 
-  /// The folder `data` points at now and whether the bookmark is stale, with access started. `None` when it does not resolve.
+  /// The folder or file `data` points at now and whether the bookmark is stale, with access started. `None` when it does not resolve.
   pub(super) fn resolve(_kept: &Path, data: &[u8]) -> Option<(PathBuf, bool)> {
     let data = NSData::with_bytes(data);
     let mut stale = Bool::NO;
@@ -156,7 +177,7 @@ mod platform {
 mod platform {
   use std::path::{Path, PathBuf};
 
-  pub(super) fn bookmark(_folder: &Path) -> Result<Vec<u8>, String> {
+  pub(super) fn bookmark(_at: &Path) -> Result<Vec<u8>, String> {
     Ok(Vec::new())
   }
 

@@ -56,6 +56,7 @@ impl Tools {
 | the module and the method, `tools` and `measure` | the tool's name, `tools_measure` |
 | the doc comment | the tool's description, which the AI reads to decide when to call it |
 | the arguments | the input schema, each by its camelCase name; an `Option` is optional |
+| a `PathBuf` argument or field | a string in the `path` format, checked before the call |
 | a record answer | the output schema, field docs included |
 | `read_only`, `destructive`, `idempotent` | the hints a client uses to ask before a call that changes something |
 
@@ -109,6 +110,16 @@ During development point it at `target/debug/<name>` after `fsr build`, which wr
 
 A packaged app shows its users the same setup. On macOS, an app with tools has **Use with AI Agents…** under About in its application menu. It opens a panel with the Claude Code command in a monospaced box and buttons that copy it and the `mcpServers` entry for other clients. Both name the binary the app runs from. A sandboxed app's panel adds that the tools reach Downloads and the folders opened in its window.
 
+The panel is built from parts an app can use for its own setup instructions, such as installing a command line tool. From the page, `showCommands` shows a panel of commands to copy and `isSandboxed` says whether to add the sandbox note. `copyText` copies one text without a panel. From Rust, `snapfire_fsr_desktop` has the same as `show_commands`, `sandboxed` and `copy_text`, with `shell_word` to quote a path for a shell:
+
+```tsx
+await showCommands({
+  title: "Install the Command Line Tool",
+  text: "Run this in Terminal to put the tool on your PATH.",
+  commands: [{ label: "Copy Command", text: installCommand }],
+});
+```
+
 `[tools]` in `app.toml` names the server and tells the client what the tools are for. Both are optional:
 
 ```toml
@@ -135,7 +146,22 @@ A packaged desktop app serves its pages through `app://` with no port. With `htt
 
 ## Inside the App Sandbox
 
-A sandboxed desktop app can read only what the user chose. The binary an AI client starts is sandboxed too, so a path the client passes is refused with "Operation not permitted" unless it is inside a folder the user opened in the window with `openFolder({ remember: true })`. Chapter [500](500-desktop-apps.md) covers remembered folders. A tool should say so in its error, since the AI then tells the user what to do.
+A sandboxed desktop app can read only what the user chose. The binary an AI client starts is sandboxed too, so it reads a path the client passes only when it is inside a folder or a file the user kept in the window. Chapter [500](500-desktop-apps.md) covers keeping them.
+
+Type a path argument as `PathBuf`. A record field that holds a path takes the same type:
+
+```rust
+#[tool(read_only)]
+pub async fn measure(&self, path: PathBuf, target: f64) -> Measured {
+  todo!()
+}
+```
+
+The host checks every such path before the method runs. A path not written yet is checked through the folder it goes in. When one is refused, a binary built with `loader` restores the kept folders and files again, which picks up one the user opened in the window after the client started it. A path still refused fails the call without running the method. The AI reads which folder to open:
+
+```text
+`/Users/ada/Art/hero.png` is outside the folders Pymizer can reach. Open `/Users/ada/Art` in Pymizer's window, then call the tool again.
+```
 
 ## The command line
 

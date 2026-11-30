@@ -26,6 +26,8 @@ export interface FileFilter {
 export interface OpenFileOptions {
     multiple?: boolean;
     filters?: FileFilter[];
+    /** Keep each chosen file readable on later launches, as `remember` does. */
+    remember?: boolean;
 }
 export interface OpenFolderOptions {
     title?: string;
@@ -37,20 +39,59 @@ export interface SaveFileOptions {
     name?: string;
     directory?: string;
     filters?: FileFilter[];
+    /** Keep the chosen file readable on later launches. An empty file is written where none was, so it can be kept. */
+    remember?: boolean;
+}
+/** Which of the paths `requestAccess` was given the app can read, each list in the order given. */
+export interface Access {
+    granted: string[];
+    /** Refused to the app: their folder was not chosen. */
+    missing: string[];
+    /** Nothing is at the path. */
+    absent: string[];
 }
 /** Whether the page is in an `fsr --desktop` window, where the calls below answer. Always false on the server. */
 export declare function isDesktop(): boolean;
 /** The system's open dialog: the chosen paths, `null` when the user cancels. */
 export declare function openFile(options?: OpenFileOptions): Promise<string[] | null>;
+/** Keeps each of `paths`, files or folders the app can read now, readable on later launches: by this window and by the app's binary when an AI client starts it. A file the system opened with the app, which `onOpenFiles` hands over, is kept this way. */
+export declare function remember(paths: string[]): Promise<void>;
+/** The files `remember` kept, in the order they were kept. */
+export declare function rememberedFiles(): Promise<string[]>;
+/**
+ * Makes `paths` readable where the app cannot read them yet, such as the files a project names.
+ * Opens the folder dialog once for the folder holding each group of them, with `reason` as its message. Each folder the user chooses is kept.
+ * Answers which paths the app can read afterwards. A path directly in the home folder, a volume or the root is never asked for.
+ */
+export declare function requestAccess(paths: string[], options?: {
+    reason?: string;
+}): Promise<Access>;
+/** One command of a `showCommands` panel: the label of its button and the text the button copies. */
+export interface Copyable {
+    label: string;
+    text: string;
+}
+/** A panel with a title, some text and commands the user copies with a button each. The first command is shown in a monospaced box under the text. */
+export interface CommandsPanel {
+    title: string;
+    text?: string;
+    commands: Copyable[];
+}
+/** Whether the app runs in the macOS App Sandbox, where it reads only Downloads, the folders listed in `[desktop] folders` and what the user chose. */
+export declare function isSandboxed(): Promise<boolean>;
+/** Puts `text` on the system clipboard. */
+export declare function copyText(text: string): Promise<void>;
+/** Shows `panel` and copies the command whose button the user pressed: its index, `null` when the user closed the panel. The application menu's AI agents panel is one of these. */
+export declare function showCommands(panel: CommandsPanel): Promise<number | null>;
 /** Opens an `http`, `https` or `mailto` link in the system's browser or mail app. */
 export declare function openExternal(url: string): Promise<void>;
 /** The system's folder dialog: the chosen folder's absolute path, `null` when the user cancels. */
 export declare function openFolder(options?: OpenFolderOptions): Promise<string | null>;
 /** The folders `openFolder` was asked to remember, in the order they were chosen. */
 export declare function allowedFolders(): Promise<string[]>;
-/** Stops remembering `path`: `false` when it was not remembered. */
+/** Stops remembering `path`, a folder or a file: `false` when it was not remembered. */
 export declare function forgetFolder(path: string): Promise<boolean>;
-/** The system's save dialog: the absolute path the user chose, `null` when they cancel. Nothing is written. */
+/** The system's save dialog: the absolute path the user chose, `null` when they cancel. Nothing is written unless `remember` is set. */
 export declare function saveFile(options?: SaveFileOptions): Promise<string | null>;
 /** Opens the system's file manager on the folder holding `path`, or on `path` when it is a folder. */
 export declare function showInFolder(path: string): Promise<void>;

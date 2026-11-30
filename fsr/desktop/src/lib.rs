@@ -16,20 +16,24 @@ use tao::platform::run_return::EventLoopExtRunReturn;
 use tao::window::WindowBuilder;
 use wry::WebViewBuilder;
 
+mod access;
 mod agents;
 mod app;
 mod bridge;
 mod folders;
 mod menus;
 mod opened;
+mod panel;
 mod scheme;
 #[cfg(target_os = "macos")]
 mod scripting;
 mod window;
 
 pub use agents::{AgentSetup, agent_setup};
+pub use panel::{CommandsPanel, Copyable, copy_text, sandboxed, shell_word, show_commands};
 pub use app::{Desktop, MachineSession, loader, machine_session, packaged_name};
 pub use bridge::{AppItem, AppMenu, BRIDGE_SCRIPT, Call, Method, bridge_call, check_menus, external_allowed, folder_to_show, menu_script, settle_script};
+pub use access::{Access, folders_to_ask, sort_paths};
 pub use folders::{FOLDERS_FILE, Folders};
 pub use menus::{Command, Effect, Entry, MenuSpec, Platform, effect, menus, shortcut};
 pub use opened::{OPENED_SCRIPT, Opened, launch_files};
@@ -220,10 +224,7 @@ where
           closed = true;
           *flow = ControlFlow::Exit;
         }
-        Some(Effect::Agents) => {
-          #[cfg(target_os = "macos")]
-          agents::show(name);
-        }
+        Some(Effect::Agents) => agents::show(name),
         None => {
           if let Some(page) = menus.app_item(&id) {
             let _ = webview.evaluate_script(&menu_script(page));

@@ -713,7 +713,7 @@ The `Type` a Rust type crosses the boundary as.
 
 The conversions between a Rust type and a `Value`.
 
-* `pub trait FromNativeValue: Sized { fn from_native_value(value: Value) -> Option<Self>; }`: implemented for `Value`, `Dynamic`, `ValueMap`, `String`, `bool`, every integer width, `f64`, `Option<T>` and `Vec<T>`. `None` when the value is not the type.
+* `pub trait FromNativeValue: Sized { fn from_native_value(value: Value) -> Option<Self>; }`: implemented for `Value`, `Dynamic`, `ValueMap`, `String`, `PathBuf` (from a string), `bool`, every integer width, `f64`, `Option<T>` and `Vec<T>`. `None` when the value is not the type.
   * `fn vec_from_native_value(value: Value) -> Option<Vec<Self>>`: what `Vec<Self>` reads. Default reads a `Value::Seq`, each item converted. `u8` reads `Value::Bytes` and nothing else.
 * `pub trait IntoNativeValue { fn into_native_value(self) -> Value; }`: the same types plus `()`, `f32` and `Result<T, ServiceError>`, whose `Err` is written as its message.
   * `fn vec_into_native_value(items: Vec<Self>) -> Value`: what `Vec<Self>` writes. Default writes a `Value::Seq`. `u8` writes `Value::Bytes`.
