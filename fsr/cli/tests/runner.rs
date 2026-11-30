@@ -388,3 +388,16 @@ fn a_spec_runs_temporal_through_the_host() {
   assert_eq!((summary.passed, summary.failed), (2, 0), "{summary}");
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
+
+#[test]
+fn a_body_test_hands_a_middleware_the_search_its_mock_request_sets() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("middleware.ts", "import type { MiddlewareCtx } from \"@snapfire/fsr/host\";\n\nexport async function middleware({ request, identity, next }: MiddlewareCtx) {\n  if (request.path === \"/asset\" && !identity) return Response.redirect(`/auth/login?return_to=${encodeURIComponent(request.path + request.search)}`, 307);\n  return next();\n}\n"),
+    ("tests/middleware.test.ts", "import { middleware } from \"../middleware\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"sign-in returns to the path and its query\", async () => {\n  const c = ctx({ request: { method: \"GET\", path: \"/asset\", search: \"?ns=a&name=b\", headers: {} } });\n  await middleware(c);\n  expect(c.trace.redirect).toEqual(\"/auth/login?return_to=%2Fasset%3Fns%3Da%26name%3Db\");\n});\n\ntest(\"a mock request may leave search out\", async () => {\n  const c = ctx({ request: { method: \"GET\", path: \"/\", headers: {} } });\n  await middleware(c);\n  expect(c.trace.next).toEqual([\"/\"]);\n});\n"),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!(summary.failed, 0, "{summary}");
+  assert_eq!(summary.passed, 2, "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}

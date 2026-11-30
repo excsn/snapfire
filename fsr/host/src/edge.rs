@@ -149,11 +149,13 @@ pub(crate) enum Stage {
   Route,
 }
 
-/// The request line a middleware reads as `request`.
+/// The request line a middleware reads as `request`. `query` is the request's query as it arrived, without its `?`;
+/// `search` holds it with the `?` and is empty when there is none.
 pub fn middleware_request(method: &str, path: &str, query: &str, site: Option<&str>, headers: snapfire_fsr_core::ValueMap) -> Value {
   let mut request = snapfire_fsr_core::ValueMap::default();
   request.insert("method".to_owned(), Value::str(method.to_ascii_uppercase()));
   request.insert("path".to_owned(), Value::str(path.to_owned()));
+  request.insert("search".to_owned(), Value::str(if query.is_empty() { String::new() } else { format!("?{query}") }));
   request.insert("payload".to_owned(), Value::Bool(payload_of(query)));
   request.insert("site".to_owned(), site.map(|s| Value::str(s.to_owned())).unwrap_or(Value::Null));
   request.insert("headers".to_owned(), Value::Map(headers));

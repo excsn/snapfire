@@ -152,7 +152,7 @@ Turns the TypeScript an FSR application runs on the server into the IR trees `sn
 
 * `pub fn lower_middleware(file: &str, source: &str) -> Result<Body, LowerError>`: the exported `middleware` of `middleware.ts`.
 * `pub fn lower_middleware_with(file: &str, source: &str, defaults: &SessionDefaults) -> Result<Body, LowerError>`: as `lower_middleware`, with session defaults.
-* The input is the request line as `request`, with `method` and `path`.
+* The input is the request line as `request`, with `method`, `path` and `search`. A field is read as any input's field is, so a body test's mock `request` reaches the middleware as written.
 * The body returns nothing to continue. To act it returns a map naming `redirect`, `rewrite`, `status`, `body` or `headers`.
 
 ### lower_theme

@@ -1117,7 +1117,7 @@ Every page or payload response also carries the following.
 * `pub fn with_fragment(location: &str, slot: Option<&str>) -> String`: `location` with `__fragment` asked for again.
 * `pub fn referer_path(referer: &str) -> Option<String>`: the path of a `Referer` on this origin. `None` for another origin.
 * `pub fn percent_decoded(segment: &str) -> String`: a path segment with each `%` and two hex digits decoded. `+` and any other `%` are kept. A segment that decodes to invalid UTF-8 is returned as given.
-* `pub fn middleware_request(method: &str, path: &str, query: &str, site: Option<&str>, headers: ValueMap) -> Value`: the `request` a middleware reads: `method` uppercased, `path`, `payload` (`payload_of(query)`), `site` or null and `headers`.
+* `pub fn middleware_request(method: &str, path: &str, query: &str, site: Option<&str>, headers: ValueMap) -> Value`: the `request` a middleware reads: `method` uppercased, `path`, `search` (`query` with its leading `?`, empty when `query` is), `payload` (`payload_of(query)`), `site` or null and `headers`. `query` is the request's raw query without the `?`.
 
 ### Probe
 

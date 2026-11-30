@@ -874,7 +874,7 @@ The locale data a build writes for the host.
 * `host.ts` declares `Ctx<P extends keyof Routes = keyof Routes>` with `params`, `query`, `session`, `identity`, `locale`, `services` and `now`.
 * `host.ts` declares `ActionCtx<Input, P>`, `HandlerCtx<P>` and an `action<Input, Out>` wrapper over the base package's.
 * `ActionCtx`, `HandlerCtx<P>` and `MiddlewareCtx` type `session` as `Session & SessionControl`, which adds `extend(seconds: number)`. `Ctx` does not.
-* `host.ts` declares `RequestLine` and `MiddlewareCtx` for `middleware.ts`. `MiddlewareCtx.next` runs the route.
+* `host.ts` declares `RequestLine` and `MiddlewareCtx` for `middleware.ts`. `RequestLine` has `method`, `path`, `search`, the optional `payload` and `headers`. `MiddlewareCtx.next` runs the route.
 * `host.ts` declares `Meta`, `MetaCtx<Data>` and `DataOf<typeof load>` for a loader module's `meta`.
 * `host.ts` declares `Config`, one field per `[public]` key typed from its value, as the type of `ctx.config`.
 * `host.ts` declares `Theme` as the union of the named themes (`never` with none), `Scheme` as `"light" | "dark"`, `RouteTheme { name: Theme | null; forced: boolean }`, `ThemeCtx extends Ctx` with `theme: RouteTheme` and `ThemeChoice { name?: Theme | null; scheme?: Scheme | null }`.

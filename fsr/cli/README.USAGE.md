@@ -385,7 +385,7 @@ The status must lie between 200 and 599 and a redirect's must be 301, 302, 303, 
 
 ## Writing Middleware
 
-`middleware.ts` exports `middleware`. It runs before the action route, the handlers and the pages, with `request.method`, `request.path` and `request.payload`, true for a navigation's payload and false for a document, plus the same `query`, `session`, `identity`, `locale` and `services` a loader gets. `request.path` has no locale prefix: the host strips it before anything reads the path, so `/fr_FR/basket` reaches the middleware as `/basket` with `locale` set to `fr_FR`. It works with `Request` and `Response` only. A `Response` it returns is the answer, so `Response.redirect` or `new Response(body, { status })` ends the request there. `await next()` runs the route and answers its `Response`, whose headers the middleware may change before returning it; `next(new Request("/"))` runs the route for another path under the same URL. Returning nothing goes on to the route.
+`middleware.ts` exports `middleware`. It runs before the action route, the handlers and the pages, with `request.method`, `request.path`, `request.search` and `request.payload`. `search` is the query as it arrived with its leading `?`, its encoding untouched. It is empty when there is none. `payload` is true for a navigation's payload and false for a document. The middleware also gets the same `query`, `session`, `identity`, `locale` and `services` a loader gets. `request.path` has no locale prefix: the host strips it before anything reads the path, so `/fr_FR/basket` reaches the middleware as `/basket` with `locale` set to `fr_FR`. It works with `Request` and `Response` only. A `Response` it returns is the answer, so `Response.redirect` or `new Response(body, { status })` ends the request there. `await next()` runs the route and answers its `Response`, whose headers the middleware may change before returning it; `next(new Request("/"))` runs the route for another path under the same URL. Returning nothing goes on to the route.
 
 ```ts
 import type { MiddlewareCtx } from "@snapfire/fsr/host";
@@ -402,7 +402,7 @@ export async function middleware({ request, identity, next }: MiddlewareCtx) {
 
 The route's response reads `status`, `ok` and `headers.get(name)`; `headers.set`, `append` and `delete` change it; its body streams to the visitor as the route writes it. A `Request` handed to `next` names a path on this origin, query and all. Under a site's prefix the shell's middleware runs first and its `next` runs the site's middleware, whose `next` runs the route.
 
-`identity` is read by field, `identity?.subject` here, since a body holds no whole value for it. A body test imports `middleware` from the file and builds its context with `request`: `ctx({ request: { method: "GET", path: "/shop" } })`. There `next` answers a 200 with no body and `c.trace.next` lists the requests it was handed; `c.trace.redirect` is where a redirect pointed. Work a body queues with `after` runs as soon as the body returns, before the test reads the result, so a mock function sees its calls.
+`identity` is read by field, `identity?.subject` here, since a body holds no whole value for it. A body test imports `middleware` from the file and builds its context with `request`: `ctx({ request: { method: "GET", path: "/shop" } })`. Its `search` is absent unless the test sets one, as in `search: "?ns=a"`. There `next` answers a 200 with no body and `c.trace.next` lists the requests it was handed; `c.trace.redirect` is where a redirect pointed. Work a body queues with `after` runs as soon as the body returns, before the test reads the result, so a mock function sees its calls.
 
 Middleware is also where a session is kept alive. A session ends one `session.ttl` after it opened however often it is read and nothing moves that end on its own; `session.extend(seconds)` moves it to that many seconds from now and the host sets the cookie again to match. Guard it with a key the session holds, so a busy session costs one store write every few hours rather than one a request:
 
@@ -601,10 +601,10 @@ export default function Layout({ children, identity, csrf_token }: { children: R
 }
 ```
 
-A private route is a line of middleware, with the literal `return_to` you want:
+A private route is a line of middleware. `return_to` takes the path and the query, so the visitor lands back on the address they asked for:
 
 ```ts
-if (request.path === "/account" && !identity?.subject) return Response.redirect("/auth/login?return_to=/account", 307);
+if (request.path.startsWith("/account") && !identity?.subject) return Response.redirect(`/auth/login?return_to=${encodeURIComponent(request.path + request.search)}`, 307);
 ```
 
 `provider = "service"` with `client = "<name>"` asks that client's `authenticate` instead of a file and `[session] store = "service"` with a `client` keeps the sessions behind one too, so the host holds neither accounts nor sessions; the console's identity service is the example and `APP_ENV=mock` puts it behind a file like any other client. A page or layout that reads `identity` or `csrf_token` keeps its route out of the prerender list. Under `fsr test`, `ctx({ identity: { subject, claims } })` renders a page as that user and `load(path, { ctx })` runs the guard with it; the runner also serves the three `/auth/` routes against the spec's session, so the flow itself is a spec, see [Running the Specs](#running-the-specs).

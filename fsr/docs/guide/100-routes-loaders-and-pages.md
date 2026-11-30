@@ -341,7 +341,7 @@ The JSON is plain, the JSON `JSON.stringify` writes: a whole number is `2`, a ke
 
 ## Middleware
 
-`middleware.ts` at the top of the app exports a function that runs before every request that is not a static file: the action route, the handlers and the pages alike. It reads `request.method` and `request.path` beside the session, the identity and the services. It answers with a `Response`. A `Response` of its own ends the request there. `await next()` runs the route and hands back its `Response`, which the middleware can change before returning it; `next(new Request("/"))` runs the route for another path under the same URL. Returning nothing lets the request continue.
+`middleware.ts` at the top of the app exports a function that runs before every request that is not a static file: the action route, the handlers and the pages alike. It reads `request.method`, `request.path` and `request.search`, the query as it arrived with its `?`, beside the session, the identity and the services. It answers with a `Response`. A `Response` of its own ends the request there. `await next()` runs the route and hands back its `Response`, which the middleware can change before returning it; `next(new Request("/"))` runs the route for another path under the same URL. Returning nothing lets the request continue.
 
 ```ts
 export async function middleware({ request, identity, next }: MiddlewareCtx) {
@@ -350,6 +350,12 @@ export async function middleware({ request, identity, next }: MiddlewareCtx) {
   response.headers.set("x-frame-options", "DENY");
   return response;
 }
+```
+
+To send a signed-out visitor to sign-in and back to the same address, `return_to` carries the path and the query together. Without `request.search`, `/asset?ns=a&name=b` would come back as bare `/asset`:
+
+```ts
+if (!identity?.subject) return Response.redirect(`/auth/login?return_to=${encodeURIComponent(request.path + request.search)}`, 307);
 ```
 
 A request header reaches a body only when the deployment lists it, so a client cannot put a value of its own there otherwise. `[server] request_headers = ["authorization"]` makes it `request.headers.authorization`, which is how an API checks a token:

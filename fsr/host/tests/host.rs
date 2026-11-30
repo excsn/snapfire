@@ -9054,3 +9054,71 @@ fn a_host_without_a_feature_the_application_calls_for_refuses_naming_both() {
   let handed = Host::from(dir.join("app.toml")).unwrap().services(snapfire_fsr_service::registry::Services::builder().build()).build().err().map(|e| e.to_string());
   assert!(handed.as_deref().is_none_or(|e| !e.contains("built without")), "{handed:?}");
 }
+
+/// `middleware.ts` as `fsr build` lowers it: a signed-out visit to `/who` goes to sign-in with its path and its query,
+/// and every response says the `search` the middleware read.
+const RETURN_TO_MIDDLEWARE: &str = r#"(if
+    (and (== (. (input) path) "/who") (! (identity)))
+    ((ret (response-redirect (concat "/auth/login?return_to=" (encode-uri (+ (. (input) path) (. (input) search)))) 302.0))))
+  (let response (next undefined))
+  (set response (response-header-set response "set" "x-search" (concat "[" (. (input) search) "]")))
+  (ret response)"#;
+
+fn identified_with_return_to() -> Arc<Host> {
+  let dir = identified_dir(USERS);
+  let mut plan = read_plan(&dir);
+  plan.middleware = Some(body(RETURN_TO_MIDDLEWARE));
+  write_manifest(&dir, &plan);
+  let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
+  Arc::new(Host::from(dir.join("app.toml")).unwrap().services_over(transport).build().unwrap())
+}
+
+#[tokio::test]
+async fn a_middleware_sends_a_signed_out_visit_to_sign_in_with_its_query_and_sign_in_returns_there() {
+  let host = identified_with_return_to();
+  let response = host.handle(Request::get("/who?ns=a&name=b").body(Bytes::new()).unwrap()).await;
+  assert_eq!(response.status(), StatusCode::FOUND);
+  assert_eq!(location(&response), "/auth/login?return_to=%2Fwho%3Fns%3Da%26name%3Db");
+
+  let response = host.handle(Request::get(location(&response)).body(Bytes::new()).unwrap()).await;
+  assert_eq!(response.status(), StatusCode::SEE_OTHER);
+  assert_eq!(location(&response), "/login?return_to=%2Fwho%3Fns%3Da%26name%3Db");
+  let cookie = cookie_of(&response);
+
+  let response = host
+    .handle(
+      Request::post("/auth/callback")
+        .header(header::COOKIE, &cookie)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Bytes::from("user=alice&password=wonder"))
+        .unwrap(),
+    )
+    .await;
+  assert_eq!(response.status(), StatusCode::SEE_OTHER);
+  assert_eq!(location(&response), "/who?ns=a&name=b", "sign-in ends where the visit asked for, query and all");
+  let cookie = cookie_of(&response);
+
+  let response = host.handle(Request::get("/who?ns=a&name=b").header(header::COOKIE, &cookie).body(Bytes::new()).unwrap()).await;
+  assert_eq!(response.status(), StatusCode::OK);
+  assert_eq!(response.headers().get("x-search").unwrap(), "[?ns=a&name=b]");
+}
+
+#[tokio::test]
+async fn the_middleware_reads_the_query_as_it_arrived_and_an_empty_search_without_one() {
+  let host = identified_with_return_to();
+  for (asked, search) in [("/login", "[]"), ("/login?", "[]"), ("/login?q=a%20b&x=%2F", "[?q=a%20b&x=%2F]"), ("/login?flag", "[?flag]")] {
+    let response = host.handle(Request::get(asked).body(Bytes::new()).unwrap()).await;
+    assert_eq!(response.headers().get("x-search").unwrap(), search, "{asked}");
+  }
+}
+
+#[tokio::test]
+async fn return_to_with_a_query_never_leaves_the_origin() {
+  let (host, _) = identified();
+  for bad in ["https://evil.example/x?ns=a", "//evil.example?ns=a%26name%3Db", "evil?ns=a"] {
+    let response = host.handle(Request::get(format!("/auth/login?return_to={}", bad)).body(Bytes::new()).unwrap()).await;
+    assert_eq!(location(&response), "/login?return_to=%2F", "{bad}");
+  }
+  let kept = host.handle(Request::get("/auth/login?return_to=%2Fwho%3Fns%3Da%26name%3Db").body(Bytes::new()).unwrap()).await;
+  assert_eq!(location(&kept), "/login?return_to=%2Fwho%3Fns%3Da%26name%3Db", "a path on this origin keeps its query");
+}
