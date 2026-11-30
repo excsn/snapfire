@@ -512,3 +512,10 @@ async fn a_guide_with_its_own_tools_chapter_keeps_it() {
   let titles = ask(&host, json!({"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"guide","arguments":{}}})).await.unwrap();
   assert_eq!(titles["result"]["structuredContent"]["chapters"], json!(["Tools"]));
 }
+
+#[tokio::test]
+async fn blocking_answers_the_work_and_a_panic_as_an_error() {
+  assert_eq!(snapfire_fsr_host::tools::blocking(|| 2 + 2).await, Ok(4));
+  let failed = snapfire_fsr_host::tools::blocking(|| -> u32 { panic!("the encoder fell over") }).await.unwrap_err();
+  assert!(failed.contains("panic"), "{failed}");
+}

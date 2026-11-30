@@ -78,11 +78,15 @@ pub fn serialized<T: serde::Serialize>(value: &T) -> serde_json::Map<String, ser
   }
 }
 
-/// A default's text: a string as it is, null as nothing and anything else as JSON.
+/// A default's text: a string as it is, null as nothing, a whole number without a fraction and anything else as JSON.
 pub fn default_text(value: Option<&serde_json::Value>) -> String {
   match value {
     None | Some(serde_json::Value::Null) => String::new(),
     Some(serde_json::Value::String(text)) => text.clone(),
+    Some(serde_json::Value::Number(n)) => match n.as_f64() {
+      Some(f) if n.is_f64() && f.fract() == 0.0 && f.abs() < 9_007_199_254_740_992.0 => format!("{}", f as i64),
+      _ => n.to_string(),
+    },
     Some(other) => other.to_string(),
   }
 }

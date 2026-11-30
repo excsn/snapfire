@@ -3,6 +3,7 @@ pub const CARD_MAX_SIDE: u32 = 8192;
 
 pub mod duration;
 pub mod ext;
+pub mod files;
 pub mod json;
 pub mod lock;
 mod fingerprint;

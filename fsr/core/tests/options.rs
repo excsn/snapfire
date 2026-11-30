@@ -103,3 +103,34 @@ fn an_option_info_crosses_as_a_record() {
   OptionInfo::define(&mut types);
   assert!(types.contains_key("OptionInfo"));
 }
+
+fn sizes() -> Vec<&'static str> {
+  vec!["1024", "2048"]
+}
+
+#[derive(Serialize, Options)]
+#[serde(rename_all = "camelCase")]
+struct Sheet {
+  width: f64,
+  scale: f64,
+  #[option(values = sizes)]
+  max_size: String,
+}
+
+impl Default for Sheet {
+  fn default() -> Self {
+    Sheet { width: 2048.0, scale: 0.5, max_size: "2048".to_owned() }
+  }
+}
+
+#[test]
+fn a_whole_number_in_a_float_field_shows_without_a_fraction() {
+  let options = Sheet::options();
+  assert_eq!(by_key(&options, "width").default, "2048");
+  assert_eq!(by_key(&options, "scale").default, "0.5");
+}
+
+#[test]
+fn values_can_come_from_a_function_in_the_code() {
+  assert_eq!(by_key(&Sheet::options(), "maxSize").values, ["1024", "2048"]);
+}

@@ -1,9 +1,9 @@
-//! What a tool writes never replaces a file unless asked: a free name numbered as the app numbers, the files a write
-//! would replace, and work run off the async thread.
+//! What a tool writes never replaces a file unless asked: a free name numbered as the app numbers and the files a
+//! write would replace.
 
 use std::path::PathBuf;
 
-use snapfire_fsr_host::tools::files::{Numbering, free_path, taken, write_new};
+use snapfire_fsr_core::files::{Numbering, free_path, taken, write_new};
 
 fn folder(name: &str) -> PathBuf {
   let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-tools-files-{name}-{}", std::process::id()));
@@ -64,11 +64,4 @@ fn taken_names_the_paths_already_there_in_order() {
   let paths = [dir.join("sheet.json"), dir.join("other.png"), dir.join("sheet.png")];
   assert_eq!(taken(&paths), vec![dir.join("sheet.json"), dir.join("sheet.png")]);
   assert!(taken(&[dir.join("free.png")]).is_empty());
-}
-
-#[tokio::test]
-async fn blocking_answers_the_work_and_a_panic_as_an_error() {
-  assert_eq!(snapfire_fsr_host::tools::blocking(|| 2 + 2).await, Ok(4));
-  let failed = snapfire_fsr_host::tools::blocking(|| -> u32 { panic!("the encoder fell over") }).await.unwrap_err();
-  assert!(failed.contains("panic"), "{failed}");
 }

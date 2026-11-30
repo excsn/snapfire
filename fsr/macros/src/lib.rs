@@ -901,6 +901,7 @@ struct OptionAttrs {
   min: Option<f64>,
   max: Option<f64>,
   choices: Option<String>,
+  values: Option<syn::Path>,
   skip: bool,
 }
 
@@ -928,10 +929,12 @@ fn option_attrs(attrs: &[syn::Attribute]) -> syn::Result<OptionAttrs> {
         out.max = Some(number_of(&meta)?);
       } else if meta.path.is_ident("choices") {
         out.choices = Some(meta.value()?.parse::<syn::LitStr>()?.value());
+      } else if meta.path.is_ident("values") {
+        out.values = Some(meta.value()?.parse::<syn::Path>()?);
       } else if meta.path.is_ident("skip") {
         out.skip = true;
       } else {
-        return Err(meta.error("`option` takes `min = n`, `max = n`, `choices = \"a, b\"` or `skip`"));
+        return Err(meta.error("`option` takes `min = n`, `max = n`, `choices = \"a, b\"`, `values = function` or `skip`"));
       }
       Ok(())
     })?;
@@ -941,7 +944,8 @@ fn option_attrs(attrs: &[syn::Attribute]) -> syn::Result<OptionAttrs> {
 
 /// `Options` for a settings struct: each field serde writes, under the name serde writes it, with the kind its type
 /// lists as, its value in `Default::default()` and its `///` text. `#[option(min = n, max = n)]` gives a range,
-/// `#[option(choices = "a, b")]` the values a string takes and `#[option(skip)]` leaves a field out. On a unit enum it
+/// `#[option(choices = "a, b")]` the values a string takes, `#[option(values = function)]` takes them from a function
+/// answering anything that displays and `#[option(skip)]` leaves a field out. On a unit enum it
 /// is `OptionKind`: a string taking each variant's serde name.
 #[proc_macro_derive(Options, attributes(option))]
 pub fn options(item: TokenStream) -> TokenStream {
@@ -1007,9 +1011,11 @@ fn options_impl(input: &syn::DeriveInput) -> syn::Result<proc_macro2::TokenStrea
           Some(n) => quote! { ::std::option::Option::Some(#n) },
           None => quote! { ::std::option::Option::None },
         };
-        let values = match attrs.choices {
-          Some(list) => quote! { ::snapfire_fsr_core::options::choices(#list) },
-          None => quote! { <#ty as ::snapfire_fsr_core::options::OptionKind>::values() },
+        let values = match (attrs.choices, attrs.values) {
+          (Some(_), Some(path)) => return Err(syn::Error::new_spanned(path, "give `choices` or `values`, not both")),
+          (Some(list), None) => quote! { ::snapfire_fsr_core::options::choices(#list) },
+          (None, Some(path)) => quote! { ::std::iter::IntoIterator::into_iter(#path()).map(|v| ::std::string::ToString::to_string(&v)).collect() },
+          (None, None) => quote! { <#ty as ::snapfire_fsr_core::options::OptionKind>::values() },
         };
         entries.push(quote! {
           ::snapfire_fsr_core::options::OptionInfo {

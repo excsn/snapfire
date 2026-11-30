@@ -10,7 +10,6 @@ use serde_json::{Value as Json, json};
 use snapfire_fsr_core::{Value, ValueMap};
 use snapfire_fsr_runtime::{NativeHandle, Natives};
 
-pub mod files;
 pub mod mcp;
 pub mod reach;
 pub mod script;

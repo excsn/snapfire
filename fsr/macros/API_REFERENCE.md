@@ -83,7 +83,7 @@ The attributes and the derive that give a lowered TypeScript body Rust to call.
 * Dependencies of the crate using it: `snapfire_fsr_core` and `serde`.
 * Each key is the field's serde name: `#[serde(rename = "...")]`, else the struct's `rename_all` applied, else the field name. A field with `#[serde(skip)]` or `skip_serializing` is left out. `#[serde(flatten)]` is a compile error.
 * The kind is the field type's `OptionKind`. The default is the field in `Default::default()` serialized. The description is the field's `///` lines joined with spaces.
-* `#[option(min = n, max = n)]` gives a range, `#[option(choices = "a, b")]` the values a string takes and `#[option(skip)]` leaves the field out. Without `choices` the values are the field type's `OptionKind` values, so an enum field lists its variants.
+* `#[option(min = n, max = n)]` gives a range, `#[option(choices = "a, b")]` the values a string takes, `#[option(values = function)]` takes them from a function answering anything that displays and `#[option(skip)]` leaves the field out. `choices` and `values` together are a compile error. Without `choices` the values are the field type's `OptionKind` values, so an enum field lists its variants.
 * `#[derive(Options)]` on an enum of unit variants: implements `OptionKind` as a `string` whose values are the variants' serde names, under `rename` and `rename_all`.
 
 ## 4. Error Handling

@@ -73,6 +73,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`define_once`](#define_once)
   * [`FromNativeValue` and `IntoNativeValue`](#fromnativevalue-and-intonativevalue)
   * [`options`](#options)
+  * [`files`](#files)
 * [12. Error Handling](#12-error-handling)
   * [`FailureKind`](#failurekind)
   * [`Fail`](#fail)
@@ -726,10 +727,20 @@ A settings struct listed for a client key by key. `#[derive(Options)]` from `sna
 
 * `pub struct options::OptionInfo { pub key: String, pub kind: String, pub default: String, pub min: Option<f64>, pub max: Option<f64>, pub values: Vec<String>, pub description: String }`: one key. It crosses as the record `OptionInfo`, so a tool can answer a list of them.
   * `kind`: `boolean`, `integer`, `number`, `string` or `array`.
-  * `default`: a string as it is, anything else as JSON, empty for `null`.
+  * `default`: a string as it is, a whole number without a fraction, anything else as JSON and empty for `null`.
 * `pub trait options::Options { fn options() -> Vec<OptionInfo>; }`: the keys of a settings struct.
 * `pub trait options::OptionKind { fn kind() -> &'static str; fn values() -> Vec<String>; }`: the kind a field's type lists as and the values it takes when they are a fixed set. Implemented for `bool`, every integer width, `f32`, `f64`, `String`, `&str`, `char`, `Option<T>` as `T` and `Vec<T>` as `array`. The derive implements it for a unit enum.
+* `#[option(values = function)]` on a field takes its values from a function answering anything that displays.
 * `options::serialized<T: Serialize>(value: &T) -> serde_json::Map<String, serde_json::Value>`, `options::default_text(value: Option<&serde_json::Value>) -> String` and `options::choices(list: &str) -> Vec<String>`: what the derive's code calls.
+
+### `files`
+
+Writing a tool's files without replacing what is there. It uses only the standard library, so an engine crate can use it without the host.
+
+* `pub enum files::Numbering { Spaced, Dashed }`: `Spaced` names a taken `Jump.wav` `Jump 2.wav`, from 2. `Dashed` names a taken `hero.avif` `hero-1.avif`, from 1. A name with no extension is numbered at its end.
+* `files::free_path(path: &Path, numbering: Numbering) -> PathBuf`: `path` when nothing is there, else the first free numbered name. A file or a folder counts as taken.
+* `files::write_new(path: &Path, bytes: &[u8], numbering: Numbering) -> Result<PathBuf, String>`: writes at `path` or the first free numbered name and answers where. Each name is created only when nothing is there, so a file made between the check and the write is not replaced. An error names the path.
+* `files::taken<P: AsRef<Path>>(paths: impl IntoIterator<Item = P>) -> Vec<PathBuf>`: the paths something is already at, in order: what a write of all of them would replace.
 
 ## 12. Error Handling
 
