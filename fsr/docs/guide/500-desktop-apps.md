@@ -101,6 +101,8 @@ useEffect(() => onOpenFiles((paths) => void opening.current(paths)), []);
 
 The ref keeps the listener calling the current `openPaths`, so it sees the component's latest state rather than the state of its first render. Outside a packaged app `onOpenFiles` never calls its listener and returns a function that does nothing.
 
+Inside the App Sandbox a file opened from Finder is readable until the app quits. An app that lists recent files keeps each one with `remember(paths)`, which the next section covers.
+
 ## The page's own menus
 
 The menu bar holds the application's menu, Edit and History. A page adds its own menus between the application's menu and Edit with `setMenus`. It hears a choice through `onMenu`:
@@ -190,7 +192,7 @@ A packaged app is a deployment, so it behaves like one:
 - **Its session key is the machine's own.** The scaffold's `production.toml` holds a placeholder key the host refuses. A packaged app makes a key on first launch and keeps it in `~/Library/Application Support/<name>/session.toml`, readable by its owner alone, so no key ships inside the app.
 - **Its tree is read-only and carries what `fsr bundle` carries** (chapter 303). A `[files]` root is not in it. Anything the app writes belongs outside the app: the user's own folders, a dialog's answer or the app's data directory.
 
-## The App Sandbox and remembered folders
+## The App Sandbox, remembered folders and files
 
 The Mac App Store takes only sandboxed apps. `[desktop] sandbox = true` signs the app with entitlements for the App Sandbox:
 
@@ -198,7 +200,7 @@ The Mac App Store takes only sandboxed apps. `[desktop] sandbox = true` signs th
 | --- | --- |
 | `app-sandbox` | the sandbox itself |
 | `files.user-selected.read-write` | reading and writing what the user chooses in a dialog or drops on the app |
-| `files.bookmarks.app-scope` | keeping a chosen folder readable across launches |
+| `files.bookmarks.app-scope` | keeping a chosen folder or file readable across launches |
 | `network.client` | WebKit's networking process, which the window's own pages go through |
 | `network.server` | only with `[tools] http`, which listens |
 | `files.downloads.read-write` | only with `folders = ["downloads"]` |
@@ -206,7 +208,7 @@ The Mac App Store takes only sandboxed apps. `[desktop] sandbox = true` signs th
 
 `[desktop] folders` lists the standard folders the app reads and writes without a dialog, for an app that saves to Downloads or opens the Pictures folder itself. Each one is an entitlement App Review asks about, so list only what the app needs. `folders` without `sandbox = true` is refused.
 
-`Entitlements.plist` is written beside the app as well. Inside the sandbox the app reads and writes only its own container and what the user chose. A file chosen in a dialog stays readable until the app quits. A folder the page opens with `remember: true` stays readable on every later launch:
+`Entitlements.plist` is written beside the app as well. Inside the sandbox the app reads and writes only its own container and what the user chose. A file chosen in a dialog stays readable until the app quits unless it is kept. A folder the page opens with `remember: true` stays readable on every later launch:
 
 ```tsx
 const folder = await openFolder({ title: "Open a folder of images", remember: true });
@@ -245,6 +247,23 @@ claude mcp add --scope user pymizer -- /Applications/Pymizer.app/Contents/MacOS/
 The tools file is part of the tree `fsr package` copies in, so the packaged binary offers the same tools as the development one. The app is also scriptable: each tool is an AppleScript command and, with `[desktop] shortcuts`, a Shortcuts action, as chapter 207 shows. Started that way the binary opens no window. It runs in production and reads the machine's own `session.toml` like the window does.
 
 With `[tools] http = true` the window also answers `/__fsr/mcp` on `server.listen` while the pages stay on `app://`. Nothing else answers on that port. The token is in the same `session.toml` under `[tools]`, made on first launch.
+
+Build the binary's host with `loader`, as the main above does. In the sandbox it restores the folders and files the user kept before the host reads anything. It restores them again before a tool's path argument is refused, so a folder opened in the window while the client runs is reached. A refused path fails the call with the folder to open, as chapter 207 shows.
+
+**Use with AI Agents…** in the application menu is built from parts the page and the app's own Rust can use too. `showCommands` shows a panel of commands with a copy button each, `isSandboxed` says whether to add a note about the sandbox and `copyText` copies without a panel. An app's own setup instructions, such as installing a command line tool, are one `showCommands` call:
+
+```tsx
+import { isSandboxed, showCommands } from "@snapfire/fsr/desktop";
+
+const note = (await isSandboxed()) ? " The tool can read only the folders you open in this window." : "";
+await showCommands({
+  title: "Install the Command Line Tool",
+  text: `Run this in Terminal to put the tool on your PATH.${note}`,
+  commands: [{ label: "Copy Command", text: installCommand }],
+});
+```
+
+From Rust the same parts are `snapfire_fsr_desktop::show_commands`, `sandboxed` and `copy_text`. `shell_word` quotes a path such as `/Applications/Texture Packer FSR.app/...` for the command.
 
 ## `fsr package`
 

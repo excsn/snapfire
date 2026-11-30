@@ -213,6 +213,8 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [openFile and openExternal](#openfile-and-openexternal)
   * [openFolder, saveFile and showInFolder](#openfolder-savefile-and-showinfolder)
   * [allowedFolders and forgetFolder](#allowedfolders-and-forgetfolder)
+  * [remember, rememberedFiles and requestAccess](#remember-rememberedfiles-and-requestaccess)
+  * [isSandboxed, copyText and showCommands](#issandboxed-copytext-and-showcommands)
   * [onOpenFiles](#onopenfiles)
   * [setMenus and onMenu](#setmenus-and-onmenu)
   * [FileFilter and the Option Types](#filefilter-and-the-option-types)
@@ -1722,7 +1724,7 @@ The clipboard of a terminal program. Terminal only.
 
 ### openFile and openExternal
 
-* `openFile(options?: OpenFileOptions): Promise<string[] | null>`: the system's open dialog. Resolves to the chosen absolute paths, `null` when the user cancels.
+* `openFile(options?: OpenFileOptions): Promise<string[] | null>`: the system's open dialog. Resolves to the chosen absolute paths, `null` when the user cancels. With `remember: true` each chosen file is kept with `remember` before it resolves.
 * `openExternal(url: string): Promise<void>`: opens the link in the system's browser or mail app. Only `http:`, `https:` and `mailto:` links with something after the scheme. Anything else rejects.
 * Both reject with `<name> runs only in an fsr --desktop window` when `window.__sfDesktop` is absent.
 * Each call posts `{ id, method, args }` over the window's IPC channel and settles through `window.__sfDesktop.settle(id, ok, value)`. A refusal rejects with an `Error` carrying the window's message.
@@ -1730,14 +1732,30 @@ The clipboard of a terminal program. Terminal only.
 ### openFolder, saveFile and showInFolder
 
 * `openFolder(options?: OpenFolderOptions): Promise<string | null>`: the system's folder dialog. Resolves to the chosen folder's absolute path, `null` when the user cancels. With `remember: true` the folder stays readable on later launches, by the window and by the app's binary when an AI client starts it. Rejects when it cannot be kept.
-* `saveFile(options?: SaveFileOptions): Promise<string | null>`: the system's save dialog. Resolves to the absolute path chosen, `null` when the user cancels. Nothing is written to it.
+* `saveFile(options?: SaveFileOptions): Promise<string | null>`: the system's save dialog. Resolves to the absolute path chosen, `null` when the user cancels. Nothing is written to it unless `remember: true`, which writes an empty file where none was and keeps it.
 * `showInFolder(path: string): Promise<void>`: opens the system's file manager on the folder holding `path`. When `path` is a folder it opens on `path` itself. Rejects when `path` does not exist.
 * Each rejects as `openFile` does outside a desktop window.
 
 ### allowedFolders and forgetFolder
 
 * `allowedFolders(): Promise<string[]>`: the folders `openFolder` was asked to remember, in the order they were chosen.
-* `forgetFolder(path: string): Promise<boolean>`: stops remembering `path`. `false` when it was not remembered.
+* `forgetFolder(path: string): Promise<boolean>`: stops remembering `path`, a folder or a file. `false` when it was not remembered.
+* Each rejects as `openFile` does outside a desktop window.
+
+### remember, rememberedFiles and requestAccess
+
+* `remember(paths: string[]): Promise<void>`: keeps each path, a file or a folder the app can read now, readable on later launches by the window and by the app's binary when an AI client starts it. Rejects when a path is neither a file nor a folder.
+* `rememberedFiles(): Promise<string[]>`: the files kept, in the order they were kept.
+* `requestAccess(paths: string[], options?: { reason?: string }): Promise<Access>`: opens the folder dialog once for each group of the paths the app cannot read, in the deepest folder holding the group, with `reason` in its message. Each folder chosen is kept. A group is the paths under one folder of the home folder, of a volume or of the root. A path directly in one of those is never asked for.
+* `interface Access { granted: string[]; missing: string[]; absent: string[] }`: the paths the app reads, those still refused and those with nothing there, each in the order given.
+* Each rejects as `openFile` does outside a desktop window.
+
+### isSandboxed, copyText and showCommands
+
+* `isSandboxed(): Promise<boolean>`: whether the app runs in the macOS App Sandbox.
+* `copyText(text: string): Promise<void>`: puts `text` on the system clipboard. Rejects off macOS.
+* `showCommands(panel: CommandsPanel): Promise<number | null>`: a panel with the title, the text, the first command in a monospaced box and a button per command. The pressed button's command is copied and its index resolved. `null` when the user closes the panel. The application menu's AI agents panel is one of these.
+* `interface CommandsPanel { title: string; text?: string; commands: Copyable[] }`. `interface Copyable { label: string; text: string }`. Rejects without a title or without a command.
 * Each rejects as `openFile` does outside a desktop window.
 
 ### onOpenFiles
@@ -1760,9 +1778,9 @@ The clipboard of a terminal program. Terminal only.
 ### FileFilter and the Option Types
 
 * `interface FileFilter { name: string; extensions: string[] }`: a label and its extensions without the dot.
-* `interface OpenFileOptions { multiple?: boolean; filters?: FileFilter[] }`: `multiple` defaults to false.
+* `interface OpenFileOptions { multiple?: boolean; filters?: FileFilter[]; remember?: boolean }`: `multiple` defaults to false.
 * `interface OpenFolderOptions { title?: string; directory?: string; remember?: boolean }`: the dialog's title, the folder it starts in and whether to keep the chosen folder.
-* `interface SaveFileOptions { name?: string; directory?: string; filters?: FileFilter[] }`: the file name offered, the folder it starts in and the extensions it shows.
+* `interface SaveFileOptions { name?: string; directory?: string; filters?: FileFilter[]; remember?: boolean }`: the file name offered, the folder it starts in, the extensions it shows and whether to keep the chosen file.
 
 ## 18. Error Handling
 

@@ -1521,6 +1521,26 @@ const kept = await allowedFolders();
 await forgetFolder(kept[0]);
 ```
 
+A single file is kept the same way, with `remember: true` on `openFile` and `saveFile` or with `remember` for a file `onOpenFiles` handed over. A list of recent projects reads `rememberedFiles`. When a project names files the app cannot read, `requestAccess` asks for the folders holding them:
+
+```tsx
+import { openFile, rememberedFiles, requestAccess } from "@snapfire/fsr/desktop";
+
+const [project] = (await openFile({ filters: [{ name: "Project", extensions: ["ftpp"] }], remember: true })) ?? [];
+const recent = await rememberedFiles();
+const access = await requestAccess(sprites, { reason: "This project's sprites are outside the folders the app can read" });
+```
+
+A page shows its own instructions with commands to copy through `showCommands`, the same panel the application menu's AI agents entry shows. `isSandboxed` says whether to add a note about what the app can read and `copyText` copies without a panel:
+
+```tsx
+import { copyText, isSandboxed, showCommands } from "@snapfire/fsr/desktop";
+
+const note = (await isSandboxed()) ? " It reads only the folders you open in this window." : "";
+await showCommands({ title: "Install the Command Line Tool", text: `Run this in Terminal.${note}`, commands: [{ label: "Copy Command", text: install }] });
+await copyText(install);
+```
+
 A packaged app that declares document types receives the files macOS opens with it. `onOpenFiles` hands them over, including any that arrived before the page subscribed:
 
 ```tsx

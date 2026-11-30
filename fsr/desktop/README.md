@@ -9,10 +9,12 @@ Desktop mode is experimental and tried on macOS only. The Windows and Linux code
 - **A window from the application's own `main`.** `Desktop::from_config(...).run(host)` opens an `Arc<Host>` the application built, with its `.native(...)` modules and `.handler(...)` routes.
 - **A menu bar.** The application's menu holds About and Quit. Edit holds undo, redo and the clipboard. History holds Back, Forward and Reload. The page adds its own menus with `setMenus` and hears a choice through `onMenu`.
 - **A window that opens where it closed.** Its size and place are kept in the app's data directory.
-- **The bridge `@snapfire/fsr/desktop` calls.** The system's open, folder and save dialogs, Show in Finder and links opened in the system's browser.
+- **The bridge `@snapfire/fsr/desktop` calls.** The system's open, folder and save dialogs, Show in Finder, links opened in the system's browser and the clipboard.
+- **Folders and files kept across launches.** In the App Sandbox a folder or file the user chose is kept as a bookmark and restored at the next launch. `requestAccess` asks for the folders holding a list of paths the app cannot read, such as the sprites a project names.
+- **Parts for an app's own panels.** The AI agents panel is a `CommandsPanel` shown with `show_commands`. An app shows its own the same way, with `shell_word` to quote a command, `sandboxed` and `copy_text`. The page reaches them as `showCommands`, `isSandboxed` and `copyText`.
 - **Files opened from Finder.** Open With, a drop on the Dock icon, a double-click and the files named at launch reach the page's `onOpenFiles`.
 - **A host that finds itself inside a `.app`.** `loader(env!("CARGO_MANIFEST_DIR"))` reads the project in development and the deploy tree under `Contents/Resources/fsr` once packaged, with a session key of the machine's own.
-- **AI clients and scripts.** Native methods marked `#[tool]` are tools an AI client calls through the app's binary over stdio. With `[tools] http` the window also answers `/__fsr/mcp` on loopback, with a token made per machine and kept beside the session key.
+- **AI clients and scripts.** Native methods marked `#[tool]` are tools an AI client calls through the app's binary over stdio. A `PathBuf` argument the sandbox refuses fails the call with the folder to open in the window. With `[tools] http` the window also answers `/__fsr/mcp` on loopback, with a token made per machine and kept beside the session key.
 - **`fsr-desktop`**, with the `stock` feature: the stock host in a window, the binary `fsr package` puts in an app with no crate.
 
 ## Opening the host in a window
