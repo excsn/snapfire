@@ -10,11 +10,18 @@ use serde_json::{Value as Json, json};
 use snapfire_fsr_core::{Value, ValueMap};
 use snapfire_fsr_runtime::{NativeHandle, Natives};
 
+pub mod files;
 pub mod mcp;
 pub mod reach;
 pub mod script;
 
 pub use reach::{Reach, on_denied, reach};
+
+/// `work` run on a thread that may block, so a tool's encode or file walk does not hold up the async runtime. A panic
+/// in `work` answers `Err` with tokio's message for it.
+pub async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+  tokio::task::spawn_blocking(work).await.map_err(|e| e.to_string())
+}
 
 /// Where `fsr build` writes the tools, under the application directory.
 pub const TOOLS_FILE: &str = "generated/tools.json";
