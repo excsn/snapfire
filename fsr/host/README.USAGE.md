@@ -233,6 +233,7 @@ http = false                      # the default; true answers MCP at /__fsr/mcp
 token = "..."                     # the bearer token /__fsr/mcp requires; required with http
 name = "Storefront"               # serverInfo.name; [desktop] name without it
 instructions = "Looks up orders." # what a client is told the tools are for
+guide = "README.USAGE.md"         # the usage guide the guide tool answers by chapter, relative to the project directory
 
 [mdx]                             # optional: read by an fsr built with its mdx features, none of it by the host
 frontmatter = false               # the default; true takes YAML or TOML frontmatter as export const meta

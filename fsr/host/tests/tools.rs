@@ -392,3 +392,100 @@ async fn a_refused_path_is_tried_again_once_the_process_restores_its_folders() {
   open_again(&shut);
   assert_eq!(answer["result"]["structuredContent"], json!({"text":"3","error":""}), "{answer}");
 }
+
+const GUIDED_TOOLS: &str = r#"{"tools":[
+  {"name":"words_refuse","module":"words","method":"refuse","description":"Fails.",
+   "inputSchema":{"type":"object","properties":{}}}
+],
+"guide":[
+  {"title":"Quick Start","text":"Shout a word."},
+  {"title":"Shouting Louder","text":"Give `times`.\n\n```sh\nshouter call words_shout word=hey times=3\n```"}
+]}"#;
+
+fn guided_host(config: &str) -> Arc<Host> {
+  let dir = app(config);
+  std::fs::write(dir.join(TOOLS_FILE), GUIDED_TOOLS).unwrap();
+  Arc::new(Host::from(dir.join("app.toml")).unwrap().native("words", Arc::new(Words)).build().unwrap())
+}
+
+#[tokio::test]
+async fn a_build_that_wrote_a_guide_offers_it_as_a_read_only_guide_tool() {
+  let host = guided_host("");
+  let answer = ask(&host, json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})).await.unwrap();
+  let tools = answer["result"]["tools"].as_array().unwrap();
+  let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+  assert_eq!(names, ["words_refuse", "guide"], "{answer}");
+  let guide = &tools[1];
+  assert_eq!(guide["annotations"]["readOnlyHint"], true);
+  assert_eq!(guide["inputSchema"]["properties"]["chapter"]["type"], "string");
+  assert!(guide["inputSchema"].get("required").is_none_or(|r| r.as_array().is_some_and(Vec::is_empty)), "chapter is optional: {guide}");
+  assert!(guide["description"].as_str().is_some_and(|d| !d.is_empty()), "{guide}");
+
+  let plain = crate::host("");
+  let answer = ask(&plain, json!({"jsonrpc":"2.0","id":2,"method":"tools/list"})).await.unwrap();
+  assert!(!answer["result"]["tools"].as_array().unwrap().iter().any(|t| t["name"] == "guide"), "no guide in the build, no guide tool: {answer}");
+}
+
+#[tokio::test]
+async fn the_guide_answers_its_chapter_titles_then_a_chapter_by_title_ignoring_case() {
+  let host = guided_host("");
+  let call = |arguments: Json| ask(&host, json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"guide","arguments":arguments}}));
+  let titles = call(json!({})).await.unwrap();
+  assert_eq!(titles["result"]["isError"], false, "{titles}");
+  assert_eq!(titles["result"]["structuredContent"], json!({"chapters": ["Quick Start", "Shouting Louder"]}));
+
+  let chapter = call(json!({"chapter": "shouting louder"})).await.unwrap();
+  assert_eq!(chapter["result"]["isError"], false, "{chapter}");
+  assert_eq!(chapter["result"]["structuredContent"], json!({"chapter": "Shouting Louder", "text": "Give `times`.\n\n```sh\nshouter call words_shout word=hey times=3\n```"}));
+
+  let unknown = call(json!({"chapter": "Whispering"})).await.unwrap();
+  assert_eq!(unknown["result"]["isError"], true, "{unknown}");
+  let text = unknown["result"]["content"][0]["text"].as_str().unwrap();
+  assert!(text.contains("Whispering") && text.contains("Quick Start") && text.contains("Shouting Louder"), "names the chapters there are: {text}");
+}
+
+#[tokio::test]
+async fn the_instructions_tell_the_client_the_guide_is_there() {
+  let host = guided_host("\n[tools]\ninstructions = \"Shout words.\"\n");
+  let answer = ask(&host, json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{}}})).await.unwrap();
+  let instructions = answer["result"]["instructions"].as_str().unwrap();
+  assert!(instructions.starts_with("Shout words."), "{instructions}");
+  assert!(instructions.contains("`guide`"), "{instructions}");
+
+  let unset = guided_host("");
+  let answer = ask(&unset, json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{}}})).await.unwrap();
+  assert!(answer["result"]["instructions"].as_str().is_some_and(|i| i.contains("`guide`")), "a guide alone still gets a line: {answer}");
+
+  let plain = crate::host("\n[tools]\ninstructions = \"Shout words.\"\n");
+  let answer = ask(&plain, json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{}}})).await.unwrap();
+  assert_eq!(answer["result"]["instructions"], "Shout words.", "without a guide the instructions are as written");
+}
+
+#[tokio::test]
+async fn the_command_line_lists_and_calls_the_guide() {
+  let host = guided_host("");
+  let listed = snapfire_fsr_host::tools::command(&host.tools(), &words(&["tools"])).await.unwrap();
+  assert!(listed.contains("\nguide  ") && listed.contains("  chapter=<string>  (optional)"), "{listed}");
+  let answered = snapfire_fsr_host::tools::command(&host.tools(), &words(&["call", "guide", "chapter=Quick Start"])).await.unwrap();
+  let json: Json = serde_json::from_str(&answered).unwrap();
+  assert_eq!(json, json!({"chapter": "Quick Start", "text": "Shout a word."}));
+}
+
+#[test]
+fn the_guide_is_not_an_applescript_command() {
+  let dir = app("");
+  std::fs::write(dir.join(TOOLS_FILE), GUIDED_TOOLS).unwrap();
+  let tools = snapfire_fsr_host::tools::read_tools(&dir).unwrap();
+  let commands = snapfire_fsr_host::tools::script::script_commands(&tools);
+  assert!(commands.iter().all(|c| !c.name.contains("guide")), "{:?}", commands.iter().map(|c| &c.name).collect::<Vec<_>>());
+}
+
+#[test]
+fn guide_chapters_split_a_guide_at_its_second_and_third_level_headings() {
+  let markdown = "# Shouter\n\nIntro.\n\n## Quick Start\n\nShout a word.\n\n### Shouting Louder\n\nGive `times`.\n\n```sh\n## not a heading\n```\n\n## Errors\n\nNone.\n";
+  let chapters = snapfire_fsr_host::tools::guide_chapters(markdown);
+  let titles: Vec<&str> = chapters.iter().map(|c| c.title.as_str()).collect();
+  assert_eq!(titles, ["Quick Start", "Shouting Louder", "Errors"], "a heading inside a fence stays text and the title before the first chapter is left out");
+  assert_eq!(chapters[1].text, "Give `times`.\n\n```sh\n## not a heading\n```");
+  assert_eq!(chapters[2].text, "None.");
+}

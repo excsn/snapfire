@@ -1614,7 +1614,7 @@ pub struct ToolsSection {
 }
 
 /// The `[tools]` keys, in the order a refusal names them.
-pub const TOOLS_KEYS: [&str; 4] = ["http", "token", "name", "instructions"];
+pub const TOOLS_KEYS: [&str; 5] = ["http", "token", "name", "instructions", "guide"];
 
 /// The `[desktop]` keys, in the order a refusal names them.
 pub const DESKTOP_KEYS: [&str; 17] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "credits", "sandbox", "shortcuts", "folders", "category", "documents", "width", "height", "min_width", "min_height"];
@@ -1641,6 +1641,10 @@ pub enum DesktopFolder {
 
 impl DesktopFolder {
   /// The entitlement that opens the folder for reading and writing.
+  /// The usage guide, a Markdown file relative to the project directory. The build splits it at its `##` and `###`
+  /// headings and the `guide` tool answers it by chapter.
+  #[serde(default)]
+  pub guide: Option<String>,
   pub fn entitlement(self) -> &'static str {
     match self {
       DesktopFolder::Downloads => "com.apple.security.files.downloads.read-write",

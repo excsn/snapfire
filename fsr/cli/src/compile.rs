@@ -16,6 +16,19 @@ pub(crate) fn error_kind_modules(dir: &Path, rel: &str) -> Vec<(String, String)>
   found
 }
 
+/// The chapters of the guide `[tools] guide` names, none when it names none. A file that cannot be read or that has no
+/// `##` or `###` heading is refused.
+fn tools_guide(config: &snapfire_fsr_host::config::Config) -> Result<Vec<snapfire_fsr_host::tools::Chapter>, BuildError> {
+  let Some(guide) = config.tools.guide.as_deref() else { return Ok(Vec::new()) };
+  let path = config.root.join(guide);
+  let text = std::fs::read_to_string(&path).map_err(|e| BuildError::Configuration(format!("tools.guide: {}: {e}", path.display())))?;
+  let chapters = snapfire_fsr_host::tools::guide_chapters(&text);
+  if chapters.is_empty() {
+    return Err(BuildError::Configuration(format!("tools.guide: {} has no `##` or `###` heading to answer as a chapter", path.display())));
+  }
+  Ok(chapters)
+}
+
 /// `build_with`, or with `skipped` given, a build that records each residue in a loader, an action, a handler, middleware or an extension there and goes on without that part rather than stopping at it.
 pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plugins, skipped: &mut Option<Vec<snapfire_fsr_lower::Residue>>) -> Result<Built, BuildError> {
   macro_rules! lowered {
@@ -37,10 +50,11 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     return Err(BuildError::NoRoutes(app.to_path_buf()));
   }
 
-  match snapfire_fsr_host::config::Config::load(serve::project_root(app)) {
-    Ok(_) | Err(snapfire_fsr_host::HostError::NoConfig(_)) => {}
+  let guide = match snapfire_fsr_host::config::Config::load(serve::project_root(app)) {
+    Ok(config) => tools_guide(&config)?,
+    Err(snapfire_fsr_host::HostError::NoConfig(_)) => Vec::new(),
     Err(e) => return Err(BuildError::Configuration(e.to_string())),
-  }
+  };
   let mut report = Report::default();
   if let Some(config) = config_beside(app) {
     report.csp = doctor::csp(&config).into_iter().map(|f| (f.what, f.remedy)).collect();
@@ -1089,7 +1103,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     (snapfire_fsr_host::assets::ASSETS_FILE.to_owned(), serde_json::to_string_pretty(&assets_manifest).expect("an assets manifest serializes") + "\n"),
     (assets::MAP_FILE.to_owned(), assets::map_text(&resolver, &assets_manifest.fonts)),
     ("generated/native.d.ts".to_owned(), native::declarations(&natives)),
-    (snapfire_fsr_host::tools::TOOLS_FILE.to_owned(), native::tools_file(&natives)),
+    (snapfire_fsr_host::tools::TOOLS_FILE.to_owned(), native::tools_file_with_guide(&natives, &guide)),
     ("generated/services.d.ts".to_owned(), declarations),
     ("generated/elements.d.ts".to_owned(), types::element_declarations(app, &layout, &elements)?),
     ("generated/head.ts".to_owned(), HEAD_HELPERS.to_owned()),

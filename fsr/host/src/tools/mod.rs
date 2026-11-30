@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 use snapfire_fsr_core::{Value, ValueMap};
 use snapfire_fsr_runtime::{NativeHandle, Natives};
@@ -35,19 +35,77 @@ pub struct Tool {
   pub annotations: Option<Json>,
 }
 
+/// One chapter of the usage guide `[tools] guide` names: a `##` or `###` heading and the text under it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Chapter {
+  pub title: String,
+  pub text: String,
+}
+
+/// The name of the tool that answers the guide. A native tool is always `<module>_<method>`, so none can take it.
+pub const GUIDE_TOOL: &str = "guide";
+
+/// `markdown`'s `##` and `###` headings with the text under each, up to the next one. A heading inside a fenced block
+/// is text. What comes before the first heading is left out.
+pub fn guide_chapters(markdown: &str) -> Vec<Chapter> {
+  let mut chapters: Vec<Chapter> = Vec::new();
+  let mut fenced = false;
+  for line in markdown.lines() {
+    if line.trim_start().starts_with("```") {
+      fenced = !fenced;
+    }
+    let heading = if fenced { None } else { line.strip_prefix("### ").or_else(|| line.strip_prefix("## ")) };
+    match (heading, chapters.last_mut()) {
+      (Some(title), _) => chapters.push(Chapter { title: title.trim().to_owned(), text: String::new() }),
+      (None, Some(chapter)) => {
+        chapter.text.push_str(line);
+        chapter.text.push('\n');
+      }
+      (None, None) => {}
+    }
+  }
+  for chapter in &mut chapters {
+    chapter.text = chapter.text.trim().to_owned();
+  }
+  chapters
+}
+
 #[derive(Debug, Default, Deserialize)]
 struct Manifest {
   #[serde(default)]
   tools: Vec<Tool>,
+  #[serde(default)]
+  guide: Vec<Chapter>,
+}
+
+fn read_manifest(app: &Path) -> Result<Manifest, String> {
+  let path = app.join(TOOLS_FILE);
+  match std::fs::read_to_string(&path) {
+    Ok(text) => serde_json::from_str::<Manifest>(&text).map_err(|e| format!("{}: {e}", path.display())),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Manifest::default()),
+    Err(e) => Err(format!("{}: {e}", path.display())),
+  }
 }
 
 /// The tools in `app`'s `TOOLS_FILE`. A missing file is no tools; one that does not parse is an error naming it.
 pub fn read_tools(app: &Path) -> Result<Vec<Tool>, String> {
-  let path = app.join(TOOLS_FILE);
-  match std::fs::read_to_string(&path) {
-    Ok(text) => serde_json::from_str::<Manifest>(&text).map(|m| m.tools).map_err(|e| format!("{}: {e}", path.display())),
-    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-    Err(e) => Err(format!("{}: {e}", path.display())),
+  read_manifest(app).map(|m| m.tools)
+}
+
+/// The guide's chapters in `app`'s `TOOLS_FILE`, none when the build wrote no guide.
+pub fn read_guide(app: &Path) -> Result<Vec<Chapter>, String> {
+  read_manifest(app).map(|m| m.guide)
+}
+
+fn guide_tool() -> Tool {
+  Tool {
+    name: GUIDE_TOOL.to_owned(),
+    module: String::new(),
+    method: String::new(),
+    description: Some("The usage guide. With no `chapter`, its chapter titles. With a title, that chapter's text.".to_owned()),
+    input_schema: json!({ "type": "object", "properties": { "chapter": { "type": "string", "description": "A chapter title as the list gives it; case is ignored." } } }),
+    output_schema: None,
+    annotations: Some(json!({ "readOnlyHint": true })),
   }
 }
 
@@ -55,6 +113,7 @@ pub fn read_tools(app: &Path) -> Result<Vec<Tool>, String> {
 #[derive(Clone)]
 pub struct Server {
   tools: Arc<Vec<Tool>>,
+  guide: Arc<Vec<Chapter>>,
   natives: NativeHandle,
   name: String,
   version: String,
@@ -65,7 +124,7 @@ pub struct Server {
 impl Server {
   /// `name`, `version` and `instructions` are what an MCP client is told about the server.
   pub fn new(tools: Vec<Tool>, natives: Arc<Natives>, name: impl Into<String>, version: impl Into<String>, instructions: Option<String>) -> Self {
-    Server { tools: Arc::new(tools), natives: NativeHandle::new(natives), name: name.into(), version: version.into(), instructions, window: false }
+    Server { tools: Arc::new(tools), guide: Arc::new(Vec::new()), natives: NativeHandle::new(natives), name: name.into(), version: version.into(), instructions, window: false }
   }
 
   /// Whether the application has a window, where a refused path argument tells the user to open its folder.
@@ -74,8 +133,45 @@ impl Server {
     self
   }
 
+  /// The usage guide's chapters, answered by the `guide` tool when there is at least one.
+  pub fn with_guide(mut self, guide: Vec<Chapter>) -> Self {
+    self.guide = Arc::new(guide);
+    self
+  }
+
+  /// The native methods marked `#[tool]`, without the `guide` tool.
   pub fn tools(&self) -> &[Tool] {
     &self.tools
+  }
+
+  /// What a client is offered: the native tools and then `guide` when there is a guide.
+  pub fn offered(&self) -> Vec<Tool> {
+    let mut offered = self.tools.as_ref().clone();
+    if !self.guide.is_empty() {
+      offered.push(guide_tool());
+    }
+    offered
+  }
+
+  /// The instructions a client is told on connecting, with a line pointing to `guide` when there is a guide.
+  pub fn instructions(&self) -> Option<String> {
+    let line = (!self.guide.is_empty()).then_some("`guide` answers the usage guide by chapter.");
+    match (self.instructions.as_deref(), line) {
+      (Some(text), Some(line)) => Some(format!("{text}\n\n{line}")),
+      (Some(text), None) => Some(text.to_owned()),
+      (None, line) => line.map(str::to_owned),
+    }
+  }
+
+  fn guide(&self, arguments: Option<&Json>) -> Json {
+    let asked = arguments.and_then(|a| a.get("chapter")).and_then(Json::as_str).map(str::trim).unwrap_or_default();
+    if asked.is_empty() {
+      return answered(json!({ "chapters": self.guide.iter().map(|c| &c.title).collect::<Vec<_>>() }));
+    }
+    match self.guide.iter().find(|c| c.title.eq_ignore_ascii_case(asked)) {
+      Some(chapter) => answered(json!({ "chapter": chapter.title, "text": chapter.text })),
+      None => failed(&format!("no chapter named {asked}; the chapters are {}", self.guide.iter().map(|c| c.title.as_str()).collect::<Vec<_>>().join(", "))),
+    }
   }
 
   /// A call of `tool` with `arguments`, answered as MCP's call result.
@@ -87,6 +183,9 @@ impl Server {
   /// which the model reads; an unknown tool is a protocol error.
   async fn call(&self, params: &Json) -> Result<Json, String> {
     let name = params.get("name").and_then(Json::as_str).ok_or("tools/call names the tool in `name`")?;
+    if name == GUIDE_TOOL && !self.guide.is_empty() {
+      return Ok(self.guide(params.get("arguments")));
+    }
     let tool = self.tools.iter().find(|t| t.name == name).ok_or_else(|| format!("no tool `{name}`"))?;
     let args = match params.get("arguments") {
       None | Some(Json::Null) => ValueMap::default(),
@@ -110,14 +209,20 @@ impl Server {
       Err(e) => return Ok(failed(&e.message)),
     };
     let structured = snapfire_fsr_core::json::to_json(&answered).map_err(|e| e.to_string())?;
-    let text = serde_json::to_string(&structured).unwrap_or_default();
-    let is_error = structured.get("error").and_then(Json::as_str).is_some_and(|e| !e.is_empty());
-    let mut answer = json!({ "content": [{ "type": "text", "text": text }], "isError": is_error });
-    if structured.is_object() {
-      answer["structuredContent"] = structured;
-    }
-    Ok(answer)
+    Ok(self::answered(structured))
   }
+}
+
+/// A call result carrying `structured` as text and, for an object, as structured content. A non-empty `error` string
+/// makes it an `isError` result.
+fn answered(structured: Json) -> Json {
+  let text = serde_json::to_string(&structured).unwrap_or_default();
+  let is_error = structured.get("error").and_then(Json::as_str).is_some_and(|e| !e.is_empty());
+  let mut answer = json!({ "content": [{ "type": "text", "text": text }], "isError": is_error });
+  if structured.is_object() {
+    answer["structuredContent"] = structured;
+  }
+  answer
 }
 
 fn failed(message: &str) -> Json {
@@ -130,10 +235,11 @@ fn failed(message: &str) -> Json {
 /// a failed one, or a refused command, answers `Err` with what to tell the user.
 pub async fn command(server: &Server, args: &[String]) -> Result<String, String> {
   match args.first().map(String::as_str) {
-    Some("tools") => Ok(listing(server.tools())),
+    Some("tools") => Ok(listing(&server.offered())),
     Some("call") => {
       let name = args.get(1).ok_or("call names a tool: call <tool> key=value...")?;
-      let tool = server.tools().iter().find(|t| &t.name == name).ok_or_else(|| format!("no tool `{name}`; `tools` lists them"))?;
+      let offered = server.offered();
+      let tool = offered.iter().find(|t| &t.name == name).ok_or_else(|| format!("no tool `{name}`; `tools` lists them"))?;
       let arguments = arguments_for(tool, &args[2..])?;
       let answer = server.call(&json!({ "name": name, "arguments": arguments })).await?;
       let text = answer["content"][0]["text"].as_str().unwrap_or_default().to_owned();

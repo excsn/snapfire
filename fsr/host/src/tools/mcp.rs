@@ -31,7 +31,7 @@ impl Server {
     Some(match method {
       "initialize" => result(id, self.initialize(&params)),
       "ping" => result(id, json!({})),
-      "tools/list" => result(id, json!({ "tools": self.tools.iter().map(listed).collect::<Vec<_>>() })),
+      "tools/list" => result(id, json!({ "tools": self.offered().iter().map(listed).collect::<Vec<_>>() })),
       "tools/call" => match self.call(&params).await {
         Ok(answered) => result(id, answered),
         Err(why) => error(id, INVALID_PARAMS, &why),
@@ -48,7 +48,7 @@ impl Server {
       "capabilities": { "tools": { "listChanged": false } },
       "serverInfo": { "name": self.name, "version": self.version },
     });
-    if let Some(instructions) = &self.instructions {
+    if let Some(instructions) = self.instructions() {
       answer["instructions"] = json!(instructions);
     }
     answer

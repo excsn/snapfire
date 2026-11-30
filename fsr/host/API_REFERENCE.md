@@ -608,11 +608,12 @@ One `[[auth.methods]]` entry.
 
 `[tools]`: how the `#[tool]` native methods are served over HTTP and what an MCP client is told. Stdio, AppleScript and the command line need none of it.
 
-* `pub struct config::ToolsSection { pub http: bool, pub token: Option<String>, pub name: Option<String>, pub instructions: Option<String> }`, `#[non_exhaustive]`, `Default`.
+* `pub struct config::ToolsSection { pub http: bool, pub token: Option<String>, pub name: Option<String>, pub instructions: Option<String>, pub guide: Option<String> }`, `#[non_exhaustive]`, `Default`.
 * `http` (default false): answer MCP at `/__fsr/mcp`.
 * `token`: the bearer token `/__fsr/mcp` requires. `http` without a non-empty `token` is refused at load with `HostError::Config` naming `tools.token`.
 * `name`: the `serverInfo.name` a client is told. Default `[desktop] name`, else `fsr`. The version is `[desktop] version`, else `0.0.0`.
 * `instructions`: what the client is told the tools are for.
+* `guide`: a Markdown file relative to the project directory. `fsr build` writes its chapters into the tools file and the `guide` tool answers them. The host does not read the file itself.
 * `config::TOOLS_KEYS`: the keys `[tools]` takes. Any other is refused with `HostError::Config` naming it.
 
 ### PwaSection
@@ -1375,10 +1376,18 @@ The native methods `fsr build` read as `#[tool]`, offered over MCP, as AppleScri
 * `tools::TOOLS_FILE: &str = "generated/tools.json"`: the tools, under the application directory. The host reads it at build and at each reload. A missing file is no tools. One that does not parse is `HostError::Config`.
 * `pub struct tools::Tool { pub name: String, pub module: String, pub method: String, pub description: Option<String>, pub input_schema: Json, pub output_schema: Option<Json>, pub annotations: Option<Json> }`: one entry of the tools file. `module` and `method` say which native answers it and are not shown to a client.
 * `tools::read_tools(app: &Path) -> Result<Vec<Tool>, String>`.
+* `pub struct tools::Chapter { pub title: String, pub text: String }`: one chapter of the usage guide, under `guide` in the tools file.
+* `tools::read_guide(app: &Path) -> Result<Vec<Chapter>, String>`: the guide's chapters in the tools file, none when it has no `guide`.
+* `tools::guide_chapters(markdown: &str) -> Vec<Chapter>`: each `##` and `###` heading with the text under it, trimmed. A heading inside a fenced block is text. What comes before the first heading is left out.
+* `tools::GUIDE_TOOL: &str = "guide"`: the tool that answers the guide. A native tool is always `<module>_<method>`, so none takes the name.
 * `pub struct tools::Server`, `Clone`: the tools of one host and the natives that answer them.
   * `Server::new(tools: Vec<Tool>, natives: Arc<Natives>, name, version, instructions: Option<String>) -> Server`. `name`, `version` and `instructions` are what an MCP client is told.
   * `Server::in_window(self, window: bool) -> Server`: whether a refused path tells the user to open its folder in the app's window. The host sets it when the configuration has `[desktop]`.
-  * `Server::tools(&self) -> &[Tool]`.
+  * `Server::with_guide(self, guide: Vec<Chapter>) -> Server`: the chapters the `guide` tool answers. The host passes the tools file's.
+  * `Server::tools(&self) -> &[Tool]`: the native tools. AppleScript and Shortcuts are built from these, so `guide` is not a command there.
+  * `Server::offered(&self) -> Vec<Tool>`: what MCP and the command line list, the native tools and then `guide` when there are chapters.
+  * `Server::instructions(&self) -> Option<String>`: the configured instructions, followed by a line pointing to `guide` when there are chapters.
+  * The `guide` tool is read-only and takes an optional `chapter`. Without it, it answers `{ chapters: [titles] }`. With a title, ignoring case, `{ chapter, text }`. Any other title is an `isError` result naming the chapters.
   * `async fn Server::call_tool(&self, tool: &str, arguments: Json) -> Result<Json, String>`: one call, answering MCP's call result. It answers `content` with the answer as JSON text and `structuredContent` when the answer is an object. `isError` is true when the answer has a non-empty `error` string or the native refused the call. An unknown tool is `Err`.
 * `Host::tools(&self) -> tools::Server`: the tools over this host's natives, as of the last reload.
 * Before a call, every argument the input schema marks `"format": "path"`, through arrays and nested objects, is checked with `reach`. A path not there yet is checked through the nearest folder above it that is. When one is refused, the `on_denied` refresh runs once and the paths are checked again. A path still refused answers an `isError` result naming the folder: "`<path>` is outside the folders `<name>` can reach. Open `<folder>` in `<name>`'s window, then call the tool again."

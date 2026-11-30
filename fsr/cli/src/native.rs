@@ -487,6 +487,11 @@ fn record_schema(name: &str, items: &Items, inside: &mut Vec<String>) -> serde_j
 /// `generated/tools.json`: every `#[tool]` method as a tool named `<module>_<method>`, with the module and the
 /// method name the host dispatches it to. An application with none writes an empty list.
 pub fn tools_file(found: &Natives) -> String {
+  tools_file_with_guide(found, &[])
+}
+
+/// `tools_file` with the guide's chapters under `guide`, left out when there are none.
+pub fn tools_file_with_guide(found: &Natives, guide: &[snapfire_fsr_host::tools::Chapter]) -> String {
   use serde_json::json;
   let mut tools = Vec::new();
   for module in &found.modules {
@@ -512,7 +517,11 @@ pub fn tools_file(found: &Natives) -> String {
       tools.push(tool);
     }
   }
-  serde_json::to_string_pretty(&json!({ "tools": tools })).expect("tools serialize") + "\n"
+  let mut manifest = json!({ "tools": tools });
+  if !guide.is_empty() {
+    manifest["guide"] = json!(guide);
+  }
+  serde_json::to_string_pretty(&manifest).expect("tools serialize") + "\n"
 }
 
 /// `generated/native.d.ts`: the modules as `ctx.native` sees them.

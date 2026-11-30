@@ -120,15 +120,25 @@ await showCommands({
 });
 ```
 
-`[tools]` in `app.toml` names the server and tells the client what the tools are for. Both are optional:
+`[tools]` in `app.toml` names the server, tells the client what the tools are for and can hand it the app's usage guide. All three are optional:
 
 ```toml
 [tools]
 name = "Pymizer"              # default: [desktop] name, else "fsr"
 instructions = "Compresses images on this machine. Scores are SSIMULACRA2: 90 and up looks identical."
+guide = "README.USAGE.md"     # relative to the project directory
 ```
 
 The version a client sees is `[desktop] version`, the same one `fsr package` writes into the app.
+
+`guide` names a Markdown file. `fsr build` splits it at its `##` and `###` headings and writes the chapters into `generated/tools.json`, so the packaged app carries them without the file. The server then offers a read-only `guide` tool beside the app's own and adds a line about it to the instructions. With no argument it answers the chapter titles. With `chapter`, a title in any case, it answers that chapter's text:
+
+```sh
+pymizer call guide
+pymizer call guide "chapter=Choosing a Codec"
+```
+
+A file that is missing or has no `##` or `###` heading stops the build.
 
 ## Serving over HTTP
 
