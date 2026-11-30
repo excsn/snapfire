@@ -321,6 +321,7 @@ if (typeof globalThis.FormData !== "function") {
 }
 globalThis.addEventListener = (...a) => globalThis.document.addEventListener(...a);
 globalThis.removeEventListener = (...a) => globalThis.document.removeEventListener(...a);
+globalThis.dispatchEvent = (event) => globalThis.document.dispatchEvent(event);
 if (new globalThis.MouseEvent("click").button !== 0) {
   const Base = globalThis.MouseEvent;
   globalThis.MouseEvent = class MouseEvent extends Base {
