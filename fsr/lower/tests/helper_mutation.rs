@@ -107,3 +107,21 @@ fn a_loop_writing_a_collection_it_cannot_reach_is_refused() {
 fn a_loop_with_no_effect_at_all_still_lowers() {
   assert_eq!(loaded("function f(keys) {\n  for (const k of keys) {\n    const unused = k + \"!\";\n  }\n  return keys;\n}"), texts(&["a", "b"]));
 }
+
+#[test]
+fn an_async_helper_that_writes_a_field_of_its_parameter_before_it_awaits_writes_the_callers_object() {
+  let source = "async function stamp(config) {\n  try {\n    config.lastModified = \"now\";\n    await Promise.resolve(1);\n  } catch (e) {}\n}\nexport async function load() {\n  const config = { n: 1, lastModified: \"never\" };\n  await stamp(config);\n  return [config.lastModified];\n}\n";
+  let body = snapfire_fsr_lower::lower_loader("page.loader.ts", source).unwrap_or_else(|e| panic!("{e}"));
+  let ctx = snapfire_fsr_runtime::RequestCtx::anonymous(Default::default());
+  let value = futures::executor::block_on(Interpreter::default().run(&body, &ctx, None)).map(|outcome| outcome.value).unwrap_or_else(|e| panic!("{}", e.message));
+  assert_eq!(value, texts(&["now"]));
+}
+
+#[test]
+fn an_async_helper_that_writes_a_field_of_its_parameter_after_it_awaits_writes_the_callers_object_once_awaited() {
+  let source = "async function stamp(config) {\n  await Promise.resolve(1);\n  config.lastModified = \"later\";\n}\nexport async function load() {\n  const config = { lastModified: \"never\" };\n  await stamp(config);\n  return [config.lastModified];\n}\n";
+  let body = snapfire_fsr_lower::lower_loader("page.loader.ts", source).unwrap_or_else(|e| panic!("{e}"));
+  let ctx = snapfire_fsr_runtime::RequestCtx::anonymous(Default::default());
+  let value = futures::executor::block_on(Interpreter::default().run(&body, &ctx, None)).map(|outcome| outcome.value).unwrap_or_else(|e| panic!("{}", e.message));
+  assert_eq!(value, texts(&["later"]));
+}

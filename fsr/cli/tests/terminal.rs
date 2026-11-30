@@ -946,6 +946,37 @@ fn a_function_that_replaces_a_parameter_it_also_changes_runs_as_javascript_does(
   assert_eq!(shown, "x", "the page shows the key it was given");
 }
 
+#[test]
+fn an_async_function_that_writes_a_field_of_its_parameter_before_it_awaits_changes_the_callers_object() {
+  let dir = host_dir("async-write-back");
+  unsafe { std::env::set_var("FSR_TEST_ASYNC_SAVE", dir.join("saved.json")); }
+  unsafe { std::env::set_var("FSR_TEST_ASYNC_AFTER", dir.join("after.json")); }
+  let page = "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\nimport { updateConfigFile } from \"./config\";\n\nexport default function Settings() {\n  const [last, setLast] = useState(\"none\");\n  useInput((input) => {\n    setLast(input);\n    updateConfigFile();\n  });\n  return <Text>{last}</Text>;\n}\n";
+  let config = "import { file } from \"@snapfire/fsr/host\";\nimport { system } from \"@snapfire/fsr/terminal\";\n\nlet lastConfig = { n: 0, lastModified: \"never\" };\n\nconst saveConfig = async (config: { n: number; lastModified: string }) => {\n  try {\n    config.lastModified = `saved ${config.n}`;\n    await file.write(system.env(\"FSR_TEST_ASYNC_SAVE\"), JSON.stringify(config));\n  } catch (e) {\n    console.error(e);\n  }\n};\n\nexport const updateConfigFile = async () => {\n  lastConfig.n = lastConfig.n + 1;\n  await saveConfig(lastConfig);\n  await file.write(system.env(\"FSR_TEST_ASYNC_AFTER\"), JSON.stringify(lastConfig));\n};\n";
+  let app = app(page);
+  std::fs::write(app.join("routes/config.ts"), config).unwrap();
+  let mut session = Session::open(&app).unwrap_or_else(|e| panic!("{e}"));
+  session.view().unwrap();
+  for c in ['x', 'y'] {
+    let Some(Press::Input(press)) = key_event(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)) else { panic!("{c} is input") };
+    session.press(&press).unwrap();
+  }
+  assert_eq!(std::fs::read_to_string(dir.join("saved.json")).unwrap(), "{\"n\":2,\"lastModified\":\"saved 2\"}");
+  assert_eq!(std::fs::read_to_string(dir.join("after.json")).unwrap(), "{\"n\":2,\"lastModified\":\"saved 2\"}", "the caller holds the field the function wrote");
+}
+
+#[test]
+fn an_async_function_that_writes_a_field_of_its_parameter_after_an_await_is_refused() {
+  let page = "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\nimport { update } from \"./config\";\n\nexport default function Settings() {\n  const [last, setLast] = useState(\"none\");\n  useInput((input) => {\n    setLast(input);\n    update();\n  });\n  return <Text>{last}</Text>;\n}\n";
+  for body in ["await Promise.resolve(1);\n  config.at = \"later\";", "config.at = await Promise.resolve(\"later\");", "for (const k of [1, 2]) {\n    config.at = \"loop\";\n    await Promise.resolve(k);\n  }"] {
+    let config = format!("let shared = {{ at: \"never\" }};\n\nconst stamp = async (config: {{ at: string }}) => {{\n  {body}\n}};\n\nexport const update = async () => {{\n  await stamp(shared);\n}};\n");
+    let app = app(page);
+    std::fs::write(app.join("routes/config.ts"), config).unwrap();
+    let refused = Session::open(&app).err().unwrap_or_else(|| panic!("refused: {body}"));
+    assert!(refused.contains("after an `await`") && refused.contains("`config`"), "{body}: {refused}");
+  }
+}
+
 fn app_with_loader(page: &str, loader: &str) -> std::path::PathBuf {
   let app = app(page);
   std::fs::write(app.join("routes/page.loader.ts"), loader).unwrap();
