@@ -1,6 +1,6 @@
 [package]
 name = "snapfire_fsr_lint"
-version = "0.1.1"
+version = "0.1.2"
 include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/README.USAGE.md", "/API_REFERENCE.md", "/LICENSE"]
 description = "FSR's own lint rules and base levels for snapfire_lint, which fsr lint runs."
 
@@ -15,7 +15,7 @@ homepage = { workspace = true }
 repository = { workspace = true }
 
 [dependencies]
-snapfire_lint = { path = "../../lint", version = "0.1.0" }
+snapfire_lint = { path = "../../lint", version = "0.1.2" }
 
 [dev-dependencies]
 tempfile = "3"

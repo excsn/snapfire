@@ -1,6 +1,6 @@
 [package]
 name = "snapfire_fsr_desktop"
-version = "0.1.0"
+version = "0.1.1"
 include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/API_REFERENCE.md", "/LICENSE"]
 description = "A SnapFire FSR host in a native window over the system webview, with menus, file dialogs and the files the system opens with the app."
 keywords = ["snapfire", "fsr", "desktop", "webview", "macos"]

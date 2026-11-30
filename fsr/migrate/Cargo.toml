@@ -1,6 +1,6 @@
 [package]
 name = "snapfire_fsr_migrate"
-version = "0.3.1"
+version = "0.3.2"
 include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/LICENSE"]
 description = "Rewrites an application written for Next.js, SvelteKit, Nuxt or Ink into a SnapFire FSR application, naming each line it left for a person."
 keywords = ["snapfire", "fsr", "migration", "codemod", "nextjs"]
@@ -23,7 +23,7 @@ oxc_str = "0.160"
 oxc_syntax = "0.160"
 schemars = "1"
 snapfire_fsr_lower.workspace = true
-snapfire_lint = { path = "../../lint", version = "0.1.0" }
+snapfire_lint = { path = "../../lint", version = "0.1.2" }
 snapfire_fsr_lint.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -1,6 +1,6 @@
 [package]
 name = "snapfire_compiler"
-version = "0.19.0"
+version = "0.19.1"
 include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/README.USAGE.md", "/API_REFERENCE.md", "/LICENSE"]
 description = "Compile TypeScript for the browser. No NodeJS required. Fast, native, opinionated."
 
@@ -38,7 +38,7 @@ parcel_sourcemap = { version = "2.1", features = ["json"] }
 base64 = "0.23"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 snapfire_media = { path = "../media", version = "0.3.0" }
-snapfire_tailwind = { path = "../tailwind", version = "0.3.1" }
+snapfire_tailwind = { path = "../tailwind", version = "0.3.2" }
 notify = "9"
 rayon = "1.12.0"
 

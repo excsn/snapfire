@@ -1,6 +1,6 @@
 [package]
 name = "snapfire_typecheck"
-version = "0.2.0"
+version = "0.2.1"
 include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/README.USAGE.md", "/API_REFERENCE.md", "/LICENSE"]
 description = "Typecheck a TypeScript project against a pinned tsc. No NodeJS required."
 

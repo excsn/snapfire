@@ -1,6 +1,6 @@
 [package]
 name = "snapfire_fsr_cli"
-version = "0.27.0"
+version = "0.27.1"
 include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/README.USAGE.md", "/API_REFERENCE.md", "/embedded/**", "/templates/**", "/LICENSE"]
 description = "fsr, the CLI for a SnapFire FSR application: scaffolds, runs in development, tests, lints, builds the plan file and writes the deploy tree."
 keywords = ["snapfire", "fsr", "build-tool", "typescript", "cli"]
@@ -98,9 +98,9 @@ snapfire_fsr_plan.workspace = true
 snapfire_fsr_runtime.workspace = true
 snapfire_fsr_service.workspace = true
 snapfire_compiler_wire = { path = "../../compiler/wire", version = "0.5.0" }
-snapfire_lint = { path = "../../lint", version = "0.1.1" }
+snapfire_lint = { path = "../../lint", version = "0.1.2" }
 snapfire_fsr_lint.workspace = true
-snapfire_tailwind = { path = "../../tailwind", version = "0.3.1" }
+snapfire_tailwind = { path = "../../tailwind", version = "0.3.2" }
 tar = "0.4.46"
 sha2 = "0.11"
 base64 = "0.23"
