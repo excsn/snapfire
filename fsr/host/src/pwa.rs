@@ -66,6 +66,23 @@ fn manifest(config: &Config, section: &PwaSection) -> String {
   put("theme_color", section.theme_color.as_ref());
   put("background_color", section.background_color.as_ref());
   out.insert("icons".to_owned(), serde_json::Value::Array(icons(config)));
+  if !section.related.is_empty() {
+    let related = section.related.iter().map(|app| {
+      let mut entry = serde_json::Map::new();
+      entry.insert("platform".to_owned(), serde_json::Value::String(app.platform.clone()));
+      if let Some(url) = &app.url {
+        entry.insert("url".to_owned(), serde_json::Value::String(url.clone()));
+      }
+      if let Some(id) = &app.id {
+        entry.insert("id".to_owned(), serde_json::Value::String(id.clone()));
+      }
+      serde_json::Value::Object(entry)
+    });
+    out.insert("related_applications".to_owned(), serde_json::Value::Array(related.collect()));
+  }
+  if section.prefer_related {
+    out.insert("prefer_related_applications".to_owned(), serde_json::Value::Bool(true));
+  }
   serde_json::Value::Object(out).to_string()
 }
 

@@ -128,3 +128,15 @@ fn a_script_src_computed_at_request_time_is_reported_for_the_policy_to_name() {
   assert!(report.contains("computed at request time; name its origin in [document.csp] script-src"), "{report}");
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn apple_app_banner_writes_the_smart_app_banner_meta_with_and_without_an_argument() {
+  let root = project("app-banner", "import { appleAppBanner } from \"@snapfire/fsr/head\";\nexport const meta = () => ({ head: [appleAppBanner(\"6470216128\", \"https://example.com/app/hero\")] });\n");
+  let html = document(&root);
+  assert!(html.contains(r#"<meta name="apple-itunes-app" content="app-id=6470216128, app-argument=https://example.com/app/hero">"#), "{html}");
+  std::fs::remove_dir_all(&root).unwrap();
+  let root = project("app-banner-bare", "import { appleAppBanner } from \"@snapfire/fsr/head\";\nexport const meta = () => ({ head: [appleAppBanner(\"6470216128\")] });\n");
+  let html = document(&root);
+  assert!(html.contains(r#"<meta name="apple-itunes-app" content="app-id=6470216128">"#), "{html}");
+  std::fs::remove_dir_all(&root).unwrap();
+}

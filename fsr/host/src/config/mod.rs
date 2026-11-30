@@ -1521,16 +1521,46 @@ pub struct PwaSection {
   /// The route a page the worker never cached shows offline, precached at install.
   #[serde(default)]
   pub offline: Option<String>,
+  /// The application's apps in a store, the manifest's `related_applications`. Chrome on Android offers a Play app
+  /// named here through `beforeinstallprompt`.
+  #[serde(default)]
+  pub related: Vec<RelatedApp>,
+  /// The manifest's `prefer_related_applications`: the browser offers a `related` app instead of installing the site.
+  #[serde(default)]
+  pub prefer_related: bool,
+}
+
+/// One entry of `[pwa] related`: the store, `play` for Google Play, and the app's id there or its store URL.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct RelatedApp {
+  pub platform: String,
+  #[serde(default)]
+  pub id: Option<String>,
+  #[serde(default)]
+  pub url: Option<String>,
 }
 
 impl PwaSection {
   fn check(&self) -> Result<(), String> {
     let fields = [&self.name, &self.short_name, &self.description, &self.theme_color, &self.background_color, &self.display, &self.start_url];
+    let written = fields.iter().any(|f| f.is_some()) || !self.related.is_empty() || self.prefer_related;
     match (&self.file, &self.name) {
-      (Some(_), _) if fields.iter().any(|f| f.is_some()) => Err("names either `file` or the manifest's fields, not both".to_owned()),
-      (None, None) => Err("needs `name` for the manifest it writes or `file` naming the application's own".to_owned()),
-      _ => Ok(()),
+      (Some(_), _) if written => return Err("names either `file` or the manifest's fields, not both".to_owned()),
+      (None, None) => return Err("needs `name` for the manifest it writes or `file` naming the application's own".to_owned()),
+      _ => {}
     }
+    if let Some(app) = self.related.iter().find(|app| app.platform.trim().is_empty()) {
+      return Err(format!("related needs a `platform` for each app, such as \"play\"; one names {}", app.id.as_deref().or(app.url.as_deref()).unwrap_or("nothing")));
+    }
+    if let Some(app) = self.related.iter().find(|app| app.id.is_none() && app.url.is_none()) {
+      return Err(format!("related needs an `id` or a `url` for the {} app", app.platform));
+    }
+    if self.prefer_related && self.related.is_empty() {
+      return Err("prefer_related asks the browser to offer an app in `related`, which names none".to_owned());
+    }
+    Ok(())
   }
 }
 
@@ -1611,6 +1641,10 @@ pub struct ToolsSection {
   /// What the client is told the tools are for.
   #[serde(default)]
   pub instructions: Option<String>,
+  /// The usage guide, a Markdown file relative to the project directory. The build splits it at its `##` and `###`
+  /// headings and the `guide` tool answers it by chapter.
+  #[serde(default)]
+  pub guide: Option<String>,
 }
 
 /// The `[tools]` keys, in the order a refusal names them.
@@ -1641,10 +1675,6 @@ pub enum DesktopFolder {
 
 impl DesktopFolder {
   /// The entitlement that opens the folder for reading and writing.
-  /// The usage guide, a Markdown file relative to the project directory. The build splits it at its `##` and `###`
-  /// headings and the `guide` tool answers it by chapter.
-  #[serde(default)]
-  pub guide: Option<String>,
   pub fn entitlement(self) -> &'static str {
     match self {
       DesktopFolder::Downloads => "com.apple.security.files.downloads.read-write",

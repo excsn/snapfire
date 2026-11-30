@@ -625,7 +625,7 @@ impl Config {
 
     let pwa: Option<PwaSection> = if store.path_exists("pwa") || !store.key_paths_with_prefix(Some("pwa")).is_empty() {
       let mut json = serde_json::Map::new();
-      for key in ["name", "short_name", "description", "theme_color", "background_color", "display", "start_url", "file", "worker", "offline"] {
+      for key in ["name", "short_name", "description", "theme_color", "background_color", "display", "start_url", "file", "worker", "offline", "related", "prefer_related"] {
         if let Some(value) = store.get(&format!("pwa.{key}")) {
           json.insert(key.to_owned(), to_json(&value));
         }

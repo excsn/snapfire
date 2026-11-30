@@ -66,6 +66,11 @@ export function themeColor(content: string): HeadEl {
   return { tag: "meta", name: "theme-color", content };
 }
 
+/** A Smart App Banner offering the App Store app `appId`, the number in its App Store URL: `<meta name="apple-itunes-app">`. Safari on iOS and iPadOS shows it. `argument` is the URL the app opens to when the visitor has it. */
+export function appleAppBanner(appId: string, argument?: string): HeadEl {
+  return { tag: "meta", name: "apple-itunes-app", content: argument ? `app-id=${appId}, app-argument=${argument}` : `app-id=${appId}` };
+}
+
 /** One icon. Two icons differing only in `sizes` are separate elements, so a page may override one of them. */
 export function icon(href: string, sizes: string): HeadEl {
   return { tag: "link", rel: "icon", href, sizes };

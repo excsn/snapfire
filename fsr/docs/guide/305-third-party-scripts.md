@@ -28,6 +28,18 @@ export const meta = () => ({
 
 Two rows are the same element when they share the attribute a head element is identified by: `rel`, `name`, `property`, `http-equiv`, `itemprop` or `id`, qualified by `sizes`, `media`, `type` and `hreflang`. A `link` whose `rel` names a resource, a stylesheet, a preconnect or a preload, is qualified by its `href` as well, so two preconnects are two elements. A `canonical` or an `icon` is a role and an inner route replaces it by naming it again. The host's own inferred icons sit under the layout's rows and are overridden the same way. An application with no `icons/` directory gets `<link rel="icon" href="data:,">`, an empty icon that keeps the browser from requesting `/favicon.ico` and logging the 404. It is dropped as soon as a route's `meta` names any icon, like the two above. `[document] empty_icon = false` turns it off.
 
+A Smart App Banner, the bar Safari on iOS and iPadOS shows above a page to offer the site's App Store app, is `appleAppBanner`. It takes the number from the app's App Store URL and, optionally, the URL the app should open to when the visitor already has it. A layout's banner covers every page beneath it, and a page that names its own replaces it:
+
+```ts
+import { appleAppBanner } from "@snapfire/fsr/head";
+
+export const meta = ({ data }: MetaCtx<DataOf<typeof load>>) => ({
+  head: [appleAppBanner("375380948", `https://shop.example/product/${data.product.id}`)],
+});
+```
+
+The storefront example's root layout offers Apple's Apple Store app this way. Nothing in a browser on Android reads this tag.
+
 A `script` is not in that list and is a row of its own kind, the next section but one.
 
 ## Scripts as modules

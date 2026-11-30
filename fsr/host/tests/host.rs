@@ -8201,6 +8201,35 @@ fn a_pwa_section_naming_a_manifest_file_and_its_fields_or_neither_is_refused() {
 }
 
 #[tokio::test]
+async fn a_pwa_section_names_its_play_store_app_and_whether_the_browser_prefers_it() {
+  let pwa = format!("{PWA}prefer_related = true\n\n[[pwa.related]]\nplatform = \"play\"\nid = \"com.example.trails\"\n\n[[pwa.related]]\nplatform = \"play\"\nurl = \"https://play.google.com/store/apps/details?id=com.example.trails\"\n");
+  let host = tuned_host(&pwa_app(false, &pwa));
+  let manifest: serde_json::Value = serde_json::from_str(&served(&host, "/manifest.webmanifest").await).unwrap();
+  assert_eq!(
+    manifest["related_applications"],
+    serde_json::json!([{ "platform": "play", "id": "com.example.trails" }, { "platform": "play", "url": "https://play.google.com/store/apps/details?id=com.example.trails" }])
+  );
+  assert_eq!(manifest["prefer_related_applications"], true);
+
+  let plain: serde_json::Value = serde_json::from_str(&served(&tuned_host(&pwa_app(false, PWA)), "/manifest.webmanifest").await).unwrap();
+  assert!(plain.get("related_applications").is_none() && plain.get("prefer_related_applications").is_none(), "{plain}");
+}
+
+#[test]
+fn a_related_app_needs_a_platform_and_an_id_or_a_url_and_prefer_related_needs_one() {
+  for (pwa, says) in [
+    (format!("{PWA}\n[[pwa.related]]\nplatform = \"play\"\n"), "an `id` or a `url`"),
+    (format!("{PWA}\n[[pwa.related]]\nplatform = \"\"\nid = \"com.example.trails\"\n"), "`platform`"),
+    (format!("{PWA}prefer_related = true\n"), "`related`"),
+    ("file = \"m.json\"\n\n[[pwa.related]]\nplatform = \"play\"\nid = \"com.example.trails\"\n".to_owned(), "either `file` or the manifest's fields"),
+  ] {
+    let dir = pwa_app(false, &pwa);
+    let err = Host::from(dir.join("app.toml")).err().unwrap_or_else(|| panic!("refused: {pwa}")).to_string();
+    assert!(err.contains("pwa") && err.contains(says), "{pwa}: {err}");
+  }
+}
+
+#[tokio::test]
 async fn a_routes_own_stylesheets_are_linked_on_its_documents_alone() {
   let dir = minified_app(false, false);
   let facts = std::fs::read_to_string(dir.join("dist/.snapfire-build.json")).unwrap();

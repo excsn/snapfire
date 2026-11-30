@@ -401,3 +401,48 @@ fn a_body_test_hands_a_middleware_the_search_its_mock_request_sets() {
   assert_eq!(summary.passed, 2, "{summary}");
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
+
+#[test]
+fn a_page_shows_the_install_offer_the_browser_held_once_and_hears_the_answer() {
+  let spec = r#"import { enablePwa, get, installable, promptInstall } from "@snapfire/fsr/client";
+import { expect, test } from "@snapfire/fsr/client/testing";
+
+const offer = (outcome: string) => {
+  const event = new Event("beforeinstallprompt", { cancelable: true }) as Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }>; shown: number };
+  event.shown = 0;
+  event.prompt = async () => {
+    event.shown += 1;
+  };
+  event.userChoice = Promise.resolve({ outcome });
+  return event;
+};
+
+test("the offer is held, shown once and answered", async () => {
+  enablePwa();
+  expect(get(installable)).toBe(false);
+  expect(await promptInstall()).toBe(null);
+  const accepted = offer("accepted");
+  globalThis.dispatchEvent(accepted);
+  expect(accepted.defaultPrevented).toBe(true);
+  expect(get(installable)).toBe(true);
+  expect(await promptInstall()).toBe("accepted");
+  expect(accepted.shown).toBe(1);
+  expect(get(installable)).toBe(false);
+  expect(await promptInstall()).toBe(null);
+});
+
+test("an installed app drops the offer", async () => {
+  enablePwa();
+  globalThis.dispatchEvent(offer("dismissed"));
+  expect(get(installable)).toBe(true);
+  globalThis.dispatchEvent(new Event("appinstalled"));
+  expect(get(installable)).toBe(false);
+  expect(await promptInstall()).toBe(null);
+});
+"#;
+  let dir = app(&[("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"), ("tests/install.spec.ts", spec)]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!(summary.failed, 0, "{summary}");
+  assert_eq!(summary.passed, 2, "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
