@@ -432,7 +432,7 @@ async fn the_guide_answers_its_chapter_titles_then_a_chapter_by_title_ignoring_c
   let call = |arguments: Json| ask(&host, json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"guide","arguments":arguments}}));
   let titles = call(json!({})).await.unwrap();
   assert_eq!(titles["result"]["isError"], false, "{titles}");
-  assert_eq!(titles["result"]["structuredContent"], json!({"chapters": ["Quick Start", "Shouting Louder"]}));
+  assert_eq!(titles["result"]["structuredContent"], json!({"chapters": ["Quick Start", "Shouting Louder", "Tools"]}));
 
   let chapter = call(json!({"chapter": "shouting louder"})).await.unwrap();
   assert_eq!(chapter["result"]["isError"], false, "{chapter}");
@@ -488,4 +488,27 @@ fn guide_chapters_split_a_guide_at_its_second_and_third_level_headings() {
   assert_eq!(titles, ["Quick Start", "Shouting Louder", "Errors"], "a heading inside a fence stays text and the title before the first chapter is left out");
   assert_eq!(chapters[1].text, "Give `times`.\n\n```sh\n## not a heading\n```");
   assert_eq!(chapters[2].text, "None.");
+}
+
+#[tokio::test]
+async fn the_guide_ends_with_a_tools_chapter_listing_what_is_offered() {
+  let host = guided_host("");
+  let call = |arguments: Json| ask(&host, json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"guide","arguments":arguments}}));
+  let titles = call(json!({})).await.unwrap();
+  assert_eq!(titles["result"]["structuredContent"]["chapters"], json!(["Quick Start", "Shouting Louder", "Tools"]));
+  let tools = call(json!({"chapter": "tools"})).await.unwrap();
+  let text = tools["result"]["structuredContent"]["text"].as_str().unwrap();
+  assert!(text.contains("words_refuse  Fails."), "{text}");
+  assert!(text.contains("guide  The usage guide.") && text.contains("chapter=<string>  (optional)"), "{text}");
+}
+
+#[tokio::test]
+async fn a_guide_with_its_own_tools_chapter_keeps_it() {
+  let dir = app("");
+  std::fs::write(dir.join(TOOLS_FILE), r#"{"tools":[],"guide":[{"title":"Tools","text":"Our own."}]}"#).unwrap();
+  let host = Arc::new(Host::from(dir.join("app.toml")).unwrap().native("words", Arc::new(Words)).build().unwrap());
+  let answer = ask(&host, json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"guide","arguments":{"chapter":"Tools"}}})).await.unwrap();
+  assert_eq!(answer["result"]["structuredContent"], json!({"chapter": "Tools", "text": "Our own."}));
+  let titles = ask(&host, json!({"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"guide","arguments":{}}})).await.unwrap();
+  assert_eq!(titles["result"]["structuredContent"]["chapters"], json!(["Tools"]));
 }

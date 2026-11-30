@@ -140,6 +140,8 @@ pymizer call guide "chapter=Choosing a Codec"
 
 A file that is missing or has no `##` or `###` heading stops the build.
 
+The guide's last chapter is `Tools`, every tool with the first sentence of its description and its arguments, made from the tools the app offers when it runs. It cannot fall behind them. A guide with its own `Tools` chapter keeps that one.
+
 ## Serving over HTTP
 
 A running application can serve the tools at `/__fsr/mcp`. It is off unless the configuration turns it on. It needs a token:

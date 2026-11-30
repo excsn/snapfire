@@ -13,6 +13,7 @@ The attributes and the derive that give a lowered TypeScript body Rust to call.
   * [writes](#writes)
 * [3. Records](#3-records)
   * [Record](#record)
+  * [Options](#options)
 * [4. Error Handling](#4-error-handling)
   * [Compile Errors](#compile-errors)
   * [Call Failures](#call-failures)
@@ -75,6 +76,15 @@ The attributes and the derive that give a lowered TypeScript body Rust to call.
 * `#[derive(Record)]` on an enum with no type parameters: a union, one arm per variant, written as `Value::Variant` and declared in TypeScript as `{ tag: "<tag>" }` or `{ tag: "<tag>"; payload: <type> }`.
 * Each variant is tagged by its name with the first letter lowered, so `CreatedAt` is `createdAt`, unless `#[record(name = "<tag>")]` on the variant names it.
 * A unit variant has no payload. A tuple variant with one field carries that value. A variant with named fields carries a record named for the enum and the variant, `OrderSorted` for `Order::Sorted { .. }`, whose fields follow the struct rules.
+
+### Options
+
+* `#[derive(Options)]` on a struct with named fields that implements `Serialize` and `Default`: implements `snapfire_fsr_core::options::Options`, one `OptionInfo` per field serde writes.
+* Dependencies of the crate using it: `snapfire_fsr_core` and `serde`.
+* Each key is the field's serde name: `#[serde(rename = "...")]`, else the struct's `rename_all` applied, else the field name. A field with `#[serde(skip)]` or `skip_serializing` is left out. `#[serde(flatten)]` is a compile error.
+* The kind is the field type's `OptionKind`. The default is the field in `Default::default()` serialized. The description is the field's `///` lines joined with spaces.
+* `#[option(min = n, max = n)]` gives a range, `#[option(choices = "a, b")]` the values a string takes and `#[option(skip)]` leaves the field out. Without `choices` the values are the field type's `OptionKind` values, so an enum field lists its variants.
+* `#[derive(Options)]` on an enum of unit variants: implements `OptionKind` as a `string` whose values are the variants' serde names, under `rename` and `rename_all`.
 
 ## 4. Error Handling
 

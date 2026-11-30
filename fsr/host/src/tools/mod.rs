@@ -49,6 +49,9 @@ pub struct Chapter {
   pub text: String,
 }
 
+/// The chapter the guide ends with, listing the tools, when the guide has none of that name.
+pub const TOOLS_CHAPTER: &str = "Tools";
+
 /// The name of the tool that answers the guide. A native tool is always `<module>_<method>`, so none can take it.
 pub const GUIDE_TOOL: &str = "guide";
 
@@ -170,14 +173,25 @@ impl Server {
     }
   }
 
+  /// The guide's chapters and then `Tools`, every offered tool with its arguments as the command line lists them,
+  /// unless the guide has a chapter of that name.
+  fn chapters(&self) -> Vec<Chapter> {
+    let mut chapters = self.guide.as_ref().clone();
+    if !chapters.iter().any(|c| c.title.eq_ignore_ascii_case(TOOLS_CHAPTER)) {
+      chapters.push(Chapter { title: TOOLS_CHAPTER.to_owned(), text: listing(&self.offered()).trim_end().to_owned() });
+    }
+    chapters
+  }
+
   fn guide(&self, arguments: Option<&Json>) -> Json {
+    let chapters = self.chapters();
     let asked = arguments.and_then(|a| a.get("chapter")).and_then(Json::as_str).map(str::trim).unwrap_or_default();
     if asked.is_empty() {
-      return answered(json!({ "chapters": self.guide.iter().map(|c| &c.title).collect::<Vec<_>>() }));
+      return answered(json!({ "chapters": chapters.iter().map(|c| &c.title).collect::<Vec<_>>() }));
     }
-    match self.guide.iter().find(|c| c.title.eq_ignore_ascii_case(asked)) {
+    match chapters.iter().find(|c| c.title.eq_ignore_ascii_case(asked)) {
       Some(chapter) => answered(json!({ "chapter": chapter.title, "text": chapter.text })),
-      None => failed(&format!("no chapter named {asked}; the chapters are {}", self.guide.iter().map(|c| c.title.as_str()).collect::<Vec<_>>().join(", "))),
+      None => failed(&format!("no chapter named {asked}; the chapters are {}", chapters.iter().map(|c| c.title.as_str()).collect::<Vec<_>>().join(", "))),
     }
   }
 

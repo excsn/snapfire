@@ -72,6 +72,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`ContractType`](#contracttype)
   * [`define_once`](#define_once)
   * [`FromNativeValue` and `IntoNativeValue`](#fromnativevalue-and-intonativevalue)
+  * [`options`](#options)
 * [12. Error Handling](#12-error-handling)
   * [`FailureKind`](#failurekind)
   * [`Fail`](#fail)
@@ -718,6 +719,17 @@ The conversions between a Rust type and a `Value`.
 * `pub trait IntoNativeValue { fn into_native_value(self) -> Value; }`: the same types plus `()`, `f32` and `Result<T, ServiceError>`, whose `Err` is written as its message.
   * `fn vec_into_native_value(items: Vec<Self>) -> Value`: what `Vec<Self>` writes. Default writes a `Value::Seq`. `u8` writes `Value::Bytes`.
 * A `Vec<u8>` is bytes in both directions: it writes `Value::Bytes` and reads `Value::Bytes`, a `Uint8Array` a body made or a list of integers from 0 to 255.
+
+### `options`
+
+A settings struct listed for a client key by key. `#[derive(Options)]` from `snapfire_fsr_macros` writes these traits.
+
+* `pub struct options::OptionInfo { pub key: String, pub kind: String, pub default: String, pub min: Option<f64>, pub max: Option<f64>, pub values: Vec<String>, pub description: String }`: one key. It crosses as the record `OptionInfo`, so a tool can answer a list of them.
+  * `kind`: `boolean`, `integer`, `number`, `string` or `array`.
+  * `default`: a string as it is, anything else as JSON, empty for `null`.
+* `pub trait options::Options { fn options() -> Vec<OptionInfo>; }`: the keys of a settings struct.
+* `pub trait options::OptionKind { fn kind() -> &'static str; fn values() -> Vec<String>; }`: the kind a field's type lists as and the values it takes when they are a fixed set. Implemented for `bool`, every integer width, `f32`, `f64`, `String`, `&str`, `char`, `Option<T>` as `T` and `Vec<T>` as `array`. The derive implements it for a unit enum.
+* `options::serialized<T: Serialize>(value: &T) -> serde_json::Map<String, serde_json::Value>`, `options::default_text(value: Option<&serde_json::Value>) -> String` and `options::choices(list: &str) -> Vec<String>`: what the derive's code calls.
 
 ## 12. Error Handling
 
