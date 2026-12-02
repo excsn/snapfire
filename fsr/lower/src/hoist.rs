@@ -441,19 +441,35 @@ pub fn static_tree(t: &Tmpl, pure: &HashMap<String, bool>) -> bool {
 fn is_static(t: &Tmpl, tainted: &[String], pure: &HashMap<String, bool>) -> bool {
   match t {
     Tmpl::Text(_) | Tmpl::Marker(_) | Tmpl::Baked { .. } => true,
-    Tmpl::Expr(e) | Tmpl::Html(e) => !reads_tainted(e, tainted),
+    Tmpl::Expr(e) | Tmpl::Html(e) => !moves(e, tainted, pure),
     Tmpl::Element { tag, attrs, children } => {
-      tag != "sf-s" && !has_attr(attrs, BOUND_ATTR) && entry_exprs(attrs).all(|e| !reads_tainted(e, tainted)) && children.iter().all(|c| is_static(c, tainted, pure))
+      tag != "sf-s" && !has_attr(attrs, BOUND_ATTR) && entry_exprs(attrs).all(|e| !moves(e, tainted, pure)) && children.iter().all(|c| is_static(c, tainted, pure))
     }
     Tmpl::Fragment(children) => children.iter().all(|c| is_static(c, tainted, pure)),
-    Tmpl::If { cond, then, r#else } => !reads_tainted(cond, tainted) && is_static(then, tainted, pure) && r#else.as_ref().is_none_or(|e| is_static(e, tainted, pure)),
-    Tmpl::For { over, body, .. } => !reads_tainted(over, tainted) && is_static(body, tainted, pure),
-    Tmpl::Let { expr, then, .. } => !reads_tainted(expr, tainted) && is_static(then, tainted, pure),
+    Tmpl::If { cond, then, r#else } => !moves(cond, tainted, pure) && is_static(then, tainted, pure) && r#else.as_ref().is_none_or(|e| is_static(e, tainted, pure)),
+    Tmpl::For { over, body, .. } => !moves(over, tainted, pure) && is_static(body, tainted, pure),
+    Tmpl::Let { expr, then, .. } => !moves(expr, tainted, pure) && is_static(then, tainted, pure),
     Tmpl::Component { module, props, children, .. } => {
-      pure.get(module).copied().unwrap_or(false) && entry_exprs(props).all(|e| !reads_tainted(e, tainted)) && children.iter().all(|c| is_static(c, tainted, pure))
+      pure.get(module).copied().unwrap_or(false) && entry_exprs(props).all(|e| !moves(e, tainted, pure)) && children.iter().all(|c| is_static(c, tainted, pure))
     }
     Tmpl::Island { .. } | Tmpl::Slot(_) | Tmpl::Place { .. } | Tmpl::Outlet { .. } => false,
   }
+}
+
+/// True when the expression reads something tainted or holds markup that is
+/// not static, such as an element with a handler. A name bound to either is
+/// tainted, so the subtree that interpolates it is left to the browser.
+fn moves(expr: &Expr, tainted: &[String], pure: &HashMap<String, bool>) -> bool {
+  if reads_tainted(expr, tainted) {
+    return true;
+  }
+  let mut live = false;
+  expr.visit(&mut |e| {
+    if let Expr::Markup(held) = e {
+      live |= !is_static(held, tainted, pure);
+    }
+  });
+  live
 }
 
 /// True when React would compute something in the subtree: an interpolation,
@@ -491,7 +507,7 @@ pub fn chunks(component: &mut Component, state: &[String], pure: &HashMap<String
   let mut tainted: Vec<String> = state.to_vec();
   for stmt in &component.body {
     let Stmt::Let { name, expr } = stmt else { continue };
-    if reads_tainted(expr, &tainted) {
+    if moves(expr, &tainted, pure) {
       tainted.push(name.clone());
     }
   }
@@ -694,7 +710,7 @@ fn choose(t: &mut Tmpl, tainted: &mut Vec<String>, pure: &HashMap<String, bool>,
     },
     Tmpl::Let { name, expr, then } => {
       let depth = tainted.len();
-      if reads_tainted(expr, tainted) {
+      if moves(expr, tainted, pure) {
         tainted.push(name.clone());
       }
       choose(then, tainted, pure, at, kept);

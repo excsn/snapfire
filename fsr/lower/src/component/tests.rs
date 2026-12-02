@@ -641,6 +641,45 @@ export default function Page({ items, note }: { items: { id: number; price: numb
   assert_eq!(source.matches("__sfh.c(").count(), 3, "{source}");
 }
 
+#[test]
+fn markup_held_in_a_const_keeps_its_handlers_where_it_is_placed() {
+  let files = [(
+    "routes/index/page.tsx",
+    r#"
+import { useRef, useState } from "react";
+export default function Page({ note }: { note: string }) {
+  const [n, setN] = useState(0);
+  const latest = useRef(note);
+  latest.current = note;
+  const actions = (
+    <div className="actions">
+      <button type="button" onClick={() => setN(1)}>Add</button>
+    </div>
+  );
+  return (
+    <main>
+      <section className="empty">
+        <p>{note}</p>
+        {actions}
+      </section>
+      <footer>{n}</footer>
+    </main>
+  );
+}
+"#,
+  )];
+  let set = set(&files, "routes/index/page.tsx#default");
+  let page = &set.components.iter().find(|(m, _)| m == "routes/index/page.tsx#default").unwrap().1;
+  assert!(page.body.iter().any(|s| matches!(s, Stmt::Let { name, expr: Expr::Markup(_) } if name == "actions")), "a body that writes an object keeps the markup as a value: {:?}", page.body);
+  let mut chunks = Vec::new();
+  chunk_ids(&page.render, &mut chunks);
+  let tags: Vec<&str> = chunks.iter().map(|(t, _)| t.as_str()).collect();
+  assert_eq!(tags, ["p"], "the section places markup with a handler, so only its paragraph is a chunk: {chunks:?}");
+  let (_, source) = set.rewritten().into_iter().find(|(f, _)| f == "routes/index/page.tsx").unwrap();
+  assert!(source.contains("<section className=\"empty\">"), "the section is left to React: {source}");
+  assert_eq!(source.matches("__sfh.c(").count(), 1, "{source}");
+}
+
 const PANEL: &str = "export function Panel({ n }: { n: number }) {\n  return <div className=\"panel\"><b>{n}</b><i>{(n / 100).toFixed(2)}</i></div>;\n}\n";
 const PANEL_ON_PROPS: &str = "import { Panel } from \"@src/Panel\";\nexport default function Fixed({ n }: { n: number }) {\n  return <main><Panel n={n} /></main>;\n}\n";
 const PANEL_ON_STATE: &str = "import { useStore } from \"@snapfire/fsr/client/react\";\nimport { Panel } from \"@src/Panel\";\nexport default function Live() {\n  const [n] = useStore(\"demo/n\", 0);\n  return <main><Panel n={n} /></main>;\n}\n";
