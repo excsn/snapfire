@@ -6,7 +6,7 @@ use std::rc::Rc;
 use futures::future::LocalBoxFuture;
 use snapfire_fsr_cli::spec::{prepare, test_bundle, TEST_DIR};
 use snapfire_fsr_cli::vendor::{VendorManifest, ESM_HOST};
-use snapfire_fsr_cli::xwpm::Layout;
+use snapfire_fsr_cli::layout::Layout;
 use snapfire_fsr_core::Value;
 use snapfire_fsr_engine::{Engine, FetchResponse, Hooks, JsCalls, Resolution};
 use snapfire_fsr_ir::render::{Rendered, HOISTED_PROP};

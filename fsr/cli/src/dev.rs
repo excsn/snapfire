@@ -27,7 +27,7 @@ use parking_lot::Mutex;
 use snapfire_fsr_host::config::Config;
 
 use crate::typecheck::{self, Checked, Typecheck};
-use crate::xwpm::Layout;
+use crate::layout::Layout;
 use crate::{BuildError, Built, Options, write};
 use snapfire_compiler_wire::driven::{self as protocol, FAILED, MAPPED, PLUGIN, REBUILT, REFERENCES};
 
@@ -2384,13 +2384,13 @@ mod tests {
     std::fs::write(dir.join("package.json"), serde_json::json!({ "name": "htmx.org", "types": "dist/htmx.d.ts", "dependencies": declared }).to_string()).unwrap();
     std::fs::write(dir.join("dist/htmx.d.ts"), dependencies.iter().map(|(name, _)| format!("export * from '{name}';\n")).collect::<String>()).unwrap();
     let _ = std::fs::remove_dir_all(app.join("types/@htmx"));
-    let mut manifest = crate::types::TypesManifest::read(app, &crate::xwpm::Layout::of(app).unwrap()).unwrap();
+    let mut manifest = crate::types::TypesManifest::read(app, &crate::layout::Layout::of(app).unwrap()).unwrap();
     manifest.packages.insert("htmx.org".to_owned(), crate::types::TypedPackage { version: "2.0.4".to_owned(), from: "htmx.org".to_owned(), entry: "dist/htmx.d.ts".to_owned(), ambient: false });
-    manifest.write(app, &crate::xwpm::Layout::of(app).unwrap()).unwrap();
+    manifest.write(app, &crate::layout::Layout::of(app).unwrap()).unwrap();
   }
 
   fn recorded(app: &Path, package: &str) -> Option<crate::types::TypedPackage> {
-    crate::types::TypesManifest::read(app, &crate::xwpm::Layout::of(app).unwrap()).unwrap().packages.get(package).cloned()
+    crate::types::TypesManifest::read(app, &crate::layout::Layout::of(app).unwrap()).unwrap().packages.get(package).cloned()
   }
 
   /// `vue` 3.5.42 pins `@vue/runtime-dom` at 3.5.42 and was given 3.5.43, `latest`.
@@ -2420,7 +2420,7 @@ mod tests {
     std::fs::create_dir_all(&core).unwrap();
     std::fs::write(core.join("package.json"), r#"{"name":"@htmx/core","version":"2.0.0","types":"index.d.ts"}"#).unwrap();
     std::fs::write(core.join("index.d.ts"), "export declare const core: \"2.0.0\";\n").unwrap();
-    let layout = crate::xwpm::Layout::of(&app).unwrap();
+    let layout = crate::layout::Layout::of(&app).unwrap();
     let mut manifest = crate::types::TypesManifest::read(&app, &layout).unwrap();
     manifest.packages.insert("@htmx/core".to_owned(), crate::types::TypedPackage { version: "2.0.0".to_owned(), from: "@htmx/core".to_owned(), entry: "index.d.ts".to_owned(), ambient: false });
     manifest.write(&app, &layout).unwrap();
@@ -2465,7 +2465,7 @@ mod tests {
     std::fs::create_dir_all(app.join("types/react")).unwrap();
     std::fs::write(app.join("types/react/package.json"), r#"{"name":"react","types":"index.d.ts"}"#).unwrap();
     std::fs::write(app.join("types/react/index.d.ts"), "export {};\n").unwrap();
-    let layout = crate::xwpm::Layout::of(&app).unwrap();
+    let layout = crate::layout::Layout::of(&app).unwrap();
     let mut manifest = crate::types::TypesManifest::read(&app, &layout).unwrap();
     manifest.packages.insert("react".to_owned(), crate::types::TypedPackage { version: "19.2.0".to_owned(), from: "react".to_owned(), entry: "index.d.ts".to_owned(), ambient: false });
     manifest.write(&app, &layout).unwrap();
@@ -2493,7 +2493,7 @@ mod tests {
   fn a_build_fetches_what_an_unrecorded_packages_declarations_import() {
     let (app, options) = htmx_app("fetch-dependency-unrecorded");
     keep_htmx_without_its_dependency(&app);
-    let layout = crate::xwpm::Layout::of(&app).unwrap();
+    let layout = crate::layout::Layout::of(&app).unwrap();
     let mut manifest = crate::types::TypesManifest::read(&app, &layout).unwrap();
     manifest.packages.remove("htmx.org");
     manifest.write(&app, &layout).unwrap();

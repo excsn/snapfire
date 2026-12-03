@@ -137,7 +137,7 @@ pub(crate) fn islands_module(islands: &[String], static_modules: &[String], defi
 /// registry imports and the specifiers that adapter imports, looked up in the
 /// app's map and, for a site, the shell's. An app with no readable map has
 /// nothing to check against.
-pub(crate) fn check_island_imports(app: &Path, layout: &crate::xwpm::Layout, shell: Option<&ShellContract>, islands: &[String], static_modules: &[String], defines: &[String], owners: &HashMap<String, Owner>) -> Result<(), BuildError> {
+pub(crate) fn check_island_imports(app: &Path, layout: &crate::layout::Layout, shell: Option<&ShellContract>, islands: &[String], static_modules: &[String], defines: &[String], owners: &HashMap<String, Owner>) -> Result<(), BuildError> {
   let Some(served) = served_specifiers(app, layout, shell) else {
     return Ok(());
   };
@@ -167,7 +167,7 @@ pub(crate) const TEMPLATE_SPECIFIER: &str = "@snapfire/fsr/template";
 /// Every specifier the app's import map serves, its scopes included, plus the
 /// shell's for a site and the client modules the host adds unless a static
 /// root answers their route. `None` when the app has no readable map.
-pub(crate) fn served_specifiers(app: &Path, layout: &crate::xwpm::Layout, shell: Option<&ShellContract>) -> Option<Vec<String>> {
+pub(crate) fn served_specifiers(app: &Path, layout: &crate::layout::Layout, shell: Option<&ShellContract>) -> Option<Vec<String>> {
   let map = std::fs::read_to_string(app.join(&layout.importmap)).ok().and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())?;
   let scopes = map.get("scopes").and_then(|scopes| scopes.as_object()).into_iter().flat_map(|scopes| scopes.values());
   let mut served: Vec<String> = map.get("imports").into_iter().chain(scopes).filter_map(|table| table.as_object()).flat_map(|table| table.keys().cloned()).collect();
@@ -187,7 +187,7 @@ pub(crate) fn resolves(served: &[String], specifier: &str) -> bool {
 /// cannot supply, which the browser fails to load along with every module
 /// that imports it. Each JavaScript file of each vendored package is parsed,
 /// so an import named in a comment or a string is not one.
-pub(crate) fn check_vendor_imports(app: &Path, layout: &crate::xwpm::Layout, shell: Option<&ShellContract>) -> Result<(), BuildError> {
+pub(crate) fn check_vendor_imports(app: &Path, layout: &crate::layout::Layout, shell: Option<&ShellContract>) -> Result<(), BuildError> {
   let manifest = crate::vendor::VendorManifest::read(app, layout)?;
   let Some(served) = served_specifiers(app, layout, shell) else {
     return Ok(());
@@ -240,7 +240,7 @@ pub(crate) fn vendor_scripts(vendor: &Path, dir: &Path, out: &mut Vec<String>) {
 /// map written before the `[site]` section names URLs the site never answers.
 /// Only a specifier the map already carries is checked: the manifest can name a
 /// package whose files the tree no longer holds.
-pub(crate) fn check_vendor_urls(app: &Path, layout: &crate::xwpm::Layout) -> Result<(), BuildError> {
+pub(crate) fn check_vendor_urls(app: &Path, layout: &crate::layout::Layout) -> Result<(), BuildError> {
   let manifest = crate::vendor::VendorManifest::read(app, layout)?;
   if manifest.packages.is_empty() {
     return Ok(());
@@ -295,7 +295,7 @@ pub(crate) const VUE_COMPILER: &str = "dist/compiler-sfc.esm-browser.js";
 /// which the plugin boots in place of the one it carries so the output calls
 /// the runtime the application serves. Fetched into `.fsr/compilers` the first
 /// time and read from there after; the compiler is never vendored or shipped.
-pub(crate) fn plugin_compilers(app: &Path, layout: &crate::xwpm::Layout) -> Result<Vec<(&'static str, PathBuf)>, BuildError> {
+pub(crate) fn plugin_compilers(app: &Path, layout: &crate::layout::Layout) -> Result<Vec<(&'static str, PathBuf)>, BuildError> {
   let manifest = crate::vendor::VendorManifest::read(app, layout)?;
   let pinned = crate::vendor::shell_beside(app)?.map(|contract| contract.frameworks).unwrap_or_default();
   let version = |package: &str| pinned.get(package).or(manifest.packages.get(package).map(|record| &record.version)).cloned();
@@ -323,7 +323,7 @@ pub(crate) fn checked_releases(package: &str, version: &str) -> Option<(&'static
 /// Each framework package at the version the browser loads, a version its shell pins taking the
 /// place of the site's own, with the releases newer than the renderer was checked against and
 /// the site's own copies its shell shadows.
-pub(crate) fn vendored_frameworks(app: &Path, layout: &crate::xwpm::Layout, shell: Option<(&Path, &ShellContract)>) -> Result<(std::collections::BTreeMap<String, String>, Rows, Rows), BuildError> {
+pub(crate) fn vendored_frameworks(app: &Path, layout: &crate::layout::Layout, shell: Option<(&Path, &ShellContract)>) -> Result<(std::collections::BTreeMap<String, String>, Rows, Rows), BuildError> {
   let contract = shell.map(|(_, contract)| contract);
   let manifest = || format!("`{}`", app.join(&layout.vendor).join(crate::vendor::VENDOR_MANIFEST).display());
   let vendored = crate::vendor::VendorManifest::read(app, layout)?;
@@ -385,7 +385,7 @@ pub(crate) fn vendored_frameworks(app: &Path, layout: &crate::xwpm::Layout, shel
 /// URL its shell serves. The shell's import map overrides the site's on a
 /// shared specifier, so the browser never fetches the site's own URL for one.
 /// A package the site vendors itself is left to `check_vendor_urls`.
-pub(crate) fn check_shell_urls(app: &Path, layout: &crate::xwpm::Layout, shell: Option<(&Path, &ShellContract)>) -> Result<(), BuildError> {
+pub(crate) fn check_shell_urls(app: &Path, layout: &crate::layout::Layout, shell: Option<(&Path, &ShellContract)>) -> Result<(), BuildError> {
   let Some((path, contract)) = shell else {
     return Ok(());
   };
@@ -438,7 +438,7 @@ pub(crate) fn describe_foreign(app: &Path, set: &mut ComponentSet, report: &mut 
   }
   // A missing compiler is refused with the vendored frameworks; here it only
   // decides which compiler reads a component.
-  let compilers = crate::xwpm::Layout::of(app).ok().and_then(|layout| plugin_compilers(app, &layout).ok()).unwrap_or_default();
+  let compilers = crate::layout::Layout::of(app).ok().and_then(|layout| plugin_compilers(app, &layout).ok()).unwrap_or_default();
   for (ext, mut files) in by_ext {
     files.sort();
     let options = snapfire_compiler_wire::Options { compiler: compilers.iter().find(|(e, _)| *e == ext).map(|(_, path)| path.to_string_lossy().into_owned()), ..Default::default() };

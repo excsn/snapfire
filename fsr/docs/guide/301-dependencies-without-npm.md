@@ -1,6 +1,6 @@
 # 301. Dependencies without npm
 
-The question this chapter answers: how does React get into the browser when there is no `node_modules`, where do the types for it come from and what changes when a team already has its own module registry?
+The question this chapter answers: how does React get into the browser when there is no `node_modules` and where do the types for it come from?
 
 **For:** everyone.
 
@@ -23,10 +23,6 @@ Templates are JSX and the import map decides what types that JSX. An application
 ## Why two directories
 
 There are two directories because they serve different readers. `vendor/` is what ships and it is committed so that a checkout is complete and a deployment carries exactly what was reviewed. `types/` is what the editor reads and it is not committed because it is large, regenerable and never served. The manifests in each record the version so `fsr add` and `fsr types` know what is already there.
-
-## When a team has xwpm
-
-Internally, snapfire modules are published to a registry and installed with xwpm, which owns a vendor tree, an import map and a types directory of its own. fsr does not reimplement any of that. An `xwpm.wmf` in the app directory marks the application as one xwpm manages and names its layout; from then on `fsr add` and `fsr types` delegate to xwpm rather than fetching themselves, while the build reads the directories the file names. A public application does not use this path. An internal one uses the registry and fsr stays in step with xwpm because it delegates to it.
 
 ## The lab
 

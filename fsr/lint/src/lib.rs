@@ -522,7 +522,7 @@ impl Check for ExtraneousDependencies {
       "import/no-extraneous-dependencies",
       Level::Warn,
       "suspicious",
-      "### What it does\n\nDisallows importing a package the application did not declare: one in the vendor tree only because another package imports it. `fsr add` records why it vendored each package; an application vendored by xwpm declares its modules in `xwpm.wmf`'s `[modules]`. A type-only import is not judged.\n\n### Why is this bad?\n\nThe import works only while the package that brought it in still needs it. When that package drops it or moves to a version the import does not expect, the page fails to load. Declare it with `fsr add` or in `[modules]`.\n",
+      "### What it does\n\nDisallows importing a package the application did not declare: one in the vendor tree only because another package imports it. `fsr add` records why it vendored each package. A type-only import is not judged.\n\n### Why is this bad?\n\nThe import works only while the package that brought it in still needs it. When that package drops it or moves to a version the import does not expect, the page fails to load. Declare it with `fsr add`.\n",
     )
   }
 

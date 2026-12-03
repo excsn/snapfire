@@ -75,5 +75,4 @@ The default features cover a web application. Add `--features desktop` for a nat
 | Give bodies typed `services` | a document under `app/clients/`: `.openapi.json`, `.proto` or `.graphql` |
 | Let one team's site mount under another's shell | `fsr new site --site --at /docs --into shell` or `fsr sites link shell site` |
 | Find why a component renders only in the browser | `fsr build app --verbose`, then `fsr ir view` |
-| Keep an xwpm application in step | an `xwpm.wmf` in the app; the same commands delegate to it |
 | Run the build from Rust | `build` and `write`, then read the `Report` |

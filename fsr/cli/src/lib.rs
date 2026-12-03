@@ -47,7 +47,7 @@ pub mod cards;
 pub(crate) mod css;
 pub mod mdx;
 pub mod themes;
-pub mod xwpm;
+pub mod layout;
 
 pub use dev::{assemble, emit, DevOptions, Emitted};
 
@@ -228,8 +228,6 @@ pub enum BuildError {
   VendorUrl { map: String, specifier: String, found: String, base: String, want: String },
   #[error("`{dir}/{file}` imports `{specifier}`, which {map} does not name, so the browser cannot load it; vendor the package again with `fsr add` or add `{specifier}` to the map")]
   VendorImports { dir: String, file: String, specifier: String, map: String },
-  #[error("{0}")]
-  Xwpm(String),
   #[error("{0}")]
   Dev(String),
   /// The `#[service]` contract the built binary answers with, or why it could not be had.

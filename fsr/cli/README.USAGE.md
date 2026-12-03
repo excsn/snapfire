@@ -32,7 +32,6 @@ How to lay out an application's routes, clients and schemas, run a build and rea
 - [Writing the Deploy Tree](#writing-the-deploy-tree)
   - [Deploying an application with no crate](#deploying-an-application-with-no-crate)
 * [Reading the Generated tsconfig](#reading-the-generated-tsconfig)
-* [Using xwpm Instead](#using-xwpm-instead)
 * [Building](#building)
 * [Building Strictly](#building-strictly)
 * [Typechecking](#typechecking)
@@ -97,7 +96,7 @@ How to lay out an application's routes, clients and schemas, run a build and rea
 * **Generated** is `generated/`, rewritten on every build: `plan.sexp`, `locale.data`, `services.d.ts`, `host.ts`, `contracts/`, `islands.ts` and `client.ts`, plus `tsconfig.json`, `tsconfig.build.json` and `tsconfig.browser.json` beside it. All of it is build output, ignored by git and rebuilt by `fsr build` and `fsr dev`. The tsconfig maps `@snapfire/fsr` to `generated/fsr`, so a body imports `Ctx`, `action` and `fail` from that bare name and gets the app's own types.
 * **Vendor** is `vendor/`, committed: the runtime modules the browser loads, one directory per package, written by `fsr add` from esm.sh and named in `importmap.json`.
 * **Types** is `types/`, gitignored: the declarations of every package the import map names, one directory per package, written by `fsr types` and path-mapped by the generated tsconfig. Never served, never load-bearing.
-* **Layout** is where those live: `vendor/`, `types/`, `importmap.json` and `/static/js/vendor` by default; a site serves its vendor tree under its own prefix and an `xwpm.wmf` in the app names its own.
+* **Layout** is where those live: `vendor/`, `types/`, `importmap.json` and `/static/js/vendor` by default; a site serves its vendor tree under its own prefix.
 
 ## Quick Start
 
@@ -1019,27 +1018,6 @@ C5_SESSION__KEY=... ./fsr-server
 ```
 
 `tsconfig.build.json` is the browser half for snapfirec: the files the browser loads by name, listed one by one; snapfirec compiles what they import. Those are the islands the registry mounts, the modules an `<Island define>` names, the route modules the browser mounts, the document's entry (`src/main` unless `[document] entry` names another), the browser halves under `ext/`, the island registry and the client module. A template nothing mounts, a server island's component and the server-side bodies with their `@snapfire/fsr` import stay out of the bundle. An island the build split out of a page exists only in the bundle overlay, so `files` names it. Its `jsxImportSource` is React's in an application that uses React. Without React there is no JSX framework, so the build refuses a file the browser loads that writes JSX or imports the template dialect, naming the file and the root that reaches it: move what the root uses into a file of its own.
-
-## Using xwpm Instead
-
-An `xwpm.wmf` in the app directory marks it as an application xwpm manages. `fsr add` then runs `xwpm add <package>@<version>` for each spec, `fsr types` runs `xwpm restore` and `xwpm types` and writes only the fsr packages' declarations; the build reads `vendor`, `base`, `importmap` and `types` from the file's root records for the import map, the report and the tsconfig. xwpm carries dependencies and converts packages itself, so `--external` is not used under it. xwpm must be on `PATH`; a missing binary is an error naming the file that asked for it.
-
-```text
-# app/xwpm.wmf
-vendor    = public/js/vendor
-base      = /js/vendor
-importmap = public/js/importmap.json
-types     = types
-registry  = npm
-
-[modules]
-normansoven/editor = cove:0.1.0
-```
-
-```sh
-fsr add app markdown-it@14.1.0   # runs xwpm add markdown-it@14.1.0
-fsr types app                    # runs xwpm restore, then xwpm types
-```
 
 ## Building
 
@@ -2490,7 +2468,7 @@ An app under `fsr dev` that exits 0 stops `fsr dev` with an error saying so, sin
 
 ## Error Handling
 
-`BuildError` is what `build`, `write`, `vendor::add` and `types::fetch` return. `Lower` wraps the recogniser's error, which is the residue case; `Import` names a document that did not import; `DuplicateType` names a type declared twice; `Contract` is a contract that does not hold together; `UnknownInput` is an action naming a type no schema declares; `Segment` names a directory whose name is not a route segment; `Spec` is an `fsr add` argument without a version; `Http` names the URL and what went wrong; `Manifest` a vendor, types or import map file that did not parse; `Dependency` a bundle importing a package it does not carry; `Xwpm` an `xwpm` invocation that failed or could not start; `NoRoutes` and `Io` are what they say.
+`BuildError` is what `build`, `write`, `vendor::add` and `types::fetch` return. `Lower` wraps the recogniser's error, which is the residue case; `Import` names a document that did not import; `DuplicateType` names a type declared twice; `Contract` is a contract that does not hold together; `UnknownInput` is an action naming a type no schema declares; `Segment` names a directory whose name is not a route segment; `Spec` is an `fsr add` argument without a version; `Http` names the URL and what went wrong; `Manifest` a vendor, types or import map file that did not parse; `Dependency` a bundle importing a package it does not carry; `NoRoutes` and `Io` are what they say.
 
 ```rust
 use snapfire_fsr_cli::BuildError;

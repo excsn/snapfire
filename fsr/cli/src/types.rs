@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::vendor::{self, get, import_map_packages};
-use crate::xwpm::{self, Layout};
+use crate::layout::Layout;
 use crate::BuildError;
 
 pub const NPM_REGISTRY: &str = "https://registry.npmjs.org";
@@ -207,8 +207,6 @@ pub struct TypesReport {
   pub missing: Vec<(String, String)>,
   /// Package, the version it holds and the range asked of it that refuses that version.
   pub unmet: Vec<(String, String, Asked)>,
-  /// The xwpm commands run instead of fetching, when the application is xwpm's.
-  pub delegated: Vec<String>,
   /// The files written beside the declarations: the foreign shim and the tsconfig.
   pub written: Vec<String>,
   /// The configuration file and the TypeScript version recorded in its `[typecheck]`, when it named none.
@@ -485,18 +483,11 @@ fn exported_types(exports: &serde_json::Value) -> Option<String> {
 /// map names: the fsr packages from the binary, the rest from the npm registry
 /// at the vendored major when `fsr add` recorded one, else for a site at the
 /// major its shell's contract names for the framework. A package already present
-/// is kept unless `refresh`. Under xwpm, `xwpm restore` and `xwpm types` fill
-/// the directory and only the fsr packages are written here.
+/// is kept unless `refresh`.
 pub fn fetch(app: &Path, refresh: bool) -> Result<TypesReport, BuildError> {
   let layout = Layout::of(app)?;
   let mut report = TypesReport::default();
   let mut manifest = TypesManifest::read(app, &layout)?;
-
-  if layout.xwpm {
-    xwpm::run(app, &["restore"])?;
-    xwpm::run(app, &["types"])?;
-    report.delegated = vec!["xwpm restore".to_owned(), "xwpm types".to_owned()];
-  }
 
   fill(app, &layout, &mut manifest, wanted(app, &layout)?, refresh, NPM_REGISTRY, &mut report)?;
   manifest.write(app, &layout)?;
@@ -517,15 +508,14 @@ pub fn fetch(app: &Path, refresh: bool) -> Result<TypesReport, BuildError> {
   Ok(report)
 }
 
-/// What `fsr build` fetches before it checks: when [`missing`] or [`unmet`]
-/// names anything, what `fsr types` would fetch from `registry`, recorded in
-/// the manifest. The build writes the tsconfig and the shim itself. Nothing is
-/// fetched under xwpm, which supplies its own.
 /// What a build fetches before it checks, from the npm registry: see [`fetch_missing_from`].
 pub fn fetch_missing(app: &Path) -> Result<TypesReport, BuildError> {
   fetch_missing_from(app, NPM_REGISTRY)
 }
 
+/// What `fsr build` fetches before it checks: when [`missing`] or [`unmet`]
+/// names anything, what `fsr types` would fetch from `registry`, recorded in
+/// the manifest. The build writes the tsconfig and the shim itself.
 pub(crate) fn fetch_missing_from(app: &Path, registry: &str) -> Result<TypesReport, BuildError> {
   let layout = Layout::of(app)?;
   let mut report = TypesReport::default();
@@ -591,9 +581,6 @@ fn fill(app: &Path, layout: &Layout, manifest: &mut TypesManifest, roots: Vec<St
     } else if package.starts_with("@snapfire/") {
       report.missing.push((package, "not a package fsr knows".to_owned()));
       continue;
-    } else if layout.xwpm {
-      report.missing.push((package, "xwpm supplies declarations for its modules and externals".to_owned()));
-      continue;
     } else {
       match fetch_npm(&client, registry, app, layout, &package, &asks)? {
         Some(fetched) => {
@@ -628,7 +615,7 @@ fn fill(app: &Path, layout: &Layout, manifest: &mut TypesManifest, roots: Vec<St
 /// Declarations a vendored package carries beside its entry, `index.d.ts` for
 /// `index.min.js` or `index.bundle.mjs`, copied into `<types>/<package>/` with
 /// every other `.d.ts` in that directory. The entry is the vendor manifest's,
-/// else the import map's for a package fsr did not vendor, an xwpm module's.
+/// else the import map's for a package fsr did not vendor.
 /// `None` when the package is not vendored or ships none, so the registry is
 /// asked instead.
 fn vendored_declarations(app: &Path, layout: &Layout, package: &str) -> Result<Option<TypedPackage>, BuildError> {
@@ -929,8 +916,7 @@ pub fn present(app: &Path, layout: &Layout) -> Result<Vec<(String, TypedPackage)
     if !path.is_dir() {
       continue;
     }
-    let owner = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    if owner.starts_with('@') || layout.modules.iter().any(|module| module.split_once('/').is_some_and(|(o, _)| o == owner)) {
+    if path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('@')) {
       for scoped in std::fs::read_dir(&path).map_err(|e| BuildError::Io(path.clone(), e))?.flatten() {
         if scoped.path().is_dir() {
           dirs.push(scoped.path());

@@ -20,7 +20,7 @@ How FSR's rules run, what each finds and the levels FSR sets.
 * **Base** is the configuration FSR puts under a project's own `fsr.lint.toml`, as a framework's shared ESLint config does.
 * **Render** is a component's own body and its module's top level. It takes in the callbacks `useMemo`, `useState` and `useReducer` run while the component renders. A handler or an effect is not render.
 * **Server module** is a file only the server runs, by FSR's names: `*.loader.*`, `actions.*`, `route.*` and `middleware.*`.
-* **Vendored only as a dependency** is a package in the vendor tree because another package imports it, which `fsr add` records in `.fsr-vendor.json` as `dependency_of`. In an application vendored by xwpm it is an import map entry no module in `xwpm.wmf`'s `[modules]` covers.
+* **Vendored only as a dependency** is a package in the vendor tree because another package imports it, which `fsr add` records in `.fsr-vendor.json` as `dependency_of`.
 
 ## Quick Start
 

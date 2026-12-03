@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use futures::future::LocalBoxFuture;
 use snapfire_fsr_cli::spec::{prepare, test_bundle};
 use snapfire_fsr_cli::vendor::{ESM_HOST, VendorManifest};
-use snapfire_fsr_cli::xwpm::Layout;
+use snapfire_fsr_cli::layout::Layout;
 use snapfire_fsr_cli::{Options, build};
 use snapfire_fsr_core::{Value, ValueMap};
 use snapfire_fsr_engine::{Engine, FetchResponse, Hooks, JsCalls};

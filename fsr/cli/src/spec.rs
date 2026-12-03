@@ -32,7 +32,7 @@ use snapfire_fsr_service::{Call, Contract, Services, Transport};
 
 use crate::test::{Outcome, Summary};
 use crate::vendor::{self, ESM_HOST, VendorManifest};
-use crate::xwpm::Layout;
+use crate::layout::Layout;
 use crate::{BuildError, Built, dev, serve};
 
 /// What fsr writes under an application for its own use: the test build, the overlay and the compilers. Gitignored whole.
@@ -639,7 +639,7 @@ fn compile(app: &Path, test_dir: &Path, bundle: &str, plugins: &mut crate::plugi
   if app.join(dev::BUNDLE_OVERLAY).is_dir() {
     command.args(["--overlay", dev::BUNDLE_OVERLAY]);
   }
-  let layout = crate::xwpm::Layout::of(app)?;
+  let layout = crate::layout::Layout::of(app)?;
   for (ext, path) in crate::plugin_compilers(app, &layout)? {
     command.arg("--plugin-compiler").arg(format!("{ext}={}", path.display()));
   }

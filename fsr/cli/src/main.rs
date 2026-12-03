@@ -855,9 +855,6 @@ fn main() -> ExitCode {
     #[cfg(feature = "web")]
     Command::Types(args) => match types::fetch(&args.app_dir, args.refresh) {
       Ok(report) => {
-        for command in &report.delegated {
-          println!("ran       {command}");
-        }
         for (package, version, from) in &report.fetched {
           println!("types     {package:<28} {from} {version}");
         }
@@ -1120,9 +1117,6 @@ fn run_use(args: Use) -> ExitCode {
       for specifier in &adopted.present {
         println!("present   {specifier}");
       }
-      for spec in &adopted.delegated {
-        println!("xwpm add  {spec}");
-      }
       for (specifier, file, bytes) in &adopted.vendored {
         println!("added     {specifier:<28} {file}  {bytes} bytes");
       }
@@ -1177,12 +1171,6 @@ fn run_add(args: Add) -> ExitCode {
     Err(e) => return failed(e),
   };
   for report in added.groups {
-    if !externals.is_empty() && !report.delegated.is_empty() {
-      eprintln!("note: xwpm carries dependencies itself; --external was not used");
-    }
-    for spec in &report.delegated {
-      println!("xwpm add  {spec}");
-    }
     for (specifier, file, bytes) in report.added {
       println!("added     {specifier:<28} {file}  {bytes} bytes");
     }

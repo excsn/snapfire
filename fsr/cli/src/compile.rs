@@ -172,7 +172,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   let mut mdx_files: Vec<(String, String)> = Vec::new();
   #[cfg(feature = "mdx")]
   let mdx_installed = {
-    let class_attr = match types::jsx_source(app, &crate::xwpm::Layout::of_site(app, options.site.as_ref())?)? {
+    let class_attr = match types::jsx_source(app, &crate::layout::Layout::of_site(app, options.site.as_ref())?)? {
       "react" => snapfire_fsr_mdx::ClassAttr::ClassName,
       _ => snapfire_fsr_mdx::ClassAttr::Class,
     };
@@ -671,7 +671,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   // A component that does not lower renders in the browser alone, as a
   // component of the application's JSX framework. FSR is no JSX framework,
   // so an application without one has nothing to run it with.
-  let uses_react = types::serves_react(app, &crate::xwpm::Layout::of_site(app, options.site.as_ref())?)? || owners.values().any(|owner| *owner == Owner::React);
+  let uses_react = types::serves_react(app, &crate::layout::Layout::of_site(app, options.site.as_ref())?)? || owners.values().any(|owner| *owner == Owner::React);
   for (module, residue) in std::mem::take(&mut set.browser_only) {
     let at = format!("{}:{}:{}", residue.file, residue.line, residue.column);
     if !uses_react {
@@ -726,7 +726,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       None => rewritten.push((file, text)),
     }
   }
-  if types::jsx_source(app, &crate::xwpm::Layout::of_site(app, options.site.as_ref())?)? == "react" {
+  if types::jsx_source(app, &crate::layout::Layout::of_site(app, options.site.as_ref())?)? == "react" {
     for (file, text) in foreign_rewrites(app, &mut set, &rewritten)? {
       match rewritten.iter_mut().find(|(f, _)| *f == file) {
         Some((_, held)) => *held = text,
@@ -734,7 +734,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       }
     }
   }
-  let react = types::serves_react(app, &crate::xwpm::Layout::of_site(app, options.site.as_ref())?)?;
+  let react = types::serves_react(app, &crate::layout::Layout::of_site(app, options.site.as_ref())?)?;
   let pointed = components_rewrites(app, &mut set, &islands, &owners, react, &rewritten)?;
   let svelte_components = pointed.iter().any(|(file, _)| file.to_ascii_lowercase().ends_with(".svelte"));
   for (file, text) in pointed {
@@ -772,7 +772,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     }
   }
   report.components.sort();
-  let layout = crate::xwpm::Layout::of_site(app, options.site.as_ref())?;
+  let layout = crate::layout::Layout::of_site(app, options.site.as_ref())?;
   let mut vue_declarations: Vec<(String, String)> = set.described().filter_map(|(file, described)| snapfire_fsr_lower::vue::props_declaration(file, described).map(|declaration| (snapfire_fsr_lower::vue::props_declaration_path(file), declaration))).collect();
   vue_declarations.sort();
   let mut shadowed_declarations: Vec<(String, String)> = Vec::new();

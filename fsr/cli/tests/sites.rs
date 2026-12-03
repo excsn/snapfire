@@ -435,7 +435,7 @@ fn a_sites_add_of_a_framework_its_shell_serves_drops_the_sites_own_copy() {
   std::fs::create_dir_all(contract.parent().unwrap()).unwrap();
   std::fs::write(&contract, r#"{"version":1,"imports":{"react":"/static/js/vendor/react/react.bundle.mjs"},"frameworks":{"react":"19.3.1"}}"#).unwrap();
   let app = site.join("app");
-  let layout = snapfire_fsr_cli::xwpm::Layout::of(&app).unwrap();
+  let layout = snapfire_fsr_cli::layout::Layout::of(&app).unwrap();
   let own = app.join(&layout.vendor).join("react");
   std::fs::create_dir_all(&own).unwrap();
   std::fs::write(own.join("react.bundle.mjs"), "export {};\n").unwrap();

@@ -30,7 +30,7 @@ An error is exit 1 and nothing found is exit 0, so a CI step stops on it. `--den
 
 No build runs it. `fsr build`, `fsr check`, `fsr dev` and `fsr bundle` never lint, so a warning never blocks a reload or a deploy. A lint rule says code is probably wrong; the build says it cannot be built.
 
-The vendored packages and the fetched declarations are not the application's and are skipped: `vendor/` and `types/`, unless an `xwpm.wmf` names other directories. So is everything `.gitignore` names, which in a new project is `generated/`, `dist/` and `.fsr/`.
+The vendored packages and the fetched declarations are not the application's and are skipped: `vendor/` and `types/`. So is everything `.gitignore` names, which in a new project is `generated/`, `dist/` and `.fsr/`.
 
 ## What FSR adds
 
@@ -43,7 +43,7 @@ Six rules know what only FSR knows:
 | `fsr/no-focused-tests` | `test.only`, `it.only`, `describe.only`, `fit` or `fdescribe` from `@snapfire/fsr/testing` or `@snapfire/fsr/client/testing`, which skip the rest of the file while the run passes |
 | `fsr/no-module-state-in-render` | a module-level variable written while a component renders, directly or through a function of the file. Each request renders on its own copy, so the write is lost. A cache filled the first time is not a finding |
 | `fsr/output-name-clash` | two sources snapfirec writes to one name, such as `format.ts` beside `Format.js` |
-| `import/no-extraneous-dependencies` | an import of a package vendored only because another package imports it, such as `clsx` brought in by `svelte`. `fsr add` declares it. In an xwpm application, a module the import map holds that `[modules]` does not name. It is a warning. It keeps ESLint's name so ESLint's comments for it still work |
+| `import/no-extraneous-dependencies` | an import of a package vendored only because another package imports it, such as `clsx` brought in by `svelte`. `fsr add` declares it. It is a warning. It keeps ESLint's name so ESLint's comments for it still work |
 
 FSR also tells `react/no-unknown-property` about htmx's attributes, so `hx-get` and `hx-swap` on a JSX element are not findings. In an application without React, a Vue one or an htmx one, React's two hooks rules are off, since a composable named `useAuth` is no hook.
 

@@ -8,7 +8,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::xwpm::{self, Layout};
+use crate::layout::Layout;
 use crate::BuildError;
 
 pub const ESM_HOST: &str = "https://esm.sh";
@@ -129,8 +129,6 @@ pub struct AddReport {
   /// Each package the shell pins whose own copy the site vendored, now gone from the manifest and
   /// the vendor directory.
   pub dropped: Vec<String>,
-  /// The `xwpm add` invocations run instead, when the application is xwpm's.
-  pub delegated: Vec<String>,
   /// `<package>/<file>` for each vendored module that named a map the tree
   /// lacked, now beside it or, when esm.sh has none, no longer named.
   pub repaired: Vec<String>,
@@ -153,30 +151,20 @@ pub fn write_import_map(app: &Path, layout: &Layout, map: &serde_json::Map<Strin
   std::fs::write(&path, text + "\n").map_err(|e| BuildError::Io(path, e))
 }
 
-/// Bare specifiers in the import map's `imports`, as package names: `react/jsx-runtime` counts as `react` and a specifier under a module the layout declares counts as that module.
+/// Bare specifiers in the import map's `imports`, as package names: `react/jsx-runtime` counts as `react`.
 pub fn import_map_packages(app: &Path, layout: &Layout) -> Result<Vec<String>, BuildError> {
   let map = read_import_map(app, layout)?;
   let mut names: Vec<String> = map
     .get("imports")
     .and_then(|v| v.as_object())
-    .map(|imports| imports.keys().filter(|k| !k.starts_with('/') && !k.starts_with('.')).map(|k| package_in(k, &layout.modules)).collect())
+    .map(|imports| imports.keys().filter(|k| !k.starts_with('/') && !k.starts_with('.')).map(|k| package_of(k)).collect())
     .unwrap_or_default();
   names.sort();
   names.dedup();
   Ok(names)
 }
 
-/// The package part of a bare specifier, a module in `modules` when the specifier is that module or under it. An xwpm module is `<owner>/<name>` with no `@`, which [`package_of`] would cut at the owner.
-pub fn package_in(specifier: &str, modules: &[String]) -> String {
-  modules
-    .iter()
-    .filter(|module| specifier == module.as_str() || specifier.strip_prefix(module.as_str()).is_some_and(|rest| rest.starts_with('/')))
-    .max_by_key(|module| module.len())
-    .cloned()
-    .unwrap_or_else(|| package_of(specifier))
-}
-
-/// The package part of a bare specifier, the npm way.
+/// The package part of a bare specifier.
 pub fn package_of(specifier: &str) -> String {
   if specifier == "@snapfire/fsr" || specifier.starts_with("@snapfire/fsr/") {
     return crate::types::CLIENT_PACKAGE.to_owned();
@@ -282,9 +270,7 @@ pub(crate) fn file_name(path: &str) -> String {
 
 /// Fetches `specs` from esm.sh with `externals` left bare, writes each entry's
 /// bundled module under `<vendor>/<package>/`, records it in the vendor
-/// manifest and points the import map at it. Under xwpm the same specs go to
-/// `xwpm add`, which converts and carries dependencies itself, so `externals`
-/// has nothing to say and a subpath is the package's own `exports` business.
+/// manifest and points the import map at it.
 pub fn add(app: &Path, specs: &[Spec], externals: &[String], hosts: &[String]) -> Result<AddReport, BuildError> {
   add_from(app, specs, externals, hosts)
 }
@@ -316,18 +302,6 @@ fn stub_from(client: &fibre_http::SyncClient, hosts: &[String], spec: &Spec, ext
 /// [`add`] against `hosts`, tried in order.
 fn add_from(app: &Path, specs: &[Spec], externals: &[String], hosts: &[String]) -> Result<AddReport, BuildError> {
   let layout = Layout::of(app)?;
-  if layout.xwpm {
-    let mut delegated = Vec::new();
-    for spec in specs {
-      let arg = format!("{}@{}", spec.package, spec.version);
-      if delegated.contains(&arg) {
-        continue;
-      }
-      xwpm::run(app, &["add", &arg])?;
-      delegated.push(arg);
-    }
-    return Ok(AddReport { added: Vec::new(), remapped: Vec::new(), from_shell: Vec::new(), dropped: Vec::new(), delegated, repaired: Vec::new() });
-  }
   let client = client()?;
   let mut manifest = VendorManifest::read(app, &layout)?;
   let mut map = read_import_map(app, &layout)?;
@@ -469,14 +443,14 @@ fn add_from(app: &Path, specs: &[Spec], externals: &[String], hosts: &[String]) 
   let fresh: Vec<&str> = wanted.iter().map(|spec| spec.package.as_str()).collect();
   let repaired = repair_maps(app, &layout, &manifest, &client, hosts, &shared, &fresh)?;
   if specs.is_empty() && remapped.is_empty() {
-    return Ok(AddReport { added, remapped, from_shell, dropped, delegated: Vec::new(), repaired });
+    return Ok(AddReport { added, remapped, from_shell, dropped, repaired });
   }
   map.insert("imports".to_owned(), serde_json::Value::Object(imports));
   write_import_map(app, &layout, &map)?;
   if !manifest.packages.is_empty() || app.join(&layout.vendor).join(VENDOR_MANIFEST).is_file() {
     manifest.write(app, &layout)?;
   }
-  Ok(AddReport { added, remapped, from_shell, dropped, delegated: Vec::new(), repaired })
+  Ok(AddReport { added, remapped, from_shell, dropped, repaired })
 }
 
 /// The esm.sh URL of `spec` bundled with `external` left bare.

@@ -144,7 +144,7 @@ Feature `web` (on by default) adds `fsr prerender`, `fsr bundle`, `fsr census`, 
 * A line already in the map that points elsewhere is refused.
 * Prints `mapped <specifier> <url>` per import map line written and `present <specifier>` per line already there.
 * Prints `added <specifier> <file> <bytes>` per vendored module, `shell <specifier> <url>` per package taken from the site's shell and `kept <specifier>` per package already recorded at the pinned version.
-* Prints `xwpm add <spec>` per delegated call, `types <package> <from> <version>` per declaration set and `wrote <path>` per example and generated file.
+* Prints `types <package> <from> <version>` per declaration set and `wrote <path>` per example and generated file.
 * Prints `edit <file>: <line>` for what the application changes by hand and `next <command>` for what to run.
 * Prints `note <text>` on stderr for a step that failed without stopping the command.
 * Exit 0 on success, 1 on a `BuildError`.
@@ -160,7 +160,7 @@ Feature `web` (on by default) adds `fsr prerender`, `fsr bundle`, `fsr census`, 
 * A package `vendor/.fsr-vendor.json` records as published takes the new version as published. `published::recorded` widens the specs to every specifier the record names. `fsr add app svelte@5.60.0` updates the whole runtime.
 * `--published` vendors a package as published the first time, through `published::add_published`.
 * Otherwise runs `vendor::add` over the specs.
-* Prints `added <specifier> <file> <bytes>` per entry, `remapped <specifier> <url>` per entry moved to the layout's base and `xwpm add <spec>` per delegated call.
+* Prints `added <specifier> <file> <bytes>` per entry and `remapped <specifier> <url>` per entry moved to the layout's base.
 * Exit 0 on success, 1 on a `BuildError`. A spec without a version exits 2.
 * Each module's source map is vendored beside it under the name its `sourceMappingURL` comment gives. A module whose map esm.sh does not have loses the comment.
 * `vendor::hosts(app: &Path, given: &[String]) -> Vec<String>`: each `--host` in order, else the configuration's `[vendor] hosts`, else esm.sh. Each host answers the esm.sh API.
@@ -173,7 +173,7 @@ Feature `web` (on by default) adds `fsr prerender`, `fsr bundle`, `fsr census`, 
 * `fsr types <app dir> [--refresh]`
 * Runs `types::fetch`.
 * A package whose entry is on disk is kept unless `--refresh` is given or a range asked of it refuses the version it holds. The entry is the one its manifest row records, else `index.d.ts`.
-* Prints `ran <command>` per delegated xwpm command, `types <package> <from> <version>` per fetch, `kept <package>` and `missing <package> <why>`.
+* Prints `types <package> <from> <version>` per fetch, `kept <package>` and `missing <package> <why>`.
 * Prints `unmet <package> <version>; <by> asks <range>` per range no published version met.
 * Prints `wrote <path>` for `<types>/foreign.d.ts` when a source is foreign and for `tsconfig.json`.
 * Exit 0, also with missing packages. Exit 1 on a `BuildError`.
@@ -363,7 +363,7 @@ The checks, by `Finding::check`:
 * The `Layout::of(app)` vendor and types directories are added as ignores.
 * The linter is `Linter::new_with(config, checks)` with `Plugins` as its compilers, run with `Linter::lint_dir(app)`.
 * `checks` is `snapfire_fsr_lint::checks()` plus an `ExtraneousDependencies` over the packages the app vendored only as a dependency, less `@snapfire/` and what the shell contract's `imports` serve.
-* A package vendored only as a dependency is a `.fsr-vendor.json` package with a non-empty `dependency_of`. Under xwpm it is an import map key no `Layout::modules` entry covers.
+* A package vendored only as a dependency is a `.fsr-vendor.json` package with a non-empty `dependency_of`.
 * `--fix` runs `lint::fix(app: &Path) -> Result<(Report, usize), ConfigError>`. Each file `Linter::fix_dir` changes is written. The count goes to stderr as `fixed    N findings` and the report is a fresh `lint_dir`.
 * `--json` prints `Report::to_json`, `--sarif` prints `Report::to_sarif`, else `Report::render`.
 * `--rules` prints each of `lint::rules() -> Vec<RuleInfo>` as `default category id` and exits 0 without linting.
@@ -584,7 +584,7 @@ Crate-root constants: `PLAN_FILE = "generated/plan.sexp"`, `CONTRACTS_DIR = "gen
 * `pub fn emit(app: &Path, options: DevOptions) -> Result<Emitted, BuildError>`: what a build script calls.
 * Refused with `BuildError::Linked` when the crate beside the app has a `#[service]`, since its contract is asked of a binary that does not exist while the crate's build script runs.
 * `pub struct Emitted { pub built: Built, pub written: Vec<PathBuf>, pub checked: Option<Checked> }`, `#[non_exhaustive]`.
-* First fetches declarations from the npm registry, as `fsr types` does, when `types::missing` or `types::unmet` names anything. Nothing is fetched under xwpm.
+* First fetches declarations from the npm registry, as `fsr types` does, when `types::missing` or `types::unmet` names anything.
 * A failed fetch is not an error by itself. The check before the bundle is `BuildError::Types` naming the packages still missing, with the fetch's error in parentheses.
 * Then `build`, `write` and `snapfirec` over `tsconfig.build.json` into `<app>/dist`, with `options.public_path`, the layout's import map and `--overlay .fsr/bundle` when the build wrote one.
 * Passes `--minify compact` unless the configuration says `server.dev = true`. Minified output is a `.min.js` beside each module and `"minified": ".min"` in the build facts, with plugins compiling for production.
@@ -1085,15 +1085,10 @@ The locale data a build writes for the host.
 
 ### Layout
 
-* `pub struct xwpm::Layout { pub vendor: String, pub base: String, pub importmap: String, pub types: String, pub xwpm: bool, pub modules: Vec<String> }`: paths relative to the app directory. `modules` is the keys of `xwpm.wmf`'s `[modules]`.
+* `pub struct layout::Layout { pub vendor: String, pub base: String, pub importmap: String, pub types: String }`, `#[non_exhaustive]`: paths relative to the app directory.
 * `Layout::of(app: &Path) -> Result<Layout, BuildError>`: `of_site` with the `[site]` section beside `app`.
-* `Layout::of_site(app: &Path, site: Option<&SiteOptions>) -> Result<Layout, BuildError>`: the defaults `vendor`, `/static/js/vendor`, `importmap.json`, `types` and `xwpm: false`.
-* With `<app>/xwpm.wmf` present, `of_site` reads its root records and sets `xwpm: true`.
-* For a site, `base` is `<at>/static/js/vendor` unless a `base` record in the wmf names another.
-* `Layout::from_wmf(text: &str) -> Result<Layout, String>`: root records `vendor`, `base`, `importmap` and `types` override the defaults. Other root records and other sections are skipped. Each key of `[modules]` goes into `modules`.
-* A line that is not `key = value` is an error naming its line.
-* `xwpm::run(app: &Path, args: &[&str]) -> Result<(), BuildError>`: runs `xwpm` in the app directory. `BuildError::Xwpm` when it cannot start or exits non-zero.
-* `xwpm::XWPM_FILE`: `"xwpm.wmf"`.
+* `Layout::of_site(app: &Path, site: Option<&SiteOptions>) -> Result<Layout, BuildError>`: the defaults `vendor`, `/static/js/vendor`, `importmap.json` and `types`.
+* For a site, `base` is `<at>/static/js/vendor`.
 
 ### Spec
 
@@ -1109,13 +1104,12 @@ The locale data a build writes for the host.
 * Rewrites same-package absolute imports to `./<name>`. Any other absolute import is `BuildError::Dependency`.
 * The file behind the stub's `export *` is the entry, written to the import map as `<base>/<package>/<name>` and to the vendor manifest.
 * Every entry the manifest records whose map URL is not under `base` is rewritten to it and reported as `remapped`. A specifier the map does not carry is left out.
-* Under xwpm: `xwpm add <package>@<version>` once per distinct package and version.
 * In a site whose shell already serves a specifier, nothing is fetched for it. The map takes the shell's URL and the specifier is reported in `from_shell`.
 * A version other than the one the shell contract records for that package is `BuildError::ShellPinned`.
 * A package the shell contract pins in `frameworks` that the site vendored itself leaves the vendor manifest, its directory is removed and it is reported in `dropped`.
-* `pub struct AddReport { pub added: Vec<(String, String, usize)>, pub remapped: Vec<(String, String)>, pub from_shell: Vec<(String, String)>, pub dropped: Vec<String>, pub delegated: Vec<String>, pub repaired: Vec<String> }`.
+* `pub struct AddReport { pub added: Vec<(String, String, usize)>, pub remapped: Vec<(String, String)>, pub from_shell: Vec<(String, String)>, pub dropped: Vec<String>, pub repaired: Vec<String> }`.
 * `added`: specifier, file relative to the vendor directory and bytes. `remapped`: specifier and the URL it now carries. `from_shell`: specifier and the shell's URL.
-* `dropped`: each package the site no longer vendors. `delegated`: the xwpm invocations run. `repaired`: `<package>/<file>` for each vendored module whose source map was repaired.
+* `dropped`: each package the site no longer vendors. `repaired`: `<package>/<file>` for each vendored module whose source map was repaired.
 * `pub fn vendor::running(app: &Path, layout: &Layout) -> Result<VendorManifest, BuildError>`: the vendor manifest less every package the site's shell pins in its contract's `frameworks`.
 * `vendor::read_import_map(app: &Path, layout: &Layout) -> Result<serde_json::Map<String, Value>, BuildError>` and `vendor::write_import_map(app: &Path, layout: &Layout, map: &serde_json::Map<String, Value>) -> Result<(), BuildError>`: the `imports` table, whole. Other keys survive.
 * `vendor::import_map_packages(app: &Path, layout: &Layout) -> Result<Vec<String>, BuildError>`: the bare keys as package names. `react/jsx-runtime` is `react` and `@a/b/c` is `@a/b`.
@@ -1207,8 +1201,7 @@ The examples `--example` writes:
 * `.written-from` beside the terminal declarations holds a hash of their sources. A build writes them again only when it changed. `fsr types --refresh` always does.
 * `types::refresh_embedded(app: &Path) -> Result<Vec<PathBuf>, BuildError>`: writes the embedded declarations again when they changed.
 * A package whose entry is on disk is kept unless `refresh` is set or a range asked of it refuses the version it holds.
-* Under xwpm, `xwpm restore` and `xwpm types` run first. Every other package is `missing` with that reason.
-* Otherwise packages come from the npm registry.
+* Packages come from the npm registry.
 * Each package a kept or fetched one's declarations need is queued with the range it asks.
 * From a DefinitelyTyped package, every `dependencies` entry is queued under the package name it types. From a package with its own declarations, the `dependencies` they import by bare specifier are queued.
 * An import map package is first asked for the vendored version's major, else the one a site's shell names.
@@ -1218,8 +1211,8 @@ The examples `--example` writes:
 * Without an entry, `@types/<name>` is tried the same way, as `@types/scope__name` for `@scope/name`. It is tried first when the first range asked is a range of it.
 * A package with neither is `missing`.
 * A package fetched again for a later range has its needs read again, at most three times per package.
-* `pub struct TypesReport { pub fetched: Vec<(String, String, String)>, pub kept: Vec<String>, pub missing: Vec<(String, String)>, pub unmet: Vec<(String, String, Asked)>, pub delegated: Vec<String>, pub written: Vec<String>, pub pinned: Option<(PathBuf, String)> }`.
-* `fetched`: package, version and source. `missing`: package and reason. `unmet`: package, the version it holds and the range that refuses it. `delegated`: xwpm commands run. `written`: the shim and the tsconfig, relative to the app. `pinned`: the configuration file and the TypeScript version recorded in it.
+* `pub struct TypesReport { pub fetched: Vec<(String, String, String)>, pub kept: Vec<String>, pub missing: Vec<(String, String)>, pub unmet: Vec<(String, String, Asked)>, pub written: Vec<String>, pub pinned: Option<(PathBuf, String)> }`.
+* `fetched`: package, version and source. `missing`: package and reason. `unmet`: package, the version it holds and the range that refuses it. `written`: the shim and the tsconfig, relative to the app. `pinned`: the configuration file and the TypeScript version recorded in it.
 * `pub struct types::Asked { pub by: String, pub of: Option<String>, pub range: String }`, `#[non_exhaustive]`: a range asked of a package's declarations, by a package, by `the vendored <version>` or by `the shell`. `of` is the npm package it is a range of, `None` for whichever supplies the declarations.
 * `types::NPM_REGISTRY`: `"https://registry.npmjs.org"`.
 
@@ -1299,7 +1292,7 @@ Files and configuration:
 * `Io(PathBuf, std::io::Error)`
 * `Configuration(String)`: the configuration does not load.
 * `UnlistedLocales { named: Vec<String>, listed: Vec<String> }`: the code names locales `[locales]` does not cover and `unlisted = "error"` refuses that.
-* `Manifest(PathBuf, String)`: a vendor manifest, types manifest, import map or `xwpm.wmf` that did not parse.
+* `Manifest(PathBuf, String)`: a vendor manifest, types manifest or import map that did not parse.
 * `Linked(String)`: the `#[service]` contract could not be had from the built binary, the kept one is stale or `emit` was called for a crate with a `#[service]`.
 * `Doctor(doctor::Report)`: what `fsr doctor` found before a bundle. Displays as the report.
 
@@ -1385,7 +1378,6 @@ Vendoring:
 * `VendorUrl { map: String, specifier: String, found: String, base: String, want: String }`: an import map entry for a vendored package that is not under the layout's base, with the URL it should carry.
 * `VendorImports { dir: String, file: String, specifier: String, map: String }`: a vendored `.js` or `.mjs` file importing a bare specifier the import map, its scopes or the shell's contract cannot resolve.
 * `Http(String, String)`: the URL and the failure.
-* `Xwpm(String)`: an `xwpm` command that could not start or failed.
 
 Tools and commands:
 

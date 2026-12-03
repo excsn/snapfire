@@ -108,20 +108,6 @@ fn an_import_of_a_package_vendored_only_for_another_is_found() {
 }
 
 #[test]
-fn an_xwpm_application_declares_its_modules_in_the_wmf() {
-  let root = project();
-  let app = root.join("app");
-  std::fs::write(app.join("xwpm.wmf"), "vendor    = vendor\nimportmap = importmap.json\n\n[modules]\nnormansoven/editor = cove:0.1.0\n").unwrap();
-  std::fs::write(app.join("importmap.json"), r#"{ "imports": { "normansoven/editor": "/static/js/vendor/normansoven/editor/index.js", "markdown-it": "/static/js/vendor/markdown-it/index.mjs", "@snapfire/fsr/client": "/static/js/fsr/client.js" } }"#).unwrap();
-  std::fs::write(app.join("routes/editor.ts"), "import { Editor } from \"normansoven/editor\";\nimport MarkdownIt from \"markdown-it\";\nexport const both = [Editor, MarkdownIt];\n").unwrap();
-  let report = snapfire_fsr_cli::lint::run(&app).unwrap();
-  let found = extraneous(&report);
-  assert_eq!(found.len(), 1, "{}", report.render());
-  assert!(found[0].contains("`markdown-it`"), "{}", found[0]);
-  let _ = std::fs::remove_dir_all(&root);
-}
-
-#[test]
 fn reacts_hooks_rules_run_only_where_the_app_has_react() {
   let composable = "export function useAuth() { return 1; }\nexport function signIn(ok: boolean) {\n  if (ok) {\n    return useAuth();\n  }\n  return 0;\n}\n";
   let hooks = |manifest: &str| {

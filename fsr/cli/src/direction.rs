@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::vendor::{self, Spec, VendorManifest};
-use crate::xwpm::Layout;
+use crate::layout::Layout;
 use crate::{types, Adapter, BuildError};
 
 /// The React runtime a direction vendors, pinned the way the examples pin it.
@@ -202,7 +202,6 @@ pub struct Adopted {
   /// Specifiers the vendor manifest already records at the pinned version.
   pub kept: Vec<String>,
   pub from_shell: Vec<(String, String)>,
-  pub delegated: Vec<String>,
   pub typed: Vec<(String, String, String)>,
   /// The configuration file and the TypeScript version pinned in it.
   pub pinned: Option<(std::path::PathBuf, String)>,
@@ -308,17 +307,13 @@ pub fn adopt(app: &Path, names: &[String], options: UseOptions) -> Result<Adopte
         Ok(report) => {
           adopted.vendored = report.added;
           adopted.from_shell.extend(report.from_shell);
-          adopted.delegated = report.delegated;
         }
         Err(e) => adopted.notes.push(format!("vendoring failed ({e}); run `{}`", add.as_deref().unwrap_or_default())),
       }
     }
     if !published.is_empty() {
       match crate::published::add_published(app, &published) {
-        Ok(report) => {
-          adopted.vendored.extend(report.added);
-          adopted.delegated.extend(report.delegated);
-        }
+        Ok(report) => adopted.vendored.extend(report.added),
         Err(e) => adopted.notes.push(format!("vendoring failed ({e}); run `{}`", add_published.as_deref().unwrap_or_default())),
       }
     }

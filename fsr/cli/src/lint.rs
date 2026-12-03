@@ -5,7 +5,7 @@ use std::path::Path;
 
 use snapfire_lint::{Config, ConfigError, Linter, Plugins, Report, RuleInfo};
 
-use crate::xwpm::Layout;
+use crate::layout::Layout;
 
 /// Lints every script under `app` with FSR's base levels and then those of each `fsr.lint.toml` from the
 /// repository down to the project. The templates of `.vue` and `.svelte` files go through `snapfirec-vue` and
@@ -28,21 +28,10 @@ fn linter(app: &Path) -> Result<Linter, ConfigError> {
 }
 
 /// Each package the application vendored only because another imports it, with the packages that do: from
-/// the vendor manifest's `dependency_of`, or for an xwpm application each import map entry no module in
-/// `[modules]` covers. What the site's shell supplies and FSR's own modules are the application's.
+/// the vendor manifest's `dependency_of`. What the site's shell supplies and FSR's own modules are the application's.
 fn vendored_for(app: &Path, layout: &Layout) -> BTreeMap<String, Vec<String>> {
   let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
-  if layout.xwpm {
-    let map = crate::vendor::read_import_map(app, layout).unwrap_or_default();
-    let scopes = map.get("scopes").and_then(|scopes| scopes.as_object()).into_iter().flat_map(|scopes| scopes.values());
-    let keys = map.get("imports").into_iter().chain(scopes).filter_map(|table| table.as_object()).flat_map(|table| table.keys());
-    for key in keys {
-      let name = key.trim_end_matches('/');
-      if !layout.modules.iter().any(|module| under(name, module)) {
-        found.entry(name.to_owned()).or_default();
-      }
-    }
-  } else if let Ok(manifest) = crate::vendor::VendorManifest::read(app, layout) {
+  if let Ok(manifest) = crate::vendor::VendorManifest::read(app, layout) {
     for (name, package) in manifest.packages {
       if !package.dependency_of.is_empty() {
         found.insert(name, package.dependency_of);

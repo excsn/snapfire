@@ -14,7 +14,7 @@ use sha2::Digest;
 
 use crate::types::{choose_version, encode, range};
 use crate::vendor::{self, AddReport, Spec, VendorManifest};
-use crate::xwpm::{self, Layout};
+use crate::layout::Layout;
 use crate::BuildError;
 
 /// The export conditions an entry is chosen under, most specific first: a
@@ -113,17 +113,6 @@ pub fn recorded(app: &Path, specs: &[Spec]) -> Result<Option<Vec<Spec>>, BuildEr
 
 fn add_published_from(app: &Path, specs: &[Spec], registry: &str) -> Result<AddReport, BuildError> {
   let layout = Layout::of(app)?;
-  if layout.xwpm {
-    let mut delegated = Vec::new();
-    for spec in specs {
-      let arg = format!("{}@{}", spec.package, spec.version);
-      if !delegated.contains(&arg) {
-        xwpm::run(app, &["add", &arg])?;
-        delegated.push(arg);
-      }
-    }
-    return Ok(AddReport { added: Vec::new(), remapped: Vec::new(), from_shell: Vec::new(), dropped: Vec::new(), delegated, repaired: Vec::new() });
-  }
   let client = vendor::client()?;
   let mut packages: BTreeMap<String, Package> = BTreeMap::new();
   let mut entries: BTreeMap<String, (String, String)> = BTreeMap::new();
@@ -223,7 +212,7 @@ fn add_published_from(app: &Path, specs: &[Spec], registry: &str) -> Result<AddR
   map.insert("imports".to_owned(), serde_json::Value::Object(imports));
   vendor::write_import_map(app, &layout, &map)?;
   manifest.write(app, &layout)?;
-  Ok(AddReport { added, remapped: Vec::new(), from_shell: Vec::new(), dropped: Vec::new(), delegated: Vec::new(), repaired: Vec::new() })
+  Ok(AddReport { added, remapped: Vec::new(), from_shell: Vec::new(), dropped: Vec::new(), repaired: Vec::new() })
 }
 
 /// Whether `name` is one the npm registry accepts: an optional `@scope/` and
@@ -454,7 +443,7 @@ mod properties;
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::xwpm::Layout;
+  use crate::layout::Layout;
   use base64::Engine;
   use sha2::Digest;
   use std::collections::BTreeMap;

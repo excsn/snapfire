@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use snapfire_fsr_cli::types::{foreign_shim, missing, status, tsconfig, write_foreign_shim, TypedPackage, TypesManifest};
-use snapfire_fsr_cli::xwpm::Layout;
+use snapfire_fsr_cli::layout::Layout;
 
 /// One directory per call rather than per nanosecond: two tests in this file
 /// run in parallel and the clock is coarse enough that they collided.
