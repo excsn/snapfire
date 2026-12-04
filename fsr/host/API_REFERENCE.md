@@ -994,6 +994,7 @@ The running host: the tables a request reads and the sessions, which outlive a r
 * A route handler matching the method and path.
   * A JSON body is the input, `null` when empty. A form-encoded body has its `_csrf` verified and its fields read against the handler's declared input type.
   * The answer is the value as JSON. An `HttpResponse` value answers with its own status, headers and body.
+  * An `HttpResponse::file` answers with the file, read as it is sent, with `accept-ranges: bytes`. A `Range` request for one stretch of bytes is 206 with `content-range`. A stretch past the end is 416 with `content-range: bytes */<length>`. A range of any other form gets the whole file. A file that is not there is 404 and its path is never sent.
   * 400 on a body that does not parse. A failure answers its kind's status.
 * A `GET` the prerender directory holds answers that text with `x-sf-prerendered: 1`. A route prerendered for anonymous visitors is rendered live for a session with an identity.
 * A page.

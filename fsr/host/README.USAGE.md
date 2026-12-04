@@ -575,6 +575,16 @@ let host = Host::from(".")?
 let answer = host.call_handler("GET", "/api/health", session, Value::Null).await?;
 ```
 
+A handler that answers a file, such as a video for a `<video>` element, returns `HttpResponse::file`. The host reads the file as it sends it and answers a `Range` request with only the bytes asked for, which Safari needs before it plays a video.
+
+```rust
+use snapfire_fsr_runtime::HttpResponse;
+
+let host = Host::from(".")?
+  .handler("GET", "/media/clip", |_ctx, _input| async { Ok(HttpResponse::file("/footage/clip.mp4", "video/mp4").to_value()) })
+  .build()?;
+```
+
 ## Posting a Form to an Action
 
 The action route takes a form as well as a fetch. A `POST` with a form-encoded body passes the origin check every write passes and, when `session.csrf` asks for a token, carries `_csrf`, which the host verifies against the session before the action runs; the other fields are read against the action's declared input type, since a urlencoded body carries text and nothing else, so a field declared `number` reaches the body as one and a field that will not parse is the same `invalid` failure a JSON body of the wrong shape would be; a success answers 303 to the path the action named with `redirect` or else back to the page that posted, by its `Referer`, with `__fragment` carried over when the action's URL had it; a failure answers the same 303 rather than a JSON body a visitor cannot read: the failure waits on the session and reaches that render as its `action_failure` prop, a map of `kind` and `message`, taken rather than read so a reload does not show it again. A caller naming `application/json` in `Accept`, which the client's `upload` does, is answered the value or the JSON error instead of either redirect, with an action's `redirect` target in `x-sf-redirect`. The token is the `csrf_token` prop a page renders into a hidden input, minted once the session is identified or for every session with `csrf = "always"`, which a form anonymous visitors post needs; that setting establishes the session on the first response that renders the token, so the token verifies on the next. A page that renders none sets no cookie and stays cacheable.

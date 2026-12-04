@@ -1042,7 +1042,10 @@ impl Host {
       {
         Ok(value) => match snapfire_fsr_runtime::HttpResponse::from_value(&value) {
           None => plain_response(StatusCode::OK, &value),
-          Some(Ok(answered)) => http_response(answered),
+          Some(Ok(answered)) => match answered.file_path().map(str::to_owned) {
+            Some(path) => crate::file::file_response(answered, &path, req.headers().get(header::RANGE).and_then(|value| value.to_str().ok())),
+            None => http_response(answered),
+          },
           Some(Err(message)) => json_response(StatusCode::INTERNAL_SERVER_ERROR, &serde_json::json!({ "kind": "internal", "message": message })),
         },
         Err(e) => json_response(

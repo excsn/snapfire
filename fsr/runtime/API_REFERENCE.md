@@ -932,12 +932,15 @@ A response a body answers in place of data: what `new Response(...)`, `Response.
 * `pub struct HttpResponse { pub status: u16, pub headers: Vec<(String, String)>, pub body: Vec<u8>, pub downstream: Option<usize> }`: `headers` in the order given, names as written.
 * `downstream`: which route response a middleware's `next` answered this stands for.
 * `new(status: u16) -> Self`: no headers and an empty body.
+* `file(path: impl Into<String>, content_type: &str) -> Self`: a 200 the host answers with the file at `path`. The host streams the file and answers a `Range` request with 206 and only the bytes asked for. A file that is not there is a 404.
+* `file_path(&self) -> Option<&str>`: the file a `file` response answers with.
 * `header(&self, name: &str) -> Option<&str>`: matched without regard to case.
 * `header_default(&mut self, name: &str, value: &str)`: sets `name` unless it is already there.
 * `location(&self) -> Option<&str>`: the `location` of a 3xx response.
 * `to_value(&self) -> Value`: a `Value::Variant` tagged `RESPONSE_TAG` whose payload is an object of `status`, `headers` and `body`. `headers` is an array of `[name, value]` pairs.
 * `from_value(value: &Value) -> Option<Result<Self, String>>`: `None` for a value that is not one. An error for one whose payload is malformed.
 * `pub const RESPONSE_TAG: &str = "$response"`
+* `pub const FILE_HEADER: &str = "x-fsr-file"`: the header `file` names its path in. The host takes it off and never sends it.
 * `pub const REDIRECT_STATUSES: [u16; 5] = [301, 302, 303, 307, 308]`
 
 ## 14. Middleware

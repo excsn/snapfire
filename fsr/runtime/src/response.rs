@@ -8,6 +8,9 @@ pub const RESPONSE_TAG: &str = "$response";
 /// The statuses `Response.redirect` takes, as the Fetch standard lists them.
 pub const REDIRECT_STATUSES: [u16; 5] = [301, 302, 303, 307, 308];
 
+/// The header naming the file a [`HttpResponse::file`] answers with. The host takes it off and never sends it.
+pub const FILE_HEADER: &str = "x-fsr-file";
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct HttpResponse {
   pub status: u16,
@@ -21,6 +24,22 @@ pub struct HttpResponse {
 impl HttpResponse {
   pub fn new(status: u16) -> Self {
     Self { status, headers: Vec::new(), body: Vec::new(), downstream: None }
+  }
+
+  /// A response the host answers with the file at `path`, served as `content_type`. The host reads the file as it
+  /// sends it, so a large one is never held in memory. It answers a `Range` request with only the bytes asked for,
+  /// which a `<video>` element needs before it plays. A file that is not there is a 404. More headers may be pushed
+  /// onto the response as usual.
+  pub fn file(path: impl Into<String>, content_type: &str) -> Self {
+    let mut response = Self::new(200);
+    response.headers.push((FILE_HEADER.to_owned(), path.into()));
+    response.headers.push(("content-type".to_owned(), content_type.to_owned()));
+    response
+  }
+
+  /// The file a [`HttpResponse::file`] answers with.
+  pub fn file_path(&self) -> Option<&str> {
+    self.header(FILE_HEADER)
   }
 
   /// The value of the header `name`, matched without regard to case.

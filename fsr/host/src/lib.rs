@@ -25,6 +25,7 @@ pub mod config;
 pub mod features;
 pub mod conformance;
 mod edge;
+mod file;
 mod live;
 pub mod locale;
 pub mod tools;

@@ -9151,3 +9151,106 @@ async fn return_to_with_a_query_never_leaves_the_origin() {
   let kept = host.handle(Request::get("/auth/login?return_to=%2Fwho%3Fns%3Da%26name%3Db").body(Bytes::new()).unwrap()).await;
   assert_eq!(location(&kept), "/login?return_to=%2Fwho%3Fns%3Da%26name%3Db", "a path on this origin keeps its query");
 }
+
+mod file_responses {
+  use super::*;
+  use snapfire_fsr_runtime::HttpResponse;
+
+  /// A host whose `/video` handler answers the 1000-byte file `bytes[i] = i % 251` and whose `/gone` answers a file that is not there.
+  fn host_with_file() -> (Host, Vec<u8>) {
+    let dir = app_dir();
+    let bytes: Vec<u8> = (0..1000u32).map(|i| (i % 251) as u8).collect();
+    let path = dir.join("clip.mp4");
+    std::fs::write(&path, &bytes).unwrap();
+    let served = path.to_string_lossy().into_owned();
+    let missing = dir.join("gone.mp4").to_string_lossy().into_owned();
+    let host = Host::from(dir.join("app.toml"))
+      .unwrap()
+      .services_over(Arc::new(MockTransport::new()))
+      .handler("GET", "/video", move |_ctx, _input| {
+        let served = served.clone();
+        async move {
+          let mut response = HttpResponse::file(served, "video/mp4");
+          response.headers.push(("cache-control".into(), "no-cache".into()));
+          Ok(response.to_value())
+        }
+      })
+      .handler("GET", "/gone", move |_ctx, _input| {
+        let missing = missing.clone();
+        async move { Ok(HttpResponse::file(missing, "video/mp4").to_value()) }
+      })
+      .build()
+      .unwrap();
+    (host, bytes)
+  }
+
+  async fn get(host: &Host, path: &str, range: Option<&str>) -> http::Response<snapfire_fsr_host::Body> {
+    let mut request = Request::get(path);
+    if let Some(range) = range {
+      request = request.header(header::RANGE, range);
+    }
+    host.handle(request.body(Bytes::new()).unwrap()).await
+  }
+
+  fn header_of<'a>(response: &'a http::Response<snapfire_fsr_host::Body>, name: &str) -> Option<&'a str> {
+    response.headers().get(name).and_then(|value| value.to_str().ok())
+  }
+
+  async fn bytes_of(response: http::Response<snapfire_fsr_host::Body>) -> Vec<u8> {
+    response.into_body().collect().await.unwrap().to_bytes().to_vec()
+  }
+
+  #[tokio::test]
+  async fn a_file_response_is_the_whole_file_and_offers_ranges() {
+    let (host, bytes) = host_with_file();
+    let response = get(&host, "/video", None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(header_of(&response, "content-type"), Some("video/mp4"));
+    assert_eq!(header_of(&response, "content-length"), Some("1000"));
+    assert_eq!(header_of(&response, "accept-ranges"), Some("bytes"));
+    assert_eq!(header_of(&response, "cache-control"), Some("no-cache"));
+    assert!(response.headers().get(snapfire_fsr_runtime::response::FILE_HEADER).is_none(), "the path must not reach the client");
+    assert_eq!(bytes_of(response).await, bytes);
+  }
+
+  #[tokio::test]
+  async fn a_range_request_gets_only_the_bytes_asked_for() {
+    let (host, bytes) = host_with_file();
+    for (asked, from, to) in [("bytes=10-19", 10, 19), ("bytes=990-", 990, 999), ("bytes=-5", 995, 999), ("bytes=0-1", 0, 1), ("bytes=900-5000", 900, 999)] {
+      let response = get(&host, "/video", Some(asked)).await;
+      assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT, "{asked}");
+      let expected_range = format!("bytes {from}-{to}/1000");
+      assert_eq!(header_of(&response, "content-range"), Some(expected_range.as_str()), "{asked}");
+      let expected_length = (to - from + 1).to_string();
+      assert_eq!(header_of(&response, "content-length"), Some(expected_length.as_str()), "{asked}");
+      assert_eq!(bytes_of(response).await, bytes[from..=to].to_vec(), "{asked}");
+    }
+  }
+
+  #[tokio::test]
+  async fn a_range_past_the_end_is_refused_with_the_length() {
+    let (host, _) = host_with_file();
+    let response = get(&host, "/video", Some("bytes=1000-1100")).await;
+    assert_eq!(response.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+    assert_eq!(header_of(&response, "content-range"), Some("bytes */1000"));
+  }
+
+  #[tokio::test]
+  async fn a_range_it_cannot_read_gets_the_whole_file() {
+    let (host, bytes) = host_with_file();
+    for asked in ["bytes=0-1,5-6", "items=0-1", "bytes=x-y"] {
+      let response = get(&host, "/video", Some(asked)).await;
+      assert_eq!(response.status(), StatusCode::OK, "{asked}");
+      assert_eq!(bytes_of(response).await, bytes, "{asked}");
+    }
+  }
+
+  #[tokio::test]
+  async fn a_file_that_is_not_there_is_not_found() {
+    let (host, _) = host_with_file();
+    let response = get(&host, "/gone", None).await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    let text = String::from_utf8(bytes_of(response).await).unwrap();
+    assert!(!text.contains("gone.mp4"), "the path must not reach the client: {text}");
+  }
+}
