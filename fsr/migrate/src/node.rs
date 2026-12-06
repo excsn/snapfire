@@ -204,7 +204,7 @@ fn held(parsed: &Parsed) -> (Vec<Held>, Vec<Span>) {
 /// Whether `parsed` binds `name` in a pattern, a variable, a parameter or a
 /// `catch` clause, which then shadows the global. An import, a function and
 /// a class do not count.
-fn declares(parsed: &Parsed, name: &str) -> bool {
+pub(crate) fn declares(parsed: &Parsed, name: &str) -> bool {
   struct Declares<'n>(&'n str, bool);
   impl<'a> Visit<'a> for Declares<'_> {
     fn visit_binding_pattern(&mut self, pattern: &BindingPattern<'a>) {

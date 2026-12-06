@@ -10,6 +10,7 @@ mod commonjs;
 mod config;
 mod env;
 mod eslint;
+mod exits;
 mod edit;
 mod head;
 mod ink;
@@ -213,7 +214,7 @@ pub fn passes(source: Source) -> Vec<Box<dyn Pass>> {
   match source {
     Source::NextApp => workspace_pass().into_iter().chain(next::app_passes()).chain(modules::passes()).chain(packages::passes()).chain(lift::passes()).chain(promises::passes()).chain(prisma_pass()).chain(env_pass()).collect(),
     Source::NextPages => workspace_pass().into_iter().chain(pages::passes()).chain(modules::passes()).chain(packages::passes()).chain(lift::passes()).chain(promises::passes()).chain(prisma_pass()).chain(env_pass()).collect(),
-    Source::Ink => workspace_pass().into_iter().chain(ink::passes()).chain(packages::passes()).chain(node::passes()).chain(stats::passes()).chain(callbacks::passes()).chain(promises::passes()).collect(),
+    Source::Ink => workspace_pass().into_iter().chain(ink::passes()).chain(packages::passes()).chain(exits::passes()).chain(node::passes()).chain(stats::passes()).chain(callbacks::passes()).chain(promises::passes()).collect(),
     Source::SvelteKit | Source::Nuxt => Vec::new(),
   }
 }
