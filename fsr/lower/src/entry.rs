@@ -42,11 +42,12 @@ pub(crate) fn with_heap_fresh<T, E: std::fmt::Debug>(mut run: impl FnMut() -> Re
         Ok(value)
       }
       Err(error) if first_ok => Err(error),
+      // What the first pass refused may be something the heap pass takes, so the refusal that stands is the heap pass's.
       Err(second) => {
         if std::env::var("FSR_HEAP_LOG").is_ok() {
-          eprintln!("heap pass refused too: {second:?}");
+          eprintln!("the first pass refused: {:?}", first.as_ref().err());
         }
-        first
+        Err(second)
       }
     }
   };

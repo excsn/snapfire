@@ -1496,3 +1496,17 @@ fn a_handler_called_with_a_function_that_does_nothing_still_runs_the_rest_of_its
   let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
   assert_eq!(first_line(&mut session), "0 false");
 }
+
+#[test]
+fn a_for_each_statement_runs_in_a_function_an_async_function_calls_in_a_module_that_writes_a_module_let() {
+  let module = "let last = \"none\";\n\nconst warn = (): void => {\n  const items = [\"a\", \"b\", null].filter(item => item !== null);\n  const kept = items.filter(item => {\n    try {\n      return item !== \"z\";\n    } catch {\n      return false;\n    }\n  });\n  if (kept.length > 0) {\n    console.warn(\"some\");\n    kept.forEach(item => {\n      console.warn(`  - ${item}`);\n    });\n    console.warn(\"done\");\n  }\n};\n\nasync function work(): Promise<string> {\n  try {\n    warn();\n    const read = await Promise.resolve(\"read\");\n    last = read;\n    return `${read} ${last}`;\n  } catch {\n    return \"failed\";\n  }\n}";
+  assert_eq!(worked(module), "read read");
+}
+
+#[test]
+fn a_page_that_does_not_lower_is_refused_for_what_neither_pass_takes() {
+  let module = "let last = \"none\";\n\nconst warn = (): void => {\n  const items = [\"a\", \"b\"];\n  if (items.length > 0) {\n    console.warn(\"some\");\n    items.forEach(item => {\n      console.warn(`  - ${item}`);\n    });\n  }\n};\n\nasync function work(): Promise<string> {\n  warn();\n  const read = await Promise.resolve(\"read\");\n  last = read;\n  mystery(read);\n  return last;\n}";
+  let page = format!("import {{ useEffect, useState }} from \"react\";\nimport {{ Text }} from \"@snapfire/fsr/terminal/ink\";\n\n{module}\n\nexport default function Page() {{\n  const [text, setText] = useState(\"waiting\");\n  useEffect(() => {{\n    const run = async () => {{\n      setText(await work());\n    }};\n    run();\n  }}, []);\n  return <Text>{{text}}</Text>;\n}}\n");
+  let refused = Session::open(&app(&page)).err().expect("`mystery` is declared nowhere");
+  assert!(refused.contains("`mystery`"), "{refused}");
+}
