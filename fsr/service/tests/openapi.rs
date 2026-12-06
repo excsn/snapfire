@@ -240,3 +240,33 @@ fn a_json_response_with_a_string_enum_or_an_untagged_union_conforms_and_checks()
   contract.conform_return("cms", "page", &mut value);
   assert!(contract.check_return("cms", "page", &value).is_err(), "a string outside the enum is still refused");
 }
+
+const BILLING: &str = r##"{
+  "openapi": "3.1.0",
+  "info": { "title": "billing", "version": "1" },
+  "paths": {
+    "/accounts": { "get": { "operationId": "listAccounts", "responses": { "200": { "description": "the accounts", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Account" } } } } } } } }
+  },
+  "components": { "schemas": {
+    "Account": { "type": "object", "required": ["plan", "key"], "properties": {
+      "plan": { "type": "string" },
+      "key": { "type": "string", "x-sf-server-only": true },
+      "card": { "$ref": "#/components/schemas/Card" }
+    } },
+    "Card": { "type": "object", "required": ["last4", "token"], "properties": {
+      "last4": { "type": "string" },
+      "token": { "type": "string", "x-sf-server-only": true }
+    } }
+  } }
+}"##;
+
+#[test]
+fn a_property_marked_server_only_is_a_server_only_field_and_an_answer_names_its_strings() {
+  let contract = import(BILLING, "billing").unwrap().contract;
+  let Some(TypeDef::Record { fields, .. }) = contract.types.get("Account") else { panic!("Account is a record") };
+  let only: Vec<(&str, bool)> = fields.iter().map(|field| (field.name.as_str(), field.server_only)).collect();
+  assert_eq!(only, [("plan", false), ("key", true), ("card", false)]);
+  let answer = snapfire_fsr_core::Value::seq(vec![serde_json::from_str::<serde_json::Value>(r#"{ "plan": "professional", "key": "sk_live_51HqT9v2eZvKYlo2C", "card": { "last4": "4242", "token": "tok_visa_9f8e7d6c5b" } }"#).map(|json| snapfire_fsr_core::json::to_value(&json)).unwrap()]);
+  let marked = contract.server_only("billing", "listAccounts", &answer);
+  assert_eq!(marked, [("sk_live_51HqT9v2eZvKYlo2C".to_owned(), "the contract marks `Account.key` server only".to_owned()), ("tok_visa_9f8e7d6c5b".to_owned(), "the contract marks `Card.token` server only".to_owned())]);
+}

@@ -59,11 +59,22 @@ impl Services {
     identity: Option<Identity>,
     credentials: Arc<dyn Credentials>,
   ) -> ServiceHandle {
+    self.bind_with_taints(identity, credentials, snapfire_fsr_core::ext::Taints::default())
+  }
+
+  /// [`Self::bind`], marking in `taints` every string an answer holds under a field the contract marks server only. Every answer passes here, a cached one included.
+  pub fn bind_with_taints(
+    self: &Arc<Self>,
+    identity: Option<Identity>,
+    credentials: Arc<dyn Credentials>,
+    taints: snapfire_fsr_core::ext::Taints,
+  ) -> ServiceHandle {
     ServiceHandle::new(Arc::new(BoundServices {
       services: self.clone(),
       identity,
       credentials,
       request: crate::call::next_request(),
+      taints,
     }))
   }
 
@@ -175,6 +186,7 @@ struct BoundServices {
   identity: Option<Identity>,
   credentials: Arc<dyn Credentials>,
   request: u64,
+  taints: snapfire_fsr_core::ext::Taints,
 }
 
 impl ServiceCaller for BoundServices {
@@ -209,7 +221,16 @@ impl ServiceCaller for BoundServices {
       .with_identity(self.identity.clone())
       .with_credentials(self.credentials.clone())
       .with_request(self.request);
-    Next::start(chain.clone()).run(call)
+    let running = Next::start(chain.clone()).run(call);
+    let taints = self.taints.clone();
+    let (service, method) = (service.to_owned(), method.to_owned());
+    Box::pin(async move {
+      let value = running.await?;
+      for (text, why) in contract.server_only(&service, &method, &value) {
+        taints.mark(&text, &why).map_err(|fail| ServiceError::new(FailureKind::Internal, &service, &method, fail.message))?;
+      }
+      Ok(value)
+    })
   }
 }
 

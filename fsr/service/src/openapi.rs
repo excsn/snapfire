@@ -90,7 +90,8 @@ impl<'d> Import<'d> {
         let at = format!("{at}/properties/{name}");
         let ty = self.ty(property, &at, name)?;
         let ty = if required.contains(&name.as_str()) { ty } else { Type::optional(ty) };
-        fields.push(Field::new(name.clone(), ty));
+        let server_only = property.get("x-sf-server-only").and_then(Json::as_bool).unwrap_or(false);
+        fields.push(Field::new(name.clone(), ty).server_only(server_only));
       }
     }
     Ok(fields)

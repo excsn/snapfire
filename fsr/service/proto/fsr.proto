@@ -26,3 +26,10 @@ extend google.protobuf.MethodOptions {
   Cache cache = 50100;
   repeated string writes = 50101;
 }
+
+// A field that never reaches the browser: every string of 8 or more
+// characters an answer holds under it is marked server only for the request
+// that read it, and a response carrying one is refused.
+extend google.protobuf.FieldOptions {
+  bool server_only = 50102;
+}

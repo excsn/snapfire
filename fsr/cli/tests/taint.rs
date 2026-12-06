@@ -150,3 +150,67 @@ fn a_component_that_calls_taint_is_refused_by_the_build() {
   assert!(refused.contains("`taint`"), "{refused}");
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+const BILLING_OPENAPI: &str = r##"{
+  "openapi": "3.1.0",
+  "info": { "title": "billing", "version": "1" },
+  "paths": {
+    "/account": { "get": { "operationId": "getAccount", "responses": { "200": { "description": "the account", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Account" } } } } } } }
+  },
+  "components": { "schemas": {
+    "Account": { "type": "object", "required": ["plan", "key"], "properties": {
+      "plan": { "type": "string" },
+      "key": { "type": "string", "x-sf-server-only": true }
+    } }
+  } }
+}"##;
+
+fn billing(tag: &str, shown: &str) -> (PathBuf, Host) {
+  let mock = format!("{{ \"getAccount\": {{ \"plan\": \"professional\", \"key\": \"{SECRET}\" }} }}");
+  let loader = format!("import type {{ Ctx }} from \"@snapfire/fsr/host\";\n\nexport async function load({{ services }}: Ctx) {{\n  const account = await services.billing.getAccount({{}});\n  return {{ shown: {shown} }};\n}}\n");
+  let root = project(tag, &[("routes/page.tsx", PAGE), ("routes/page.loader.ts", &loader), ("clients/billing.openapi.json", BILLING_OPENAPI), ("clients/billing.mock.json", &mock)]);
+  let config = root.join("config/app.toml");
+  let text = std::fs::read_to_string(&config).unwrap() + "\n[clients.billing]\ntransport = \"mock\"\n";
+  std::fs::write(&config, text).unwrap();
+  let host = boot(&root);
+  (root, host)
+}
+
+#[test]
+fn a_page_that_shows_a_field_its_contract_marks_server_only_is_refused() {
+  let (root, host) = billing("contract", "account.key");
+  let (status, body) = get(&host, "/");
+  assert_eq!(status, 500, "{body}");
+  assert!(body.contains("`Account.key`") && !body.contains(SECRET), "the refusal names the field and not the value: {body}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_page_that_shows_the_other_fields_of_a_marked_answer_is_served() {
+  let (root, host) = billing("contract-plan", "account.plan");
+  let (status, body) = get(&host, "/");
+  assert_eq!(status, 200, "{body}");
+  assert!(body.contains("professional"), "{body}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_loader_whose_answer_can_hold_a_server_only_field_is_never_prerendered_or_warmed() {
+  let (root, _) = billing("contract-prerender", "account.key");
+  let config = root.join("config/app.toml");
+  let text = std::fs::read_to_string(&config).unwrap().replacen("[server]\n", "[server]\nprerender = \"dist/prerender\"\n", 1);
+  std::fs::write(&config, text).unwrap();
+  let host = boot(&root);
+  let prerendered: Vec<String> = host.prerenderable().into_iter().chain(host.prerenderable_anonymous()).collect();
+  assert!(!prerendered.iter().any(|pattern| pattern == "/"), "the call runs on every request, so what it answers is marked each time: {prerendered:?}");
+  let dir = root.join("app/dist/prerender");
+  let written = tokio::runtime::Runtime::new().unwrap().block_on(host.prerender(&dir)).unwrap();
+  assert!(written.iter().all(|(served, _)| served != "/"), "{written:?}");
+  for (_, file) in &written {
+    let text = std::fs::read(file).unwrap();
+    assert!(!String::from_utf8_lossy(&text).contains(SECRET), "{} holds the value", file.display());
+  }
+  let (status, body) = get(&host, "/");
+  assert_eq!(status, 500, "{body}");
+  std::fs::remove_dir_all(&root).unwrap();
+}

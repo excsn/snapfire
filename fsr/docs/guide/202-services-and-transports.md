@@ -53,6 +53,30 @@ enabled = true
 
 The section needs at least one key, so an empty `[cache.data]` is refused at boot. The report lists every cached method with its policy, `cached github.getRepo ttl 24h shared, stale 7d`. A call's trace span says `cache: hit` or `cache: miss`. A failure is never cached and a failed refresh keeps the last answer. So a backend that goes down keeps serving what it said last until the stale window ends.
 
+## Fields that stay on the server
+
+A field the browser must never see is marked on the contract, by the service that owns it. An OpenAPI property says it with `x-sf-server-only`:
+
+```json
+"Account": { "type": "object", "properties": {
+  "plan": { "type": "string" },
+  "key": { "type": "string", "x-sf-server-only": true }
+} }
+```
+
+A proto field says it with the option from the shipped `snapfire/fsr.proto`:
+
+```proto
+import "snapfire/fsr.proto";
+
+message Account {
+  string plan = 1;
+  string key = 2 [(snapfire.fsr.server_only) = true];
+}
+```
+
+Every string of 8 or more characters an answer holds under a marked field is marked server only for the request that read it, the way `taint` marks a value (chapter 100). A response to the browser that would carry one is refused with a 500 naming the field, ``the contract marks `Account.key` server only``. The rest of the answer is free to show, so a page can render `account.plan`. A loader that calls a method whose answer can hold a marked field runs on every request. It is never prerendered or warmed, since an answer served from a file would skip the call that makes the mark. The data cache is no exception: a cached answer is marked as it is handed back. A string shorter than 8 characters is not marked, since it could turn up in ordinary text.
+
 ## Custody
 
 A session carries two things: the cell a body reads and writes plus the tokens the platform holds for it. The cell goes into the request context and the tokens do not. A body has no field through which to reach a bearer token, a refresh token or an API key; no service call it can make takes one as an argument. The credential interceptor reads from custody at the moment of the call and writes a refreshed token back the same way; neither end of that is application code.

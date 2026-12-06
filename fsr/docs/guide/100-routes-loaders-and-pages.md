@@ -407,6 +407,8 @@ The host searches what it sends, so a marked string is found wherever the respon
 
 A loader that calls `taint` runs on every request. It is never prerendered or warmed, because a page served from a file or a cache would skip the call that makes the mark.
 
+A field a service owns is marked on its contract instead, with `x-sf-server-only` in OpenAPI or `(snapfire.fsr.server_only)` in proto (chapter 202). Every value read from it is marked without a call in the body.
+
 ## Client navigation
 
 Links are ordinary anchors. With navigation enabled, a same-origin click fetches the destination's payload rather than a new document. Every region of a page carries a segment key, the module plus the parameters and query that produced it and a digest of what it rendered; the client walks the old and new payloads together, keeping every region whose digest is unchanged and replacing the rest. A region that did not change keeps its DOM and its island state, whatever its key became, which is what lets a four-pane page change one pane on a click. The shell survives every click, since its module and inputs never change; a page's own region is replaced when its module or its parameters do, which is what a click from the catalog into a product asks for.

@@ -77,6 +77,7 @@ pub fn fsr_proto_include(dir: &Path) -> std::io::Result<std::path::PathBuf> {
 
 const CACHE_OPTION: &str = "snapfire.fsr.cache";
 const WRITES_OPTION: &str = "snapfire.fsr.writes";
+const SERVER_ONLY_OPTION: &str = "snapfire.fsr.server_only";
 
 struct SourceResolver {
   name: String,
@@ -170,6 +171,13 @@ fn method_option(pool: &DescriptorPool, method: &MethodDescriptor, name: &str) -
   let extension = pool.get_extension_by_name(name)?;
   let options = method.options();
   options.has_extension(&extension).then(|| options.get_extension(&extension).into_owned())
+}
+
+/// Whether a field carries `[(snapfire.fsr.server_only) = true]`.
+fn server_only_option(pool: &DescriptorPool, field: &FieldDescriptor) -> bool {
+  let Some(extension) = pool.get_extension_by_name(SERVER_ONLY_OPTION) else { return false };
+  let options = field.options();
+  options.has_extension(&extension) && matches!(options.get_extension(&extension).as_ref(), Value::Bool(true))
 }
 
 /// `(snapfire.fsr.cache)` on a method as a `Freshness`.
@@ -270,7 +278,8 @@ impl Lower {
       self.types.insert(name.clone(), TypeDef::open_record(Vec::new()));
       let mut fields = Vec::new();
       for field in message.fields() {
-        fields.push(Field::new(field.name(), self.field_type(&field, &format!("{}.{}", message.full_name(), field.name()))?));
+        let ty = self.field_type(&field, &format!("{}.{}", message.full_name(), field.name()))?;
+        fields.push(Field::new(field.name(), ty).server_only(server_only_option(&self.pool, &field)));
       }
       self.types.insert(name.clone(), TypeDef::open_record(fields));
     }

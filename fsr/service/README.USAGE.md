@@ -21,6 +21,7 @@ How to declare a contract, build the service registry, bind it to a request and 
   * [Per-Service Transports](#per-service-transports)
   * [Turning Response Checking Off](#turning-response-checking-off)
 * [Binding a Request](#binding-a-request)
+  * [Marking Server-Only Fields](#marking-server-only-fields)
 * [Implementing a Method in Process](#implementing-a-method-in-process)
   * [Marking an impl as a Service](#marking-an-impl-as-a-service)
   * [A Closure per Method](#a-closure-per-method)
@@ -443,6 +444,22 @@ let handle = services.bind_anonymous();
 ```
 
 A `ServiceHandle` clones freely and a default-constructed one is unbound: `is_bound` returns false and every call fails with `FailureKind::Unavailable` rather than pretending to succeed.
+
+### Marking Server-Only Fields
+
+A field marked `server_only` in the contract never reaches the browser. `bind_with_taints` gives the handle the request's `Taints`, and every answer, a cached one included, marks the strings it holds under such a field:
+
+```rust
+ctx.services = services.bind_with_taints(incoming.session.identity(), incoming.credentials, ctx.taints.clone());
+```
+
+The FSR host refuses a response that would carry a marked string. `Contract::server_only` answers what one answer holds and `Contract::answers_server_only` whether a method's return type can hold any:
+
+```rust
+let field = Field::new("key", Type::Str).server_only(true);
+let marked = contract.server_only("billing", "getAccount", &answer);
+assert_eq!(marked, [("sk_live_51HqT9v2eZvKYlo2C".to_owned(), "the contract marks `Account.key` server only".to_owned())]);
+```
 
 ## Implementing a Method in Process
 

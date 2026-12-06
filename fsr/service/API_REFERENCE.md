@@ -210,6 +210,8 @@ Building and storing:
 * `pub fn union(self, name: impl Into<String>, variants: Vec<Variant>) -> Self`
 * `pub fn service(self, name: impl Into<String>, service: Service) -> Self`
 * `pub fn method(&self, service: &str, method: &str) -> Option<&Method>`
+* `pub fn server_only(&self, service: &str, method: &str, value: &Value) -> Vec<(String, String)>`: each string of at least `Taints::SHORTEST` characters an answer of the method holds under a field marked `server_only`, once each, with the reason ``the contract marks `<Type>.<field>` server only``. Empty for a method the contract does not have.
+* `pub fn answers_server_only(&self, service: &str, method: &str) -> bool`: whether the method's return type can hold a field marked `server_only`, read from the types alone.
 * `pub fn to_json(&self) -> String`: pretty JSON. Panics only if serialisation fails.
 * `pub fn from_json(source: &str) -> Result<Self, ContractError>`: a document that does not parse is `ContractError::Json`.
 
@@ -260,6 +262,7 @@ Named clients over transports, built once per process and shared as an `Arc`. No
 * `pub fn builder() -> ServicesBuilder`
 * `pub fn contract(&self) -> &Contract`
 * `pub fn bind(self: &Arc<Self>, identity: Option<Identity>, credentials: Arc<dyn Credentials>) -> ServiceHandle`: one request's identity and credential custody, fixed into a handle for application code. Every call from one handle carries the same `Call::request`.
+* `pub fn bind_with_taints(self: &Arc<Self>, identity: Option<Identity>, credentials: Arc<dyn Credentials>, taints: Taints) -> ServiceHandle`: `bind`, marking in `taints` every string `Contract::server_only` finds in an answer. A cached answer is marked too. `bind` marks into a list of its own that nothing reads.
 * `pub fn bind_anonymous(self: &Arc<Self>) -> ServiceHandle`: `bind(None, Arc::new(NoCredentials))`.
 * `pub fn data_cache(&self) -> Option<&DataCache>`: the cache, when the builder asked for one and the contract declares a cached or writing method.
 * `pub fn invalidate_tags<I, S>(&self, tags: I)` where `I: IntoIterator<Item = S>`, `S: AsRef<str>`: drops every cached answer under the tags. Does nothing without a cache.
@@ -543,6 +546,7 @@ Response handling:
 * An `application/json` request body that is an object spreads into named parameters. Any other JSON body is one parameter `body`. A body in another media type is `Unsupported`.
 * The return type is the first 2xx or `default` response's `application/json` schema. A 2xx with no JSON body returns `Null`. So does an operation with no success response.
 * `x-sf-cache` on an operation is read as a `Freshness`. `x-sf-writes` is read as the tags it writes.
+* `x-sf-server-only: true` on a property makes its field `server_only`.
 * Scalars: `string` is `Str` or `Bytes` for format `byte` or `binary`, `boolean` is `Bool`, `integer` is `I32`, `U32` or `U64` by format and `I64` otherwise, `number` is `F32` for format `float` and `F64` otherwise, `null` is `Null`.
 * `nullable: true` or a two-type `type` array with `null` is `Optional`. `items` is `List`. An object with only `additionalProperties` is `Map`.
 * `enum` of strings, `oneOf`, `anyOf`, `allOf` and objects become named types. `allOf` branches must be objects and merge with later branches winning.
@@ -579,6 +583,7 @@ Modules `proto` and `grpc`, re-exported at the crate root. Feature `grpc`.
 * A method with `(snapfire.fsr.cache)` gets `Method::cached` with the matching `Freshness`. `scope` defaults to `Private` and `stale` to `None`.
 * A cache option without `ttl` is `Malformed` at `<service>.<Method> (snapfire.fsr.cache)`.
 * A method with `(snapfire.fsr.writes)` gets `Method::writes` with the tags in order.
+* A field with `[(snapfire.fsr.server_only) = true]` is `server_only`.
 * An option used in a file that does not import `snapfire/fsr.proto` is the compiler's `Malformed` at the file.
 
 ### `FSR_PROTO`

@@ -177,6 +177,65 @@ impl Contract {
     self.services.get(service)?.methods.get(method)
   }
 
+  /// Each string of at least `Taints::SHORTEST` characters that `value`, an answer of `service.method`, holds under a field the contract marks server only, with the reason naming the field. Empty for a method the contract does not have.
+  pub fn server_only(&self, service: &str, method: &str, value: &snapfire_fsr_core::Value) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if let Some(method) = self.method(service, method) {
+      self.server_only_under(&method.returns, value, &mut out);
+    }
+    out
+  }
+
+  /// Whether an answer of `service.method` can hold a field the contract marks server only, read from the method's return type alone.
+  pub fn answers_server_only(&self, service: &str, method: &str) -> bool {
+    let Some(method) = self.method(service, method) else { return false };
+    let mut seen = Vec::new();
+    self.type_holds_server_only(&method.returns, &mut seen)
+  }
+
+  fn type_holds_server_only<'a>(&'a self, ty: &'a Type, seen: &mut Vec<&'a str>) -> bool {
+    match ty {
+      Type::Optional(inner) | Type::List(inner) | Type::Map(inner) => self.type_holds_server_only(inner, seen),
+      Type::Named(name) if !seen.contains(&name.as_str()) => {
+        seen.push(name);
+        match self.types.get(name) {
+          Some(TypeDef::Record { fields, .. }) => fields.iter().any(|field| field.server_only || self.type_holds_server_only(&field.ty, seen)),
+          Some(TypeDef::Union { variants }) => variants.iter().filter_map(|variant| variant.payload.as_ref()).any(|ty| self.type_holds_server_only(ty, seen)),
+          None => false,
+        }
+      }
+      _ => false,
+    }
+  }
+
+  fn server_only_under(&self, ty: &Type, value: &snapfire_fsr_core::Value, out: &mut Vec<(String, String)>) {
+    use snapfire_fsr_core::Value;
+    match (ty, value) {
+      (Type::Optional(inner), value) => self.server_only_under(inner, value, out),
+      (Type::List(inner), Value::Seq(items)) => items.iter().for_each(|item| self.server_only_under(inner, item, out)),
+      (Type::Map(inner), Value::Map(map)) => map.values().for_each(|item| self.server_only_under(inner, item, out)),
+      (Type::Named(name), _) => match (self.types.get(name), value) {
+        (Some(TypeDef::Record { fields, .. }), Value::Map(map)) => {
+          for field in fields {
+            let Some(held) = map.get(&field.name) else { continue };
+            if field.server_only {
+              strings_in(held, &format!("the contract marks `{name}.{}` server only", field.name), out);
+            } else {
+              self.server_only_under(&field.ty, held, out);
+            }
+          }
+        }
+        (Some(TypeDef::Union { variants }), Value::Variant { tag, payload: Some(payload) }) => {
+          if let Some(ty) = variants.iter().find(|variant| variant.tag == *tag).and_then(|variant| variant.payload.as_ref()) {
+            self.server_only_under(ty, payload, out);
+          }
+        }
+        _ => {}
+      },
+      _ => {}
+    }
+  }
+
   /// Takes every type and service of `other`, refusing a name this contract
   /// already defines; `file` names `other` in the error.
   pub fn merge(&mut self, other: Contract, file: &str) -> Result<(), crate::ContractError> {
@@ -299,5 +358,20 @@ mod namespace_tests {
     assert!(!json.contains("\"invoices\""), "{json}");
     let back = Contract::from_json(&json).unwrap();
     assert!(back.services.contains_key("billing:ledger") && back.types.contains_key("billing:Line"));
+  }
+}
+
+/// Every string of at least `Taints::SHORTEST` characters `value` holds, each pushed once with `why`.
+fn strings_in(value: &snapfire_fsr_core::Value, why: &str, out: &mut Vec<(String, String)>) {
+  use snapfire_fsr_core::Value;
+  let mut waiting = vec![value];
+  while let Some(held) = waiting.pop() {
+    match held {
+      Value::Str(text) if text.chars().count() >= snapfire_fsr_core::ext::Taints::SHORTEST && !out.iter().any(|(marked, _)| marked == text.as_str()) => out.push((text.to_string(), why.to_owned())),
+      Value::Map(map) => waiting.extend(map.values().rev()),
+      Value::Seq(items) => waiting.extend(items.iter().rev()),
+      Value::Variant { payload: Some(payload), .. } => waiting.push(payload),
+      _ => {}
+    }
   }
 }

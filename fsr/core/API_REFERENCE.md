@@ -664,8 +664,10 @@ A record member or a method parameter. Serialises its type under the key `type`.
 * `pub name: String`
 * `pub ty: Type`
 * `pub present: bool`: the key is in every value, so an `Optional` field is `null` when it holds nothing. Omitted from JSON when `false`.
+* `pub server_only: bool`: every string of at least `Taints::SHORTEST` characters an answer holds under the field is marked server only for the request that read it. OpenAPI's `x-sf-server-only: true` and the proto option `(snapfire.fsr.server_only)` set it. Omitted from JSON when `false`.
 * `pub fn new(name: impl Into<String>, ty: Type) -> Self`
 * `pub fn present(self, present: bool) -> Self`
+* `pub fn server_only(self, server_only: bool) -> Self`
 
 ### `Variant`
 

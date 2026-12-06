@@ -280,7 +280,8 @@ impl Host {
     path: &str,
     locale: Locale,
   ) -> RequestCtx {
-    let services = t.app.services.bind(incoming.session.identity(), incoming.credentials);
+    let taints = crate::taint::TAINTS.try_with(Clone::clone).unwrap_or_default();
+    let services = t.app.services.bind_with_taints(incoming.session.identity(), incoming.credentials, taints.clone());
     let (document, address) = match incoming.intercept {
       Some(intercept) => (Some(intercept.document), Some(Address::default().path(path.to_owned()).params(params.clone()).query(query.clone()))),
       None => (None, None),
@@ -303,9 +304,7 @@ impl Host {
     if let Ok(after) = crate::after::AFTER.try_with(Clone::clone) {
       ctx.after = after;
     }
-    if let Ok(taints) = crate::taint::TAINTS.try_with(Clone::clone) {
-      ctx.taints = taints;
-    }
+    ctx.taints = taints;
     ctx
   }
 

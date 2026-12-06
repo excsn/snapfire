@@ -170,3 +170,27 @@ fn a_cache_option_without_a_ttl_and_an_unknown_option_are_refused() {
   assert_eq!(at, "inventory.proto");
   assert!(what.contains("snapfire.fsr.cache"), "an option whose file was not imported is the compiler's error with the name: {what}");
 }
+
+const MARKED: &str = r#"
+syntax = "proto3";
+package shop.billing;
+import "snapfire/fsr.proto";
+
+message AccountRequest { int64 id = 1; }
+message Account {
+  string plan = 1;
+  string key = 2 [(snapfire.fsr.server_only) = true];
+}
+
+service Billing {
+  rpc GetAccount (AccountRequest) returns (Account);
+}
+"#;
+
+#[test]
+fn a_field_option_from_the_shipped_file_marks_the_field_server_only() {
+  let imported = import_proto_source("billing.proto", MARKED, "billing").unwrap();
+  let Some(TypeDef::Record { fields, .. }) = imported.contract.types.get("Account") else { panic!("Account is a record: {:?}", imported.contract.types.keys().collect::<Vec<_>>()) };
+  let only: Vec<(&str, bool)> = fields.iter().map(|field| (field.name.as_str(), field.server_only)).collect();
+  assert_eq!(only, [("plan", false), ("key", true)]);
+}

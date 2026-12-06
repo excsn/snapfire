@@ -98,15 +98,23 @@ pub struct Field {
   /// backend may leave out is not.
   #[serde(default, skip_serializing_if = "std::ops::Not::not")]
   pub present: bool,
+  /// The field never reaches the browser: every string of at least `Taints::SHORTEST` characters an answer holds under it is marked server only for the request that read it. OpenAPI's `x-sf-server-only: true` and the proto option `(snapfire.fsr.server_only)` set it.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub server_only: bool,
 }
 
 impl Field {
   pub fn new(name: impl Into<String>, ty: Type) -> Self {
-    Self { name: name.into(), ty, present: false }
+    Self { name: name.into(), ty, present: false, server_only: false }
   }
 
   pub fn present(mut self, present: bool) -> Self {
     self.present = present;
+    self
+  }
+
+  pub fn server_only(mut self, server_only: bool) -> Self {
+    self.server_only = server_only;
     self
   }
 }
