@@ -60,7 +60,7 @@ struct Link {
   inline: Option<Inline>,
 }
 
-/// An arrow callback written in place, with at most one parameter and a block that returns nothing: its parameter as written, the parameter's name and type when it is a name, and its statements, a line each.
+/// An arrow callback written in place, with at most one parameter and a block that returns nothing: its parameter as written, the parameter's name and type when it is a name. Then its statements, a line each.
 struct Inline {
   binding: Option<String>,
   name: Option<String>,
