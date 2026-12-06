@@ -306,7 +306,7 @@ fn rows() -> &'static [(&'static str, &'static str, Construct)] {
     }
     rows.push((CLIENT_ROOT, "localeTag", Construct::StdMember(Side::Client, "intl", "localeTag")));
     rows.push(("@snapfire/fsr", "native", Construct::Std("native")));
-    for server in ["action", "fail", "redirect", "after"] {
+    for server in ["action", "fail", "redirect", "after", "taint"] {
       rows.push((HOST_ROOT, server, Construct::Server(server)));
     }
     let react_hooks: Vec<(&'static str, Construct)> = LIBRARY.iter().filter(|(m, _, c)| *m == "react" && matches!(c, Construct::Hook(_))).map(|(_, e, c)| (*e, *c)).collect();
@@ -725,7 +725,7 @@ const PLATFORM_ALSO: [(&str, Reach); 8] = [
 ];
 
 /// The members whose platform form only a body writes, so a component never leaves it to the browser: a component writes the same call through another member.
-const BODY_ONLY_FORMS: [(&str, &str); 1] = [("intl", "systemLocale")];
+const BODY_ONLY_FORMS: [(&str, &str); 2] = [("intl", "systemLocale"), ("server", "taint")];
 
 fn runs_in(reach: Reach, platform: bool) -> &'static str {
   match reach {

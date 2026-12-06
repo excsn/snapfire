@@ -2137,6 +2137,7 @@ The table is written from the build's own list, so it holds what the build reads
 | `value.<field> of a Temporal value` | none | a server render, the browser and every host body |
 | `value.<method>(...) of a Temporal value` | none | a server render, the browser and every host body |
 | `Temporal.Now.<method>(...)` | none | every host body; in a component the browser fills it in |
+| `taint(value, why)` | none | every host body |
 | `n.toLocaleString(locale, options)` | none | a server render, the browser and every host body |
 | `when.toLocaleDateString(locale, options)` | none | a server render, the browser and every host body |
 | `a.localeCompare(b, locale, options)` | none | a server render, the browser and every host body |

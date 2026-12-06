@@ -769,6 +769,7 @@ Everything a loader or action may know about the request. `Clone`, `Default`, `#
 * `pub redirect: RedirectHandle`
 * `pub next: Option<NextHandle>`: set while a middleware runs. `None` everywhere else.
 * `pub after: AfterHandle`
+* `pub taints: Taints`: the values `taint(value, why)` marked as server only. A clone shares the list.
 * `anonymous(params: Params) -> Self`: `params` and every other field empty or unbound.
 * `identity_value(&self) -> Option<Value>`: the session identity as a `Value::Map` of `subject` and `claims`.
 * A clone shares the session cell, the CSRF handle, the redirect cell and the after queue.

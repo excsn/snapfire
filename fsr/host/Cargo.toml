@@ -84,6 +84,7 @@ snapfire_fsr_service.workspace = true
 snapfire_fsr_session.workspace = true
 snapfire_compiler_wire = { path = "../../compiler/wire", version = "0.5.0" }
 snapfire_sitemap = { path = "../../sitemap", version = "0.2.0" }
+aho-corasick = "1"
 bytes = "1"
 c5store = { version = "0.6", features = ["toml"] }
 form_urlencoded = "1"

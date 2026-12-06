@@ -75,6 +75,8 @@ export function redirect(to: string): never;
 
 /** Runs `work` once the response is written, whether the body returned or failed: logging, analytics, a cache to warm. `work` sees what the names it reads held when `after` was called and cannot write the session, whose cookie is already sent. A failure in it is logged and changes nothing the caller saw. */
 export function after(work: () => unknown): void;
+/** Marks `value` as server only for the rest of the request and answers it unchanged. A string needs at least 8 characters; for an object or an array every string of 8 or more characters it holds is marked. A response to the browser that would carry a marked string, whole or inside a longer one, is refused with a 500 naming `why`. */
+export function taint<T>(value: T, why: string): T;
 
 /** Declares an action. The type argument names the input type the build emits into the contract. */
 export function action<Input = void, Out = unknown>(body: (ctx: ActionCtx<Input>) => Promise<Out>): (ctx: ActionCtx<Input>) => Promise<Out>;

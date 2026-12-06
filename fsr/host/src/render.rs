@@ -431,9 +431,18 @@ impl Host {
     let t = self.tables();
     let (bare, raw_query) = path.split_once('?').unwrap_or((path, ""));
     let visit = t.locales.resolve(bare, None, locale);
-    let rendered = self.render_in(&t, &visit, raw_query, mode, Incoming::anonymous(session)).await?;
-    let chunks: Vec<String> = rendered.chunks.collect().await;
-    Ok((status_of(rendered.failed), chunks.concat()))
+    let taints = snapfire_fsr_core::ext::Taints::default();
+    let (failed, text) = crate::taint::TAINTS
+      .scope(taints.clone(), async {
+        let rendered = self.render_in(&t, &visit, raw_query, mode, Incoming::anonymous(session)).await?;
+        let chunks: Vec<String> = rendered.chunks.collect().await;
+        Ok::<_, HostError>((rendered.failed, chunks.concat()))
+      })
+      .await?;
+    if let Some(why) = crate::taint::found_in(&taints, text.as_bytes()) {
+      return Err(HostError::Tainted(path.to_owned(), why));
+    }
+    Ok((status_of(failed), text))
   }
 
   /// `render_navigation_to_string` with the status `handle` would answer;
@@ -442,9 +451,18 @@ impl Host {
     let t = self.tables();
     let (bare, raw_query) = path.split_once('?').unwrap_or((path, ""));
     let visit = t.locales.resolve(bare, None, locale);
-    let rendered = self.render_navigation_in(&t, &visit, raw_query, from, into, Incoming::anonymous(session)).await?;
-    let chunks: Vec<String> = rendered.chunks.collect().await;
-    Ok((status_of(rendered.failed), chunks.concat()))
+    let taints = snapfire_fsr_core::ext::Taints::default();
+    let (failed, text) = crate::taint::TAINTS
+      .scope(taints.clone(), async {
+        let rendered = self.render_navigation_in(&t, &visit, raw_query, from, into, Incoming::anonymous(session)).await?;
+        let chunks: Vec<String> = rendered.chunks.collect().await;
+        Ok::<_, HostError>((rendered.failed, chunks.concat()))
+      })
+      .await?;
+    if let Some(why) = crate::taint::found_in(&taints, text.as_bytes()) {
+      return Err(HostError::Tainted(path.to_owned(), why));
+    }
+    Ok((status_of(failed), text))
   }
 
   /// Drops every cached subtree of the plan node keyed `plan_key`, a module

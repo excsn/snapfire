@@ -38,6 +38,7 @@ mod render;
 mod report;
 mod lifeline;
 mod serve;
+mod taint;
 mod theme;
 pub mod shell;
 pub mod trace;
@@ -206,6 +207,9 @@ pub enum HostError {
   Contract(PathBuf, String),
   #[error("no route matches `{0}`")]
   NotFound(String),
+  /// A render of the path would carry a value its body marked server only, with the reason it was marked for.
+  #[error("`{0}`: the response would carry a value marked server only: {1}")]
+  Tainted(String, String),
   #[error("no slot named `{0}` on this route")]
   NoSlot(String),
   #[error(transparent)]

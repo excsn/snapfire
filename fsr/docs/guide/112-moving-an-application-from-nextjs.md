@@ -62,6 +62,7 @@ Every import follows the file it names. A relative specifier is rewritten for bo
 | `catchError` or `unstable_catchError` from `next/error` | `catchError` from `app/src/catch-error.tsx`, which `fsr migrate` writes: a React error boundary whose fallback gets the wrapper's props and `{ error, retry, reset }`, `retry` refreshing the page first. It catches what throws inside its own React tree, a React island placed in its children included |
 | `unstable_rethrow` from `next/navigation` | dropped with a note: `redirect` returns a `Response` and nothing FSR does is thrown for a `catch` to swallow |
 | `after` from `next/server` | `after` from `@snapfire/fsr`, written by hand: `fsr migrate` does not rewrite the import yet |
+| `experimental_taintUniqueValue` and `experimental_taintObjectReference` from `react` | `taint(value, why)` from `@snapfire/fsr/host`, written by hand. It marks strings of 8 or more characters, an object's included. The host refuses any response that carries one |
 | `next/image` | `Picture` from `@snapfire/fsr/components` |
 | `next/font/google` | a `[fonts.<key>]` table in `config/app.toml` and a `font-<key>` class over `--font-<key>` |
 | `<html>` and `<body>` in a route layout or in the layout component it re-exports (`export default BaseLayout`) | a fragment and a `<div>`, since the host writes the document |

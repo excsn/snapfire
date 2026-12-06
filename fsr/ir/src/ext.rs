@@ -169,6 +169,7 @@ pub const STANDARD: &[Member] = &[
   member("content", "collection", Reach::Body),
   member("clipboard", "write", Reach::Process),
   member("clipboard", "read", Reach::Process),
+  written_for("taint(value, why)", "server", "taint", Reach::Body),
 ];
 
 /// The reach of a standard member or `None` when no such member exists.

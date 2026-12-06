@@ -351,25 +351,35 @@ impl Host {
             let (plan, params) = self
               .plan_for(&t, &path)
               .ok_or_else(|| HostError::NotFound(path.clone()))?;
-            let rendered = self
-              .render_plan_with(
-                &t,
-                &plan,
-                params,
-                Params::new(),
-                mode,
-                Incoming::anonymous(SessionCell::default()),
-                &served,
-                &locale,
-                t.head_for(&locale.tag).map(Arc::new).unwrap_or_else(|| Arc::clone(&t.head)),
-              )
+            let taints = snapfire_fsr_core::ext::Taints::default();
+            let rendered = crate::taint::TAINTS
+              .scope(taints.clone(), async {
+                let rendered = self
+                  .render_plan_with(
+                    &t,
+                    &plan,
+                    params,
+                    Params::new(),
+                    mode,
+                    Incoming::anonymous(SessionCell::default()),
+                    &served,
+                    &locale,
+                    t.head_for(&locale.tag).map(Arc::new).unwrap_or_else(|| Arc::clone(&t.head)),
+                  )
+                  .await?;
+                let text: String = rendered.chunks.collect::<Vec<_>>().await.concat();
+                Ok::<_, HostError>((rendered.failed, text))
+              })
               .await?;
-            if let Some(kind) = rendered.failed {
+            let (failed, text) = rendered;
+            if let Some(kind) = failed {
               tracing::warn!(target: "fsr::host", path = %served, kind = kind.as_str(), "prerender: the page's loader failed, so no new file is written for it and the last run's stays");
               held.extend(["index.html", "index.payload"].map(|name| dir.join(name)));
               break;
             }
-            let text: String = rendered.chunks.collect::<Vec<_>>().await.concat();
+            if let Some(why) = crate::taint::found_in(&taints, text.as_bytes()) {
+              return Err(HostError::Tainted(served.clone(), why));
+            }
             let file = dir.join(name);
             write_whole(&file, text.as_bytes())?;
             written.push((served.clone(), file));

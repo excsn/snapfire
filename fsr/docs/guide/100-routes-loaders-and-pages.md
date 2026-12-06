@@ -388,6 +388,25 @@ export function GET({ params, services }: Ctx<"/go/{id}">) {
 
 The function is written in place and takes nothing. It reads the names around it as they stood when `after` was called. It cannot write the session, since the cookie went out with the response. The build refuses one that tries. A failure inside it is logged under `fsr::after` and changes nothing the caller saw. The host starts the work when the response body has been sent or dropped. On shutdown it waits for running work inside `server.shutdown_grace`. Under `fsr test` the work runs as soon as the body returns, so a mock sees its calls. The operations console's short link counts each visit this way.
 
+## Keeping a value on the server
+
+`taint(value, why)` from `@snapfire/fsr/host` marks a value as server only for the rest of the request and returns it unchanged. A response to the browser that would carry it is refused with a 500 naming `why`:
+
+```ts
+import { taint } from "@snapfire/fsr/host";
+
+export async function load({ services }: Ctx) {
+  const account = taint(await services.billing.account(), "the billing account's keys");
+  return { plan: account.plan };
+}
+```
+
+A string needs at least 8 characters, since a shorter one could turn up in ordinary text. Given an object or an array, `taint` marks every string of 8 or more characters inside it and leaves the shorter ones, so `account.plan` above can still be shown. A loader, an action or a route handler can call it. A component cannot.
+
+The host searches what it sends, so a marked string is found wherever the response writes it: whole or inside a longer string, in HTML text or an attribute, in the page's data, in a JSON answer or a header, percent-encoded in a URL. A request that marked something before its response started has its whole body read first, so the refusal replaces the page rather than following half of it. A value marked while a page is already streaming cuts the stream off at the chunk that carries it. The refusal is logged under `fsr::taint` and never carries the value.
+
+A loader that calls `taint` runs on every request. It is never prerendered or warmed, because a page served from a file or a cache would skip the call that makes the mark.
+
 ## Client navigation
 
 Links are ordinary anchors. With navigation enabled, a same-origin click fetches the destination's payload rather than a new document. Every region of a page carries a segment key, the module plus the parameters and query that produced it and a digest of what it rendered; the client walks the old and new payloads together, keeping every region whose digest is unchanged and replacing the rest. A region that did not change keeps its DOM and its island state, whatever its key became, which is what lets a four-pane page change one pane on a click. The shell survives every click, since its module and inputs never change; a page's own region is replaced when its module or its parameters do, which is what a click from the catalog into a product asks for.

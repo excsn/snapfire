@@ -278,6 +278,8 @@ pub struct RequestCtx {
   pub next: Option<crate::NextHandle>,
   /// Work to run once the response is written, `after(fn)`. A clone shares the queue.
   pub after: AfterHandle,
+  /// The values marked as server only, `taint(value, why)`. A clone shares the list.
+  pub taints: snapfire_fsr_core::ext::Taints,
 }
 
 /// The work a request left to run once its response is written. The host takes it when the response body is finished or dropped and spawns each piece.
@@ -347,6 +349,7 @@ impl RequestCtx {
       redirect: RedirectHandle::default(),
       next: None,
       after: AfterHandle::default(),
+      taints: snapfire_fsr_core::ext::Taints::default(),
     }
   }
 

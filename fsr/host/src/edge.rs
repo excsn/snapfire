@@ -216,6 +216,37 @@ async fn mcp_over_http(req: &Request<Bytes>, server: &crate::tools::Server, toke
   }
 }
 
+/// `response` refused with a 500 naming the reason when its headers or its body carry a value `taints` marked. Once a value is marked the whole body is read here, streamed or not, so a refusal replaces it before anything is sent. A body streamed while nothing is marked yet is searched as it goes and cut off at the chunk carrying a value marked after it started.
+async fn untainted(response: Response<Body>, taints: &snapfire_fsr_core::ext::Taints) -> Response<Body> {
+  use http_body_util::BodyExt as _;
+  let (parts, body) = response.into_parts();
+  let refused = |why: &str| {
+    let message = crate::taint::refusal(why);
+    tracing::warn!(target: "fsr::taint", "{message}");
+    text_response(StatusCode::INTERNAL_SERVER_ERROR, message)
+  };
+  if !taints.is_empty() {
+    let headers: Vec<u8> = parts.headers.iter().flat_map(|(name, value)| [name.as_str().as_bytes(), b": ", value.as_bytes(), b"\n"].concat()).collect();
+    if let Some(why) = crate::taint::found_in(taints, &headers) {
+      return refused(&why);
+    }
+  }
+  let body = match taints.is_empty() {
+    false => match body.collect().await {
+      Ok(collected) => {
+        let bytes = collected.to_bytes();
+        if let Some(why) = crate::taint::found_in(taints, &bytes) {
+          return refused(&why);
+        }
+        http_body_util::Full::new(bytes).map_err(|never| match never {}).boxed_unsync()
+      }
+      Err(e) => return text_response(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    },
+    true => body,
+  };
+  Response::from_parts(parts, Body::new(crate::taint::Guarded::new(body, taints.clone())))
+}
+
 pub(crate) fn text_response(status: StatusCode, text: String) -> Response<Body> {
   Response::builder()
     .status(status)
@@ -271,6 +302,9 @@ impl Host {
     ctx.natives = snapfire_fsr_runtime::NativeHandle::new(t.app.natives.clone());
     if let Ok(after) = crate::after::AFTER.try_with(Clone::clone) {
       ctx.after = after;
+    }
+    if let Ok(taints) = crate::taint::TAINTS.try_with(Clone::clone) {
+      ctx.taints = taints;
     }
     ctx
   }
@@ -362,7 +396,9 @@ impl Host {
       !payload_of(raw_query) && fragment_of(raw_query).is_none() && self.tables().trace_inline.contains(req.uri().path())
     });
     let after = snapfire_fsr_runtime::AfterHandle::default();
-    let mut answered = crate::after::AFTER.scope(after.clone(), tracing::Instrument::instrument(self.handle_in(req), root.clone())).await;
+    let taints = snapfire_fsr_core::ext::Taints::default();
+    let answered = crate::after::AFTER.scope(after.clone(), crate::taint::TAINTS.scope(taints.clone(), tracing::Instrument::instrument(self.handle_in(req), root.clone()))).await;
+    let mut answered = untainted(answered, &taints).await;
     if let Some(value) = token.and_then(|token| HeaderValue::from_str(&token).ok()) {
       answered.headers_mut().insert("x-sf-request", value);
     }
@@ -385,7 +421,7 @@ impl Host {
   /// Runs `call` with a queue of its own for `after` and starts what it queued once it returns: a call from outside `handle`, which has no response body to wait on.
   pub(crate) async fn answering<T>(&self, call: impl std::future::Future<Output = T>) -> T {
     let after = snapfire_fsr_runtime::AfterHandle::default();
-    let answered = crate::after::AFTER.scope(after.clone(), call).await;
+    let answered = crate::after::AFTER.scope(after.clone(), crate::taint::TAINTS.scope(snapfire_fsr_core::ext::Taints::default(), call)).await;
     self.afters.start(after);
     answered
   }

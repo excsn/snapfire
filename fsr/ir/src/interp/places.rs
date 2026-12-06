@@ -489,7 +489,7 @@ impl Env {
   }
 
   pub(super) fn ambient(&self) -> Ambient {
-    Ambient::default().locale(self.ctx.locale.tag.clone()).now(self.clock.now()).catalogs(self.catalogs.clone()).files(self.files.clone())
+    Ambient::default().locale(self.ctx.locale.tag.clone()).now(self.clock.now()).catalogs(self.catalogs.clone()).files(self.files.clone()).taints(self.ctx.taints.clone())
   }
 
   pub(super) async fn stmt(&mut self, stmt: &Stmt) -> Result<Flow, Fail> {

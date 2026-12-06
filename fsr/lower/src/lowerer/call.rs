@@ -253,6 +253,10 @@ impl<'a> Lowerer<'a> {
           "fail" => Err(self.residue(call.span, "`fail` inside an expression; it is a statement")),
           "redirect" if self.parsed.names_server(&call.callee, "redirect") => self.redirect_to(call),
           "after" if self.parsed.names_server(&call.callee, "after") => self.after_of(call),
+          "taint" if self.parsed.names_server(&call.callee, "taint") => {
+            self.check_reach(call.span, "taint", snapfire_fsr_ir::Reach::Body)?;
+            Ok(Expr::Ext { module: "server".to_owned(), name: "taint".to_owned(), args: self.plain_args(call)? })
+          }
           "$state" | "$derived" if self.parsed.file.ends_with(".svelte.ts") || self.parsed.file.ends_with(".svelte.js") => match call.arguments.first() {
             Some(_) => Ok(*one(self)?),
             None => Ok(Expr::Lit(Lit::Null)),

@@ -325,7 +325,51 @@ pub struct Ambient {
   pub catalogs: Option<Arc<Catalogs>>,
   /// Where `file` resolves and what it may reach in a web host. `None` in a terminal program, where a path is the working directory's.
   pub files: Option<Arc<FileRoots>>,
+  /// The values this request marked as server only, which no response to the browser may carry.
+  pub taints: Taints,
 }
+
+/// The values one request marked as server only, each with the reason given. A clone shares the list.
+#[derive(Debug, Clone, Default)]
+pub struct Taints(Arc<parking_lot::Mutex<Vec<(String, String)>>>);
+
+impl Taints {
+  /// The fewest characters a marked string holds. A shorter one could stand in ordinary text, where finding it would refuse a response that carries no secret.
+  pub const SHORTEST: usize = 8;
+
+  /// Marks `text` as server only for `why`. Refused when it is shorter than [`Self::SHORTEST`] characters.
+  pub fn mark(&self, text: &str, why: &str) -> Result<(), Fail> {
+    if text.chars().count() < Self::SHORTEST {
+      return Err(Fail::new(FailureKind::Internal, format!("taint marks a string of at least {} characters; a shorter one could appear in ordinary text", Self::SHORTEST)));
+    }
+    let mut held = self.0.lock();
+    if !held.iter().any(|(marked, _)| marked == text) {
+      held.push((text.to_owned(), why.to_owned()));
+    }
+    Ok(())
+  }
+
+  /// Each marked string with its reason, in the order they were marked.
+  pub fn marked(&self) -> Vec<(String, String)> {
+    self.0.lock().clone()
+  }
+
+  pub fn len(&self) -> usize {
+    self.0.lock().len()
+  }
+
+  pub fn is_empty(&self) -> bool {
+    self.0.lock().is_empty()
+  }
+}
+
+impl PartialEq for Taints {
+  fn eq(&self, other: &Self) -> bool {
+    Arc::ptr_eq(&self.0, &other.0)
+  }
+}
+
+impl Eq for Taints {}
 
 /// The directories a web host's bodies read and write. A relative path is resolved against `base`, the application's directory. A path outside every root is refused once links are followed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -418,6 +462,11 @@ impl Ambient {
 
   pub fn files(mut self, files: Option<Arc<FileRoots>>) -> Self {
     self.files = files;
+    self
+  }
+
+  pub fn taints(mut self, taints: Taints) -> Self {
+    self.taints = taints;
     self
   }
 }

@@ -1645,6 +1645,7 @@ Module `conformance`: hostile requests sent to every route a host answers before
 * `Service(String, String)`: a `service` whose contract disagrees with the contracts directory. The second field is the duplicate the merge refused.
 * `Contract(PathBuf, String)`: a contract file that did not parse. Also a file that defines a type or service an earlier file already defined.
 * `NotFound(String)`: `no route matches <path>`.
+* `Tainted(String, String)`: a render of the path would carry a value marked server only. The second field is the reason it was marked for. `render_with_status`, `render_navigation_with_status` and `prerender` answer it. `handle` answers the same case with a 500 naming the reason.
 * `NoSlot(String)`: a `Fragment` named a slot the route does not have. `handle` answers it 404 with ``no slot named `<name>` on this route``.
 * `Assemble(AssembleError)`, transparent.
 * `Leak(String)`: the bundle under `dist/` carries a server module.

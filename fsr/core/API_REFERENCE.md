@@ -46,6 +46,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
 * [7. Extensions](#7-extensions)
   * [`Reach`](#reach)
   * [`Ambient`](#ambient)
+  * [`Taints`](#taints)
   * [`FileRoots`](#fileroots)
   * [`Table`](#table)
   * [`Catalogs`](#catalogs)
@@ -499,11 +500,22 @@ What a call runs under. `Debug`, `Clone`, `PartialEq`, `Eq`, `Default`. `#[non_e
 * `pub now: i128`: milliseconds since the Unix epoch.
 * `pub catalogs: Option<Arc<Catalogs>>`: the catalogs `i18n.t` reads.
 * `pub files: Option<Arc<FileRoots>>`: what `file` may reach in a web host. `None` in a terminal program, where a path is relative to the working directory.
+* `pub taints: Taints`: the request's values marked as server only, which `taint` adds to.
 * `pub fn locale(self, locale: String) -> Self`
 * `pub fn now(self, now: i128) -> Self`
 * `pub fn catalogs(self, catalogs: Option<Arc<Catalogs>>) -> Self`
 * `pub fn files(self, files: Option<Arc<FileRoots>>) -> Self`
+* `pub fn taints(self, taints: Taints) -> Self`
 * `pub fn bcp47(&self) -> String`: the locale as BCP 47, `fr-FR` for `fr_FR`. `en` when the locale is empty.
+
+### `Taints`
+
+The values one request marked as server only, each with its reason. `Debug`, `Clone`, `Default`. A clone shares the list. Two are equal when they share it.
+
+* `pub const SHORTEST: usize = 8`: the fewest characters a marked string holds.
+* `pub fn mark(&self, text: &str, why: &str) -> Result<(), Fail>`: marks `text` for `why`. `Internal` when `text` is shorter than `SHORTEST`. Marking a string again keeps its first reason.
+* `pub fn marked(&self) -> Vec<(String, String)>`: each marked string with its reason, in the order marked.
+* `pub fn len(&self) -> usize`, `pub fn is_empty(&self) -> bool`
 
 ### `FileRoots`
 
