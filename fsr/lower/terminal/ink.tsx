@@ -108,6 +108,9 @@ export function Static<T>({ items, style, children }: { items: T[]; style?: Reco
   );
 }
 
+/** Leaves this page for the one `path` names, `/setup` or `/items/7?from=list`: its loader runs and it draws in this page's place. */
+export const navigate: (path: string) => void = action("$navigate");
+
 /** The page's control of the terminal: `exit` quits, and `suspendTerminal(f)` gives the terminal up while the promise `f` returns is pending. */
 export function useApp(): { exit: (error?: unknown) => void; suspendTerminal: typeof suspendTerminal } {
   return { exit: action("$exit"), suspendTerminal };

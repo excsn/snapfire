@@ -114,6 +114,22 @@ export async function load({ params }: Ctx<"/">) {
 
 `routes/setup/page.tsx` answers `/setup` and `routes/items/[id]/page.tsx` answers `/items/7` with `params.id`, matched as a web request is. That page's loader runs with the command line as `params`, with the route's values over it. The redirect's query string is its `query`. Module state the first loader left is what the next one starts from. A chain of more than eight redirects is refused, as is a path no page answers.
 
+A page moves the session as it runs with `navigate` from `@snapfire/fsr/terminal/ink`, from a handler or after an `await`:
+
+```tsx
+import { Text, navigate, useInput } from "@snapfire/fsr/terminal/ink";
+
+export default function Pick({ candidates }: PickProps) {
+  useInput((input) => {
+    const chosen = candidates[Number(input) - 1];
+    if (chosen) navigate(`/?installation=${encodeURIComponent(chosen)}`);
+  });
+  return <Text>Choose 1 to {candidates.length}</Text>;
+}
+```
+
+The page at that path replaces this one once the handler's step is done and its loader runs first. Module state and the store carry over. This page's component state, its timers and its listeners do not.
+
 ## Processes
 
 An effect or a handler may start a process with `system.spawn(command, args, options)`. Its output is piped to the terminal. Each listener is a continuation like a timer's callback, so it may call the component's setters. A local the listeners write keeps its value from one report to the next. Each run of the effect gets its own. [`examples/monitor_terminal_ts`](../../examples/monitor_terminal_ts/README.md) reads a command for whichever tab is chosen:

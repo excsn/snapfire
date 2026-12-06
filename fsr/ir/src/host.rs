@@ -166,6 +166,8 @@ pub enum Act {
   Call,
   /// Ink's `exit()`: the page is done and the terminal quits.
   Exit,
+  /// A path: the session leaves this page for the one that path names, as a loader's redirect moves it.
+  Navigate,
   /// `focus(id)`.
   Focus,
   FocusNext,
@@ -192,6 +194,7 @@ impl Act {
       Act::Unlisten => "$unlisten",
       Act::Run => "$run",
       Act::Exit => "$exit",
+      Act::Navigate => "$navigate",
       Act::Focus => "$focus",
       Act::FocusNext => "$focusNext",
       Act::FocusPrevious => "$focusPrevious",
@@ -201,7 +204,7 @@ impl Act {
   }
 
   pub fn parse(name: &str) -> Option<Act> {
-    [Act::Stdout, Act::Stderr, Act::Timer, Act::ClearTimer, Act::Cleanup, Act::Spawn, Act::Stdin, Act::Settle, Act::Then, Act::Suspend, Act::Call, Act::Listen, Act::Unlisten, Act::Run, Act::Exit, Act::Focus, Act::FocusNext, Act::FocusPrevious, Act::FocusEnable, Act::FocusDisable].into_iter().find(|act| act.name() == name)
+    [Act::Stdout, Act::Stderr, Act::Timer, Act::ClearTimer, Act::Cleanup, Act::Spawn, Act::Stdin, Act::Settle, Act::Then, Act::Suspend, Act::Call, Act::Listen, Act::Unlisten, Act::Run, Act::Exit, Act::Navigate, Act::Focus, Act::FocusNext, Act::FocusPrevious, Act::FocusEnable, Act::FocusDisable].into_iter().find(|act| act.name() == name)
   }
 }
 

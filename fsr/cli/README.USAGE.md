@@ -1755,7 +1755,7 @@ export async function load({ params }: Ctx<"/">) {
 }
 ```
 
-The path is matched as a web request's is, so `routes/setup/page.tsx` answers `/setup` and `routes/items/[id]/page.tsx` answers `/items/7` with `params.id`. The page's own loader runs with the command line as `params`, with the route's values over it. The redirect's query string is its `query`. Module state the first loader left is what the next one starts from. A chain of more than eight redirects is refused, as is a path no page answers.
+The path is matched as a web request's is, so `routes/setup/page.tsx` answers `/setup` and `routes/items/[id]/page.tsx` answers `/items/7` with `params.id`. The page's own loader runs with the command line as `params`, with the route's values over it. The redirect's query string is its `query`. Module state the first loader left is what the next one starts from. A chain of more than eight redirects is refused, as is a path no page answers. A page moves the session as it runs by calling `navigate(path)` from `@snapfire/fsr/terminal/ink` in a handler or after an `await`. Module state and the store carry over and the component state of the page it left does not.
 
 ```sh
 fsr dev app --terminal -- --name norm cards.txt

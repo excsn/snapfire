@@ -198,12 +198,15 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     Ok(true)
   }
 
-  /// The act a local refers to in a terminal page, bound to an [`snapfire_fsr_ir::host::ACT_REF`].
+  /// The act a name refers to in a terminal page, bound to an [`snapfire_fsr_ir::host::ACT_REF`]: a local. Where no local has the name it is a module constant, such as the terminal library's `navigate`.
   pub(super) fn act_bound(&self, name: &str) -> Option<String> {
     if !self.lowerer.reaches(Reach::Terminal) {
       return None;
     }
-    let (_, bound) = self.lowerer.scope.iter().rev().find(|(n, _)| n == name)?;
+    let bound = match self.lowerer.scope.iter().rev().find(|(n, _)| n == name) {
+      Some((_, bound)) => bound,
+      None => self.lowerer.globals.iter().rev().find(|(n, _)| n == name).map(|(_, bound)| bound)?,
+    };
     snapfire_fsr_ir::host::act_ref(bound)
   }
 

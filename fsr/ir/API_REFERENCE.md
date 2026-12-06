@@ -517,6 +517,7 @@ Building:
 
 * `with_clock(clock: Arc<dyn Clock>) -> Interpreter`: the default with `clock`.
 * `with_extensions(self, extensions: Arc<Extensions>) -> Interpreter`: answers `Expr::Ext` from `extensions` in place of the standard library alone.
+* `with_module_cells(self, cells: ValueMap) -> Interpreter`: each body run starts its module cells from `cells`, by key, in place of their own initial values. An earlier run's `Outcome::cells` is what to pass.
 * `with_closures(self, closures: Closures) -> Interpreter`: each `island_step` starts its table of functions from `closures`, those of the step whose continuation or timer it runs, so a function value the carry holds names the function it named.
 * `extensions(&self) -> &Arc<Extensions>`
 * `with_catalogs(self, catalogs: Option<Arc<Catalogs>>) -> Interpreter`: the message catalogs every `Ambient` carries. With none, every `i18n.t` key answers as itself.
@@ -607,11 +608,13 @@ Held islands:
 
 What `run` answers. `#[non_exhaustive]`.
 
-* `pub struct Outcome { pub value: Value, pub written: Vec<String>, pub extended: Option<u64>, pub redirected: Option<String> }`
+* `pub struct Outcome { pub value: Value, pub written: Vec<String>, pub extended: Option<u64>, pub redirected: Option<String>, pub cells: ValueMap }`
 * `value`: `Value::Null` when the body ends without a `return`.
 * `written`: every session key set or deleted, in first-touch order, already committed.
 * `extended`: the seconds the last `SessionExtend` named, already applied through `SessionCell::extend`. `None` when the body ran none.
 * `redirected`: the `Location` of the redirect response the body returned, from `RedirectTo` or `ResponseRedirect`. `None` for any other value.
+* `cells`: each module cell's value as the body left it, by key. A terminal session seeds its page's cells from a loader's. It seeds the next loader's through `Interpreter::with_module_cells`.
+* `pub fn caught(fail: &Fail) -> Option<Value>`: what a `catch` binds for `fail`. That is the value thrown. When nothing was thrown it is an `Error` with the failure's `kind` and `message`. `None` for a deferred thrown for a Suspense boundary.
 
 ### Clock
 
@@ -1618,7 +1621,9 @@ What a terminal handler asks its terminal for, the action its `Stmt::Act` names.
 * `Unlisten`: `{ process, report, event }`.
 * `Run`: `{ event, carry }`.
 * `Suspend`: `{ until, settles }`, Ink's `suspendTerminal`.
+* `Call`: `{ service, method, args, settles }`. A service call a handler step makes: the host performs it off the step and settles the deferred `settles` names with the answer. A failure rejects it.
 * `Exit`: Ink's `exit()`.
+* `Navigate`: a path. The session leaves this page for the one the path names.
 * `Focus`: `focus(id)`. `FocusNext`, `FocusPrevious`, `FocusEnable` and `FocusDisable` take what Ink's calls pass.
 * `name(self) -> &'static str`: the action's name, `$stdout`, `$timer`, `$spawn` and so on.
 * `parse(name: &str) -> Option<Act>`

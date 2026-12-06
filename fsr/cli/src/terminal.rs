@@ -138,6 +138,8 @@ pub struct Timer {
   pub carry: Value,
   /// The functions of the step that set it, which a function value in `carry` names.
   pub closures: snapfire_fsr_ir::Closures,
+  /// Which of the session's pages set it, counted from the first: a timer of a page the session left no longer fires.
+  pub page: u64,
 }
 
 /// A promise the page made: what it settled to, whether it resolved, and
@@ -251,6 +253,10 @@ pub struct Session {
   /// The cleanup each effect returned the last time it ran, by the component's path and the effect's event, run before it runs again.
   cleanups: HashMap<(String, String), Waiting>,
   exiting: bool,
+  /// How many pages the session has left.
+  page: u64,
+  /// The path a handler asked to move to, taken once its step is done.
+  navigating: Option<String>,
   /// The code `process.exit(code)` gave; `None` for Ink's `exit()` or no exit yet.
   exit_code: Option<i32>,
   /// What `routes/page.loader.ts` returned when the session opened, the root page's props; empty without a loader.
@@ -328,7 +334,7 @@ impl Focus {
       Act::FocusPrevious => self.step(true),
       Act::FocusEnable => self.disabled = false,
       Act::FocusDisable => self.disabled = true,
-      Act::Stdout | Act::Stderr | Act::Timer | Act::ClearTimer | Act::Cleanup | Act::Spawn | Act::Stdin | Act::Settle | Act::Then | Act::Suspend | Act::Call | Act::Listen | Act::Unlisten | Act::Run | Act::Exit => return false,
+      Act::Stdout | Act::Stderr | Act::Timer | Act::ClearTimer | Act::Cleanup | Act::Spawn | Act::Stdin | Act::Settle | Act::Then | Act::Suspend | Act::Call | Act::Listen | Act::Unlisten | Act::Run | Act::Exit | Act::Navigate => return false,
     }
     true
   }
@@ -346,12 +352,11 @@ impl Session {
 
   /// The page at `path` under `app`, run with `args`. Its loader's `params` are [`params`] of `args` with the route's own over them and its `query` is the path's. A loader that returns `Response.redirect(to)` moves the session to the page at `to`, which starts from the module state that loader left.
   pub fn open_at(app: &Path, path: &str, args: &[String]) -> Result<Session, String> {
-    Session::open_route(app, path, params(args), args)
+    Session::open_route(app, path, params(args), args, ValueMap::default())
   }
 
-  fn open_route(app: &Path, path: &str, given: Params, args: &[String]) -> Result<Session, String> {
+  fn open_route(app: &Path, path: &str, given: Params, args: &[String], mut cells: ValueMap) -> Result<Session, String> {
     let mut at = path.to_owned();
-    let mut cells = ValueMap::default();
     for _ in 0..=REDIRECTS {
       let placed = placed(app, &at)?;
       let mut params = given.clone();
@@ -375,7 +380,7 @@ impl Session {
 
   /// The page under `app` with `params` for its loader: the command line as `fsr dev --terminal -- …` reads it.
   pub fn open_with(app: &Path, params: Params) -> Result<Session, String> {
-    Session::open_route(app, "/", params, &[])
+    Session::open_route(app, "/", params, &[], ValueMap::default())
   }
 
   /// The page under `app` run with `args`: its loader's `params` are [`params`] of them and `system.argv()` ends with them.
@@ -410,7 +415,7 @@ impl Session {
       },
       _ => (ValueMap::default(), seed),
     };
-    Ok(Opened::Page(Box::new(Session { issuing: Default::default(), seed: Default::default(), app: app.to_path_buf(), module: module.to_owned(), library, consts, extensions, argv, state: ValueMap::default(), size: (80, 24), written: Vec::new(), components: vec![(String::new(), module.to_owned())], focus: Focus::default(), focusables_seen: Vec::new(), focus_acts: Vec::new(), mounted: Default::default(), started: Vec::new(), metrics: ValueMap::default(), cursor: None, spawns: Vec::new(), services, calls: Vec::new(), stdin: Vec::new(), effects_seen: Vec::new(), effects_ran: HashMap::new(), cells, deferreds: HashMap::new(), ready: Vec::new(), suspensions: Vec::new(), listeners: Vec::new(), store: ValueMap::default(), adopted: Vec::new(), cleared: Default::default(), cleanups: HashMap::new(), exiting: false, exit_code: None, props })))
+    Ok(Opened::Page(Box::new(Session { issuing: Default::default(), seed: Default::default(), app: app.to_path_buf(), module: module.to_owned(), library, consts, extensions, argv, state: ValueMap::default(), size: (80, 24), written: Vec::new(), components: vec![(String::new(), module.to_owned())], focus: Focus::default(), focusables_seen: Vec::new(), focus_acts: Vec::new(), mounted: Default::default(), started: Vec::new(), metrics: ValueMap::default(), cursor: None, spawns: Vec::new(), services, calls: Vec::new(), stdin: Vec::new(), effects_seen: Vec::new(), effects_ran: HashMap::new(), cells, deferreds: HashMap::new(), ready: Vec::new(), suspensions: Vec::new(), listeners: Vec::new(), store: ValueMap::default(), adopted: Vec::new(), cleared: Default::default(), cleanups: HashMap::new(), exiting: false, page: 0, navigating: None, exit_code: None, props })))
   }
 
   /// The page as it stands.
@@ -458,8 +463,8 @@ impl Session {
     self
       .handlers()
       .filter_map(|(path, handler, event)| match HandlerEvent::parse(&event)? {
-        HandlerEvent::Interval(ms) => Some(Timer { id: None, path, handler, every: Duration::from_millis(ms), repeats: true, settles: None, carry: Value::Null, closures: snapfire_fsr_ir::Closures::default() }),
-        HandlerEvent::Timeout(ms) => Some(Timer { id: None, path, handler, every: Duration::from_millis(ms), repeats: false, settles: None, carry: Value::Null, closures: snapfire_fsr_ir::Closures::default() }),
+        HandlerEvent::Interval(ms) => Some(Timer { id: None, path, handler, every: Duration::from_millis(ms), repeats: true, settles: None, carry: Value::Null, closures: snapfire_fsr_ir::Closures::default(), page: self.page }),
+        HandlerEvent::Timeout(ms) => Some(Timer { id: None, path, handler, every: Duration::from_millis(ms), repeats: false, settles: None, carry: Value::Null, closures: snapfire_fsr_ir::Closures::default(), page: self.page }),
         _ => None,
       })
       .collect()
@@ -574,7 +579,7 @@ impl Session {
 
   /// Whether the component that started `timer` rendered last time and nothing cleared it, so the timer still runs.
   pub fn holds(&self, timer: &Timer) -> bool {
-    self.components.iter().any(|(path, _)| *path == timer.path) && timer.id.as_ref().is_none_or(|id| !self.cleared.contains(id))
+    timer.page == self.page && self.components.iter().any(|(path, _)| *path == timer.path) && timer.id.as_ref().is_none_or(|id| !self.cleared.contains(id))
   }
 
   /// The timers started since the last call: those of each component as it first renders, and those a handler started.
@@ -584,6 +589,30 @@ impl Session {
 
   /// Steps `handler` on `event` and renders, then renders again while that moved the focus, so `isFocused` reads where it landed.
   fn run(&mut self, handler: Option<HandlerRef>, event: &Value) -> Result<Node, String> {
+    let mut drawn = self.run_page(handler, event)?;
+    for _ in 0..=REDIRECTS {
+      let Some(to) = self.navigating.take() else { return Ok(drawn) };
+      self.go(&to)?;
+      drawn = self.run_page(None, &Value::Null)?;
+    }
+    Err(format!("the page navigated more than {REDIRECTS} times in one step"))
+  }
+
+  /// Leaves this page for the one at `to`. Its loader starts from the module state and the store this page left. The terminal's size, what the page wrote above itself and the command line stay.
+  fn go(&mut self, to: &str) -> Result<(), String> {
+    let args: Vec<String> = self.argv.iter().skip(2).cloned().collect();
+    let mut next = Session::open_route(&self.app, to, params(&args), &args, std::mem::take(&mut self.cells))?;
+    next.extensions = self.extensions.clone();
+    next.size = self.size;
+    next.written = std::mem::take(&mut self.written);
+    next.store = std::mem::take(&mut self.store);
+    next.page = self.page + 1;
+    *self = next;
+    Ok(())
+  }
+
+  /// [`Self::run`] on the page the session is at. It stops early once a handler has asked to navigate.
+  fn run_page(&mut self, handler: Option<HandlerRef>, event: &Value) -> Result<Node, String> {
     let mut html = self.render(handler, event)?;
     for _ in 0..MOUNT_PASSES {
       let fresh: Vec<(String, String)> = self.components.iter().filter(|(path, _)| !self.mounted.contains(path)).cloned().collect();
@@ -596,8 +625,8 @@ impl Session {
         for (index, handler) in component.handlers.iter().enumerate() {
           match HandlerEvent::parse(&handler.event) {
             Some(HandlerEvent::Mount) => html = self.render(Some(HandlerRef::at(path.clone(), index)), &Value::Null)?,
-            Some(HandlerEvent::Interval(ms)) => self.started.push(Timer { id: None, path: path.clone(), handler: index, every: Duration::from_millis(ms), repeats: true, settles: None, carry: Value::Null, closures: snapfire_fsr_ir::Closures::default() }),
-            Some(HandlerEvent::Timeout(ms)) => self.started.push(Timer { id: None, path: path.clone(), handler: index, every: Duration::from_millis(ms), repeats: false, settles: None, carry: Value::Null, closures: snapfire_fsr_ir::Closures::default() }),
+            Some(HandlerEvent::Interval(ms)) => self.started.push(Timer { id: None, path: path.clone(), handler: index, every: Duration::from_millis(ms), repeats: true, settles: None, carry: Value::Null, closures: snapfire_fsr_ir::Closures::default(), page: self.page }),
+            Some(HandlerEvent::Timeout(ms)) => self.started.push(Timer { id: None, path: path.clone(), handler: index, every: Duration::from_millis(ms), repeats: false, settles: None, carry: Value::Null, closures: snapfire_fsr_ir::Closures::default(), page: self.page }),
             Some(HandlerEvent::Input | HandlerEvent::Call(_) | HandlerEvent::Process { .. } | HandlerEvent::Effect(_) | HandlerEvent::Resume(_)) | None => {}
           }
         }
@@ -605,7 +634,7 @@ impl Session {
     }
     for _ in 0..CONTINUATION_PASSES {
       let ready = std::mem::take(&mut self.ready);
-      if ready.is_empty() {
+      if ready.is_empty() || self.navigating.is_some() {
         break;
       }
       for (waiting, ok, value) in ready {
@@ -613,6 +642,9 @@ impl Session {
           html = resumed?;
         }
       }
+    }
+    if self.navigating.is_some() {
+      return from_markup(&html);
     }
     for _ in 0..EFFECT_PASSES {
       self.effects_ran.retain(|(path, _), _| self.components.iter().any(|(at, _)| at == path));
@@ -728,7 +760,7 @@ impl Session {
           _ => 0,
         };
         if let Some(settles) = timer.get("settle").and_then(settle_of) {
-          self.started.push(Timer { id: None, path: path.to_owned(), handler: 0, every: Duration::from_millis(ms), repeats: false, settles: Some(settles), carry: Value::Null, closures: snapfire_fsr_ir::Closures::default() });
+          self.started.push(Timer { id: None, path: path.to_owned(), handler: 0, every: Duration::from_millis(ms), repeats: false, settles: Some(settles), carry: Value::Null, closures: snapfire_fsr_ir::Closures::default(), page: self.page });
         }
       }
       (Some(Act::Settle), Value::Map(settle)) => {
@@ -736,6 +768,7 @@ impl Session {
           self.settle(&deferred, ok, settle.get("value").cloned().unwrap_or(Value::Null));
         }
       }
+      (Some(Act::Navigate), Value::Str(to)) => self.navigating = Some(to.to_string()),
       (Some(Act::Exit), code) => {
         self.exiting = true;
         self.exit_code = match code {
@@ -826,7 +859,7 @@ impl Session {
         self.started.push(Timer { id: match timer.get("id") {
           Some(Value::Str(id)) => Some(id.to_string()),
           _ => None,
-        }, path: path.to_owned(), handler: index, every: Duration::from_millis(ms), repeats: timer.get("repeats") == Some(&Value::Bool(true)), settles: None, carry: timer.get("carry").cloned().unwrap_or(Value::Null), closures: self.issuing.clone() });
+        }, path: path.to_owned(), handler: index, every: Duration::from_millis(ms), repeats: timer.get("repeats") == Some(&Value::Bool(true)), settles: None, carry: timer.get("carry").cloned().unwrap_or(Value::Null), closures: self.issuing.clone(), page: self.page });
       }
       (Some(Act::Spawn), Value::Map(spawn)) => {
         let text = |v: Option<&Value>| match v {
@@ -857,7 +890,7 @@ impl Session {
         self.stdin.push(StdinWrite { path: path.to_owned(), id: id.to_string(), text });
       }
       (Some(focus @ (Act::Focus | Act::FocusNext | Act::FocusPrevious | Act::FocusEnable | Act::FocusDisable)), _) => self.focus_acts.push((focus, value)),
-      (Some(Act::Stdout | Act::Stderr | Act::Timer | Act::ClearTimer | Act::Cleanup | Act::Spawn | Act::Stdin | Act::Settle | Act::Then | Act::Suspend | Act::Call | Act::Listen | Act::Unlisten | Act::Run), _) | (None, _) => {}
+      (Some(Act::Stdout | Act::Stderr | Act::Timer | Act::ClearTimer | Act::Cleanup | Act::Spawn | Act::Stdin | Act::Settle | Act::Then | Act::Suspend | Act::Call | Act::Listen | Act::Unlisten | Act::Run | Act::Navigate), _) | (None, _) => {}
     }
   }
 

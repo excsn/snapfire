@@ -1438,3 +1438,43 @@ fn a_loader_reads_back_module_state_that_only_the_modules_own_functions_touch() 
   let mut session = Session::open(&app).unwrap_or_else(|why| panic!("{why}"));
   assert_eq!(first_line(&mut session), "root written");
 }
+
+fn pressed(c: char) -> Value {
+  let Some(Press::Input(key)) = key_event(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)) else { panic!("{c} is input") };
+  key
+}
+
+const NAVIGATING_PAGE: &str = "import { useEffect, useState } from \"react\";\nimport { Text, navigate, useInput } from \"@snapfire/fsr/terminal/ink\";\nimport { setMode } from \"@src/mode\";\n\nexport default function Page({ shown }: { shown: string }) {\n  const [ticks, setTicks] = useState(0);\n  useEffect(() => {\n    const timer = setInterval(() => setTicks((n) => n + 1), 10);\n    return () => clearInterval(timer);\n  }, []);\n  useInput((input) => {\n    if (input === \"g\") {\n      setMode(\"moved\");\n      navigate(\"/pick?from=key\");\n    }\n    if (input === \"a\") {\n      void (async () => {\n        const id = await Promise.resolve(9);\n        navigate(`/items/${id}`);\n      })();\n    }\n  });\n  return <Text>root {shown} {ticks}</Text>;\n}\n";
+
+#[test]
+fn a_handler_that_navigates_moves_the_session_to_that_page_with_the_module_state_it_left() {
+  let app = routed_app(NAVIGATING_PAGE, "export async function load() {\n  return { shown: \"page\" };\n}\n");
+  let mut session = Session::open(&app).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut session), "root page 0");
+  session.press(&pressed('g')).unwrap();
+  assert_eq!(first_line(&mut session), "pick from key in moved");
+}
+
+#[test]
+fn an_async_function_navigates_after_an_await() {
+  let app = routed_app(NAVIGATING_PAGE, "export async function load() {\n  return { shown: \"page\" };\n}\n");
+  let mut session = Session::open(&app).unwrap_or_else(|why| panic!("{why}"));
+  session.view().unwrap();
+  session.press(&pressed('a')).unwrap();
+  assert_eq!(first_line(&mut session), "item 9 quiet");
+}
+
+#[test]
+fn a_timer_of_the_page_a_session_left_no_longer_fires() {
+  let app = routed_app(NAVIGATING_PAGE, "export async function load() {\n  return { shown: \"page\" };\n}\n");
+  let mut session = Session::open(&app).unwrap_or_else(|why| panic!("{why}"));
+  session.view().unwrap();
+  let timers = session.take_started();
+  assert_eq!(timers.len(), 1, "the root page's interval");
+  session.fire(&timers[0]).unwrap();
+  assert_eq!(first_line(&mut session), "root page 1");
+  session.press(&pressed('g')).unwrap();
+  assert!(!session.holds(&timers[0]), "the interval belongs to the page the session left");
+  session.fire(&timers[0]).unwrap();
+  assert_eq!(first_line(&mut session), "pick from key in moved");
+}

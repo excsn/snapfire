@@ -937,9 +937,14 @@ The locale data a build writes for the host.
 
 ### Session
 
-* `pub struct terminal::Session`: the root page of a terminal application, lowered, with the state its handlers stepped it to.
+* `pub struct terminal::Session`: the page a terminal application is at, lowered, with the state its handlers stepped it to.
 * `Session::open(app: &Path) -> Result<Session, String>`: the page under `app`, lowered.
 * `Session::open_with(app: &Path, params: Params) -> Result<Session, String>`: with `params` for its loader.
+* `Session::open_args(app: &Path, args: &[String]) -> Result<Session, String>`: the root page run with `args`. Its loader's `params` are `terminal::params(args)` and `system.argv()` ends with them.
+* `Session::open_at(app: &Path, path: &str, args: &[String]) -> Result<Session, String>`: the page `path` names, matched as the build matches a web request. The route's values go over the command line in `params` and the path's query string is `query`.
+* A loader that returns `Response.redirect(to)` moves the session to the page at `to`, at most eight times. The next loader starts from the module state that one left. A path no page answers is an `Err` naming the application's pages.
+* A handler that calls the terminal library's `navigate(path)` moves the session the same way once its step is done. The module state and the store carry over. The component state, the timers and the listeners of the page it left do not.
+* `Session::argv(&self) -> &[String]`: what `system.argv()` answers, the executable, the application's directory and the arguments.
 * `Session::open_module(app: &Path, module: &str) -> Result<Session, String>`: the component `module` names, as the root.
 * `Session::with_extensions(self, extensions: Arc<Extensions>) -> Session`: `extensions` answer its handlers' calls in place of the standard library.
 * `Session::view(&mut self) -> Result<Node, String>`: the page as it stands.
@@ -950,13 +955,17 @@ The locale data a build writes for the host.
 * `Session::timers(&self) -> Vec<Timer>`: the timers the mount effects of the last render start, in order.
 * `Session::take_started(&mut self) -> Vec<Timer>`: the timers started since the last call.
 * `Session::fire(&mut self, timer: &Timer) -> Result<Node, String>`: the page after `timer` fires.
-* `Session::holds(&self, timer: &Timer) -> bool`: whether the component that started `timer` rendered last time and nothing cleared it.
+* `Session::holds(&self, timer: &Timer) -> bool`: whether the session is still at the page that started `timer`, the component that started it rendered last time and nothing cleared it.
 * `Session::take_spawns(&mut self) -> Vec<Spawn>` and `Session::take_stdin(&mut self) -> Vec<StdinWrite>`: the processes started and the standard input written since the last call.
 * `Session::deliver(&mut self, spawn: &Spawn, report: Report, event: &Value) -> Result<Node, String>`: the page after `spawn` reports `report` with `event`.
+* `Session::take_calls(&mut self) -> Vec<ServiceCall>`: the service calls handlers made since the last call. A `fetch` is one, to the built-in fetch service.
+* `Session::services(&self) -> &Arc<Services>`: the service layer those calls go through, the fetch service reaching any origin.
+* `Session::answer(&mut self, call: ServiceCall, answer: Result<Value, ServiceError>) -> Result<Node, String>`: the page after `call` answers. Its promise resolves with the answer or rejects with the error a `catch` binds.
+* `pub struct ServiceCall { pub service: String, pub method: String, pub args: ValueMap, .. }`. `perform(&self, services: &Arc<Services>) -> Result<Value, ServiceError>` waits for the answer, so it runs off the thread that steps the page.
 * `Session::cursor(&self) -> Option<(u16, u16)>`: where the page last put the cursor with `setCursorPosition`.
 * `Session::exited(&self) -> bool` and `Session::exit_code(&self) -> Option<i32>`.
 * `Session::wants_screen(&self) -> bool`.
-* `pub struct Timer { pub id: Option<String>, pub path: String, pub handler: usize, pub every: Duration, pub repeats: bool, pub settles: Option<(String, bool)>, pub carry: Value }`.
+* `pub struct Timer { pub id: Option<String>, pub path: String, pub handler: usize, pub every: Duration, pub repeats: bool, pub settles: Option<(String, bool)>, pub carry: Value, pub closures: Closures, pub page: u64 }`. `page` counts the pages the session had left when the timer started.
 * `pub struct Spawn { pub path: String, pub id: String, pub command: String, pub args: Vec<String>, pub options: Value, pub stdin: bool }`.
 * `pub struct StdinWrite { pub path: String, pub id: String, pub text: Option<String> }`. `text` of `None` closes the input.
 * `pub enum Press { Input(Value), Exit }`.

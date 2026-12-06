@@ -47,6 +47,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`Reach`](#reach)
   * [`Ambient`](#ambient)
   * [`Taints`](#taints)
+  * [`FETCH_SERVICE`](#fetch_service)
   * [`FileRoots`](#fileroots)
   * [`FileGrants`](#filegrants)
   * [`Table`](#table)
@@ -519,6 +520,11 @@ The values one request marked as server only, each with its reason. `Debug`, `Cl
 * `pub fn marked(&self) -> Vec<(String, String)>`: each marked string with its reason, in the order marked.
 * `pub fn held_in(&self, data: &ValueMap) -> Vec<(String, String)>`: the marks whose string `data` holds, whole or inside a longer string, in a value or a key at any depth.
 * `pub fn len(&self) -> usize`, `pub fn is_empty(&self) -> bool`
+
+### `FETCH_SERVICE`
+
+* `pub const FETCH_SERVICE: &str = "fetch"`: the service a body's `fetch(url, init)` calls through the service layer.
+* `pub const FETCH_METHOD: &str = "request"`: its one method, which takes `url` and `init`.
 
 ### `FileRoots`
 
