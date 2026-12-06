@@ -78,6 +78,8 @@ pub struct Config {
   pub pwa: Option<PwaSection>,
   /// `[files]`: the directories a body's `file` calls reach, relative to the application; none means `file` reaches nothing.
   pub files: FilesSection,
+  /// `[fetch]`: the origins a body's `fetch` reaches; none means `fetch` reaches nothing.
+  pub fetch: FetchSection,
   /// `[mdx]`: how `fsr` reads `.mdx` and `.md` files, defaults filled.
   pub mdx: MdxSection,
   /// The application as a site: its name and the prefix its routes sit
@@ -1527,6 +1529,15 @@ pub struct FilesSection {
   pub roots: Vec<String>,
 }
 
+/// `[fetch]`: the origins `fetch` reaches in a body, each `scheme://host` with a port when it is not the scheme's own. A request to any other origin is refused before it is sent.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct FetchSection {
+  #[serde(default)]
+  pub origins: Vec<String>,
+}
+
 /// `[pwa]`. The manifest is written from `name` and the fields beside it, or
 /// read from `file`, never both; its icons are the PNGs and SVGs the icons
 /// directory holds with their size in the name. Outside development the host
@@ -1857,6 +1868,7 @@ const SECTIONS: &[&str] = &[
   "tools",
   "pwa",
   "files",
+  "fetch",
   "mdx",
   "site",
   "sites",
@@ -2002,6 +2014,7 @@ pub fn config_schema() -> serde_json::Value {
     ("tools", of::<ToolsSection>(&mut generator)),
     ("pwa", of::<PwaSection>(&mut generator)),
     ("files", of::<FilesSection>(&mut generator)),
+    ("fetch", of::<FetchSection>(&mut generator)),
     ("mdx", serde_json::json!({
       "type": "object",
       "properties": {

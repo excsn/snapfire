@@ -674,6 +674,12 @@ impl HostBuilder {
       service_rows.push((rust.name.clone(), "rust".to_owned(), rust.rust_type));
       rust_transports.push((rust.name, rust.transport));
     }
+    {
+      use snapfire_fsr_service::fetch::{fetch_contract, FETCH_SERVICE};
+      contract.merge(fetch_contract(), FETCH_SERVICE).map_err(|e| HostError::Service(FETCH_SERVICE.to_owned(), format!("{e}; `fetch` in a body calls the built-in service of that name")))?;
+      #[cfg(feature = "http")]
+      transports.push((FETCH_SERVICE.to_owned(), Arc::new(snapfire_fsr_service::fetch::FetchTransport::new(snapfire_fsr_service::fetch::FetchOrigins::listed(config.fetch.origins.clone())))));
+    }
 
     let (mut sheets, attributed) = route_sheets(&manifest.sheets, config.bundle.as_ref(), served_bundle(&config));
     let shell_module = config.document.shell.clone();

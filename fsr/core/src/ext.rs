@@ -410,6 +410,10 @@ impl PartialEq for Taints {
 
 impl Eq for Taints {}
 
+/// The service a body's `fetch(url, init)` calls through the service layer. Its one method takes `url` and `init`.
+pub const FETCH_SERVICE: &str = "fetch";
+pub const FETCH_METHOD: &str = "request";
+
 /// The directories a web host's bodies read and write. A relative path is resolved against `base`, the application's directory. A path outside every root and every grant is refused once links are followed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileRoots {

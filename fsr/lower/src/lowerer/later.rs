@@ -368,12 +368,19 @@ impl<'a> Lowerer<'a> {
       Err((span, why)) => return Err(self.residue(span, why)),
     };
     let before = self.before_await(&stmts[..at])?;
-    let deferred = self.expr(awaited)?;
+    let deferred = self.awaited_operand(awaited)?;
     let prepended = assigned.is_some() as usize;
     let b = self.build();
     let joined: Vec<js::Statement<'a>> = assigned.into_iter().chain(stmts[at + 1..].iter().map(|s| b.copy(s))).collect();
     let rest = &joined[..];
+    let kind = self.kind_of(awaited);
+    let noted_as = bound.clone();
     let (event, carry) = self.continuation(stmts[at].span(), bound, |this| {
+      let noted = this.kinds.len();
+      if let (Some(kind), Some(name)) = (kind, &noted_as) {
+        this.kinds.push((name.clone(), Expr::Var(name.clone()), kind));
+      }
+      let lowered = (|| -> Lowered<Expr> {
       let resumed = Expr::Var("$resume".to_owned());
       let covered = inside.clone().map(|catch| AsyncCatch { covers: catch.covers + prepended - at - 1, ..catch }).filter(|catch| catch.covers > 0);
       let ran = this.async_caught(rest, done.clone(), covered)?;
@@ -396,6 +403,9 @@ impl<'a> Lowerer<'a> {
         (None, None) => return Ok(ran),
       };
       Ok(Expr::Ternary(Box::new(resumed.field("ok")), Box::new(ran), Box::new(rejected)))
+      })();
+      this.kinds.truncate(noted);
+      lowered
     })?;
     let then = Stmt::Act { action: snapfire_fsr_ir::host::Act::Then.name().to_owned(), input: Expr::Object(vec![Entry::Field("deferred".to_owned(), deferred), Entry::Field("event".to_owned(), Expr::lit_str(event)), Entry::Field("carry".to_owned(), carry)]) };
     Ok(spliced(before, vec![then]))

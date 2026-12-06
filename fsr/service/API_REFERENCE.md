@@ -43,6 +43,7 @@ The typed service boundary for SnapFire FSR: the contract artifact, its checking
   * [`Route`](#route)
   * [`HttpTransport`](#httptransport)
   * [`kind_for_status`](#kind_for_status)
+  * [`fetch`](#fetch)
   * [`import`](#import)
   * [`Imported`](#imported)
 * [7. Protobuf and gRPC](#7-protobuf-and-grpc)
@@ -534,6 +535,26 @@ Response handling:
 * `pub fn kind_for_status(status: u16) -> FailureKind`: `FailureKind::from_status(status)`.
 * A status with its own kind maps to it, such as 401 `Unauthorized`, 403 `Forbidden`, 404 `NotFound`, 409 `Conflict`, 429 `TooManyRequests`, 502 `BadGateway`, 503 `Unavailable` and 504 `Timeout`.
 * Any other 4xx is `Invalid`. Anything else, 2xx included, is `Internal`.
+
+### `fetch`
+
+The built-in service a body's `fetch(url, init)` calls.
+
+* `pub const FETCH_SERVICE: &str`: `"fetch"`. `pub const FETCH_METHOD: &str`: `"request"`.
+* `pub fn fetch_contract() -> Contract`: the service with its one method, `url` a string and `init` optional and untyped.
+* `pub enum FetchOrigins { Any, Listed(Vec<String>) }`: the origins a fetch may reach. `pub fn listed(origins)` trims trailing slashes and lowercases. `pub fn allows(&self, url: &str) -> bool`.
+* `pub fn origin_of(url: &str) -> Option<String>`: `scheme://host[:port]` lowercased, user info dropped. `None` for a URL that is not absolute `http` or `https`.
+* `pub struct FetchTransport`, feature `http`. `pub fn new(origins: FetchOrigins) -> Self`. `pub const FETCH_TIMEOUT: Duration`: 30 seconds, the body read included.
+
+Request shape:
+
+* `init.method` is the verb, `GET` when absent. `init.headers` is an object or a list of `[name, value]` pairs, sent in order. `init.body` is a string or bytes. Anything else fails as `FailureKind::Invalid`.
+* A URL on an origin `FetchOrigins` does not allow fails as `FailureKind::Forbidden` naming `[fetch] origins`, before anything is sent.
+
+Response handling:
+
+* Every status is an answer: `snapfire_fsr_runtime::HttpResponse::to_value` with the status, the headers in order and the body's bytes.
+* A send or body read that passes `FETCH_TIMEOUT` is `FailureKind::Timeout`. Any other send failure is `FailureKind::Unavailable`.
 
 ### `import`
 

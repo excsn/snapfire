@@ -46,6 +46,7 @@ The stock FSR host: `config/` and the build's artifacts served as a `tower::Serv
   * [ToolsSection](#toolssection)
   * [PwaSection](#pwasection)
   * [FilesSection](#filessection)
+  * [FetchSection](#fetchsection)
   * [MdxSection](#mdxsection)
   * [SiteSection](#sitesection)
   * [SitesSection](#sitessection)
@@ -179,7 +180,7 @@ The configuration the host reads.
   * `server: ServerConfig`, `document: DocumentConfig`, `session: SessionSection`, `cache: Option<CacheSection>`, `store: StoreSection`
   * `clients: BTreeMap<String, ClientConfig>`, `statics: Vec<StaticRoot>`, `routes: Vec<RouteDecl>`, `secrets: BTreeMap<String, SecretEntry>`
   * `locales: Option<LocalesSection>`, `auth: Option<AuthSection>`, `typecheck: Option<TypecheckSection>`, `vendor: Option<VendorSection>`, `build: Option<BuildSection>`, `trace: Option<TraceSection>`, `crawl: Option<CrawlSection>`, `time_zones: Option<TimeZones>`, `desktop: Option<DesktopSection>`, `pwa: Option<PwaSection>`
-  * `files: FilesSection`, `mdx: MdxSection`, `site: Option<SiteSection>`, `sites: Option<SitesSection>`, `dirs: DirsSection`, `images: ImagesSection`, `media: MediaSection`, `assets: AssetsSection`, `fonts: FontsSection`
+  * `files: FilesSection`, `fetch: FetchSection`, `mdx: MdxSection`, `site: Option<SiteSection>`, `sites: Option<SitesSection>`, `dirs: DirsSection`, `images: ImagesSection`, `media: MediaSection`, `assets: AssetsSection`, `fonts: FontsSection`
   * `shell_vendor: Option<PathBuf>`, `favicon: Option<String>`, `public: BTreeMap<String, PublicValue>`, `bundle: Option<Bundle>`
   * `inferred: Vec<String>`, `ignored: Vec<String>`, `deployment: Option<Deployment>`, `undecrypted: Vec<String>`
 * `secrets`: the `[secrets.<name>]` tables. A table declared with no keys is included.
@@ -644,6 +645,16 @@ One `[[auth.methods]]` entry.
 * The builder gives the app `snapfire_fsr_core::ext::FileRoots` over `config.app` and these roots. A relative path resolves against the app directory.
 * A path outside every root, symbolic links followed, is refused naming `[files] roots`.
 * Empty, `file` reaches nothing.
+
+### FetchSection
+
+`[fetch]`.
+
+* `pub struct config::FetchSection { pub origins: Vec<String> }`: the origins a body's `fetch` reaches, each `scheme://host` with a port when it is not the scheme's own.
+* The builder merges `snapfire_fsr_service::fetch::fetch_contract()` into the application's contract and, with the `http` feature, registers a `FetchTransport` over these origins as the `fetch` service.
+* A request to any other origin is a `Forbidden` failure naming `[fetch] origins`, refused before it is sent.
+* Empty, `fetch` reaches nothing.
+* A contract that already defines a service named `fetch` fails the build.
 
 ### MdxSection
 

@@ -440,6 +440,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
       js::Expression::ParenthesizedExpression(p) => self.kind_of(&p.expression),
       js::Expression::AwaitExpression(a) => self.kind_of(&a.argument),
       js::Expression::CallExpression(call) if self.calls_next(call) => Some(Kind::Response),
+      js::Expression::CallExpression(call) if matches!(&call.callee, js::Expression::Identifier(id) if id.name.as_str() == "fetch" && self.parsed.scope.of(id) == crate::Ctxt::Unresolved) => Some(Kind::Response),
       js::Expression::StaticMemberExpression(m) if m.property.name.as_str() == "buffer" && self.kind_of(&m.object) == Some(Kind::Typed) => Some(Kind::Buffer),
       js::Expression::TSAsExpression(a) => self.kind_of(&a.expression),
       js::Expression::TSNonNullExpression(a) => self.kind_of(&a.expression),

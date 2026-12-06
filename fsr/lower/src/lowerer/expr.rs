@@ -45,11 +45,7 @@ impl<'a> Lowerer<'a> {
     }
     match expr {
       js::Expression::ParenthesizedExpression(p) => self.expr(&p.expression),
-      js::Expression::AwaitExpression(a) if self.response_body(&a.argument).is_some() => {
-        let (response, method) = self.response_body(&a.argument).expect("checked by the guard");
-        let target = self.expr(response)?;
-        Ok(Expr::Builtin { name: Builtin::ResponseMember, args: vec![target, Expr::lit_str(method)] })
-      }
+      js::Expression::AwaitExpression(a) if self.response_body(&a.argument).is_some() => self.awaited_operand(&a.argument),
       js::Expression::AwaitExpression(a) => {
         let awaited = self.expr(&a.argument)?;
         Ok(if crate::made_deferred() { Expr::Builtin { name: Builtin::Settle, args: vec![awaited] } } else { awaited })
@@ -638,6 +634,13 @@ impl<'a> Lowerer<'a> {
 
 /// The standard constructors and functions `typeof` answers `"function"` for where nothing binds their name.
 impl Lowerer<'_> {
+  /// What an `await` split off as its own step waits on: `argument` itself. A body read of a `Response` the build holds is the body, which leaves nothing to wait on.
+  pub(crate) fn awaited_operand(&mut self, argument: &js::Expression) -> Lowered<Expr> {
+    let Some((response, method)) = self.response_body(argument) else { return self.expr(argument) };
+    let target = self.expr(response)?;
+    Ok(Expr::Builtin { name: Builtin::ResponseMember, args: vec![target, Expr::lit_str(method)] })
+  }
+
   /// The response and the body method of `response.text()`, `response.json()` or `response.bytes()` on a `Response` the build made, which an `await` reads the body through.
   fn response_body<'e, 'a>(&self, expr: &'e js::Expression<'a>) -> Option<(&'e js::Expression<'a>, &'static str)> {
     let js::Expression::CallExpression(call) = crate::meaning::bare(expr) else { return None };

@@ -262,6 +262,7 @@ impl Config {
     let app_section: AppSection = section(store, "app", &at)?;
     let server: ServerConfig = section(store, "server", &at)?;
     let files: FilesSection = section(store, "files", &at)?;
+    let fetch: FetchSection = section(store, "fetch", &at)?;
     let document: DocumentConfig = section(store, "document", &at)?;
     let session: SessionSection = match store.path_exists("session") {
       true => store.get_into_struct("session").map_err(fail)?,
@@ -1201,6 +1202,7 @@ impl Config {
       tools,
       pwa,
       files,
+      fetch,
       mdx,
       site,
       sites,

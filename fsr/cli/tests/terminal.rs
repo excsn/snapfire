@@ -1196,3 +1196,48 @@ fn a_flag_the_loader_sets_through_a_module_function_is_what_the_page_reads() {
   let node = quiet.view().unwrap();
   assert_eq!(snapfire_fsr_terminal::render(&node, 30).lines()[0].trim_end(), "tool quiet 0", "a session the loader set nothing for starts from the module's own values");
 }
+
+/// Answers one HTTP request at `/` with `body`, the address to reach it at.
+fn answering(body: &'static str) -> String {
+  use std::io::{BufRead, BufReader, Write};
+  let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+  let base = format!("http://{}", listener.local_addr().unwrap());
+  std::thread::spawn(move || {
+    let Ok((stream, _)) = listener.accept() else { return };
+    let mut reader = BufReader::new(stream);
+    loop {
+      let mut line = String::new();
+      if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+        break;
+      }
+    }
+    let mut stream = reader.into_inner();
+    let _ = write!(stream, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+  });
+  base
+}
+
+#[test]
+fn a_page_effect_fetches_off_the_step_and_continues_with_the_response() {
+  let base = answering(r#"{"name":"fetched"}"#);
+  let page = format!("import {{ useEffect, useState }} from \"react\";\nimport {{ Text }} from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page() {{\n  const [text, setText] = useState(\"waiting\");\n  useEffect(() => {{\n    const run = async () => {{\n      const response = await fetch(\"{base}/\");\n      if (!response.ok) {{\n        setText(`failed ${{response.status}}`);\n        return;\n      }}\n      const data = await response.json();\n      setText(data.name);\n    }};\n    run();\n  }}, []);\n  return <Text>{{text}}</Text>;\n}}\n");
+  let mut session = Session::open(&app(&page)).unwrap_or_else(|why| panic!("{why}"));
+  let line = |node| snapfire_fsr_terminal::render(&node, 30).lines()[0].trim_end().to_owned();
+  assert_eq!(line(session.view().unwrap()), "waiting", "the fetch does not hold the step");
+  let calls = session.take_calls();
+  assert_eq!(calls.len(), 1, "the effect asked for one call");
+  for call in calls {
+    let answer = call.perform(session.services());
+    session.answer(call, answer).unwrap();
+  }
+  assert_eq!(line(session.view().unwrap()), "fetched");
+}
+
+#[test]
+fn a_loader_fetches_before_the_page_draws() {
+  let base = answering(r#"{"name":"loaded"}"#);
+  let page = "import { Text } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page({ name }: { name: string }) {\n  return <Text>{name}</Text>;\n}\n";
+  let loader = format!("export async function load() {{\n  const response = await fetch(\"{base}/\");\n  const data = await response.json();\n  return {{ name: data.name }};\n}}\n");
+  let mut session = Session::open(&app_with_loader(page, &loader)).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(snapfire_fsr_terminal::render(&session.view().unwrap(), 30).lines()[0].trim_end(), "loaded");
+}

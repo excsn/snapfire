@@ -13,6 +13,7 @@ use crate::bind::kind_name;
 use crate::render::{Frameworks, Markup};
 
 pub use snapfire_fsr_core::ext::Fail;
+pub use classes::caught;
 
 mod builtins;
 mod classes;

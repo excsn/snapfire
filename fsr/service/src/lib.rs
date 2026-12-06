@@ -2,6 +2,7 @@ pub mod call;
 pub mod check;
 pub mod cache;
 pub mod contract;
+pub mod fetch;
 pub mod http;
 pub mod interceptor;
 pub mod openapi;

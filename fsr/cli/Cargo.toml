@@ -52,7 +52,7 @@ mdx-highlight = ["mdx", "snapfire_fsr_mdx/highlight"]
 mdx-frontmatter = ["mdx", "snapfire_fsr_mdx/frontmatter"]
 # `fsr dev --desktop` and `fsr serve --desktop`: the app in a native window over the system webview.
 # `fsr dev --terminal`: the root page drawn in the terminal with Ink's elements.
-terminal = ["dep:crossterm", "dep:snapfire_fsr_terminal"]
+terminal = ["dep:crossterm", "dep:snapfire_fsr_terminal", "snapfire_fsr_service/http"]
 desktop = ["web", "dep:snapfire_fsr_desktop"]
 
 [dependencies]

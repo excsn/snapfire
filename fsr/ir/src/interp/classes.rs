@@ -46,7 +46,7 @@ pub(super) fn instance_class(value: &Value) -> Option<String> {
 }
 
 /// What a `catch` binds for `fail`: what was thrown; when nothing was, an `Error` with the failure's `kind` and `message`. `None` for a suspension, a deferred value thrown for a Suspense boundary to wait on, which no `catch` takes.
-pub(super) fn caught(fail: &Fail) -> Option<Value> {
+pub fn caught(fail: &Fail) -> Option<Value> {
   match fail.thrown.as_deref() {
     Some(Value::Map(map)) if map.contains_key(crate::render::DEFERRED) => None,
     Some(thrown) => Some(thrown.clone()),

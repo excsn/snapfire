@@ -169,6 +169,27 @@ impl Env {
         }
         Ok(())
       }),
+      Expr::Call { service, method, args } if self.handling => {
+        let mut map = ValueMap::default();
+        for (name, e) in args {
+          match self.eval_sync(e)? {
+            Value::Null | Value::Undefined => {}
+            v => {
+              map.insert(name.as_str(), super::leaves(self.settled(v))?);
+            }
+          }
+        }
+        let mut deferred = ValueMap::default();
+        deferred.insert(crate::render::DEFERRED.to_owned(), Value::str(uuid::Uuid::new_v4().simple().to_string()));
+        let deferred = Value::Map(deferred);
+        let mut input = ValueMap::default();
+        input.insert("service".to_owned(), Value::str(service.as_str()));
+        input.insert("method".to_owned(), Value::str(method.as_str()));
+        input.insert("args".to_owned(), Value::Map(map));
+        input.insert("settles".to_owned(), deferred.clone());
+        self.acts.push((crate::host::Act::Call.name().to_owned(), Value::Map(input)));
+        Ok(deferred)
+      }
       Expr::Call { .. } => Err(Fail::internal("a service call in an expression that cannot suspend")),
       Expr::Next(_) => Err(Fail::internal("`next` in an expression that cannot suspend")),
       Expr::After(work) => {

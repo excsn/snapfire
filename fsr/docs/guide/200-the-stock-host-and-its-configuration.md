@@ -147,6 +147,25 @@ export async function load() {
 
 A path outside every root is refused with the key to change, a link inside a root that points out of it included. With no `[files]` section the host reads and writes no files. A loader that reads a file is read per request, so its route is not prerendered. A terminal program has no roots and resolves a path against the directory it runs in.
 
+## Origins a body fetches
+
+`fetch(url, init)` in a loader, an action, a route handler or middleware is a call to the host's built-in `fetch` service. It goes through the same interceptors, data cache and traces as a call to any backend. The host reaches only the origins `[fetch] origins` names:
+
+```toml
+[fetch]
+origins = ["https://api.example.com", "http://localhost:4000"]
+```
+
+```ts
+export async function load() {
+  const response = await fetch("https://api.example.com/items", { headers: { accept: "application/json" } });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return { items: await response.json() };
+}
+```
+
+A request to any other origin fails with `403` before it is sent, naming the key. With no `[fetch]` section a body fetches nothing. The answer reads `status`, `ok`, `statusText`, `headers.get`, `text()`, `json()` and `bytes()`. A status of 404 or 500 is an answer, not a failure. A terminal program may fetch any origin, and its page goes on drawing while the request is out.
+
 ## The host this deployment answers on
 
 A body reads `ctx.host`. It is null until `[server]` lists the hosts the deployment answers on:

@@ -17,6 +17,7 @@ use snapfire_fsr_core::{Params, Value, ValueMap};
 use snapfire_fsr_ir::ast::Body;
 use snapfire_fsr_ir::render::{prepare, Components, HandlerRef};
 use snapfire_fsr_runtime::RequestCtx;
+use snapfire_fsr_service::registry::Services;
 use snapfire_fsr_ir::Interpreter;
 use snapfire_fsr_lower::component::ComponentSet;
 use snapfire_fsr_ir::host::{Act, Event as HandlerEvent};
@@ -180,6 +181,30 @@ pub struct StdinWrite {
   pub text: Option<String>,
 }
 
+/// A service call a handler made, which the terminal performs off the step and answers through [`Session::answer`]. A `fetch` is one, to the built-in fetch service.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ServiceCall {
+  pub service: String,
+  pub method: String,
+  pub args: ValueMap,
+  /// The deferred the answer settles.
+  settles: String,
+}
+
+impl ServiceCall {
+  /// The answer `services` give, waited on here, so it runs off the thread that steps the page.
+  pub fn perform(&self, services: &Arc<Services>) -> Result<Value, snapfire_fsr_runtime::ServiceError> {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| snapfire_fsr_runtime::ServiceError::new(snapfire_fsr_runtime::FailureKind::Unavailable, &self.service, &self.method, e.to_string()))?;
+    runtime.block_on(services.bind_anonymous().call(&self.service, &self.method, self.args.clone()))
+  }
+}
+
+/// The service layer a terminal program calls through: the built-in fetch service, reaching any origin as the person running the program can.
+fn terminal_services() -> Arc<Services> {
+  use snapfire_fsr_service::fetch::{fetch_contract, FetchOrigins, FetchTransport, FETCH_SERVICE};
+  Services::builder().contract(fetch_contract()).transport(FETCH_SERVICE, Arc::new(FetchTransport::new(FetchOrigins::Any))).build()
+}
+
 /// The root page of a terminal application: lowered, with the state its
 /// handler has stepped it to.
 pub struct Session {
@@ -204,6 +229,9 @@ pub struct Session {
   metrics: ValueMap,
   cursor: Option<(u16, u16)>,
   spawns: Vec<Spawn>,
+  services: Arc<Services>,
+  /// The service calls handlers made since [`Session::take_calls`] last took them.
+  calls: Vec<ServiceCall>,
   /// What the page wrote to its processes' standard input since [`Session::take_stdin`] last took it.
   stdin: Vec<StdinWrite>,
   effects_seen: Vec<(String, String, Value)>,
@@ -299,7 +327,7 @@ impl Focus {
       Act::FocusPrevious => self.step(true),
       Act::FocusEnable => self.disabled = false,
       Act::FocusDisable => self.disabled = true,
-      Act::Stdout | Act::Stderr | Act::Timer | Act::ClearTimer | Act::Cleanup | Act::Spawn | Act::Stdin | Act::Settle | Act::Then | Act::Suspend | Act::Listen | Act::Unlisten | Act::Run | Act::Exit => return false,
+      Act::Stdout | Act::Stderr | Act::Timer | Act::ClearTimer | Act::Cleanup | Act::Spawn | Act::Stdin | Act::Settle | Act::Then | Act::Suspend | Act::Call | Act::Listen | Act::Unlisten | Act::Run | Act::Exit => return false,
     }
     true
   }
@@ -333,11 +361,12 @@ impl Session {
 
   fn open_module_with(app: &Path, module: &str, params: Params) -> Result<Session, String> {
     let (library, consts, loader) = lower(app, module)?;
+    let services = terminal_services();
     let (props, cells) = match &loader {
-      Some(body) => load(body, consts.clone(), params)?,
+      Some(body) => load(body, consts.clone(), params, &services)?,
       None => (ValueMap::default(), ValueMap::default()),
     };
-    Ok(Session { issuing: Default::default(), seed: Default::default(), app: app.to_path_buf(), module: module.to_owned(), library, consts, extensions: Arc::new(snapfire_fsr_ir::Extensions::standard()), state: ValueMap::default(), size: (80, 24), written: Vec::new(), components: vec![(String::new(), module.to_owned())], focus: Focus::default(), focusables_seen: Vec::new(), focus_acts: Vec::new(), mounted: Default::default(), started: Vec::new(), metrics: ValueMap::default(), cursor: None, spawns: Vec::new(), stdin: Vec::new(), effects_seen: Vec::new(), effects_ran: HashMap::new(), cells, deferreds: HashMap::new(), ready: Vec::new(), suspensions: Vec::new(), listeners: Vec::new(), store: ValueMap::default(), adopted: Vec::new(), cleared: Default::default(), cleanups: HashMap::new(), exiting: false, exit_code: None, props })
+    Ok(Session { issuing: Default::default(), seed: Default::default(), app: app.to_path_buf(), module: module.to_owned(), library, consts, extensions: Arc::new(snapfire_fsr_ir::Extensions::standard()), state: ValueMap::default(), size: (80, 24), written: Vec::new(), components: vec![(String::new(), module.to_owned())], focus: Focus::default(), focusables_seen: Vec::new(), focus_acts: Vec::new(), mounted: Default::default(), started: Vec::new(), metrics: ValueMap::default(), cursor: None, spawns: Vec::new(), services, calls: Vec::new(), stdin: Vec::new(), effects_seen: Vec::new(), effects_ran: HashMap::new(), cells, deferreds: HashMap::new(), ready: Vec::new(), suspensions: Vec::new(), listeners: Vec::new(), store: ValueMap::default(), adopted: Vec::new(), cleared: Default::default(), cleanups: HashMap::new(), exiting: false, exit_code: None, props })
   }
 
   /// The page as it stands.
@@ -408,6 +437,28 @@ impl Session {
   /// The processes started since the last call, in the order the page spawned them.
   pub fn take_spawns(&mut self) -> Vec<Spawn> {
     std::mem::take(&mut self.spawns)
+  }
+
+  /// The service calls handlers made since the last call, in order.
+  pub fn take_calls(&mut self) -> Vec<ServiceCall> {
+    std::mem::take(&mut self.calls)
+  }
+
+  /// The service layer [`ServiceCall::perform`] calls through.
+  pub fn services(&self) -> &Arc<Services> {
+    &self.services
+  }
+
+  /// The page after `call` answers: its promise resolves with the answer. A failure rejects it with the error a `catch` binds for it.
+  pub fn answer(&mut self, call: ServiceCall, answer: Result<Value, snapfire_fsr_runtime::ServiceError>) -> Result<Node, String> {
+    match answer {
+      Ok(value) => self.settle(&call.settles, true, value),
+      Err(error) => {
+        let fail = snapfire_fsr_ir::Fail::new(error.kind, error.message).with_call(format!("{}.{}", call.service, call.method));
+        self.settle(&call.settles, false, snapfire_fsr_ir::caught(&fail).unwrap_or(Value::Null));
+      }
+    }
+    self.run(None, &Value::Null)
   }
 
   /// What the page wrote to its processes' standard input since the last call, in order.
@@ -748,6 +799,10 @@ impl Session {
         };
         self.spawns.push(Spawn { path: path.to_owned(), id, command, args, options: spawn.get("options").cloned().unwrap_or(Value::Null), stdin: spawn.get("stdin") == Some(&Value::Bool(true)) });
       }
+      (Some(Act::Call), Value::Map(call)) => {
+        let (Some(Value::Str(service)), Some(Value::Str(method)), Some(Value::Map(args)), Some(settles)) = (call.get("service"), call.get("method"), call.get("args"), call.get("settles").and_then(deferred_of)) else { return };
+        self.calls.push(ServiceCall { service: service.to_string(), method: method.to_string(), args: args.clone(), settles });
+      }
       (Some(Act::Stdin), Value::Map(write)) => {
         let Some(Value::Str(id)) = write.get("id") else { return };
         let text = match (write.get("text"), write.get("end")) {
@@ -758,7 +813,7 @@ impl Session {
         self.stdin.push(StdinWrite { path: path.to_owned(), id: id.to_string(), text });
       }
       (Some(focus @ (Act::Focus | Act::FocusNext | Act::FocusPrevious | Act::FocusEnable | Act::FocusDisable)), _) => self.focus_acts.push((focus, value)),
-      (Some(Act::Stdout | Act::Stderr | Act::Timer | Act::ClearTimer | Act::Cleanup | Act::Spawn | Act::Stdin | Act::Settle | Act::Then | Act::Suspend | Act::Listen | Act::Unlisten | Act::Run), _) | (None, _) => {}
+      (Some(Act::Stdout | Act::Stderr | Act::Timer | Act::ClearTimer | Act::Cleanup | Act::Spawn | Act::Stdin | Act::Settle | Act::Then | Act::Suspend | Act::Call | Act::Listen | Act::Unlisten | Act::Run), _) | (None, _) => {}
     }
   }
 
@@ -908,9 +963,10 @@ fn lower(app: &Path, module: &str) -> Result<(Components, Arc<snapfire_fsr_ir::a
 }
 
 /// What the loader returns for `params`, as the root page's props: an object, or nothing for a loader that returns none. Then the module cells it left, which the page's cells start from.
-fn load(body: &Body, consts: Arc<snapfire_fsr_ir::ast::Consts>, params: Params) -> Result<(ValueMap, ValueMap), String> {
+fn load(body: &Body, consts: Arc<snapfire_fsr_ir::ast::Consts>, params: Params, services: &Arc<Services>) -> Result<(ValueMap, ValueMap), String> {
   let interpreter = Interpreter::default().with_consts(Some(consts));
-  let ctx = RequestCtx::anonymous(params);
+  let mut ctx = RequestCtx::anonymous(params);
+  ctx.services = services.bind_anonymous();
   let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
   let outcome = runtime.block_on(interpreter.run(body, &ctx, None)).map_err(|fail| format!("{LOADER}: {}", fail.message))?;
   let props = match outcome.value {
@@ -1116,10 +1172,20 @@ fn run_session(app: &Path, args: &[String], watch: bool) -> Result<(), BuildErro
   let schedule = |session: &mut Session| -> Vec<(Timer, Instant)> { session.take_started().into_iter().map(|timer| (Instant::now() + timer.every, timer)).map(|(at, timer)| (timer, at)).collect() };
   let mut timers = schedule(&mut session);
   let (reports, reported) = std::sync::mpsc::channel::<Reported>();
+  let (answers, answered) = std::sync::mpsc::channel::<(ServiceCall, Result<Value, snapfire_fsr_runtime::ServiceError>)>();
   let running = Arc::new(std::sync::atomic::AtomicUsize::new(0));
   let mut pipes: HashMap<(String, String), std::process::ChildStdin> = HashMap::new();
   let mut launch = |session: &mut Session| {
     use std::io::Write;
+    for call in session.take_calls() {
+      let (services, answers, running) = (session.services().clone(), answers.clone(), running.clone());
+      running.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+      std::thread::spawn(move || {
+        let answer = call.perform(&services);
+        let _ = answers.send((call, answer));
+        running.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+      });
+    }
     for spawn in session.take_spawns() {
       let key = (spawn.path.clone(), spawn.id.clone());
       if let Some(stdin) = start(spawn, reports.clone(), running.clone()) {
@@ -1182,6 +1248,10 @@ fn run_session(app: &Path, args: &[String], watch: bool) -> Result<(), BuildErro
     });
     while let Ok((spawn, kind, event)) = reported.try_recv() {
       drawn = session.deliver(&spawn, kind, &event);
+      fired = true;
+    }
+    while let Ok((call, answer)) = answered.try_recv() {
+      drawn = session.answer(call, answer);
       fired = true;
     }
     timers.extend(schedule(&mut session));

@@ -234,6 +234,13 @@ impl<'a> Lowerer<'a> {
             Ok(Expr::Builtin { name: Builtin::ParseInt, args })
           }
           "parseFloat" => Ok(Expr::Builtin { name: Builtin::ParseFloat, args: vec![*one(self)?] }),
+          "fetch" if self.parsed.scope.of(id) == crate::Ctxt::Unresolved && !call.arguments.is_empty() && call.arguments.len() <= 2 => {
+            let mut args = vec![("url".to_owned(), self.expr(crate::syntax::arg_expr(&call.arguments[0]))?)];
+            if let Some(init) = call.arguments.get(1) {
+              args.push(("init".to_owned(), self.expr(crate::syntax::arg_expr(init))?));
+            }
+            Ok(Expr::Call { service: snapfire_fsr_ir::FETCH_SERVICE.to_owned(), method: snapfire_fsr_ir::FETCH_METHOD.to_owned(), args })
+          }
           "isFinite" => {
             let n = self.temp();
             let value = Expr::Num(one(self)?);

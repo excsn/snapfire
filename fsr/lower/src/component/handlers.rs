@@ -329,15 +329,20 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
           }
           None => rest,
         };
-        let deferred = self.lowerer.expr(awaited)?;
+        let kind = self.lowerer.kind_of(awaited);
+        let deferred = self.lowerer.awaited_operand(awaited)?;
         let resumed = Expr::Var(RESUME.to_owned());
         let mut cw = HandlerWalk::default();
         let depth = self.lowerer.scope.len();
         let captured = self.capture_states();
         // The settled value is a variable the continuation declares, so a continuation after the next await carries it instead of reading that await's value.
+        let noted = self.lowerer.kinds.len();
         if let Some(name) = &bound {
           cw.out.push(Stmt::Let { name: name.clone(), expr: resumed.clone().field("value") });
           self.lowerer.scope.push((name.clone(), Expr::Var(name.clone())));
+          if let Some(kind) = kind {
+            self.lowerer.kinds.push((name.clone(), Expr::Var(name.clone()), kind));
+          }
         }
         let lowered = (|| -> Lowered<()> {
           let ok = resumed.clone().field("ok");
@@ -354,6 +359,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
           self.async_within(rest, &mut cw, within)
         })();
         self.lowerer.scope.truncate(depth);
+        self.lowerer.kinds.truncate(noted);
         lowered?;
         let (event, carry) = self.continuation_handler(stmt.span(), cw, &captured);
         let then = |field: &str, value: Expr| Stmt::Act {

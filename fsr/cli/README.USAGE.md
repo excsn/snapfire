@@ -2235,6 +2235,13 @@ The build lowers each call to the plan and Rust answers it from ICU4X or from th
 roots = ["content", "data"]
 ```
 
+`fetch(url, init)` is a call to the host's built-in `fetch` service, which reaches only the origins `[fetch] origins` names; any other origin is refused before the request is sent. A terminal program may fetch any origin:
+
+```toml
+[fetch]
+origins = ["https://api.example.com"]
+```
+
 ## Writing an Extension
 
 `ext/` beside `routes/` holds the application's own extensions, reached as `@ext/<name>` from anywhere under the app. A module there is written in the same subset as any helper and every export must lower: a helper the server cannot run is not an extension, so a `new Date()` in one stops the build naming the line instead of dropping a page to the browser.

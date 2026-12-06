@@ -162,6 +162,8 @@ pub enum Act {
   Run,
   /// `{ until, settles }`: give up the screen until the deferred `until` settles, then take it back and settle `settles` as `until` settled. Ink's `suspendTerminal`.
   Suspend,
+  /// `{ service, method, args, settles }`: call `service.method` with `args` off the step, then settle the deferred `settles` names with the answer. A failure rejects it. A service call a handler makes, which a step cannot wait on.
+  Call,
   /// Ink's `exit()`: the page is done and the terminal quits.
   Exit,
   /// `focus(id)`.
@@ -185,6 +187,7 @@ impl Act {
       Act::Settle => "$settle",
       Act::Then => "$then",
       Act::Suspend => "$suspend",
+      Act::Call => "$call",
       Act::Listen => "$listen",
       Act::Unlisten => "$unlisten",
       Act::Run => "$run",
@@ -198,7 +201,7 @@ impl Act {
   }
 
   pub fn parse(name: &str) -> Option<Act> {
-    [Act::Stdout, Act::Stderr, Act::Timer, Act::ClearTimer, Act::Cleanup, Act::Spawn, Act::Stdin, Act::Settle, Act::Then, Act::Suspend, Act::Listen, Act::Unlisten, Act::Run, Act::Exit, Act::Focus, Act::FocusNext, Act::FocusPrevious, Act::FocusEnable, Act::FocusDisable].into_iter().find(|act| act.name() == name)
+    [Act::Stdout, Act::Stderr, Act::Timer, Act::ClearTimer, Act::Cleanup, Act::Spawn, Act::Stdin, Act::Settle, Act::Then, Act::Suspend, Act::Call, Act::Listen, Act::Unlisten, Act::Run, Act::Exit, Act::Focus, Act::FocusNext, Act::FocusPrevious, Act::FocusEnable, Act::FocusDisable].into_iter().find(|act| act.name() == name)
   }
 }
 

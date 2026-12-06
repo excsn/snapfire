@@ -195,7 +195,7 @@ fn a_body_follows_a_local_helper_and_reports_the_line_that_stops_it() {
       ("routes/a/page.loader.ts", "import { money } from \"@src/ui/money\";\nexport async function load() {\n  return { total: money(1999) };\n}\n"),
       ("routes/a/actions.ts", "import { action } from \"@snapfire/fsr/host\";\nimport { money } from \"../../src/ui/money\";\nexport const label = action(async ({ input }) => {\n  return money(input.cents);\n});\n"),
       ("routes/b/page.loader.ts", "import { fetchIt } from \"@src/net\";\nexport async function load() {\n  return { x: fetchIt() };\n}\n"),
-      ("src/net.ts", "export async function fetchIt() {\n  return await fetch(\"/x\");\n}\n"),
+      ("src/net.ts", "export async function fetchIt() {\n  return await request(\"/x\");\n}\n"),
     ],
   );
   let mut set = ComponentSet::new(&dir);
