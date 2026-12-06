@@ -1,4 +1,4 @@
-//! A promise chain in an async function, `await p.then(f).catch(g)`, written with `await`: `then(f)` calls `f` with the awaited value, `catch(g)` is a `try` whose `catch` calls `g` with what was thrown and `finally(h)` is a `try` whose `finally` awaits `h()`. Each callback is bound to a name first, so the build calls it as a named function. A chain this pass cannot write, or one outside an async function, is left as written with a note.
+//! A promise chain in an async function, `await p.then(f).catch(g)`, written with `await`: `then(f)` calls `f` with the awaited value, `catch(g)` is a `try` whose `catch` calls `g` with what was thrown and `finally(h)` is a `try` whose `finally` awaits `h()`. Each callback is bound to a name first, so the build calls it as a named function. A chain that is a statement of its own, `p.then(f).catch(g);`, is written the same way inside an async function called in place, with an arrow written out at the call run as its own statements. Any other chain is left as written with a note: one the pass cannot write and one outside an async function that is not a statement.
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{self as js, Argument, Expression, Statement};
@@ -56,6 +56,16 @@ enum Sink {
 struct Link {
   method: &'static str,
   callback: Option<String>,
+  /// The callback's statements, when it is an arrow whose statements can stand where it would be called.
+  inline: Option<Inline>,
+}
+
+/// An arrow callback written in place, with at most one parameter and a block that returns nothing: its parameter as written, the parameter's name and type when it is a name, and its statements, a line each.
+struct Inline {
+  binding: Option<String>,
+  name: Option<String>,
+  ty: Option<String>,
+  body: Vec<String>,
 }
 
 struct Walker<'p, 'a> {
@@ -99,7 +109,8 @@ impl<'a> Walker<'_, 'a> {
         return Some(Err("`.then()` with a rejection handler; write it as `.then(f).catch(g)` if that is what it means".to_owned()));
       }
       let callback = call.arguments.first().map(|a| self.source(a.span()).to_owned());
-      links.push(Link { method, callback });
+      let inline = call.arguments.first().and_then(|a| a.as_expression()).and_then(|e| self.inline(e));
+      links.push(Link { method, callback, inline });
       e = &member.object;
     }
     if links.is_empty() {
@@ -107,6 +118,120 @@ impl<'a> Walker<'_, 'a> {
     }
     links.reverse();
     Some(Ok((e, links)))
+  }
+
+  /// `e` as an [`Inline`], when it is one.
+  fn inline(&self, e: &Expression<'a>) -> Option<Inline> {
+    struct Returns(bool);
+    impl<'a> Visit<'a> for Returns {
+      fn visit_return_statement(&mut self, _: &js::ReturnStatement<'a>) {
+        self.0 = true;
+      }
+      fn visit_function(&mut self, _: &js::Function<'a>, _: oxc_syntax::scope::ScopeFlags) {}
+      fn visit_arrow_function_expression(&mut self, _: &js::ArrowFunctionExpression<'a>) {}
+    }
+    let Expression::ArrowFunctionExpression(arrow) = e.without_parentheses() else { return None };
+    let js::ArrowFunctionBody::FunctionBody(block) = &arrow.body else { return None };
+    if arrow.r#async || arrow.params.items.len() > 1 || arrow.params.rest.is_some() {
+      return None;
+    }
+    let mut returns = Returns(false);
+    block.statements.iter().for_each(|stmt| returns.visit_statement(stmt));
+    if returns.0 {
+      return None;
+    }
+    let param = arrow.params.items.first();
+    if param.is_some_and(|p| p.initializer.is_some()) {
+      return None;
+    }
+    let mut body = Vec::new();
+    for stmt in &block.statements {
+      let start = self.parsed.range(stmt.span()).start;
+      let line_start = self.text[..start].rfind('\n').map_or(0, |i| i + 1);
+      let indent = start - line_start;
+      for (at, line) in self.source(stmt.span()).lines().enumerate() {
+        let kept = line.len() - line.trim_start().len();
+        body.push(if at == 0 { line.to_owned() } else { line[kept.min(indent)..].to_owned() });
+      }
+    }
+    Some(Inline {
+      binding: param.map(|p| self.source(p.span).to_owned()),
+      name: param.and_then(|p| match &p.pattern {
+        js::BindingPattern::BindingIdentifier(id) => Some(id.name.to_string()),
+        _ => None,
+      }),
+      ty: param.and_then(|p| p.type_annotation.as_ref()).map(|ty| self.source(ty.type_annotation.span()).to_owned()),
+      body,
+    })
+  }
+
+  /// The statements of a chain that is a statement of its own, `base.then(…)…`, each `then` in turn with a `catch` and a `finally` after them as a `try`: an arrow written in place runs as its own statements and a named callback is called. `None` for a chain of another shape, which [`Self::written`] writes with each callback bound to a name.
+  fn floating(&mut self, base: &str, links: &[Link]) -> Option<Vec<String>> {
+    let plain = |callback: &str| callback.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$' || c == '.');
+    let block = |tried: Vec<String>, clause: &str, handled: Vec<String>| -> Vec<String> {
+      let mut out = vec!["try {".to_owned()];
+      out.extend(tried.into_iter().map(|line| format!("  {line}")));
+      out.push(format!("}} {clause} {{"));
+      out.extend(handled.into_iter().map(|line| format!("  {line}")));
+      out.push("}".to_owned());
+      out
+    };
+    let thens = links.iter().take_while(|link| link.method == "then").count();
+    let (catch, finally) = match &links[thens..] {
+      [] => (None, None),
+      [only] if only.method == "catch" => (Some(only), None),
+      [only] => (None, Some(only)),
+      [first, second] if first.method == "catch" && second.method == "finally" => (Some(first), Some(second)),
+      _ => return None,
+    };
+    let mut lines = Vec::new();
+    let mut value = Some(format!("await {base}"));
+    for link in &links[..thens] {
+      match (&link.inline, &link.callback) {
+        (Some(inline), _) => {
+          let held = value.take().unwrap_or_else(|| "undefined".to_owned());
+          match &inline.binding {
+            Some(binding) => lines.push(format!("const {binding} = {held};")),
+            None if held != "undefined" => lines.push(format!("{held};")),
+            None => {}
+          }
+          lines.extend(inline.body.iter().cloned());
+        }
+        (None, Some(callback)) if plain(callback) => value = Some(format!("await {callback}({})", value.take().unwrap_or_else(|| "undefined".to_owned()))),
+        (None, Some(_)) => return None,
+        (None, None) => {}
+      }
+    }
+    if let Some(value) = value {
+      lines.push(format!("{value};"));
+    }
+    if let Some(link) = catch {
+      let (clause, handled) = match (&link.inline, &link.callback) {
+        (Some(Inline { binding: None, body, .. }), _) => ("catch".to_owned(), body.clone()),
+        (Some(Inline { name: Some(name), ty: None, body, .. }), _) => (format!("catch ({name}: any)"), body.clone()),
+        (Some(Inline { name: Some(name), ty: Some(ty), body, .. }), _) => {
+          let caught = self.fresh("$caught");
+          (format!("catch ({caught})"), std::iter::once(format!("const {name} = {caught} as {ty};")).chain(body.iter().cloned()).collect())
+        }
+        (None, Some(callback)) if plain(callback) => {
+          let caught = self.fresh("$caught");
+          (format!("catch ({caught})"), vec![format!("await {callback}({caught});")])
+        }
+        (None, None) => ("catch".to_owned(), Vec::new()),
+        _ => return None,
+      };
+      lines = block(lines, &clause, handled);
+    }
+    if let Some(link) = finally {
+      let handled = match (&link.inline, &link.callback) {
+        (Some(Inline { binding: None, body, .. }), _) => body.clone(),
+        (None, Some(callback)) if plain(callback) => vec![format!("await {callback}();")],
+        (None, None) => Vec::new(),
+        _ => return None,
+      };
+      lines = block(lines, "finally", handled);
+    }
+    Some(lines)
   }
 
   /// `callback` bound to a fresh name in `lines`, the name returned. A name as written is used as it is.
@@ -173,6 +298,44 @@ impl<'a> Walker<'_, 'a> {
     });
   }
 
+  /// A chain that is a statement of its own, `p.then(f).catch(g);` or the same under `void`, written as an async function called in place that awaits it.
+  fn floating_statement(&mut self, stmt: &Statement<'a>) -> Option<()> {
+    let Statement::ExpressionStatement(only) = stmt else { return None };
+    let expr = match only.expression.without_parentheses() {
+      Expression::UnaryExpression(unary) if unary.operator == js::UnaryOperator::Void => unary.argument.without_parentheses(),
+      other => other,
+    };
+    if !matches!(expr, Expression::CallExpression(_)) {
+      return None;
+    }
+    let (base, links) = match self.chain(expr)? {
+      Ok(found) => found,
+      Err(why) => {
+        self.notes.push((self.parsed.line(expr.span()), format!("{why}, so `fsr migrate` leaves this promise chain as written")));
+        self.written.push(expr.span());
+        return None;
+      }
+    };
+    let indent = {
+      let start = self.parsed.range(stmt.span()).start;
+      let line_start = self.text[..start].rfind('\n').map_or(0, |i| i + 1);
+      self.text[line_start..start].chars().take_while(|c| c.is_whitespace()).collect::<String>()
+    };
+    let inner = format!("{indent}  ");
+    let base = self.source(base.span()).to_owned();
+    let lines = match self.floating(&base, &links) {
+      Some(lines) => lines,
+      None => {
+        let mut lines = Vec::new();
+        self.written(format!("await {base}"), &links, &Sink::Drop, &mut lines, &inner);
+        lines
+      }
+    };
+    self.edits.replace(self.parsed.range(stmt.span()), format!("void (async () => {{\n{inner}{}\n{indent}}})();", lines.join(&format!("\n{inner}"))));
+    self.written.push(expr.span());
+    Some(())
+  }
+
   /// The statement `stmt` rewritten when it awaits or returns a chain the pass can write.
   fn statement(&mut self, stmt: &Statement<'a>) -> Option<()> {
     let (expr, sink) = match stmt {
@@ -233,6 +396,9 @@ impl<'a> Visit<'a> for Walker<'_, 'a> {
   }
 
   fn visit_statement(&mut self, stmt: &Statement<'a>) {
+    if self.floating_statement(stmt).is_some() {
+      return;
+    }
     if self.asyncs.last() == Some(&true) && self.statement(stmt).is_some() {
       return;
     }

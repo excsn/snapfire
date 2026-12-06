@@ -46,11 +46,35 @@ fn a_returned_chain_and_an_awaited_one_are_written_too() {
 
 #[test]
 fn a_chain_the_pass_cannot_write_is_left_with_a_note() {
-  let source = "export function load(read) {\n  return read().then(String);\n}\nexport async function both(read) {\n  const v = await read().then(String, () => \"\");\n  read().then(String);\n  return v;\n}\n";
+  let source = "export function load(read) {\n  return read().then(String);\n}\nexport async function both(read) {\n  const v = await read().then(String, () => \"\");\n  const later = read().then(String);\n  return v;\n}\n";
   let (out, notes) = migrated(source);
   assert_eq!(out, source);
   assert_eq!(notes.len(), 3, "{notes:?}");
   assert!(notes[0].contains("outside an async function"), "{notes:?}");
   assert!(notes[1].contains("rejection handler"), "{notes:?}");
   assert!(notes[2].contains("not awaited or returned whole"), "{notes:?}");
+}
+
+#[test]
+fn a_chain_that_is_a_statement_of_its_own_runs_in_an_async_function_called_in_place() {
+  let source = "export function start(setLoad) {\n  fetchIndex()\n    .then(entries => {\n      setLoad({ status: 'loaded', entries });\n    })\n    .catch((err: Error) => {\n      setLoad({ status: 'error', message: err.message });\n    });\n}\n";
+  let (out, notes) = migrated(source);
+  assert_eq!(out, "export function start(setLoad) {\n  void (async () => {\n    try {\n      const entries = await fetchIndex();\n      setLoad({ status: 'loaded', entries });\n    } catch ($caught1) {\n      const err = $caught1 as Error;\n      setLoad({ status: 'error', message: err.message });\n    }\n  })();\n}\n", "{notes:?}");
+  assert!(notes.is_empty(), "{notes:?}");
+}
+
+#[test]
+fn a_statement_chain_calls_a_named_callback_and_takes_a_catch_and_a_finally() {
+  let source = "export function start(load, show, fail, done) {\n  load().then(show).catch(err => {\n    fail(err);\n  }).finally(done);\n}\n";
+  let (out, notes) = migrated(source);
+  assert_eq!(out, "export function start(load, show, fail, done) {\n  void (async () => {\n    try {\n      try {\n        await show(await load());\n      } catch (err: any) {\n        fail(err);\n      }\n    } finally {\n      await done();\n    }\n  })();\n}\n", "{notes:?}");
+  assert!(notes.is_empty(), "{notes:?}");
+}
+
+#[test]
+fn a_statement_chain_whose_callback_returns_keeps_the_callback_as_a_function() {
+  let source = "export async function start(read, use) {\n  read().then((r) => {\n    if (!r) return;\n    use(r);\n  });\n}\n";
+  let (out, notes) = migrated(source);
+  assert_eq!(out, "export async function start(read, use) {\n  void (async () => {\n    const $then1 = (r) => {\n    if (!r) return;\n    use(r);\n  };\n    await $then1(await read());\n  })();\n}\n", "{notes:?}");
+  assert!(notes.is_empty(), "{notes:?}");
 }
