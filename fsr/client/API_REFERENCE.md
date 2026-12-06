@@ -1486,7 +1486,7 @@ POSIX paths as text.
 
 What the sites mounted in the host publish. Host only.
 
-* `content.collection<Meta = Record<string, unknown>>(name: string): CollectionEntry<Meta>[]`: the entries of the collection a mounted site publishes, named `<site>:<collection>`, as that site's build wrote them. It follows the site as it is mounted now. A name no mounted site publishes throws.
+* `content.collection<Meta = Record<string, unknown>>(name: string): CollectionEntry<Meta>[]`: the entries of the collection a mounted site publishes, named `<site>:<collection>`, as that site's build wrote them. It follows the site as it is mounted now. Under `fsr test` it answers from each mounted site's last build. A name no mounted site publishes throws.
 * `interface CollectionEntry<Meta = Record<string, unknown>> { slug: string; file: string; meta: Meta; toc: { depth: number; id: string; text: string }[]; excerpt: string | null }`
 
 ### file

@@ -760,6 +760,8 @@ A built application as the host reads it.
 * `Artifact::new(config: Config, plan: String, contract: Option<Contract>) -> Self`: the three fields as given and no collections. Nothing is read.
 * `with_collections(self, text: impl Into<String>) -> Self`: the collections file's text, for an artifact not read from a directory.
 * `Artifact::of(config: Config) -> Result<Artifact, HostError>`: reads the plan file and the contracts directory the configuration names. It also reads the collections file when there is one. The contract files are merged one by one with `Contract::merge`. `Io` when the plan does not read.
+* `pub fn collections_of(text: &str) -> Result<Vec<(String, Value)>, String>`: each collection a `config::COLLECTIONS_FILE` text names, with its entries as a list. `Err` when the text is not an object of lists.
+* `pub fn collection_key(site: &str, collection: &str) -> String`: `<site>:<collection>`, the name `content.collection` reads a mounted site's collection by.
 
 ### Host::from
 

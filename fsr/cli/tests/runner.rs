@@ -446,3 +446,60 @@ test("an installed app drops the offer", async () => {
   assert_eq!(summary.passed, 2, "{summary}");
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
+
+fn mount_news(dir: &std::path::Path, collections: &str) {
+  let root = dir.parent().unwrap();
+  let config = root.join("config/app.toml");
+  let mut text = std::fs::read_to_string(&config).unwrap();
+  text.push_str("\n[sites.news]\nartifact = \"sites/news\"\n");
+  std::fs::write(&config, text).unwrap();
+  let site = root.join("sites/news");
+  std::fs::create_dir_all(site.join("config")).unwrap();
+  std::fs::create_dir_all(site.join("app/generated")).unwrap();
+  std::fs::write(site.join("config/app.toml"), "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"news-test-key\"\nttl = \"1h\"\n\n[site]\nname = \"news\"\nat = \"/news\"\n").unwrap();
+  std::fs::write(site.join("app/generated/collections.json"), collections).unwrap();
+}
+
+const POSTS: &str = r#"{"posts":[{"slug":"first","meta":{"title":"First"}},{"slug":"second","meta":{"title":"Second"}}]}"#;
+
+const POSTS_LOADER: &str = "import { content } from \"@snapfire/fsr/host\";\n\nexport async function load() {\n  const posts = content.collection<{ title: string }>(\"news:posts\");\n  return { titles: posts.map((post) => post.meta.title) };\n}\n";
+
+#[test]
+fn a_body_test_reads_the_collections_a_mounted_site_published() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page({ titles }: { titles: string[] }) {\n  return <p>{titles.join(\",\")}</p>;\n}\n"),
+    ("routes/page.loader.ts", POSTS_LOADER),
+    ("tests/page.test.ts", "import { load } from \"@routes/page.loader\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"the loader lists the site's posts\", async () => {\n  const c = ctx({});\n  const data = await load(c);\n  expect(data.titles).toEqual([\"First\", \"Second\"]);\n});\n"),
+  ]);
+  mount_news(&dir, POSTS);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn a_spec_renders_a_route_whose_loader_reads_a_mounted_sites_collection() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page({ titles }: { titles: string[] }) {\n  return <p>{titles.join(\",\")}</p>;\n}\n"),
+    ("routes/page.loader.ts", POSTS_LOADER),
+    ("tests/page.spec.ts", "import { ctx, expect, load, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"the page lists the site's posts\", async () => {\n  await load(\"/\", { ctx: ctx({}) });\n  const html = await (await fetch(\"/\")).text();\n  expect(html.includes(\"<p>First,Second</p>\"), html).toBeTruthy();\n});\n"),
+  ]);
+  mount_news(&dir, POSTS);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn a_body_test_is_told_which_collections_the_mounted_sites_hold() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("routes/page.loader.ts", "import { content } from \"@snapfire/fsr/host\";\n\nexport async function load() {\n  return { drafts: content.collection(\"news:drafts\") };\n}\n"),
+    ("tests/page.test.ts", "import { load } from \"@routes/page.loader\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"the loader asks for a collection nobody publishes\", async () => {\n  const c = ctx({});\n  await load(c);\n});\n"),
+  ]);
+  mount_news(&dir, POSTS);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (0, 1), "{summary}");
+  assert!(summary.to_string().contains("this host holds news:posts"), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}

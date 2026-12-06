@@ -82,6 +82,21 @@ sites     news                   at /news from /srv/sites/news/1.4.2 1.4.2 520e1
           news                   publishes news:posts (12)
 ```
 
+`fsr test` gives a body test and a spec the same collections. It resolves the sites the shell's configuration mounts and reads each site's `generated/collections.json` from its last build, so build the site before testing the shell. A test of the loader above needs nothing more than the usual `ctx`:
+
+```ts
+import { load } from "@routes/page.loader";
+import { ctx, expect, test } from "@snapfire/fsr/testing";
+
+test("the landing page lists the latest posts", async () => {
+  const c = ctx({});
+  const data = await load(c);
+  expect(data.latest.length).toBeLessThanOrEqual(3);
+});
+```
+
+A mount that does not resolve is the error each `content.collection` call in the test answers with.
+
 ## A site owns its own backends
 
 A site declares `[clients]` in its own configuration and puts the contract beside it in `app/clients/`, exactly as a standalone application does. Nothing about the mount changes that: at mount the host runs the same client build over the site's configuration as over the shell's, so a `grpc` client gets its own `GrpcTransport` against its own `base_url`, an OpenAPI client its own HTTP transport and a `transport = "mock"` client the JSON file beside it.

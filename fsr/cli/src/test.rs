@@ -163,6 +163,11 @@ fn run_here(app: &Path, options: &Options, typecheck: &crate::typecheck::Typeche
   discover(app, app, &mut files)?;
   let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| BuildError::Dev(format!("runtime: {e}")))?;
   let mut summary = Summary::default();
+  let extensions = {
+    let mut extensions = snapfire_fsr_ir::Extensions::standard();
+    extensions.register("content.collection", snapfire_fsr_ir::Reach::Body, crate::collections_beside(app));
+    Arc::new(extensions)
+  };
   for path in files {
     let rel = path.strip_prefix(app).unwrap_or(&path).to_string_lossy().replace('\\', "/");
     let source = std::fs::read_to_string(&path).map_err(|e| BuildError::Io(path.clone(), e))?;
@@ -172,6 +177,7 @@ fn run_here(app: &Path, options: &Options, typecheck: &crate::typecheck::Typeche
       prefix: options.site.as_ref().map(|site| site.prefix()).unwrap_or_default(),
       consts: Some(Arc::new(built.manifest.consts.clone())),
       files: crate::file_roots(app),
+      extensions: extensions.clone(),
       loaders: HashMap::new(),
       actions: HashMap::new(),
     };
@@ -188,7 +194,7 @@ fn run_here(app: &Path, options: &Options, typecheck: &crate::typecheck::Typeche
         }
         Mode::Run => {}
       }
-      let expansions = match runtime.block_on(expansions(&file, case, &contract, &targets.consts)) {
+      let expansions = match runtime.block_on(expansions(&file, case, &contract, &targets)) {
         Ok(expansions) => expansions,
         Err(failure) => {
           if chosen(&written) {
@@ -239,6 +245,8 @@ struct Targets {
   consts: Option<Arc<Consts>>,
   /// The roots `file` reaches, the host's when a configuration sits beside the application.
   files: Option<Arc<snapfire_fsr_core::ext::FileRoots>>,
+  /// The standard library with `content.collection` over what the mounted sites published.
+  extensions: Arc<snapfire_fsr_ir::Extensions>,
   loaders: HashMap<String, Arc<Body>>,
   actions: HashMap<String, Arc<Body>>,
 }
@@ -462,8 +470,8 @@ struct Run<'a> {
 }
 
 impl<'a> Run<'a> {
-  fn new(contract: &'a Arc<Contract>, consts: &Option<Arc<Consts>>, files: &Option<Arc<snapfire_fsr_core::ext::FileRoots>>) -> Self {
-    Self { interpreter: Interpreter::default().with_consts(consts.clone()).with_files(files.clone()), contract, scope: Vec::new(), mocks: HashMap::new(), fns: Arc::new(Mutex::new(HashMap::new())) }
+  fn new(contract: &'a Arc<Contract>, targets: &Targets) -> Self {
+    Self { interpreter: Interpreter::default().with_consts(targets.consts.clone()).with_files(targets.files.clone()).with_extensions(targets.extensions.clone()), contract, scope: Vec::new(), mocks: HashMap::new(), fns: Arc::new(Mutex::new(HashMap::new())) }
   }
 
   async fn eval(&self, expr: &Expr) -> Result<Value, Fail> {
@@ -660,9 +668,9 @@ struct Expansion {
   bindings: Vec<Vec<(String, Value)>>,
 }
 
-async fn expansions(file: &TestFile, case: &TestCase, contract: &Arc<Contract>, consts: &Option<Arc<Consts>>) -> Result<Vec<Expansion>, String> {
+async fn expansions(file: &TestFile, case: &TestCase, contract: &Arc<Contract>, targets: &Targets) -> Result<Vec<Expansion>, String> {
   let chain = file.chain(case.block);
-  let run = Run::new(contract, consts, &None);
+  let run = Run::new(contract, targets);
   let mut combos = vec![Expansion { name: String::new(), rows: Vec::new(), bindings: Vec::new() }];
   for level in 0..=chain.len() {
     let (label, each) = match chain.get(level) {
@@ -826,7 +834,7 @@ async fn run_case<'c>(file: &TestFile, case: &TestCase, expansion: &Expansion, t
       base = Some(held.run.clone());
       continue;
     }
-    let mut run = base.clone().unwrap_or_else(|| Run::new(contract, &targets.consts, &targets.files));
+    let mut run = base.clone().unwrap_or_else(|| Run::new(contract, targets));
     for (name, value) in &expansion.bindings[depth] {
       run.bind(name, value.clone());
     }
@@ -846,7 +854,7 @@ async fn run_case<'c>(file: &TestFile, case: &TestCase, expansion: &Expansion, t
   if let Some(failure) = failure {
     return Outcome::Failed(failure);
   }
-  let mut run = base.unwrap_or_else(|| Run::new(contract, &targets.consts, &targets.files));
+  let mut run = base.unwrap_or_else(|| Run::new(contract, targets));
   for (name, value) in expansion.bindings.last().into_iter().flatten() {
     run.bind(name, value.clone());
   }

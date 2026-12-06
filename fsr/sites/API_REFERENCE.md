@@ -8,6 +8,7 @@ Resolves, hashes, installs, mounts and watches the `[sites]` table of a shell's 
   * [`Resolved`](#resolved)
   * [`resolve`](#resolve)
   * [`hash_dir`](#hash_dir)
+  * [`published`](#published)
 * [2. The Deploy Tree](#2-the-deploy-tree)
   * [`Layout`](#layout)
   * [`Placement`](#placement)
@@ -66,6 +67,11 @@ One row of the `[sites]` table, resolved.
 ### hash_dir
 
 * `hash_dir(dir: &Path) -> Result<String, ArtifactError>`: `Listing::of(dir)?.hash()`. Sixteen hex digits.
+
+### published
+
+* `published(config: &Config) -> Result<BTreeMap<String, Value>, SitesError>`: the collections the sites `config` mounts published, keyed `<site>:<collection>` as `content.collection` reads them. Each comes from the site's `config::COLLECTIONS_FILE`, as its last build wrote it. A site with no such file publishes none. Nothing is fetched.
+* `resolve`'s errors, `Host` when a site's configuration does not load and `Artifact` when its collections file does not read or parse.
 
 ## 2. The Deploy Tree
 

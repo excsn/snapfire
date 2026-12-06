@@ -976,6 +976,7 @@ The registry an `Expr::Ext` is answered from, by `module.member`. Root re-export
 * `call(&self, name: &str, ambient: &Ambient, args: &[Value]) -> Result<Value, Fail>`: `Internal` naming the name when nothing holds it.
 * `pub type ext::ExtFn = dyn Fn(&Ambient, &[Value]) -> Result<Value, Fail> + Send + Sync`
 * `std::register(extensions: &mut Extensions)`: adds every standard member. Each `std::<module>::register` adds one module's.
+* `std::content::collections(held: Result<BTreeMap<String, Value>, String>) -> impl Fn(&Ambient, &[Value]) -> Result<Value, Fail> + Clone + Send + Sync + 'static`: `content.collection` over `held`, keyed `<site>:<collection>`. With `Err` every call fails with that reason. A host or a test runner registers it in place of the standard one, which holds none.
 
 ### Extension
 

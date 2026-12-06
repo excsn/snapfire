@@ -184,6 +184,27 @@ pub fn mountable_with(builder: HostBuilder, store: Arc<dyn Store>) -> HostBuilde
   })
 }
 
+/// The collections the sites `config` mounts published, by the name
+/// `content.collection` reads them by, each from its site's last build. A site
+/// whose build wrote no collections file publishes none. Nothing is fetched.
+pub fn published(config: &Config) -> Result<std::collections::BTreeMap<String, snapfire_fsr_core::Value>, SitesError> {
+  let mut out = std::collections::BTreeMap::new();
+  for site in resolve(config)? {
+    let failed = |message: String| SitesError::Artifact { name: site.name.clone(), message };
+    let site_config = Config::load(&site.artifact)?;
+    let path = site_config.resolve(snapfire_fsr_host::config::COLLECTIONS_FILE);
+    let text = match std::fs::read_to_string(&path) {
+      Ok(text) => text,
+      Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+      Err(e) => return Err(failed(format!("{}: {e}", path.display()))),
+    };
+    for (collection, entries) in snapfire_fsr_host::collections_of(&text).map_err(|e| failed(format!("{}: {e}", path.display())))? {
+      out.insert(snapfire_fsr_host::collection_key(&site.name, &collection), entries);
+    }
+  }
+  Ok(out)
+}
+
 /// Mounts every site the builder's configuration names, after fetching any
 /// version the cache lacks from the store `[sites] store` names. Each is read
 /// through `Loader::mount` on the builder's loader so its secrets decrypt the

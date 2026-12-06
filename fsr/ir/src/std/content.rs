@@ -2,14 +2,25 @@
 //! reach, since the browser holds no mount table.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use crate::ext::{text, Extensions, Reach};
+use crate::ext::{text, Ambient, Extensions, Reach};
 use crate::interp::Fail;
 use snapfire_fsr_core::Value;
 
 pub fn register(extensions: &mut Extensions) {
-  let held = BTreeMap::new();
-  extensions.register("content.collection", Reach::Body, move |_, args| collection(&held, args));
+  extensions.register("content.collection", Reach::Body, collections(Ok(BTreeMap::new())));
+}
+
+/// `content.collection` over `held`, the collections by `<site>:<collection>`. When `held`
+/// is the reason they could not be read, every call fails with it. A host or a test
+/// runner registers it in place of the standard one, which holds none.
+pub fn collections(held: Result<BTreeMap<String, Value>, String>) -> impl Fn(&Ambient, &[Value]) -> Result<Value, Fail> + Clone + Send + Sync + 'static {
+  let held = Arc::new(held);
+  move |_, args| match held.as_ref() {
+    Ok(held) => collection(held, args),
+    Err(why) => Err(Fail::internal(format!("content.collection: {why}"))),
+  }
 }
 
 /// `content.collection(name)`: the entries of the collection a mounted site

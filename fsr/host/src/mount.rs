@@ -27,8 +27,13 @@ impl Artifact {
   }
 }
 
+/// The name `content.collection` reads `collection` of the site mounted as `site` by.
+pub fn collection_key(site: &str, collection: &str) -> String {
+  format!("{site}:{collection}")
+}
+
 /// Each collection [`crate::config::COLLECTIONS_FILE`]'s text names with its entries, a list.
-pub(crate) fn collections_of(text: &str) -> Result<Vec<(String, Value)>, String> {
+pub fn collections_of(text: &str) -> Result<Vec<(String, Value)>, String> {
   let json: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
   let serde_json::Value::Object(named) = json else { return Err("the file is not an object of collections by name".to_owned()) };
   let mut out = Vec::new();

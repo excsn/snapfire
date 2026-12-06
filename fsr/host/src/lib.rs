@@ -109,7 +109,7 @@ pub use auth::referer_path;
 pub use builder::HostBuilder;
 pub use edge::{middleware_request, percent_decoded};
 pub use locale::{Locales, LocalesSection, Resolution};
-pub use mount::{Artifact, Mount};
+pub use mount::{collection_key, collections_of, Artifact, Mount};
 pub use prerender::{BUILD_FILE, LOADS_FILE, RENDERS_FILE, WRITTEN_FILE};
 pub use probe::{Candidate, Probe, ReloadCheck};
 #[cfg(feature = "auth")]

@@ -777,7 +777,7 @@ impl HostBuilder {
         let named = crate::mount::collections_of(text).map_err(|e| HostError::Mount(mount.name.clone(), format!("{}: {e}", crate::config::COLLECTIONS_FILE)))?;
         for (collection, entries) in named {
           publishes.push((collection.clone(), match &entries { Value::Seq(items) => items.len(), _ => 0 }));
-          published.insert(format!("{}:{collection}", mount.name), entries);
+          published.insert(crate::mount::collection_key(&mount.name, &collection), entries);
         }
       }
       let site_consts = (!site_manifest.consts.is_empty()).then_some(&site_manifest.consts);
@@ -943,8 +943,7 @@ impl HostBuilder {
     }
     app = app.config(public_values(&config));
     if !site_reports.is_empty() {
-      let published = Arc::new(published);
-      app = app.extension("content.collection", Reach::Body, move |_, args| snapfire_fsr_ir::std::content::collection(&published, args));
+      app = app.extension("content.collection", Reach::Body, snapfire_fsr_ir::std::content::collections(Ok(published)));
     }
     app = app.files(Arc::new(snapfire_fsr_core::ext::FileRoots::new(config.app.clone(), config.files.roots.iter().map(std::path::PathBuf::from).collect())));
     let catalog_rows = catalogs.rows();

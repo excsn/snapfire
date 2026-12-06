@@ -223,7 +223,7 @@ pub fn run(app: &Path, built: &Built, contract: &Arc<Contract>, filter: Option<&
     if !compiled.is_file() {
       return Err(BuildError::Dev(format!("{rel}: snapfirec wrote no {}", compiled.display())));
     }
-    let hooks = Rc::new(SpecHooks::new(contract.clone(), actions.clone(), handlers.clone(), components.clone(), calls.clone(), current.clone(), records.clone(), host.clone(), &natives, frameworks, crate::file_roots(&app), consts.clone()));
+    let hooks = Rc::new(SpecHooks::new(contract.clone(), actions.clone(), handlers.clone(), components.clone(), calls.clone(), current.clone(), records.clone(), host.clone(), &natives, frameworks, &app, consts.clone()));
     let local = tokio::task::LocalSet::new();
     let outcome: Result<Vec<(String, Outcome)>, BuildError> = runtime.block_on(local.run_until(async {
       let engine = Engine::new(resolution.clone(), &dom, hooks.clone(), calls.clone()).map_err(|e| BuildError::Dev(format!("{rel}: {e}")))?;
@@ -329,7 +329,7 @@ fn page_host(
   let artifact = snapfire_fsr_host::Artifact::new(config, built.manifest.to_sexpr(), Some((**contract).clone()));
   let host = Host::from_artifact(artifact)
     .and_then(|builder| {
-      let mut builder = builder.services_over(transport).every_locale();
+      let mut builder = builder.services_over(transport).every_locale().extension("content.collection", snapfire_fsr_ir::Reach::Body, crate::collections_beside(app));
       for name in natives {
         builder = builder.extension(name.clone(), snapfire_fsr_ir::Reach::Render, browser_half(name.clone()));
       }
@@ -787,8 +787,10 @@ struct SpecHooks {
 }
 
 impl SpecHooks {
-  fn new(contract: Arc<Contract>, actions: Actions, handlers: Handlers, components: Arc<Components>, calls: JsCalls, current: Arc<AtomicU32>, records: Records, host: Option<Arc<Host>>, natives: &[String], frameworks: snapfire_fsr_ir::Frameworks, files: Option<Arc<snapfire_fsr_core::ext::FileRoots>>, consts: Arc<snapfire_fsr_ir::ast::Consts>) -> Self {
+  fn new(contract: Arc<Contract>, actions: Actions, handlers: Handlers, components: Arc<Components>, calls: JsCalls, current: Arc<AtomicU32>, records: Records, host: Option<Arc<Host>>, natives: &[String], frameworks: snapfire_fsr_ir::Frameworks, app: &Path, consts: Arc<snapfire_fsr_ir::ast::Consts>) -> Self {
+    let files = crate::file_roots(app);
     let mut extensions = snapfire_fsr_ir::Extensions::standard();
+    extensions.register("content.collection", snapfire_fsr_ir::Reach::Body, crate::collections_beside(app));
     for name in natives {
       extensions.register(name.clone(), snapfire_fsr_ir::Reach::Render, browser_half(name.clone()));
     }

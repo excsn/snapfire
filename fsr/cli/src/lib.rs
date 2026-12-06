@@ -745,6 +745,16 @@ pub(crate) fn file_roots(app: &Path) -> Option<std::sync::Arc<snapfire_fsr_core:
   Some(std::sync::Arc::new(snapfire_fsr_core::ext::FileRoots::new(config.app.clone(), config.files.roots.iter().map(PathBuf::from).collect())))
 }
 
+/// `content.collection` over what the sites the configuration beside `app` mounts published, as the stock host gives it. A mount that does not resolve is what every call fails with.
+#[cfg(feature = "test")]
+pub(crate) fn collections_beside(app: &Path) -> impl Fn(&snapfire_fsr_ir::Ambient, &[snapfire_fsr_core::Value]) -> Result<snapfire_fsr_core::Value, snapfire_fsr_ir::Fail> + Clone + Send + Sync + 'static {
+  let held = match config_beside(app) {
+    Some(config) => snapfire_fsr_sites::published(&config).map_err(|e| e.to_string()),
+    None => Ok(Default::default()),
+  };
+  snapfire_fsr_ir::std::content::collections(held)
+}
+
 /// The configuration beside `app`, when it names this app directory. One that does not load is
 /// `None` here and refused by [`build_with`].
 pub(crate) fn config_beside(app: &Path) -> Option<snapfire_fsr_host::config::Config> {
