@@ -333,11 +333,11 @@ impl Session {
 
   fn open_module_with(app: &Path, module: &str, params: Params) -> Result<Session, String> {
     let (library, consts, loader) = lower(app, module)?;
-    let props = match &loader {
+    let (props, cells) = match &loader {
       Some(body) => load(body, consts.clone(), params)?,
-      None => ValueMap::default(),
+      None => (ValueMap::default(), ValueMap::default()),
     };
-    Ok(Session { issuing: Default::default(), seed: Default::default(), app: app.to_path_buf(), module: module.to_owned(), library, consts, extensions: Arc::new(snapfire_fsr_ir::Extensions::standard()), state: ValueMap::default(), size: (80, 24), written: Vec::new(), components: vec![(String::new(), module.to_owned())], focus: Focus::default(), focusables_seen: Vec::new(), focus_acts: Vec::new(), mounted: Default::default(), started: Vec::new(), metrics: ValueMap::default(), cursor: None, spawns: Vec::new(), stdin: Vec::new(), effects_seen: Vec::new(), effects_ran: HashMap::new(), cells: ValueMap::default(), deferreds: HashMap::new(), ready: Vec::new(), suspensions: Vec::new(), listeners: Vec::new(), store: ValueMap::default(), adopted: Vec::new(), cleared: Default::default(), cleanups: HashMap::new(), exiting: false, exit_code: None, props })
+    Ok(Session { issuing: Default::default(), seed: Default::default(), app: app.to_path_buf(), module: module.to_owned(), library, consts, extensions: Arc::new(snapfire_fsr_ir::Extensions::standard()), state: ValueMap::default(), size: (80, 24), written: Vec::new(), components: vec![(String::new(), module.to_owned())], focus: Focus::default(), focusables_seen: Vec::new(), focus_acts: Vec::new(), mounted: Default::default(), started: Vec::new(), metrics: ValueMap::default(), cursor: None, spawns: Vec::new(), stdin: Vec::new(), effects_seen: Vec::new(), effects_ran: HashMap::new(), cells, deferreds: HashMap::new(), ready: Vec::new(), suspensions: Vec::new(), listeners: Vec::new(), store: ValueMap::default(), adopted: Vec::new(), cleared: Default::default(), cleanups: HashMap::new(), exiting: false, exit_code: None, props })
   }
 
   /// The page as it stands.
@@ -907,17 +907,18 @@ fn lower(app: &Path, module: &str) -> Result<(Components, Arc<snapfire_fsr_ir::a
   Ok((library, Arc::new(set.consts.clone()), loader))
 }
 
-/// What the loader returns for `params`, as the root page's props: an object, or nothing for a loader that returns none.
-fn load(body: &Body, consts: Arc<snapfire_fsr_ir::ast::Consts>, params: Params) -> Result<ValueMap, String> {
+/// What the loader returns for `params`, as the root page's props: an object, or nothing for a loader that returns none. Then the module cells it left, which the page's cells start from.
+fn load(body: &Body, consts: Arc<snapfire_fsr_ir::ast::Consts>, params: Params) -> Result<(ValueMap, ValueMap), String> {
   let interpreter = Interpreter::default().with_consts(Some(consts));
   let ctx = RequestCtx::anonymous(params);
   let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
   let outcome = runtime.block_on(interpreter.run(body, &ctx, None)).map_err(|fail| format!("{LOADER}: {}", fail.message))?;
-  match outcome.value {
-    Value::Map(props) => Ok(props),
-    Value::Null => Ok(ValueMap::default()),
-    other => Err(format!("{LOADER}: `load` returned {other:?}, not an object")),
-  }
+  let props = match outcome.value {
+    Value::Map(props) => props,
+    Value::Null => ValueMap::default(),
+    other => return Err(format!("{LOADER}: `load` returned {other:?}, not an object")),
+  };
+  Ok((props, outcome.cells))
 }
 
 /// The terminal held in raw mode on the alternate screen, put back on drop.

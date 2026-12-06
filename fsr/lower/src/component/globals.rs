@@ -46,7 +46,7 @@ impl ComponentSet {
       _ => {}
     }
     if let Some(span) = written_module_let(&parsed, name) {
-      if !self.lowering_component {
+      if !self.lowering_component && !self.reaches(Reach::Later) {
         return Err(LowerError::Residue(parsed.residue(span, format!("`{name}`, a module-level `let` a function writes; a body reads module state through the store"))));
       }
       if !self.module_lets.iter().any(|(k, _, _)| *k == key) {

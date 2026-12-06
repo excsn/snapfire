@@ -1180,3 +1180,19 @@ fn a_handler_calls_the_extensions_the_session_was_given() {
   session.press(&c).unwrap();
   assert_eq!(*written.lock().unwrap(), ["copied text"]);
 }
+
+#[test]
+fn a_flag_the_loader_sets_through_a_module_function_is_what_the_page_reads() {
+  let flags = "let debugOn = false;\nlet seen = 0;\n\nexport const isDebug = (): boolean => debugOn;\nexport const enableDebug = (): void => {\n  debugOn = true;\n  seen = seen + 1;\n};\nexport const timesSeen = (): number => seen;\n";
+  let page = "import { Text } from \"@snapfire/fsr/terminal/ink\";\nimport { isDebug, timesSeen } from \"./flags\";\n\nexport default function Page({ name }: { name: string }) {\n  return <Text>{name} {isDebug() ? \"debug\" : \"quiet\"} {timesSeen()}</Text>;\n}\n";
+  let loader = "import { enableDebug } from \"./flags\";\n\nexport async function load({ params }: { params: Record<string, string> }) {\n  if (params.debug === \"true\") enableDebug();\n  return { name: \"tool\" };\n}\n";
+  let app = app_with_loader(page, loader);
+  std::fs::write(app.join("routes/flags.ts"), flags).unwrap();
+  let args = ["--debug".to_owned()];
+  let mut session = Session::open_with(&app, snapfire_fsr_cli::terminal::params(&args)).unwrap_or_else(|why| panic!("{why}"));
+  let node = session.view().unwrap();
+  assert_eq!(snapfire_fsr_terminal::render(&node, 30).lines()[0].trim_end(), "tool debug 1");
+  let mut quiet = Session::open(&app).unwrap_or_else(|why| panic!("{why}"));
+  let node = quiet.view().unwrap();
+  assert_eq!(snapfire_fsr_terminal::render(&node, 30).lines()[0].trim_end(), "tool quiet 0", "a session the loader set nothing for starts from the module's own values");
+}

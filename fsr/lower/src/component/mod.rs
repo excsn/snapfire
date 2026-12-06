@@ -393,7 +393,27 @@ impl ComponentSet {
   /// Lowers the exported `load` of a loader module under the app, following
   /// the imports it calls.
   pub fn lower_loader(&mut self, file: &str) -> Result<Body, LowerError> {
-    self.resolving_loop(file, |parsed, defaults, resolved| lower_loader_in(parsed, defaults, resolved))
+    let mut body = self.resolving_loop(file, |parsed, defaults, resolved| lower_loader_in(parsed, defaults, resolved))?;
+    if self.reaches(Reach::Later) {
+      self.bind_module_lets(&mut body)?;
+    }
+    Ok(body)
+  }
+
+  /// Binds each module-level `let` a function writes that `body` reads to its cell, under the key a component's binding uses, so a terminal program's loader and its page share the one value. The run hands the cells back in `Outcome::cells`, which seed the page's.
+  fn bind_module_lets(&mut self, body: &mut Body) -> Result<(), LowerError> {
+    let read = snapfire_fsr_ir::body_free_vars(body);
+    let mut bound: Vec<Stmt> = Vec::new();
+    for (key, file, name) in self.module_lets.clone() {
+      if !read.contains(&name) || bound.iter().any(|stmt| matches!(stmt, Stmt::Let { name: held, .. } if *held == name)) {
+        continue;
+      }
+      let seed = self.module_init(&file, &name)?;
+      bound.push(Stmt::Let { name, expr: Expr::ModuleCell { key: Box::new(Expr::lit_str(key)), init: Box::new(seed) } });
+    }
+    let at = usize::from(matches!(body.first(), Some(Stmt::Let { name, .. }) if name == "$heap"));
+    body.splice(at..at, bound);
+    Ok(())
   }
 
   /// The loader module's `meta`, when it exports one.

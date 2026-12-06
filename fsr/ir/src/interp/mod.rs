@@ -41,6 +41,8 @@ pub struct Outcome {
   pub extended: Option<u64>,
   /// Where the response the body returned sends the caller, the `Location` of a redirect; `None` for anything else. An action's host checks it is a path on this origin.
   pub redirected: Option<String>,
+  /// Each module cell's value as the body left it, by key: what a terminal program's loader set for its page, which seeds the page's cells.
+  pub cells: ValueMap,
 }
 
 /// What `ctx.now` reads. Milliseconds since the Unix epoch, as `Value::Int`.
@@ -427,7 +429,8 @@ impl Interpreter {
       ctx.session.extend(std::time::Duration::from_secs(seconds));
     }
     let redirected = snapfire_fsr_runtime::HttpResponse::from_value(&value).and_then(Result::ok).and_then(|response| response.location().map(str::to_owned));
-    Ok(Outcome { value, written: env.written, extended: env.extend, redirected })
+    let cells = env.module_cells.iter().filter_map(|(key, index)| env.cells.as_ref().and_then(|cells| cells.get(*index)).map(|value| (key.clone(), value.clone()))).collect();
+    Ok(Outcome { value, written: env.written, extended: env.extend, redirected, cells })
   }
 }
 
