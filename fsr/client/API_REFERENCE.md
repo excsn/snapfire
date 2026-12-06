@@ -1499,7 +1499,11 @@ The files a host body reads and writes: the directories `[files] roots` names on
 * `file.list(path: string): string[]`: a directory's entry names, sorted.
 * `file.makeDir(path: string, options?: { recursive?: boolean }): void`
 * `file.stat(path: string): FileStat`
-* `interface FileStat { isFile: boolean; isDirectory: boolean; size: number; mtimeMs: number }`
+* `interface FileStat { isFile: boolean; isDirectory: boolean; size: number; mtimeMs: number; mode: number }`: `mode` is the type and permission bits as `fs.stat` gives them.
+* `file.readBytes(path: string): Uint8Array`: the file's bytes as they are.
+* `file.remove(path: string): void`: deletes the file, as `unlink` does. One that is not there throws `ENOENT`.
+* `file.chmod(path: string, mode: number): void`: sets the permission bits.
+* `file.digest(path: string, algorithm: string, encoding: string): string`: the hash of the file's bytes, read in chunks so a large file is never held whole. `sha256`, `sha512`, `sha384` or `sha224`, as `hex`, `base64` or `utf8`.
 
 ### id
 

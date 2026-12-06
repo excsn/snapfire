@@ -69,6 +69,29 @@ export const file = {
         return hostOnly("file.stat", [
             path
         ]);
+    },
+    readBytes (path) {
+        return hostOnly("file.readBytes", [
+            path
+        ]);
+    },
+    remove (path) {
+        hostOnly("file.remove", [
+            path
+        ]);
+    },
+    chmod (path, mode) {
+        hostOnly("file.chmod", [
+            path,
+            mode
+        ]);
+    },
+    digest (path, algorithm, encoding) {
+        return hostOnly("file.digest", [
+            path,
+            algorithm,
+            encoding
+        ]);
     }
 };
 export const content = {

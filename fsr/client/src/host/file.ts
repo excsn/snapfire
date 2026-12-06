@@ -19,3 +19,15 @@ export const makeDir: typeof file.makeDir = file.makeDir;
 
 /** What is at `path`: whether it is a file or a directory, its size in bytes and when it last changed. Runs in every host body: loaders, actions, route handlers, middleware and terminal programs. */
 export const stat: typeof file.stat = file.stat;
+
+/** The file's bytes as they are. Runs in every host body: loaders, actions, route handlers, middleware and terminal programs. */
+export const readBytes: typeof file.readBytes = file.readBytes;
+
+/** Deletes the file, as `unlink` does; one that is not there throws `ENOENT`. Runs in every host body: loaders, actions, route handlers, middleware and terminal programs. */
+export const remove: typeof file.remove = file.remove;
+
+/** Sets the file's permission bits, such as `0o644`. Runs in every host body: loaders, actions, route handlers, middleware and terminal programs. */
+export const chmod: typeof file.chmod = file.chmod;
+
+/** The hash of the file's bytes, read in chunks so a large file is never held whole: `sha256`, `sha512`, `sha384` or `sha224`, as `hex`, `base64` or `utf8`. Runs in every host body: loaders, actions, route handlers, middleware and terminal programs. */
+export const digest: typeof file.digest = file.digest;

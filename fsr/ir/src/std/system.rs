@@ -10,6 +10,10 @@ pub fn register(extensions: &mut Extensions) {
   extensions.register("file.exists", Reach::Body, |ambient, args| Ok(Value::Bool(placed("file.exists", ambient, args)?.exists())));
   extensions.register("file.list", Reach::Body, |ambient, args| list("file.list", ambient, args));
   extensions.register("file.makeDir", Reach::Body, |ambient, args| make_dir("file.makeDir", ambient, args));
+  extensions.register("file.readBytes", Reach::Body, |ambient, args| read_bytes("file.readBytes", ambient, args));
+  extensions.register("file.remove", Reach::Body, |ambient, args| remove("file.remove", ambient, args));
+  extensions.register("file.chmod", Reach::Body, |ambient, args| chmod("file.chmod", ambient, args));
+  extensions.register("file.digest", Reach::Body, |ambient, args| digest("file.digest", ambient, args));
   extensions.register("file.stat", Reach::Body, |ambient, args| stat("file.stat", ambient, args));
   extensions.register("system.env", Reach::Process, |_, args| Ok(std::env::var(text("system.env", args, 0)?).map_or(Value::Null, Value::str)));
   extensions.register("system.home", Reach::Process, |_, _| Ok(Value::str(std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default())));
@@ -86,6 +90,76 @@ fn write(what: &str, ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
   Ok(Value::Null)
 }
 
+/// `file.readBytes(path)`: the file's bytes as they are, a `Uint8Array`.
+fn read_bytes(what: &str, ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
+  let path = text(what, args, 0)?;
+  Ok(Value::Bytes(std::fs::read(placed(what, ambient, args)?).map_err(|e| io_fail(what, path, e))?))
+}
+
+/// `file.remove(path)`: deletes the file, as `unlink` does. A file that is not there fails with `ENOENT`.
+fn remove(what: &str, ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
+  let path = text(what, args, 0)?;
+  std::fs::remove_file(placed(what, ambient, args)?).map_err(|e| io_fail(what, path, e))?;
+  Ok(Value::Undefined)
+}
+
+/// `file.chmod(path, mode)`: sets the file's permission bits, `0o644` and the like.
+fn chmod(what: &str, ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
+  let path = text(what, args, 0)?;
+  let target = placed(what, ambient, args)?;
+  let mode = match args.get(1) {
+    Some(Value::Int(mode)) => *mode as u32,
+    Some(Value::F64(mode)) if mode.fract() == 0.0 && *mode >= 0.0 => *mode as u32,
+    _ => return Err(Fail::internal(format!("{what}: the mode is a number, such as 0o644"))),
+  };
+  set_mode(&target, mode).map_err(|e| io_fail(what, path, e))?;
+  Ok(Value::Undefined)
+}
+
+#[cfg(unix)]
+fn set_mode(target: &std::path::Path, mode: u32) -> std::io::Result<()> {
+  use std::os::unix::fs::PermissionsExt;
+  std::fs::set_permissions(target, std::fs::Permissions::from_mode(mode))
+}
+
+#[cfg(not(unix))]
+fn set_mode(target: &std::path::Path, mode: u32) -> std::io::Result<()> {
+  let mut permissions = std::fs::metadata(target)?.permissions();
+  permissions.set_readonly(mode & 0o200 == 0);
+  std::fs::set_permissions(target, permissions)
+}
+
+/// `file.digest(path, algorithm, encoding)`: the hash of the file's bytes, read in chunks so a large file is never held whole. `sha256`, `sha512`, `sha384` and `sha224`; the encoding as `crypto.digest` takes it.
+fn digest(what: &str, ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
+  use std::io::Read;
+  const CHUNK: usize = 64 * 1024;
+  let path = text(what, args, 0)?;
+  let algorithm = text(what, args, 1)?.to_ascii_lowercase().replace('-', "");
+  let encoding = text(what, args, 2)?.to_owned();
+  let target = placed(what, ambient, args)?;
+  fn hashed<D: sha2::Digest>(mut file: std::fs::File, chunk: usize) -> std::io::Result<Vec<u8>> {
+    let mut hasher = D::new();
+    let mut buffer = vec![0u8; chunk];
+    loop {
+      let read = file.read(&mut buffer)?;
+      if read == 0 {
+        return Ok(hasher.finalize().to_vec());
+      }
+      hasher.update(&buffer[..read]);
+    }
+  }
+  let file = std::fs::File::open(&target).map_err(|e| io_fail(what, path, e))?;
+  let bytes = match algorithm.as_str() {
+    "sha256" => hashed::<sha2::Sha256>(file, CHUNK),
+    "sha512" => hashed::<sha2::Sha512>(file, CHUNK),
+    "sha384" => hashed::<sha2::Sha384>(file, CHUNK),
+    "sha224" => hashed::<sha2::Sha224>(file, CHUNK),
+    _ => return Err(Fail::internal(format!("{what}: `{}` is not provided; `sha256`, `sha512`, `sha384` and `sha224` are", text(what, args, 1)?))),
+  }
+  .map_err(|e| io_fail(what, path, e))?;
+  crate::std::crypto::encode(what, &bytes, &encoding)
+}
+
 /// `file.makeDir(path, { recursive }?)`: the directory, its parents too with `recursive`.
 fn make_dir(what: &str, ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
   let path = text(what, args, 0)?;
@@ -105,7 +179,7 @@ fn list(what: &str, ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
   Ok(Value::Seq(names.into_iter().map(Value::str).collect()))
 }
 
-/// `file.stat(path)`: `{ isFile, isDirectory, size, mtimeMs }`.
+/// `file.stat(path)`: `{ isFile, isDirectory, size, mtimeMs, mode }`, `mode` the type and permission bits as `fs.stat` gives them.
 fn stat(what: &str, ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
   let path = text(what, args, 0)?;
   let meta = std::fs::metadata(placed(what, ambient, args)?).map_err(|e| io_fail(what, path, e))?;
@@ -115,6 +189,7 @@ fn stat(what: &str, ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
   out.insert("isDirectory".to_owned(), Value::Bool(meta.is_dir()));
   out.insert("size".to_owned(), Value::F64(meta.len() as f64));
   out.insert("mtimeMs".to_owned(), Value::F64(modified));
+  out.insert("mode".to_owned(), Value::F64(mode_of(&meta) as f64));
   Ok(Value::Map(out))
 }
 
@@ -128,5 +203,19 @@ mod tests {
     let Some(thrown) = fail.thrown else { panic!("a thrown value") };
     let Value::Map(map) = *thrown else { panic!("a map") };
     assert_eq!(map.get("code"), Some(&Value::str("ENOENT")));
+  }
+}
+
+#[cfg(unix)]
+fn mode_of(meta: &std::fs::Metadata) -> u32 {
+  use std::os::unix::fs::PermissionsExt;
+  meta.permissions().mode()
+}
+
+#[cfg(not(unix))]
+fn mode_of(meta: &std::fs::Metadata) -> u32 {
+  match meta.permissions().readonly() {
+    true => 0o444,
+    false => 0o644,
   }
 }

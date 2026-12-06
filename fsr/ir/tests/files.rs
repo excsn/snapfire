@@ -103,3 +103,39 @@ fn a_listener_hears_each_new_grant_and_each_revoke_once() {
   grants.revoke(&note);
   assert_eq!(*heard.lock().unwrap(), [("note.md".to_owned(), true), ("note.md".to_owned(), false)]);
 }
+
+#[test]
+fn a_file_is_read_as_bytes_removed_and_given_a_mode_inside_the_roots() {
+  use std::os::unix::fs::PermissionsExt;
+  let (root, ambient) = app();
+  std::fs::write(root.join("app/content/blob.bin"), [0u8, 159, 146, 150, 255]).unwrap();
+  assert_eq!(call(&ambient, "file.readBytes", &[Value::str("content/blob.bin")]).unwrap(), Value::Bytes(vec![0, 159, 146, 150, 255]), "bytes that are not UTF-8 stay as they are");
+  call(&ambient, "file.chmod", &[Value::str("content/blob.bin"), Value::int(0o640)]).unwrap();
+  assert_eq!(std::fs::metadata(root.join("app/content/blob.bin")).unwrap().permissions().mode() & 0o777, 0o640);
+  let Value::Map(stat) = call(&ambient, "file.stat", &[Value::str("content/blob.bin")]).unwrap() else { panic!("stat is an object") };
+  let mode = match stat.get("mode") {
+    Some(Value::F64(mode)) => *mode as u32,
+    Some(Value::Int(mode)) => *mode as u32,
+    other => panic!("mode: {other:?}"),
+  };
+  assert_eq!(mode & 0o777, 0o640, "stat's mode carries the permissions as fs.stat's does");
+  call(&ambient, "file.remove", &[Value::str("content/blob.bin")]).unwrap();
+  assert!(!root.join("app/content/blob.bin").exists());
+  let gone = call(&ambient, "file.remove", &[Value::str("content/blob.bin")]).unwrap_err();
+  assert!(gone.contains("ENOENT") || gone.contains("no such file"), "removing what is not there fails as unlink does: {gone}");
+  assert!(call(&ambient, "file.remove", &[Value::str("secret.toml")]).unwrap_err().contains("[files] roots"));
+  assert!(call(&ambient, "file.chmod", &[Value::str("secret.toml"), Value::int(0o600)]).unwrap_err().contains("[files] roots"));
+}
+
+#[test]
+fn a_file_is_hashed_in_chunks_to_the_digest_of_its_bytes() {
+  let (root, ambient) = app();
+  let big: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
+  std::fs::write(root.join("app/content/big.bin"), &big).unwrap();
+  let whole = call(&ambient, "crypto.digest", &[Value::str("sha256"), Value::str("hex"), Value::Bytes(big.clone())]).unwrap();
+  assert_eq!(call(&ambient, "file.digest", &[Value::str("content/big.bin"), Value::str("sha256"), Value::str("hex")]).unwrap(), whole, "the file's digest is the digest of its bytes");
+  let Value::Str(base64) = call(&ambient, "file.digest", &[Value::str("content/big.bin"), Value::str("sha256"), Value::str("base64")]).unwrap() else { panic!("a digest is text") };
+  assert_eq!(base64.len(), 44);
+  let refused = call(&ambient, "file.digest", &[Value::str("content/big.bin"), Value::str("whirlpool"), Value::str("hex")]).unwrap_err();
+  assert!(refused.contains("whirlpool"), "{refused}");
+}

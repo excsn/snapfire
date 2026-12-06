@@ -26,6 +26,8 @@ export interface FileStat {
     isDirectory: boolean;
     size: number;
     mtimeMs: number;
+    /** The type and permission bits as `fs.stat` gives them; `mode & 0o777` is the permissions. */
+    mode: number;
 }
 /** The files a host body reads and writes: the directories `[files] roots` names on a web host and the machine a terminal program runs on. A failure throws an `Error` whose `code` is the POSIX name, `ENOENT` for a missing file. Host only. */
 export declare const file: {
@@ -43,6 +45,14 @@ export declare const file: {
     }): void;
     /** What is at `path`: whether it is a file or a directory, its size in bytes and when it last changed. */
     stat(path: string): FileStat;
+    /** The file's bytes as they are. */
+    readBytes(path: string): Uint8Array;
+    /** Deletes the file, as `unlink` does; one that is not there throws `ENOENT`. */
+    remove(path: string): void;
+    /** Sets the file's permission bits, such as `0o644`. */
+    chmod(path: string, mode: number): void;
+    /** The hash of the file's bytes, read in chunks so a large file is never held whole: `sha256`, `sha512`, `sha384` or `sha224`, as `hex`, `base64` or `utf8`. */
+    digest(path: string, algorithm: string, encoding: string): string;
 };
 /** One file of a collection, as `generated/content.ts` lists it. */
 export interface CollectionEntry<Meta = Record<string, unknown>> {
