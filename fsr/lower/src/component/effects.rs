@@ -376,6 +376,11 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
 
   /// A statement at the top of a terminal effect: a timer it starts, from a `mount` handler as a timer a handler starts does, so its callback holds the values of the render that ran the effect; a call to one of its functions, which runs on mount; or a call made for its effect, which the terminal cannot run.
   pub(super) fn effect_start(&mut self, e: &'p js::Expression<'p>, span: Span) -> Lowered<()> {
+    // `void f()` is `f()` run for what it does.
+    let e = match e {
+      js::Expression::UnaryExpression(unary) if unary.operator == js::UnaryOperator::Void => &unary.argument,
+      e => e,
+    };
     if timer_call(e).is_some() {
       let body = self.handler_fn(&[], FunctionBody::Expr(e), span)?;
       self.lowered_handlers.push(Handler { event: snapfire_fsr_ir::host::Event::Mount.name(), body });

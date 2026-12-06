@@ -1555,3 +1555,13 @@ fn a_component_reads_a_context_the_file_that_places_it_exports() {
   let mut session = Session::open(&app).unwrap_or_else(|why| panic!("{why}"));
   assert_eq!(first_line(&mut session), "given 2");
 }
+
+#[test]
+fn an_effect_runs_an_async_function_called_in_place_under_void() {
+  let page = "import { useEffect, useState } from \"react\";\nimport { Text } from \"@snapfire/fsr/terminal/ink\";\n\nconst load = async (ok: boolean): Promise<string[]> => {\n  await Promise.resolve(0);\n  if (!ok) throw new Error(\"offline\");\n  return [\"a\", \"b\"];\n};\n\nfunction Shown({ ok }: { ok: boolean }) {\n  const [state, setState] = useState<{ status: string; shown: string }>({ status: \"loading\", shown: \"\" });\n  useEffect(() => {\n    void (async () => {\n      try {\n        const entries = await load(ok);\n        setState({ status: \"loaded\", shown: entries.join(\",\") });\n      } catch ($caught1) {\n        const err = $caught1 as Error;\n        setState({ status: \"error\", shown: err.message });\n      }\n    })();\n  }, []);\n  return <Text>{state.status} {state.shown}</Text>;\n}\n\nexport default function Page() {\n  return (\n    <>\n      <Shown ok={true} />\n      <Shown ok={false} />\n    </>\n  );\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  session.view().unwrap();
+  let drawn = snapfire_fsr_terminal::render(&session.view().unwrap(), 40);
+  let lines: Vec<String> = drawn.lines().iter().map(|line| line.trim_end().to_owned()).collect();
+  assert_eq!(lines, ["loaded a,b", "error offline"]);
+}
