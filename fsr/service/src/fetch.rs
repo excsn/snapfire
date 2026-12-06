@@ -1,5 +1,6 @@
 //! The built-in fetch service: `fetch(url, init)` in a body is a call to [`FETCH_SERVICE`]'s [`FETCH_METHOD`], so it goes through the service layer's interceptors, data cache and traces like any backend call. Its transport reaches only the origins it was given and answers the `Response` value a body reads `status`, `ok`, `text()` and `json()` from.
 
+#[cfg(feature = "http")]
 use snapfire_fsr_core::Value;
 
 use crate::contract::{Contract, Field, Method, Service, Type};
@@ -49,6 +50,7 @@ pub fn origin_of(url: &str) -> Option<String> {
 }
 
 /// What `init` asks for: the method, the headers in order and the body's bytes.
+#[cfg(feature = "http")]
 fn request_of(init: Option<&Value>) -> Result<(String, Vec<(String, String)>, Option<Vec<u8>>), String> {
   let Some(Value::Map(init)) = init else { return Ok(("GET".to_owned(), Vec::new(), None)) };
   let method = match init.get("method") {
@@ -82,6 +84,7 @@ fn request_of(init: Option<&Value>) -> Result<(String, Vec<(String, String)>, Op
   Ok((method, headers, body))
 }
 
+#[cfg(feature = "http")]
 fn text_of(value: &Value) -> Result<String, String> {
   match value {
     Value::Str(text) => Ok(text.to_string()),
