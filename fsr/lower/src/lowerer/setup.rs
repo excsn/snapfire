@@ -264,6 +264,18 @@ let m = m_expr.as_member_expression().expect("matched as a member");
       out.append(&mut self.extra_lets);
       if var.kind == js::VariableDeclarationKind::Const {
         self.note_methods(decl);
+      } else if !matches!(decl.id, js::BindingPattern::BindingIdentifier(_)) {
+        // Each name a `let` pattern declares is a variable of its own, which a later statement may assign.
+        let mut declared = Vec::new();
+        crate::parse::pattern_names(&decl.id, &mut declared);
+        for name in declared.into_iter().map(|id| id.name.to_string()) {
+          let Some(at) = self.scope.iter().rposition(|(bound, _)| *bound == name) else { continue };
+          if matches!(&self.scope[at].1, Expr::Var(var) if *var == name) {
+            continue;
+          }
+          let part = std::mem::replace(&mut self.scope[at].1, Expr::Var(name.clone()));
+          out.push(Stmt::Let { name, expr: part });
+        }
       }
     }
     Ok(())
