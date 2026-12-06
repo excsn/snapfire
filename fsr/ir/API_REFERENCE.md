@@ -517,6 +517,7 @@ Building:
 
 * `with_clock(clock: Arc<dyn Clock>) -> Interpreter`: the default with `clock`.
 * `with_extensions(self, extensions: Arc<Extensions>) -> Interpreter`: answers `Expr::Ext` from `extensions` in place of the standard library alone.
+* `with_closures(self, closures: Closures) -> Interpreter`: each `island_step` starts its table of functions from `closures`, those of the step whose continuation or timer it runs, so a function value the carry holds names the function it named.
 * `extensions(&self) -> &Arc<Extensions>`
 * `with_catalogs(self, catalogs: Option<Arc<Catalogs>>) -> Interpreter`: the message catalogs every `Ambient` carries. With none, every `i18n.t` key answers as itself.
 * `catalogs(&self) -> Option<&Arc<Catalogs>>`
@@ -733,12 +734,19 @@ A component rendered as an island. `Debug`, `Clone`, `PartialEq`, `#[non_exhaust
 
 What `island_step` answers. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
 
-* `pub struct Stepped { pub state: ValueMap, pub store: ValueMap, pub rendered: Rendered, pub acts: Vec<(String, Value)>, pub components: Vec<(String, String)>, pub emitted: Vec<Emitted>, pub cells: ValueMap }`
+* `pub struct Stepped { pub state: ValueMap, pub store: ValueMap, pub rendered: Rendered, pub acts: Vec<(String, Value)>, pub components: Vec<(String, String)>, pub emitted: Vec<Emitted>, pub cells: ValueMap, pub closures: Closures }`
 * `store`: the store keys the handler wrote, with their values.
 * `acts`: every `Act` the handler ran, in order, as `(action id, input)`. Each input is evaluated where its statement stood. The interpreter dispatches nothing itself.
 * `components`: each component the render entered, by its `HandlerRef` path and its module, root first.
 * `emitted`: each value the render and the handler handed the host with `Builtin::Emit`, in order.
 * `cells`: each module cell's value as the step left it, by key.
+* `closures`: the functions the step made, when an act it issued carries values to a later run (its input holds `carry`). A function value is its place in this table, so the run that continues the act starts from it with `Interpreter::with_closures`. Empty otherwise.
+
+### Closures
+
+The functions one step made, opaque to a host. `Clone`, `Default`, `Debug`, `PartialEq` (two are equal when they share the table).
+
+* `is_empty(&self) -> bool`, `len(&self) -> usize`
 
 ### Emitted
 
