@@ -119,12 +119,15 @@ where
   W: FnOnce(Window) -> Result<(), E> + Send + 'static,
   E: From<Error> + Send + 'static,
 {
-  run_sized(name, scheme, files, WindowSize::default(), work)
+  run_sized(name, scheme, files, WindowSize::default(), snapfire_fsr_host::ext::FileGrants::default(), work)
 }
 
 /// `run_opening` with the window opened at `size` the first time and kept
 /// to its minimum. Later launches open it where and as large as it closed.
-pub fn run_sized<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, size: WindowSize, work: W) -> Result<(), E>
+/// Each path the page is handed, by a dialog, by the system or from what the
+/// application remembered, is granted in `grants`, the list the host's `file`
+/// reaches outside its roots; the remembered ones are granted as the window opens.
+pub fn run_sized<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, size: WindowSize, grants: snapfire_fsr_host::ext::FileGrants, work: W) -> Result<(), E>
 where
   W: FnOnce(Window) -> Result<(), E> + Send + 'static,
   E: From<Error> + Send + 'static,
@@ -195,6 +198,11 @@ where
   let mut menus = menus::Menus::install(name, tools, event_loop.create_proxy(), &shown).map_err(E::from)?;
   let mut opened = Opened::default();
   let folders = Folders::here(name);
+  if let Some(kept) = &folders {
+    for path in kept.paths().into_iter().chain(kept.files()) {
+      grants.grant(&path);
+    }
+  }
   opened.push(files);
 
   let mut closed = false;
@@ -233,7 +241,7 @@ where
       },
       Event::UserEvent(Shown::Bridge(body)) => {
         let (id, result) = match bridge_call(&body) {
-          Ok(call) => (Some(call.id), bridge::answer(call.method, &mut opened, folders.as_ref(), &mut menus)),
+          Ok(call) => (Some(call.id), bridge::answer(call.method, &mut opened, folders.as_ref(), &mut menus, &grants)),
           Err((id, why)) => (id, Err(why)),
         };
         if let Some(id) = id {

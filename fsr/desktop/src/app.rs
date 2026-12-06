@@ -93,8 +93,9 @@ impl Desktop {
     }
     #[cfg(target_os = "macos")]
     crate::scripting::install(host.tools(), runtime.clone());
+    let grants = host.file_grants();
     let handler = scheme(host, runtime, self.cookies, self.log);
-    crate::run_sized(&self.name, Some(handler), self.files, self.size, |window| {
+    crate::run_sized(&self.name, Some(handler), self.files, self.size, grants, |window| {
       let (closed, waiting) = std::sync::mpsc::channel::<()>();
       window.on_close(move || {
         let _ = closed.send(());

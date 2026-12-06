@@ -86,8 +86,10 @@ Which of a list of paths this process can read. The folders to ask the user for 
 ### run
 
 * `run<W, E>(name: &str, scheme: Option<Handler>, work: W) -> Result<(), E>` where `W: FnOnce(Window) -> Result<(), E> + Send + 'static` and `E: From<Error> + Send + 'static`: `run_opening` with no files.
-* `run_opening<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, work: W) -> Result<(), E>`: `run_sized` with `WindowSize::default()`.
-* `run_sized<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, size: WindowSize, work: W) -> Result<(), E>`: runs `work` on its own thread and the window on the calling thread. `Desktop::run` and the CLI's `--desktop` windows call it with `[desktop]`'s size.
+* `run_opening<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, work: W) -> Result<(), E>`: `run_sized` with `WindowSize::default()` and a grant list of its own.
+* `run_sized<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, size: WindowSize, grants: FileGrants, work: W) -> Result<(), E>`: runs `work` on its own thread and the window on the calling thread. `Desktop::run` and the CLI's `--desktop` windows call it with `[desktop]`'s size.
+  * Each path the bridge hands the page is granted in `grants`: what `openFile`, `openFolder`, `saveFile`, `takeOpenedFiles`, `allowedFolders` and `rememberedFiles` answer, the paths `remember` takes and what `requestAccess` answers as readable. `forgetFolder` revokes its folder. The remembered folders and files are granted as the window opens.
+  * `Desktop::run` passes its host's `Host::file_grants`. A window made before its host passes a list it then gives to `HostBuilder::file_grants`.
 * With `scheme` the window opens `SCHEME_URL` answered by it. Without, it shows a waiting page until `Window::open`.
 * `files` and every file macOS opens with the app wait in an `Opened` for the page to take.
 * Returns the work's result when the work ends. It also returns when the window closes and the stop the work registered has run. With no stop registered, a closed window returns `Ok(())` at once.

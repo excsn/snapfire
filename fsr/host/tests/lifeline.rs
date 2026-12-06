@@ -54,3 +54,51 @@ fn a_host_stops_when_its_lifeline_closes() {
   }
   assert!(stopped.is_some(), "the server still runs after its lifeline closed");
 }
+
+/// Set on the copy of the grant test that plays the server.
+const GRANTING: &str = "FSR_HOST_LIFELINE_TEST_GRANTING";
+
+const GRANT_TEST: &str = "a_host_takes_a_grant_written_on_its_lifeline";
+
+#[test]
+fn a_host_takes_a_grant_written_on_its_lifeline() {
+  use std::io::Write;
+  if let Some(dir) = std::env::var_os(GRANTING) {
+    let host = Host::from(Path::new(&dir).join("app.toml")).unwrap().build().unwrap();
+    println!("built");
+    let until = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < until {
+      if let Some(path) = host.file_grants().granted().first() {
+        println!("granted {}", path.display());
+        return;
+      }
+      std::thread::sleep(Duration::from_millis(20));
+    }
+    println!("nothing granted");
+    return;
+  }
+  let scratch = Scratch::new("host-lifeline-grant");
+  let dir = scratch.join("app");
+  std::fs::create_dir_all(dir.join("generated")).unwrap();
+  std::fs::write(dir.join("generated/plan.sexp"), snapfire_fsr_plan::Manifest::from_text("(plan 2)\n").unwrap().to_sexpr()).unwrap();
+  std::fs::write(dir.join("app.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n").unwrap();
+  let picked = scratch.join("elsewhere/picked.md");
+  std::fs::create_dir_all(picked.parent().unwrap()).unwrap();
+  std::fs::write(&picked, "picked").unwrap();
+  let mut server = Command::new(std::env::current_exe().unwrap())
+    .args(["--exact", GRANT_TEST, "--nocapture"])
+    .env(GRANTING, &dir)
+    .env(LIFELINE, "1")
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .spawn()
+    .unwrap();
+  let mut lines = BufReader::new(server.stdout.take().unwrap()).lines().map_while(Result::ok);
+  assert!(lines.any(|line| line == "built"), "the server built its host");
+  let mut stdin = server.stdin.take().unwrap();
+  stdin.write_all(snapfire_fsr_host::grant_line(&picked, true).as_bytes()).unwrap();
+  stdin.flush().unwrap();
+  let heard = lines.find(|line| line.starts_with("granted") || line == "nothing granted").unwrap_or_default();
+  let _ = server.wait();
+  assert_eq!(heard, format!("granted {}", picked.canonicalize().unwrap().display()));
+}

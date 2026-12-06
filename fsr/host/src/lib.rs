@@ -117,7 +117,7 @@ pub use probe::{Candidate, Probe, ReloadCheck};
 pub use service_provider::ServiceProvider;
 pub use remote::ServiceSessionStore;
 pub use report::{Brief, CrawlReport, HostReport, SiteReport, TlsReport};
-pub use lifeline::LIFELINE;
+pub use lifeline::{grant_line, LIFELINE};
 pub use serve::{HostService, shutdown_signal};
 pub use snapfire_fsr_core::ext::{self, Ambient, Catalogs, Fail, FailureKind, Reach};
 

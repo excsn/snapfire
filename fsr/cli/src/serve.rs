@@ -75,11 +75,12 @@ pub fn run(app: &Path, options: ServeOptions) -> Result<(), BuildError> {
       }
       return scheming(&app, options, section.cookies);
     }
-    return crate::desktop::run_sized(&crate::desktop::name(&app), None, Vec::new(), crate::desktop::size(&app), move |window| {
-      serving(&app, options, move |bound, tls| crate::desktop::url(bound, tls).map(|url| window.open(url)))
+    let grants = snapfire_fsr_host::ext::FileGrants::default();
+    return crate::desktop::run_sized(&crate::desktop::name(&app), None, Vec::new(), crate::desktop::size(&app), grants.clone(), move |window| {
+      serving(&app, options, grants, move |bound, tls| crate::desktop::url(bound, tls).map(|url| window.open(url)))
     });
   }
-  serving(app, options, |_, _| Ok(()))
+  serving(app, options, snapfire_fsr_host::ext::FileGrants::default(), |_, _| Ok(()))
 }
 
 /// `run` under `[desktop] serve = "scheme"`: the host answers the window's
@@ -111,7 +112,7 @@ fn scheming(app: &Path, options: ServeOptions, cookies: snapfire_fsr_host::confi
   let poll = Config::load(&root).ok().as_ref().and_then(snapfire_fsr_sites::poll_of);
   let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| BuildError::Serve(format!("runtime: {e}")))?;
   let handler = crate::desktop::scheme(host.clone(), runtime.handle().clone(), file, options.verbose);
-  crate::desktop::run_sized(&name, Some(handler), Vec::new(), crate::desktop::size(app), move |_window| {
+  crate::desktop::run_sized(&name, Some(handler), Vec::new(), crate::desktop::size(app), host.file_grants(), move |_window| {
     let _logging = logging;
     runtime.block_on(async move {
       snapfire_fsr_sites::watch(host, root, poll);
@@ -122,8 +123,8 @@ fn scheming(app: &Path, options: ServeOptions, cookies: snapfire_fsr_host::confi
 }
 
 /// `run`, telling `bound` the address it bound and whether it serves TLS.
-fn serving(app: &Path, options: ServeOptions, bound: impl FnOnce(&str, bool) -> Result<(), BuildError>) -> Result<(), BuildError> {
-  let (host, traces, _logging) = host_of(app, true, &options.mounts)?;
+fn serving(app: &Path, options: ServeOptions, grants: snapfire_fsr_host::ext::FileGrants, bound: impl FnOnce(&str, bool) -> Result<(), BuildError>) -> Result<(), BuildError> {
+  let (host, traces, _logging) = snapfire_fsr_sites::serve::host_granting(app, true, &options.mounts, grants).map_err(|e| BuildError::Serve(e.to_string()))?;
   let host = Arc::new(host);
   if options.verbose {
     print!("{}", host.report());

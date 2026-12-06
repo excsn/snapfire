@@ -273,6 +273,7 @@ The stock host over an application with no crate of its own, in module `serve`. 
 ### serve::host_of
 
 * `host_of(app: &Path, serve: bool, mounts: &[(String, PathBuf)]) -> Result<(Host, Option<Traces>, Option<LoggingGuard>), ServeError>`: the host over `app` with its `[sites]` table mounted.
+* `host_granting(app: &Path, serve: bool, mounts: &[(String, PathBuf)], grants: FileGrants) -> Result<(Host, Option<Traces>, Option<LoggingGuard>), ServeError>`: `host_of` with `file` reaching what `grants` holds, the list a desktop window made before the host grants into.
 * Refuses a configuration whose `[app] dir` names another directory.
 * With `serve`, sets the process's logging from the project's `fibre_logging.yaml`, else warnings and errors to stderr.
 * With `serve`, collects traces under `server.dev` or when the configuration exposes or inlines them. Without it, both `Option`s are `None`.

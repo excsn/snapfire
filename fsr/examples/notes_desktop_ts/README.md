@@ -40,7 +40,7 @@ const paths = await openFile({ filters: [{ name: "Notes", extensions: ["md", "tx
 if (paths) navigate(`/?path=${encodeURIComponent(paths[0])}`);
 ```
 
-The dialog can pick any file, but the host reads only under `[files] roots`. A note picked from `app/notes/` opens. A file anywhere else shows the refusal the loader caught.
+The dialog can pick any file and the note opens wherever it is: the window grants the host's `file` each path a dialog answers or the system opens the app with. A path typed into the address by hand, outside `[files] roots`, still shows the refusal the loader caught.
 
 ## Packaging it
 

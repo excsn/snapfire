@@ -87,3 +87,19 @@ fn a_granted_file_or_folder_is_reached_outside_the_roots_until_it_is_revoked() {
   assert!(call(&ambient, "file.read", &[path("folder/in.md")]).is_err(), "a revoked folder is refused again");
   assert_eq!(call(&ambient, "file.read", &[path("chosen/note.md")]).unwrap(), Value::str("picked\n"));
 }
+
+#[test]
+fn a_listener_hears_each_new_grant_and_each_revoke_once() {
+  let root = Scratch::new("heard");
+  root.write("chosen/note.md", "picked\n");
+  let grants = snapfire_fsr_core::ext::FileGrants::default();
+  let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
+  let into = heard.clone();
+  grants.on_change(move |path, granted| into.lock().unwrap().push((path.file_name().unwrap().to_string_lossy().into_owned(), granted)));
+  let note = root.join("chosen/note.md");
+  grants.grant(&note);
+  grants.grant(&note);
+  grants.revoke(&note);
+  grants.revoke(&note);
+  assert_eq!(*heard.lock().unwrap(), [("note.md".to_owned(), true), ("note.md".to_owned(), false)]);
+}

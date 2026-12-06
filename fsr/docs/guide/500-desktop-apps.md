@@ -71,6 +71,8 @@ async function save(name: string, folder: string) {
 }
 ```
 
+Every path the window hands the page is granted to the host's `file`, even outside `[files] roots`: the paths `openFile`, `openFolder` and `saveFile` answer, the files `onOpenFiles` delivers and what `remember` kept, which is granted again each time the window opens. A granted file is reached on its own and a granted folder with everything under it. `forgetFolder` takes its folder back. A path the page makes up itself, outside the roots and every grant, is still refused. Under `fsr dev --desktop` the server runs as its own process. The window tells it each grant on the pipe that keeps it alive, so a grant survives the server restarting after an edit.
+
 The same page runs in a browser, where every call but `isDesktop`, `onOpenFiles` and `onMenu` rejects with `<name> runs only in an fsr --desktop window`. Check `isDesktop()` and fall back, as `open` does above with a hidden `<input type="file">`. The calls run in the browser, so a component that makes them is an island. `isDesktop()` is false during a server render, so read it in an event handler or an effect rather than while rendering. The client's usage guide and reference have every option.
 
 ## Files opened from Finder

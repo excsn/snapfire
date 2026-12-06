@@ -1161,16 +1161,40 @@ struct Server {
   refusal: Option<RefusalPage>,
   /// Why the child stopped, until the port shows it.
   exited: Option<String>,
+  /// The paths the desktop window granted, which every child is told on its lifeline as it starts and as they change.
+  grants: Option<snapfire_fsr_host::ext::FileGrants>,
+  /// The running child's lifeline, which `grants` writes to.
+  lifeline: Arc<parking_lot::Mutex<Option<ChildStdin>>>,
 }
 
 impl Server {
+  fn new(grants: Option<snapfire_fsr_host::ext::FileGrants>) -> Self {
+    let lifeline: Arc<parking_lot::Mutex<Option<ChildStdin>>> = Arc::default();
+    if let Some(grants) = &grants {
+      let told = lifeline.clone();
+      grants.on_change(move |path, granted| {
+        if let Some(stdin) = told.lock().as_mut() {
+          let _ = stdin.write_all(snapfire_fsr_host::grant_line(path, granted).as_bytes()).and_then(|()| stdin.flush());
+        }
+      });
+    }
+    Self { child: None, refusal: None, exited: None, grants, lifeline }
+  }
+
   fn restart(&mut self, project: &Project, executable: Option<&Path>) {
     self.stop();
     self.refusal = None;
     match project.spawn(executable) {
-      Ok(child) => {
+      Ok(mut child) => {
         if project.verbose {
           println!("dev: server started, pid {}", child.id());
+        }
+        if let Some(grants) = &self.grants {
+          if let Some(mut stdin) = child.stdin.take() {
+            let told = grants.granted().iter().map(|path| snapfire_fsr_host::grant_line(path, true)).collect::<String>();
+            let _ = stdin.write_all(told.as_bytes()).and_then(|()| stdin.flush());
+            *self.lifeline.lock() = Some(stdin);
+          }
         }
         self.child = Some(child);
       }
@@ -1179,6 +1203,7 @@ impl Server {
   }
 
   fn stop(&mut self) {
+    drop(self.lifeline.lock().take());
     if let Some(mut child) = self.child.take() {
       let _ = child.kill();
       let _ = child.wait();
@@ -1357,12 +1382,15 @@ pub fn run(app: &Path, options: DevOptions) -> Result<(), BuildError> {
   if options.desktop {
     let app = app.to_path_buf();
     let size = crate::desktop::size(&app);
-    return crate::desktop::run_sized(&crate::desktop::name(&app), None, Vec::new(), size, move |window| watching(&app, options, Some(window)));
+    let grants = snapfire_fsr_host::ext::FileGrants::default();
+    return crate::desktop::run_sized(&crate::desktop::name(&app), None, Vec::new(), size, grants.clone(), move |window| watching(&app, options, Some((window, grants))));
   }
   watching(app, options, None)
 }
 
-fn watching(app: &Path, options: DevOptions, window: Option<Window>) -> Result<(), BuildError> {
+fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fsr_host::ext::FileGrants)>) -> Result<(), BuildError> {
+  let grants = window.as_ref().map(|(_, grants)| grants.clone());
+  let window = window.map(|(window, _)| window);
   let project = Project::open(app, options)?;
   let (tx, rx) = unbounded::<Msg>();
   #[cfg(feature = "desktop")]
@@ -1397,7 +1425,7 @@ fn watching(app: &Path, options: DevOptions, window: Option<Window>) -> Result<(
     watch(&mut watcher, &mut watching, path)?;
   }
 
-  let mut server = Server { child: None, refusal: None, exited: None };
+  let mut server = Server::new(grants);
   let mut told_types = String::new();
   let root = project.root();
   let sites: Vec<String> = project.apps[1..].iter().map(|app| app.dir.strip_prefix(&root).unwrap_or(&app.dir).display().to_string()).collect();
@@ -2630,7 +2658,8 @@ mod server_tests {
 
   /// Polls until the child has been seen to exit, returning what `poll` said then.
   fn polled(command: &str) -> Result<(), BuildError> {
-    let mut server = Server { child: Some(Command::new(command).spawn().unwrap()), refusal: None, exited: None };
+    let mut server = Server::new(None);
+    server.child = Some(Command::new(command).spawn().unwrap());
     for _ in 0..500 {
       let result = server.poll();
       if server.child.is_none() {

@@ -534,11 +534,12 @@ The directories a web host's bodies may read and write. `Debug`, `Clone`, `Parti
 
 ### `FileGrants`
 
-The paths a person chose outside the roots, in a dialog or by opening them with the application. A granted file is reached alone and a granted folder with everything under it. `Debug`, `Clone`, `Default`. A clone shares the list. Two are equal when they share it.
+The paths a person chose outside the roots, in a dialog or by opening them with the application. A granted file is reached alone and a granted folder with everything under it. `Debug`, `Clone`, `Default`. `grant` and `revoke` tell each listener. A clone shares the list. Two are equal when they share it.
 
 * `pub fn grant(&self, path: &Path)`: `path` is absolute. Links are followed as far as it exists.
 * `pub fn revoke(&self, path: &Path)`: takes back the grant of `path`. A grant of something under it stays.
 * `pub fn granted(&self) -> Vec<PathBuf>`: each granted path with links followed, in the order granted.
+* `pub fn on_change(&self, listener: impl Fn(&Path, bool) + Send + Sync + 'static)`: calls `listener` with each path granted (`true`) or taken back (`false`) from then on. A grant of a path already granted and a revoke of one that was not are not heard.
 
 ### `Table`
 

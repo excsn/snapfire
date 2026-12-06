@@ -48,6 +48,11 @@ pub fn builder_with_mounts(root: &Path, mounts: &[(String, PathBuf)]) -> Result<
 /// errors to stderr. Traces are collected under `server.dev` or when the
 /// configuration exposes or inlines them.
 pub fn host_of(app: &Path, serve: bool, mounts: &[(String, PathBuf)]) -> Result<(Host, Option<Traces>, Option<LoggingGuard>), ServeError> {
+  host_granting(app, serve, mounts, snapfire_fsr_host::ext::FileGrants::default())
+}
+
+/// `host_of`, with `file` reaching what `grants` holds outside the `[files]` roots: the list a desktop window made before the host grants into.
+pub fn host_granting(app: &Path, serve: bool, mounts: &[(String, PathBuf)], grants: snapfire_fsr_host::ext::FileGrants) -> Result<(Host, Option<Traces>, Option<LoggingGuard>), ServeError> {
   let given = app.canonicalize().map_err(|e| ServeError(format!("{}: {e}", app.display())))?;
   let root = project_root(&given);
   let builder = match mounts.is_empty() {
@@ -71,7 +76,7 @@ pub fn host_of(app: &Path, serve: bool, mounts: &[(String, PathBuf)]) -> Result<
   };
   let builder = crate::mountable(builder);
   let builder = crate::mount_all(builder).map_err(|e| ServeError(e.to_string()))?;
-  let host = builder.traces(traces.clone()).build().map_err(|e| ServeError(e.to_string()))?;
+  let host = builder.traces(traces.clone()).file_grants(grants).build().map_err(|e| ServeError(e.to_string()))?;
   Ok((host, traces, logging))
 }
 

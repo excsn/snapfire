@@ -1383,7 +1383,8 @@ What a document gains from the manifest:
   * Connections already up keep the certificate they started on.
   * A file that will not read leaves the running certificate in place.
   * `serve_listener` calls it on the configured signal. Does nothing without `[server.tls]`.
-* `LIFELINE: &str = "FSR_HOST_LIFELINE"`: set in a host's environment, `HostBuilder::build` watches stdin. When stdin closes the process sends itself SIGTERM, then exits after five seconds.
+* `LIFELINE: &str = "FSR_HOST_LIFELINE"`: set in a host's environment, `HostBuilder::build` watches stdin. When stdin closes the process sends itself SIGTERM, then exits after five seconds. Each `grant_line` read from stdin before then is applied to the host's `file_grants`.
+* `grant_line(path: &Path, granted: bool) -> String`: the line written to a host's lifeline that grants `path`. With `granted` false it takes `path` back. `fsr dev --desktop` writes one for each grant its window makes and replays them all to each server it starts.
 
 ### tools
 

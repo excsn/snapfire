@@ -461,32 +461,63 @@ impl FileRoots {
 }
 
 /// The paths a person chose outside the roots, in a dialog or by opening them with the application: a file is reached alone, a folder with everything under it. A clone shares the list. Two are equal when they share it.
-#[derive(Debug, Clone, Default)]
-pub struct FileGrants(Arc<parking_lot::RwLock<Vec<std::path::PathBuf>>>);
+#[derive(Clone, Default)]
+pub struct FileGrants(Arc<parking_lot::RwLock<Granted>>);
+
+#[derive(Default)]
+struct Granted {
+  paths: Vec<std::path::PathBuf>,
+  listeners: Vec<Arc<dyn Fn(&std::path::Path, bool) + Send + Sync>>,
+}
 
 impl FileGrants {
-  /// Grants `path`, absolute, with links followed as far as it exists.
+  /// Grants `path`, absolute, with links followed as far as it exists. Each listener hears it with `true` when it was not granted already.
   pub fn grant(&self, path: &std::path::Path) {
     let real = real_ancestor(&lexical(path));
-    let mut held = self.0.write();
-    if !held.contains(&real) {
-      held.push(real);
-    }
+    let listeners = {
+      let mut held = self.0.write();
+      if held.paths.contains(&real) {
+        return;
+      }
+      held.paths.push(real.clone());
+      held.listeners.clone()
+    };
+    listeners.iter().for_each(|listener| listener(&real, true));
   }
 
-  /// Takes back the grant of `path`. A grant of something under it stays.
+  /// Takes back the grant of `path`. A grant of something under it stays. Each listener hears it with `false` when it was granted.
   pub fn revoke(&self, path: &std::path::Path) {
     let real = real_ancestor(&lexical(path));
-    self.0.write().retain(|held| *held != real);
+    let listeners = {
+      let mut held = self.0.write();
+      let before = held.paths.len();
+      held.paths.retain(|granted| *granted != real);
+      if held.paths.len() == before {
+        return;
+      }
+      held.listeners.clone()
+    };
+    listeners.iter().for_each(|listener| listener(&real, false));
   }
 
   /// Each granted path, links followed, in the order granted.
   pub fn granted(&self) -> Vec<std::path::PathBuf> {
-    self.0.read().clone()
+    self.0.read().paths.clone()
+  }
+
+  /// Calls `listener` with each path granted, `true`, or taken back, `false`, from now on: how a list made in one process reaches a host in another.
+  pub fn on_change(&self, listener: impl Fn(&std::path::Path, bool) + Send + Sync + 'static) {
+    self.0.write().listeners.push(Arc::new(listener));
   }
 
   fn reaches(&self, real: &std::path::Path) -> bool {
-    self.0.read().iter().any(|granted| real.starts_with(granted))
+    self.0.read().paths.iter().any(|granted| real.starts_with(granted))
+  }
+}
+
+impl std::fmt::Debug for FileGrants {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_tuple("FileGrants").field(&self.0.read().paths).finish()
   }
 }
 

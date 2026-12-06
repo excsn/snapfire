@@ -236,7 +236,39 @@ pub fn settle_script(id: u64, result: &Result<serde_json::Value, String>) -> Str
 }
 
 /// Answers a call on the main thread, which the open dialog needs on macOS.
-pub(crate) fn answer(method: Method, opened: &mut Opened, folders: Option<&crate::Folders>, menus: &mut crate::menus::Menus) -> Result<serde_json::Value, String> {
+/// Answers `method` and grants the host's bodies what the answer hands the page: see [`grants_of`].
+pub(crate) fn answer(method: Method, opened: &mut Opened, folders: Option<&crate::Folders>, menus: &mut crate::menus::Menus, grants: &snapfire_fsr_host::ext::FileGrants) -> Result<serde_json::Value, String> {
+  let asked = method.clone();
+  let answer = answered(method, opened, folders, menus)?;
+  let (granted, revoked) = grants_of(&asked, &answer);
+  for path in &granted {
+    grants.grant(path);
+  }
+  for path in &revoked {
+    grants.revoke(path);
+  }
+  Ok(answer)
+}
+
+/// The paths an answer to `method` lets the host's bodies reach, then the ones it takes back. Every path the person chose in a dialog, the system opened the application with or a remembered list names is granted, and only what the process can read of a `requestAccess`. `forgetFolder` takes its folder back.
+pub(crate) fn grants_of(method: &Method, answer: &serde_json::Value) -> (Vec<PathBuf>, Vec<PathBuf>) {
+  let listed = |value: &serde_json::Value| -> Vec<PathBuf> {
+    match value {
+      serde_json::Value::String(path) => vec![PathBuf::from(path)],
+      serde_json::Value::Array(items) => items.iter().filter_map(serde_json::Value::as_str).map(PathBuf::from).collect(),
+      _ => Vec::new(),
+    }
+  };
+  match method {
+    Method::OpenFile { .. } | Method::OpenFolder { .. } | Method::SaveFile { .. } | Method::TakeOpenedFiles | Method::AllowedFolders | Method::RememberedFiles => (listed(answer), Vec::new()),
+    Method::Remember { paths, .. } => (paths.iter().map(PathBuf::from).collect(), Vec::new()),
+    Method::RequestAccess { .. } => (listed(&answer["granted"]), Vec::new()),
+    Method::ForgetFolder { path } => (Vec::new(), vec![PathBuf::from(path)]),
+    _ => (Vec::new(), Vec::new()),
+  }
+}
+
+fn answered(method: Method, opened: &mut Opened, folders: Option<&crate::Folders>, menus: &mut crate::menus::Menus) -> Result<serde_json::Value, String> {
   let kept = || folders.ok_or_else(|| "desktop: no data directory to keep folders in".to_owned());
   match method {
     Method::OpenFile { multiple, filters } => {
@@ -349,4 +381,35 @@ pub fn folder_to_show(path: &Path) -> Option<PathBuf> {
     return Some(path.to_path_buf());
   }
   path.is_file().then(|| path.parent().map(Path::to_path_buf)).flatten()
+}
+
+#[cfg(test)]
+mod grant_tests {
+  use super::*;
+
+  fn paths(list: &[&str]) -> Vec<PathBuf> {
+    list.iter().map(PathBuf::from).collect()
+  }
+
+  #[test]
+  fn every_path_a_dialog_or_the_system_hands_the_page_is_granted_and_a_forgotten_folder_is_taken_back() {
+    let picked = serde_json::json!(["/Users/ada/a.md", "/Users/ada/b.md"]);
+    assert_eq!(grants_of(&Method::OpenFile { multiple: true, filters: Vec::new() }, &picked), (paths(&["/Users/ada/a.md", "/Users/ada/b.md"]), Vec::new()));
+    assert_eq!(grants_of(&Method::OpenFolder { title: None, directory: None, remember: false }, &serde_json::json!("/Users/ada/Art")), (paths(&["/Users/ada/Art"]), Vec::new()));
+    assert_eq!(grants_of(&Method::SaveFile { name: None, directory: None, filters: Vec::new() }, &serde_json::json!("/Users/ada/out.webp")), (paths(&["/Users/ada/out.webp"]), Vec::new()));
+    assert_eq!(grants_of(&Method::TakeOpenedFiles, &serde_json::json!(["/Users/ada/opened.md"])), (paths(&["/Users/ada/opened.md"]), Vec::new()));
+    assert_eq!(grants_of(&Method::AllowedFolders, &serde_json::json!(["/Users/ada/Kept"])), (paths(&["/Users/ada/Kept"]), Vec::new()));
+    assert_eq!(grants_of(&Method::RememberedFiles, &serde_json::json!(["/Users/ada/kept.ftpp"])), (paths(&["/Users/ada/kept.ftpp"]), Vec::new()));
+    assert_eq!(grants_of(&Method::Remember { paths: vec!["/Users/ada/r.md".to_owned()], create: false }, &serde_json::Value::Null), (paths(&["/Users/ada/r.md"]), Vec::new()));
+    let access = serde_json::json!({ "granted": ["/Users/ada/Art/hero.png"], "missing": ["/Users/ada/Music/x.ogg"], "absent": [] });
+    assert_eq!(grants_of(&Method::RequestAccess { paths: Vec::new(), reason: None }, &access), (paths(&["/Users/ada/Art/hero.png"]), Vec::new()), "only what the process can read");
+    assert_eq!(grants_of(&Method::ForgetFolder { path: "/Users/ada/Kept".to_owned() }, &serde_json::Value::Bool(true)), (Vec::new(), paths(&["/Users/ada/Kept"])));
+  }
+
+  #[test]
+  fn a_cancelled_dialog_and_a_call_that_names_no_path_grant_nothing() {
+    assert_eq!(grants_of(&Method::OpenFile { multiple: false, filters: Vec::new() }, &serde_json::Value::Null), (Vec::new(), Vec::new()));
+    assert_eq!(grants_of(&Method::OpenExternal { url: "https://example.com".to_owned() }, &serde_json::Value::Null), (Vec::new(), Vec::new()));
+    assert_eq!(grants_of(&Method::ShowInFolder { path: "/Users/ada/a.md".to_owned() }, &serde_json::Value::Null), (Vec::new(), Vec::new()), "showing a file in Finder is no choice to open it");
+  }
 }

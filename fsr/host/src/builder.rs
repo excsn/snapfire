@@ -453,7 +453,7 @@ impl HostBuilder {
   }
 
   pub fn build(mut self) -> Result<Host, HostError> {
-    crate::lifeline::hold();
+    crate::lifeline::hold(self.file_grants.clone());
     let reload_checks = std::mem::take(&mut self.reload_checks);
     let traces = self.traces.take();
     let file_grants = self.file_grants.clone();
