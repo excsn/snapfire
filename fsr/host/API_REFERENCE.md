@@ -816,6 +816,7 @@ A built application as the host reads it.
   * `name` is `module.member`, as the `native(..)` declaration under `ext/` spells it.
   * A plan calling a name nothing registers fails `build` with `BindError::UnknownExtension`.
   * `Reach`, `Ambient`, `Fail`, `FailureKind` and `Catalogs` are re-exported from `snapfire_fsr_core::ext` at the crate root. The module itself is re-exported as `ext`.
+* `file_grants(self, grants: FileGrants) -> Self`: the list of paths granted outside the `[files]` roots, shared with whoever grants into it. A desktop window made before its host grants into a list given here. Without it the host has an empty list of its own.
 * `traces(self, traces: Option<trace::Traces>) -> Self`: the collector for `/__fsr/traces` under development and for `/__fsr/trace/{token}` on the paths `trace.expose` lists. Takes what the [collector functions](#collectors) return.
 * `island_handler<F, Fut>(self, module: impl Into<String>, name: impl Into<String>, f: F) -> Self where F: Fn(RequestCtx, IslandEvent) -> Fut, Fut: Future<Output = Result<Value, ActionError>>`: one handler of an island a template renders.
   * `module` is what the placement names. `name` is what its markup binds with `data-sf-on="click:<name>"`.
@@ -896,6 +897,7 @@ The running host: the tables a request reads and the sessions, which outlive a r
   * The identity the flow settles lands in `session`. The `Set-Cookie` comes back as a header.
   * A journey starts at `GET /auth/login`. A callback with no flow in progress is 400.
 * `async fn after_settled(&self)`: resolves once the work every request queued with `after` has finished.
+* `file_grants(&self) -> FileGrants`: the paths granted outside the `[files]` roots, which `file` reaches. A clone shares the list and a reload keeps it.
   * `handle` starts a request's work when its response body has ended or been dropped, on the tokio runtime it is polled on. Without a runtime the work is dropped with a warning.
   * `serve_until` waits for it after the connections close, within `server.shutdown_grace`.
 

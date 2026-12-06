@@ -48,6 +48,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`Ambient`](#ambient)
   * [`Taints`](#taints)
   * [`FileRoots`](#fileroots)
+  * [`FileGrants`](#filegrants)
   * [`Table`](#table)
   * [`Catalogs`](#catalogs)
   * [`Ty`, `Field` and `Signature`](#ty-field-and-signature)
@@ -523,11 +524,21 @@ The values one request marked as server only, each with its reason. `Debug`, `Cl
 
 The directories a web host's bodies may read and write. `Debug`, `Clone`, `PartialEq`, `Eq`.
 
-* `pub fn new(base: impl Into<PathBuf>, roots: Vec<PathBuf>) -> FileRoots`: `base` is the application's directory. Each root is relative to it or absolute.
+* `pub fn new(base: impl Into<PathBuf>, roots: Vec<PathBuf>) -> FileRoots`: `base` is the application's directory. Each root is relative to it or absolute. No grants.
+* `pub fn with_grants(self, grants: FileGrants) -> Self`: also reaching what `grants` holds, a list shared with whoever grants.
 * `pub fn roots(&self) -> &[PathBuf]`
+* `pub fn grants(&self) -> &FileGrants`
 * `pub fn place(&self, what: &str, path: &str) -> Result<PathBuf, Fail>`: `path` resolved against `base`, with `.` and `..` resolved.
-  * It must lie under a root once links are followed through its longest existing ancestor.
+  * It must lie under a root or a grant once links are followed through its longest existing ancestor.
   * Otherwise it is a `Forbidden` failure naming `[files] roots` and the roots by name. With no roots, the failure says the host reads and writes no files.
+
+### `FileGrants`
+
+The paths a person chose outside the roots, in a dialog or by opening them with the application. A granted file is reached alone and a granted folder with everything under it. `Debug`, `Clone`, `Default`. A clone shares the list. Two are equal when they share it.
+
+* `pub fn grant(&self, path: &Path)`: `path` is absolute. Links are followed as far as it exists.
+* `pub fn revoke(&self, path: &Path)`: takes back the grant of `path`. A grant of something under it stays.
+* `pub fn granted(&self) -> Vec<PathBuf>`: each granted path with links followed, in the order granted.
 
 ### `Table`
 

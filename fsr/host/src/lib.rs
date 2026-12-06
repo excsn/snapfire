@@ -344,6 +344,8 @@ pub struct Host {
   draining: tokio::sync::watch::Sender<bool>,
   /// The work requests left to run after their responses, still running.
   afters: Arc<after::AfterTasks>,
+  /// The paths granted outside the `[files]` roots, which every reload's tables share.
+  file_grants: snapfire_fsr_core::ext::FileGrants,
   /// The certificate the listener presents, `[server.tls]`; absent, the
   /// listener is plain TCP.
   #[cfg(feature = "tls")]
@@ -607,6 +609,7 @@ impl Host {
       server_modules,
       loader: None,
       traces: None,
+      file_grants: Default::default(),
       app: Some(app),
       services: None,
       rust_services: Vec::new(),
@@ -639,6 +642,11 @@ impl Host {
   }
 
   /// What the host bound, as of the last reload.
+  /// The paths a person chose outside the `[files]` roots, which `file` reaches: a desktop window grants each path a dialog answers. A clone shares the list, and a reload keeps it.
+  pub fn file_grants(&self) -> snapfire_fsr_core::ext::FileGrants {
+    self.file_grants.clone()
+  }
+
   pub fn report(&self) -> Arc<HostReport> {
     self.tables().report.clone()
   }

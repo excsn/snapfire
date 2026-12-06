@@ -14,6 +14,8 @@ pub(crate) struct RustService {
 pub struct HostBuilder {
   /// The trace collector, when one was installed. Served under development.
   pub(crate) traces: Option<trace::Traces>,
+  /// The paths granted outside the `[files]` roots, shared with the host built and every reload of it.
+  pub(crate) file_grants: snapfire_fsr_core::ext::FileGrants,
   pub(crate) artifact: Artifact,
   /// The shell plan's routes, intercepts, themes and sheets. Its other rows
   /// are the app's.
@@ -323,6 +325,12 @@ impl HostBuilder {
 
   /// The trace collector this host serves `/__fsr/traces` from under
   /// development. `trace::install` returns what goes here.
+  /// The list of paths granted outside the `[files]` roots that the host reads, for a desktop window made before the host that grants into it. A new builder starts with an empty list of its own.
+  pub fn file_grants(mut self, grants: snapfire_fsr_core::ext::FileGrants) -> Self {
+    self.file_grants = grants;
+    self
+  }
+
   pub fn traces(mut self, traces: Option<trace::Traces>) -> Self {
     self.traces = traces;
     self
@@ -448,6 +456,7 @@ impl HostBuilder {
     crate::lifeline::hold();
     let reload_checks = std::mem::take(&mut self.reload_checks);
     let traces = self.traces.take();
+    let file_grants = self.file_grants.clone();
     let reloader = self.reloader.take();
     let chosen_csrf = self.csrf.take();
     let chosen_codec = self.codec.take();
@@ -611,6 +620,7 @@ impl HostBuilder {
       shutdown_grace: std::time::Duration::from_secs(config.server.shutdown_grace),
       draining: tokio::sync::watch::Sender::new(false),
       afters: Default::default(),
+      file_grants,
       #[cfg(feature = "tls")]
       tls,
       #[cfg(feature = "tls")]
@@ -945,7 +955,7 @@ impl HostBuilder {
     if !site_reports.is_empty() {
       app = app.extension("content.collection", Reach::Body, snapfire_fsr_ir::std::content::collections(Ok(published)));
     }
-    app = app.files(Arc::new(snapfire_fsr_core::ext::FileRoots::new(config.app.clone(), config.files.roots.iter().map(std::path::PathBuf::from).collect())));
+    app = app.files(Arc::new(snapfire_fsr_core::ext::FileRoots::new(config.app.clone(), config.files.roots.iter().map(std::path::PathBuf::from).collect()).with_grants(self.file_grants.clone())));
     let catalog_rows = catalogs.rows();
     app = app.bearer_services(bearer_rows.iter().map(|(client, _)| client.clone()));
     let prerendered = self

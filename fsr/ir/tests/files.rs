@@ -58,3 +58,32 @@ fn a_host_naming_no_roots_reads_nothing_and_says_which_key_to_set() {
   let why = call(&ambient, "file.read", &[Value::str("content/a.md")]).unwrap_err();
   assert!(why.contains("no `[files] roots`"), "{why}");
 }
+
+#[test]
+fn a_granted_file_or_folder_is_reached_outside_the_roots_until_it_is_revoked() {
+  let root = Scratch::new("granted");
+  root.write("app/content/a.md", "# A\n");
+  root.write("chosen/note.md", "picked\n");
+  root.write("chosen/beside.md", "not picked\n");
+  root.write("folder/in.md", "inside\n");
+  let roots = FileRoots::new(root.join("app"), Vec::new());
+  let grants = roots.grants().clone();
+  let ambient = Ambient::default().files(Some(Arc::new(roots)));
+  let path = |rel: &str| Value::str(root.join(rel).to_string_lossy().into_owned());
+  let refused = call(&ambient, "file.read", &[path("chosen/note.md")]).unwrap_err();
+  assert!(refused.contains("[files] roots"), "{refused}");
+
+  grants.grant(&root.join("chosen/note.md"));
+  assert_eq!(call(&ambient, "file.read", &[path("chosen/note.md")]).unwrap(), Value::str("picked\n"));
+  assert!(call(&ambient, "file.read", &[path("chosen/beside.md")]).is_err(), "a granted file reaches nothing beside it");
+
+  grants.grant(&root.join("folder"));
+  assert_eq!(call(&ambient, "file.read", &[path("folder/in.md")]).unwrap(), Value::str("inside\n"));
+  call(&ambient, "file.write", &[path("folder/new.md"), Value::str("made")]).unwrap();
+  assert_eq!(std::fs::read_to_string(root.join("folder/new.md")).unwrap(), "made");
+  assert!(call(&ambient, "file.read", &[path("folder/../chosen/beside.md")]).is_err(), "a granted folder reaches nothing outside it");
+
+  grants.revoke(&root.join("folder"));
+  assert!(call(&ambient, "file.read", &[path("folder/in.md")]).is_err(), "a revoked folder is refused again");
+  assert_eq!(call(&ambient, "file.read", &[path("chosen/note.md")]).unwrap(), Value::str("picked\n"));
+}

@@ -648,7 +648,8 @@ impl Host {
   }
 
   /// The candidate's tables, assembled and checked the way a boot checks them.
-  fn candidate(&self, builder: HostBuilder) -> Result<Tables, HostError> {
+  fn candidate(&self, mut builder: HostBuilder) -> Result<Tables, HostError> {
+    builder.file_grants = self.file_grants.clone();
     let (tables, config) = builder.assemble()?;
     let shape = session_shape(&config);
     if shape != self.session_shape {

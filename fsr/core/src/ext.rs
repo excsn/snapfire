@@ -410,33 +410,47 @@ impl PartialEq for Taints {
 
 impl Eq for Taints {}
 
-/// The directories a web host's bodies read and write. A relative path is resolved against `base`, the application's directory. A path outside every root is refused once links are followed.
+/// The directories a web host's bodies read and write. A relative path is resolved against `base`, the application's directory. A path outside every root and every grant is refused once links are followed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileRoots {
   base: std::path::PathBuf,
   roots: Vec<std::path::PathBuf>,
+  grants: FileGrants,
 }
 
 impl FileRoots {
-  /// `roots` relative to `base` or absolute.
+  /// `roots` relative to `base` or absolute, with no grants.
   pub fn new(base: impl Into<std::path::PathBuf>, roots: Vec<std::path::PathBuf>) -> Self {
     let base = base.into();
     let roots = roots.into_iter().map(|root| lexical(&base.join(root))).collect();
-    Self { base, roots }
+    Self { base, roots, grants: FileGrants::default() }
+  }
+
+  /// These roots reaching what `grants` holds too, a list shared with whoever grants.
+  pub fn with_grants(mut self, grants: FileGrants) -> Self {
+    self.grants = grants;
+    self
   }
 
   pub fn roots(&self) -> &[std::path::PathBuf] {
     &self.roots
   }
 
-  /// `path` resolved against the application, when it falls under a root once links are followed; why not otherwise.
+  pub fn grants(&self) -> &FileGrants {
+    &self.grants
+  }
+
+  /// `path` resolved against the application, when it falls under a root or a grant once links are followed; why not otherwise.
   pub fn place(&self, what: &str, path: &str) -> Result<std::path::PathBuf, Fail> {
+    let placed = lexical(&self.base.join(path));
+    let real = real_ancestor(&placed);
+    if self.grants.reaches(&real) {
+      return Ok(placed);
+    }
     let named: Vec<String> = self.roots.iter().map(|root| root.strip_prefix(&self.base).unwrap_or(root).to_string_lossy().into_owned()).collect();
     if self.roots.is_empty() {
       return Err(Fail::new(FailureKind::Forbidden, format!("{what}({path:?}): no `[files] roots` in the configuration, so this host reads and writes no files; name the directories under `[files]`")));
     }
-    let placed = lexical(&self.base.join(path));
-    let real = real_ancestor(&placed);
     let inside = self.roots.iter().any(|root| real.starts_with(real_ancestor(root)));
     if inside {
       Ok(placed)
@@ -445,6 +459,44 @@ impl FileRoots {
     }
   }
 }
+
+/// The paths a person chose outside the roots, in a dialog or by opening them with the application: a file is reached alone, a folder with everything under it. A clone shares the list. Two are equal when they share it.
+#[derive(Debug, Clone, Default)]
+pub struct FileGrants(Arc<parking_lot::RwLock<Vec<std::path::PathBuf>>>);
+
+impl FileGrants {
+  /// Grants `path`, absolute, with links followed as far as it exists.
+  pub fn grant(&self, path: &std::path::Path) {
+    let real = real_ancestor(&lexical(path));
+    let mut held = self.0.write();
+    if !held.contains(&real) {
+      held.push(real);
+    }
+  }
+
+  /// Takes back the grant of `path`. A grant of something under it stays.
+  pub fn revoke(&self, path: &std::path::Path) {
+    let real = real_ancestor(&lexical(path));
+    self.0.write().retain(|held| *held != real);
+  }
+
+  /// Each granted path, links followed, in the order granted.
+  pub fn granted(&self) -> Vec<std::path::PathBuf> {
+    self.0.read().clone()
+  }
+
+  fn reaches(&self, real: &std::path::Path) -> bool {
+    self.0.read().iter().any(|granted| real.starts_with(granted))
+  }
+}
+
+impl PartialEq for FileGrants {
+  fn eq(&self, other: &Self) -> bool {
+    Arc::ptr_eq(&self.0, &other.0)
+  }
+}
+
+impl Eq for FileGrants {}
 
 /// `path` with `.` dropped and `..` taken off what precedes it, without touching the disk.
 fn lexical(path: &std::path::Path) -> std::path::PathBuf {
