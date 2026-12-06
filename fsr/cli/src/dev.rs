@@ -50,9 +50,9 @@ pub fn owns_build() -> bool {
   std::env::var_os(OWNS_BUILD).is_some_and(|v| !v.is_empty())
 }
 
-/// Rebuilds in a row caused by nothing the loop did not write itself before it stops and waits
-/// for an edit instead.
-const SELF_TRIGGERED_LIMIT: u32 = 3;
+/// Batches in a row, each arriving while a build ran, in which one path changed before the loop
+/// takes it for a writer the build sets off and stops rebuilding on it.
+const LOOP_LIMIT: u32 = 3;
 
 #[non_exhaustive]
 pub struct DevOptions {
@@ -1440,7 +1440,7 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
 
   let mut tracked: Vec<Tracked> = project.apps.iter().map(Tracked::new).collect();
   let mut seen = Seen::default();
-  let mut self_triggered = 0u32;
+  let mut loops = Loops::default();
   let mut want = Change::everything(project.apps.len());
   let mut declared: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
   let mut declared_watched: HashSet<PathBuf> = HashSet::new();
@@ -1555,13 +1555,14 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
     if !want.any() {
       continue;
     }
-    self_triggered = if batch.queued { self_triggered + 1 } else { 0 };
-    if self_triggered >= SELF_TRIGGERED_LIMIT {
-      if self_triggered == SELF_TRIGGERED_LIMIT {
-        eprintln!("dev: rebuilt {SELF_TRIGGERED_LIMIT} times in a row on nothing but its own writes, last {}; waiting for an edit", describe(&root, &want.counted));
+    let looping = loops.looping(&want.counted, batch.queued);
+    if !looping.is_empty() {
+      eprintln!("dev: {} changed in each of the last {LOOP_LIMIT} builds, which each wrote it again; it rebuilds again once it changes while nothing is building", describe(&root, &looping));
+      let rest: Vec<PathBuf> = changed.iter().filter(|path| !looping.contains(path)).cloned().collect();
+      want = project.classify(&rest, &inputs);
+      if !want.any() {
+        continue;
       }
-      want = Change::default();
-      continue;
     }
     if project.verbose {
       println!("dev: changed {}", describe(&root, &want.counted));
@@ -1730,6 +1731,33 @@ fn report_types(checked: Option<&Checked>, verbose: bool) {
   }
 }
 
+/// How many batches in a row, each arriving while a build ran, changed each path. A path a build
+/// writes differently every time keeps counting up; an edit is another path or arrives while the
+/// loop waits, which starts its count over.
+#[derive(Default)]
+struct Loops(HashMap<PathBuf, u32>);
+
+impl Loops {
+  /// Counts `changed`, a batch the loop took `queued` behind a build or not, and answers the paths
+  /// that have now changed in [`LOOP_LIMIT`] such batches in a row.
+  fn looping(&mut self, changed: &[PathBuf], queued: bool) -> Vec<PathBuf> {
+    if !queued {
+      self.0.clear();
+      return Vec::new();
+    }
+    self.0.retain(|path, _| changed.contains(path));
+    let mut looping = Vec::new();
+    for path in changed {
+      let count = self.0.entry(path.clone()).or_insert(0);
+      *count += 1;
+      if *count >= LOOP_LIMIT {
+        looping.push(path.clone());
+      }
+    }
+    looping
+  }
+}
+
 /// One batch of changed paths. `queued` when the events were already waiting when the loop came
 /// back for them, which is what a batch the loop's own build produced looks like: an edit arrives
 /// while the loop is blocked, a build's writes arrive while it is building.
@@ -1885,6 +1913,26 @@ fn declared_input(root: &Path, line: &str) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+  #[test]
+  fn distinct_edits_each_arriving_while_a_build_runs_are_never_taken_for_a_loop() {
+    let mut loops = Loops::default();
+    for file in ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"] {
+      assert!(loops.looping(&[PathBuf::from(file)], true).is_empty(), "{file} is an edit");
+    }
+  }
+
+  #[test]
+  fn a_path_changed_in_every_batch_a_build_produced_is_set_aside_alone() {
+    let mut loops = Loops::default();
+    let stamp = PathBuf::from("app/src/stamp.ts");
+    for _ in 0..2 {
+      assert!(loops.looping(&[stamp.clone()], true).is_empty());
+    }
+    let edit = PathBuf::from("app/src/edit.ts");
+    assert_eq!(loops.looping(&[stamp.clone(), edit.clone()], true), [stamp.clone()], "only the path that changed in each batch is set aside");
+    assert!(loops.looping(&[edit], true).is_empty());
+    assert!(loops.looping(&[stamp.clone()], false).is_empty(), "a change while the loop waits starts the count over");
+  }
   use super::*;
 
   fn app(dir: &Path) -> App {
