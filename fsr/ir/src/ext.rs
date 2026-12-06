@@ -120,6 +120,12 @@ pub const STANDARD: &[Member] = &[
     params: &[Field::required("text", Ty::String), Field::required("columns", Ty::Number), Field::optional("options", Ty::Object(&[Field::optional("hard", Ty::Boolean), Field::optional("wordWrap", Ty::Boolean), Field::optional("trim", Ty::Boolean)]))],
     returns: Ty::String,
   }], platform: None },
+  Member { module: "terminal", name: "terminalLink", reach: Reach::Terminal, signatures: &[Signature {
+    doc: "`text` as a link to `url` where the terminal draws one. FSR's terminal draws none yet, so this is `text` with the address after it in brackets; `fallback: false` leaves `text` alone.",
+    generics: &[],
+    params: &[Field::required("text", Ty::String), Field::required("url", Ty::String), Field::optional("options", Ty::Object(&[Field::optional("fallback", Ty::Boolean)]))],
+    returns: Ty::String,
+  }], platform: None },
   Member { module: "terminal", name: "bigText", reach: Reach::Terminal, signatures: &[Signature {
     doc: "`text` drawn in `font`, a font file of cfonts' format, as rows joined by newlines with the font's colours as escape codes. A character the font lacks is left out and `|` starts a row.",
     generics: &[],

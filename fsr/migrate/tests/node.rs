@@ -119,6 +119,14 @@ fn terminal_packages_are_the_terminal_modules_members() {
 }
 
 #[test]
+fn terminal_link_is_the_terminal_modules_member() {
+  let source = "import terminalLink from 'terminal-link';\n\nexport const docs = (url: string) => terminalLink('docs', url, { fallback: false });\n";
+  let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/docs.ts", source)]);
+  let (out, _) = migrate(&t);
+  assert_eq!(out.text("app/src/docs.ts").unwrap(), "import { terminalLink } from \"@snapfire/fsr/terminal\";\n\nexport const docs = (url: string) => terminalLink('docs', url, { fallback: false });\n");
+}
+
+#[test]
 fn random_uuid_alone_is_the_platforms_and_imports_nothing() {
   let source = "import { randomUUID } from 'node:crypto';\n\nexport const id = () => randomUUID();\n";
   let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/ids.ts", source)]);

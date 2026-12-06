@@ -2215,6 +2215,7 @@ The table is written from the build's own list, so it holds what the build reads
 | `stripAnsi` | `@snapfire/fsr/terminal` | a terminal program |
 | `stringWidth` | `@snapfire/fsr/terminal` | a terminal program |
 | `wrapAnsi` | `@snapfire/fsr/terminal` | a terminal program |
+| `terminalLink` | `@snapfire/fsr/terminal` | a terminal program |
 | `bigText` | `@snapfire/fsr/terminal` | a terminal program |
 <!-- /fsr:reference -->
 

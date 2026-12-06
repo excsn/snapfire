@@ -410,6 +410,15 @@ fn the_line_end_is_this_platforms() {
 }
 
 #[test]
+fn a_terminal_link_is_its_text_with_the_address_beside_it_unless_told_otherwise() {
+  let link = |options: Option<Value>| call("", "terminal.terminalLink", [s("docs"), s("https://x.dev/a")].into_iter().chain(options).collect());
+  let fallback = |value: Value| Value::Map([("fallback".to_owned(), value)].into_iter().collect());
+  assert_eq!(link(None), Ok(s("docs (\u{200b}https://x.dev/a\u{200b})")));
+  assert_eq!(link(Some(fallback(Value::Bool(true)))), Ok(s("docs (\u{200b}https://x.dev/a\u{200b})")));
+  assert_eq!(link(Some(fallback(Value::Bool(false)))), Ok(s("docs")));
+}
+
+#[test]
 fn system_argv_is_the_executable_the_program_and_its_arguments() {
   let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
   let Ok(Value::Seq(argv)) = call("", "system.argv", vec![]) else { panic!("a list") };

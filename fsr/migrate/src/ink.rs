@@ -23,7 +23,7 @@ pub(crate) fn passes() -> Vec<Box<dyn Pass>> {
 }
 
 /// Packages a terminal page gets from FSR itself, which the migrated application does not list.
-const PROVIDED: &[&str] = &["ink", "react", "react-dom", "ink-spinner", "cli-spinners", "ink-text-input", "ms", "strip-ansi", "string-width", "wrap-ansi"];
+const PROVIDED: &[&str] = &["ink", "react", "react-dom", "ink-spinner", "cli-spinners", "ink-text-input", "ms", "strip-ansi", "string-width", "wrap-ansi", "terminal-link"];
 
 /// Moves the sources to `app/src/` and tests to `app/tests/`, drops the entry
 /// that called Ink's `render` and writes `app/routes/page.tsx` rendering the

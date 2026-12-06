@@ -1537,3 +1537,10 @@ fn a_transform_is_handed_the_styles_of_its_children_as_escape_codes() {
   let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
   assert_eq!(first_line(&mut session), "hot styled");
 }
+
+#[test]
+fn a_link_component_written_over_transform_and_terminal_link_draws_its_text_and_address() {
+  let page = "import type { ReactNode } from \"react\";\nimport { Text, Transform } from \"@snapfire/fsr/terminal/ink\";\nimport { terminalLink } from \"@snapfire/fsr/terminal\";\n\nconst Link = ({ children, url, fallback = true }: { children: ReactNode; url: string; fallback?: boolean }) => (\n  <Transform transform={text => terminalLink(text, url, { fallback })}>\n    <Text>{children}</Text>\n  </Transform>\n);\n\nexport default function Page() {\n  return <Link url=\"https://x.dev\">docs</Link>;\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut session).replace('\u{200b}', ""), "docs (https://x.dev)");
+}

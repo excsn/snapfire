@@ -21,9 +21,9 @@ pub(crate) fn passes() -> Vec<Box<dyn Pass>> {
 }
 
 /// The packages a terminal tool reaches for whose functions FSR's terminal module has, by package and member.
-const TERMINAL: &[(&str, &str)] = &[("ms", "ms"), ("strip-ansi", "stripAnsi"), ("string-width", "stringWidth"), ("wrap-ansi", "wrapAnsi")];
+const TERMINAL: &[(&str, &str)] = &[("ms", "ms"), ("strip-ansi", "stripAnsi"), ("string-width", "stringWidth"), ("wrap-ansi", "wrapAnsi"), ("terminal-link", "terminalLink")];
 
-/// `ms`, `strip-ansi`, `string-width` and `wrap-ansi` imported by default as the member of `@snapfire/fsr/terminal` that does what each does, under the name the file used; `ink`, `ink-spinner`, `ink-text-input` and `cli-spinners` imported from FSR's module of each, with the names the file imported.
+/// `ms`, `strip-ansi`, `string-width`, `wrap-ansi` and `terminal-link` imported by default as the member of `@snapfire/fsr/terminal` that does what each does, under the name the file used; `ink`, `ink-spinner`, `ink-text-input` and `cli-spinners` imported from FSR's module of each, with the names the file imported.
 struct Terminal;
 
 impl Pass for Terminal {

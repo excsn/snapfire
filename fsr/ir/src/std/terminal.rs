@@ -9,6 +9,7 @@ pub fn register(extensions: &mut Extensions) {
   extensions.register("terminal.stripAnsi", Reach::Terminal, |_, args| Ok(Value::str(strip(text("terminal.stripAnsi", args, 0)?))));
   extensions.register("terminal.stringWidth", Reach::Terminal, |_, args| Ok(Value::F64(width(text("terminal.stringWidth", args, 0)?) as f64)));
   extensions.register("terminal.wrapAnsi", Reach::Terminal, wrap_ansi);
+  extensions.register("terminal.terminalLink", Reach::Terminal, terminal_link);
 }
 
 /// `ms(x, { long })`: a number of milliseconds as `1m` or `1 minute`, a string such as `2 days` as milliseconds, null for one it cannot read.
@@ -19,6 +20,17 @@ fn ms(_: &Ambient, args: &[Value]) -> Result<Value, Fail> {
     Some(Value::Str(s)) if !s.is_empty() => Ok(parse_ms(s).map_or(Value::Null, Value::F64)),
     Some(Value::Int(_) | Value::UInt(_) | Value::F64(_) | Value::F32(_)) if number(what, args, 0)?.is_finite() => Ok(Value::str(format_ms(number(what, args, 0)?, long))),
     other => Err(Fail::internal(format!("{what}: val is not a non-empty string or a valid number. val={}", other.map(|v| crate::interp::stringify(v).unwrap_or_default()).unwrap_or_default()))),
+  }
+}
+
+/// `terminalLink(text, url, { fallback })` as `terminal-link` 3 answers where the terminal draws no links, which FSR's does not yet: the text with the address after it in brackets, set off by zero-width spaces so a terminal that links addresses on its own leaves the bracket out; the text alone when `fallback` is false.
+fn terminal_link(_: &Ambient, args: &[Value]) -> Result<Value, Fail> {
+  let what = "terminal.terminalLink";
+  let (shown, url) = (text(what, args, 0)?, text(what, args, 1)?);
+  match option(what, args, 2, "fallback")? {
+    Some(Value::Bool(false)) => Ok(Value::str(shown)),
+    None | Some(Value::Bool(true) | Value::Null | Value::Undefined) => Ok(Value::str(format!("{shown} (\u{200b}{url}\u{200b})"))),
+    Some(_) => Err(Fail::internal(format!("{what}: a `fallback` that is not true or false; write the text it would answer in place of the call"))),
   }
 }
 
