@@ -112,7 +112,7 @@ export async function load({ params }: Ctx<"/">) {
 }
 ```
 
-`routes/setup/page.tsx` answers `/setup` and `routes/items/[id]/page.tsx` answers `/items/7` with `params.id`, matched as a web request is. That page's loader runs with the command line as `params`, the route's values over it, and the redirect's query string as `query`. Module state the first loader left is what the next one starts from. A chain of more than eight redirects is refused, as is a path no page answers.
+`routes/setup/page.tsx` answers `/setup` and `routes/items/[id]/page.tsx` answers `/items/7` with `params.id`, matched as a web request is. That page's loader runs with the command line as `params`, with the route's values over it. The redirect's query string is its `query`. Module state the first loader left is what the next one starts from. A chain of more than eight redirects is refused, as is a path no page answers.
 
 ## Processes
 

@@ -1746,7 +1746,7 @@ export async function load({ params }: Ctx<"/">) {
 }
 ```
 
-A terminal application may hold more than one page. The terminal opens `/`, the root page, and a loader moves it to another by returning a redirect:
+A terminal application may hold more than one page. The terminal opens `/`, the root page. A loader moves it to another by returning a redirect:
 
 ```ts
 export async function load({ params }: Ctx<"/">) {
@@ -1755,7 +1755,7 @@ export async function load({ params }: Ctx<"/">) {
 }
 ```
 
-The path is matched as a web request's is, so `routes/setup/page.tsx` answers `/setup` and `routes/items/[id]/page.tsx` answers `/items/7` with `params.id`. The page's own loader runs with the command line as `params`, the route's values over it, and the redirect's query string as `query`. Module state the first loader left is what the next one starts from. A chain of more than eight redirects is refused, as is a path no page answers.
+The path is matched as a web request's is, so `routes/setup/page.tsx` answers `/setup` and `routes/items/[id]/page.tsx` answers `/items/7` with `params.id`. The page's own loader runs with the command line as `params`, with the route's values over it. The redirect's query string is its `query`. Module state the first loader left is what the next one starts from. A chain of more than eight redirects is refused, as is a path no page answers.
 
 ```sh
 fsr dev app --terminal -- --name norm cards.txt

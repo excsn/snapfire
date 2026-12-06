@@ -993,13 +993,13 @@ fn measured(page: &Node, columns: u16) -> ValueMap {
 /// How many redirects a session follows from one loader to the next before it refuses the chain.
 const REDIRECTS: usize = 8;
 
-/// What opening a page came to: the session, or the path its loader redirected to with the module cells that loader left.
+/// What opening a page came to: the session. For a loader that redirected it is the path and the module cells that loader left.
 enum Opened {
   Page(Box<Session>),
   Redirected(String, ValueMap),
 }
 
-/// What a loader answered: the page's props, or the path it redirected to. Either way with the module cells it left.
+/// What a loader answered: the page's props. For a redirect it is the path. Both come with the module cells the loader left.
 enum Loaded {
   Props(ValueMap, ValueMap),
   Redirected(String, ValueMap),
@@ -1051,7 +1051,7 @@ fn lower(app: &Path, module: &str, loader: Option<&str>) -> Result<(Components, 
   Ok((library, Arc::new(set.consts.clone()), loader))
 }
 
-/// What the loader `file` answers for `params` and `query`, its module cells starting from `seed`: the page's props, an object or nothing for a loader that returns none, or the path of the redirect it returned.
+/// What the loader `file` answers for `params` and `query`, its module cells starting from `seed`: the page's props, an object or nothing for a loader that returns none. A redirect answers its path.
 #[allow(clippy::too_many_arguments)]
 fn load(file: &str, body: &Body, consts: Arc<snapfire_fsr_ir::ast::Consts>, params: Params, query: Params, services: &Arc<Services>, extensions: Arc<snapfire_fsr_ir::Extensions>, seed: ValueMap) -> Result<Loaded, String> {
   let interpreter = Interpreter::default().with_consts(Some(consts)).with_extensions(extensions).with_module_cells(seed.clone());
