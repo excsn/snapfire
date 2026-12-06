@@ -1565,3 +1565,18 @@ fn an_effect_runs_an_async_function_called_in_place_under_void() {
   let lines: Vec<String> = drawn.lines().iter().map(|line| line.trim_end().to_owned()).collect();
   assert_eq!(lines, ["loaded a,b", "error offline"]);
 }
+
+#[test]
+fn a_return_inside_a_try_of_an_async_handler_runs_its_finally_and_nothing_after_the_try() {
+  let page = "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page() {\n  const [log, setLog] = useState(\"start\");\n  const [busy, setBusy] = useState(false);\n  useInput((input) => {\n    void (async () => {\n      setBusy(true);\n      try {\n        const value = await Promise.resolve(input);\n        if (value === \"2\") return;\n        if (value === \"3\") {\n          await Promise.reject(new Error(\"refused\"));\n        }\n        setLog(`loaded ${value}`);\n      } catch {\n        if (input === \"3\") return;\n        setLog(\"failed\");\n      } finally {\n        setBusy(false);\n      }\n      setLog((was) => `${was} after`);\n    })();\n  });\n  return (\n    <Text>\n      {log} {busy ? \"busy\" : \"idle\"}\n    </Text>\n  );\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  session.view().unwrap();
+  session.press(&pressed('1')).unwrap();
+  assert_eq!(first_line(&mut session), "loaded 1 after idle");
+  session.press(&pressed('2')).unwrap();
+  assert_eq!(first_line(&mut session), "loaded 1 after idle", "the return ran the finally and not what follows the try");
+  session.press(&pressed('3')).unwrap();
+  assert_eq!(first_line(&mut session), "loaded 1 after idle", "a return in the catch does the same");
+  session.press(&pressed('4')).unwrap();
+  assert_eq!(first_line(&mut session), "loaded 4 after idle");
+}

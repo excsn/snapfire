@@ -7,6 +7,28 @@ pub(super) fn run_join(join: Option<&Join>, walk: &mut HandlerWalk) {
   }
 }
 
+/// The act running the `finally` a `return` leaves through, told that it is a return.
+pub(super) fn run_returning(returning: &Returning, walk: &mut HandlerWalk) {
+  let mut carry = match &returning.join.carry {
+    Expr::Object(fields) => fields.clone(),
+    other => vec![Entry::Spread(other.clone())],
+  };
+  carry.push(Entry::Field(returning.flag.clone(), Expr::Lit(Lit::Bool(true))));
+  walk.act(snapfire_fsr_ir::host::Act::Run.name().to_owned(), Expr::Object(vec![Entry::Field("event".to_owned(), Expr::lit_str(returning.join.event.clone())), Entry::Field("carry".to_owned(), Expr::Object(carry))]));
+}
+
+/// Whether a statement throws somewhere inside it, outside any function it holds.
+pub(super) fn holds_throw(stmt: &js::Statement) -> bool {
+  match stmt {
+    js::Statement::ThrowStatement(_) => true,
+    js::Statement::BlockStatement(b) => b.body.iter().any(holds_throw),
+    js::Statement::IfStatement(i) => holds_throw(&i.consequent) || i.alternate.as_ref().is_some_and(holds_throw),
+    js::Statement::TryStatement(t) => t.block.body.iter().chain(t.handler.iter().flat_map(|c| &c.body.body)).chain(t.finalizer.iter().flat_map(|f| &f.body)).any(holds_throw),
+    js::Statement::SwitchStatement(sw) => sw.cases.iter().any(|c| c.consequent.iter().any(holds_throw)),
+    _ => false,
+  }
+}
+
 /// A branch's statements: a block's, or the one statement it is.
 pub(super) fn arm<'s>(stmt: &'s js::Statement<'s>) -> &'s [js::Statement<'s>] {
   match stmt {

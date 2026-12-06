@@ -1300,6 +1300,15 @@ const REJECTED: &str = "$rejected";
 struct Within<'p> {
   catch: Option<Catch<'p>>,
   then: Option<Join>,
+  /// What a `return` runs before the handler is done: the `finally` of the `try` around it.
+  returns: Option<Returning>,
+}
+
+/// The `finally` a `return` inside its `try` runs: its join, run with `flag` carried as `true` so it stops once it is done and does not go on to what follows the `try`.
+#[derive(Clone)]
+struct Returning {
+  join: Join,
+  flag: String,
 }
 
 /// A `catch` around an `await`: its parameter, its statements and the join after its `try`, where it goes on once it has run.
@@ -1308,6 +1317,8 @@ struct Catch<'p> {
   param: Option<String>,
   body: &'p [js::Statement<'p>],
   after: Option<Join>,
+  /// What a `return` in the `catch` runs first, as [`Within::returns`].
+  returns: Option<Returning>,
 }
 
 /// A continuation to run once a way through an `if` or a `try` is done: its event and what the act passes it.
@@ -1517,6 +1528,8 @@ struct ComponentLowerer<'a, 'p> {
   named_listeners: Vec<(String, bool)>,
   /// While the statements before an `await` in a handler lower, the names the statements after it write, so a `let` among the first is held as written.
   written_after: Vec<String>,
+  /// What a `return` in the statements being lowered runs first: see [`Within::returns`].
+  returning: Option<Returning>,
   /// How many ids the custom hooks a terminal component inlines have taken with `useId`.
   hook_ids: u32,
 }

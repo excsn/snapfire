@@ -24,7 +24,9 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     let hoisting = self.lowerer.hoisting.take();
     let was_handler = std::mem::replace(&mut self.lowerer.in_handler, true);
     let was_after = std::mem::replace(&mut self.lowerer.after_body, true);
+    let returning = self.returning.take();
     let result = self.handler_fn_in(params, body, span);
+    self.returning = returning;
     self.lowerer.hoisting = hoisting;
     self.lowerer.in_handler = was_handler;
     self.lowerer.after_body = was_after;
@@ -85,6 +87,14 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
 
   /// A handler's statements into `walk`, under the reach it holds: an inlined handler runs under the branch that called it.
   pub(super) fn handler_fn_into(&mut self, params: &[crate::Param], body: FunctionBody<'p>, walk: &mut HandlerWalk) -> Lowered<()> {
+    // A `return` in this function is its own, whatever `try` the call to it stands in.
+    let outer = self.returning.take();
+    let lowered = self.handler_fn_into_in(params, body, walk);
+    self.returning = outer;
+    lowered
+  }
+
+  fn handler_fn_into_in(&mut self, params: &[crate::Param], body: FunctionBody<'p>, walk: &mut HandlerWalk) -> Lowered<()> {
     let depth = self.lowerer.scope.len();
     let binds = self.event_binds.take().unwrap_or_else(|| vec![Expr::Var("$event".to_owned())]);
     for (at, param) in params.iter().enumerate() {
@@ -224,7 +234,12 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
           self.lowerer.scope.push((local, Expr::Var(name.clone())));
           walk.out.push(Stmt::Let { name, expr });
         }
-        js::Statement::ReturnStatement(r) if r.argument.as_ref().is_none_or(is_undefined) => return Ok(true),
+        js::Statement::ReturnStatement(r) if r.argument.as_ref().is_none_or(is_undefined) => {
+          if let Some(returning) = self.returning.clone() {
+            run_returning(&returning, walk);
+          }
+          return Ok(true);
+        }
         js::Statement::ReturnStatement(ret) if ret.argument.is_some() && self.cleanup_for.is_some() => {
           let (Some(cleanup), span) = (&ret.argument, &ret.span) else { unreachable!("checked") };
           let effect = self.cleanup_for.clone().expect("checked");
@@ -253,6 +268,36 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
 
   /// `stmts` run as an async function's are, inside `within`. An `if` holding an `await` runs each branch under its condition, the statements after it a join each branch runs once it is done; a `try` holding one runs the statements after it as a join too, its `catch` where a promise inside rejects.
   pub(super) fn async_within(&mut self, stmts: &'p [js::Statement], walk: &mut HandlerWalk, within: &Within<'p>) -> Lowered<()> {
+    let outer = std::mem::replace(&mut self.returning, within.returns.clone());
+    let lowered = self.async_within_in(stmts, walk, within);
+    self.returning = outer;
+    lowered
+  }
+
+  /// A `finally` with no `await` as the join every way through its `try` runs: its statements, then `after` unless it was run by a `return`, which `flag` in its carry says. A `return` goes on to the `finally` of the `try` around this one when there is one.
+  fn finally_join(&mut self, body: &'p [js::Statement], within: &Within<'p>, after: Option<Join>, flag: &str) -> Lowered<Option<Join>> {
+    let mut cw = HandlerWalk::default();
+    let depth = self.lowerer.scope.len();
+    let captured = self.capture_states();
+    let outer = std::mem::replace(&mut self.returning, within.returns.clone());
+    let lowered = self.handler_block(body, &mut cw);
+    self.returning = outer;
+    self.lowerer.scope.truncate(depth);
+    lowered?;
+    let returned = Expr::Var(RESUME.to_owned()).field("carry").field(flag.to_owned());
+    let reach = cw.reach.clone();
+    cw.reach = Some(reach_under(&reach, Expr::Not(Box::new(returned.clone()))));
+    run_join(after.as_ref(), &mut cw);
+    if let Some(around) = &within.returns {
+      cw.reach = Some(reach_under(&reach, returned));
+      run_returning(around, &mut cw);
+    }
+    cw.reach = reach;
+    let (event, carry) = self.continuation_handler(body[0].span(), cw, &captured);
+    Ok(Some(Join { event, carry }))
+  }
+
+  fn async_within_in(&mut self, stmts: &'p [js::Statement], walk: &mut HandlerWalk, within: &Within<'p>) -> Lowered<()> {
     let Some(at) = stmts.iter().position(crate::awaits) else {
       self.handler_block(stmts, walk)?;
       run_join(within.then.as_ref(), walk);
@@ -266,7 +311,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     let rest = &stmts[at + 1..];
     match &stmts[at] {
       js::Statement::IfStatement(branch) => {
-        let inner = Within { catch: within.catch.clone(), then: self.join(rest, within)? };
+        let inner = Within { catch: within.catch.clone(), then: self.join(rest, within)?, returns: within.returns.clone() };
         let cond = self.lowerer.expr(&branch.test)?;
         let cond = self.branch_cond(cond, walk);
         let outer = walk.reach.clone();
@@ -289,11 +334,22 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
       }
       js::Statement::TryStatement(t) => {
         let mut after = self.join(rest, within)?;
-        if let Some(finalizer) = &t.finalizer {
-          if t.block.body.iter().chain(t.handler.iter().flat_map(|c| &c.body.body)).any(holds_return) {
-            return Err(self.lowerer.residue(t.span, "a `return` inside a `try` whose `finally` follows an `await`"));
+        let mut returns = within.returns.clone();
+        if let Some(finalizer) = t.finalizer.as_ref().filter(|finalizer| !finalizer.body.is_empty()) {
+          let inside = || t.block.body.iter().chain(t.handler.iter().flat_map(|c| &c.body.body));
+          if inside().any(holds_throw) {
+            return Err(self.lowerer.residue(t.span, "a `throw` inside a `try` whose `finally` follows an `await`"));
           }
-          after = self.join(&finalizer.body, &Within { catch: within.catch.clone(), then: after })?;
+          if finalizer.body.iter().any(crate::awaits) {
+            if inside().any(holds_return) {
+              return Err(self.lowerer.residue(t.span, "a `return` inside a `try` whose `finally` awaits"));
+            }
+            after = self.join(&finalizer.body, &Within { catch: within.catch.clone(), then: after, returns: within.returns.clone() })?;
+          } else {
+            let flag = format!("$returned{}", crate::lo(t.span));
+            after = self.finally_join(&finalizer.body, within, after, &flag)?;
+            returns = after.clone().map(|join| Returning { join, flag });
+          }
         }
         let caught = match (&t.handler, &t.finalizer) {
           (Some(catch), _) => {
@@ -305,13 +361,13 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
               }
               None => &catch.body.body[..],
             };
-            Some(Catch { param, body, after: after.clone() })
+            Some(Catch { param, body, after: after.clone(), returns: returns.clone() })
           }
           (None, Some(_)) if within.catch.is_some() => return Err(self.lowerer.residue(t.span, "a `try` with only a `finally` inside another `try`, around an `await`")),
-          (None, Some(finalizer)) => Some(Catch { param: None, body: &finalizer.body[..], after: None }),
+          (None, Some(finalizer)) => Some(Catch { param: None, body: &finalizer.body[..], after: None, returns: within.returns.clone() }),
           (None, None) => within.catch.clone(),
         };
-        let inner = Within { catch: caught, then: after };
+        let inner = Within { catch: caught, then: after, returns };
         self.async_within(&t.block.body, walk, &inner)
       }
       stmt => {
@@ -353,7 +409,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
               cw.out.push(Stmt::Let { name: held.clone(), expr: resumed.clone().field("value") });
               self.lowerer.scope.push((param.clone(), Expr::Var(held)));
             }
-            self.async_within(catch.body, &mut cw, &Within { catch: None, then: catch.after.clone() })?;
+            self.async_within(catch.body, &mut cw, &Within { catch: None, then: catch.after.clone(), returns: catch.returns.clone() })?;
           }
           cw.reach = Some(ok);
           self.async_within(rest, &mut cw, within)
