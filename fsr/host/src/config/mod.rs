@@ -91,6 +91,8 @@ pub struct Config {
   pub images: ImagesSection,
   /// `[media]`: video and audio, defaults filled.
   pub media: MediaSection,
+  /// `[assets]`: where the application's own art is served from.
+  pub assets: AssetsSection,
   /// `[fonts]`: the families declared and where their files are served from.
   pub fonts: FontsSection,
   /// The shell's `vendor/`, beside the `generated/shell.json` that `[site]
@@ -247,6 +249,28 @@ pub struct ImagesSection {
   /// policy. Format negotiation is the service's.
   #[serde(default)]
   pub sources: BTreeMap<String, ImageSource>,
+  /// `scheme://host` of each other origin a page shows images from. Each is
+  /// added to `img-src` and a share card fetches an image from it.
+  #[serde(default)]
+  pub origins: Vec<String>,
+}
+
+/// `[assets]`.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct AssetsSection {
+  /// `scheme://host` the application's own art is served from when it is
+  /// not part of the build, such as an asset server or a CDN. A body reads
+  /// it as `ctx.config.assetOrigin`. It is added to `img-src` and a share
+  /// card fetches an image from it.
+  #[serde(default)]
+  pub origin: Option<String>,
+}
+
+impl AssetsSection {
+  /// The name a body reads the asset origin by in `ctx.config`.
+  pub const PUBLIC_KEY: &'static str = "assetOrigin";
 }
 
 /// `[media]`.
@@ -292,6 +316,22 @@ pub struct ImageSource {
 
 fn default_true() -> bool {
   true
+}
+
+/// Whether `text` is an origin: `http://` or `https://`, a host and an optional port, with nothing after them.
+pub(crate) fn is_origin(text: &str) -> bool {
+  let Some(rest) = text.strip_prefix("https://").or_else(|| text.strip_prefix("http://")) else { return false };
+  let (host, port) = match rest.strip_prefix('[') {
+    Some(bracketed) => match bracketed.split_once(']') {
+      Some((v6, after)) => (v6, after.strip_prefix(':').map(Some).unwrap_or((!after.is_empty()).then_some(""))),
+      None => return false,
+    },
+    None => match rest.split_once(':') {
+      Some((host, port)) => (host, Some(port)),
+      None => (rest, None),
+    },
+  };
+  !host.is_empty() && !host.contains(['/', '?', '#', '@', ' ']) && port.is_none_or(|port| port.parse::<u16>().is_ok())
 }
 fn default_image_widths() -> Vec<u32> {
   vec![640, 960, 1280, 1920, 2560]
@@ -1824,6 +1864,7 @@ const SECTIONS: &[&str] = &[
   "dirs",
   "images",
   "media",
+  "assets",
   "fonts",
   "secrets",
 ];
@@ -1982,6 +2023,7 @@ pub fn config_schema() -> serde_json::Value {
     ("dirs", of::<DirsSection>(&mut generator)),
     ("images", of::<ImagesSection>(&mut generator)),
     ("media", of::<MediaSection>(&mut generator)),
+    ("assets", of::<AssetsSection>(&mut generator)),
     ("fonts", serde_json::json!({
       "type": "object",
       "properties": { "base": { "type": "string" } },

@@ -53,6 +53,7 @@ The stock FSR host: `config/` and the build's artifacts served as a `tower::Serv
   * [DirsSection](#dirssection)
   * [MediaSection](#mediasection)
   * [ImagesSection](#imagessection)
+  * [AssetsSection](#assetssection)
   * [FontsSection](#fontssection)
   * [FontEntry](#fontentry)
   * [parse_duration](#parse_duration)
@@ -178,7 +179,7 @@ The configuration the host reads.
   * `server: ServerConfig`, `document: DocumentConfig`, `session: SessionSection`, `cache: Option<CacheSection>`, `store: StoreSection`
   * `clients: BTreeMap<String, ClientConfig>`, `statics: Vec<StaticRoot>`, `routes: Vec<RouteDecl>`, `secrets: BTreeMap<String, SecretEntry>`
   * `locales: Option<LocalesSection>`, `auth: Option<AuthSection>`, `typecheck: Option<TypecheckSection>`, `vendor: Option<VendorSection>`, `build: Option<BuildSection>`, `trace: Option<TraceSection>`, `crawl: Option<CrawlSection>`, `time_zones: Option<TimeZones>`, `desktop: Option<DesktopSection>`, `pwa: Option<PwaSection>`
-  * `files: FilesSection`, `mdx: MdxSection`, `site: Option<SiteSection>`, `sites: Option<SitesSection>`, `dirs: DirsSection`, `images: ImagesSection`, `media: MediaSection`, `fonts: FontsSection`
+  * `files: FilesSection`, `mdx: MdxSection`, `site: Option<SiteSection>`, `sites: Option<SitesSection>`, `dirs: DirsSection`, `images: ImagesSection`, `media: MediaSection`, `assets: AssetsSection`, `fonts: FontsSection`
   * `shell_vendor: Option<PathBuf>`, `favicon: Option<String>`, `public: BTreeMap<String, PublicValue>`, `bundle: Option<Bundle>`
   * `inferred: Vec<String>`, `ignored: Vec<String>`, `deployment: Option<Deployment>`, `undecrypted: Vec<String>`
 * `secrets`: the `[secrets.<name>]` tables. A table declared with no keys is included.
@@ -711,7 +712,7 @@ One `[[auth.methods]]` entry.
 
 `[images]`: the variant policy every image is built under and how a remote image is addressed.
 
-* `pub struct config::ImagesSection { pub widths: Vec<u32>, pub formats: Vec<String>, pub quality: BTreeMap<String, u8>, pub rewrite: bool, pub strip: bool, pub base: Option<String>, pub sources: BTreeMap<String, ImageSource> }`, `#[non_exhaustive]`.
+* `pub struct config::ImagesSection { pub widths: Vec<u32>, pub formats: Vec<String>, pub quality: BTreeMap<String, u8>, pub rewrite: bool, pub strip: bool, pub base: Option<String>, pub sources: BTreeMap<String, ImageSource>, pub origins: Vec<String> }`, `#[non_exhaustive]`.
 * `widths` (default `[640, 960, 1280, 1920, 2560]`): each at least 1.
 * `formats` (default `["avif", "webp"]`): each `avif` or `webp`.
 * `quality`: keyed by format, 0 to 100. A format left out keeps 60 for AVIF and 80 for WebP.
@@ -719,8 +720,18 @@ One `[[auth.methods]]` entry.
 * `strip` (default `true`): whether the served original of a JPEG, PNG, WebP or GIF is `snapfire_media::strip::strip` of the source. It keeps the EXIF orientation, creator, copyright and the ICC profile. Off, the original is served as saved.
 * `base`: `scheme://host/path` with no trailing slash, prefixed onto every image URL at build time.
 * `sources`: `[images.sources.<name>] template = "…"`, a URL template a string `src` goes through. It must carry `{src}` and may carry `{width}`.
+* `origins`: `scheme://host` of each other origin a page shows images from, `http` or `https` with an optional port and nothing after the host. Each is added to `img-src`. A card image fetches an image on one of them.
 * `pub struct config::ImageSource { pub template: String }`.
 * Each rule above is refused at load with the key named.
+
+### AssetsSection
+
+`[assets]`: where the application's own art is served from when the build does not place it.
+
+* `pub struct config::AssetsSection { pub origin: Option<String> }`, `#[non_exhaustive]`. `Default`.
+* `pub const AssetsSection::PUBLIC_KEY: &str = "assetOrigin"`.
+* `origin`: `scheme://host` as `images.origins` takes it. It is added to `config.public` as `assetOrigin`, so a body reads `ctx.config.assetOrigin` and `generated/config.ts` exports it. It is added to `img-src`. A card image fetches an image on it.
+* Refused at load when it is not an origin. Also refused when `[public]` already sets `assetOrigin`.
 
 ### FontsSection
 

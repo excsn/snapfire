@@ -21,6 +21,10 @@ impl Cards {
   pub(crate) fn with_sites(self, _apps: &[(String, std::path::PathBuf)]) -> Cards {
     self
   }
+
+  pub(crate) fn with_origins(self, _origins: Vec<String>) -> Cards {
+    self
+  }
 }
 
 impl Host {

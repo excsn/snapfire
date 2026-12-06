@@ -7136,6 +7136,41 @@ fn the_images_section_is_read_and_its_mistakes_are_named() {
 }
 
 #[test]
+fn the_image_origins_and_the_asset_origin_are_read_and_their_mistakes_are_named() {
+  let dir = app_dir();
+  let base = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let load = |extra: &str| {
+    std::fs::write(dir.join("app.toml"), format!("{base}\n{extra}\n")).unwrap();
+    snapfire_fsr_host::config::Config::load(&dir.join("app.toml"))
+  };
+
+  let config = load("[images]\norigins = [\"https://cdn.example.com\", \"http://127.0.0.1:10111\"]\n\n[assets]\norigin = \"https://art.example.com\"\n").unwrap();
+  assert_eq!(config.images.origins, ["https://cdn.example.com", "http://127.0.0.1:10111"]);
+  assert_eq!(config.assets.origin.as_deref(), Some("https://art.example.com"));
+  assert_eq!(config.public.get("assetOrigin").map(|v| v.to_value()), Some(Value::str("https://art.example.com")));
+  assert!(load("").unwrap().assets.origin.is_none());
+
+  for (extra, names) in [
+    ("[images]\norigins = [\"cdn.example.com\"]\n", "images.origins: `cdn.example.com` must be `scheme://host`"),
+    ("[images]\norigins = [\"https://cdn.example.com/static\"]\n", "images.origins: `https://cdn.example.com/static` must be `scheme://host`"),
+    ("[assets]\norigin = \"ftp://art.example.com\"\n", "assets.origin: `ftp://art.example.com` must be `scheme://host`"),
+    ("[assets]\norigin = \"https://art.example.com/\"\n", "assets.origin: `https://art.example.com/` must be `scheme://host`"),
+    ("[assets]\norigin = \"https://art.example.com\"\n\n[public]\nassetOrigin = \"x\"\n", "public.assetOrigin: `[assets] origin` sets it"),
+  ] {
+    let err = load(extra).unwrap_err().to_string();
+    assert!(err.contains(names), "{extra}: {err}");
+  }
+}
+
+#[tokio::test]
+async fn the_image_origins_and_the_asset_origin_widen_img_src() {
+  let host = csp_host("[images]\norigins = [\"https://cdn.example\"]\n\n[assets]\norigin = \"https://art.example\"\n\n[document.csp]\ndefault-src = [\"'self'\"]", false);
+  let policy = csp_of(&host, "/").await.unwrap();
+  let img_src = policy.split("; ").find(|d| d.starts_with("img-src")).unwrap_or_default();
+  assert!(img_src.contains("'self'") && img_src.contains("https://cdn.example") && img_src.contains("https://art.example"), "{policy}");
+}
+
+#[test]
 fn the_fonts_section_is_read_by_key_and_its_mistakes_are_named() {
   let dir = app_dir();
   let base = std::fs::read_to_string(dir.join("app.toml")).unwrap();

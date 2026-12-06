@@ -50,7 +50,7 @@ sites_reload = []
 # A `.tera` route or layout under the app, rendered by the Tera evaluator.
 tera = ["dep:snapfire_fsr_tera", "dep:tera"]
 # Card images, `opengraph-image.tsx` and its kin, drawn on request.
-share_cards = ["dep:snapfire_fsr_ogimage"]
+share_cards = ["dep:snapfire_fsr_ogimage", "dep:fibre_http"]
 # A `clients/<name>.proto` contract, called over gRPC.
 grpc = ["snapfire_fsr_service/grpc"]
 # A `clients/<name>.graphql` contract.
@@ -78,6 +78,7 @@ snapfire_fsr_tera = { workspace = true, optional = true }
 tera = { version = "2", features = ["fast", "preserve_order"], optional = true }
 snapfire_fsr_plan.workspace = true
 snapfire_fsr_ogimage = { workspace = true, optional = true }
+fibre_http = { version = "0.6.1", optional = true }
 snapfire_fsr_runtime.workspace = true
 snapfire_fsr_service.workspace = true
 snapfire_fsr_session.workspace = true

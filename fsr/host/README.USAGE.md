@@ -141,8 +141,12 @@ quality = { avif = 60, webp = 80 }
 rewrite = true                    # an <img> of an imported asset is lowered as a Picture
 strip = true                      # the served original loses its metadata but its orientation, profile and credit
 # base = "https://cdn.example.com"            # prefixed onto every image URL at build time
+# origins = ["https://img.example.com"]       # other origins a page shows images from: img-src and card images
 # [images.sources.cms]                        # a string src goes through a template
 # template = "https://img.example.com/{src}?w={width}&auto=format"
+
+[assets]                          # optional: where the app's own art is served from when the build does not place it
+# origin = "https://cdn.example.com"         # ctx.config.assetOrigin, img-src and card images
 
 [fonts.sans]                      # optional: a family under the fonts directory, served with a sized fallback
 family = "Inter"
@@ -915,7 +919,7 @@ GET /notice/roof/opengraph-image.png      the page's image, 1200 by 630 unless `
 GET /reports/1/twitter-image/total        one image of a module that lists them with `images`
 ```
 
-The page's head names each image with its size, type and alt, against `document.origin`. A loader's not found answers 404, as does an id an `images` list does not name. A draw that fails answers 500 with the reason. Every warning the renderer gives is logged on target `fsr::card`. The faces under `[dirs] fonts` draw the text before the bundled Inter; a `[fonts.<key>]` entry with `scripts` draws text in those scripts first. An `<img>` in the card takes a `data:` URI or the URL of an image the build placed. It also takes the path of a file a `[[static]]` root serves, read as the root would answer it. The image is a PNG, a JPEG or a WebP. Nothing is fetched.
+The page's head names each image with its size, type and alt, against `document.origin`. A loader's not found answers 404, as does an id an `images` list does not name. A draw that fails answers 500 with the reason. Every warning the renderer gives is logged on target `fsr::card`. The faces under `[dirs] fonts` draw the text before the bundled Inter; a `[fonts.<key>]` entry with `scripts` draws text in those scripts first. An `<img>` in the card takes a `data:` URI or the URL of an image the build placed. It also takes the path of a file a `[[static]]` root serves, read as the root would answer it. An absolute URL on an origin `[images] origins` or `[assets] origin` names is fetched once with a 5 second timeout and kept by URL. No redirect is followed. An absolute URL on any other origin is not fetched. The draw then answers 500 naming both tables. The image is a PNG, a JPEG or a WebP, at most 16 MiB.
 
 Outside development the drawn bytes are kept for the path and the props and drawn again when a static root's file the card shows has changed. `prerender` writes each prerendered page's images beside its document, which production then answers from while the directory is this build's.
 

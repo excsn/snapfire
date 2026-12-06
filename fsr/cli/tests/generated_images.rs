@@ -444,3 +444,71 @@ fn a_card_kept_in_production_is_drawn_again_when_the_static_file_it_shows_change
   assert!(second != first, "the card shows the file as it is now");
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// A server on loopback answering every request with `body` as a PNG, its origin and how many requests it has had.
+fn image_server(body: Vec<u8>) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+  use std::io::{Read as _, Write as _};
+  let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+  let origin = format!("http://{}", listener.local_addr().unwrap());
+  let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+  let counted = asked.clone();
+  std::thread::spawn(move || {
+    for stream in listener.incoming() {
+      let Ok(mut stream) = stream else { continue };
+      counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+      let mut request = Vec::new();
+      let mut chunk = [0u8; 1024];
+      while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+        match stream.read(&mut chunk) {
+          Ok(0) | Err(_) => break,
+          Ok(n) => request.extend_from_slice(&chunk[..n]),
+        }
+      }
+      let head = format!("HTTP/1.1 200 OK\r\ncontent-type: image/png\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", body.len());
+      let _ = stream.write_all(head.as_bytes());
+      let _ = stream.write_all(&body);
+    }
+  });
+  (origin, asked)
+}
+
+fn remote_portrait_card(tag: &str, origin: &str, table: &str) -> Vec<u8> {
+  let loader = format!("export async function load() {{\n  return {{ portrait: \"{origin}/portraits/ada.png\" }};\n}}\n");
+  let image = portrait_card("{ portrait }: { portrait: string }", "<img src={portrait} width={80} height={40} />");
+  about_card(tag, &[("routes/about/opengraph-image.tsx", &image), ("routes/about/opengraph-image.loader.ts", &loader)], |root| {
+    let config = root.join("config/app.toml");
+    let text = format!("{}\n{table}\n", std::fs::read_to_string(&config).unwrap());
+    std::fs::write(&config, text).unwrap();
+  })
+}
+
+#[test]
+fn a_card_draws_an_image_from_an_origin_the_images_section_names() {
+  let (origin, asked) = image_server(portrait_png());
+  let drawn = remote_portrait_card("portrait-origin", &origin, &format!("[images]\norigins = [\"{origin}\"]"));
+  assert!(drawn == inlined_portrait_card(), "the fetched image draws what the same image written into the card draws");
+  assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_card_draws_an_image_from_the_asset_origin() {
+  let (origin, asked) = image_server(portrait_png());
+  let drawn = remote_portrait_card("portrait-assets", &origin, &format!("[assets]\norigin = \"{origin}\""));
+  assert!(drawn == inlined_portrait_card(), "the fetched image draws what the same image written into the card draws");
+  assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_card_asks_an_origin_the_app_does_not_name_for_nothing_and_says_which_tables_name_one() {
+  let (origin, asked) = image_server(portrait_png());
+  let loader = format!("export async function load() {{\n  return {{ portrait: \"{origin}/portraits/ada.png\" }};\n}}\n");
+  let image = portrait_card("{ portrait }: { portrait: string }", "<img src={portrait} width={80} height={40} />");
+  let root = project("portrait-unnamed", &[("routes/about/page.tsx", ABOUT_PAGE), ("routes/about/opengraph-image.tsx", &image), ("routes/about/opengraph-image.loader.ts", &loader)]);
+  let host = boot(&root);
+  let (status, _, bytes) = get(&host, "/about/opengraph-image.png");
+  let said = String::from_utf8_lossy(&bytes).into_owned();
+  assert_eq!(status, 500, "{said}");
+  assert!(said.contains(&format!("`{origin}/portraits/ada.png` is on {origin}, which neither `[images] origins` nor `[assets] origin` names")), "{said}");
+  assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0);
+  std::fs::remove_dir_all(&root).unwrap();
+}

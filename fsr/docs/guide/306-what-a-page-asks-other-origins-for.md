@@ -17,8 +17,9 @@ A page FSR renders asks your origin for its document, its modules, its styleshee
 | An image through a named `[images] sources` entry | the image service | on load | import the file instead |
 | A font with `[fonts.<key>] remote` | the provider's stylesheet and files | on load | `fsr fonts add`, which downloads the files under `fonts/` |
 | `[images] base` and `[fonts] base` | the CDN named | on load | leave them unset |
+| An image on an origin `[images] origins` or `[assets] origin` names | that origin | on load | serve the art from a `[[static]]` root |
 
-Nothing in this list happens unless the application wrote it. A card image, a sitemap, a robots file and the client modules are always served from your origin.
+Nothing in this list happens unless the application wrote it. A card image, a sitemap, a robots file and the client modules are always served from your origin. A card image is drawn by the server, which fetches an image on an origin `[images] origins` or `[assets] origin` names. The visitor's browser asks that origin for nothing.
 
 ## Video embeds
 

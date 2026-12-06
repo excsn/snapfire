@@ -1045,7 +1045,7 @@ impl HostBuilder {
     let script_origins: Vec<String> = app.report.scripts.iter().filter_map(|(_, src)| src.as_deref().and_then(other_origin)).collect();
     let media_origins: Vec<String> = app.report.media.iter().filter_map(|(_, src)| other_origin(src)).collect();
     let frame_origins: Vec<String> = app.report.embeds.iter().filter_map(|(_, src)| other_origin(src)).collect();
-    let image_origins: Vec<String> = app.report.images.iter().filter_map(|(_, src)| other_origin(src)).collect();
+    let image_origins: Vec<String> = app.report.images.iter().filter_map(|(_, src)| other_origin(src)).chain(config.images.origins.iter().cloned()).chain(config.assets.origin.clone()).collect();
     let inline_styles: Vec<String> = app.report.styles.iter().filter_map(|(_, css)| css.clone()).collect();
     let most_deferred = app.resolver.most_deferred();
     let compose = |declared: &config::Csp| {
@@ -1280,7 +1280,7 @@ impl HostBuilder {
     let scripts = |key: &str| config.fonts.faces.get(key).map(|entry| entry.scripts.clone()).unwrap_or_default();
     let cards = match app.images.is_empty() {
       true => None,
-      false => Some(crate::card::Cards::new(&config.app, config.bundle.as_ref().map(|bundle| bundle.dir.as_path()), assets_manifest.as_ref(), &scripts).map_err(|why| HostError::Config(config.sources.first().cloned().unwrap_or_else(|| config.root.clone()), why))?.with_sites(&site_apps)),
+      false => Some(crate::card::Cards::new(&config.app, config.bundle.as_ref().map(|bundle| bundle.dir.as_path()), assets_manifest.as_ref(), &scripts).map_err(|why| HostError::Config(config.sources.first().cloned().unwrap_or_else(|| config.root.clone()), why))?.with_sites(&site_apps).with_origins(config.images.origins.iter().cloned().chain(config.assets.origin.clone()).collect())),
     };
     for (key, path) in [("health", &config.server.health), ("ready", &config.server.ready)] {
       if !path.is_empty() && taken.iter().any(|pattern| pattern == path) {
@@ -1446,7 +1446,7 @@ pub(crate) fn session_keys(config: &Config) -> Vec<Vec<u8>> {
 /// The origin a script row's or a media element's `src` loads from, `https://host[:port]`,
 /// when it names another one. A path on the document's own origin needs
 /// nothing a policy with `'self'` does not already have.
-fn other_origin(src: &str) -> Option<String> {
+pub(crate) fn other_origin(src: &str) -> Option<String> {
   let rest = src.strip_prefix("https://").map(|r| ("https", r)).or_else(|| src.strip_prefix("http://").map(|r| ("http", r)))?;
   let host = rest.1.split(['/', '?', '#']).next().filter(|host| !host.is_empty())?;
   Some(format!("{}://{host}", rest.0))

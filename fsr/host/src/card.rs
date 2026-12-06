@@ -16,8 +16,11 @@ use crate::{Body, Host, Tables};
 /// The rendered images a production host keeps, at most this many.
 const CACHED: usize = 256;
 
-/// The largest file a card reads from a static root.
+/// The largest file a card reads from a static root or fetches from an origin.
 const LARGEST_SERVED: u64 = 16 << 20;
+
+/// How long a card waits for an image it fetches from an origin.
+const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// A drawn image with each static root file it shows and the stamp of the bytes read from it.
 type Drawn = (Arc<Vec<u8>>, Vec<(String, u64)>);
@@ -35,6 +38,11 @@ pub(crate) struct Cards {
   classes: CardClasses,
   /// Each mounted site's own table, by site name, for the images its modules draw.
   site_classes: HashMap<String, CardClasses>,
+  /// `scheme://host` of each origin an image may be fetched from: `[images] origins` and `[assets] origin`.
+  origins: Vec<String>,
+  /// The bytes of each image fetched from one of `origins`, by URL.
+  fetched: Mutex<HashMap<String, Arc<Vec<u8>>>>,
+  client: std::sync::OnceLock<Option<fibre_http::AsyncClient>>,
 }
 
 /// The build's table of card declarations by class: the class's place in Tailwind's output
@@ -111,7 +119,41 @@ impl Cards {
         }
       }
     }
-    Ok(Cards { fonts: Arc::new(fonts), sources, images: Mutex::new(Images::new()), drawn: Mutex::new(HashMap::new()), classes: CardClasses::read(app), site_classes: HashMap::new() })
+    Ok(Cards { fonts: Arc::new(fonts), sources, images: Mutex::new(Images::new()), drawn: Mutex::new(HashMap::new()), classes: CardClasses::read(app), site_classes: HashMap::new(), origins: Vec::new(), fetched: Mutex::new(HashMap::new()), client: std::sync::OnceLock::new() })
+  }
+
+  /// The origins an image may be fetched from.
+  pub(crate) fn with_origins(mut self, origins: Vec<String>) -> Cards {
+    self.origins = origins;
+    self
+  }
+
+  /// The bytes of `src`, an image on one of [`Cards::origins`], fetched the first time and held after. Redirects are not followed, so a fetch stays on the origin named. A fetch that fails is logged and answers `None`.
+  async fn fetched(&self, src: &str) -> Option<Arc<Vec<u8>>> {
+    if let Some(held) = self.fetched.lock().get(src) {
+      return Some(held.clone());
+    }
+    let client = self.client.get_or_init(|| {
+      fibre_http::AsyncClient::builder().timeout(FETCH_TIMEOUT).redirects(0).max_response_size(LARGEST_SERVED as usize).build_async().inspect_err(|why| tracing::warn!(target: "fsr::card", %why, "no client fetches card images")).ok()
+    });
+    let client = client.as_ref()?;
+    let bytes = match client.get(src).send().await.and_then(|response| response.error_for_status()) {
+      Ok(response) => response.into_body().bytes().await,
+      Err(why) => Err(why),
+    };
+    let bytes = match bytes {
+      Ok(bytes) => Arc::new(bytes.to_vec()),
+      Err(why) => {
+        tracing::warn!(target: "fsr::card", image = %src, %why, "an image is left out of card images");
+        return None;
+      }
+    };
+    let mut held = self.fetched.lock();
+    if held.len() >= CACHED {
+      held.clear();
+    }
+    held.insert(src.to_owned(), bytes.clone());
+    Some(bytes)
   }
 
   /// The tables of the sites mounted from `apps`, each a site's name and its app directory.
@@ -318,15 +360,29 @@ impl Host {
     let mut keys = Vec::new();
     image_keys(&card.root, &mut keys);
     let mut images = cards.images_for(&keys);
-    let mut read = Vec::new();
+    let mut read: Vec<(String, Vec<u8>)> = Vec::new();
     let mut shown = Vec::new();
+    let mut unnamed = Vec::new();
     for key in keys {
-      if images.contains(&key) || shown.iter().any(|(src, _)| *src == key) {
+      if images.contains(&key) || read.iter().any(|(src, _)| *src == key) || unnamed.iter().any(|(src, _)| *src == key) {
         continue;
       }
       if let Some(bytes) = served(t, &key).await {
         shown.push((key.clone(), stamp(&bytes)));
         read.push((key, bytes));
+        continue;
+      }
+      match crate::builder::other_origin(&key) {
+        Some(origin) if cards.origins.contains(&origin) => {
+          if let Some(bytes) = cards.fetched(&key).await {
+            read.push((key, bytes.as_ref().clone()));
+          }
+        }
+        Some(origin) => {
+          tracing::warn!(target: "fsr::card", image = %key, %origin, "an image on an origin neither `[images] origins` nor `[assets] origin` names is left out of card images");
+          unnamed.push((key, origin));
+        }
+        None => {}
       }
     }
     let fonts = cards.fonts.clone();
@@ -342,8 +398,12 @@ impl Host {
     let rendered = match tokio::task::spawn_blocking(drawing).await {
       Ok(Ok(rendered)) => rendered,
       Ok(Err(e)) => {
-        tracing::warn!(target: "fsr::card", image = %entry.pattern, error = %e, "the image did not draw");
-        return Err(server(format!("the image did not draw: {e}")));
+        let why = match unnamed.first() {
+          Some((src, origin)) => format!("{e}; `{src}` is on {origin}, which neither `[images] origins` nor `[assets] origin` names"),
+          None => e.to_string(),
+        };
+        tracing::warn!(target: "fsr::card", image = %entry.pattern, error = %why, "the image did not draw");
+        return Err(server(format!("the image did not draw: {why}")));
       }
       Err(e) => return Err(server(format!("the image did not draw: {e}"))),
     };

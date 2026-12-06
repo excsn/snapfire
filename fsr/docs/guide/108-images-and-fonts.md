@@ -230,6 +230,28 @@ export default function Image({ player }: { player: { name: string; portrait: st
 
 Here `player.portrait` is a path such as `/content/portraits/ada.png` under a root at `/content`. The host reads the file as the root would answer it and leaves out one past 16 MiB with a warning. Outside development a drawn card is kept and drawn again when a file it shows has changed.
 
+Art kept on an asset server or a CDN is named by its absolute URL. The card fetches it when its origin is one the configuration names. `[assets] origin` is where the application's own art lives. `[images] origins` lists any other origin a page shows images from:
+
+```toml
+[assets]
+origin = "https://cdn.example.com"
+
+[images]
+origins = ["https://lh3.googleusercontent.com"]
+```
+
+A loader builds the URL from the asset origin, which every body reads as `ctx.config.assetOrigin`:
+
+```ts
+import type { Ctx } from "@snapfire/fsr/host";
+
+export async function load({ config }: Ctx<"/players/{id}">) {
+  return { player: { name: "Ada", portrait: `${config.assetOrigin}/portraits/ada.png` } };
+}
+```
+
+The same `Image` component draws it. The host fetches each image once with a 5 second timeout and no redirects. It keeps the image by URL. One past 16 MiB is left out with a warning. An absolute URL on an origin neither table names is not fetched. The draw answers 500 saying so. Both tables also add their origins to the CSP's `img-src`, so the page's own `<img>` tags load from them without a `[document.csp]` entry. `app.toml` sets the origin development uses, which is also what types `ctx.config.assetOrigin`. An overlay such as `config/app.sfo1.toml` sets the deployment's own, as for [`[public]`](200-the-stock-host-and-its-configuration.md#the-deployments-own-values).
+
 An image kept anywhere else comes through the loader as bytes from a service that answers them. The card writes it as a `data:` URI:
 
 ```tsx
@@ -238,7 +260,7 @@ export default function Image({ portrait }: { portrait: Uint8Array }) {
 }
 ```
 
-Write `Uint8Array` in the component's own file, in place or in a `type` or `interface` it declares. The build reads the prop's kind from there and `toBase64` on a prop typed only through an imported type fails the draw. Nothing is fetched from another origin.
+Write `Uint8Array` in the component's own file, in place or in a `type` or `interface` it declares. The build reads the prop's kind from there and `toBase64` on a prop typed only through an imported type fails the draw.
 
 A card draws PNG, JPEG and WebP, whichever way the image reaches it. An animated WebP draws its first frame. The card itself is still answered as PNG or JPEG.
 

@@ -923,6 +923,21 @@ impl Config {
         return Err(HostError::Config(at.clone(), format!("images.sources.{name}.template must carry `{{src}}`")));
       }
     }
+    for origin in &images.origins {
+      if !is_origin(origin) {
+        return Err(HostError::Config(at.clone(), format!("images.origins: `{origin}` must be `scheme://host` with an optional port, `http` or `https`, nothing after the host")));
+      }
+    }
+    let assets: AssetsSection = section(store, "assets", &at)?;
+    if let Some(origin) = &assets.origin {
+      if !is_origin(origin) {
+        return Err(HostError::Config(at.clone(), format!("assets.origin: `{origin}` must be `scheme://host` with an optional port, `http` or `https`, nothing after the host")));
+      }
+      if public.contains_key(AssetsSection::PUBLIC_KEY) {
+        return Err(HostError::Config(at.clone(), format!("public.{}: `[assets] origin` sets it", AssetsSection::PUBLIC_KEY)));
+      }
+      public.insert(AssetsSection::PUBLIC_KEY.to_owned(), PublicValue::Str(origin.clone()));
+    }
     let fonts: FontsSection = if store.path_exists("fonts") || !store.key_paths_with_prefix(Some("fonts")).is_empty() {
       let base = match store.get("fonts.base") {
         Some(value) => match to_json(&value) {
@@ -1192,6 +1207,7 @@ impl Config {
       dirs,
       images,
       media,
+      assets,
       fonts,
       shell_vendor,
       favicon,
