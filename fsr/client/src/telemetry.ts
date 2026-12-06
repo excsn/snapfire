@@ -15,6 +15,10 @@ export interface TelemetryOptions {
 const MOBILE = /Mobi|Android|iPhone/;
 const TABLET = /iPad|Tablet/;
 const INTERACTION_FLOOR_MS = 40;
+/** The longest interactions kept to read INP from, as the `web-vitals` library keeps them. */
+const INTERACTIONS_KEPT = 10;
+/** Chrome numbers interactions in steps of this, which estimates how many there were where `performance.interactionCount` is missing. */
+const INTERACTION_ID_STEP = 7;
 const OTHER_ROUTE = "other";
 const MAX_ERRORS = 20;
 /** A keepalive request carries at most 64 KiB, so a session sends at most this many events. */
@@ -107,21 +111,45 @@ function reported(error: unknown): ErrorReport {
  * client navigations, errors and the visit's session. Everything is filed under a route pattern the server named and
  * never under a URL. The session id is random per visit and nothing names the person.
  */
+/**
+ * Interaction to Next Paint as the web vitals define it: the 98th percentile of the page's interactions, one set
+ * aside for every 50. `longest` is each interaction's longest event duration, longest first; `interactions` is how
+ * many the page saw, those too short to be measured included. `undefined` before any interaction.
+ */
+export function interactionToNextPaint(longest: readonly number[], interactions: number): number | undefined {
+  if (longest.length === 0) return undefined;
+  return longest[Math.min(longest.length - 1, Math.floor(interactions / 50))];
+}
+
 export function enableTelemetry(options: TelemetryOptions): void {
   if (Math.random() >= (options.sample ?? 1)) return;
   const landing = routeOfPage();
   let route = landing;
   const vitals = new Map<string, number>();
-  const largest = (name: string, value: number): void => {
-    vitals.set(name, Math.max(vitals.get(name) ?? 0, value));
-  };
   const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
   if (navigation) vitals.set("ttfb_ms", navigation.responseStart);
   observe("paint", (entry) => {
     if (entry.name === "first-contentful-paint") vitals.set("fcp_ms", entry.startTime);
   });
   observe("largest-contentful-paint", (entry) => vitals.set("lcp_ms", entry.startTime));
-  observe("event", (entry) => largest("inp_ms", entry.duration), { durationThreshold: INTERACTION_FLOOR_MS } as PerformanceObserverInit);
+  const interactions = new Map<number, number>();
+  let lowestId = Infinity;
+  let highestId = 0;
+  const interacted = (entry: PerformanceEntry): void => {
+    const id = (entry as PerformanceEntry & { interactionId?: number }).interactionId;
+    if (!id) return;
+    lowestId = Math.min(lowestId, id);
+    highestId = Math.max(highestId, id);
+    interactions.set(id, Math.max(interactions.get(id) ?? 0, entry.duration));
+  };
+  observe("event", interacted, { durationThreshold: INTERACTION_FLOOR_MS } as PerformanceObserverInit);
+  observe("first-input", interacted);
+  const inp = (): number | undefined => {
+    const counted = (performance as Performance & { interactionCount?: number }).interactionCount;
+    const seen = interactions.size === 0 ? 0 : Math.round((highestId - lowestId) / INTERACTION_ID_STEP) + 1;
+    const longest = [...interactions.values()].sort((a, b) => b - a).slice(0, INTERACTIONS_KEPT);
+    return interactionToNextPaint(longest, counted ?? seen);
+  };
   const shifts = layoutShifts();
 
   const pending = new Map<string, Gathered>();
@@ -172,6 +200,8 @@ export function enableTelemetry(options: TelemetryOptions): void {
     if (!vitalsSent) {
       vitalsSent = true;
       vitals.set("cls", shifts());
+      const measured = inp();
+      if (measured !== undefined) vitals.set("inp_ms", measured);
       at(landing).samples.unshift(...vitals);
     }
     at(route);

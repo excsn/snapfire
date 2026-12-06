@@ -13,4 +13,10 @@ export interface TelemetryOptions {
  * client navigations, errors and the visit's session. Everything is filed under a route pattern the server named and
  * never under a URL. The session id is random per visit and nothing names the person.
  */
+/**
+ * Interaction to Next Paint as the web vitals define it: the 98th percentile of the page's interactions, one set
+ * aside for every 50. `longest` is each interaction's longest event duration, longest first; `interactions` is how
+ * many the page saw, those too short to be measured included. `undefined` before any interaction.
+ */
+export declare function interactionToNextPaint(longest: readonly number[], interactions: number): number | undefined;
 export declare function enableTelemetry(options: TelemetryOptions): void;

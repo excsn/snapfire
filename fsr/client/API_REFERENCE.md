@@ -891,7 +891,7 @@ Under `activity`:
 * `sample`: the share of page views that report, 0 to 1. Defaults to 1.
 * `slowMs`: a page whose largest paint takes at least this many ms adds `traceId` from `<meta name="sf-trace">`. Left out, no report carries one.
 * Every report holds `app`, `version`, `route`, a device class, `samples`, `counts` and `errors`. It holds no URL.
-* The landing page's route comes from `<meta name="sf-route">`. Its report carries `ttfb_ms`, `fcp_ms`, `lcp_ms`, `inp_ms` and `cls`, once per visit.
+* The landing page's route comes from `<meta name="sf-route">`. Its report carries `ttfb_ms`, `fcp_ms`, `lcp_ms`, `inp_ms` and `cls`, once per visit. `inp_ms` is INP as the web vitals define it: each interaction's longest event, then the 98th percentile across interactions, one set aside for every 50, counted with `performance.interactionCount` where the browser has it. It is left out when the visit had no interaction.
 * `island_mount_ms` is a sample for each island mount, under the route showing at the time. A failed mount also counts `island_failures`.
 * `route_transition_ms` is a sample for each client navigation, under the route its response named or `other`.
 * An uncaught error or an unhandled rejection counts `js_errors` and adds `{ kind, message, stack }` to `errors`, at most 20 a report. The message is cut to 500 characters and the stack to 20 lines.
