@@ -344,6 +344,29 @@ impl Session {
     Session::open_with(app, Params::new())
   }
 
+  /// The page at `path` under `app`, run with `args`. Its loader's `params` are [`params`] of `args` with the route's own over them and its `query` is the path's. A loader that returns `Response.redirect(to)` moves the session to the page at `to`, which starts from the module state that loader left.
+  pub fn open_at(app: &Path, path: &str, args: &[String]) -> Result<Session, String> {
+    Session::open_route(app, path, params(args), args)
+  }
+
+  fn open_route(app: &Path, path: &str, given: Params, args: &[String]) -> Result<Session, String> {
+    let mut at = path.to_owned();
+    let mut cells = ValueMap::default();
+    for _ in 0..=REDIRECTS {
+      let placed = placed(app, &at)?;
+      let mut params = given.clone();
+      params.extend(placed.params);
+      match Session::open_module_with(app, &placed.module, placed.loader.as_deref(), params, placed.query, args, cells)? {
+        Opened::Page(session) => return Ok(*session),
+        Opened::Redirected(to, left) => {
+          at = to;
+          cells = left;
+        }
+      }
+    }
+    Err(format!("`{path}` redirected more than {REDIRECTS} times, the last to `{at}`"))
+  }
+
   /// The session with `extensions` answering its handlers' calls in place of the standard library.
   pub fn with_extensions(mut self, extensions: Arc<snapfire_fsr_ir::Extensions>) -> Session {
     self.extensions = extensions;
@@ -352,17 +375,20 @@ impl Session {
 
   /// The page under `app` with `params` for its loader: the command line as `fsr dev --terminal -- …` reads it.
   pub fn open_with(app: &Path, params: Params) -> Result<Session, String> {
-    Session::open_module_with(app, MODULE, params, &[])
+    Session::open_route(app, "/", params, &[])
   }
 
   /// The page under `app` run with `args`: its loader's `params` are [`params`] of them and `system.argv()` ends with them.
   pub fn open_args(app: &Path, args: &[String]) -> Result<Session, String> {
-    Session::open_module_with(app, MODULE, params(args), args)
+    Session::open_at(app, "/", args)
   }
 
-  /// The component `module` names under `app`, `src/app.tsx#default` for one, as the root.
+  /// The component `module` names under `app`, `src/app.tsx#default` for one, as the root. It has no loader.
   pub fn open_module(app: &Path, module: &str) -> Result<Session, String> {
-    Session::open_module_with(app, module, Params::new(), &[])
+    match Session::open_module_with(app, module, None, Params::new(), Params::new(), &[], ValueMap::default())? {
+      Opened::Page(session) => Ok(*session),
+      Opened::Redirected(to, _) => Err(format!("`{module}` has no loader to redirect to `{to}`")),
+    }
   }
 
   /// What `system.argv()` answers: the executable, the application's directory and `args`.
@@ -370,18 +396,21 @@ impl Session {
     &self.argv
   }
 
-  fn open_module_with(app: &Path, module: &str, params: Params, args: &[String]) -> Result<Session, String> {
-    let (library, consts, loader) = lower(app, module)?;
+  fn open_module_with(app: &Path, module: &str, loader: Option<&str>, params: Params, query: Params, args: &[String], seed: ValueMap) -> Result<Opened, String> {
+    let (library, consts, loader_body) = lower(app, module, loader)?;
     let services = terminal_services();
     let executable = std::env::current_exe().map_err(|e| e.to_string())?;
     let program = std::fs::canonicalize(app).unwrap_or_else(|_| app.to_path_buf());
     let argv: Vec<String> = [executable, program].iter().map(|path| path.to_string_lossy().into_owned()).chain(args.iter().cloned()).collect();
     let extensions = Arc::new(terminal_extensions(&argv));
-    let (props, cells) = match &loader {
-      Some(body) => load(body, consts.clone(), params, &services, extensions.clone())?,
-      None => (ValueMap::default(), ValueMap::default()),
+    let (props, cells) = match (&loader_body, loader) {
+      (Some(body), Some(file)) => match load(file, body, consts.clone(), params, query, &services, extensions.clone(), seed)? {
+        Loaded::Props(props, cells) => (props, cells),
+        Loaded::Redirected(to, cells) => return Ok(Opened::Redirected(to, cells)),
+      },
+      _ => (ValueMap::default(), seed),
     };
-    Ok(Session { issuing: Default::default(), seed: Default::default(), app: app.to_path_buf(), module: module.to_owned(), library, consts, extensions, argv, state: ValueMap::default(), size: (80, 24), written: Vec::new(), components: vec![(String::new(), module.to_owned())], focus: Focus::default(), focusables_seen: Vec::new(), focus_acts: Vec::new(), mounted: Default::default(), started: Vec::new(), metrics: ValueMap::default(), cursor: None, spawns: Vec::new(), services, calls: Vec::new(), stdin: Vec::new(), effects_seen: Vec::new(), effects_ran: HashMap::new(), cells, deferreds: HashMap::new(), ready: Vec::new(), suspensions: Vec::new(), listeners: Vec::new(), store: ValueMap::default(), adopted: Vec::new(), cleared: Default::default(), cleanups: HashMap::new(), exiting: false, exit_code: None, props })
+    Ok(Opened::Page(Box::new(Session { issuing: Default::default(), seed: Default::default(), app: app.to_path_buf(), module: module.to_owned(), library, consts, extensions, argv, state: ValueMap::default(), size: (80, 24), written: Vec::new(), components: vec![(String::new(), module.to_owned())], focus: Focus::default(), focusables_seen: Vec::new(), focus_acts: Vec::new(), mounted: Default::default(), started: Vec::new(), metrics: ValueMap::default(), cursor: None, spawns: Vec::new(), services, calls: Vec::new(), stdin: Vec::new(), effects_seen: Vec::new(), effects_ran: HashMap::new(), cells, deferreds: HashMap::new(), ready: Vec::new(), suspensions: Vec::new(), listeners: Vec::new(), store: ValueMap::default(), adopted: Vec::new(), cleared: Default::default(), cleanups: HashMap::new(), exiting: false, exit_code: None, props })))
   }
 
   /// The page as it stands.
@@ -418,7 +447,7 @@ impl Session {
 
   /// Lowers the page again from disk, keeping the state and what the loader returned when the session opened.
   pub fn reload(&mut self) -> Result<(), String> {
-    (self.library, self.consts, _) = lower(&self.app, &self.module)?;
+    (self.library, self.consts, _) = lower(&self.app, &self.module, None)?;
     self.mounted.clear();
     self.started.clear();
     Ok(())
@@ -961,35 +990,86 @@ fn measured(page: &Node, columns: u16) -> ValueMap {
 /// The library `module` lowers to, with the module constants its bodies name. A component it places that does not lower
 /// refuses it, since a terminal has no browser to render that one in.
 /// The root page's loader module, read when the page is `routes/page.tsx`.
-const LOADER: &str = "routes/page.loader.ts";
+/// How many redirects a session follows from one loader to the next before it refuses the chain.
+const REDIRECTS: usize = 8;
 
-fn lower(app: &Path, module: &str) -> Result<(Components, Arc<snapfire_fsr_ir::ast::Consts>, Option<Body>), String> {
+/// What opening a page came to: the session, or the path its loader redirected to with the module cells that loader left.
+enum Opened {
+  Page(Box<Session>),
+  Redirected(String, ValueMap),
+}
+
+/// What a loader answered: the page's props, or the path it redirected to. Either way with the module cells it left.
+enum Loaded {
+  Props(ValueMap, ValueMap),
+  Redirected(String, ValueMap),
+}
+
+/// The page a path names: its module, the loader beside it and what the path gave its `params` and `query`.
+struct Placed {
+  module: String,
+  loader: Option<String>,
+  params: Params,
+  query: Params,
+}
+
+/// The page of `app` at `path`, matched as the build matches a web request's: `routes/items/[id]/page.tsx` answers `/items/7` with `id` bound.
+fn placed(app: &Path, path: &str) -> Result<Placed, String> {
+  let routes = app.join("routes");
+  let (mut pages, mut handlers) = (Vec::new(), Vec::new());
+  crate::discover::discover(&routes, &routes, &mut pages, &mut handlers).map_err(|e| e.to_string())?;
+  let mut matcher = snapfire_fsr_runtime::PathMatcher::new();
+  for (at, page) in pages.iter().enumerate() {
+    matcher.insert(&page.pattern, snapfire_fsr_runtime::EntryId(at as u32)).map_err(|e| format!("{}: {e}", page.dir.display()))?;
+  }
+  let (at, query) = path.split_once('?').unwrap_or((path, ""));
+  let Some(found) = snapfire_fsr_runtime::Matcher::match_path(&matcher, at) else {
+    let known: Vec<String> = pages.iter().map(|page| format!("`{}`", page.pattern)).collect();
+    return Err(format!("no page answers `{at}`; this application's pages are {}", known.join(", ")));
+  };
+  let page = &pages[found.entry.0 as usize];
+  let dir = page.dir.strip_prefix(app).unwrap_or(&page.dir).to_string_lossy().replace('\\', "/");
+  let Some(file) = crate::discover::page_file(&page.dir).map_err(|e| e.to_string())? else { return Err(format!("`{dir}` holds no page")) };
+  let loader = page.dir.join(LOADER_FILE).is_file().then(|| format!("{dir}/{LOADER_FILE}"));
+  Ok(Placed { module: format!("{dir}/{file}#default"), loader, params: found.params, query: snapfire_fsr_runtime::parse_query(query) })
+}
+
+/// The loader beside a page.
+const LOADER_FILE: &str = "page.loader.ts";
+
+fn lower(app: &Path, module: &str, loader: Option<&str>) -> Result<(Components, Arc<snapfire_fsr_ir::ast::Consts>, Option<Body>), String> {
   let mut set = ComponentSet::new(app).for_terminal();
   set.lower(module).map_err(|e| e.to_string())?;
   if let Some((placed, why)) = set.browser_only.first() {
     return Err(format!("`{placed}` does not lower, so only a browser could render it: {why}"));
   }
-  let loader = match module == MODULE && app.join(LOADER).is_file() {
-    true => Some(set.lower_loader(LOADER).map_err(|e| e.to_string())?),
-    false => None,
+  let loader = match loader {
+    Some(loader) => Some(set.lower_loader(loader).map_err(|e| e.to_string())?),
+    None => None,
   };
   let library = set.components.iter().map(|(module, component)| (module.clone(), Arc::new(prepare(component)))).collect();
   Ok((library, Arc::new(set.consts.clone()), loader))
 }
 
-/// What the loader returns for `params`, as the root page's props: an object, or nothing for a loader that returns none. Then the module cells it left, which the page's cells start from.
-fn load(body: &Body, consts: Arc<snapfire_fsr_ir::ast::Consts>, params: Params, services: &Arc<Services>, extensions: Arc<snapfire_fsr_ir::Extensions>) -> Result<(ValueMap, ValueMap), String> {
-  let interpreter = Interpreter::default().with_consts(Some(consts)).with_extensions(extensions);
+/// What the loader `file` answers for `params` and `query`, its module cells starting from `seed`: the page's props, an object or nothing for a loader that returns none, or the path of the redirect it returned.
+#[allow(clippy::too_many_arguments)]
+fn load(file: &str, body: &Body, consts: Arc<snapfire_fsr_ir::ast::Consts>, params: Params, query: Params, services: &Arc<Services>, extensions: Arc<snapfire_fsr_ir::Extensions>, seed: ValueMap) -> Result<Loaded, String> {
+  let interpreter = Interpreter::default().with_consts(Some(consts)).with_extensions(extensions).with_module_cells(seed.clone());
   let mut ctx = RequestCtx::anonymous(params);
+  ctx.query = query;
   ctx.services = services.bind_anonymous();
   let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
-  let outcome = runtime.block_on(interpreter.run(body, &ctx, None)).map_err(|fail| format!("{LOADER}: {}", fail.message))?;
-  let props = match outcome.value {
-    Value::Map(props) => props,
-    Value::Null => ValueMap::default(),
-    other => return Err(format!("{LOADER}: `load` returned {other:?}, not an object")),
-  };
-  Ok((props, outcome.cells))
+  let outcome = runtime.block_on(interpreter.run(body, &ctx, None)).map_err(|fail| format!("{file}: {}", fail.message))?;
+  let mut cells = seed;
+  cells.extend(outcome.cells);
+  if let Some(to) = outcome.redirected {
+    return Ok(Loaded::Redirected(to, cells));
+  }
+  match outcome.value {
+    Value::Map(props) => Ok(Loaded::Props(props, cells)),
+    Value::Null => Ok(Loaded::Props(ValueMap::default(), cells)),
+    other => Err(format!("{file}: `load` returned {other:?}, not an object")),
+  }
 }
 
 /// The terminal held in raw mode on the alternate screen, put back on drop.

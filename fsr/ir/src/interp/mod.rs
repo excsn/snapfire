@@ -82,6 +82,8 @@ pub struct Interpreter {
   config: Arc<ValueMap>,
   /// The functions a run starts with, those of the step whose continuation it runs.
   pub(crate) closures: Closures,
+  /// The value each module cell starts a body run from, by key, in place of its own initial value.
+  pub(crate) module_cells: Arc<ValueMap>,
 }
 
 /// The functions one step made, which a function value names by its place among them. A continuation that step left runs with them, so every function its carry holds still names the function it named. Opaque: a host keeps it with the continuation and hands it back.
@@ -188,13 +190,13 @@ fn is_pure(key: &str, consts: &Consts, seen: &mut HashMap<String, Option<bool>>)
 
 impl Default for Interpreter {
   fn default() -> Self {
-    Self { clock: Arc::new(SystemClock), store_keys: Arc::default(), extensions: Arc::new(Extensions::standard()), catalogs: None, files: None, consts: None, held: Arc::default(), functions: Arc::default(), frameworks: Frameworks::default(), island_reads: Arc::default(), derives: Arc::default(), config: Arc::default(), closures: Closures::default() }
+    Self { clock: Arc::new(SystemClock), store_keys: Arc::default(), extensions: Arc::new(Extensions::standard()), catalogs: None, files: None, consts: None, held: Arc::default(), functions: Arc::default(), frameworks: Frameworks::default(), island_reads: Arc::default(), derives: Arc::default(), config: Arc::default(), closures: Closures::default(), module_cells: Arc::default() }
   }
 }
 
 impl Interpreter {
   pub fn with_clock(clock: Arc<dyn Clock>) -> Self {
-    Self { clock, store_keys: Arc::default(), extensions: Arc::new(Extensions::standard()), catalogs: None, files: None, consts: None, held: Arc::default(), functions: Arc::default(), frameworks: Frameworks::default(), island_reads: Arc::default(), derives: Arc::default(), config: Arc::default(), closures: Closures::default() }
+    Self { clock, store_keys: Arc::default(), extensions: Arc::new(Extensions::standard()), catalogs: None, files: None, consts: None, held: Arc::default(), functions: Arc::default(), frameworks: Frameworks::default(), island_reads: Arc::default(), derives: Arc::default(), config: Arc::default(), closures: Closures::default(), module_cells: Arc::default() }
   }
 
   /// The frameworks the application vendors. A component one of them
@@ -275,6 +277,12 @@ impl Interpreter {
   /// This interpreter with each run starting from `closures`, the functions of the step whose continuation it runs.
   pub fn with_closures(mut self, closures: Closures) -> Self {
     self.closures = closures;
+    self
+  }
+
+  /// This interpreter with each body run starting its module cells from `cells`, by key: what an earlier run left in [`Outcome::cells`].
+  pub fn with_module_cells(mut self, cells: ValueMap) -> Self {
+    self.module_cells = Arc::new(cells);
     self
   }
 
@@ -371,7 +379,7 @@ impl Interpreter {
       handler_calls: Vec::new(),
       written_back: None,
       backing: false,
-      module_seed: snapfire_fsr_core::ValueMap::default(),
+      module_seed: (*self.module_cells).clone(),
       cycles: Cycles::default(),
       marks: Vec::new(),
       placed: Vec::new(),

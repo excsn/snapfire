@@ -101,6 +101,19 @@ const config = file.exists(configPath) ? JSON.parse(file.read(configPath)) : { d
 
 A function that writes fields of an object it is passed changes the caller's object; a callback of an array method that changes its item is refused, as is an async function that writes a field of its parameter. `fsr migrate` rewrites a callback that only writes fields of its parameter to return the changed object, `c => ({ ...c, n: 1 })`; the function that calls it is rewritten to take what it returns.
 
+## More than one page
+
+The terminal opens `/`, the root page. Its loader moves the session to another page by returning a redirect, the way an entry that called `render` in two places chose between them:
+
+```ts
+export async function load({ params }: Ctx<"/">) {
+  if (params.setup === "true") return Response.redirect("/setup?from=start");
+  return { ready: true };
+}
+```
+
+`routes/setup/page.tsx` answers `/setup` and `routes/items/[id]/page.tsx` answers `/items/7` with `params.id`, matched as a web request is. That page's loader runs with the command line as `params`, the route's values over it, and the redirect's query string as `query`. Module state the first loader left is what the next one starts from. A chain of more than eight redirects is refused, as is a path no page answers.
+
 ## Processes
 
 An effect or a handler may start a process with `system.spawn(command, args, options)`. Its output is piped to the terminal. Each listener is a continuation like a timer's callback, so it may call the component's setters. A local the listeners write keeps its value from one report to the next. Each run of the effect gets its own. [`examples/monitor_terminal_ts`](../../examples/monitor_terminal_ts/README.md) reads a command for whichever tab is chosen:

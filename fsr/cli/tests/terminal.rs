@@ -1380,3 +1380,61 @@ fn a_terminal_program_reads_its_command_line_through_system_argv() {
   let program = std::fs::canonicalize(&app).unwrap();
   assert_eq!(snapfire_fsr_terminal::render(&node, 200).lines()[0].trim_end(), format!("{}|--apply,now of 4", program.display()));
 }
+
+/// A terminal application with the root page and loader given, a page at `/pick` and one at `/items/[id]`, each with its loader.
+fn routed_app(root_page: &str, root_loader: &str) -> std::path::PathBuf {
+  let app = app_with_loader(root_page, root_loader);
+  let write = |at: &str, text: &str| {
+    let file = app.join(at);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+  };
+  write("src/mode.ts", "let mode = \"unset\";\n\nexport function setMode(next: string) {\n  mode = next;\n}\n\nexport function getMode(): string {\n  return mode;\n}\n");
+  write("routes/pick/page.tsx", "import { Text } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Pick({ from, mode }: { from: string; mode: string }) {\n  return <Text>pick from {from} in {mode}</Text>;\n}\n");
+  write("routes/pick/page.loader.ts", "import { getMode } from \"@src/mode\";\n\nexport async function load({ query }: { query: { from?: string } }) {\n  return { from: query.from ?? \"nowhere\", mode: getMode() };\n}\n");
+  write("routes/items/[id]/page.tsx", "import { Text } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Item({ id, loud }: { id: string; loud: string }) {\n  return <Text>item {id} {loud}</Text>;\n}\n");
+  write("routes/items/[id]/page.loader.ts", "export async function load({ params }: { params: { id: string; loud?: string } }) {\n  return { id: params.id, loud: params.loud === \"true\" ? \"loud\" : \"quiet\" };\n}\n");
+  app
+}
+
+const ROOT_PAGE: &str = "import { Text } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page({ shown }: { shown: string }) {\n  return <Text>root {shown}</Text>;\n}\n";
+
+fn first_line(session: &mut Session) -> String {
+  snapfire_fsr_terminal::render(&session.view().unwrap(), 60).lines()[0].trim_end().to_owned()
+}
+
+#[test]
+fn a_session_opens_the_page_its_path_names_with_the_route_and_the_command_line_as_params() {
+  let app = routed_app(ROOT_PAGE, "export async function load() {\n  return { shown: \"page\" };\n}\n");
+  let mut item = Session::open_at(&app, "/items/7", &["--loud".to_owned()]).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut item), "item 7 loud");
+  let mut root = Session::open_at(&app, "/", &[]).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut root), "root page");
+}
+
+#[test]
+fn a_loader_that_redirects_moves_the_session_to_that_page_with_its_query_and_the_module_state_it_left() {
+  let loader = "import { setMode } from \"@src/mode\";\n\nexport async function load({ params }: { params: { pick?: string } }) {\n  setMode(\"chosen\");\n  if (params.pick === \"true\") return Response.redirect(\"/pick?from=root\");\n  return { shown: \"stayed\" };\n}\n";
+  let app = routed_app(ROOT_PAGE, loader);
+  let mut picked = Session::open_args(&app, &["--pick".to_owned()]).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut picked), "pick from root in chosen");
+  let mut stayed = Session::open_args(&app, &[]).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut stayed), "root stayed");
+}
+
+#[test]
+fn a_path_no_page_answers_and_a_redirect_that_never_ends_are_refused_by_name() {
+  let app = routed_app(ROOT_PAGE, "export async function load() {\n  return Response.redirect(\"/\");\n}\n");
+  let missing = Session::open_at(&app, "/nowhere", &[]).err().expect("no page");
+  assert!(missing.contains("/nowhere") && missing.contains("/pick") && missing.contains("/items/{id}"), "{missing}");
+  let endless = Session::open_at(&app, "/", &[]).err().expect("a loop");
+  assert!(endless.contains("redirect") && endless.contains("/"), "{endless}");
+}
+
+#[test]
+fn a_loader_reads_back_module_state_that_only_the_modules_own_functions_touch() {
+  let loader = "import { getMode, setMode } from \"@src/mode\";\n\nexport async function load() {\n  setMode(\"written\");\n  return { shown: getMode() };\n}\n";
+  let app = routed_app(ROOT_PAGE, loader);
+  let mut session = Session::open(&app).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut session), "root written");
+}
