@@ -1040,9 +1040,8 @@ impl Expr {
   pub fn free_vars(&self, out: &mut Vec<String>) {
     match self {
       Expr::Markup(tmpl) => tmpl.visit(&mut |e| e.free_vars(out)),
-      // A name the block writes is read by whoever holds it afterwards, so it counts with the reads.
       Expr::Block(body) => {
-        for name in body_free_vars(body).into_iter().chain(set_targets(body)) {
+        for name in body_free_vars(body) {
           if !out.contains(&name) {
             out.push(name);
           }
@@ -1295,9 +1294,6 @@ impl Expr {
   }
 }
 
-/// The names a body reads that it does not bind itself, in first-read order.
-/// A `let` binds for the statements after it and a `for-of` for its own body,
-/// the way the interpreter scopes them.
 /// The names a body's `set` statements write, at any depth.
 pub fn set_targets(body: &Body) -> Vec<String> {
   let mut out = Vec::new();
@@ -1322,6 +1318,10 @@ pub fn set_targets(body: &Body) -> Vec<String> {
   out
 }
 
+/// The names a body reads that it does not bind itself, in first-read order.
+/// A `let` binds for the statements after it and a `for-of` for its own body,
+/// the way the interpreter scopes them. A name it sets and does not bind counts
+/// with the reads, since whoever holds it afterwards reads what was written.
 pub fn body_free_vars(body: &Body) -> Vec<String> {
   fn walk(body: &Body, bound: &mut Vec<String>, out: &mut Vec<String>) {
     let depth = bound.len();
@@ -1368,6 +1368,10 @@ pub fn body_free_vars(body: &Body) -> Vec<String> {
           bound.push(name.clone());
           walk(body, bound, out);
           bound.truncate(bound.len() - 1);
+        }
+        Stmt::While { body, step, .. } => {
+          walk(body, bound, out);
+          walk(step, bound, out);
         }
         Stmt::Try { body, name, handler, finally } => {
           walk(body, bound, out);
