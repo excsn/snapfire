@@ -65,7 +65,7 @@ pub(crate) struct Awaited<'s, 't, 'a> {
 pub(crate) const AWAIT_IN_EXPRESSION: &str = "an `await` inside an expression; await as a statement, a declaration's value or an assignment";
 
 /// `stmt` as an [`Awaited`], when it is an expression statement or a declaration. `Err` holds where and why an `await` in one of those is not in a shape it takes.
-pub(crate) fn awaited<'s, 't, 'a>(parsed: &'a Parsed<'a>, stmt: &'s js::Statement<'t>) -> Result<Option<Awaited<'s, 't, 'a>>, (Span, &'static str)> {
+pub(crate) fn awaited<'s, 't, 'a>(parsed: &'a Parsed<'a>, stmt: &'s js::Statement<'t>) -> Result<Awaited<'s, 't, 'a>, (Span, &'static str)> {
   let b = syntax::Build::new(parsed.arena());
   let hidden = |span: Span| {
     let name = format!("$await{}", lo(span));
@@ -75,30 +75,43 @@ pub(crate) fn awaited<'s, 't, 'a>(parsed: &'a Parsed<'a>, stmt: &'s js::Statemen
     }
     (name, value)
   };
+  let nested = |e: &js::Expression, span: Span| crate::awaits::unlifted(e).unwrap_or((span, AWAIT_IN_EXPRESSION));
   match stmt {
     js::Statement::ExpressionStatement(e) => match crate::meaning::bare(&e.expression) {
-      js::Expression::AwaitExpression(a) => Ok(Some(Awaited { argument: &a.argument, bound: None, first: None })),
+      js::Expression::AwaitExpression(a) => Ok(Awaited { argument: &a.argument, bound: None, first: None }),
       js::Expression::AssignmentExpression(assign) if assign.operator == js::AssignmentOperator::Assign => {
-        let js::Expression::AwaitExpression(a) = crate::meaning::bare(&assign.right) else { return Err((e.span, AWAIT_IN_EXPRESSION)) };
+        let js::Expression::AwaitExpression(a) = crate::meaning::bare(&assign.right) else { return Err(nested(&assign.right, e.span)) };
         let (name, value) = hidden(e.span);
         let first = b.expr_stmt(js::Expression::new_assignment_expression(assign.span, assign.operator, b.copy(&assign.left), value, &b.ast()));
-        Ok(Some(Awaited { argument: &a.argument, bound: Some(name), first: Some(first) }))
+        Ok(Awaited { argument: &a.argument, bound: Some(name), first: Some(first) })
       }
-      _ => Err((e.span, AWAIT_IN_EXPRESSION)),
+      expression => Err(nested(expression, e.span)),
     },
     js::Statement::VariableDeclaration(var) => {
       let ([decl], Some(js::Expression::AwaitExpression(a))) = (var.declarations.as_slice(), var.declarations.first().and_then(|d| d.init.as_ref()).map(crate::meaning::bare)) else {
-        return Err((var.span, AWAIT_IN_EXPRESSION));
+        let init = var.declarations.iter().find_map(|d| d.init.as_ref().filter(|init| crate::awaits::holds_await(init)));
+        return Err(init.map_or((var.span, AWAIT_IN_EXPRESSION), |init| nested(init, var.span)));
       };
       if let js::BindingPattern::BindingIdentifier(name) = &decl.id {
-        return Ok(Some(Awaited { argument: &a.argument, bound: Some(name.name.to_string()), first: None }));
+        return Ok(Awaited { argument: &a.argument, bound: Some(name.name.to_string()), first: None });
       }
       let (name, value) = hidden(var.span);
       let declarator = js::VariableDeclarator::new(decl.span, b.copy(&decl.id), None, Some(value), false, &b.ast());
       let first = js::Statement::new_variable_declaration(var.span, var.kind, b.vec([declarator]), false, &b.ast());
-      Ok(Some(Awaited { argument: &a.argument, bound: Some(name), first: Some(first) }))
+      Ok(Awaited { argument: &a.argument, bound: Some(name), first: Some(first) })
     }
-    _ => Ok(None),
+    js::Statement::ReturnStatement(ret) => Err(ret.argument.as_ref().map_or((ret.span, AWAIT_IN_EXPRESSION), |argument| nested(argument, ret.span))),
+    js::Statement::ThrowStatement(throw) => Err(nested(&throw.argument, throw.span)),
+    js::Statement::IfStatement(branch) => Err(nested(&branch.test, branch.span)),
+    js::Statement::SwitchStatement(switch) => Err((switch.span, "an `await` inside a `switch`; await before it and switch on the value")),
+    js::Statement::DoWhileStatement(looped) => Err((looped.span, "an `await` inside a `do...while`; write it as a `while`")),
+    js::Statement::ForInStatement(looped) => Err((looped.span, "an `await` inside a `for...in`; loop over `Object.keys` with `for...of`")),
+    js::Statement::ForStatement(looped) => Err((looped.span, "an `await` inside a `for` loop; loop with `for...of` or `while`")),
+    js::Statement::ForOfStatement(looped) => Err((looped.span, "an `await` inside a `for...of` this function cannot take")),
+    js::Statement::WhileStatement(looped) => Err((looped.span, "an `await` inside a `while` this function cannot take")),
+    js::Statement::BlockStatement(block) => Err((block.span, "an `await` inside a bare block; take the braces away")),
+    js::Statement::LabeledStatement(labeled) => Err((labeled.span, "an `await` inside a labeled statement")),
+    other => Err((other.span(), "an `await` this statement cannot hold")),
   }
 }
 

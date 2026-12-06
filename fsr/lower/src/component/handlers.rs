@@ -247,6 +247,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
 
   /// An async function a terminal handler runs, `void (async () => { … })()`: its statements run in the handler as far as the first `await`, which hands the awaited promise a continuation, a handler of the component named [`snapfire_fsr_ir::host::Event::Resume`] holding the rest. The names the rest reads that the component does not hold itself are carried to it, the handler's own `$event` among them.
   pub(super) fn handler_async(&mut self, stmts: &'p [js::Statement], walk: &mut HandlerWalk) -> Lowered<()> {
+    let stmts = crate::awaits::lifted(self.lowerer.parsed, stmts).unwrap_or(stmts);
     self.async_within(stmts, walk, &Within::default())
   }
 
@@ -314,9 +315,11 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
         self.async_within(&t.block.body, walk, &inner)
       }
       stmt => {
+        if matches!(stmt, js::Statement::ForStatement(_) | js::Statement::ForOfStatement(_) | js::Statement::ForInStatement(_) | js::Statement::WhileStatement(_) | js::Statement::DoWhileStatement(_)) {
+          return Err(self.lowerer.residue(stmt.span(), "an `await` inside a loop of a handler"));
+        }
         let crate::Awaited { argument: awaited, bound, first } = match crate::awaited(self.lowerer.parsed, stmt) {
-          Ok(Some(found)) => found,
-          Ok(None) => return Err(self.lowerer.residue(stmt.span(), "an `await` inside a loop of a handler")),
+          Ok(found) => found,
           Err((span, why)) => return Err(self.lowerer.residue(span, why)),
         };
         let rest: &'p [js::Statement] = match first {
@@ -486,7 +489,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     let cleanup_for = self.cleanup_for.take();
     let mut cw = HandlerWalk::default();
     let lowered = match body {
-      FunctionBody::Block(stmts) => self.async_within(stmts, &mut cw, &Within::default()),
+      FunctionBody::Block(stmts) => self.async_within(crate::awaits::lifted(self.lowerer.parsed, stmts).unwrap_or(stmts), &mut cw, &Within::default()),
       FunctionBody::Expr(e) => self.handler_stmt(e, &mut cw),
     };
     self.cleanup_for = cleanup_for;

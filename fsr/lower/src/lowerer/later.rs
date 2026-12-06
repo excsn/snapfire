@@ -205,7 +205,10 @@ impl<'a> Lowerer<'a> {
   pub(crate) fn async_to(&mut self, stmts: &[js::Statement], done: Option<Expr>) -> Lowered<Expr> {
     let floor = self.async_floor.replace(self.scope.len());
     let tail = self.loop_tail.take();
-    let lowered = self.async_caught(stmts, done, None);
+    let lowered = match crate::awaits::lifted(self.parsed, stmts) {
+      Some(lifted) => self.async_caught(lifted, done, None),
+      None => self.async_caught(stmts, done, None),
+    };
     self.async_floor = floor;
     self.loop_tail = tail;
     lowered
@@ -361,8 +364,7 @@ impl<'a> Lowerer<'a> {
       return Ok(spliced(before, vec![Stmt::If { cond, then: vec![Stmt::Expr(then)], r#else: vec![Stmt::Expr(otherwise)] }]));
     }
     let Awaited { argument: awaited, bound, first: assigned } = match crate::awaited(self.parsed, &stmts[at]) {
-      Ok(Some(found)) => found,
-      Ok(None) => return Err(self.residue(stmts[at].span(), "an `await` inside a `switch`, a `do...while`, a `for...in` or a bare block")),
+      Ok(found) => found,
       Err((span, why)) => return Err(self.residue(span, why)),
     };
     let before = self.before_await(&stmts[..at])?;

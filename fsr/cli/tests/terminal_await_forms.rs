@@ -76,3 +76,38 @@ fn a_named_catch_parameter_keeps_what_was_thrown_across_an_await_in_the_catch() 
   session.press(&press('q')).unwrap();
   assert_eq!(line(session.view().unwrap()), "handler q | module q strings-m.json");
 }
+
+/// What `sync` answers when its body runs, with `note` and `later` answering what they are given.
+fn module_said(body: &str) -> String {
+  let page = format!("{HEAD}const note = (what: string) => what;\nconst later = async (what: string) => what;\n\nconst sync = async (version: string) => {{\n{body}\n}};\n\nexport default function Page() {{\n  const [text, setText] = useState(\"loading\");\n  useEffect(() => {{\n    const run = async () => {{\n      const said = await sync(\"1\");\n      setText(said);\n    }};\n    run();\n  }}, []);\n  return <Text>{{text}}</Text>;\n}}\n");
+  let mut session = Session::open(&app(&page)).unwrap_or_else(|why| panic!("{body}: {why}"));
+  session.view().unwrap();
+  line(session.view().unwrap())
+}
+
+#[test]
+fn an_await_inside_a_returned_object_in_a_try_whose_catch_awaits_is_taken() {
+  let page = format!("{HEAD}const sync = async (version: string) => {{\n  try {{\n    return {{ file: (await load(version)).file, dataVersion: version }};\n  }} catch (e) {{\n    await refuse(\"again\");\n    return {{ file: \"none\", dataVersion: \"none\" }};\n  }}\n}};\n\nexport default function Page() {{\n  const [text, setText] = useState(\"loading\");\n  useEffect(() => {{\n    const run = async () => {{\n      const said = await sync(\"1\");\n      setText(`${{said.file}} ${{said.dataVersion}}`);\n    }};\n    run();\n  }}, []);\n  return <Text>{{text}}</Text>;\n}}\n");
+  let mut session = Session::open(&app(&page)).unwrap_or_else(|why| panic!("{why}"));
+  session.view().unwrap();
+  assert_eq!(line(session.view().unwrap()), "strings-1.json 1");
+}
+
+#[test]
+fn an_await_inside_an_expression_answers_into_its_place() {
+  assert_eq!(module_said("  const parts = [note(\"a\"), await later(\"b\"), note(\"c\")];\n  return parts.join(\"\");"), "abc");
+  assert_eq!(module_said("  const sum = note(\"1\") + (await later(\"2\")) + note(\"3\");\n  return sum;"), "123");
+  assert_eq!(module_said("  return [note(\"x\"), await later(\"y\")].join(\"-\");"), "x-y");
+  assert_eq!(module_said("  const both = `${note(\"p\")}${await later(\"q\")}`;\n  return both;"), "pq");
+  assert_eq!(module_said("  const called = [note(\"m\"), await later(\"n\")].length + (await later(\"op\")).length;\n  return String(called);"), "4");
+  assert_eq!(module_said("  return note(await later(\"z\"));"), "z");
+}
+
+#[test]
+fn an_await_on_one_branch_of_a_condition_is_refused_naming_the_branch() {
+  for (body, branch) in [("  const v = version === \"1\" && (await later(\"b\"));\n  return String(v);", "`&&`"), ("  const v = version === \"2\" ? await later(\"b\") : \"c\";\n  return v;", "`?`")] {
+    let page = format!("{HEAD}const later = async (what: string) => what;\nconst sync = async (version: string) => {{\n{body}\n}};\n\nexport default function Page() {{\n  const [text, setText] = useState(\"loading\");\n  useEffect(() => {{\n    const run = async () => {{\n      setText(await sync(\"1\"));\n    }};\n    run();\n  }}, []);\n  return <Text>{{text}}</Text>;\n}}\n");
+    let refused = Session::open(&app(&page)).err().unwrap_or_else(|| panic!("refused: {body}"));
+    assert!(refused.contains("await") && refused.contains(branch) && !refused.contains("switch"), "{body}: {refused}");
+  }
+}
