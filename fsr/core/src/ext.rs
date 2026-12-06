@@ -349,9 +349,48 @@ impl Taints {
     Ok(())
   }
 
+  /// Marks each of `marks`, strings another list already took, keeping the first reason a string was marked for.
+  pub fn extend(&self, marks: impl IntoIterator<Item = (String, String)>) {
+    let mut held = self.0.lock();
+    for (text, why) in marks {
+      if !held.iter().any(|(marked, _)| *marked == text) {
+        held.push((text, why));
+      }
+    }
+  }
+
   /// Each marked string with its reason, in the order they were marked.
   pub fn marked(&self) -> Vec<(String, String)> {
     self.0.lock().clone()
+  }
+
+  /// The marks whose string `data` holds, whole or inside a longer string, in a value or a key at any depth.
+  pub fn held_in(&self, data: &crate::ValueMap) -> Vec<(String, String)> {
+    let marked = self.marked();
+    if marked.is_empty() {
+      return Vec::new();
+    }
+    let mut texts: Vec<&str> = Vec::new();
+    let mut waiting: Vec<&Value> = Vec::new();
+    for (key, value) in data.iter() {
+      texts.push(key.as_str());
+      waiting.push(value);
+    }
+    while let Some(held) = waiting.pop() {
+      match held {
+        Value::Str(text) => texts.push(text.as_str()),
+        Value::Map(map) => {
+          for (key, value) in map.iter() {
+            texts.push(key.as_str());
+            waiting.push(value);
+          }
+        }
+        Value::Seq(items) => waiting.extend(items.iter()),
+        Value::Variant { payload: Some(payload), .. } => waiting.push(payload),
+        _ => {}
+      }
+    }
+    marked.into_iter().filter(|(text, _)| texts.iter().any(|held| held.contains(text.as_str()))).collect()
   }
 
   pub fn len(&self) -> usize {

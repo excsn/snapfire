@@ -805,3 +805,58 @@ fn a_subtree_reading_the_action_failure_shows_it_on_the_one_request_that_carries
   assert_eq!(render(Some("taken")), Node::raw("taken"), "the request after a failed post shows the failure");
   assert_eq!(render(None), Node::raw("-"), "and the next does not show it again");
 }
+
+const SECRET: &str = "sk_live_51HqT9v2eZvKYlo2C";
+
+struct BySource;
+
+impl snapfire_fsr_runtime::LoadKeyer for BySource {
+  fn key(&self, source: &DataSourceId, _ctx: &RequestCtx) -> Option<String> {
+    Some(source.0.clone())
+  }
+}
+
+/// A source that marks the secret and answers it under `shown` when `shows` holds, a plan alone otherwise, counting its runs.
+fn marking_runtime(runs: Arc<AtomicU32>, shows: bool) -> Arc<Runtime> {
+  let mut sources = DataSources::new();
+  sources.insert_fn("account", move |ctx: RequestCtx| {
+    runs.fetch_add(1, Ordering::Relaxed);
+    ctx.taints.mark(SECRET, "the payments key").unwrap();
+    async move {
+      let mut data = ValueMap::default();
+      data.insert("shown".to_owned(), Value::str(if shows { SECRET } else { "professional" }));
+      Ok(data)
+    }
+  });
+  let mut evaluators = Evaluators::new();
+  evaluators.register(|m: &ModuleId| m.path == "page.tera", Arc::new(CountingEval(Arc::new(AtomicU32::new(0)))));
+  Runtime::builder().sources(sources).evaluators(evaluators).load_keyer(Arc::new(BySource)).loads(Arc::new(snapfire_fsr_runtime::MemoryLoadCache::new())).build()
+}
+
+fn loading_leaf() -> PlanNode {
+  let mut plan = PlanNode::new(NodeId(0), ModuleId::new("page.tera", "default"));
+  plan.data_source = Some(DataSourceId("account".into()));
+  plan
+}
+
+#[test]
+fn a_load_answered_from_the_load_cache_marks_again_the_values_its_data_holds() {
+  let runs = Arc::new(AtomicU32::new(0));
+  let rt = marking_runtime(Arc::clone(&runs), true);
+  block_on(assemble(&rt, &loading_leaf(), &RequestCtx::anonymous(Params::new()), &Node::raw(""))).unwrap();
+  let second = RequestCtx::anonymous(Params::new());
+  block_on(assemble(&rt, &loading_leaf(), &second, &Node::raw(""))).unwrap();
+  assert_eq!(runs.load(Ordering::Relaxed), 1, "the second load is a hit");
+  assert_eq!(second.taints.marked(), [(SECRET.to_owned(), "the payments key".to_owned())], "the hit marks what the data holds for the request it answers");
+}
+
+#[test]
+fn a_load_answered_from_the_load_cache_marks_nothing_its_data_does_not_hold() {
+  let runs = Arc::new(AtomicU32::new(0));
+  let rt = marking_runtime(Arc::clone(&runs), false);
+  block_on(assemble(&rt, &loading_leaf(), &RequestCtx::anonymous(Params::new()), &Node::raw(""))).unwrap();
+  let second = RequestCtx::anonymous(Params::new());
+  block_on(assemble(&rt, &loading_leaf(), &second, &Node::raw(""))).unwrap();
+  assert_eq!(runs.load(Ordering::Relaxed), 1);
+  assert!(second.taints.is_empty(), "{:?}", second.taints.marked());
+}

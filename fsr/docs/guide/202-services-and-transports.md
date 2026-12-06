@@ -75,7 +75,7 @@ message Account {
 }
 ```
 
-Every string of 8 or more characters an answer holds under a marked field is marked server only for the request that read it, the way `taint` marks a value (chapter 100). A response to the browser that would carry one is refused with a 500 naming the field, ``the contract marks `Account.key` server only``. The rest of the answer is free to show, so a page can render `account.plan`. A loader that calls a method whose answer can hold a marked field runs on every request. It is never prerendered or warmed, since an answer served from a file would skip the call that makes the mark. The data cache is no exception: a cached answer is marked as it is handed back. A string shorter than 8 characters is not marked, since it could turn up in ordinary text.
+Every string of 8 or more characters an answer holds under a marked field is marked server only for the request that read it, the way `taint` marks a value (chapter 100). A response to the browser that would carry one is refused with a 500 naming the field, ``the contract marks `Account.key` server only``. The rest of the answer is free to show, so a page can render `account.plan`. A cached answer is marked as it is handed back, from the data cache and from a cached load alike. A loader that reads a marked field can be warmed and prerendered as long as the page leaves the field out. A prerender of a page that shows one fails and names the field. A string shorter than 8 characters is not marked, since it could turn up in ordinary text.
 
 ## Custody
 

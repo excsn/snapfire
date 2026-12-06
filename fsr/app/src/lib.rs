@@ -1065,16 +1065,12 @@ impl AppBuilder {
       }
     }
 
-    let server_only: Vec<(String, String)> = match &self.services {
-      Some(services) => services.contract().services.iter().flat_map(|(service, held)| held.methods.keys().filter(|method| services.contract().answers_server_only(service, method)).map(|method| (service.clone(), method.clone()))).collect(),
-      None => Vec::new(),
-    };
     let statics: HashMap<String, Static> = self
       .lowered_sources
       .iter()
       .map(|(name, body)| {
         let meta = self.lowered_metas.iter().find(|(m, _)| m == name).map(|(_, meta)| meta.body());
-        (name.clone(), classify(body, meta, &self.bearer_services, &server_only))
+        (name.clone(), classify(body, meta, &self.bearer_services))
       })
       .collect();
     let fixed_sources: Vec<String> = statics.iter().filter(|(_, class)| **class == Static::Fixed).map(|(name, _)| name.clone()).collect();
@@ -1246,7 +1242,7 @@ impl AppBuilder {
       if !lowered(&name) {
         continue;
       }
-      if classify(&body, None, &self.bearer_services, &[]) != Static::Fixed {
+      if classify(&body, None, &self.bearer_services) != Static::Fixed {
         return Err(BindError::PathsReadRequest { loader: name });
       }
       let on: Vec<&String> = resolved.iter().filter(|(_, plan, _)| declared_sources(plan).contains(&name)).map(|(pattern, _, _)| pattern).collect();
@@ -1598,8 +1594,7 @@ impl snapfire_fsr_runtime::SegmentKeyer for ReadsKeyer {
 /// `bearer`, `Dynamic` otherwise. A route parameter is not a request read: a
 /// prerender supplies it and `reads_param` keeps such a source out of the
 /// memo. A `meta` body's input is the loader's data, which is not the request.
-/// How much of the request `body` reads. A call to a method in `server_only`, whose answer can hold a field the contract marks server only, counts as reading it: the call has to run on every request to mark what it answers, so its loader is never warmed, prerendered or shared.
-fn classify(body: &snapfire_fsr_ir::Body, meta: Option<&snapfire_fsr_ir::Body>, bearer: &[String], server_only: &[(String, String)]) -> Static {
+fn classify(body: &snapfire_fsr_ir::Body, meta: Option<&snapfire_fsr_ir::Body>, bearer: &[String]) -> Static {
   fn writes_session(body: &snapfire_fsr_ir::Body) -> bool {
     body.iter().any(|stmt| match stmt {
       snapfire_fsr_ir::Stmt::SessionSet { .. } | snapfire_fsr_ir::Stmt::SessionDelete { .. } | snapfire_fsr_ir::Stmt::SessionExtend { .. } => true,
@@ -1608,25 +1603,24 @@ fn classify(body: &snapfire_fsr_ir::Body, meta: Option<&snapfire_fsr_ir::Body>, 
       _ => false,
     })
   }
-  fn reads(body: &snapfire_fsr_ir::Body, input_is_request: bool, bearer: &[String], server_only: &[(String, String)]) -> Static {
+  fn reads(body: &snapfire_fsr_ir::Body, input_is_request: bool, bearer: &[String]) -> Static {
     let mut class = Static::Fixed;
     body_visit(body, &mut |e| {
       let read = match e {
         Expr::Query(_) | Expr::ParamsAll | Expr::QueryAll | Expr::Session(_) | Expr::Store(_) | Expr::Now | Expr::Host | Expr::Address => Static::Dynamic,
         Expr::Input if input_is_request => Static::Dynamic,
         Expr::Identity(_) => Static::Anonymous,
-        Expr::Call { service, method, .. } if server_only.iter().any(|(s, m)| s == service && m == method) => Static::Dynamic,
         Expr::Call { service, .. } if bearer.contains(service) => Static::Anonymous,
-        Expr::Ext { module, name, .. } if snapfire_fsr_ir::standard_reach(module, name).is_some_and(|reach| reach != snapfire_fsr_ir::Reach::Render) => Static::Dynamic,
+        Expr::Ext { module, name, .. } if snapfire_fsr_ir::reads_request(module, name) => Static::Dynamic,
         _ => Static::Fixed,
       };
       class = class.max(read);
     });
     if writes_session(body) { Static::Dynamic } else { class }
   }
-  let mut class = reads(body, true, bearer, server_only);
+  let mut class = reads(body, true, bearer);
   if let Some(meta) = meta {
-    class = class.max(reads(meta, false, bearer, server_only));
+    class = class.max(reads(meta, false, bearer));
   }
   class
 }

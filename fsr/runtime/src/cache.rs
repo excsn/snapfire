@@ -286,18 +286,32 @@ mod tests {
 /// and is keyed by the fingerprint of the data a load produced. That key
 /// cannot exist before the load runs, so the render memo can never skip one.
 pub trait LoadCache: Send + Sync {
-  fn get(&self, key: &str) -> BoxFuture<'_, Option<Data>>;
-  fn put(&self, key: String, data: Data) -> BoxFuture<'_, ()>;
+  fn get(&self, key: &str) -> BoxFuture<'_, Option<CachedLoad>>;
+  fn put(&self, key: String, load: CachedLoad) -> BoxFuture<'_, ()>;
+}
+
+/// A load's data with the values marked server only that it holds, each with its reason. A hit marks them again for the request it answers, so a cached answer is refused wherever the load that made it would have been.
+#[derive(Debug, Clone, PartialEq, Default)]
+#[non_exhaustive]
+pub struct CachedLoad {
+  pub data: Data,
+  pub taints: Vec<(String, String)>,
+}
+
+impl CachedLoad {
+  pub fn new(data: Data, taints: Vec<(String, String)>) -> Self {
+    Self { data, taints }
+  }
 }
 
 pub struct NoLoadCache;
 
 impl LoadCache for NoLoadCache {
-  fn get(&self, _key: &str) -> BoxFuture<'_, Option<Data>> {
+  fn get(&self, _key: &str) -> BoxFuture<'_, Option<CachedLoad>> {
     Box::pin(ready(None))
   }
 
-  fn put(&self, _key: String, _data: Data) -> BoxFuture<'_, ()> {
+  fn put(&self, _key: String, _load: CachedLoad) -> BoxFuture<'_, ()> {
     Box::pin(ready(()))
   }
 }
@@ -334,11 +348,11 @@ impl WarmLoads {
 }
 
 impl LoadCache for WarmLoads {
-  fn get(&self, key: &str) -> BoxFuture<'_, Option<Data>> {
-    Box::pin(ready(self.entries.read().get(key).cloned()))
+  fn get(&self, key: &str) -> BoxFuture<'_, Option<CachedLoad>> {
+    Box::pin(ready(self.entries.read().get(key).cloned().map(|data| CachedLoad::new(data, Vec::new()))))
   }
 
-  fn put(&self, _key: String, _data: Data) -> BoxFuture<'_, ()> {
+  fn put(&self, _key: String, _load: CachedLoad) -> BoxFuture<'_, ()> {
     Box::pin(ready(()))
   }
 }
@@ -426,7 +440,7 @@ impl NodeCache for WarmRenders {
 /// application serving unbounded keys wants a bounded cache instead.
 #[derive(Default)]
 pub struct MemoryLoadCache {
-  entries: Mutex<HashMap<String, Data>>,
+  entries: Mutex<HashMap<String, CachedLoad>>,
 }
 
 impl MemoryLoadCache {
@@ -434,19 +448,19 @@ impl MemoryLoadCache {
     Self::default()
   }
 
-  pub fn snapshot(&self) -> HashMap<String, Data> {
+  pub fn snapshot(&self) -> HashMap<String, CachedLoad> {
     self.entries.lock().clone()
   }
 }
 
 impl LoadCache for MemoryLoadCache {
-  fn get(&self, key: &str) -> BoxFuture<'_, Option<Data>> {
+  fn get(&self, key: &str) -> BoxFuture<'_, Option<CachedLoad>> {
     let hit = self.entries.lock().get(key).cloned();
     Box::pin(ready(hit))
   }
 
-  fn put(&self, key: String, data: Data) -> BoxFuture<'_, ()> {
-    self.entries.lock().insert(key, data);
+  fn put(&self, key: String, load: CachedLoad) -> BoxFuture<'_, ()> {
+    self.entries.lock().insert(key, load);
     Box::pin(ready(()))
   }
 }

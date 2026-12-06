@@ -598,18 +598,19 @@ impl Session {
       let loading = async move {
         let source = source.ok_or(AssembleError::MissingDataSource(source_name))?;
         if let Some(key) = &memo {
-          if let Some(data) = runtime.loads.get(key).await {
+          if let Some(cached) = runtime.loads.get(key).await {
             tracing::Span::current().record("memo", "hit");
             tracing::Span::current().record("fibre.outcome", "ok");
             tracing::debug!(target: "fsr::load", key = %key, "memo hit");
-            return Ok::<_, AssembleError>((node_id, Ok(data)));
+            ctx.taints.extend(cached.taints);
+            return Ok::<_, AssembleError>((node_id, Ok(cached.data)));
           }
           tracing::Span::current().record("memo", "miss");
         }
         let loaded = source.load(ctx).await;
         tracing::Span::current().record("fibre.outcome", if loaded.is_ok() { "ok" } else { "failed" });
         if let (Some(key), Ok(data)) = (&memo, &loaded) {
-          runtime.loads.put(key.clone(), data.clone()).await;
+          runtime.loads.put(key.clone(), crate::cache::CachedLoad::new(data.clone(), ctx.taints.held_in(data))).await;
         }
         Ok::<_, AssembleError>((node_id, loaded))
       };

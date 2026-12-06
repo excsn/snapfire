@@ -186,28 +186,6 @@ impl Contract {
     out
   }
 
-  /// Whether an answer of `service.method` can hold a field the contract marks server only, read from the method's return type alone.
-  pub fn answers_server_only(&self, service: &str, method: &str) -> bool {
-    let Some(method) = self.method(service, method) else { return false };
-    let mut seen = Vec::new();
-    self.type_holds_server_only(&method.returns, &mut seen)
-  }
-
-  fn type_holds_server_only<'a>(&'a self, ty: &'a Type, seen: &mut Vec<&'a str>) -> bool {
-    match ty {
-      Type::Optional(inner) | Type::List(inner) | Type::Map(inner) => self.type_holds_server_only(inner, seen),
-      Type::Named(name) if !seen.contains(&name.as_str()) => {
-        seen.push(name);
-        match self.types.get(name) {
-          Some(TypeDef::Record { fields, .. }) => fields.iter().any(|field| field.server_only || self.type_holds_server_only(&field.ty, seen)),
-          Some(TypeDef::Union { variants }) => variants.iter().filter_map(|variant| variant.payload.as_ref()).any(|ty| self.type_holds_server_only(ty, seen)),
-          None => false,
-        }
-      }
-      _ => false,
-    }
-  }
-
   fn server_only_under(&self, ty: &Type, value: &snapfire_fsr_core::Value, out: &mut Vec<(String, String)>) {
     use snapfire_fsr_core::Value;
     match (ty, value) {

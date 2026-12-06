@@ -333,8 +333,7 @@ impl Host {
         };
         let paths = match t.app.paths.get(&pattern) {
           Some(enumerated) => {
-            let ctx = self.ctx(&t, Incoming::anonymous(SessionCell::default()), Params::new(), Params::new(), "/", locale.clone());
-            let sets = enumerated.paths(&ctx).await.map_err(|e| HostError::Paths(pattern.clone(), e.message))?;
+            let sets = self.paths_of(&t, enumerated, &locale).await.map_err(|why| HostError::Paths(pattern.clone(), why))?;
             sets.iter().map(|set| fill_pattern(&pattern, set)).collect::<Result<Vec<_>, _>>()?
           }
           None => vec![pattern.clone()],
@@ -393,13 +392,14 @@ impl Host {
     if !t.app.renderable.is_empty() {
       t.renders.replace(HashMap::new());
       t.renders.record(true);
+      let taints = snapfire_fsr_core::ext::Taints::default();
+      crate::taint::TAINTS.scope(taints.clone(), async {
       for (pattern, subtree) in &t.app.renderable {
         for tag in t.locales.supported.clone() {
           let locale = t.locales.locale(&tag);
           let paths = match t.app.paths.get(pattern) {
             Some(enumerated) => {
-              let ctx = self.ctx(&t, Incoming::anonymous(SessionCell::default()), Params::new(), Params::new(), "/", locale.clone());
-              let sets = enumerated.paths(&ctx).await.map_err(|e| HostError::Paths(pattern.clone(), e.message))?;
+              let sets = self.paths_of(&t, enumerated, &locale).await.map_err(|why| HostError::Paths(pattern.clone(), why))?;
               sets.iter().map(|set| fill_pattern(pattern, set)).collect::<Result<Vec<_>, _>>()?
             }
             None => vec![pattern.clone()],
@@ -413,8 +413,21 @@ impl Host {
           }
         }
       }
+      Ok::<_, HostError>(())
+      })
+      .await?;
       t.renders.record(false);
-      let entries = t.renders.entries();
+      let mut entries = t.renders.entries();
+      if let Some(tainted) = crate::taint::Tainted::of(&taints) {
+        entries.retain(|key, entry| match tainted.found(snapfire_fsr_payload::html::html_serialize(&entry.node).as_bytes()) {
+          Some(why) => {
+            tracing::info!(target: "fsr::cache", key = %key, "not kept: the render holds a value marked server only ({why})");
+            false
+          }
+          None => true,
+        });
+        t.renders.replace(entries.clone());
+      }
       if !entries.is_empty() {
         std::fs::create_dir_all(out).map_err(|e| HostError::Io(out.to_path_buf(), e))?;
         let file = out.join(RENDERS_FILE);
@@ -493,6 +506,26 @@ impl Host {
   /// behind it, keyed the way a request will key it. A source that fails is
   /// left out rather than written as a failure: a request loads it live and
   /// degrades to its error node the way it does without a warm pass.
+  /// The parameter sets `enumerated`, a `paths` export, answers under `locale`. `Err` with the reason when it fails and when a set carries a value marked server only, since each set becomes a URL, a file name and a sitemap entry.
+  pub(crate) async fn paths_of(&self, t: &Tables, enumerated: &Arc<dyn snapfire_fsr_runtime::Paths>, locale: &Locale) -> Result<Vec<Params>, String> {
+    let taints = snapfire_fsr_core::ext::Taints::default();
+    let sets = crate::taint::TAINTS
+      .scope(taints.clone(), async {
+        let ctx = self.ctx(t, Incoming::anonymous(SessionCell::default()), Params::new(), Params::new(), "/", locale.clone());
+        enumerated.paths(&ctx).await
+      })
+      .await
+      .map_err(|e| e.message)?;
+    if let Some(tainted) = crate::taint::Tainted::of(&taints) {
+      for set in &sets {
+        if let Some(why) = set.values().find_map(|value| tainted.found(value.as_bytes())) {
+          return Err(format!("a parameter would carry a value marked server only into a URL: {why}"));
+        }
+      }
+    }
+    Ok(sets)
+  }
+
   pub(crate) async fn warm(&self, t: &Tables) -> Result<HashMap<String, Data>, HostError> {
     let mut warmed = HashMap::new();
     for name in &t.app.warmable {
@@ -517,9 +550,12 @@ impl Host {
           continue;
         }
         match source.load(&ctx).await {
-          Ok(data) => {
-            warmed.insert(key, data);
-          }
+          Ok(data) => match ctx.taints.held_in(&data).first() {
+            Some((_, why)) => tracing::info!(target: "fsr::load", source = %name, "not warmed: its data holds a value marked server only ({why}), so it loads on every request"),
+            None => {
+              warmed.insert(key, data);
+            }
+          },
           Err(e) => tracing::warn!(target: "fsr::load", source = %name, error = %e, "warm load failed"),
         }
       }
@@ -541,8 +577,7 @@ impl Host {
       return Err(format!("`{pattern}` is not prerendered: its loaders read the request, so it renders live for every visitor"));
     }
     if let Some(enumerated) = t.app.paths.get(&pattern) {
-      let ctx = self.ctx(t, Incoming::anonymous(SessionCell::default()), Params::new(), Params::new(), "/", locale.clone());
-      let sets = enumerated.paths(&ctx).await.map_err(|e| format!("the paths of `{pattern}` failed: {}", e.message))?;
+      let sets = self.paths_of(t, enumerated, locale).await.map_err(|why| format!("the paths of `{pattern}` failed: {why}"))?;
       let listed = sets.iter().map(|set| fill_pattern(&pattern, set)).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
       if !listed.iter().any(|p| p == path || p.trim_end_matches('/') == path.trim_end_matches('/')) {
         return Err(format!("`{path}` is not one of the paths `{pattern}` exports, so it renders live"));

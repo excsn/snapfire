@@ -405,7 +405,7 @@ A string needs at least 8 characters, since a shorter one could turn up in ordin
 
 The host searches what it sends, so a marked string is found wherever the response writes it: whole or inside a longer string, in HTML text or an attribute, in the page's data, in a JSON answer or a header, percent-encoded in a URL. A request that marked something before its response started has its whole body read first, so the refusal replaces the page rather than following half of it. A value marked while a page is already streaming cuts the stream off at the chunk that carries it. The refusal is logged under `fsr::taint` and never carries the value.
 
-A loader that calls `taint` runs on every request. It is never prerendered or warmed, because a page served from a file or a cache would skip the call that makes the mark.
+A loader that calls `taint` can still be warmed and prerendered. A cached load keeps the marked values its data holds and marks them again for each request it answers. A load whose data holds a marked value is never written to disk, so the build's `loads.json` and rendered subtrees never carry one. A prerender of a page that shows a marked value fails and names the reason. So does one whose `paths` export answers a marked value, since each answer becomes a URL.
 
 A field a service owns is marked on its contract instead, with `x-sf-server-only` in OpenAPI or `(snapfire.fsr.server_only)` in proto (chapter 202). Every value read from it is marked without a call in the body.
 

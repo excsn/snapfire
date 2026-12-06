@@ -70,6 +70,7 @@ The request pipeline of SnapFire FSR: matching, resolution, data sources, evalua
   * [`FibreCache`](#fibrecache)
   * [`WarmRenders`](#warmrenders)
   * [`LoadCache`](#loadcache)
+  * [`CachedLoad`](#cachedload)
   * [`NoLoadCache`](#noloadcache)
   * [`WarmLoads`](#warmloads)
   * [`MemoryLoadCache`](#memoryloadcache)
@@ -720,8 +721,17 @@ A `NodeCache` holding what a build rendered, in front of a live one.
 Memoizes a source's loaded data under the key its `LoadKeyer` composed.
 
 * `pub trait LoadCache: Send + Sync`
-* `fn get(&self, key: &str) -> BoxFuture<'_, Option<Data>>`
-* `fn put(&self, key: String, data: Data) -> BoxFuture<'_, ()>`
+* `fn get(&self, key: &str) -> BoxFuture<'_, Option<CachedLoad>>`
+* `fn put(&self, key: String, load: CachedLoad) -> BoxFuture<'_, ()>`
+* A miss puts the data with `ctx.taints.held_in(&data)`. A hit adds the entry's `taints` to the request's list before the data is used.
+
+### CachedLoad
+
+A load's data with the values marked server only that it holds. `Debug`, `Clone`, `PartialEq`, `Default`. `#[non_exhaustive]`.
+
+* `pub data: Data`
+* `pub taints: Vec<(String, String)>`: each marked string the data holds with its reason.
+* `pub fn new(data: Data, taints: Vec<(String, String)>) -> Self`
 
 ### NoLoadCache
 
@@ -735,14 +745,14 @@ A `LoadCache` holding what a build warmed. `Default`.
 * `replace(&self, entries: HashMap<String, Data>)`: swaps the whole map. The only way in.
 * `len(&self) -> usize`
 * `is_empty(&self) -> bool`
-* `put` does nothing.
+* `put` does nothing. `get` answers an entry with no `taints`: the host never warms a load whose data holds a marked value.
 
 ### MemoryLoadCache
 
 A `HashMap` behind a `parking_lot::Mutex`. Unbounded, no expiry. `Default`.
 
 * `new() -> Self`
-* `snapshot(&self) -> HashMap<String, Data>`
+* `snapshot(&self) -> HashMap<String, CachedLoad>`
 
 ## 11. Request Context
 

@@ -217,8 +217,7 @@ impl Host {
         let locale = t.locales.locale(tag);
         let paths = match enumerated {
           Some(enumerated) => {
-            let ctx = self.ctx(t, Incoming::anonymous(SessionCell::default()), Params::new(), Params::new(), "/", locale.clone());
-            let sets = enumerated.paths(&ctx).await.map_err(|e| format!("sitemap: the paths of `{pattern}` failed: {}", e.message))?;
+            let sets = self.paths_of(t, enumerated, &locale).await.map_err(|why| format!("sitemap: the paths of `{pattern}` failed: {why}"))?;
             sets.iter().map(|set| fill_pattern(pattern, set)).collect::<Result<Vec<_>, _>>().map_err(|e| format!("sitemap: {e}"))?
           }
           None => vec![pattern.clone()],

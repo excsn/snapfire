@@ -993,6 +993,7 @@ A standard member. Root re-export.
 * `platform`: the platform code the translator writes this member for, such as `new Intl.RelativeTimeFormat(locale, options).format(value, unit)`. Application code writes the platform form and imports no such member.
 * `pub const STANDARD: &[Member]`: every standard member.
 * `pub fn standard_reach(module: &str, name: &str) -> Option<Reach>`: a standard member's reach.
+* `pub fn reads_request(module: &str, name: &str) -> bool`: whether a call to the member keeps its body from being warmed, prerendered or shared. True past `Render` reach except for `server.taint`, which reads nothing.
 * `Signature`, `Field` and `Ty` are re-exported from `snapfire_fsr_core::ext`.
 
 ### Reach

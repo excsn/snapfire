@@ -453,7 +453,7 @@ A field marked `server_only` in the contract never reaches the browser. `bind_wi
 ctx.services = services.bind_with_taints(incoming.session.identity(), incoming.credentials, ctx.taints.clone());
 ```
 
-The FSR host refuses a response that would carry a marked string. `Contract::server_only` answers what one answer holds and `Contract::answers_server_only` whether a method's return type can hold any:
+The FSR host refuses a response that would carry a marked string. `Contract::server_only` answers what one answer holds:
 
 ```rust
 let field = Field::new("key", Type::Str).server_only(true);

@@ -128,20 +128,6 @@ fn taint_refuses_a_string_shorter_than_eight_characters() {
 }
 
 #[test]
-fn a_page_whose_loader_marks_a_value_is_never_prerendered() {
-  let root = project("prerender", &[("routes/page.tsx", PAGE), ("routes/page.loader.ts", &loader("return { shown: key };"))]);
-  let config = root.join("config/app.toml");
-  let text = std::fs::read_to_string(&config).unwrap().replacen("[server]\n", "[server]\nprerender = \"dist/prerender\"\n", 1);
-  std::fs::write(&config, text).unwrap();
-  let host = boot(&root);
-  let prerendered: Vec<String> = host.prerenderable().into_iter().chain(host.prerenderable_anonymous()).collect();
-  assert!(!prerendered.iter().any(|pattern| pattern == "/"), "a loader that marks a value runs on every request, so the mark is made each time: {prerendered:?}");
-  let (status, body) = get(&host, "/");
-  refused(status, &body);
-  std::fs::remove_dir_all(&root).unwrap();
-}
-
-#[test]
 fn a_component_that_calls_taint_is_refused_by_the_build() {
   let page = format!("import {{ taint }} from \"@snapfire/fsr/host\";\n\nexport default function Page() {{\n  const key = taint(\"{SECRET}\", \"the payments key\");\n  return <main>{{key.length}}</main>;\n}}\n");
   let root = project("component", &[("routes/page.tsx", &page)]);
@@ -194,23 +180,81 @@ fn a_page_that_shows_the_other_fields_of_a_marked_answer_is_served() {
   std::fs::remove_dir_all(&root).unwrap();
 }
 
-#[test]
-fn a_loader_whose_answer_can_hold_a_server_only_field_is_never_prerendered_or_warmed() {
-  let (root, _) = billing("contract-prerender", "account.key");
+fn prerendering(root: &std::path::Path) -> Host {
   let config = root.join("config/app.toml");
   let text = std::fs::read_to_string(&config).unwrap().replacen("[server]\n", "[server]\nprerender = \"dist/prerender\"\n", 1);
   std::fs::write(&config, text).unwrap();
-  let host = boot(&root);
-  let prerendered: Vec<String> = host.prerenderable().into_iter().chain(host.prerenderable_anonymous()).collect();
-  assert!(!prerendered.iter().any(|pattern| pattern == "/"), "the call runs on every request, so what it answers is marked each time: {prerendered:?}");
-  let dir = root.join("app/dist/prerender");
-  let written = tokio::runtime::Runtime::new().unwrap().block_on(host.prerender(&dir)).unwrap();
-  assert!(written.iter().all(|(served, _)| served != "/"), "{written:?}");
-  for (_, file) in &written {
-    let text = std::fs::read(file).unwrap();
-    assert!(!String::from_utf8_lossy(&text).contains(SECRET), "{} holds the value", file.display());
+  boot(root)
+}
+
+fn prerender(host: &Host, root: &std::path::Path) -> Result<Vec<(String, PathBuf)>, String> {
+  tokio::runtime::Runtime::new().unwrap().block_on(host.prerender(&root.join("app/dist/prerender"))).map_err(|e| e.to_string())
+}
+
+/// Every file the prerender left in its directory, none of which may hold the value.
+fn no_file_holds_the_value(root: &std::path::Path) {
+  let mut waiting = vec![root.join("app/dist/prerender")];
+  while let Some(dir) = waiting.pop() {
+    let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+    for entry in entries.flatten() {
+      let path = entry.path();
+      if path.is_dir() {
+        waiting.push(path);
+      } else {
+        assert!(!String::from_utf8_lossy(&std::fs::read(&path).unwrap()).contains(SECRET), "{} holds the value", path.display());
+      }
+    }
   }
-  let (status, body) = get(&host, "/");
-  assert_eq!(status, 500, "{body}");
+}
+
+#[test]
+fn a_prerender_refuses_a_page_that_shows_a_tainted_value() {
+  let root = project("prerender", &[("routes/page.tsx", PAGE), ("routes/page.loader.ts", &loader("return { shown: key };"))]);
+  let host = prerendering(&root);
+  let error = prerender(&host, &root).expect_err("the prerender refuses the page");
+  assert!(error.contains("the payments key") && !error.contains(SECRET), "{error}");
+  no_file_holds_the_value(&root);
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_page_whose_loader_marks_a_value_it_does_not_show_is_warmed_and_prerendered() {
+  let root = project("prerender-safe", &[("routes/page.tsx", PAGE), ("routes/page.loader.ts", &loader("return { shown: key.length > 0 ? \"a key is held\" : \"none\" };"))]);
+  let host = prerendering(&root);
+  let written = prerender(&host, &root).unwrap();
+  assert!(written.iter().any(|(served, _)| served == "/"), "{written:?}");
+  no_file_holds_the_value(&root);
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_prerender_refuses_a_page_that_shows_a_field_its_contract_marks_server_only() {
+  let (root, _) = billing("contract-prerender", "account.key");
+  let host = prerendering(&root);
+  let error = prerender(&host, &root).expect_err("the prerender refuses the page");
+  assert!(error.contains("`Account.key`") && !error.contains(SECRET), "{error}");
+  no_file_holds_the_value(&root);
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_page_that_shows_the_other_fields_of_a_marked_answer_is_warmed_and_prerendered() {
+  let (root, _) = billing("contract-prerender-safe", "account.plan");
+  let host = prerendering(&root);
+  let written = prerender(&host, &root).unwrap();
+  assert!(written.iter().any(|(served, _)| served == "/"), "{written:?}");
+  no_file_holds_the_value(&root);
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_paths_export_that_answers_a_marked_value_fails_the_prerender() {
+  let page = "export default function Page({ params }: { params: { id: string } }) {\n  return <main>{params.id}</main>;\n}\n";
+  let paths = format!("import {{ taint }} from \"@snapfire/fsr/host\";\n\nexport async function load() {{\n  return {{}};\n}}\n\nexport const paths = () => [{{ id: taint(\"{SECRET}\", \"the payments key\") }}];\n");
+  let root = project("paths", &[("routes/[id]/page.tsx", page), ("routes/[id]/page.loader.ts", &paths)]);
+  let host = prerendering(&root);
+  let error = prerender(&host, &root).expect_err("the prerender refuses the paths");
+  assert!(error.contains("the payments key") && !error.contains(SECRET), "{error}");
+  no_file_holds_the_value(&root);
   std::fs::remove_dir_all(&root).unwrap();
 }

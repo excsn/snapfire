@@ -109,8 +109,7 @@ impl<'a> Candidate<'a> {
     for pattern in t.app.prerenderable.iter().chain(t.app.prerenderable_anonymous.iter()) {
       match t.app.paths.get(pattern) {
         Some(enumerated) => {
-          let ctx = self.host.ctx(t, Incoming::anonymous(SessionCell::default()), Params::new(), Params::new(), "/", locale.clone());
-          let sets = enumerated.paths(&ctx).await.map_err(|e| HostError::Paths(pattern.clone(), e.message))?;
+          let sets = self.host.paths_of(t, enumerated, &locale).await.map_err(|why| HostError::Paths(pattern.clone(), why))?;
           for set in &sets {
             out.push(fill_pattern(pattern, set)?);
           }

@@ -514,7 +514,9 @@ The values one request marked as server only, each with its reason. `Debug`, `Cl
 
 * `pub const SHORTEST: usize = 8`: the fewest characters a marked string holds.
 * `pub fn mark(&self, text: &str, why: &str) -> Result<(), Fail>`: marks `text` for `why`. `Internal` when `text` is shorter than `SHORTEST`. Marking a string again keeps its first reason.
+* `pub fn extend(&self, marks: impl IntoIterator<Item = (String, String)>)`: marks strings another list already took, keeping a string's first reason.
 * `pub fn marked(&self) -> Vec<(String, String)>`: each marked string with its reason, in the order marked.
+* `pub fn held_in(&self, data: &ValueMap) -> Vec<(String, String)>`: the marks whose string `data` holds, whole or inside a longer string, in a value or a key at any depth.
 * `pub fn len(&self) -> usize`, `pub fn is_empty(&self) -> bool`
 
 ### `FileRoots`

@@ -211,7 +211,6 @@ Building and storing:
 * `pub fn service(self, name: impl Into<String>, service: Service) -> Self`
 * `pub fn method(&self, service: &str, method: &str) -> Option<&Method>`
 * `pub fn server_only(&self, service: &str, method: &str, value: &Value) -> Vec<(String, String)>`: each string of at least `Taints::SHORTEST` characters an answer of the method holds under a field marked `server_only`, once each, with the reason ``the contract marks `<Type>.<field>` server only``. Empty for a method the contract does not have.
-* `pub fn answers_server_only(&self, service: &str, method: &str) -> bool`: whether the method's return type can hold a field marked `server_only`, read from the types alone.
 * `pub fn to_json(&self) -> String`: pretty JSON. Panics only if serialisation fails.
 * `pub fn from_json(source: &str) -> Result<Self, ContractError>`: a document that does not parse is `ContractError::Json`.
 

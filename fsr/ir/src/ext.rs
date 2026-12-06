@@ -172,6 +172,14 @@ pub const STANDARD: &[Member] = &[
   written_for("taint(value, why)", "server", "taint", Reach::Body),
 ];
 
+/// The members past `Render` reach whose answer depends on nothing a request or the machine holds, so a body calling one can still be warmed and prerendered. `taint` writes the request's list of marked values, which a cached load carries with its data.
+const READS_NOTHING: [(&str, &str); 1] = [("server", "taint")];
+
+/// Whether a call to a standard member reads the request or the machine it runs on, which keeps the body calling it from being warmed, prerendered or shared.
+pub fn reads_request(module: &str, name: &str) -> bool {
+  standard_reach(module, name).is_some_and(|reach| reach != Reach::Render) && !READS_NOTHING.contains(&(module, name))
+}
+
 /// The reach of a standard member or `None` when no such member exists.
 pub fn standard_reach(module: &str, name: &str) -> Option<Reach> {
   STANDARD.iter().find(|member| member.module == module && member.name == name).map(|member| member.reach)
