@@ -108,7 +108,7 @@ export function Static<T>({ items, style, children }: { items: T[]; style?: Reco
   );
 }
 
-/** Ink's `Transform`: `transform` is run over each line its children draw, with the line's styles as escape codes, and what it answers is drawn in their place. The lines are the text's own, before it wraps to the terminal's width. */
+/** Ink's `Transform`: `transform` is run over each line its children draw, with the line's styles as escape codes. What it answers is drawn in their place. The lines are the text's own, before it wraps to the terminal's width. */
 export function Transform({ transform, children }: { transform: (line: string, index: number) => string; children?: ReactNode }): ReactElement {
   const id = useId();
   const [drawn] = useStore("$terminal.transforms", {});
