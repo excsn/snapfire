@@ -385,3 +385,24 @@ pub(crate) fn form_field(body: &[u8], name: &str) -> Option<String> {
     _ => None,
   }
 }
+
+/// Coverage-guided fuzzing of the callback's body reader. Under `cargo test` these run as randomised checks; under `cargo bolero test --package snapfire_fsr_host <name>` they run an engine with coverage feedback.
+#[cfg(test)]
+mod fuzz {
+  use super::*;
+  use bolero::check;
+
+  fn posted(content_type: &str, body: &[u8]) -> Request<Bytes> {
+    Request::builder().method(Method::POST).header(header::CONTENT_TYPE, content_type).body(Bytes::copy_from_slice(body)).expect("a request")
+  }
+
+  /// Any bytes posted as JSON, as a form or as no type at all: the callback's parameters are read or refused.
+  #[test]
+  fn fuzz_any_callback_body_is_read_or_refused() {
+    check!().with_type::<Vec<u8>>().for_each(|body| {
+      for content_type in ["application/json", "application/json; charset=utf-8", "application/x-www-form-urlencoded", "text/plain"] {
+        let _ = callback_params(&posted(content_type, body), &Params::default());
+      }
+    });
+  }
+}

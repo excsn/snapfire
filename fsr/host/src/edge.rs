@@ -868,27 +868,9 @@ impl Host {
           );
         }
         let input = if is_form {
-          let mut fields = match &multipart {
-            Some(boundary) => match multipart_params(req.body(), boundary, self.max_upload).await {
-              Ok(Ok(fields)) => fields,
-              Ok(Err(refused)) => {
-                return json_response(
-                  StatusCode::PAYLOAD_TOO_LARGE,
-                  &serde_json::json!({ "kind": "invalid", "message": format!("`{}` is {}", refused.field, refused.why) }),
-                );
-              }
-              Err(e) => {
-                return json_response(
-                  StatusCode::BAD_REQUEST,
-                  &serde_json::json!({ "kind": "invalid", "message": format!("invalid multipart body: {e}") }),
-                );
-              }
-            },
-            None => form_params(req.body()),
-          };
-          let token = match fields.shift_remove("_csrf") {
-            Some(Value::Str(token)) => token.to_string(),
-            _ => String::new(),
+          let (fields, token) = match form_input(req.body(), multipart.as_deref(), self.max_upload).await {
+            Ok(read) => read,
+            Err((status, answer)) => return json_response(status, &answer),
           };
           if !self.token_holds(opened, &token).await {
             return text_response(StatusCode::FORBIDDEN, "csrf verification failed".to_owned());
@@ -897,17 +879,9 @@ impl Host {
           t.app.conform_text_input(id, &mut input);
           input
         } else {
-          match serde_json::from_slice::<serde_json::Value>(req.body())
-            .map_err(|e| e.to_string())
-            .and_then(|json| snapfire_fsr_payload::json_to_value(&json).map_err(|e| e.to_string()))
-          {
+          match action_input(req.body()) {
             Ok(value) => value,
-            Err(e) => {
-              return json_response(
-                StatusCode::BAD_REQUEST,
-                &serde_json::json!({ "kind": "invalid", "message": format!("invalid action input: {e}") }),
-              );
-            }
+            Err((status, answer)) => return json_response(status, &answer),
           }
         };
         let mut response = match self
@@ -986,44 +960,18 @@ impl Host {
       let input = if req.body().is_empty() {
         Value::Null
       } else if form {
-        let mut fields = match &multipart {
-          Some(boundary) => match multipart_params(req.body(), boundary, self.max_upload).await {
-            Ok(Ok(fields)) => fields,
-            Ok(Err(refused)) => {
-              return json_response(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                &serde_json::json!({ "kind": "invalid", "message": format!("`{}` is {}", refused.field, refused.why) }),
-              );
-            }
-            Err(e) => {
-              return json_response(
-                StatusCode::BAD_REQUEST,
-                &serde_json::json!({ "kind": "invalid", "message": format!("invalid multipart body: {e}") }),
-              );
-            }
-          },
-          None => form_params(req.body()),
-        };
-        let token = match fields.shift_remove("_csrf") {
-          Some(Value::Str(token)) => token.to_string(),
-          _ => String::new(),
+        let (fields, token) = match form_input(req.body(), multipart.as_deref(), self.max_upload).await {
+          Ok(read) => read,
+          Err((status, answer)) => return json_response(status, &answer),
         };
         if !self.token_holds(opened, &token).await {
           return text_response(StatusCode::FORBIDDEN, "csrf verification failed".to_owned());
         }
         Value::Map(fields)
       } else {
-        match serde_json::from_slice::<serde_json::Value>(req.body())
-          .map_err(|e| e.to_string())
-          .map(|json| snapfire_fsr_core::json::to_value(&json))
-        {
+        match handler_input(req.body()) {
           Ok(value) => value,
-          Err(e) => {
-            return json_response(
-              StatusCode::BAD_REQUEST,
-              &serde_json::json!({ "kind": "invalid", "message": format!("invalid request body: {e}") }),
-            );
-          }
+          Err((status, answer)) => return json_response(status, &answer),
         }
       };
       let (target_path, target_query) = target.split_once('?').unwrap_or((target.as_str(), ""));

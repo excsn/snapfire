@@ -263,6 +263,41 @@ pub(crate) fn form_params(body: &[u8]) -> ValueMap {
     .collect()
 }
 
+/// Why a request body was not read: the status and the JSON to answer with.
+pub(crate) type Unread = (StatusCode, serde_json::Value);
+
+/// A form body's fields and its `_csrf` token, taken out of the fields. The body is multipart when `boundary` names one and urlencoded otherwise. A token that is not text reads as empty.
+pub(crate) async fn form_input(body: &[u8], boundary: Option<&str>, max_upload: usize) -> Result<(ValueMap, String), Unread> {
+  let mut fields = match boundary {
+    Some(boundary) => match multipart_params(body, boundary, max_upload).await {
+      Ok(Ok(fields)) => fields,
+      Ok(Err(refused)) => return Err((StatusCode::PAYLOAD_TOO_LARGE, serde_json::json!({ "kind": "invalid", "message": format!("`{}` is {}", refused.field, refused.why) }))),
+      Err(e) => return Err((StatusCode::BAD_REQUEST, serde_json::json!({ "kind": "invalid", "message": format!("invalid multipart body: {e}") }))),
+    },
+    None => form_params(body),
+  };
+  let token = match fields.shift_remove("_csrf") {
+    Some(Value::Str(token)) => token.to_string(),
+    _ => String::new(),
+  };
+  Ok((fields, token))
+}
+
+/// An action's JSON body, in the payload encoding the client posts.
+pub(crate) fn action_input(body: &[u8]) -> Result<Value, Unread> {
+  serde_json::from_slice::<serde_json::Value>(body)
+    .map_err(|e| e.to_string())
+    .and_then(|json| snapfire_fsr_payload::json_to_value(&json).map_err(|e| e.to_string()))
+    .map_err(|e| (StatusCode::BAD_REQUEST, serde_json::json!({ "kind": "invalid", "message": format!("invalid action input: {e}") })))
+}
+
+/// A route handler's JSON body, read as plain JSON.
+pub(crate) fn handler_input(body: &[u8]) -> Result<Value, Unread> {
+  serde_json::from_slice::<serde_json::Value>(body)
+    .map(|json| snapfire_fsr_core::json::to_value(&json))
+    .map_err(|e| (StatusCode::BAD_REQUEST, serde_json::json!({ "kind": "invalid", "message": format!("invalid request body: {e}") })))
+}
+
 impl Host {
   /// The handler matching `method` and `path`, run with `input` as the
   /// request body. `path` may carry a locale prefix and a query string.
@@ -468,5 +503,119 @@ impl Host {
       },
       Some(Err(message)) => Err(ActionError::new(snapfire_fsr_runtime::FailureKind::Internal, message)),
     }
+  }
+}
+
+/// Coverage-guided fuzzing of the request-body readers. Under `cargo test` these run as randomised checks; under `cargo bolero test --package snapfire_fsr_host <name>` they run an engine with coverage feedback.
+#[cfg(test)]
+mod fuzz {
+  use super::*;
+  use bolero::check;
+
+  const FORM_ALPHABET: &[u8] = b"%&=+_csrf09aAfF \xc3\xa9";
+  const JSON_ALPHABET: &[u8] = b"{}[]\":,-.0129eEtrufalsn\\u$ ";
+  const BOUNDARY: &str = "b";
+  const MULTIPART_PIECES: &[&str] = &["--b", "--b--", "\r\n", "\r\n\r\n", "Content-Disposition: form-data", "; name=\"", "; filename=\"", "\"", "_csrf", "file", "Content-Type: ", "text/plain", "image/png", "x", "é", "--", ";", "="];
+
+  fn drawn(picks: &[u8], alphabet: &[u8]) -> Vec<u8> {
+    picks.iter().map(|pick| alphabet[*pick as usize % alphabet.len()]).collect()
+  }
+
+  fn form_input_now(body: &[u8], boundary: Option<&str>, max_upload: usize) -> Result<(ValueMap, String), Unread> {
+    futures::executor::block_on(form_input(body, boundary, max_upload))
+  }
+
+  fn holds_no_token(read: &Result<(ValueMap, String), Unread>) {
+    if let Ok((fields, _)) = read {
+      assert!(!fields.contains_key("_csrf"), "the token stays among the fields: {fields:?}");
+    }
+  }
+
+  /// Any bytes: the urlencoded reader answers.
+  #[test]
+  fn fuzz_any_bytes_are_read_as_a_form() {
+    check!().with_type::<Vec<u8>>().for_each(|body| {
+      let _ = form_params(body);
+    });
+  }
+
+  /// Bytes drawn from a form's own alphabet: the token is taken out of the fields whatever else the body holds.
+  #[test]
+  fn fuzz_a_form_from_its_alphabet_gives_up_its_token() {
+    check!().with_type::<Vec<u8>>().for_each(|picks| {
+      holds_no_token(&form_input_now(&drawn(picks, FORM_ALPHABET), None, 0));
+    });
+  }
+
+  /// Any content type: the boundary reader answers.
+  #[test]
+  fn fuzz_any_content_type_is_read_for_a_boundary() {
+    check!().with_type::<String>().for_each(|content_type| {
+      let mut headers = http::HeaderMap::new();
+      if let Ok(value) = http::HeaderValue::from_str(content_type) {
+        headers.insert(header::CONTENT_TYPE, value);
+      }
+      let _ = multipart_boundary(&headers);
+    });
+  }
+
+  /// Any bytes as a multipart body: it is read or refused.
+  #[test]
+  fn fuzz_any_bytes_are_read_or_refused_as_multipart() {
+    check!().with_type::<Vec<u8>>().for_each(|body| {
+      holds_no_token(&form_input_now(body, Some(BOUNDARY), 0));
+    });
+  }
+
+  /// A multipart body put together from the pieces of the format, with a part limit low enough to be reached: it is read or refused with 400 or 413. The token never stays among the fields.
+  #[test]
+  fn fuzz_multipart_from_its_pieces_is_read_or_refused() {
+    check!().with_type::<Vec<u8>>().for_each(|picks| {
+      let body: String = picks.iter().map(|pick| MULTIPART_PIECES[*pick as usize % MULTIPART_PIECES.len()]).collect();
+      let read = form_input_now(body.as_bytes(), Some(BOUNDARY), 4);
+      if let Err((status, _)) = &read {
+        assert!(matches!(*status, StatusCode::BAD_REQUEST | StatusCode::PAYLOAD_TOO_LARGE), "{status}");
+      }
+      holds_no_token(&read);
+    });
+  }
+
+  /// Any bytes: an action's input and a route handler's input are read or refused with 400.
+  #[test]
+  fn fuzz_any_bytes_are_read_or_refused_as_json_input() {
+    check!().with_type::<Vec<u8>>().for_each(|body| {
+      for read in [action_input(body), handler_input(body)] {
+        if let Err((status, _)) = read {
+          assert_eq!(status, StatusCode::BAD_REQUEST);
+        }
+      }
+    });
+  }
+
+  /// Bytes drawn from JSON's own alphabet, where the payload encoding's tagged values live: both readers answer.
+  #[test]
+  fn fuzz_json_from_its_alphabet_is_read_or_refused() {
+    check!().with_type::<Vec<u8>>().for_each(|picks| {
+      let body = drawn(picks, JSON_ALPHABET);
+      let _ = (action_input(&body), handler_input(&body));
+    });
+  }
+
+  /// Any bytes and any locale: an island step's body is read or refused.
+  #[test]
+  fn fuzz_any_bytes_are_read_or_refused_as_an_island_step() {
+    check!().with_type::<(Vec<u8>, String)>().for_each(|(body, locale)| {
+      let _ = island_body(body, locale);
+    });
+  }
+
+  /// Bytes drawn from JSON's alphabet inside an island step's object: read or refused.
+  #[test]
+  fn fuzz_an_island_step_from_its_alphabet_is_read_or_refused() {
+    check!().with_type::<Vec<u8>>().for_each(|picks| {
+      let mut body = b"{\"props\":".to_vec();
+      body.extend(drawn(picks, JSON_ALPHABET));
+      let _ = island_body(&body, "en");
+    });
   }
 }
