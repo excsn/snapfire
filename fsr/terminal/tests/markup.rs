@@ -128,3 +128,16 @@ fn a_texts_ansi_color_codes_style_its_cells_and_draw_as_nothing() {
   assert!(ansi.contains("31") && ansi.contains("red") && ansi.contains("38;2;1;2;3"), "{ansi:?}");
   assert!(!ansi.contains("[2K") && !ansi.contains("[31m]"), "{ansi:?}");
 }
+
+#[test]
+fn a_transform_draws_its_children_until_it_is_shown_something_and_reports_their_lines() {
+  let source = "<ink-box><ink-transform id=\"t1\"><ink-text color=\"red\">ab</ink-text>c\nd</ink-transform></ink-box>";
+  let node = from_markup(source).unwrap();
+  assert_eq!(render(&node, 10).lines(), ["abc", "d"]);
+  assert_eq!(snapfire_fsr_terminal::transformed(&node), [("t1".to_owned(), vec!["\x1b[31mab\x1b[0mc".to_owned(), "d".to_owned()])]);
+
+  let shown = from_markup("<ink-transform id=\"t1\" shown=\"\x1b[1mAB\x1b[0m!\nD\"><ink-text color=\"red\">ab</ink-text>c\nd</ink-transform>").unwrap();
+  assert_eq!(render(&shown, 10).lines(), ["AB!", "D"]);
+  assert_eq!(render(&shown, 10).to_ansi(), "\x1b[1mAB\x1b[0m!\nD");
+  assert_eq!(snapfire_fsr_terminal::transformed(&shown)[0].1, ["\x1b[31mab\x1b[0mc", "d"], "the lines are the children's, whatever is shown");
+}

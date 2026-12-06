@@ -1727,6 +1727,8 @@ return (
 );
 ```
 
+`Transform` runs `transform(line, index)` over each line its children draw and draws what it answers. A line carries its styles as escape codes and is the text's own line, before it wraps to the terminal's width.
+
 `Static` draws its `items` in a column above the rest of the page, each through its function child. Its `style` takes Box props:
 
 ```tsx
@@ -1760,7 +1762,7 @@ The path is matched as a web request's is, so `routes/setup/page.tsx` answers `/
 ```sh
 fsr dev app --terminal -- --name norm cards.txt
 ```
-`Transform`, `measureElement` and pages other than `routes/page.tsx` are not supported yet. The [counter example](../examples/counter_terminal_ts/README.md) is a complete one.
+`measureElement` is not supported yet. The [counter example](../examples/counter_terminal_ts/README.md) is a complete one.
 
 ## Rendering a Route with Tera
 

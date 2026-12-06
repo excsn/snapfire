@@ -177,3 +177,57 @@ fn apply_sgr(params: &str, base: Style, style: &mut Style) {
     at += 1;
   }
 }
+
+/// Each `Transform` of `page` with the lines its children draw, in the order they stand: a line's styles are written as SGR sequences, the way a page's function would read them from Ink.
+pub fn transformed(page: &crate::Node) -> Vec<(String, Vec<String>)> {
+  fn of_text(text: &crate::Text, around: &Style, out: &mut Vec<(String, Vec<String>)>) {
+    let style = text.style.over(around);
+    if let Some(transform) = &text.transform {
+      out.push((transform.id.clone(), ansi_lines(&text.styled_children(Style::default()))));
+    }
+    for child in &text.children {
+      if let crate::Inline::Text(inner) = child {
+        of_text(inner, &style, out);
+      }
+    }
+  }
+  fn walk(node: &crate::Node, out: &mut Vec<(String, Vec<String>)>) {
+    match node {
+      crate::Node::Text(text) => of_text(text, &Style::default(), out),
+      crate::Node::Box(boxed) => boxed.children.iter().for_each(|child| walk(child, out)),
+    }
+  }
+  let mut out = Vec::new();
+  walk(page, &mut out);
+  out
+}
+
+/// `chars` as lines of text, each run of one style opened by its SGR sequence and closed by a reset.
+fn ansi_lines(chars: &[(char, Style)]) -> Vec<String> {
+  let mut lines = vec![String::new()];
+  let mut open = Style::default();
+  let close = |line: &mut String, open: &mut Style| {
+    if !open.is_plain() {
+      line.push_str("\x1b[0m");
+      *open = Style::default();
+    }
+  };
+  for (ch, style) in chars {
+    let line = lines.last_mut().expect("starts with one");
+    if *ch == '\n' {
+      close(line, &mut open);
+      lines.push(String::new());
+      continue;
+    }
+    if *style != open {
+      close(line, &mut open);
+      if !style.is_plain() {
+        line.push_str(&style.sgr());
+        open = *style;
+      }
+    }
+    line.push(*ch);
+  }
+  close(lines.last_mut().expect("starts with one"), &mut open);
+  lines
+}

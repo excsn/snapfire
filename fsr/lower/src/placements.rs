@@ -181,6 +181,7 @@ pub(crate) fn terminal<'p>(cx: &mut impl Placer<'p>, which: &str, attrs: &[Attr<
     "Box" => "ink-box",
     "Text" => "ink-text",
     "Newline" => "ink-newline",
+    "Transformed" => "ink-transform",
     _ => "ink-spacer",
   };
   Ok(Tmpl::Element { tag: tag.to_owned(), attrs: out, children })

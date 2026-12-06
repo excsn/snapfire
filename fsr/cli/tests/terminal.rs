@@ -1521,3 +1521,19 @@ fn an_enum_is_the_object_of_its_members_with_numbers_read_back_by_value() {
   let mut session = Session::open(&app).unwrap_or_else(|why| panic!("{why}"));
   assert_eq!(first_line(&mut session), "Themes 0 6 8 8 High THEMES,MISC misc on");
 }
+
+#[test]
+fn a_transform_runs_its_function_over_each_line_of_what_its_children_draw() {
+  let page = "import { Box, Text, Transform } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page() {\n  return (\n    <Box flexDirection=\"column\">\n      <Transform transform={(line, index) => `${index}:${line.toUpperCase()}`}>\n        <Text>ab{\"\\n\"}cd</Text>\n      </Transform>\n      <Text>plain</Text>\n    </Box>\n  );\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  let drawn = snapfire_fsr_terminal::render(&session.view().unwrap(), 20);
+  let lines: Vec<String> = drawn.lines().iter().map(|line| line.trim_end().to_owned()).collect();
+  assert_eq!(lines, ["0:AB", "1:CD", "plain"]);
+}
+
+#[test]
+fn a_transform_is_handed_the_styles_of_its_children_as_escape_codes() {
+  let page = "import { Text, Transform } from \"@snapfire/fsr/terminal/ink\";\nimport { stripAnsi } from \"@snapfire/fsr/terminal\";\n\nexport default function Page() {\n  return (\n    <Transform transform={(line) => `${stripAnsi(line)} ${line.length > stripAnsi(line).length ? \"styled\" : \"bare\"}`}>\n      <Text color=\"red\">hot</Text>\n    </Transform>\n  );\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut session), "hot styled");
+}

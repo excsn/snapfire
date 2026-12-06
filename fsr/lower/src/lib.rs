@@ -197,6 +197,9 @@ pub const TERMINAL_FOCUS: &str = "$terminal.focus";
 /// The store key the terminal sets to what it measured for each box a ref is on, by the ref's id, which Ink's `useBoxMetrics` reads.
 pub const TERMINAL_METRICS: &str = "$terminal.metrics";
 
+/// The store key the terminal sets to the lines each `Transform` on the page draws, by the id it was written with, which Ink's `Transform` reads to run its function over them.
+pub const TERMINAL_TRANSFORMS: &str = "$terminal.transforms";
+
 /// The field a terminal `useRef` holds its id in beside `current`, which `ref` on an Ink element writes as `ink-ref`.
 pub const REF_ID: &str = "$id";
 

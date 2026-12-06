@@ -141,7 +141,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
       Some("Link") => return self.link_element(el),
       Some("Picture") => return self.picture_element(el, false),
       Some("Mount") => return self.mount_element(el),
-      Some(which @ ("Box" | "Text" | "Newline" | "Spacer")) => {
+      Some(which @ ("Box" | "Text" | "Newline" | "Spacer" | "Transformed")) => {
         let attrs = self.jsx_attrs(el)?;
         let children = self.children(&el.children)?;
         return placements::terminal(self, which, &attrs, children);

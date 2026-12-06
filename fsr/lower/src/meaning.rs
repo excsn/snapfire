@@ -247,6 +247,7 @@ const TERMINAL_PRIMITIVES: &[(&str, Construct, &[Signature])] = &[
   ("Text", Construct::Placement("Text"), &[Signature { doc: "Ink's `Text`: draws its text and nested `Text` in its style.", generics: &[], params: &[Field::required("props", Ty::Named("TextProps"))], returns: ELEMENT }]),
   ("Newline", Construct::Placement("Newline"), &[Signature { doc: "`count` line breaks inside a `Text`, one unless given.", generics: &[], params: &[Field::required("props", Ty::Object(&[Field::optional("count", Ty::Number)]))], returns: ELEMENT }]),
   ("Spacer", Construct::Placement("Spacer"), &[Signature { doc: "A box that grows to fill the space its parent leaves.", generics: &[], params: &[], returns: ELEMENT }]),
+  ("Transformed", Construct::Placement("Transformed"), &[Signature { doc: "Text the terminal reports the lines of under `id` and draws as `shown` once it is given: what Ink's `Transform` is written over.", generics: &[], params: &[Field::required("props", Ty::Object(&[Field::required("id", Ty::String), Field::optional("shown", Ty::String), Field::optional("children", Ty::Unknown)]))], returns: ELEMENT }]),
   (
     "useInput",
     Construct::Hook("useInput"),

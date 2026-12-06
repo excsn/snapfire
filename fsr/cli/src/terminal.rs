@@ -230,6 +230,8 @@ pub struct Session {
   mounted: std::collections::HashSet<String>,
   started: Vec<Timer>,
   metrics: ValueMap,
+  /// The lines each `Transform` on the page drew last, by its id, which the page reads from the store.
+  transforms: ValueMap,
   cursor: Option<(u16, u16)>,
   spawns: Vec<Spawn>,
   services: Arc<Services>,
@@ -415,7 +417,7 @@ impl Session {
       },
       _ => (ValueMap::default(), seed),
     };
-    Ok(Opened::Page(Box::new(Session { issuing: Default::default(), seed: Default::default(), app: app.to_path_buf(), module: module.to_owned(), library, consts, extensions, argv, state: ValueMap::default(), size: (80, 24), written: Vec::new(), components: vec![(String::new(), module.to_owned())], focus: Focus::default(), focusables_seen: Vec::new(), focus_acts: Vec::new(), mounted: Default::default(), started: Vec::new(), metrics: ValueMap::default(), cursor: None, spawns: Vec::new(), services, calls: Vec::new(), stdin: Vec::new(), effects_seen: Vec::new(), effects_ran: HashMap::new(), cells, deferreds: HashMap::new(), ready: Vec::new(), suspensions: Vec::new(), listeners: Vec::new(), store: ValueMap::default(), adopted: Vec::new(), cleared: Default::default(), cleanups: HashMap::new(), exiting: false, page: 0, navigating: None, exit_code: None, props })))
+    Ok(Opened::Page(Box::new(Session { issuing: Default::default(), seed: Default::default(), app: app.to_path_buf(), module: module.to_owned(), library, consts, extensions, argv, state: ValueMap::default(), size: (80, 24), written: Vec::new(), components: vec![(String::new(), module.to_owned())], focus: Focus::default(), focusables_seen: Vec::new(), focus_acts: Vec::new(), mounted: Default::default(), started: Vec::new(), metrics: ValueMap::default(), transforms: ValueMap::default(), cursor: None, spawns: Vec::new(), services, calls: Vec::new(), stdin: Vec::new(), effects_seen: Vec::new(), effects_ran: HashMap::new(), cells, deferreds: HashMap::new(), ready: Vec::new(), suspensions: Vec::new(), listeners: Vec::new(), store: ValueMap::default(), adopted: Vec::new(), cleared: Default::default(), cleanups: HashMap::new(), exiting: false, page: 0, navigating: None, exit_code: None, props })))
   }
 
   /// The page as it stands.
@@ -683,14 +685,16 @@ impl Session {
     }
     let mut page = from_markup(&html)?;
     for _ in 0..METRIC_PASSES {
-      if !html.contains("ink-ref=") {
+      if !html.contains("ink-ref=") && !html.contains("<ink-transform") {
         break;
       }
       let measured = measured(&page, self.size.0);
-      if measured == self.metrics {
+      let transforms: ValueMap = snapfire_fsr_terminal::transformed(&page).into_iter().map(|(id, lines)| (id, Value::Seq(lines.into_iter().map(Value::str).collect()))).collect();
+      if measured == self.metrics && transforms == self.transforms {
         break;
       }
       self.metrics = measured;
+      self.transforms = transforms;
       html = self.render(None, &Value::Null)?;
       page = from_markup(&html)?;
     }
@@ -936,6 +940,7 @@ impl Session {
     store.insert(snapfire_fsr_lower::TERMINAL_ROWS.to_owned(), Value::Int(self.size.1.into()));
     store.insert(snapfire_fsr_lower::TERMINAL_FOCUS.to_owned(), self.focus.value());
     store.insert(snapfire_fsr_lower::TERMINAL_METRICS.to_owned(), Value::Map(self.metrics.clone()));
+    store.insert(snapfire_fsr_lower::TERMINAL_TRANSFORMS.to_owned(), Value::Map(self.transforms.clone()));
     let mut props = self.props.clone();
     props.insert("$store".to_owned(), Value::Map(store));
     let path = handler.as_ref().map(|handler| handler.path.clone()).unwrap_or_default();

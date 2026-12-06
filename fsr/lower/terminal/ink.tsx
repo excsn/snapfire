@@ -3,10 +3,10 @@
 // `@snapfire/fsr/terminal/ink`; every other name comes from the primitives.
 
 import { useId } from "react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { action } from "@snapfire/fsr/client";
 import { useStore } from "@snapfire/fsr/client/react";
-import { Box, emit, suspendTerminal } from "@snapfire/fsr/terminal/core";
+import { Box, Transformed, emit, suspendTerminal } from "@snapfire/fsr/terminal/core";
 
 /** The terminal's size in cells. */
 export interface WindowSize {
@@ -105,6 +105,18 @@ export function Static<T>({ items, style, children }: { items: T[]; style?: Reco
     <Box flexDirection="column" {...style}>
       {items.map((item, index) => children(item, index))}
     </Box>
+  );
+}
+
+/** Ink's `Transform`: `transform` is run over each line its children draw, with the line's styles as escape codes, and what it answers is drawn in their place. The lines are the text's own, before it wraps to the terminal's width. */
+export function Transform({ transform, children }: { transform: (line: string, index: number) => string; children?: ReactNode }): ReactElement {
+  const id = useId();
+  const [drawn] = useStore("$terminal.transforms", {});
+  const lines: string[] | undefined = drawn[id];
+  return (
+    <Transformed id={id} shown={lines ? lines.map((line, index) => transform(line, index)).join("\n") : undefined}>
+      {children}
+    </Transformed>
   );
 }
 

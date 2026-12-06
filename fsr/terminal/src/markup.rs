@@ -99,7 +99,7 @@ fn node(piece: Piece) -> Result<Node, String> {
     Piece::Element(el) => match el.tag.as_str() {
       "ink-box" => boxed(el).map(Node::Box),
       "ink-spacer" => Ok(Node::Box(Boxed::new().grow(1.0))),
-      "ink-text" | "ink-newline" => text(el).map(Node::Text),
+      "ink-text" | "ink-newline" | "ink-transform" => text(el).map(Node::Text),
       other => Err(format!("`<{other}>` is not an Ink element")),
     },
   }
@@ -130,13 +130,19 @@ fn text(el: Element) -> Result<Text, String> {
     };
     return Ok(out.str(&"\n".repeat(count)));
   }
-  for (written, value) in &el.attrs {
-    crate::props::apply(crate::props::TEXT_PROPS, "Text", written, value, &mut out)?;
+  if el.tag == "ink-transform" {
+    let attr = |name: &str| el.attrs.iter().find(|(written, _)| written == name).map(|(_, value)| value.clone());
+    let Some(id) = attr("id") else { return Err("a Transform without an id".to_owned()) };
+    out.transform = Some(crate::Transform { id, shown: attr("shown") });
+  } else {
+    for (written, value) in &el.attrs {
+      crate::props::apply(crate::props::TEXT_PROPS, "Text", written, value, &mut out)?;
+    }
   }
   for child in el.children {
     match child {
       Piece::Text(text) => out.children.push(Inline::Str(text)),
-      Piece::Element(el) if el.tag == "ink-text" || el.tag == "ink-newline" => out.children.push(Inline::Text(text(el)?)),
+      Piece::Element(el) if matches!(el.tag.as_str(), "ink-text" | "ink-newline" | "ink-transform") => out.children.push(Inline::Text(text(el)?)),
       Piece::Element(el) => return Err(format!("`<{}>` inside a Text, which holds text alone", el.tag)),
     }
   }

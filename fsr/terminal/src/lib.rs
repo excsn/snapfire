@@ -16,6 +16,7 @@ pub use clipboard::{clipboard_copy, clipboard_in_attributes, DEVICE_ATTRIBUTES};
 pub use frame::{Cell, Frame, BEGIN_SYNCHRONIZED, END_SYNCHRONIZED};
 pub use layout::{render, render_measured, Metrics};
 pub use markup::from_markup;
+pub use style::transformed;
 pub use props::{prop_declarations, Prop, Value, BOX_PROPS, TEXT_PROPS};
 pub use style::{Color, Style};
 
@@ -249,6 +250,15 @@ pub struct Text {
   pub style: Style,
   pub wrap: Wrap,
   pub children: Vec<Inline>,
+  /// Ink's `Transform` around these children: what a page's function made of their lines is drawn in their place.
+  pub transform: Option<Transform>,
+}
+
+/// Ink's `Transform` as the page wrote it out: the id its lines are reported under and what to draw in place of its children, once the page has run its function over them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Transform {
+  pub id: String,
+  pub shown: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -324,6 +334,14 @@ impl Text {
   /// Every character with the style it is drawn in, nested styles added on.
   pub(crate) fn styled(&self, around: &Style) -> Vec<(char, Style)> {
     let style = self.style.over(around);
+    if let Some(Transform { shown: Some(shown), .. }) = &self.transform {
+      return style::ansi_styled(shown, style);
+    }
+    self.styled_children(style)
+  }
+
+  /// The children's characters, whatever a `Transform` shows in their place.
+  fn styled_children(&self, style: Style) -> Vec<(char, Style)> {
     let mut out = Vec::new();
     for child in &self.children {
       match child {
