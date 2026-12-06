@@ -72,3 +72,18 @@ fn server_code_is_checked_against_what_the_server_provides_and_browser_code_agai
   assert!(errors[0].contains("src/main.ts") && errors[0].contains("toSorted"), "{errors:#?}");
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// Needs `snapfiretc` on PATH, as `fsr build` does.
+#[test]
+fn a_loader_that_may_redirect_types_its_page_by_the_props_it_returns() {
+  let loader = "import type { Ctx } from \"@snapfire/fsr/host\";\n\nexport async function load({ query }: Ctx) {\n  if (query.moved === \"1\") return Response.redirect(\"/elsewhere\", 307);\n  return { shown: \"here\" };\n}\n";
+  let page = "import type { RootProps } from \"@generated/client\";\n\nexport default function Page({ shown }: RootProps) {\n  return <p>{shown.toUpperCase()}</p>;\n}\n";
+  let root = project("redirecting", &[("routes/page.loader.ts", loader), ("routes/page.tsx", page)]);
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  write(&app, &built).unwrap();
+  let checked = typecheck::run(&app, &Typecheck::default().enabled(true)).unwrap().expect("snapfiretc is on PATH");
+  let errors: Vec<String> = checked.diagnostics.iter().map(|d| d.to_string()).collect();
+  assert_eq!(checked.errors(), 0, "{errors:#?}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
