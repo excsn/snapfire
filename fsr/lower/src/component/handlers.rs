@@ -852,6 +852,10 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
               walk.effect(Stmt::Expr(lowered));
               return Ok(());
             }
+            // A function the handler was handed, written out where it was called: the call is what that function does, which here is nothing.
+            if matches!(self.lowerer.scope.iter().rev().find(|(bound, _)| *bound == name), Some((_, Expr::Lambda { .. }))) {
+              return Ok(());
+            }
             Err(self.lowerer.residue(id.span, format!("a call to `{name}`, which is not a state setter, a write to the store, an action or a handler this component declares")))
           }
           m_expr if m_expr.is_member_expression() => {

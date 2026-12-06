@@ -1478,3 +1478,21 @@ fn a_timer_of_the_page_a_session_left_no_longer_fires() {
   session.fire(&timers[0]).unwrap();
   assert_eq!(first_line(&mut session), "pick from key in moved");
 }
+
+#[test]
+fn a_handler_runs_the_function_a_child_passes_it_on_a_copy_and_sets_state_from_what_it_changed() {
+  let page = "import { useCallback, useState } from \"react\";\nimport { Box, Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\ninterface Settings {\n  count: number;\n  name: string;\n}\n\nfunction Child({ update }: { update: (change: (settings: Settings) => void) => void }) {\n  useInput((input) => {\n    if (input === \"x\") {\n      update((settings) => {\n        settings.count = settings.count + 1;\n        settings.name = \"changed\";\n      });\n    }\n  });\n  return <Text>child</Text>;\n}\n\nexport default function Page() {\n  const [config, setConfig] = useState({ settings: { count: 0, name: \"first\" }, applied: true });\n  const updateSettings = useCallback(\n    (updateFn: (settings: Settings) => void) => {\n      const next = JSON.parse(JSON.stringify(config.settings)) as Settings;\n      updateFn(next);\n      setConfig((prev) => ({ ...prev, settings: next, applied: false }));\n    },\n    [config.settings]\n  );\n  return (\n    <Box flexDirection=\"column\">\n      <Text>{config.settings.count} {config.settings.name} {String(config.applied)}</Text>\n      <Child update={updateSettings} />\n    </Box>\n  );\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut session), "0 first true");
+  session.press(&pressed('x')).unwrap();
+  assert_eq!(first_line(&mut session), "1 changed false");
+  session.press(&pressed('x')).unwrap();
+  assert_eq!(first_line(&mut session), "2 changed false");
+}
+
+#[test]
+fn a_handler_called_with_a_function_that_does_nothing_still_runs_the_rest_of_itself() {
+  let page = "import { useCallback, useEffect, useState } from \"react\";\nimport { Text } from \"@snapfire/fsr/terminal/ink\";\n\ninterface Settings {\n  count: number;\n}\n\nexport default function Page() {\n  const [config, setConfig] = useState({ settings: { count: 0 }, applied: true });\n  const updateSettings = useCallback(\n    (updateFn: (settings: Settings) => void) => {\n      const next = JSON.parse(JSON.stringify(config.settings)) as Settings;\n      updateFn(next);\n      setConfig((prev) => ({ ...prev, settings: next, applied: false }));\n    },\n    [config.settings]\n  );\n  useEffect(() => {\n    updateSettings(() => {});\n  }, []);\n  return <Text>{config.settings.count} {String(config.applied)}</Text>;\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut session), "0 false");
+}
