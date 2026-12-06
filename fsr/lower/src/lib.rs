@@ -618,8 +618,8 @@ pub(crate) struct Lowerer<'a> {
   pub(crate) spawned: Vec<String>,
   /// Where the scope of the async function lowering starts: its locals, declared before an `await` and carried to the continuation after it, are its own to write.
   pub(crate) async_floor: Option<usize>,
-  /// While a pass of a loop that awaits lowers: the loop head's event and the carry of the live locals it is run with, which the pass issues when it ends; also the function's promise a `return` in the pass settles.
-  pub(crate) loop_tail: Option<LoopTail>,
+  /// Where the statements of the async function being lowered stand: what the end of a path runs, what a throw runs and the loop a `break` leaves.
+  pub(crate) region: AsyncRegion,
   /// The loops and `switch`es around the statement being lowered, innermost last, which a `break` or `continue` leaves. A function starts with none.
   pub(crate) breakable: Vec<Breakable>,
   /// Set while render statements inside a `try` lower: a `return` there is `[value]` and a path that ends without one is `null`, so what follows the `try` can tell the two apart.
@@ -736,37 +736,36 @@ pub(crate) const URL_PARTS: [&str; 10] = ["origin", "protocol", "username", "pas
 
 pub(crate) type Lowered<T> = Result<T, Residue>;
 
-/// Whether a statement of an async function holds an `await`: `await x;` and `const v = await x;` [`Lowerer::async_stmts`] splits at; one deeper it refuses.
-/// The `catch` of a `try` an async function awaits in: its parameter, its statements followed by those after the `try`, and how many of the statements lowering the `try` covers.
+/// A continuation a path of an async function runs with [`snapfire_fsr_ir::host::Act::Run`]: its event and the locals it reads, which each run carries by name.
 #[derive(Clone)]
-struct AsyncCatch<'a> {
-  param: Option<String>,
-  body: &'a [js::Statement<'a>],
-  covers: usize,
-  /// The catch over `body`'s statements: a `finally` that runs before what the body throws goes on. Without one it is the catch of the `try` around this one.
-  inner: Option<Box<AsyncCatch<'a>>>,
-  /// The catch of the `try` around this one, counted in the same statements: it covers those past the first `covers`.
-  outer: Option<Box<AsyncCatch<'a>>>,
+pub(crate) struct Resumed {
+  event: String,
+  names: Vec<String>,
 }
 
-impl<'a> AsyncCatch<'a> {
-  /// The catch over statement `at`: this one while it covers it, otherwise the nearest around it that does.
-  fn over(self, at: usize) -> Option<AsyncCatch<'a>> {
-    match at < self.covers {
-      true => Some(self),
-      false => self.outer.and_then(|outer| outer.over(at)),
-    }
-  }
+/// The continuation a throw or a rejected `await` runs: the `catch` of the `try` around it. For a `try` with no `catch` it is the statements after it, whose `finally` runs first. `thrown` is the carry key the value travels under and each of `flags` is carried as `true`.
+#[derive(Clone)]
+pub(crate) struct Catcher {
+  to: Resumed,
+  thrown: String,
+  flags: Vec<String>,
+}
 
-  /// This catch and those around it counted in the statements that stand for the ones from `at` on: `added` in place of statement `at`, then those after it. One that covers none of them is dropped.
-  fn moved(self, at: usize, added: usize) -> Option<AsyncCatch<'a>> {
-    let outer = self.outer.and_then(|outer| outer.moved(at, added)).map(Box::new);
-    let covers = (self.covers + added).saturating_sub(at + 1);
-    match covers {
-      0 => outer.map(|outer| *outer),
-      covers => Some(AsyncCatch { covers, outer, ..self }),
-    }
-  }
+/// The innermost loop that awaits: its head, which `continue` runs and which `break` runs with `broke` carried as `true`.
+#[derive(Clone)]
+pub(crate) struct Looping {
+  head: Resumed,
+  broke: String,
+}
+
+/// Where the statements of an async function stand while they lower.
+#[derive(Clone, Default)]
+pub(crate) struct AsyncRegion {
+  /// What a path that ends without a `return` runs: the head of the loop its pass belongs to or the statements after the `try` it is in. `None` at the function's own end, which settles its promise.
+  tail: Option<Resumed>,
+  /// What a throw runs. `None` rejects the function's promise.
+  catcher: Option<Catcher>,
+  looping: Option<Looping>,
 }
 
 /// A loop that awaits, taken apart for [`Lowerer::awaiting_loop_in`]: the statements that set it up, its test, one pass (the body, then the step) and what a `for...of` runs over.
@@ -776,22 +775,8 @@ struct AwaitingLoop<'a> {
   pass: Vec<js::Statement<'a>>,
   over: Option<js::Expression<'a>>,
   span: Span,
-  /// Whether the body leaves the loop from somewhere the pass cannot end: a `break` or a `continue` or `return` deeper than an `if` at its top.
-  exits_deep: bool,
-}
-
-/// While a pass of a loop that awaits lowers: see [`Lowerer::loop_tail`].
-#[derive(Clone)]
-pub(crate) struct LoopTail {
-  event: String,
-  carry: Expr,
-  done: Option<Expr>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Exit {
-  Continue,
-  Return,
+  /// Where the body leaves the loop in a way no pass can route: a `break` or `continue` with a label or a `continue` inside a `switch`.
+  unrouted: Option<Span>,
 }
 
 /// The `Math` functions `Builtin::Math` computes as V8 does.

@@ -201,130 +201,243 @@ impl<'a> Lowerer<'a> {
     self.async_to(stmts, None)
   }
 
-  /// [`Lowerer::async_stmts`] for a function whose promise is `done`: what it returns settles it; an awaited promise that rejects rejects it.
+  /// [`Lowerer::async_stmts`] for a function whose promise is `done`: what it returns settles it. A throw or an awaited promise that rejects, outside every `try`, rejects it.
   pub(crate) fn async_to(&mut self, stmts: &[js::Statement], done: Option<Expr>) -> Lowered<Expr> {
     let floor = self.async_floor.replace(self.scope.len());
-    let tail = self.loop_tail.take();
+    let region = std::mem::take(&mut self.region);
     let lowered = match crate::awaits::lifted(self.parsed, stmts) {
-      Some(lifted) => self.async_caught(lifted, done, None),
-      None => self.async_caught(stmts, done, None),
+      Some(lifted) => self.async_step(lifted, done),
+      None => self.async_step(stmts, done),
     };
     self.async_floor = floor;
-    self.loop_tail = tail;
+    self.region = region;
     lowered
   }
 
-  /// [`Lowerer::async_to`] inside `catch`, where an awaited promise among the statements it covers that rejects runs the `catch` instead.
-  pub(crate) fn async_caught(&mut self, stmts: &[js::Statement], done: Option<Expr>, catch: Option<AsyncCatch>) -> Lowered<Expr> {
+  /// The statements one step of an async function starts with, in their own scope: a throw among them goes where [`Self::rejects`] says.
+  fn async_step(&mut self, stmts: &[js::Statement], done: Option<Expr>) -> Lowered<Expr> {
+    let ran = self.async_scoped(stmts, done.clone())?;
+    Ok(self.guarded(ran, &done))
+  }
+
+  fn async_scoped(&mut self, stmts: &[js::Statement], done: Option<Expr>) -> Lowered<Expr> {
     let depth = self.scope.len();
-    let lowered = self.async_to_in(stmts, done, catch);
+    let lowered = self.async_path(stmts, done);
     self.scope.truncate(depth);
     lowered
   }
 
-  /// A loop that awaits. Its head is a continuation named for the loop, run through `$run` with the live locals carried: when the test holds it runs one pass, the body and the step, whose every way through ends by running the head again; otherwise it runs the statements after the loop. The locals the head reads are carried by value, so a `let` the body writes reaches the next pass and the statements after.
-  pub(crate) fn awaiting_loop_in(&mut self, stmts: &[js::Statement], at: usize, looped: AwaitingLoop, done: Option<Expr>, inside: Option<AsyncCatch>) -> Lowered<Expr> {
-    if looped.exits_deep {
-      return Err(self.residue(looped.span, "a `break` inside a loop that awaits or a `continue` or `return` deeper than an `if` at the top of its body"));
+  /// `ran` inside a `try` whose handler is [`Self::rejects`] for what was thrown; `ran` itself where a throw goes on up.
+  fn guarded(&mut self, ran: Expr, done: &Option<Expr>) -> Expr {
+    let thrown = self.temp();
+    match self.rejects(done, Expr::Var(thrown.clone())) {
+      Some(reject) => Expr::Block(vec![Stmt::Try { body: vec![Stmt::Expr(ran)], name: Some(thrown), handler: Some(vec![reject]), finally: Vec::new() }]),
+      None => ran,
+    }
+  }
+
+  /// What a throw of `value` does where the statements stand: run the `catch` around them, else reject `done`. `None` outside both.
+  fn rejects(&self, done: &Option<Expr>, value: Expr) -> Option<Stmt> {
+    match (&self.region.catcher, done) {
+      (Some(catcher), _) => {
+        let mut extra = vec![(catcher.thrown.clone(), value)];
+        extra.extend(catcher.flags.iter().map(|flag| (flag.clone(), Expr::Lit(Lit::Bool(true)))));
+        Some(self.runs(&catcher.to, extra))
+      }
+      (None, Some(done)) => Some(settles(done, false, value)),
+      (None, None) => None,
+    }
+  }
+
+  /// What a path that ends without a `return` does: run the region's tail, else settle `done` with `undefined`.
+  fn falls_off(&self, done: &Option<Expr>) -> Vec<Stmt> {
+    match (&self.region.tail, done) {
+      (Some(tail), _) => vec![self.runs(tail, Vec::new())],
+      (None, Some(done)) => vec![settles(done, true, Expr::Lit(Lit::Undefined))],
+      (None, None) => Vec::new(),
+    }
+  }
+
+  /// The act that runs `to` next, carrying each local it reads as it is bound here and `extra` beside them.
+  fn runs(&self, to: &Resumed, extra: Vec<(String, Expr)>) -> Stmt {
+    let mut carry: Vec<Entry> = to.names.iter().map(|name| Entry::Field(name.clone(), self.scope.iter().rev().find(|(held, _)| held == name).map_or_else(|| Expr::Var(name.clone()), |(_, bound)| bound.clone()))).collect();
+    carry.extend(extra.into_iter().map(|(key, value)| Entry::Field(key, value)));
+    Stmt::Act { action: snapfire_fsr_ir::host::Act::Run.name().to_owned(), input: Expr::Object(vec![Entry::Field("event".to_owned(), Expr::lit_str(to.event.clone())), Entry::Field("carry".to_owned(), Expr::Object(carry))]) }
+  }
+
+  /// The continuation `event` running `body`, carried the names `body` reads. Each of `binds` is a local it declares from a carry key.
+  fn resumed(&mut self, event: String, binds: &[(String, String)], body: Expr) -> Resumed {
+    let mut names = Vec::new();
+    body.free_vars(&mut names);
+    names.sort();
+    names.dedup();
+    names.retain(|name| name != "$resume" && name != "$event" && !binds.iter().any(|(local, _)| local == name) && !self.cells.iter().any(|(cell, _)| cell == name));
+    let to = Resumed { event, names };
+    self.resumes(&to, binds, body);
+    to
+  }
+
+  /// Holds `body` as the handler `to` names: it declares the carried names and `binds`, then runs.
+  fn resumes(&mut self, to: &Resumed, binds: &[(String, String)], body: Expr) {
+    if self.continuations.iter().any(|held| held.event == to.event) {
+      return;
+    }
+    let carry = Expr::Var("$resume".to_owned()).field("carry");
+    let mut stmts = vec![Stmt::Let { name: "$resume".to_owned(), expr: Expr::Var("$event".to_owned()) }];
+    stmts.extend(to.names.iter().map(|name| Stmt::Let { name: name.clone(), expr: carry.clone().field(name.clone()) }));
+    stmts.extend(binds.iter().map(|(local, key)| Stmt::Let { name: local.clone(), expr: carry.clone().field(key.clone()) }));
+    stmts.push(Stmt::Expr(body));
+    stmts.push(Stmt::Return(Expr::Object(Vec::new())));
+    self.continuations.push(snapfire_fsr_ir::ast::Handler { event: to.event.clone(), body: stmts });
+  }
+
+  /// A loop that awaits. Its head is a continuation named for the loop, run through `$run` with the live locals carried: when the test holds it runs one pass, the body and the step, whose every way through ends by running the head again; otherwise it runs the statements after the loop. A `break` runs the head told to take those statements whatever the test says. The locals the head reads are carried by value, so a `let` the body writes reaches the next pass and the statements after.
+  fn awaiting_loop_in(&mut self, stmts: &[js::Statement], at: usize, looped: AwaitingLoop, done: Option<Expr>) -> Lowered<Expr> {
+    if let Some(span) = looped.unrouted {
+      return Err(self.residue(span, "a `break` or `continue` with a label inside a loop that awaits or a `continue` inside a `switch` there"));
     }
     if looped.over.as_ref().is_some_and(|over| self.kind_of(over) == Some(Kind::Map)) {
       return Err(self.residue(looped.span, "`for...of` over a `Map` in a loop that awaits; iterate `[...map.entries()]`"));
     }
     let before = self.before_await(&stmts[..at])?;
     let init = self.before_await(&looped.init)?;
-    let event = snapfire_fsr_ir::host::Event::Resume(format!("{}@{}", self.parsed.file, crate::lo(looped.span))).name();
+    let at_loop = crate::lo(looped.span);
     // Every variable in scope is carried, the function's promise among them: a pass may read or write any of them and a copy of one it does not touch costs nothing.
-    let mut carried: Vec<String> = self.scope.iter().filter_map(|(name, expr)| matches!(expr, Expr::Var(var) if var == name).then(|| name.clone())).collect();
+    let mut names: Vec<String> = self.scope.iter().filter_map(|(name, expr)| matches!(expr, Expr::Var(var) if var == name).then(|| name.clone())).collect();
     if let Some(done) = &done {
-      done.free_vars(&mut carried);
+      done.free_vars(&mut names);
     }
-    carried.retain(|name| name != "$resume" && name != "$event" && !self.cells.iter().any(|(cell, _)| cell == name));
-    carried.sort();
-    carried.dedup();
-    let carry = Expr::Object(carried.iter().map(|name| Entry::Field(name.clone(), Expr::Var(name.clone()))).collect());
+    names.retain(|name| name != "$resume" && name != "$event" && !self.cells.iter().any(|(cell, _)| cell == name));
+    names.sort();
+    names.dedup();
+    let head = Resumed { event: snapfire_fsr_ir::host::Event::Resume(format!("{}@{at_loop}", self.parsed.file)).name(), names };
+    let broke = format!("$broke{at_loop}");
     let depth = self.scope.len();
-    let outer_tail = self.loop_tail.replace(LoopTail { event: event.clone(), carry: carry.clone(), done: done.clone() });
-    let covered = inside.clone().and_then(|catch| catch.moved(at, looped.pass.len()));
-    let pass = self.expr(&looped.test).and_then(|cond| self.async_caught(&looped.pass, None, covered).map(|pass| (cond, pass)));
-    self.loop_tail = outer_tail;
-    let (cond, pass) = pass?;
-    let after = inside.and_then(|catch| catch.moved(at, 0));
-    let rest = self.async_caught(&stmts[at + 1..], done, after)?;
+    let outer = self.region.clone();
+    self.region.tail = Some(head.clone());
+    self.region.looping = Some(Looping { head: head.clone(), broke: broke.clone() });
+    let pass = self.expr(&looped.test).and_then(|cond| self.async_step(&looped.pass, done.clone()).map(|pass| (cond, pass)));
+    self.region = outer;
+    let rest = pass.and_then(|pass| self.async_step(&stmts[at + 1..], done.clone()).map(|rest| (pass, rest)));
     self.scope.truncate(depth);
-    let resume = "$resume".to_owned();
-    let mut body = vec![Stmt::Let { name: resume.clone(), expr: Expr::Var("$event".to_owned()) }];
-    for name in &carried {
-      body.push(Stmt::Let { name: name.clone(), expr: Expr::Var(resume.clone()).field("carry").field(name.clone()) });
-    }
-    body.push(Stmt::If { cond, then: vec![Stmt::Expr(pass)], r#else: vec![Stmt::Expr(rest)] });
-    body.push(Stmt::Return(Expr::Object(Vec::new())));
-    if !self.continuations.iter().any(|held| held.event == event) {
-      self.continuations.push(snapfire_fsr_ir::ast::Handler { event: event.clone(), body });
-    }
-    let input = Expr::Object(vec![Entry::Field("event".to_owned(), Expr::lit_str(event)), Entry::Field("carry".to_owned(), carry)]);
+    let ((cond, pass), rest) = rest?;
+    let passes = Expr::Logic(LogicOp::And, Box::new(Expr::Not(Box::new(Expr::Var(broke.clone())))), Box::new(cond));
+    let body = self.guarded(Expr::Block(vec![Stmt::If { cond: passes, then: vec![Stmt::Expr(pass)], r#else: vec![Stmt::Expr(rest)] }]), &done);
+    self.resumes(&head, &[(broke.clone(), broke)], body);
     let mut entry = Vec::new();
     splice(before, &mut entry);
     splice(init, &mut entry);
-    entry.push(Stmt::Act { action: snapfire_fsr_ir::host::Act::Run.name().to_owned(), input });
+    entry.push(self.runs(&head, Vec::new()));
     Ok(Expr::Block(entry))
   }
 
-  /// Statements with no `await` left whose first ones `catch` covers: those run inside a `try` whose handler runs the catch. When they end without a `return` the rest runs under the catches around this one; a `return` settles `done`. A local they write is a cell for this step, so the rest reads what they wrote and the catch starts from it.
-  fn caught_tail(&mut self, stmts: &[js::Statement], done: Option<Expr>, catch: AsyncCatch, floor: usize) -> Lowered<Expr> {
-    let covers = catch.covers.min(stmts.len());
+  /// A `try` an async function awaits or leaves from. The statements after it, its `finally` first, are a continuation every way through it ends by running. Its `catch` is another, which a throw in its block runs with what was thrown. A `finally` with no `catch` before it runs with the throw carried and throws it again once it is done.
+  fn awaiting_try(&mut self, stmts: &[js::Statement], at: usize, t: &js::TryStatement, done: Option<Expr>) -> Lowered<Expr> {
+    let b = self.build();
+    let finally: Vec<js::Statement<'a>> = t.finalizer.iter().flat_map(|f| f.body.iter().map(|s| b.copy(s))).collect();
+    let inside = || t.block.body.iter().chain(t.handler.iter().flat_map(|h| h.body.body.iter()));
+    if !finally.is_empty() && inside().any(crate::component::holds_return) {
+      return Err(self.residue(t.span, "a `return` inside a `try` whose `finally` follows an `await`"));
+    }
+    if !finally.is_empty() && inside().any(holds_loop_exit) {
+      return Err(self.residue(t.span, "a `break` or `continue` inside a `try` with a `finally`, in a loop that awaits"));
+    }
+    let before = self.before_await(&stmts[..at])?;
+    let at_try = crate::lo(t.span);
+    let event = |part: &str| snapfire_fsr_ir::host::Event::Resume(format!("{}@{at_try}/{part}", self.parsed.file)).name();
+    let (after_event, catch_event) = (event("after"), event("catch"));
+    let (threw, pending) = (format!("$threw{at_try}"), format!("$pending{at_try}"));
+    let outer = self.region.clone();
+
+    let mut after: Vec<js::Statement<'a>> = finally.iter().map(|s| b.copy(s)).collect();
+    let mut binds = Vec::new();
+    let depth = self.scope.len();
+    if !finally.is_empty() {
+      let rethrow = js::Statement::new_throw_statement(t.span, b.ident(&pending, t.span), &b.ast());
+      after.push(js::Statement::new_if_statement(t.span, b.ident(&threw, t.span), rethrow, None, &b.ast()));
+      for name in [&threw, &pending] {
+        self.scope.push((name.clone(), Expr::Var(name.clone())));
+        binds.push((name.clone(), name.clone()));
+      }
+    }
+    after.extend(stmts[at + 1..].iter().map(|s| b.copy(s)));
+    let ran = self.async_step(&after, done.clone());
+    self.scope.truncate(depth);
+    let join = self.resumed(after_event, &binds, ran?);
+    let through_finally = (!finally.is_empty()).then(|| Catcher { to: join.clone(), thrown: pending, flags: vec![threw] });
+
+    let catcher = match &t.handler {
+      Some(handler) => {
+        let (param, first) = caught(self.parsed, handler.param.as_ref());
+        let handled: Vec<js::Statement<'a>> = first.into_iter().chain(handler.body.body.iter().map(|s| b.copy(s))).collect();
+        let thrown = format!("$thrown{at_try}");
+        self.region.tail = Some(join.clone());
+        self.region.catcher = through_finally.clone().or_else(|| outer.catcher.clone());
+        let depth = self.scope.len();
+        if let Some(param) = &param {
+          self.scope.push((param.clone(), Expr::Var(param.clone())));
+        }
+        let ran = self.async_step(&handled, done.clone());
+        self.scope.truncate(depth);
+        self.region = outer.clone();
+        let binds: Vec<(String, String)> = param.into_iter().map(|param| (param, thrown.clone())).collect();
+        Catcher { to: self.resumed(catch_event, &binds, ran?), thrown, flags: Vec::new() }
+      }
+      None => through_finally.expect("a `try` has a `catch` or a `finally`"),
+    };
+
+    self.region.tail = Some(join);
+    self.region.catcher = Some(catcher);
+    let ran = self.async_step(&t.block.body, done);
+    self.region = outer;
+    Ok(spliced(before, vec![Stmt::Expr(ran?)]))
+  }
+
+  /// The end of a path with no `await` left and nothing to split at. Outside every loop and `try` that awaits it is the value the statements return, which settles `done`. Inside one the statements run and the region's tail follows.
+  fn async_end(&mut self, stmts: &[js::Statement], done: Option<Expr>, routed: bool) -> Lowered<Expr> {
+    let floor = self.async_floor.unwrap_or(self.scope.len());
+    if !routed {
+      let value = crate::component::block_to_expr_from(self, stmts, floor)?;
+      return Ok(match &done {
+        None => value,
+        Some(done) => {
+          let returned = self.temp();
+          Expr::Block(vec![Stmt::Let { name: returned.clone(), expr: value }, settles(done, true, Expr::Var(returned))])
+        }
+      });
+    }
+    if stmts.iter().any(|stmt| return_in_loop(stmt).is_some()) {
+      return self.returning_end(stmts, done, floor);
+    }
+    let ran = self.before_await(stmts)?;
+    let falls = self.falls_off(&done);
+    Ok(spliced(ran, falls))
+  }
+
+  /// [`Self::async_end`] inside a loop or a `try` that awaits when a `return` sits in a loop or a `switch`, where no path splits: the statements as the value they return, `[v]`. They are `null` when they end without one. A local they write is a cell for this step, so the tail carries what they wrote.
+  fn returning_end(&mut self, stmts: &[js::Statement], done: Option<Expr>, floor: usize) -> Lowered<Expr> {
     let (depth, cells_at) = (self.scope.len(), self.cells.len());
     let mut out = Vec::new();
-    let mut celled = Vec::new();
-    for name in crate::written_names(&stmts[..covers]) {
+    for name in crate::written_names(stmts) {
       let Some(bound @ Expr::Var(_)) = self.scope.iter().rev().find(|(held, _)| *held == name).map(|(_, bound)| bound.clone()) else { continue };
       let handle = self.temp();
       out.push(Stmt::Let { name: handle.clone(), expr: Expr::Cell(Box::new(bound)) });
       self.cells.push((name.clone(), Expr::Var(handle.clone())));
-      self.scope.push((name.clone(), Expr::ReadCell(Box::new(Expr::Var(handle.clone())))));
-      celled.push((name, handle));
+      self.scope.push((name, Expr::ReadCell(Box::new(Expr::Var(handle)))));
     }
-    let lowered = self.caught_tail_in(stmts, covers, done, catch, floor, &celled, cells_at, &mut out);
+    let ended = crate::component::wrapped_paths(self, stmts, floor);
+    let falls = self.falls_off(&done);
     self.scope.truncate(depth);
     self.cells.truncate(cells_at);
-    lowered?;
-    Ok(Expr::Block(out))
-  }
-
-  /// [`Self::caught_tail`] once the locals `celled` names are cells, the first `cells_at` of [`Lowerer::cells`] those before them; its statements go to `out`.
-  #[allow(clippy::too_many_arguments)]
-  fn caught_tail_in(&mut self, stmts: &[js::Statement], covers: usize, done: Option<Expr>, catch: AsyncCatch, floor: usize, celled: &[(String, String)], cells_at: usize, out: &mut Vec<Stmt>) -> Lowered<()> {
-    let ended = crate::component::wrapped_paths(self, &stmts[..covers], floor)?;
-    let (held, caught, thrown) = (self.temp(), self.temp(), self.temp());
-    let mut handler = vec![Stmt::Set { name: caught.clone(), expr: Expr::Lit(Lit::Bool(true)) }];
-    // The catch reads each written local as a value, which a continuation it awaits into can carry; a cell lives only in this step.
-    let depth = self.scope.len();
-    let cells = self.cells.split_off(cells_at);
-    for (name, handle) in celled {
-      let value = self.temp();
-      handler.push(Stmt::Let { name: value.clone(), expr: Expr::ReadCell(Box::new(Expr::Var(handle.clone()))) });
-      self.scope.push((name.clone(), Expr::Var(value)));
-    }
-    if let Some(param) = &catch.param {
-      let bound = self.temp();
-      handler.push(Stmt::Let { name: bound.clone(), expr: Expr::Var(thrown.clone()) });
-      self.scope.push((param.clone(), Expr::Var(bound)));
-    }
-    let handled = self.async_caught(catch.body, done.clone(), catch.inner.clone().map(|inner| *inner));
-    self.scope.truncate(depth);
-    self.cells.extend(cells);
-    handler.push(Stmt::Expr(handled?));
-    let rest = self.async_caught(&stmts[covers..], done.clone(), catch.outer.and_then(|outer| outer.moved(covers - 1, 0)))?;
+    let held = self.temp();
     let returned = Expr::Index(Box::new(Expr::Var(held.clone())), Box::new(Expr::Lit(Lit::Int(0))));
     let on_return = match &done {
-      Some(done) => Stmt::Act { action: snapfire_fsr_ir::host::Act::Settle.name().to_owned(), input: Expr::Object(vec![Entry::Field("settle".to_owned(), Expr::Object(vec![Entry::Field(snapfire_fsr_ir::host::SETTLES.to_owned(), done.clone()), Entry::Field("ok".to_owned(), Expr::Lit(Lit::Bool(true)))])), Entry::Field("value".to_owned(), returned)]) },
+      Some(done) => settles(done, true, returned),
       None => Stmt::Return(returned),
     };
-    let fell = Expr::Compare(CompareOp::Eq, Box::new(Expr::Var(held.clone())), Box::new(Expr::Lit(Lit::Null)));
-    out.push(Stmt::Let { name: held.clone(), expr: Expr::Lit(Lit::Null) });
-    out.push(Stmt::Let { name: caught.clone(), expr: Expr::Lit(Lit::Bool(false)) });
-    out.push(Stmt::Try { body: vec![Stmt::Set { name: held, expr: ended }], name: Some(thrown), handler: Some(handler), finally: Vec::new() });
-    out.push(Stmt::If { cond: Expr::Var(caught), then: Vec::new(), r#else: vec![Stmt::If { cond: fell, then: vec![Stmt::Expr(rest)], r#else: vec![on_return] }] });
-    Ok(())
+    out.push(Stmt::Let { name: held.clone(), expr: ended? });
+    out.push(Stmt::If { cond: Expr::Compare(CompareOp::Eq, Box::new(Expr::Var(held)), Box::new(Expr::Lit(Lit::Null))), then: falls, r#else: vec![on_return] });
+    Ok(Expr::Block(out))
   }
 
   /// The statements before an `await`, as `let`s and effects whose names stay in scope for the awaited value and the continuation.
@@ -339,91 +452,69 @@ impl<'a> Lowerer<'a> {
     Ok(Expr::Block(out))
   }
 
-  pub(crate) fn async_to_in(&mut self, stmts: &[js::Statement], done: Option<Expr>, catch: Option<AsyncCatch>) -> Lowered<Expr> {
-    let settle = |done: &Expr, ok: bool, value: Expr| Stmt::Act { action: snapfire_fsr_ir::host::Act::Settle.name().to_owned(), input: Expr::Object(vec![Entry::Field("settle".to_owned(), Expr::Object(vec![Entry::Field(snapfire_fsr_ir::host::SETTLES.to_owned(), done.clone()), Entry::Field("ok".to_owned(), Expr::Lit(Lit::Bool(ok)))])), Entry::Field("value".to_owned(), value)]) };
-    let in_pass = self.loop_tail.is_some();
-    let Some(at) = stmts.iter().position(|s| awaits(s) || (in_pass && if_ends_in_return(s))) else {
-      if let Some(LoopTail { event, carry, done: promise }) = self.loop_tail.clone() {
-        // A `return` in the pass settles the function's promise with its value and the loop is done; any other end of the pass runs the head again.
-        if let Some(at) = stmts.iter().position(|s| matches!(s, js::Statement::ReturnStatement(_))) {
-          let js::Statement::ReturnStatement(ret) = &stmts[at] else { unreachable!("found a return") };
-          let Some(promise) = promise else { return Err(self.residue(ret.span, "a `return` inside a loop that awaits, in a function with no promise to settle")) };
-          let ran = self.before_await(&stmts[..at])?;
-          let value = match &ret.argument {
-            Some(arg) => self.expr(arg)?,
-            None => Expr::Lit(Lit::Undefined),
-          };
-          return Ok(Expr::Block(vec![Stmt::Expr(ran), settle(&promise, true, value)]));
-        }
-        let ran = self.before_await(stmts)?;
-        let input = Expr::Object(vec![Entry::Field("event".to_owned(), Expr::lit_str(event)), Entry::Field("carry".to_owned(), carry)]);
-        return Ok(Expr::Block(vec![Stmt::Expr(ran), Stmt::Act { action: snapfire_fsr_ir::host::Act::Run.name().to_owned(), input }]));
-      }
-      let floor = self.async_floor.unwrap_or(self.scope.len());
-      if let Some(catch) = catch.and_then(|catch| catch.over(0)) {
-        return self.caught_tail(stmts, done, catch, floor);
-      }
-      let value = crate::component::block_to_expr_from(self, stmts, floor)?;
-      return Ok(match &done {
-        None => value,
-        Some(done) => {
-          let (returned, thrown) = (self.temp(), self.temp());
-          let ran = vec![Stmt::Let { name: returned.clone(), expr: value }, settle(done, true, Expr::Var(returned))];
-          Expr::Block(vec![Stmt::Try { body: ran, name: Some(thrown.clone()), handler: Some(vec![settle(done, false, Expr::Var(thrown))]), finally: Vec::new() }])
-        }
-      });
+  /// One path through an async function's statements, as far as the first statement that awaits or leaves. Leaving is a `return` and the `break` or `continue` of a loop that awaits. Outside every loop and `try` that awaits, a `return` with no `await` after it is left to [`Self::async_end`].
+  fn async_path(&mut self, stmts: &[js::Statement], done: Option<Expr>) -> Lowered<Expr> {
+    let routed = self.region.tail.is_some() || self.region.catcher.is_some();
+    // With no `await` left, a `return` inside a loop or a `switch` is one [`Self::returning_end`] takes with every other `return` beside it.
+    let returns_whole = || stmts.iter().any(|stmt| return_in_loop(stmt).is_some()) && !stmts.iter().any(holds_loop_exit);
+    let at = match (stmts.iter().position(awaits), stmts.iter().position(holds_exit)) {
+      (Some(awaiting), Some(leaving)) => Some(awaiting.min(leaving)),
+      (Some(awaiting), None) => Some(awaiting),
+      (None, Some(leaving)) if routed && !returns_whole() => Some(leaving),
+      (None, _) => None,
     };
-    let inside = catch.and_then(|catch| catch.over(at));
+    let Some(at) = at else { return self.async_end(stmts, done, routed) };
+    if let Some(span) = stmts[..at].iter().find_map(return_in_loop) {
+      return Err(self.residue(span, "a `return` inside a loop or a `switch` with an `await` after it"));
+    }
+    let b = self.build();
+    match &stmts[at] {
+      js::Statement::ReturnStatement(ret) if !awaits(&stmts[at]) => {
+        let before = self.before_await(&stmts[..at])?;
+        let value = match &ret.argument {
+          Some(argument) => self.expr(argument)?,
+          None => Expr::Lit(Lit::Undefined),
+        };
+        return Ok(spliced(before, vec![match &done {
+          Some(done) => settles(done, true, value),
+          None => Stmt::Expr(value),
+        }]));
+      }
+      js::Statement::BreakStatement(exit) => {
+        let Some(looping) = self.region.looping.clone() else { return Err(self.residue(exit.span, "a `break` outside a loop that awaits")) };
+        let before = self.before_await(&stmts[..at])?;
+        let left = self.runs(&looping.head, vec![(looping.broke, Expr::Lit(Lit::Bool(true)))]);
+        return Ok(spliced(before, vec![left]));
+      }
+      js::Statement::ContinueStatement(exit) => {
+        let Some(looping) = self.region.looping.clone() else { return Err(self.residue(exit.span, "a `continue` outside a loop that awaits")) };
+        let before = self.before_await(&stmts[..at])?;
+        let again = self.runs(&looping.head, Vec::new());
+        return Ok(spliced(before, vec![again]));
+      }
+      js::Statement::BlockStatement(block) if !awaits(&stmts[at]) => {
+        let joined: Vec<js::Statement<'a>> = stmts[..at].iter().chain(block.body.iter()).chain(stmts[at + 1..].iter()).map(|s| b.copy(s)).collect();
+        return self.async_path(&joined, done);
+      }
+      _ => {}
+    }
     if let Some(looped) = awaiting_loop(self.parsed, &stmts[at]) {
-      return self.awaiting_loop_in(stmts, at, looped, done, inside);
+      return self.awaiting_loop_in(stmts, at, looped, done);
     }
     if let js::Statement::TryStatement(t) = &stmts[at] {
-      let b = self.build();
-      let finally: Vec<js::Statement<'a>> = t.finalizer.iter().flat_map(|f| f.body.iter().map(|s| b.copy(s))).collect();
-      if !finally.is_empty() && (t.block.body.iter().any(crate::component::holds_return) || t.handler.iter().any(|h| h.body.body.iter().any(crate::component::holds_return))) {
-        return Err(self.residue(t.span, "a `return` inside a `try` whose `finally` follows an `await`"));
-      }
-      let before = self.before_await(&stmts[..at])?;
-      let after: Vec<js::Statement<'a>> = finally.iter().map(|s| b.copy(s)).chain(stmts[at + 1..].iter().map(|s| b.copy(s))).collect();
-      let rethrown = |covers: usize| {
-        let name = format!("$finally{}", crate::lo(t.span));
-        let thrown = js::Statement::new_throw_statement(t.span, b.ident(&name, t.span), &b.ast());
-        // The `finally` and the rethrow stand in place of the `try` in what the catch around it covers.
-        let around = inside.clone().and_then(|outer| outer.moved(at, finally.len() + 1)).map(Box::new);
-        AsyncCatch { param: Some(name), body: b.stmts(finally.iter().map(|s| b.copy(s)).chain(std::iter::once(thrown))), covers, inner: around, outer: None }
-      };
-      // The catch around this `try`, counted in what stands in its place: `added` statements, then the `finally` and those after the `try`.
-      let around = |added: usize| inside.clone().and_then(|outer| outer.moved(at, added + finally.len())).map(Box::new);
-      let catch = match &t.handler {
-        Some(handler) => {
-          let (param, first) = caught(self.parsed, handler.param.as_ref());
-          let opened = first.is_some() as usize;
-          let handled = opened + handler.body.body.len();
-          let inner = match finally.is_empty() {
-            true => around(handled),
-            false => Some(Box::new(AsyncCatch { outer: around(handled), ..rethrown(handled) })),
-          };
-          AsyncCatch { param, body: b.stmts(first.into_iter().chain(handler.body.body.iter().chain(&after).map(|s| b.copy(s)))), covers: t.block.body.len(), inner, outer: around(t.block.body.len()) }
-        }
-        None => AsyncCatch { outer: around(t.block.body.len()), ..rethrown(t.block.body.len()) },
-      };
-      let body: Vec<js::Statement<'a>> = t.block.body.iter().chain(&after).map(|s| b.copy(s)).collect();
-      let ran = self.async_caught(&body, done, Some(catch))?;
-      return Ok(spliced(before, vec![Stmt::Expr(ran)]));
+      return self.awaiting_try(stmts, at, t, done);
     }
     if let js::Statement::IfStatement(branch) = &stmts[at] {
       let before = self.before_await(&stmts[..at])?;
       let cond = self.expr(&branch.test)?;
-      let b = self.build();
       let arm = |this: &mut Self, arm: Option<&js::Statement>| -> Lowered<Expr> {
         let mut joined: Vec<js::Statement<'a>> = match arm {
           Some(js::Statement::BlockStatement(block)) => block.body.iter().map(|s| b.copy(s)).collect(),
           Some(other) => vec![b.copy(other)],
           None => Vec::new(),
         };
-        let covered = inside.clone().and_then(|catch| catch.moved(at, joined.len()));
         joined.extend(stmts[at + 1..].iter().map(|s| b.copy(s)));
-        this.async_caught(&joined, done.clone(), covered)
+        this.async_scoped(&joined, done.clone())
       };
       let then = arm(self, Some(&branch.consequent))?;
       let otherwise = arm(self, branch.alternate.as_ref())?;
@@ -434,44 +525,24 @@ impl<'a> Lowerer<'a> {
       Err((span, why)) => return Err(self.residue(span, why)),
     };
     let before = self.before_await(&stmts[..at])?;
+    let kind = self.kind_of(awaited);
     let deferred = self.awaited_operand(awaited)?;
-    let prepended = assigned.is_some() as usize;
-    let b = self.build();
     let joined: Vec<js::Statement<'a>> = assigned.into_iter().chain(stmts[at + 1..].iter().map(|s| b.copy(s))).collect();
     let rest = &joined[..];
-    let kind = self.kind_of(awaited);
     let noted_as = bound.clone();
     let (event, carry) = self.continuation(stmts[at].span(), bound, |this| {
       let noted = this.kinds.len();
       if let (Some(kind), Some(name)) = (kind, &noted_as) {
         this.kinds.push((name.clone(), Expr::Var(name.clone()), kind));
       }
-      let lowered = (|| -> Lowered<Expr> {
-      let resumed = Expr::Var("$resume".to_owned());
-      let covered = inside.clone().and_then(|catch| catch.moved(at, prepended));
-      let ran = this.async_caught(rest, done.clone(), covered)?;
-      let rejected = match (&inside, &done) {
-        (Some(catch), _) => {
-          let depth = this.scope.len();
-          let held = catch.param.as_ref().map(|param| {
-            let held = this.temp();
-            this.scope.push((param.clone(), Expr::Var(held.clone())));
-            held
-          });
-          let caught = this.async_caught(&catch.body, done.clone(), catch.inner.clone().map(|inner| *inner));
-          this.scope.truncate(depth);
-          match held {
-            Some(held) => spliced(Expr::Block(vec![Stmt::Let { name: held, expr: resumed.clone().field("value") }]), vec![Stmt::Expr(caught?)]),
-            None => caught?,
-          }
-        }
-        (None, Some(done)) => Expr::Block(vec![settle(done, false, resumed.clone().field("value"))]),
-        (None, None) => return Ok(ran),
-      };
-      Ok(Expr::Ternary(Box::new(resumed.field("ok")), Box::new(ran), Box::new(rejected)))
-      })();
+      let ran = this.async_step(rest, done.clone());
       this.kinds.truncate(noted);
-      lowered
+      let ran = ran?;
+      let resumed = Expr::Var("$resume".to_owned());
+      Ok(match this.rejects(&done, resumed.clone().field("value")) {
+        Some(reject) => Expr::Ternary(Box::new(resumed.field("ok")), Box::new(ran), Box::new(Expr::Block(vec![reject]))),
+        None => ran,
+      })
     })?;
     let then = Stmt::Act { action: snapfire_fsr_ir::host::Act::Then.name().to_owned(), input: Expr::Object(vec![Entry::Field("deferred".to_owned(), deferred), Entry::Field("event".to_owned(), Expr::lit_str(event)), Entry::Field("carry".to_owned(), carry)]) };
     Ok(spliced(before, vec![then]))
@@ -546,4 +617,9 @@ impl<'a> Lowerer<'a> {
     }
     Ok(None)
   }
+}
+
+/// The act that settles the promise `done`: fulfilled with `value` when `ok`, rejected with it otherwise.
+fn settles(done: &Expr, ok: bool, value: Expr) -> Stmt {
+  Stmt::Act { action: snapfire_fsr_ir::host::Act::Settle.name().to_owned(), input: Expr::Object(vec![Entry::Field("settle".to_owned(), Expr::Object(vec![Entry::Field(snapfire_fsr_ir::host::SETTLES.to_owned(), done.clone()), Entry::Field("ok".to_owned(), Expr::Lit(Lit::Bool(ok)))])), Entry::Field("value".to_owned(), value)]) }
 }

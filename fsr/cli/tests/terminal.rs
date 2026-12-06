@@ -1293,3 +1293,72 @@ fn a_throw_after_an_await_in_a_try_reaches_its_catch() {
   let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
   assert_eq!(answered_line(&mut session), "failed: not found");
 }
+
+/// The first line of a page whose effect shows what `work()` resolves to, `module` the module's async functions, once every promise it waits on has settled.
+fn worked(module: &str) -> String {
+  let page = format!("import {{ useEffect, useState }} from \"react\";\nimport {{ Text }} from \"@snapfire/fsr/terminal/ink\";\n\n{module}\n\nexport default function Page() {{\n  const [text, setText] = useState(\"waiting\");\n  useEffect(() => {{\n    const run = async () => {{\n      setText(await work());\n    }};\n    run();\n  }}, []);\n  return <Text>{{text}}</Text>;\n}}\n");
+  let mut session = Session::open(&app(&page)).unwrap_or_else(|why| panic!("{why}"));
+  answered_line(&mut session)
+}
+
+#[test]
+fn a_break_leaves_a_loop_that_awaits_and_runs_what_follows_it() {
+  let module = "async function work(): Promise<string> {\n  let seen = \"\";\n  for (let i = 0; i < 5; i++) {\n    const v = await Promise.resolve(i);\n    if (v === 3) break;\n    seen = seen + v;\n  }\n  return `${seen} after`;\n}";
+  assert_eq!(worked(module), "012 after");
+}
+
+#[test]
+fn a_loop_that_awaits_returns_from_inside_a_try_and_breaks_from_its_catch() {
+  let module = "async function attempt(n: number): Promise<string> {\n  await Promise.resolve(0);\n  if (n === 2) return \"two\";\n  throw new Error(n === 1 ? \"stop\" : \"missing\");\n}\n\nasync function find(from: number): Promise<string> {\n  for (let p = from; p >= 0; p--) {\n    try {\n      return `found ${await attempt(p)}`;\n    } catch (error) {\n      if ((error as Error).message === \"stop\") break;\n    }\n  }\n  return \"fell back\";\n}\n\nasync function work(): Promise<string> {\n  const high = await find(4);\n  const low = await find(1);\n  return `${high} | ${low}`;\n}";
+  assert_eq!(worked(module), "found two | fell back");
+}
+
+#[test]
+fn a_throw_in_a_try_inside_a_loop_that_awaits_runs_the_catch_and_the_next_pass() {
+  let module = "async function work(): Promise<string> {\n  for (const text of [\"{bad\", \"[1\", '{\"name\":\"ok\"}']) {\n    try {\n      const raw = await Promise.resolve(text);\n      const parsed = JSON.parse(raw);\n      return `parsed ${parsed.name}`;\n    } catch {\n    }\n  }\n  return \"none\";\n}";
+  assert_eq!(worked(module), "parsed ok");
+}
+
+#[test]
+fn a_continue_nested_in_a_loop_that_awaits_runs_the_step_and_the_next_pass() {
+  let module = "async function work(): Promise<string> {\n  let out = \"\";\n  for (let i = 0; i < 4; i++) {\n    const v = await Promise.resolve(i);\n    if (v > 0) {\n      if (v % 2 === 1) {\n        continue;\n      }\n      out = out + \"e\";\n    }\n    out = out + v;\n  }\n  return out;\n}";
+  assert_eq!(worked(module), "0e2");
+}
+
+#[test]
+fn a_throw_between_two_awaits_in_a_try_reaches_its_catch() {
+  let module = "async function work(): Promise<string> {\n  try {\n    const a = await Promise.resolve(\"{bad\");\n    const parsed = JSON.parse(a);\n    const b = await Promise.resolve(parsed);\n    return `got ${b}`;\n  } catch (error) {\n    return \"caught\";\n  }\n}";
+  assert_eq!(worked(module), "caught");
+}
+
+#[test]
+fn a_throw_between_two_awaits_outside_any_try_rejects_the_functions_promise() {
+  let module = "async function inner(): Promise<string> {\n  const a = await Promise.resolve(\"{bad\");\n  const parsed = JSON.parse(a);\n  await Promise.resolve(parsed);\n  return \"done\";\n}\n\nasync function work(): Promise<string> {\n  try {\n    return await inner();\n  } catch {\n    return \"rejected\";\n  }\n}";
+  assert_eq!(worked(module), "rejected");
+}
+
+#[test]
+fn a_catch_that_throws_inside_a_loop_that_awaits_rejects_the_functions_promise() {
+  let module = "async function inner(): Promise<string> {\n  for (const n of [1, 2]) {\n    try {\n      await Promise.reject(new Error(`bad ${n}`));\n    } catch (error) {\n      throw error;\n    }\n  }\n  return \"done\";\n}\n\nasync function work(): Promise<string> {\n  try {\n    return await inner();\n  } catch (error) {\n    return `rejected ${(error as Error).message}`;\n  }\n}";
+  assert_eq!(worked(module), "rejected bad 1");
+}
+
+#[test]
+fn a_return_before_the_first_await_settles_the_functions_promise() {
+  let module = "async function inner(skip: boolean): Promise<string> {\n  if (skip) return \"skipped\";\n  const v = await Promise.resolve(\"ran\");\n  return v;\n}\n\nasync function work(): Promise<string> {\n  const first = await inner(true);\n  const second = await inner(false);\n  return `${first} ${second}`;\n}";
+  assert_eq!(worked(module), "skipped ran");
+}
+
+#[test]
+fn a_return_inside_a_plain_loop_in_a_try_that_awaits_settles_and_a_local_written_there_reaches_what_follows() {
+  let returns = "async function work(): Promise<string> {\n  try {\n    const xs = await Promise.resolve([1, 2, 3]);\n    let seen = 0;\n    for (const x of xs) {\n      seen = seen + 1;\n      if (x > 1) return `${x} after ${seen}`;\n    }\n    return \"none\";\n  } catch {\n    return \"caught\";\n  }\n}";
+  assert_eq!(worked(returns), "2 after 2");
+  let falls = "async function work(): Promise<string> {\n  let sum = 0;\n  try {\n    const xs = await Promise.resolve([1, 2, 3]);\n    for (const x of xs) {\n      sum = sum + x;\n      if (x > 5) return \"big\";\n    }\n  } catch {\n    return \"caught\";\n  }\n  return `sum ${sum}`;\n}";
+  assert_eq!(worked(falls), "sum 6");
+}
+
+#[test]
+fn a_function_whose_loop_writes_its_own_local_runs_after_an_await() {
+  let module = "function pick(xs: number[]): string {\n  let seen = 0;\n  for (const x of xs) {\n    seen = seen + 1;\n    if (x > 1) return `${x} after ${seen}`;\n  }\n  return \"none\";\n}\n\nasync function work(): Promise<string> {\n  const xs = await Promise.resolve([1, 2, 3]);\n  return pick(xs);\n}";
+  assert_eq!(worked(module), "2 after 2");
+}

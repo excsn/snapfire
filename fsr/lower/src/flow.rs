@@ -172,14 +172,14 @@ pub(crate) fn awaiting_loop<'a>(parsed: &'a Parsed<'a>, stmt: &js::Statement<'_>
       let item = js::Expression::new_computed_member_expression(span, ident(&items), ident(&index), false, &ast);
       let mut body = vec![decl(js::VariableDeclarationKind::Const, pattern, item)];
       let inner = body_stmts(b, &for_of.body);
-      let exits_deep = exits_deeper(&inner);
-      body.extend(inner);
       let target = js::SimpleAssignmentTarget::new_assignment_target_identifier(span, b.str(&index), &ast);
       if let js::SimpleAssignmentTarget::AssignmentTargetIdentifier(id) = &target {
         parsed.scope.mark_top(id);
       }
       let step = vec![b.expr_stmt(js::Expression::new_update_expression(span, js::UpdateOperator::Increment, false, target, &ast))];
-      Some(AwaitingLoop { init, test, pass: continued(b, body, &step), over: Some(b.copy(&for_of.right)), span, exits_deep })
+      let unrouted = inner.iter().find_map(unrouted_exit);
+      body.extend(inner);
+      Some(AwaitingLoop { init, test, pass: continued(b, body, &step), over: Some(b.copy(&for_of.right)), span, unrouted })
     }
     js::Statement::ForStatement(counted) => {
       let init = match &counted.init {
@@ -190,101 +190,145 @@ pub(crate) fn awaiting_loop<'a>(parsed: &'a Parsed<'a>, stmt: &js::Statement<'_>
       let test = counted.test.as_ref().map(|t| b.copy(t)).unwrap_or_else(|| b.boolean(true, span));
       let step: Vec<js::Statement<'a>> = counted.update.iter().map(|update| b.expr_stmt(b.copy(update))).collect();
       let body = body_stmts(b, &counted.body);
-      Some(AwaitingLoop { init, test, exits_deep: exits_deeper(&body), pass: continued(b, body, &step), over: None, span })
+      Some(AwaitingLoop { init, test, unrouted: body.iter().find_map(unrouted_exit), pass: continued(b, body, &step), over: None, span })
     }
     js::Statement::WhileStatement(looped) => {
       let body = body_stmts(b, &looped.body);
-      Some(AwaitingLoop { init: Vec::new(), test: b.copy(&looped.test), exits_deep: exits_deeper(&body), pass: continued(b, body, &[]), over: None, span })
+      Some(AwaitingLoop { init: Vec::new(), test: b.copy(&looped.test), unrouted: body.iter().find_map(unrouted_exit), pass: continued(b, body, &[]), over: None, span })
     }
     _ => None,
   }
 }
 
-/// `body` with `step` at the end of every way through it, a `continue` or `return` at the body's top or ending an `if` there taken as that way's end: `if (c) continue; rest` becomes `if (c) { step } else { rest; step }` and `if (c) return v; rest` becomes `if (c) { return v } else { rest; step }`.
-pub(crate) fn continued<'a>(b: syntax::Build<'a>, body: Vec<js::Statement<'a>>, step: &[js::Statement<'a>]) -> Vec<js::Statement<'a>> {
-  let mut out = Vec::with_capacity(body.len() + step.len());
-  let mut stmts = body.into_iter();
-  while let Some(stmt) = stmts.next() {
+/// `body` as one pass of a loop that awaits: `step` runs before each of the loop's own `continue`s and at the end.
+pub(crate) fn continued<'a>(b: syntax::Build<'a>, mut body: Vec<js::Statement<'a>>, step: &[js::Statement<'a>]) -> Vec<js::Statement<'a>> {
+  fn step_first<'a>(b: syntax::Build<'a>, stmt: &mut js::Statement<'a>, step: &[js::Statement<'a>]) {
+    if let js::Statement::ContinueStatement(own) = stmt {
+      if own.label.is_none() {
+        let span = own.span;
+        let kept = b.copy(&*stmt);
+        *stmt = b.block(step.iter().map(|s| b.copy(s)).chain(std::iter::once(kept)), span);
+      }
+      return;
+    }
     match stmt {
-      js::Statement::ContinueStatement(_) => {
-        out.extend(step.iter().map(|s| b.copy(s)));
-        return out;
-      }
-      ret @ js::Statement::ReturnStatement(_) => {
-        out.push(ret);
-        return out;
-      }
-      js::Statement::IfStatement(branch) if branch.alternate.is_none() && (ends_in(&branch.consequent, Exit::Continue) || ends_in(&branch.consequent, Exit::Return)) => {
-        let branch = branch.unbox();
-        let span = branch.span;
-        let returns = ends_in(&branch.consequent, Exit::Return);
-        let mut taken: Vec<js::Statement<'a>> = match branch.consequent {
-          js::Statement::BlockStatement(block) => block.unbox().body.into_iter().collect(),
-          other => vec![other],
-        };
-        if !returns {
-          taken.pop();
-          taken.extend(step.iter().map(|s| b.copy(s)));
+      js::Statement::BlockStatement(block) => block.body.iter_mut().for_each(|s| step_first(b, s, step)),
+      js::Statement::IfStatement(branch) => {
+        step_first(b, &mut branch.consequent, step);
+        if let Some(alternate) = &mut branch.alternate {
+          step_first(b, alternate, step);
         }
-        let rest = continued(b, stmts.collect(), step);
-        out.push(js::Statement::new_if_statement(span, branch.test, b.block(taken, span), Some(b.block(rest, span)), &b.ast()));
-        return out;
       }
-      other => out.push(other),
+      js::Statement::TryStatement(t) => {
+        t.block.body.iter_mut().for_each(|s| step_first(b, s, step));
+        if let Some(handler) = &mut t.handler {
+          handler.body.body.iter_mut().for_each(|s| step_first(b, s, step));
+        }
+        if let Some(finalizer) = &mut t.finalizer {
+          finalizer.body.iter_mut().for_each(|s| step_first(b, s, step));
+        }
+      }
+      _ => {}
     }
   }
-  out.extend(step.iter().map(|s| b.copy(s)));
-  out
+  if !step.is_empty() {
+    body.iter_mut().for_each(|stmt| step_first(b, stmt, step));
+  }
+  body.extend(step.iter().map(|s| b.copy(s)));
+  body
 }
 
-/// Whether `stmt` is the exit or a block ending in it.
-pub(crate) fn ends_in(stmt: &js::Statement, exit: Exit) -> bool {
-  let is = |s: &js::Statement| match exit {
-    Exit::Continue => matches!(s, js::Statement::ContinueStatement(_)),
-    Exit::Return => matches!(s, js::Statement::ReturnStatement(_)),
-  };
+/// `stmt` and every statement in the `if`s, blocks and `try`s nested in it: where a loop's own `break` and `continue` and a function's splittable `return` sit.
+fn own_level<'s, 'a>(stmt: &'s js::Statement<'a>, f: &mut dyn FnMut(&'s js::Statement<'a>)) {
+  f(stmt);
   match stmt {
-    js::Statement::BlockStatement(block) => block.body.last().is_some_and(is),
-    other => is(other),
+    js::Statement::BlockStatement(block) => block.body.iter().for_each(|s| own_level(s, f)),
+    js::Statement::IfStatement(branch) => {
+      own_level(&branch.consequent, f);
+      if let Some(alternate) = &branch.alternate {
+        own_level(alternate, f);
+      }
+    }
+    js::Statement::TryStatement(t) => {
+      t.block.body.iter().for_each(|s| own_level(s, f));
+      t.handler.iter().flat_map(|h| &h.body.body).for_each(|s| own_level(s, f));
+      t.finalizer.iter().flat_map(|fin| &fin.body).for_each(|s| own_level(s, f));
+    }
+    _ => {}
   }
 }
 
-/// Whether an `if` ends either branch in a `return`, which splits a pass of a loop that awaits as an `await` does.
-pub(crate) fn if_ends_in_return(stmt: &js::Statement) -> bool {
-  matches!(stmt, js::Statement::IfStatement(branch) if ends_in(&branch.consequent, Exit::Return) || branch.alternate.as_ref().is_some_and(|alt| ends_in(alt, Exit::Return)))
+/// Whether `stmt` holds a `break`, `continue` or `return` an async path splits at: one in it or in an `if`, block or `try` nested in it.
+pub(crate) fn holds_exit(stmt: &js::Statement) -> bool {
+  let mut found = false;
+  own_level(stmt, &mut |s| found |= matches!(s, js::Statement::BreakStatement(_) | js::Statement::ContinueStatement(_) | js::Statement::ReturnStatement(_)));
+  found
 }
 
-/// Whether `body` leaves the loop from somewhere a pass cannot end: a `break` anywhere or a `continue` or `return` other than at the body's top or ending an `if` there.
-pub(crate) fn exits_deeper(body: &[js::Statement]) -> bool {
-  body.iter().any(|stmt| match stmt {
-    js::Statement::ContinueStatement(_) | js::Statement::ReturnStatement(_) => false,
-    js::Statement::IfStatement(branch) if branch.alternate.is_none() && (ends_in(&branch.consequent, Exit::Continue) || ends_in(&branch.consequent, Exit::Return)) => match &branch.consequent {
-      js::Statement::BlockStatement(block) => block.body[..block.body.len() - 1].iter().any(loop_exits),
-      _ => false,
-    },
-    other => loop_exits(other),
-  })
+/// Whether `stmt` holds a loop's own `break` or `continue`.
+pub(crate) fn holds_loop_exit(stmt: &js::Statement) -> bool {
+  let mut found = false;
+  own_level(stmt, &mut |s| found |= matches!(s, js::Statement::BreakStatement(_) | js::Statement::ContinueStatement(_)));
+  found
 }
 
-/// Whether `stmt` leaves the loop around it with `break`, `continue` or `return`, outside any function it declares.
-pub(crate) fn loop_exits(stmt: &js::Statement) -> bool {
-  struct Exits(bool);
-  impl<'a> oxc_ast_visit::Visit<'a> for Exits {
-    fn visit_break_statement(&mut self, _: &js::BreakStatement<'a>) {
-      self.0 = true;
-    }
-    fn visit_continue_statement(&mut self, _: &js::ContinueStatement<'a>) {
-      self.0 = true;
-    }
+/// Where `stmt` holds a `return` inside a loop, a `switch` or a labeled statement, which an async path cannot split at.
+pub(crate) fn return_in_loop(stmt: &js::Statement) -> Option<Span> {
+  struct Returns(bool);
+  impl<'a> oxc_ast_visit::Visit<'a> for Returns {
     fn visit_return_statement(&mut self, _: &js::ReturnStatement<'a>) {
       self.0 = true;
     }
     fn visit_arrow_function_expression(&mut self, _: &js::ArrowFunctionExpression<'a>) {}
     fn visit_function(&mut self, _: &js::Function<'a>, _: oxc_syntax::scope::ScopeFlags) {}
   }
-  let mut found = Exits(false);
-  oxc_ast_visit::Visit::visit_statement(&mut found, stmt);
-  found.0
+  let returns = |s: &js::Statement| {
+    let mut found = Returns(false);
+    oxc_ast_visit::Visit::visit_statement(&mut found, s);
+    found.0
+  };
+  let mut found = None;
+  own_level(stmt, &mut |s| {
+    let nested = matches!(s, js::Statement::ForStatement(_) | js::Statement::ForOfStatement(_) | js::Statement::ForInStatement(_) | js::Statement::WhileStatement(_) | js::Statement::DoWhileStatement(_) | js::Statement::SwitchStatement(_) | js::Statement::LabeledStatement(_));
+    if nested && found.is_none() && returns(s) {
+      found = Some(s.span());
+    }
+  });
+  found
+}
+
+/// Where `stmt` leaves the loop that awaits around it in a way no pass routes: a `break` or `continue` with a label or a `continue` inside a `switch`.
+pub(crate) fn unrouted_exit(stmt: &js::Statement) -> Option<Span> {
+  struct Continues(bool);
+  impl<'a> oxc_ast_visit::Visit<'a> for Continues {
+    fn visit_continue_statement(&mut self, _: &js::ContinueStatement<'a>) {
+      self.0 = true;
+    }
+    fn visit_for_statement(&mut self, _: &js::ForStatement<'a>) {}
+    fn visit_for_of_statement(&mut self, _: &js::ForOfStatement<'a>) {}
+    fn visit_for_in_statement(&mut self, _: &js::ForInStatement<'a>) {}
+    fn visit_while_statement(&mut self, _: &js::WhileStatement<'a>) {}
+    fn visit_do_while_statement(&mut self, _: &js::DoWhileStatement<'a>) {}
+    fn visit_arrow_function_expression(&mut self, _: &js::ArrowFunctionExpression<'a>) {}
+    fn visit_function(&mut self, _: &js::Function<'a>, _: oxc_syntax::scope::ScopeFlags) {}
+  }
+  let mut found = None;
+  own_level(stmt, &mut |s| {
+    let unrouted = match s {
+      js::Statement::BreakStatement(exit) => exit.label.is_some(),
+      js::Statement::ContinueStatement(exit) => exit.label.is_some(),
+      js::Statement::SwitchStatement(_) => {
+        let mut continues = Continues(false);
+        oxc_ast_visit::Visit::visit_statement(&mut continues, s);
+        continues.0
+      }
+      _ => false,
+    };
+    if unrouted && found.is_none() {
+      found = Some(s.span());
+    }
+  });
+  found
 }
 
 /// The names `stmts` assign or update, outside the functions inside them, each once.
