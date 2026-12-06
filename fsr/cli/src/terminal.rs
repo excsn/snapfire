@@ -135,6 +135,8 @@ pub struct Timer {
   pub repeats: bool,
   pub settles: Option<(String, bool)>,
   pub carry: Value,
+  /// The functions of the step that set it, which a function value in `carry` names.
+  pub closures: snapfire_fsr_ir::Closures,
 }
 
 /// A promise the page made: what it settled to, whether it resolved, and
@@ -151,6 +153,8 @@ struct Waiting {
   path: String,
   event: String,
   carry: Value,
+  /// The functions of the step that left it, which a function value in `carry` names.
+  closures: snapfire_fsr_ir::Closures,
 }
 
 /// A process a mount effect spawned with `node:child_process`, which the
@@ -179,6 +183,10 @@ pub struct StdinWrite {
 /// The root page of a terminal application: lowered, with the state its
 /// handler has stepped it to.
 pub struct Session {
+  /// The functions of the step whose acts are being taken, which each continuation and timer those acts leave keeps.
+  issuing: snapfire_fsr_ir::Closures,
+  /// The functions the next step starts with, those of the step that left the continuation or timer it runs.
+  seed: snapfire_fsr_ir::Closures,
   app: PathBuf,
   module: String,
   library: Components,
@@ -329,7 +337,7 @@ impl Session {
       Some(body) => load(body, consts.clone(), params)?,
       None => ValueMap::default(),
     };
-    Ok(Session { app: app.to_path_buf(), module: module.to_owned(), library, consts, extensions: Arc::new(snapfire_fsr_ir::Extensions::standard()), state: ValueMap::default(), size: (80, 24), written: Vec::new(), components: vec![(String::new(), module.to_owned())], focus: Focus::default(), focusables_seen: Vec::new(), focus_acts: Vec::new(), mounted: Default::default(), started: Vec::new(), metrics: ValueMap::default(), cursor: None, spawns: Vec::new(), stdin: Vec::new(), effects_seen: Vec::new(), effects_ran: HashMap::new(), cells: ValueMap::default(), deferreds: HashMap::new(), ready: Vec::new(), suspensions: Vec::new(), listeners: Vec::new(), store: ValueMap::default(), adopted: Vec::new(), cleared: Default::default(), cleanups: HashMap::new(), exiting: false, exit_code: None, props })
+    Ok(Session { issuing: Default::default(), seed: Default::default(), app: app.to_path_buf(), module: module.to_owned(), library, consts, extensions: Arc::new(snapfire_fsr_ir::Extensions::standard()), state: ValueMap::default(), size: (80, 24), written: Vec::new(), components: vec![(String::new(), module.to_owned())], focus: Focus::default(), focusables_seen: Vec::new(), focus_acts: Vec::new(), mounted: Default::default(), started: Vec::new(), metrics: ValueMap::default(), cursor: None, spawns: Vec::new(), stdin: Vec::new(), effects_seen: Vec::new(), effects_ran: HashMap::new(), cells: ValueMap::default(), deferreds: HashMap::new(), ready: Vec::new(), suspensions: Vec::new(), listeners: Vec::new(), store: ValueMap::default(), adopted: Vec::new(), cleared: Default::default(), cleanups: HashMap::new(), exiting: false, exit_code: None, props })
   }
 
   /// The page as it stands.
@@ -377,8 +385,8 @@ impl Session {
     self
       .handlers()
       .filter_map(|(path, handler, event)| match HandlerEvent::parse(&event)? {
-        HandlerEvent::Interval(ms) => Some(Timer { id: None, path, handler, every: Duration::from_millis(ms), repeats: true, settles: None, carry: Value::Null }),
-        HandlerEvent::Timeout(ms) => Some(Timer { id: None, path, handler, every: Duration::from_millis(ms), repeats: false, settles: None, carry: Value::Null }),
+        HandlerEvent::Interval(ms) => Some(Timer { id: None, path, handler, every: Duration::from_millis(ms), repeats: true, settles: None, carry: Value::Null, closures: snapfire_fsr_ir::Closures::default() }),
+        HandlerEvent::Timeout(ms) => Some(Timer { id: None, path, handler, every: Duration::from_millis(ms), repeats: false, settles: None, carry: Value::Null, closures: snapfire_fsr_ir::Closures::default() }),
         _ => None,
       })
       .collect()
@@ -392,7 +400,7 @@ impl Session {
     self.size = (columns, rows);
     for (id, report, listener) in &self.listeners {
       if let (true, Report::Resize, Listener::Run(waiting)) = (id == snapfire_fsr_ir::host::TERMINAL_OUTPUT, report, listener) {
-        self.ready.push((Waiting { path: waiting.path.clone(), event: waiting.event.clone(), carry: waiting.carry.clone() }, true, Value::Null));
+        self.ready.push((Waiting { path: waiting.path.clone(), event: waiting.event.clone(), carry: waiting.carry.clone(), closures: waiting.closures.clone() }, true, Value::Null));
       }
     }
   }
@@ -413,7 +421,7 @@ impl Session {
     for at in heard {
       match &self.listeners[at].2 {
         Listener::Run(waiting) => {
-          let waiting = Waiting { path: waiting.path.clone(), event: waiting.event.clone(), carry: waiting.carry.clone() };
+          let waiting = Waiting { path: waiting.path.clone(), event: waiting.event.clone(), carry: waiting.carry.clone(), closures: waiting.closures.clone() };
           self.ready.push((waiting, true, event.clone()));
         }
         Listener::Settle(deferred, ok) => {
@@ -465,6 +473,7 @@ impl Session {
         Value::Map(event)
       }
     };
+    self.seed = timer.closures.clone();
     self.run(Some(HandlerRef::at(timer.path.clone(), timer.handler)), &event)
   }
 
@@ -492,8 +501,8 @@ impl Session {
         for (index, handler) in component.handlers.iter().enumerate() {
           match HandlerEvent::parse(&handler.event) {
             Some(HandlerEvent::Mount) => html = self.render(Some(HandlerRef::at(path.clone(), index)), &Value::Null)?,
-            Some(HandlerEvent::Interval(ms)) => self.started.push(Timer { id: None, path: path.clone(), handler: index, every: Duration::from_millis(ms), repeats: true, settles: None, carry: Value::Null }),
-            Some(HandlerEvent::Timeout(ms)) => self.started.push(Timer { id: None, path: path.clone(), handler: index, every: Duration::from_millis(ms), repeats: false, settles: None, carry: Value::Null }),
+            Some(HandlerEvent::Interval(ms)) => self.started.push(Timer { id: None, path: path.clone(), handler: index, every: Duration::from_millis(ms), repeats: true, settles: None, carry: Value::Null, closures: snapfire_fsr_ir::Closures::default() }),
+            Some(HandlerEvent::Timeout(ms)) => self.started.push(Timer { id: None, path: path.clone(), handler: index, every: Duration::from_millis(ms), repeats: false, settles: None, carry: Value::Null, closures: snapfire_fsr_ir::Closures::default() }),
             Some(HandlerEvent::Input | HandlerEvent::Call(_) | HandlerEvent::Process { .. } | HandlerEvent::Effect(_) | HandlerEvent::Resume(_)) | None => {}
           }
         }
@@ -575,6 +584,7 @@ impl Session {
   /// `waiting`'s continuation run with `{ value, ok, carry }`, `None` when its component no longer holds it.
   fn resume_with(&mut self, waiting: Waiting, ok: bool, value: Value) -> Option<Result<String, String>> {
     let index = self.handlers().find(|(at, _, named)| *at == waiting.path && *named == waiting.event).map(|(_, index, _)| index)?;
+    self.seed = waiting.closures.clone();
     let mut event = ValueMap::default();
     event.insert("value".to_owned(), value);
     event.insert("ok".to_owned(), Value::Bool(ok));
@@ -623,7 +633,7 @@ impl Session {
           _ => 0,
         };
         if let Some(settles) = timer.get("settle").and_then(settle_of) {
-          self.started.push(Timer { id: None, path: path.to_owned(), handler: 0, every: Duration::from_millis(ms), repeats: false, settles: Some(settles), carry: Value::Null });
+          self.started.push(Timer { id: None, path: path.to_owned(), handler: 0, every: Duration::from_millis(ms), repeats: false, settles: Some(settles), carry: Value::Null, closures: snapfire_fsr_ir::Closures::default() });
         }
       }
       (Some(Act::Settle), Value::Map(settle)) => {
@@ -648,12 +658,12 @@ impl Session {
       }
       (Some(Act::Cleanup), Value::Map(cleanup)) => {
         let (Some(Value::Str(effect)), Some(Value::Str(event))) = (cleanup.get("effect"), cleanup.get("event")) else { return };
-        let waiting = Waiting { path: path.to_owned(), event: event.to_string(), carry: cleanup.get("carry").cloned().unwrap_or(Value::Null) };
+        let waiting = Waiting { path: path.to_owned(), event: event.to_string(), carry: cleanup.get("carry").cloned().unwrap_or(Value::Null), closures: self.issuing.clone() };
         self.cleanups.insert((path.to_owned(), effect.to_string()), waiting);
       }
       (Some(Act::Run), Value::Map(run)) => {
         let Some(Value::Str(event)) = run.get("event") else { return };
-        let waiting = Waiting { path: path.to_owned(), event: event.to_string(), carry: run.get("carry").cloned().unwrap_or(Value::Null) };
+        let waiting = Waiting { path: path.to_owned(), event: event.to_string(), carry: run.get("carry").cloned().unwrap_or(Value::Null), closures: self.issuing.clone() };
         self.ready.push((waiting, true, Value::Null));
       }
       (Some(Act::Listen), Value::Map(listen)) => {
@@ -670,7 +680,7 @@ impl Session {
         }) else { return };
         let listener = match (listen.get("settle").and_then(settle_of), listen.get("event")) {
           (Some((deferred, ok)), _) => Listener::Settle(deferred, ok),
-          (None, Some(Value::Str(event))) => Listener::Run(Waiting { path: path.to_owned(), event: event.to_string(), carry: listen.get("carry").cloned().unwrap_or(Value::Null) }),
+          (None, Some(Value::Str(event))) => Listener::Run(Waiting { path: path.to_owned(), event: event.to_string(), carry: listen.get("carry").cloned().unwrap_or(Value::Null), closures: self.issuing.clone() }),
           _ => return,
         };
         self.listeners.push((process, report, listener));
@@ -689,7 +699,7 @@ impl Session {
       }
       (Some(Act::Then), Value::Map(then)) => {
         let Some(Value::Str(event)) = then.get("event") else { return };
-        let waiting = Waiting { path: path.to_owned(), event: event.to_string(), carry: then.get("carry").cloned().unwrap_or(Value::Null) };
+        let waiting = Waiting { path: path.to_owned(), event: event.to_string(), carry: then.get("carry").cloned().unwrap_or(Value::Null), closures: self.issuing.clone() };
         if let Some(rejected) = then.get("rejected") {
           self.ready.push((waiting, false, rejected.clone()));
           return;
@@ -721,7 +731,7 @@ impl Session {
         self.started.push(Timer { id: match timer.get("id") {
           Some(Value::Str(id)) => Some(id.to_string()),
           _ => None,
-        }, path: path.to_owned(), handler: index, every: Duration::from_millis(ms), repeats: timer.get("repeats") == Some(&Value::Bool(true)), settles: None, carry: timer.get("carry").cloned().unwrap_or(Value::Null) });
+        }, path: path.to_owned(), handler: index, every: Duration::from_millis(ms), repeats: timer.get("repeats") == Some(&Value::Bool(true)), settles: None, carry: timer.get("carry").cloned().unwrap_or(Value::Null), closures: self.issuing.clone() });
       }
       (Some(Act::Spawn), Value::Map(spawn)) => {
         let text = |v: Option<&Value>| match v {
@@ -798,7 +808,7 @@ impl Session {
     props.insert("$store".to_owned(), Value::Map(store));
     let path = handler.as_ref().map(|handler| handler.path.clone()).unwrap_or_default();
     props.insert(snapfire_fsr_ir::render::CELLS_PROP.to_owned(), Value::Map(self.cells.clone()));
-    let stepped = Interpreter::default().with_consts(Some(self.consts.clone())).with_extensions(self.extensions.clone()).island_step(&self.module, &component, &props, &self.state, handler, event, &self.library).map_err(|fail| fail.message)?;
+    let stepped = Interpreter::default().with_consts(Some(self.consts.clone())).with_extensions(self.extensions.clone()).with_closures(std::mem::take(&mut self.seed)).island_step(&self.module, &component, &props, &self.state, handler, event, &self.library).map_err(|fail| fail.message)?;
     self.cells.extend(stepped.cells.clone());
     self.store.extend(stepped.store.clone());
     let issued = stepped.emitted.iter().filter(|e| e.kind == snapfire_fsr_ir::render::ACT).filter_map(|e| match &e.value {
@@ -808,6 +818,7 @@ impl Session {
       },
       _ => None,
     });
+    self.issuing = stepped.closures.clone();
     let acts: Vec<(String, String, Value)> = stepped.acts.iter().map(|(action, value)| (path.clone(), action.clone(), value.clone())).chain(issued).collect();
     for (path, action, value) in acts {
       self.take_act(&path, &stepped.components, &action, value);

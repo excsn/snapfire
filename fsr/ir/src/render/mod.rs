@@ -327,6 +327,8 @@ pub struct Stepped {
   pub emitted: Vec<Emitted>,
   /// Each module cell's value as the step left it, by key.
   pub cells: ValueMap,
+  /// The functions the step made, when an act it issued carries values to a later run: a function value the carry holds names one of them, so that run starts with them, [`Interpreter::with_closures`].
+  pub closures: crate::interp::Closures,
 }
 
 /// The handler a step runs: an index into the handlers of the component at
@@ -718,6 +720,9 @@ impl Interpreter {
   /// component the render no longer places leaves no state behind.
   pub fn island_step(&self, module: &str, component: &Component, props: &ValueMap, state: &ValueMap, handler: Option<HandlerRef>, event: &Value, library: &Components) -> Result<Stepped, Fail> {
     let mut env = self.env_for(module, props);
+    if !self.closures.is_empty() {
+      env.closures = Some(self.closures.0.to_vec());
+    }
     env.heap_live = library.values().any(|component| matches!(component.body.first(), Some(Stmt::Let { name, .. }) if name == "$heap"));
     env.server_mode = true;
     env.in_framework = true;
@@ -812,7 +817,12 @@ impl Interpreter {
     let components = std::mem::take(&mut env.entered);
     let emitted = std::mem::take(&mut env.emitted);
     let cells = env.module_cells.iter().filter_map(|(key, index)| env.cells.as_ref().and_then(|cells| cells.get(*index)).map(|value| (key.clone(), value.clone()))).collect();
-    Ok(Stepped { state: crate::interp::modelled_map(out.state), store: crate::interp::modelled_map(written), rendered: Rendered { html: out.html, islands: out.islands, places: out.places, hoisted, whole: !env.unrendered }, acts, components, emitted, cells })
+    let continues = acts.iter().any(|(_, input)| matches!(input, Value::Map(input) if input.contains_key("carry")));
+    let closures = match (continues, env.closures.take()) {
+      (true, Some(made)) => crate::interp::Closures(std::sync::Arc::new(made)),
+      _ => crate::interp::Closures::default(),
+    };
+    Ok(Stepped { state: crate::interp::modelled_map(out.state), store: crate::interp::modelled_map(written), rendered: Rendered { html: out.html, islands: out.islands, places: out.places, hoisted, whole: !env.unrendered }, acts, components, emitted, cells, closures })
   }
 }
 

@@ -111,3 +111,10 @@ fn an_await_on_one_branch_of_a_condition_is_refused_naming_the_branch() {
     assert!(refused.contains("await") && refused.contains(branch) && !refused.contains("switch"), "{body}: {refused}");
   }
 }
+#[test]
+fn a_local_function_called_after_an_await_answers_and_writes_what_it_closes_over() {
+  let page = format!("{HEAD}const later = async (what: string) => what;\n\nconst sync = async () => {{\n  const order: string[] = [];\n  const note = (what: string) => {{\n    order.push(what);\n    return what;\n  }};\n  const b = await later(\"b\");\n  const c = note(\"c\");\n  return `${{b}}${{c}} | ${{order.join(\",\")}}`;\n}};\n\nexport default function Page() {{\n  const [text, setText] = useState(\"loading\");\n  useEffect(() => {{\n    const run = async () => {{\n      setText(await sync());\n    }};\n    run();\n  }}, []);\n  return <Text>{{text}}</Text>;\n}}\n");
+  let mut session = Session::open(&app(&page)).unwrap_or_else(|why| panic!("{why}"));
+  session.view().unwrap();
+  assert_eq!(line(session.view().unwrap()), "bc | c");
+}

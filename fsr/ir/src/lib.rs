@@ -26,7 +26,7 @@ pub use shadow::ShadowRootError;
 pub use bind::{rendered_nodes, IrAction, IrEvaluator, IrMeta, IrPaths, IrSource, IrStore};
 pub use catalog::Catalogs;
 pub use ext::{reads_request, standard_reach, Ambient, Extension, Extensions, Field, Member, Reach, Signature, Ty, STANDARD};
-pub use interp::{Clock, Derive, Fail, Interpreter, Outcome, Prepared};
+pub use interp::{Clock, Closures, Derive, Fail, Interpreter, Outcome, Prepared};
 pub use prepared::PreparedBody;
 pub use render::{Frameworks, HandlerRef, ReactMajor, SvelteMajor, VueMajor};
 pub use snapfire_fsr_core::{is_place_name, on_a_parse_stack, on_enough_stack, Place};

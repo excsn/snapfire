@@ -77,6 +77,34 @@ pub struct Interpreter {
   derives: Arc<Vec<Derive>>,
   /// `[public]` from the deployment's configuration, the same on every request, which a component render reads `Expr::Config` from.
   config: Arc<ValueMap>,
+  /// The functions a run starts with, those of the step whose continuation it runs.
+  pub(crate) closures: Closures,
+}
+
+/// The functions one step made, which a function value names by its place among them. A continuation that step left runs with them, so every function its carry holds still names the function it named. Opaque: a host keeps it with the continuation and hands it back.
+#[derive(Clone, Default)]
+pub struct Closures(pub(crate) Arc<Vec<Closure>>);
+
+impl Closures {
+  pub fn is_empty(&self) -> bool {
+    self.0.is_empty()
+  }
+
+  pub fn len(&self) -> usize {
+    self.0.len()
+  }
+}
+
+impl std::fmt::Debug for Closures {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    write!(f, "Closures({})", self.0.len())
+  }
+}
+
+impl PartialEq for Closures {
+  fn eq(&self, other: &Self) -> bool {
+    Arc::ptr_eq(&self.0, &other.0)
+  }
 }
 
 /// A store key the browser's `derive` computes: its sources and the lowered
@@ -157,13 +185,13 @@ fn is_pure(key: &str, consts: &Consts, seen: &mut HashMap<String, Option<bool>>)
 
 impl Default for Interpreter {
   fn default() -> Self {
-    Self { clock: Arc::new(SystemClock), store_keys: Arc::default(), extensions: Arc::new(Extensions::standard()), catalogs: None, files: None, consts: None, held: Arc::default(), functions: Arc::default(), frameworks: Frameworks::default(), island_reads: Arc::default(), derives: Arc::default(), config: Arc::default() }
+    Self { clock: Arc::new(SystemClock), store_keys: Arc::default(), extensions: Arc::new(Extensions::standard()), catalogs: None, files: None, consts: None, held: Arc::default(), functions: Arc::default(), frameworks: Frameworks::default(), island_reads: Arc::default(), derives: Arc::default(), config: Arc::default(), closures: Closures::default() }
   }
 }
 
 impl Interpreter {
   pub fn with_clock(clock: Arc<dyn Clock>) -> Self {
-    Self { clock, store_keys: Arc::default(), extensions: Arc::new(Extensions::standard()), catalogs: None, files: None, consts: None, held: Arc::default(), functions: Arc::default(), frameworks: Frameworks::default(), island_reads: Arc::default(), derives: Arc::default(), config: Arc::default() }
+    Self { clock, store_keys: Arc::default(), extensions: Arc::new(Extensions::standard()), catalogs: None, files: None, consts: None, held: Arc::default(), functions: Arc::default(), frameworks: Frameworks::default(), island_reads: Arc::default(), derives: Arc::default(), config: Arc::default(), closures: Closures::default() }
   }
 
   /// The frameworks the application vendors. A component one of them
@@ -241,6 +269,12 @@ impl Interpreter {
   }
 
   /// The same interpreter answering `extensions` in place of the standard library alone.
+  /// This interpreter with each run starting from `closures`, the functions of the step whose continuation it runs.
+  pub fn with_closures(mut self, closures: Closures) -> Self {
+    self.closures = closures;
+    self
+  }
+
   pub fn with_extensions(mut self, extensions: Arc<Extensions>) -> Self {
     self.extensions = extensions;
     self
