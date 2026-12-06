@@ -312,6 +312,13 @@ impl ComponentSet {
       lowerer.module_level = true;
       if self.reaches(Reach::Later) {
         lowerer.cells = module_lets_of(&parsed).into_iter().filter(|(_, _, written)| *written).map(|(name, _, _)| (name.clone(), Expr::Var(name))).collect();
+        // A function that only writes one of them reads it nowhere, so each is known here for whoever binds the cells.
+        for (name, _) in &lowerer.cells {
+          let key = format!("{file}#{name}");
+          if !self.module_lets.iter().any(|(held, _, _)| *held == key) {
+            self.module_lets.push((key, file.to_owned(), name.clone()));
+          }
+        }
       }
       lowerer.classes = Some(self.classes.clone());
       lowerer.type_kinds = self.alias_kinds(file);
