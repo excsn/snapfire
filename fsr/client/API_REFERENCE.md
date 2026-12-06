@@ -1516,6 +1516,7 @@ The machine a terminal program runs on. Terminal only.
 * `system.env(name: string): string | null`: the environment variable, `null` when unset.
 * `system.home(): string`, `system.tempDir(): string` (no trailing `/`) and `system.cwd(): string`.
 * `system.platform(): string`: `macos`, `linux`, `windows` or another name Rust gives the operating system.
+* `system.argv(): string[]`: the command line as `[executable, program, ...arguments]`. Under `fsr dev --terminal` the program is the application's directory and the arguments are those after `--`. A program built as its own binary has the executable's path in both places.
 * `system.lineEnd(): string`: `"\r\n"` on Windows, `"\n"` elsewhere.
 * `system.memory(): number`: the resident set of the running page, in bytes.
 * `system.spawn(command: string, args?: string[], options?: SpawnOptions): Spawned`: a process with its output piped.

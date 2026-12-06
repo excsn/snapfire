@@ -21,6 +21,9 @@ export const lineEnd: typeof system.lineEnd = system.lineEnd;
 /** The working directory. Runs in a terminal program only. */
 export const cwd: typeof system.cwd = system.cwd;
 
+/** The command line: the executable, the program's path and the arguments it was given. Under `fsr dev --terminal` the program's path is the application's directory. A program built as its own binary has the executable there. Runs in a terminal program only. */
+export const argv: typeof system.argv = system.argv;
+
 /** The resident set of the running page, in bytes. Runs in a terminal program only. */
 export const memory: typeof system.memory = system.memory;
 

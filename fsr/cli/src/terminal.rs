@@ -217,6 +217,7 @@ pub struct Session {
   library: Components,
   consts: Arc<snapfire_fsr_ir::ast::Consts>,
   extensions: Arc<snapfire_fsr_ir::Extensions>,
+  argv: Vec<String>,
   state: ValueMap,
   size: (u16, u16),
   written: Vec<String>,
@@ -351,22 +352,36 @@ impl Session {
 
   /// The page under `app` with `params` for its loader: the command line as `fsr dev --terminal -- …` reads it.
   pub fn open_with(app: &Path, params: Params) -> Result<Session, String> {
-    Session::open_module_with(app, MODULE, params)
+    Session::open_module_with(app, MODULE, params, &[])
+  }
+
+  /// The page under `app` run with `args`: its loader's `params` are [`params`] of them and `system.argv()` ends with them.
+  pub fn open_args(app: &Path, args: &[String]) -> Result<Session, String> {
+    Session::open_module_with(app, MODULE, params(args), args)
   }
 
   /// The component `module` names under `app`, `src/app.tsx#default` for one, as the root.
   pub fn open_module(app: &Path, module: &str) -> Result<Session, String> {
-    Session::open_module_with(app, module, Params::new())
+    Session::open_module_with(app, module, Params::new(), &[])
   }
 
-  fn open_module_with(app: &Path, module: &str, params: Params) -> Result<Session, String> {
+  /// What `system.argv()` answers: the executable, the application's directory and `args`.
+  pub fn argv(&self) -> &[String] {
+    &self.argv
+  }
+
+  fn open_module_with(app: &Path, module: &str, params: Params, args: &[String]) -> Result<Session, String> {
     let (library, consts, loader) = lower(app, module)?;
     let services = terminal_services();
+    let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+    let program = std::fs::canonicalize(app).unwrap_or_else(|_| app.to_path_buf());
+    let argv: Vec<String> = [executable, program].iter().map(|path| path.to_string_lossy().into_owned()).chain(args.iter().cloned()).collect();
+    let extensions = Arc::new(terminal_extensions(&argv));
     let (props, cells) = match &loader {
-      Some(body) => load(body, consts.clone(), params, &services)?,
+      Some(body) => load(body, consts.clone(), params, &services, extensions.clone())?,
       None => (ValueMap::default(), ValueMap::default()),
     };
-    Ok(Session { issuing: Default::default(), seed: Default::default(), app: app.to_path_buf(), module: module.to_owned(), library, consts, extensions: Arc::new(snapfire_fsr_ir::Extensions::standard()), state: ValueMap::default(), size: (80, 24), written: Vec::new(), components: vec![(String::new(), module.to_owned())], focus: Focus::default(), focusables_seen: Vec::new(), focus_acts: Vec::new(), mounted: Default::default(), started: Vec::new(), metrics: ValueMap::default(), cursor: None, spawns: Vec::new(), services, calls: Vec::new(), stdin: Vec::new(), effects_seen: Vec::new(), effects_ran: HashMap::new(), cells, deferreds: HashMap::new(), ready: Vec::new(), suspensions: Vec::new(), listeners: Vec::new(), store: ValueMap::default(), adopted: Vec::new(), cleared: Default::default(), cleanups: HashMap::new(), exiting: false, exit_code: None, props })
+    Ok(Session { issuing: Default::default(), seed: Default::default(), app: app.to_path_buf(), module: module.to_owned(), library, consts, extensions, argv, state: ValueMap::default(), size: (80, 24), written: Vec::new(), components: vec![(String::new(), module.to_owned())], focus: Focus::default(), focusables_seen: Vec::new(), focus_acts: Vec::new(), mounted: Default::default(), started: Vec::new(), metrics: ValueMap::default(), cursor: None, spawns: Vec::new(), services, calls: Vec::new(), stdin: Vec::new(), effects_seen: Vec::new(), effects_ran: HashMap::new(), cells, deferreds: HashMap::new(), ready: Vec::new(), suspensions: Vec::new(), listeners: Vec::new(), store: ValueMap::default(), adopted: Vec::new(), cleared: Default::default(), cleanups: HashMap::new(), exiting: false, exit_code: None, props })
   }
 
   /// The page as it stands.
@@ -963,8 +978,8 @@ fn lower(app: &Path, module: &str) -> Result<(Components, Arc<snapfire_fsr_ir::a
 }
 
 /// What the loader returns for `params`, as the root page's props: an object, or nothing for a loader that returns none. Then the module cells it left, which the page's cells start from.
-fn load(body: &Body, consts: Arc<snapfire_fsr_ir::ast::Consts>, params: Params, services: &Arc<Services>) -> Result<(ValueMap, ValueMap), String> {
-  let interpreter = Interpreter::default().with_consts(Some(consts));
+fn load(body: &Body, consts: Arc<snapfire_fsr_ir::ast::Consts>, params: Params, services: &Arc<Services>, extensions: Arc<snapfire_fsr_ir::Extensions>) -> Result<(ValueMap, ValueMap), String> {
+  let interpreter = Interpreter::default().with_consts(Some(consts)).with_extensions(extensions);
   let mut ctx = RequestCtx::anonymous(params);
   ctx.services = services.bind_anonymous();
   let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
@@ -1036,8 +1051,16 @@ fn asks_clipboard() -> bool {
 
 /// The standard library, with `clipboard.write` putting the text on the terminal's own clipboard through OSC 52 when
 /// the terminal takes it. `clipboard.read` stays the machine's.
-fn extensions_for(screen: &Screen) -> Arc<snapfire_fsr_ir::Extensions> {
+/// The standard library with `system.argv` answering `argv`, the command line the terminal ran the application with.
+fn terminal_extensions(argv: &[String]) -> snapfire_fsr_ir::Extensions {
   let mut extensions = snapfire_fsr_ir::Extensions::standard();
+  let argv = argv.to_vec();
+  extensions.register("system.argv", snapfire_fsr_ir::ext::Reach::Process, move |_, _| Ok(Value::Seq(argv.iter().map(|part| Value::str(part.as_str())).collect())));
+  extensions
+}
+
+fn extensions_for(screen: &Screen, argv: &[String]) -> Arc<snapfire_fsr_ir::Extensions> {
+  let mut extensions = terminal_extensions(argv);
   if screen.clipboard {
     extensions.register("clipboard.write", snapfire_fsr_ir::ext::Reach::Process, |_, args| {
       let written = snapfire_fsr_ir::ext::text("clipboard.write", args, 0)?;
@@ -1084,7 +1107,7 @@ pub fn params(args: &[String]) -> Params {
 /// The page under `app` opened with `args` for its loader; while it is refused `refused` is handed the reason and answers whether to try again, `None` when it says no.
 pub fn open_watching(app: &Path, args: &[String], mut refused: impl FnMut(&str) -> std::io::Result<bool>) -> std::io::Result<Option<Session>> {
   loop {
-    match Session::open_with(app, params(args)) {
+    match Session::open_args(app, args) {
       Ok(session) => return Ok(Some(session)),
       Err(why) => {
         if !refused(&why)? {
@@ -1157,13 +1180,14 @@ fn run_session(app: &Path, args: &[String], watch: bool) -> Result<(), BuildErro
       (screen, session)
     }
     false => {
-      let mut session = Session::open_with(app, params(args)).map_err(BuildError::Dev)?;
+      let mut session = Session::open_args(app, args).map_err(BuildError::Dev)?;
       session.view().map_err(BuildError::Dev)?;
       (Some(Screen::enter().map_err(fail)?), session)
     }
   };
   if let Some(screen) = &screen {
-    session = session.with_extensions(extensions_for(screen));
+    let argv = session.argv().to_vec();
+    session = session.with_extensions(extensions_for(screen, &argv));
   }
   let (columns, rows) = terminal_size();
   session.resize(columns, rows);

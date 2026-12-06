@@ -410,6 +410,18 @@ fn the_line_end_is_this_platforms() {
 }
 
 #[test]
+fn system_argv_is_the_executable_the_program_and_its_arguments() {
+  let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+  let Ok(Value::Seq(argv)) = call("", "system.argv", vec![]) else { panic!("a list") };
+  let argv: Vec<String> = argv.iter().map(|part| match part {
+    Value::Str(part) => part.to_string(),
+    other => panic!("{other:?}"),
+  }).collect();
+  assert_eq!(argv[..2], [exe.clone(), exe], "a program that is its own binary is its own program path");
+  assert_eq!(argv[2..], std::env::args().skip(1).collect::<Vec<_>>());
+}
+
+#[test]
 fn system_reads_the_machine_by_its_own_names() {
   assert_eq!(call("", "system.platform", vec![]), Ok(s(std::env::consts::OS)));
   unsafe { std::env::set_var("FSR_STD_SYSTEM_ENV", "set") };

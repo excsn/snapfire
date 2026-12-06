@@ -21,6 +21,10 @@ pub fn register(extensions: &mut Extensions) {
   extensions.register("system.tempDir", Reach::Process, |_, _| Ok(Value::str(std::env::temp_dir().to_string_lossy().trim_end_matches('/').to_owned())));
   extensions.register("system.lineEnd", Reach::Process, |_, _| Ok(Value::str(if cfg!(windows) { "\r\n" } else { "\n" })));
   extensions.register("system.cwd", Reach::Process, |_, _| Ok(Value::str(std::env::current_dir().map_err(|e| Fail::internal(format!("system.cwd: {e}")))?.to_string_lossy().into_owned())));
+  extensions.register("system.argv", Reach::Process, |_, _| {
+    let executable = std::env::current_exe().map_err(|e| Fail::internal(format!("system.argv: {e}")))?.to_string_lossy().into_owned();
+    Ok(Value::Seq([executable.clone(), executable].into_iter().chain(std::env::args().skip(1)).map(Value::str).collect()))
+  });
   extensions.register("system.memory", Reach::Process, |_, _| Ok(Value::F64(resident_bytes() as f64)));
 }
 

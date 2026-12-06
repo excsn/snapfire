@@ -296,7 +296,8 @@ The layout destructures `gaId` beside `children` and reads it where the variable
 
 Each of these is a note naming the line:
 
-- a fetch from a loader to a backend, a database client or a server-only `process.env` variable: FSR reaches a backend through a contract (chapter 001) and a secret only as a client's credential (chapter 202)
+- a database client or a server-only `process.env` variable: FSR reaches a backend through a contract (chapter 001) and a secret only as a client's credential (chapter 202)
+- a `fetch` from a loader: it stays as written and the host reaches only the origins `[fetch] origins` names, so add each one the application fetches (chapter 200)
 - `draftMode()`, `cookies()` and `headers()`: a loader reads `session`, `identity` and `query` instead
 - `revalidate`: a contract method's `x-sf-cache` sets how long its answer is reused and `[cache.data]` with `enabled = true` turns the data cache on (chapter 202)
 - a redirect from a data function: `middleware.ts` answers `Response.redirect(to, 307)`

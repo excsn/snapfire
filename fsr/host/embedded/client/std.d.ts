@@ -111,6 +111,8 @@ export declare const system: {
     lineEnd(): string;
     /** The working directory. */
     cwd(): string;
+    /** The command line: the executable, the program's path and the arguments it was given. Under `fsr dev --terminal` the program's path is the application's directory. A program built as its own binary has the executable there. */
+    argv(): string[];
     /** The resident set of the running page, in bytes. */
     memory(): number;
     /** Starts `command` with `args`, its output piped, as a process the page hears from: `stdout.on("data", f)` and `stderr.on("data", f)` hear its output, `on("exit", f)` and `on("close", f)` its code and signal and `on("error", f)` a failure to start. `options` are `cwd`, `env`, `shell` and `stdio: "inherit"` for a process that owns the terminal. Terminal pages only. */

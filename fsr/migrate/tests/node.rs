@@ -79,6 +79,15 @@ fn a_hash_fed_from_a_read_stream_is_the_files_digest() {
 }
 
 #[test]
+fn the_command_line_is_read_through_system_argv() {
+  let source = "export const invoked = () => {\n  const args = process.argv;\n  return args[1] || process.argv.slice(2).join(\" \");\n};\n";
+  let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/invoked.ts", source)]);
+  let (out, report) = migrate(&t);
+  assert_eq!(out.text("app/src/invoked.ts").unwrap(), "import { system } from \"@snapfire/fsr/terminal\";\nexport const invoked = () => {\n  const args = system.argv();\n  return args[1] || system.argv().slice(2).join(\" \");\n};\n");
+  assert!(!report.notes.iter().any(|n| n.message.contains("process.argv")), "{:?}", report.notes);
+}
+
+#[test]
 fn a_process_use_with_no_fsr_member_is_noted() {
   let source = "export const quit = () => {\n  const dir = process.cwd();\n  process.exit(dir.length);\n};\n";
   let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/quit.ts", source)]);

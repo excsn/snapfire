@@ -191,6 +191,9 @@ export const system = {
     cwd () {
         return terminalOnly("system.cwd", []);
     },
+    argv () {
+        return terminalOnly("system.argv", []);
+    },
     memory () {
         return terminalOnly("system.memory", []);
     },

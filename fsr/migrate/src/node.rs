@@ -449,6 +449,9 @@ impl Uses<'_> {
       if self.is_process(&s.object) && s.property.name == "platform" {
         return Some(self.system("platform", ""));
       }
+      if self.is_process(&s.object) && s.property.name == "argv" {
+        return Some(self.system("argv", ""));
+      }
     }
     let Expression::StaticMemberExpression(env) = m.object() else { return None };
     if env.property.name != "env" || !self.is_process(&env.object) {

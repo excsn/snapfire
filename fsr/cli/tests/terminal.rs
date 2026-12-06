@@ -1368,3 +1368,15 @@ fn a_call_on_a_standard_namespace_takes_an_awaited_argument() {
   let module = "async function work(): Promise<string> {\n  const parsed = JSON.parse(await Promise.resolve('{\"name\":\"ok\"}'));\n  const top = Math.max(await Promise.resolve(2), 1);\n  return `${parsed.name} ${top}`;\n}";
   assert_eq!(worked(module), "ok 2");
 }
+
+#[test]
+fn a_terminal_program_reads_its_command_line_through_system_argv() {
+  let page = "import { Text } from \"@snapfire/fsr/terminal/ink\";\nimport { system } from \"@snapfire/fsr/terminal\";\n\nexport default function Page({ first }: { first: string }) {\n  return <Text>{first} of {system.argv().length}</Text>;\n}\n";
+  let loader = "import { system } from \"@snapfire/fsr/terminal\";\n\nexport async function load() {\n  const argv = system.argv();\n  return { first: `${argv[1]}|${argv.slice(2).join(\",\")}` };\n}\n";
+  let app = app_with_loader(page, loader);
+  let args = ["--apply".to_owned(), "now".to_owned()];
+  let mut session = Session::open_args(&app, &args).unwrap_or_else(|why| panic!("{why}"));
+  let node = session.view().unwrap();
+  let program = std::fs::canonicalize(&app).unwrap();
+  assert_eq!(snapfire_fsr_terminal::render(&node, 200).lines()[0].trim_end(), format!("{}|--apply,now of 4", program.display()));
+}

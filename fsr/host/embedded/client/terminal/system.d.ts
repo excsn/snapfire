@@ -14,6 +14,8 @@ export declare const tempDir: typeof system.tempDir;
 export declare const lineEnd: typeof system.lineEnd;
 /** The working directory. Runs in a terminal program only. */
 export declare const cwd: typeof system.cwd;
+/** The command line: the executable, the program's path and the arguments it was given. Under `fsr dev --terminal` the program's path is the application's directory. A program built as its own binary has the executable there. Runs in a terminal program only. */
+export declare const argv: typeof system.argv;
 /** The resident set of the running page, in bytes. Runs in a terminal program only. */
 export declare const memory: typeof system.memory;
 /** Starts `command` with `args`, its output piped, as a process the page hears from: `stdout.on("data", f)` and `stderr.on("data", f)` hear its output, `on("exit", f)` and `on("close", f)` its code and signal and `on("error", f)` a failure to start. `options` are `cwd`, `env`, `shell` and `stdio: "inherit"` for a process that owns the terminal. Terminal pages only. Runs in a terminal program only. */

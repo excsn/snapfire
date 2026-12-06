@@ -2193,6 +2193,7 @@ The table is written from the build's own list, so it holds what the build reads
 | `system.tempDir` | `@snapfire/fsr/terminal/system` | a terminal program |
 | `system.lineEnd` | `@snapfire/fsr/terminal/system` | a terminal program |
 | `system.cwd` | `@snapfire/fsr/terminal/system` | a terminal program |
+| `system.argv` | `@snapfire/fsr/terminal/system` | a terminal program |
 | `system.memory` | `@snapfire/fsr/terminal/system` | a terminal program |
 | `system.spawn` | `@snapfire/fsr/terminal/system` | a terminal program |
 | `clipboard.write` | `@snapfire/fsr/terminal/clipboard` | a terminal program |

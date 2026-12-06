@@ -232,6 +232,10 @@ export const system = {
   cwd(): string {
     return terminalOnly("system.cwd", []);
   },
+  /** The command line: the executable, the program's path and the arguments it was given. Under `fsr dev --terminal` the program's path is the application's directory. A program built as its own binary has the executable there. */
+  argv(): string[] {
+    return terminalOnly("system.argv", []);
+  },
   /** The resident set of the running page, in bytes. */
   memory(): number {
     return terminalOnly("system.memory", []);

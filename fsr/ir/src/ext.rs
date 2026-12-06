@@ -153,6 +153,7 @@ pub const STANDARD: &[Member] = &[
   member("system", "tempDir", Reach::Process),
   member("system", "lineEnd", Reach::Process),
   member("system", "cwd", Reach::Process),
+  member("system", "argv", Reach::Process),
   member("system", "memory", Reach::Process),
   member("log", "trace", Reach::Render),
   member("log", "debug", Reach::Render),
