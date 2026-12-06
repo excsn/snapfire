@@ -86,3 +86,17 @@ fn development_renders_live_and_previews_what_a_prerender_would_write_when_asked
   assert!(from_file && html.contains("gamma-copy"), "production answers from this build's file unasked: {html}");
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn a_prerender_with_no_page_to_write_succeeds_and_writes_only_its_build_mark() {
+  let root = project();
+  std::fs::remove_dir_all(root.join("app/routes/about")).unwrap();
+  std::fs::write(root.join("app/routes/page.loader.ts"), "import type { Ctx } from \"@snapfire/fsr/host\";\n\nexport async function load({ query }: Ctx) {\n  return { asked: query.q ?? \"\" };\n}\n").unwrap();
+  let host = boot(&root);
+  assert!(host.prerenderable().is_empty() && host.prerenderable_anonymous().is_empty(), "every page reads the request: {:?}", host.prerenderable());
+  let dir = root.join("app/dist/prerender");
+  let written = tokio::runtime::Runtime::new().unwrap().block_on(host.prerender(&dir)).unwrap_or_else(|e| panic!("a prerender with nothing to write succeeds: {e}"));
+  let names: Vec<&str> = written.iter().map(|(served, _)| served.as_str()).collect();
+  assert_eq!(names, ["prerender.build"]);
+  std::fs::remove_dir_all(&root).unwrap();
+}

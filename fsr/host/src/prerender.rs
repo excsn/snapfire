@@ -466,6 +466,7 @@ impl Host {
     listed.extend(held.iter().filter_map(|file| relative(file)).filter(|rel| previous.contains(rel)));
     prune(out, &previous, &listed)?;
     let build = out.join(BUILD_FILE);
+    std::fs::create_dir_all(out).map_err(|e| HostError::Io(out.to_path_buf(), e))?;
     write_whole(&build, t.build.as_bytes())?;
     written.push((BUILD_FILE.to_owned(), build));
     if t.prerendered.as_deref() == Some(out) {
