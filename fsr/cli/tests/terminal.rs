@@ -1544,3 +1544,14 @@ fn a_link_component_written_over_transform_and_terminal_link_draws_its_text_and_
   let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
   assert_eq!(first_line(&mut session).replace('\u{200b}', ""), "docs (https://x.dev)");
 }
+
+#[test]
+fn a_component_reads_a_context_the_file_that_places_it_exports() {
+  let page = "import { createContext } from \"react\";\nimport { Child } from \"@src/Child\";\n\nexport const Settings = createContext({ name: \"default\", count: 0 });\n\nexport default function Page() {\n  return (\n    <Settings.Provider value={{ name: \"given\", count: 2 }}>\n      <Child />\n    </Settings.Provider>\n  );\n}\n";
+  let child = "import { useContext } from \"react\";\nimport { Text } from \"@snapfire/fsr/terminal/ink\";\nimport { Settings } from \"../routes/page\";\n\nexport function Child() {\n  const { name, count } = useContext(Settings);\n  return (\n    <Text>\n      {name} {count}\n    </Text>\n  );\n}\n";
+  let app = app(page);
+  std::fs::create_dir_all(app.join("src")).unwrap();
+  std::fs::write(app.join("src/Child.tsx"), child).unwrap();
+  let mut session = Session::open(&app).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut session), "given 2");
+}

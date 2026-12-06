@@ -12,9 +12,15 @@ impl ComponentSet {
     if let Some(described) = self.described.get(file).cloned() {
       let _ = self.parse_described(file, &described);
     }
-    if self.load(file).is_err() || self.meaning_in_progress.iter().any(|f| f == file) {
+    if self.load(file).is_err() {
       return Rc::new(Meanings::default());
     }
+    // Two files that import each other: the one asked first is not done, so whoever asks now is told nothing of it and noted as having leaned on it.
+    if self.meaning_in_progress.iter().any(|f| f == file) {
+      self.meaning_leaned.push(file.to_owned());
+      return Rc::new(Meanings::default());
+    }
+    let leaned_before = self.meaning_leaned.len();
     self.meaning_in_progress.push(file.to_owned());
     let parsed_cached = self.parsed(file);
     let parsed = parsed_cached.get();
@@ -156,6 +162,13 @@ impl ComponentSet {
     }
     self.meaning_in_progress.retain(|f| f != file);
     let meanings = Rc::new(meanings);
+    // What leaned on a file still in progress is worked out again once that file is done, so it is not kept.
+    let mut leaned = self.meaning_leaned.split_off(leaned_before);
+    leaned.retain(|f| f != file);
+    if !leaned.is_empty() {
+      self.meaning_leaned.extend(leaned);
+      return meanings;
+    }
     let _ = parsed.meanings.set(meanings.clone());
     self.meanings.insert(file.to_owned(), meanings.clone());
     meanings
