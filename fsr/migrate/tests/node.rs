@@ -37,12 +37,45 @@ fn a_name_the_file_already_uses_takes_the_member_under_another() {
 }
 
 #[test]
-fn a_node_use_with_no_fsr_member_is_noted_and_its_file_left() {
-  let source = "import fs from 'node:fs';\n\nexport const open = (p: string) => {\n  fs.chmodSync(p, 0o755);\n  return fs.readFileSync(p, 'utf8');\n};\n";
+fn a_node_use_with_no_fsr_member_is_noted_and_the_rest_of_its_file_migrated() {
+  let source = "import fs from 'node:fs';\nimport path from 'node:path';\n\nexport const open = (p: string) => {\n  fs.watch(p, () => {});\n  return fs.readFileSync(path.join(p, 'a.txt'), 'utf8');\n};\n";
   let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/open.ts", source)]);
   let (out, report) = migrate(&t);
-  assert_eq!(out.text("app/src/open.ts").unwrap(), source);
-  assert!(report.notes.iter().any(|n| n.message.contains("fs.chmodSync")), "{:?}", report.notes);
+  assert_eq!(
+    out.text("app/src/open.ts").unwrap(),
+    "import fs from 'node:fs';\nimport { file, path } from \"@snapfire/fsr/host\";\n\nexport const open = (p: string) => {\n  fs.watch(p, () => {});\n  return file.read(path.join(p, 'a.txt'));\n};\n",
+    "the uses FSR has are written as its members and the import the rest still reads is kept: {:?}",
+    report.notes
+  );
+  assert!(report.notes.iter().any(|n| n.message.contains("fs.watch")), "{:?}", report.notes);
+}
+
+#[test]
+fn unlink_chmod_and_a_read_with_no_encoding_are_file_members() {
+  let source = "import fs from 'node:fs/promises';\nimport { unlinkSync, chmodSync, readFileSync } from 'node:fs';\n\nexport async function swap(p: string, mode: number) {\n  const before = await fs.readFile(p);\n  const text = await fs.readFile(p, 'utf8');\n  await fs.unlink(p);\n  unlinkSync(p + '.bak');\n  await fs.chmod(p, mode);\n  chmodSync(p, 0o644);\n  return [before, text, readFileSync(p)];\n}\n";
+  let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/swap.ts", source)]);
+  let (out, report) = migrate(&t);
+  assert_eq!(
+    out.text("app/src/swap.ts").unwrap(),
+    "import { file } from \"@snapfire/fsr/host\";\n\nexport async function swap(p: string, mode: number) {\n  const before = await file.readBytes(p);\n  const text = await file.read(p);\n  await file.remove(p);\n  file.remove(p + '.bak');\n  await file.chmod(p, mode);\n  file.chmod(p, 0o644);\n  return [before, text, file.readBytes(p)];\n}\n",
+    "{:?}",
+    report.notes
+  );
+  assert!(report.notes.is_empty(), "{:?}", report.notes);
+}
+
+#[test]
+fn a_hash_fed_from_a_read_stream_is_the_files_digest() {
+  let source = "import * as fsSync from 'fs';\nimport * as crypto from 'crypto';\n\nexport async function hashFileInChunks(filePath: string, algorithm: string = 'sha256', chunkSize: number = 64 * 1024) {\n  return new Promise((resolve, reject) => {\n    const hash = crypto.createHash(algorithm);\n    const stream = fsSync.createReadStream(filePath, {\n      highWaterMark: chunkSize,\n    });\n\n    stream.on('data', chunk => {\n      hash.update(chunk);\n    });\n\n    stream.on('end', () => {\n      resolve(hash.digest('hex'));\n    });\n\n    stream.on('error', error => {\n      reject(error);\n    });\n  });\n}\n";
+  let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/hash.ts", source)]);
+  let (out, report) = migrate(&t);
+  assert_eq!(
+    out.text("app/src/hash.ts").unwrap(),
+    "import { file } from \"@snapfire/fsr/host\";\n\nexport async function hashFileInChunks(filePath: string, algorithm: string = 'sha256', chunkSize: number = 64 * 1024) {\n  return new Promise((resolve, reject) => {\n    resolve(file.digest(filePath, algorithm, 'hex'));\n  });\n}\n",
+    "a throw in the executor rejects the promise as the stream's error did: {:?}",
+    report.notes
+  );
+  assert!(report.notes.is_empty(), "{:?}", report.notes);
 }
 
 #[test]

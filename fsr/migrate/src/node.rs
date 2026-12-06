@@ -59,6 +59,8 @@ fn mapped(group: Group, name: &str) -> Option<Mapped> {
     (Group::Fs, "mkdirSync" | "mkdir") => m("file", "makeDir", Some(2)),
     (Group::Fs, "readdirSync" | "readdir") => m("file", "list", Some(1)),
     (Group::Fs, "statSync" | "stat") => m("file", "stat", Some(1)),
+    (Group::Fs, "unlinkSync" | "unlink") => m("file", "remove", Some(1)),
+    (Group::Fs, "chmodSync" | "chmod") => m("file", "chmod", Some(2)),
     (Group::Path, name @ ("join" | "resolve" | "normalize" | "dirname" | "basename" | "extname" | "relative" | "isAbsolute")) => Some(Mapped { member: "path", method: path_method(name), keep: None, call: true, platform: false }),
     (Group::Os, "homedir") => m("system", "home", Some(0)),
     (Group::Os, "platform") => m("system", "platform", Some(0)),
@@ -97,17 +99,14 @@ impl Pass for Node {
       let allocator = Allocator::default();
       let Ok(parsed) = parse(&allocator, &path, &text) else { continue };
       let (held, imports) = held(&parsed);
-      let mut uses = Uses { parsed: &parsed, text: &text, held: &held, edits: Edits::default(), members: BTreeSet::new(), unmapped: Vec::new(), process: Vec::new(), declared_process: declares(&parsed, "process"), scopes: Vec::new() };
+      let mut uses = Uses { parsed: &parsed, text: &text, held: &held, edits: Edits::default(), members: BTreeSet::new(), unmapped: Vec::new(), needed: BTreeSet::new(), process: Vec::new(), declared_process: declares(&parsed, "process"), scopes: Vec::new() };
       uses.visit_program(&parsed.program);
-      let Uses { edits, members, unmapped, process, .. } = uses;
+      let Uses { edits, members, unmapped, needed, process, .. } = uses;
       for (line, written) in &process {
         report.note(&path, *line, format!("`{written}`: `process` is not FSR's; in a component, `useApp().exit(code)` ends the page and `useStdout().stdout` is the terminal's output, so this is left for the application to write"));
       }
-      if !unmapped.is_empty() {
-        for (line, written) in unmapped {
-          report.note(&path, line, format!("`{written}`: FSR has no member for this use of a Node module, so the file is left as written"));
-        }
-        continue;
+      for (line, written) in &unmapped {
+        report.note(&path, *line, format!("`{written}`: FSR has no member for this use of a Node module, so it is left as written with the import it reads"));
       }
       if members.is_empty() && imports.is_empty() {
         continue;
@@ -146,6 +145,9 @@ impl Pass for Node {
         let Statement::ImportDeclaration(i) = item else { continue };
         let source = lossy(i.source.value);
         if group(&source).is_none() && !matches!(source.as_str(), "process" | "node:process") {
+          continue;
+        }
+        if import_specifiers(i).iter().any(|specifier| needed.contains(specifier.local().name.as_str())) {
           continue;
         }
         let range = reparsed.range(i.span);
@@ -253,6 +255,8 @@ struct Uses<'a> {
   edits: Edits,
   members: BTreeSet<String>,
   unmapped: Vec<(usize, String)>,
+  /// The names imports hold that a use in `unmapped` reads, whose import declarations stay.
+  needed: BTreeSet<String>,
   process: Vec<(usize, String)>,
   declared_process: bool,
   /// The names an `AsyncLocalStorage` is held under, whose `getStore` and `enterWith` are a `Scope`'s `get` and `set`.
@@ -273,6 +277,90 @@ impl Uses<'_> {
     match e {
       Expression::Identifier(id) => self.named(&id.name),
       other => self.member_of_member(other.as_member_expression()?),
+    }
+  }
+
+  /// A file hashed through a read stream, the statements `const hash = createHash(algorithm); const stream = createReadStream(path, …);` then the stream's `on("data", c => hash.update(c))`, `on("end", () => settle(hash.digest(encoding)))` and optionally `on("error", e => fail(e))`, as `settle(file.digest(path, algorithm, encoding));`. A throw there reaches what the error listener did when they sit in a promise's executor, which rejects on a throw. Answers how many statements after the first it covers and what replaces them.
+  fn read_stream_hash(&mut self, stmts: &[Statement]) -> Option<(usize, String)> {
+    let (hash, created) = declared(stmts.first()?)?;
+    if !matches!(self.member_of(&created.callee), Some((Group::Crypto, name)) if name == "createHash") {
+      return None;
+    }
+    let algorithm = self.written(created.arguments.first()?.span());
+    let (stream, opened) = declared(stmts.get(1)?)?;
+    if !matches!(self.member_of(&opened.callee), Some((Group::Fs, name)) if name == "createReadStream") {
+      return None;
+    }
+    let path = self.written(opened.arguments.first()?.span());
+    let mut settled: Option<String> = None;
+    let mut fed = false;
+    let mut through = 1;
+    for (offset, stmt) in stmts.iter().enumerate().skip(2) {
+      let Statement::ExpressionStatement(e) = stmt else { break };
+      let Expression::CallExpression(on) = &e.expression else { break };
+      let Expression::StaticMemberExpression(m) = &on.callee else { break };
+      if m.property.name != "on" || !matches!(&m.object, Expression::Identifier(id) if id.name == stream.as_str()) {
+        break;
+      }
+      let (Some(event), Some(listener)) = (on.arguments.first().map(argument), on.arguments.get(1).map(argument)) else { break };
+      let Expression::StringLiteral(event) = event else { break };
+      let Expression::ArrowFunctionExpression(arrow) = listener else { break };
+      let single = match &arrow.body {
+        js::ArrowFunctionBody::FunctionBody(body) => match body.statements.as_slice() {
+          [Statement::ExpressionStatement(inner)] => &inner.expression,
+          _ => break,
+        },
+        expression => match expression.as_expression() {
+          Some(inner) => inner,
+          None => break,
+        },
+      };
+      let Expression::CallExpression(called) = single else { break };
+      match lossy(event.value).as_str() {
+        "data" => {
+          let Expression::StaticMemberExpression(update) = &called.callee else { break };
+          if update.property.name != "update" || !matches!(&update.object, Expression::Identifier(id) if id.name == hash.as_str()) {
+            break;
+          }
+          fed = true;
+        }
+        "end" => {
+          let Expression::Identifier(settle) = &called.callee else { break };
+          let Some(Expression::CallExpression(digested)) = called.arguments.first().map(argument) else { break };
+          let Expression::StaticMemberExpression(digest) = &digested.callee else { break };
+          if digest.property.name != "digest" || !matches!(&digest.object, Expression::Identifier(id) if id.name == hash.as_str()) {
+            break;
+          }
+          let encoding = self.written(digested.arguments.first()?.span());
+          settled = Some(format!("{}({}({path}, {algorithm}, {encoding}));", settle.name, marked("file", "digest")));
+        }
+        "error" => {}
+        _ => break,
+      }
+      through = offset;
+    }
+    let written = settled.filter(|_| fed && through >= 3)?;
+    self.members.insert("file".to_owned());
+    Some((through, written))
+  }
+
+  /// The imported name `e`, a Node member `member_of` reads, is reached through.
+  fn local_of(&self, e: &Expression) -> Option<String> {
+    match e {
+      Expression::Identifier(id) => Some(id.name.to_string()),
+      other => self.local_of_member(other.as_member_expression()?),
+    }
+  }
+
+  fn local_of_member(&self, m: &MemberExpression) -> Option<String> {
+    let MemberExpression::StaticMemberExpression(m) = m else { return None };
+    match &m.object {
+      Expression::Identifier(id) => Some(id.name.to_string()),
+      Expression::StaticMemberExpression(inner) => match &inner.object {
+        Expression::Identifier(id) => Some(id.name.to_string()),
+        _ => None,
+      },
+      _ => None,
     }
   }
 
@@ -394,6 +482,20 @@ impl Uses<'_> {
 impl<'a> Visit<'a> for Uses<'_> {
   fn visit_import_declaration(&mut self, _: &js::ImportDeclaration<'a>) {}
 
+  fn visit_statements(&mut self, stmts: &oxc_allocator::Vec<'a, Statement<'a>>) {
+    let mut at = 0;
+    while at < stmts.len() {
+      if let Some((through, written)) = self.read_stream_hash(&stmts[at..]) {
+        let range = self.parsed.range(stmts[at].span()).start..self.parsed.range(stmts[at + through].span()).end;
+        self.edits.replace(range, written);
+        at += through + 1;
+        continue;
+      }
+      self.visit_statement(&stmts[at]);
+      at += 1;
+    }
+  }
+
   fn visit_object_property(&mut self, n: &js::ObjectProperty<'a>) {
     if n.shorthand {
       return;
@@ -475,7 +577,9 @@ impl<'a> Visit<'a> for Uses<'_> {
       }
     }
     if let Some((group, name)) = self.member_of(callee) {
-      match mapped(group, &name) {
+      let bytes = group == Group::Fs && matches!(name.as_str(), "readFile" | "readFileSync") && n.arguments.len() < 2;
+      let found = mapped(group, &name).map(|m| if bytes { Mapped { method: "readBytes", ..m } } else { m });
+      match found {
         Some(m) if m.call => {
           let written = match m.platform {
             true => format!("{}.{}", m.member, m.method),
@@ -497,7 +601,10 @@ impl<'a> Visit<'a> for Uses<'_> {
           }
           args.iter().take(keep).for_each(|a| self.visit_argument(a));
         }
-        _ => self.unmapped.push((self.parsed.line(n.span), self.written(n.span))),
+        _ => {
+          self.needed.extend(self.local_of(callee));
+          self.unmapped.push((self.parsed.line(n.span), self.written(n.span)));
+        }
       }
       return;
     }
@@ -536,7 +643,10 @@ impl<'a> Visit<'a> for Uses<'_> {
           self.members.insert(m.member.to_owned());
           self.edits.replace(self.parsed.range(n.span()), format!("{}()", marked(m.member, m.method)));
         }
-        _ => self.unmapped.push((self.parsed.line(n.span()), self.written(n.span()))),
+        _ => {
+          self.needed.extend(self.local_of_member(n));
+          self.unmapped.push((self.parsed.line(n.span()), self.written(n.span())));
+        }
       }
       return;
     }
@@ -555,7 +665,10 @@ impl<'a> Visit<'a> for Uses<'_> {
             self.members.insert(m.member.to_owned());
             self.edits.replace(self.parsed.range(id.span), format!("{}()", marked(m.member, m.method)));
           }
-          _ => self.unmapped.push((self.parsed.line(id.span), id.name.to_string())),
+          _ => {
+            self.needed.insert(id.name.to_string());
+            self.unmapped.push((self.parsed.line(id.span), id.name.to_string()));
+          }
         }
         return;
       }
@@ -566,4 +679,12 @@ impl<'a> Visit<'a> for Uses<'_> {
     }
     walk::walk_expression(self, n);
   }
+}
+
+/// The name a `const` of one binding holds and the call it is made from.
+fn declared<'s, 'a>(stmt: &'s Statement<'a>) -> Option<(String, &'s js::CallExpression<'a>)> {
+  let Statement::VariableDeclaration(var) = stmt else { return None };
+  let [decl] = var.declarations.as_slice() else { return None };
+  let (BindingPattern::BindingIdentifier(name), Some(Expression::CallExpression(call))) = (&decl.id, &decl.init) else { return None };
+  Some((name.name.to_string(), call))
 }

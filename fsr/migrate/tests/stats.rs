@@ -41,3 +41,14 @@ fn a_stat_result_that_leaves_its_function_is_noted() {
   assert_eq!(report.notes.len(), 1, "{:?}", report.notes);
   assert!(report.notes[0].message.contains("use(s)"), "{:?}", report.notes);
 }
+
+#[test]
+fn a_stats_mode_is_read_as_the_field_file_stat_answers() {
+  let source = "import { file } from \"@snapfire/fsr/host\";\n\nexport async function keep(path: string) {\n  const stats = await file.stat(path);\n  return [stats.mode & 0o777, stats.uid];\n}\n";
+  let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/keep.ts", source)]);
+  let (out, report) = migrate(&t);
+  assert_eq!(out.text("app/src/keep.ts").unwrap(), source);
+  let noted: Vec<&str> = report.notes.iter().map(|n| n.message.as_str()).collect();
+  assert!(!noted.iter().any(|n| n.contains("stats.mode")), "{noted:?}");
+  assert!(noted.iter().any(|n| n.contains("stats.uid") && n.contains("`mode`")), "a field FSR lacks is still noted, naming mode among those it has: {noted:?}");
+}

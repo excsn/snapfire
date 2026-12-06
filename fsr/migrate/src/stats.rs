@@ -23,7 +23,7 @@ const STAT: &[&str] = &["stat"];
 const FIELDS: &[&str] = &["isFile", "isDirectory"];
 
 /// The names of a Node stat FSR's `file.stat` has no field for.
-const MISSING: &[&str] = &["isSymbolicLink", "isBlockDevice", "isCharacterDevice", "isFIFO", "isSocket", "mtime", "atime", "ctime", "birthtime", "atimeMs", "ctimeMs", "birthtimeMs", "mode", "uid", "gid", "ino", "dev", "nlink", "rdev", "blksize", "blocks"];
+const MISSING: &[&str] = &["isSymbolicLink", "isBlockDevice", "isCharacterDevice", "isFIFO", "isSocket", "mtime", "atime", "ctime", "birthtime", "atimeMs", "ctimeMs", "birthtimeMs", "uid", "gid", "ino", "dev", "nlink", "rdev", "blksize", "blocks"];
 
 /// `isFile()` and `isDirectory()` on a `stat` result as the fields they are. A result that is passed on or read for a name FSR's `file.stat` has no field for is noted, since `fsr migrate` cannot follow it.
 struct Stats;
@@ -183,7 +183,7 @@ impl<'a> Visit<'a> for Uses<'_> {
   fn visit_static_member_expression(&mut self, n: &js::StaticMemberExpression<'a>) {
     if self.result(&n.object) && MISSING.contains(&n.property.name.as_str()) {
       let written = self.written(n.span).to_owned();
-      self.note(n.span, format!("`{written}`: FSR's `file.stat` answers `isFile`, `isDirectory`, `size` and `mtimeMs` only"));
+      self.note(n.span, format!("`{written}`: FSR's `file.stat` answers `isFile`, `isDirectory`, `size`, `mtimeMs` and `mode` only"));
     }
     self.visit_expression(&n.object);
   }
