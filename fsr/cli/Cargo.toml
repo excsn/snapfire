@@ -149,6 +149,10 @@ name = "terminal_finally"
 required-features = ["terminal"]
 
 [[test]]
+name = "terminal_await_forms"
+required-features = ["terminal"]
+
+[[test]]
 name = "terminal_examples"
 required-features = ["terminal"]
 

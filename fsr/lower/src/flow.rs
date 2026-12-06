@@ -55,6 +55,70 @@ pub(crate) fn body_stmts<'a>(b: syntax::Build<'a>, body: &js::Statement<'_>) -> 
   }
 }
 
+/// An awaiting statement in the shape both async passes lower: the expression awaited, the name its settled value is bound to and the statement the continuation runs first to hand the value on. `const { a } = await f()` settles into `$await<at>` and runs `const { a } = $await<at>` first; `x = await f()` runs `x = $await<at>`.
+pub(crate) struct Awaited<'s, 't, 'a> {
+  pub(crate) argument: &'s js::Expression<'t>,
+  pub(crate) bound: Option<String>,
+  pub(crate) first: Option<js::Statement<'a>>,
+}
+
+pub(crate) const AWAIT_IN_EXPRESSION: &str = "an `await` inside an expression; await as a statement, a declaration's value or an assignment";
+
+/// `stmt` as an [`Awaited`], when it is an expression statement or a declaration. `Err` holds where and why an `await` in one of those is not in a shape it takes.
+pub(crate) fn awaited<'s, 't, 'a>(parsed: &'a Parsed<'a>, stmt: &'s js::Statement<'t>) -> Result<Option<Awaited<'s, 't, 'a>>, (Span, &'static str)> {
+  let b = syntax::Build::new(parsed.arena());
+  let hidden = |span: Span| {
+    let name = format!("$await{}", lo(span));
+    let value = b.ident(&name, span);
+    if let js::Expression::Identifier(id) = &value {
+      parsed.scope.mark_top(id);
+    }
+    (name, value)
+  };
+  match stmt {
+    js::Statement::ExpressionStatement(e) => match crate::meaning::bare(&e.expression) {
+      js::Expression::AwaitExpression(a) => Ok(Some(Awaited { argument: &a.argument, bound: None, first: None })),
+      js::Expression::AssignmentExpression(assign) if assign.operator == js::AssignmentOperator::Assign => {
+        let js::Expression::AwaitExpression(a) = crate::meaning::bare(&assign.right) else { return Err((e.span, AWAIT_IN_EXPRESSION)) };
+        let (name, value) = hidden(e.span);
+        let first = b.expr_stmt(js::Expression::new_assignment_expression(assign.span, assign.operator, b.copy(&assign.left), value, &b.ast()));
+        Ok(Some(Awaited { argument: &a.argument, bound: Some(name), first: Some(first) }))
+      }
+      _ => Err((e.span, AWAIT_IN_EXPRESSION)),
+    },
+    js::Statement::VariableDeclaration(var) => {
+      let ([decl], Some(js::Expression::AwaitExpression(a))) = (var.declarations.as_slice(), var.declarations.first().and_then(|d| d.init.as_ref()).map(crate::meaning::bare)) else {
+        return Err((var.span, AWAIT_IN_EXPRESSION));
+      };
+      if let js::BindingPattern::BindingIdentifier(name) = &decl.id {
+        return Ok(Some(Awaited { argument: &a.argument, bound: Some(name.name.to_string()), first: None }));
+      }
+      let (name, value) = hidden(var.span);
+      let declarator = js::VariableDeclarator::new(decl.span, b.copy(&decl.id), None, Some(value), false, &b.ast());
+      let first = js::Statement::new_variable_declaration(var.span, var.kind, b.vec([declarator]), false, &b.ast());
+      Ok(Some(Awaited { argument: &a.argument, bound: Some(name), first: Some(first) }))
+    }
+    _ => Ok(None),
+  }
+}
+
+/// A `catch` parameter around an `await` as a name and the statement its handler runs first: a pattern catches into `$caught<at>` and the handler starts `let <pattern> = $caught<at>`.
+pub(crate) fn caught<'a>(parsed: &'a Parsed<'a>, param: Option<&js::CatchParameter<'_>>) -> (Option<String>, Option<js::Statement<'a>>) {
+  let Some(param) = param else { return (None, None) };
+  if let js::BindingPattern::BindingIdentifier(name) = &param.pattern {
+    return (Some(name.name.to_string()), None);
+  }
+  let b = syntax::Build::new(parsed.arena());
+  let span = param.span;
+  let name = format!("$caught{}", lo(span));
+  let value = b.ident(&name, span);
+  if let js::Expression::Identifier(id) = &value {
+    parsed.scope.mark_top(id);
+  }
+  let declarator = js::VariableDeclarator::new(span, b.copy(&param.pattern), None, Some(value), false, &b.ast());
+  (Some(name), Some(js::Statement::new_variable_declaration(span, js::VariableDeclarationKind::Let, b.vec([declarator]), false, &b.ast())))
+}
+
 /// `for...of` over an array, a counted `for` or a `while` that awaits in its body, as an [`AwaitingLoop`]: `for (const x of xs)` becomes `const $items = xs; let $i = 0;` with the test `$i < $items.length`, a pass starting `const x = $items[$i]` and ending `$i++`.
 pub(crate) fn awaiting_loop<'a>(parsed: &'a Parsed<'a>, stmt: &js::Statement<'_>) -> Option<AwaitingLoop<'a>> {
   if !awaits(stmt) {

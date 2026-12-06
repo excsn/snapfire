@@ -1493,6 +1493,8 @@ struct ComponentLowerer<'a, 'p> {
   hook_renames: Vec<(String, String)>,
   /// The locals a terminal handler bound to an arrow it passes to `on` or `off`, each holding `{ event, carry }` of the continuation the arrow is, with whether the arrow takes parameters.
   named_listeners: Vec<(String, bool)>,
+  /// While the statements before an `await` in a handler lower, the names the statements after it write, so a `let` among the first is held as written.
+  written_after: Vec<String>,
   /// How many ids the custom hooks a terminal component inlines have taken with `useId`.
   hook_ids: u32,
 }

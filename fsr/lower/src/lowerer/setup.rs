@@ -249,6 +249,26 @@ let m = m_expr.as_member_expression().expect("matched as a member");
     root_named(name)
   }
 
+  /// Each binding `var` declares, with the locals a destructuring holds its parts in.
+  pub(crate) fn declarations_into(&mut self, var: &js::VariableDeclaration, out: &mut Vec<Stmt>) -> Lowered<()> {
+    for decl in &var.declarations {
+      if self.is_ctx(decl.init.as_ref()) {
+        self.bind_ctx(Some(Param::of_pattern(&decl.id)))?;
+        continue;
+      }
+      if let (js::BindingPattern::ObjectPattern(fields), Some(root)) = (&decl.id, decl.init.as_ref().and_then(|init| self.keyed_root(init))) {
+        self.bind_keyed(fields, root)?;
+        continue;
+      }
+      out.push(self.declare(decl)?);
+      out.append(&mut self.extra_lets);
+      if var.kind == js::VariableDeclarationKind::Const {
+        self.note_methods(decl);
+      }
+    }
+    Ok(())
+  }
+
   pub(crate) fn block(&mut self, stmts: &[js::Statement]) -> Lowered<Body> {
     let depth = self.scope.len();
     let _ = self.shared.len();
@@ -265,23 +285,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
         js::Statement::FunctionDeclaration(_) => {}
         js::Statement::ForStatement(counted) => out.extend(self.counted_for(counted)?),
         js::Statement::WhileStatement(looped) if self.reaches(Reach::Terminal) => out.push(self.capped_while(looped)?),
-        js::Statement::VariableDeclaration(var) => {
-          for decl in &var.declarations {
-            if self.is_ctx(decl.init.as_ref()) {
-              self.bind_ctx(Some(Param::of_pattern(&decl.id)))?;
-              continue;
-            }
-            if let (js::BindingPattern::ObjectPattern(fields), Some(root)) = (&decl.id, decl.init.as_ref().and_then(|init| self.keyed_root(init))) {
-              self.bind_keyed(fields, root)?;
-              continue;
-            }
-            out.push(self.declare(decl)?);
-            out.append(&mut self.extra_lets);
-            if var.kind == js::VariableDeclarationKind::Const {
-              self.note_methods(decl);
-            }
-          }
-        }
+        js::Statement::VariableDeclaration(var) => self.declarations_into(var, &mut out)?,
         js::Statement::SwitchStatement(sw) => out.extend(self.switch(sw)?),
         stmt => out.push(self.stmt(stmt)?),
       }

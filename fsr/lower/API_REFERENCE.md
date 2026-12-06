@@ -1089,7 +1089,9 @@ What lowers. Anything not listed is a `Residue`.
 * An async arrow called where it is written runs to its first `await`, which issues `$then`. The rest is a handler named `resume:<file>@<offset>`, with the names it reads carried in the act.
 * An `async` module function returns a deferred its statements settle. A returned promise is adopted.
 * An awaited rejection inside a `try` runs the `catch`, then the `finally`, then what follows the `try`.
-* In an async module function the `await` is a statement, a `const`'s value or an assignment `x = await f()`.
+* In an async module function and in a handler the `await` is a statement, a declaration's value or an assignment `x = await f()`. A declaration may bind a destructuring pattern, `const { file } = await f()`. The settled value is bound to `$await<offset>` and the pattern or assignment reads it first in the continuation.
+* A `catch` around an `await` may bind a destructuring pattern. The thrown value is bound to `$caught<offset>`.
+* A handler's destructuring `const` binds each name to its part of one local. So does a destructuring `let` whose names nothing after it writes. A destructuring `let` a later statement writes is residue.
 * A `for...of` over an array, a counted `for` or a `while` whose body awaits lowers its head to a continuation `resume:<file>@<offset>`, run through `$run` with every variable in scope carried.
 * `for (const x of xs)` in such a loop reads as `const $items = xs; let $i = 0` with the test `$i < $items.length`.
 * A `continue` or `return` at the top of an awaiting loop body ends that pass. So does one ending an `if` there.

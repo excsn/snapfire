@@ -270,7 +270,10 @@ impl<'a> Lowerer<'a> {
   pub(crate) fn before_await(&mut self, stmts: &[js::Statement]) -> Lowered<Expr> {
     let mut out = Vec::with_capacity(stmts.len());
     for stmt in stmts {
-      out.push(self.stmt(stmt)?);
+      match stmt {
+        js::Statement::VariableDeclaration(var) => self.declarations_into(var, &mut out)?,
+        stmt => out.push(self.stmt(stmt)?),
+      }
     }
     Ok(Expr::Block(out))
   }
@@ -328,13 +331,10 @@ impl<'a> Lowerer<'a> {
       };
       let catch = match &t.handler {
         Some(handler) => {
-          let param = match handler.param.as_ref().map(|p| &p.pattern) {
-            None => None,
-            Some(js::BindingPattern::BindingIdentifier(name)) => Some(name.name.to_string()),
-            Some(other) => return Err(self.residue(other.span(), "a `catch` parameter that is not a name")),
-          };
-          let inner = (!finally.is_empty()).then(|| Box::new(rethrown(handler.body.body.len())));
-          AsyncCatch { param, body: b.stmts(handler.body.body.iter().chain(&after).map(|s| b.copy(s))), covers: t.block.body.len(), inner }
+          let (param, first) = caught(self.parsed, handler.param.as_ref());
+          let opened = first.is_some() as usize;
+          let inner = (!finally.is_empty()).then(|| Box::new(rethrown(opened + handler.body.body.len())));
+          AsyncCatch { param, body: b.stmts(first.into_iter().chain(handler.body.body.iter().chain(&after).map(|s| b.copy(s)))), covers: t.block.body.len(), inner }
         }
         None => rethrown(t.block.body.len()),
       };
@@ -360,30 +360,10 @@ impl<'a> Lowerer<'a> {
       let otherwise = arm(self, branch.alternate.as_ref())?;
       return Ok(spliced(before, vec![Stmt::If { cond, then: vec![Stmt::Expr(then)], r#else: vec![Stmt::Expr(otherwise)] }]));
     }
-    let (awaited, bound, assigned) = match &stmts[at] {
-      js::Statement::ExpressionStatement(e) => match crate::meaning::bare(&e.expression) {
-        js::Expression::AwaitExpression(a) => (&a.argument, None, None),
-        js::Expression::AssignmentExpression(assign) if assign.operator == js::AssignmentOperator::Assign && matches!(crate::meaning::bare(&assign.right), js::Expression::AwaitExpression(_)) => {
-          let js::Expression::AwaitExpression(a) = crate::meaning::bare(&assign.right) else { unreachable!("matched an await") };
-          let hidden = format!("$await{}", crate::lo(e.span));
-          let b = self.build();
-          let value = b.ident(&hidden, e.span);
-          if let js::Expression::Identifier(id) = &value {
-            self.parsed.scope.mark_top(id);
-          }
-          let assigned = b.expr_stmt(js::Expression::new_assignment_expression(assign.span, assign.operator, b.copy(&assign.left), value, &b.ast()));
-          (&a.argument, Some(hidden), Some(assigned))
-        }
-        _ => return Err(self.residue(e.span, "an `await` inside an expression; await as a statement, a `const`'s value or an assignment")),
-      },
-      js::Statement::VariableDeclaration(var) => match (var.declarations.as_slice(), var.declarations.first().and_then(|d| d.init.as_ref()).map(crate::meaning::bare)) {
-        ([decl], Some(js::Expression::AwaitExpression(a))) => match &decl.id {
-          js::BindingPattern::BindingIdentifier(name) => (&a.argument, Some(name.name.to_string()), None),
-          _ => return Err(self.residue(decl.span, "an awaited value bound to a pattern")),
-        },
-        _ => return Err(self.residue(var.span, "an `await` inside an expression; await as a statement, a `const`'s value or an assignment")),
-      },
-      other => return Err(self.residue(other.span(), "an `await` inside a `switch`, a `do...while`, a `for...in` or a bare block")),
+    let Awaited { argument: awaited, bound, first: assigned } = match crate::awaited(self.parsed, &stmts[at]) {
+      Ok(Some(found)) => found,
+      Ok(None) => return Err(self.residue(stmts[at].span(), "an `await` inside a `switch`, a `do...while`, a `for...in` or a bare block")),
+      Err((span, why)) => return Err(self.residue(span, why)),
     };
     let before = self.before_await(&stmts[..at])?;
     let deferred = self.expr(awaited)?;
@@ -398,12 +378,17 @@ impl<'a> Lowerer<'a> {
       let rejected = match (&inside, &done) {
         (Some(catch), _) => {
           let depth = this.scope.len();
-          if let Some(param) = &catch.param {
-            this.scope.push((param.clone(), resumed.clone().field("value")));
-          }
+          let held = catch.param.as_ref().map(|param| {
+            let held = this.temp();
+            this.scope.push((param.clone(), Expr::Var(held.clone())));
+            held
+          });
           let caught = this.async_caught(&catch.body, done.clone(), catch.inner.clone().map(|inner| *inner));
           this.scope.truncate(depth);
-          caught?
+          match held {
+            Some(held) => spliced(Expr::Block(vec![Stmt::Let { name: held, expr: resumed.clone().field("value") }]), vec![Stmt::Expr(caught?)]),
+            None => caught?,
+          }
         }
         (None, Some(done)) => Expr::Block(vec![settle(done, false, resumed.clone().field("value"))]),
         (None, None) => return Ok(ran),

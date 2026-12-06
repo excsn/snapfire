@@ -120,6 +120,29 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     result
   }
 
+  /// A destructuring declaration in a handler: its value is held in a local and each name the pattern binds reads its part of that local.
+  fn handler_destructure(&mut self, kind: js::VariableDeclarationKind, decl: &js::VariableDeclarator, rest: &[js::Statement], walk: &mut HandlerWalk) -> Lowered<()> {
+    if kind != js::VariableDeclarationKind::Const {
+      let mut names = Vec::new();
+      crate::parse::pattern_names(&decl.id, &mut names);
+      let written = written_names(rest, true);
+      if names.iter().any(|name| written.iter().chain(&self.written_after).any(|w| w == name.name.as_str())) {
+        return Err(self.lowerer.residue(decl.span, "a destructuring `let` whose names a later statement writes, in a handler"));
+      }
+    }
+    let value = match &decl.init {
+      Some(init) => self.lowerer.expr(init)?,
+      None => Expr::Lit(Lit::Null),
+    };
+    let held = self.lowerer.temp();
+    let value = match &walk.reach {
+      None => value,
+      Some(reach) => Expr::Ternary(Box::new(reach.clone()), Box::new(value), Box::new(Expr::Lit(Lit::Null))),
+    };
+    walk.out.push(Stmt::Let { name: held.clone(), expr: value });
+    bind_pattern(&mut self.lowerer, &decl.id, Expr::Var(held))
+  }
+
   /// [`Self::handler_block`]'s statements; a `const` arrow the rest calls by name is a function the calls inline, recorded in `declared` with what it shadowed.
   pub(super) fn handler_stmts(&mut self, stmts: &'p [js::Statement], walk: &mut HandlerWalk, declared: &mut Vec<(String, Option<HandlerFn<'p>>)>) -> Lowered<bool> {
     for (at, stmt) in stmts.iter().enumerate() {
@@ -127,7 +150,10 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
         js::Statement::ExpressionStatement(e) => self.handler_stmt(&e.expression, walk)?,
         js::Statement::VariableDeclaration(var) => {
           for decl in &var.declarations {
-            let js::BindingPattern::BindingIdentifier(name) = &decl.id else { return Err(self.lowerer.residue(decl.span, "a destructuring in a handler")) };
+            let js::BindingPattern::BindingIdentifier(name) = &decl.id else {
+              self.handler_destructure(var.kind, decl, &stmts[at + 1..], walk)?;
+              continue;
+            };
             let local = name.name.to_string();
             if let Some(js::Expression::ArrowFunctionExpression(arrow)) = decl.init.as_ref().map(crate::meaning::bare) {
               if var.kind == js::VariableDeclarationKind::Const && called_names(&stmts[at + 1..]).contains(&local) && !listened_names(&stmts[at + 1..]).contains(&local) {
@@ -154,7 +180,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
               }
             }
             // A local a listener or a continuation writes lasts past this step, so it is a cell under a key fresh to this run.
-            if var.kind != js::VariableDeclarationKind::Const && written_names(&stmts[at + 1..], true).contains(&local) {
+            if var.kind != js::VariableDeclarationKind::Const && (written_names(&stmts[at + 1..], true).contains(&local) || self.written_after.contains(&local)) {
               let key = self.lowerer.temp();
               walk.out.push(Stmt::Let { name: key.clone(), expr: Expr::Ext { module: "crypto".to_owned(), name: "random".to_owned(), args: vec![Expr::Lit(Lit::Int(8))] } });
               let handle = Expr::ModuleCell { key: Box::new(Expr::Var(key)), init: Box::new(Expr::Lit(Lit::Null)) };
@@ -231,7 +257,11 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
       run_join(within.then.as_ref(), walk);
       return Ok(());
     };
-    self.handler_block(&stmts[..at], walk)?;
+    let outer_written = self.written_after.len();
+    self.written_after.extend(written_names(&stmts[at..], true));
+    let before = self.handler_block(&stmts[..at], walk);
+    self.written_after.truncate(outer_written);
+    before?;
     let rest = &stmts[at + 1..];
     match &stmts[at] {
       js::Statement::IfStatement(branch) => {
@@ -266,12 +296,15 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
         }
         let caught = match (&t.handler, &t.finalizer) {
           (Some(catch), _) => {
-            let param = match catch.param.as_ref().map(|p| &p.pattern) {
-              Some(js::BindingPattern::BindingIdentifier(name)) => Some(name.name.to_string()),
-              None => None,
-              Some(other) => return Err(self.lowerer.residue(other.span(), "a `catch` parameter that is not a name")),
+            let (param, first) = crate::caught(self.lowerer.parsed, catch.param.as_ref());
+            let body = match first {
+              Some(first) => {
+                let b = self.lowerer.build();
+                b.stmts(std::iter::once(first).chain(catch.body.body.iter().map(|s| b.copy(s))))
+              }
+              None => &catch.body.body[..],
             };
-            Some(Catch { param, body: &catch.body.body[..], after: after.clone() })
+            Some(Catch { param, body, after: after.clone() })
           }
           (None, Some(_)) if within.catch.is_some() => return Err(self.lowerer.residue(t.span, "a `try` with only a `finally` inside another `try`, around an `await`")),
           (None, Some(finalizer)) => Some(Catch { param: None, body: &finalizer.body[..], after: None }),
@@ -281,19 +314,17 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
         self.async_within(&t.block.body, walk, &inner)
       }
       stmt => {
-        let (awaited, bound) = match stmt {
-          js::Statement::ExpressionStatement(e) => match crate::meaning::bare(&e.expression) {
-            js::Expression::AwaitExpression(a) => (&a.argument, None),
-            _ => return Err(self.lowerer.residue(e.span, "an `await` inside an expression of a handler; await as a statement or a `const`'s value")),
-          },
-          js::Statement::VariableDeclaration(var) => match (var.declarations.as_slice(), var.declarations.first().and_then(|d| d.init.as_ref()).map(crate::meaning::bare)) {
-            ([decl], Some(js::Expression::AwaitExpression(a))) => match &decl.id {
-              js::BindingPattern::BindingIdentifier(name) => (&a.argument, Some(name.name.to_string())),
-              _ => return Err(self.lowerer.residue(decl.span, "an awaited value bound to a pattern")),
-            },
-            _ => return Err(self.lowerer.residue(var.span, "an `await` inside an expression of a handler; await as a statement or a `const`'s value")),
-          },
-          other => return Err(self.lowerer.residue(other.span(), "an `await` inside a loop of a handler")),
+        let crate::Awaited { argument: awaited, bound, first } = match crate::awaited(self.lowerer.parsed, stmt) {
+          Ok(Some(found)) => found,
+          Ok(None) => return Err(self.lowerer.residue(stmt.span(), "an `await` inside a loop of a handler")),
+          Err((span, why)) => return Err(self.lowerer.residue(span, why)),
+        };
+        let rest: &'p [js::Statement] = match first {
+          Some(first) => {
+            let b = self.lowerer.build();
+            b.stmts(std::iter::once(first).chain(rest.iter().map(|s| b.copy(s))))
+          }
+          None => rest,
         };
         let deferred = self.lowerer.expr(awaited)?;
         let resumed = Expr::Var(RESUME.to_owned());
@@ -310,10 +341,11 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
           if let Some(catch) = &within.catch {
             cw.reach = Some(Expr::Not(Box::new(ok.clone())));
             if let Some(param) = &catch.param {
-              self.lowerer.scope.push((param.clone(), resumed.clone().field("value")));
+              let held = self.lowerer.temp();
+              cw.out.push(Stmt::Let { name: held.clone(), expr: resumed.clone().field("value") });
+              self.lowerer.scope.push((param.clone(), Expr::Var(held)));
             }
-            self.handler_block(catch.body, &mut cw)?;
-            run_join(catch.after.as_ref(), &mut cw);
+            self.async_within(catch.body, &mut cw, &Within { catch: None, then: catch.after.clone() })?;
           }
           cw.reach = Some(ok);
           self.async_within(rest, &mut cw, within)
