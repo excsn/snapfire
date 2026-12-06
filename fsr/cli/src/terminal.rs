@@ -584,17 +584,32 @@ impl Session {
 
   /// `carry` with the terminal's output in it, `useStdout().stdout`, at the size the terminal has now, as Node's `process.stdout` reads it.
   fn live(&self, carry: Value) -> Value {
-    match carry {
-      Value::Map(mut map) => {
-        if matches!(map.get(snapfire_fsr_ir::host::PROCESS), Some(Value::Str(id)) if &**id == snapfire_fsr_ir::host::TERMINAL_OUTPUT) {
-          map.insert("columns".to_owned(), Value::Int(self.size.0.into()));
-          map.insert("rows".to_owned(), Value::Int(self.size.1.into()));
-          return Value::Map(map);
-        }
-        Value::Map(map.into_iter().map(|(key, value)| (key, self.live(value))).collect())
+    let mut seen = Vec::new();
+    self.resized(&carry, &mut seen).unwrap_or(carry)
+  }
+
+  /// `value` with the terminal's size in each terminal output it holds; `None` when it holds none. Only the objects on the way down to one are rebuilt, so every other object the carry holds is the one the function was holding, which a write after the `await` reaches. `seen` holds the objects already walked, since an object may hold itself.
+  fn resized(&self, value: &Value, seen: &mut Vec<usize>) -> Option<Value> {
+    let Value::Map(map) = value else { return None };
+    if let Some(at) = value.address() {
+      if seen.contains(&at) {
+        return None;
       }
-      other => other,
+      seen.push(at);
     }
+    if matches!(map.get(snapfire_fsr_ir::host::PROCESS), Some(Value::Str(id)) if &**id == snapfire_fsr_ir::host::TERMINAL_OUTPUT) {
+      let mut output = map.clone();
+      output.insert("columns".to_owned(), Value::Int(self.size.0.into()));
+      output.insert("rows".to_owned(), Value::Int(self.size.1.into()));
+      return Some(Value::Map(output));
+    }
+    let mut rebuilt: Option<snapfire_fsr_core::ValueMap> = None;
+    for (key, held) in map.iter() {
+      if let Some(resized) = self.resized(held, seen) {
+        rebuilt.get_or_insert_with(|| map.clone()).insert(key.to_string(), resized);
+      }
+    }
+    rebuilt.map(Value::Map)
   }
 
   /// An act a handler or a block of `path`'s component issued, `components` the step's.

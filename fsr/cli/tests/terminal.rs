@@ -966,15 +966,20 @@ fn an_async_function_that_writes_a_field_of_its_parameter_before_it_awaits_chang
 }
 
 #[test]
-fn an_async_function_that_writes_a_field_of_its_parameter_after_an_await_is_refused() {
-  let page = "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\nimport { update } from \"./config\";\n\nexport default function Settings() {\n  const [last, setLast] = useState(\"none\");\n  useInput((input) => {\n    setLast(input);\n    update();\n  });\n  return <Text>{last}</Text>;\n}\n";
-  for body in ["await Promise.resolve(1);\n  config.at = \"later\";", "config.at = await Promise.resolve(\"later\");", "for (const k of [1, 2]) {\n    config.at = \"loop\";\n    await Promise.resolve(k);\n  }"] {
-    let config = format!("let shared = {{ at: \"never\" }};\n\nconst stamp = async (config: {{ at: string }}) => {{\n  {body}\n}};\n\nexport const update = async () => {{\n  await stamp(shared);\n}};\n");
+fn an_async_function_that_writes_a_field_of_its_parameter_after_an_await_writes_the_callers_object() {
+  let page = "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\nimport { update } from \"./config\";\n\nexport default function Settings() {\n  const [last, setLast] = useState(\"none\");\n  useInput(async (input) => {\n    const at = await update();\n    setLast(at);\n  });\n  return <Text>{last}</Text>;\n}\n";
+  let mut wrong = Vec::new();
+  for (body, written) in [("config.at = \"before\";\n  await Promise.resolve(1);", "before"), ("await Promise.resolve(1);\n  config.at = \"later\";", "later"), ("config.at = await Promise.resolve(\"later\");", "later"), ("for (const k of [1, 2]) {\n    config.at = \"loop\";\n    await Promise.resolve(k);\n  }", "loop")] {
+    let config = format!("let shared = {{ at: \"never\" }};\n\nconst stamp = async (config: {{ at: string }}) => {{\n  {body}\n}};\n\nexport const update = async () => {{\n  await stamp(shared);\n  return shared.at;\n}};\n");
     let app = app(page);
     std::fs::write(app.join("routes/config.ts"), config).unwrap();
-    let refused = Session::open(&app).err().unwrap_or_else(|| panic!("refused: {body}"));
-    assert!(refused.contains("after an `await`") && refused.contains("`config`"), "{body}: {refused}");
+    let mut session = Session::open(&app).unwrap_or_else(|why| panic!("{body}: {why}"));
+    let Some(Press::Input(press)) = key_event(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE)) else { panic!("u is input") };
+    session.press(&press).unwrap();
+    let seen = snapfire_fsr_terminal::render(&session.view().unwrap(), 20).lines()[0].trim_end().to_owned();
+    if seen != written { wrong.push(format!("{body} => {seen}")); }
   }
+  assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 fn app_with_loader(page: &str, loader: &str) -> std::path::PathBuf {
