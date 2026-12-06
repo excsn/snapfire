@@ -354,9 +354,11 @@ impl ComponentSet {
     }
     // A placement names its component `<this file>#<tag>` until the tree is
     // rewritten to the modules `modules` resolved.
+    // A terminal program has no browser: every component it places renders where the page does, so a function it is passed is one it calls.
+    let terminal = self.reaches(Reach::Terminal);
     let renders_in_browser = |placed: &str| {
       let module = modules.get(placed).map(String::as_str).unwrap_or(placed);
-      self.components.iter().find(|(m, _)| m == module).is_none_or(|(_, c)| c.owner.hydrates())
+      !terminal && self.components.iter().find(|(m, _)| m == module).is_none_or(|(_, c)| c.owner.hydrates())
     };
     let mut component = component;
     write_types(&mut component.render, &|placed: &str| {
