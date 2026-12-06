@@ -1362,3 +1362,9 @@ fn a_function_whose_loop_writes_its_own_local_runs_after_an_await() {
   let module = "function pick(xs: number[]): string {\n  let seen = 0;\n  for (const x of xs) {\n    seen = seen + 1;\n    if (x > 1) return `${x} after ${seen}`;\n  }\n  return \"none\";\n}\n\nasync function work(): Promise<string> {\n  const xs = await Promise.resolve([1, 2, 3]);\n  return pick(xs);\n}";
   assert_eq!(worked(module), "2 after 2");
 }
+
+#[test]
+fn a_call_on_a_standard_namespace_takes_an_awaited_argument() {
+  let module = "async function work(): Promise<string> {\n  const parsed = JSON.parse(await Promise.resolve('{\"name\":\"ok\"}'));\n  const top = Math.max(await Promise.resolve(2), 1);\n  return `${parsed.name} ${top}`;\n}";
+  assert_eq!(worked(module), "ok 2");
+}

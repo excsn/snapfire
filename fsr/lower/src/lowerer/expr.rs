@@ -673,3 +673,8 @@ impl Lowerer<'_> {
     !self.scope.iter().any(|(n, _)| n == name) && !self.globals.iter().any(|(n, _)| n == name) && self.root_of(id).is_none() && !self.cells.iter().any(|(n, _)| n == name) && matches!(self.parsed.ctxt(id), crate::Ctxt::Unresolved | crate::Ctxt::Written)
   }
 }
+
+/// Whether `name` is a standard constructor, function or namespace object, which is what it names where nothing binds it.
+pub(crate) fn standard_global(name: &str) -> bool {
+  STANDARD_FUNCTIONS.contains(&name) || STANDARD_OBJECTS.contains(&name)
+}

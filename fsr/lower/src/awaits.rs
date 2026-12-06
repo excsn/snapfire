@@ -262,7 +262,7 @@ impl<'a> Lift<'_, '_, 'a> {
         break;
       }
       self.expression(part);
-      if at < last && !settled(part) {
+      if at < last && !settled(self.desugar.scope, part) {
         self.held(part);
       }
     }
@@ -283,12 +283,12 @@ impl<'a> Lift<'_, '_, 'a> {
   }
 }
 
-/// A value nothing between its reading and an `await` can change: a literal or a name the build wrote.
-fn settled(e: &js::Expression) -> bool {
+/// A value nothing between its reading and an `await` can change: a literal, a name the build wrote or a standard global nothing binds, such as `JSON` or `Math`.
+fn settled(scope: &Scope, e: &js::Expression) -> bool {
   match e {
     js::Expression::StringLiteral(_) | js::Expression::NumericLiteral(_) | js::Expression::BooleanLiteral(_) | js::Expression::NullLiteral(_) | js::Expression::BigIntLiteral(_) => true,
     js::Expression::TemplateLiteral(t) => t.expressions.is_empty(),
-    js::Expression::Identifier(id) => id.name.starts_with("$lifted"),
+    js::Expression::Identifier(id) => id.name.starts_with("$lifted") || (scope.of(id) == crate::Ctxt::Unresolved && crate::lowerer::standard_global(id.name.as_str())),
     _ => false,
   }
 }
