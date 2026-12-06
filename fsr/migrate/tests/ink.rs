@@ -170,9 +170,27 @@ fn the_last_render_in_the_entry_is_the_page_and_the_statements_before_it_keep_th
   let (out, report) = migrate(&t);
   assert_eq!(out.text("app/routes/page.tsx").unwrap(), "import type { RootProps } from \"@generated/client\";\nimport App from \"@src/app\";\n\nexport default function Page({ config }: RootProps) {\n  return <App config={config} />;\n}\n");
   let loader = out.text("app/routes/page.loader.ts").unwrap();
-  assert!(loader.contains("\n  if (process.argv.includes('--pick')) {\n    render(<Picker onPick={() => {}} />);\n    return;\n  }\n  const config = {\n    verbose: true,\n\n    name: 'x',\n  };\n  return { config };\n}\n"), "{loader}");
+  assert!(loader.contains("\n  if (system.argv().includes('--pick')) {\n    return Response.redirect(\"/picker\");\n  }\n  const config = {\n    verbose: true,\n\n    name: 'x',\n  };\n  return { config };\n}\n"), "{loader}");
   assert!(!loader.lines().any(|l| l.ends_with(' ')), "a blank line inside a copied statement stays blank: {loader:?}");
-  assert!(report.notes.iter().any(|n| n.to_string() == "source/cli.tsx:8: `render` is called here too; a page for it waits on the terminal running more than one route"), "{:?}", report.notes);
+  assert!(!loader.contains("Picker"), "the loader imports nothing only the other page reads: {loader}");
+  assert_eq!(out.text("app/routes/picker/page.tsx").unwrap(), "import Picker from \"@src/picker\";\n\nexport default function Page() {\n  return <Picker onPick={() => {}} />;\n}\n");
+  assert!(report.notes.iter().any(|n| n.to_string() == "source/cli.tsx:8: `render` is called here too; `Picker` is the page at `/picker` and `routes/page.loader.ts` redirects to it"), "{:?}", report.notes);
+}
+
+#[test]
+fn a_render_in_another_function_is_a_page_of_its_own_with_the_redirect_left_to_write() {
+  let t = tree(&[
+    ("package.json", PACKAGE),
+    ("source/cli.tsx", "import React from 'react';\nimport {render} from 'ink';\nimport InstallPicker from './picker.js';\nimport App from './app.js';\n\nfunction choose(candidates: string[]) {\n  const sorted = candidates.slice().sort();\n  render(<InstallPicker candidates={sorted} />);\n}\n\nasync function main() {\n  const mode = 'x';\n  render(<App mode={mode} />);\n}\n\nmain();\n"),
+    ("source/picker.tsx", "export default function InstallPicker({ candidates }: { candidates: string[] }) {\n  return null;\n}\n"),
+    ("source/app.tsx", "export default function App({ mode }: { mode: string }) {\n  return null;\n}\n"),
+  ]);
+  let (out, report) = migrate(&t);
+  assert_eq!(out.text("app/routes/install-picker/page.tsx").unwrap(), "import type { InstallPickerProps } from \"@generated/client\";\nimport InstallPicker from \"@src/picker\";\n\nexport default function Page({ candidates }: InstallPickerProps) {\n  return <InstallPicker candidates={candidates} />;\n}\n");
+  let loader = out.text("app/routes/install-picker/page.loader.ts").unwrap();
+  assert!(loader.contains("export async function load({ params }: Ctx<\"/install-picker\">) {\n  const { candidates } = params;\n  const sorted = candidates.slice().sort();\n  return { candidates: sorted };\n}\n"), "{loader}");
+  assert!(out.text("app/routes/page.loader.ts").unwrap().contains("  const mode = 'x';\n  return { mode };\n"));
+  assert!(report.notes.iter().any(|n| n.to_string() == "source/cli.tsx:8: `render` is called here too; `InstallPicker` is the page at `/install-picker`, which a loader reaches with `Response.redirect(\"/install-picker\")`"), "{:?}", report.notes);
 }
 
 #[test]
@@ -226,4 +244,18 @@ fn a_commonjs_application_is_refused_naming_each_file_and_what_makes_it_commonjs
   let refused: Vec<String> = report.refusals.iter().map(ToString::to_string).collect();
   assert_eq!(refused, ["cli.js:2: `require`, which is CommonJS; fsr migrate reads ES modules, `import` and `export`", "source/game.js:1: `exports.start =`, which is CommonJS; fsr migrate reads ES modules, `import` and `export`", "ui.js:1: `require`, which is CommonJS; fsr migrate reads ES modules, `import` and `export`"], "{:?}", report.notes);
   assert!(report.passes.is_empty() && out.text("app/routes/page.tsx").is_none());
+}
+
+#[test]
+fn a_render_whose_props_come_from_what_renders_another_page_is_noted_and_no_page_is_written() {
+  let t = tree(&[
+    ("package.json", PACKAGE),
+    ("source/cli.tsx", "import React from 'react';\nimport {render} from 'ink';\nimport Picker from './picker.js';\nimport App from './app.js';\n\nfunction choose(candidates: string[]) {\n  const onPick = (picked: string) => {\n    start(picked);\n  };\n  render(<Picker candidates={candidates} onPick={onPick} />);\n}\n\nfunction start(mode: string) {\n  render(<App mode={mode} />);\n}\n\nchoose(['a']);\n"),
+    ("source/picker.tsx", "export default function Picker({ candidates, onPick }: { candidates: string[]; onPick: (picked: string) => void }) {\n  return null;\n}\n"),
+    ("source/app.tsx", "export default function App({ mode }: { mode: string }) {\n  return null;\n}\n"),
+  ]);
+  let (out, report) = migrate(&t);
+  assert!(out.text("app/routes/page.tsx").unwrap().contains("<App mode={mode} />"));
+  assert!(out.text("app/routes/picker/page.tsx").is_none() && out.text("app/routes/picker/page.loader.ts").is_none());
+  assert!(report.notes.iter().any(|n| n.to_string() == "source/cli.tsx:10: `render` is called here too; `Picker` would be the page at `/picker`, but what gives it its props renders another page, so it is left to write"), "{:?}", report.notes);
 }

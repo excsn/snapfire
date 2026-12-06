@@ -41,11 +41,17 @@ impl Pass for Layout {
     let entry = entry(tree, root);
     // An entry that declares the component it renders stays, exporting it, with the `render` call taken out.
     let kept_entry = entry.as_ref().and_then(|e| keep_entry(tree, e));
-    if let Some(e) = &entry {
-      for line in &e.earlier {
-        report.note(&e.path, *line, "`render` is called here too; a page for it waits on the terminal running more than one route");
+    // An entry that stays keeps its other `render` calls as written.
+    let others = match (&entry, kept_entry.is_some()) {
+      (Some(e), false) => e.other_pages(),
+      (Some(e), true) => {
+        for (line, ..) in &e.others {
+          report.note(&e.path, *line, "`render` is called here too; write the page it renders under `routes/` and reach it with `Response.redirect` from a loader");
+        }
+        Vec::new()
       }
-    }
+      (None, _) => Vec::new(),
+    };
     if let (Some(e), Some(text)) = (&entry, &kept_entry) {
       tree.insert(e.path.clone(), text.clone());
     }
@@ -68,10 +74,31 @@ impl Pass for Layout {
       }
     }
     let aliases = Aliases::read(tree);
+    let mut redirected = Vec::new();
     let loader = match (&entry, kept_entry.is_some()) {
-      (Some(entry), false) => loader_for(tree, &moves, &aliases, entry, report),
+      (Some(entry), false) => loader_for(tree, &moves, &aliases, entry, &others, &mut redirected, report).unwrap_or(None),
       _ => None,
     };
+    let mut other_files = Vec::new();
+    for other in &others {
+      // Every other render, the root's among them, is one this page's loader may not hold.
+      let rivals: Vec<Entry> = entry.iter().map(|root| Entry { others: Vec::new(), ..root.shallow() }).chain(others.iter().filter(|rival| rival.route != other.route).map(Entry::shallow)).collect();
+      let Ok(loader) = loader_for(tree, &moves, &aliases, other, &rivals, &mut Vec::new(), report) else {
+        report.note(&other.path, other.line, format!("`render` is called here too; `{}` would be the page at `/{}`, but what gives it its props renders another page, so it is left to write", other.component, other.route));
+        continue;
+      };
+      let Some(page) = page_for(tree, &moves, &aliases, other, false, loader.is_some(), report) else { continue };
+      let reached = match redirected.contains(&other.route) {
+        true => "and `routes/page.loader.ts` redirects to it".to_owned(),
+        false => format!(", which a loader reaches with `Response.redirect(\"/{}\")`", other.route),
+      };
+      let joined = if reached.starts_with(',') { "" } else { " " };
+      report.note(&other.path, other.line, format!("`render` is called here too; `{}` is the page at `/{}`{joined}{reached}", other.component, other.route));
+      other_files.push((format!("app/{}", other.page()), page));
+      if let Some(loader) = loader {
+        other_files.push((format!("app/{}", other.loader()), loader));
+      }
+    }
     let page = match &entry {
       Some(entry) => page_for(tree, &moves, &aliases, entry, kept_entry.is_some(), loader.is_some(), report),
       None => {
@@ -86,6 +113,9 @@ impl Pass for Layout {
     if let Some(loader) = loader {
       tree.insert("app/routes/page.loader.ts", loader);
     }
+    for (path, text) in other_files {
+      tree.insert(path, text);
+    }
   }
 }
 
@@ -95,8 +125,10 @@ struct Entry {
   line: usize,
   /// The `render` call, the last in the file.
   call: Span,
-  /// The lines of the other `render` calls in the file.
-  earlier: Vec<usize>,
+  /// The other `render` calls in the file, in order: line, call, component and what was passed.
+  others: Vec<(usize, Span, String, Passed)>,
+  /// The directory under `app/routes/` its page is written to: none for the root page.
+  route: String,
   /// The names the entry binds through awaited `import()` calls, each with its specifier and the clause that imports it statically.
   imports: Vec<(String, String, String)>,
   /// The component rendered, by the name the entry holds it under.
@@ -105,6 +137,61 @@ struct Entry {
   passed: Passed,
 }
 
+impl Entry {
+  /// Where its page, its loader and the props type `fsr build` names for them are, as a note writes them.
+  fn page(&self) -> String {
+    format!("routes/{}page.tsx", self.prefix())
+  }
+
+  fn loader(&self) -> String {
+    format!("routes/{}page.loader.ts", self.prefix())
+  }
+
+  fn props(&self) -> String {
+    crate::lift::props_name(if self.route.is_empty() { "$root" } else { &self.route })
+  }
+
+  fn prefix(&self) -> String {
+    if self.route.is_empty() { String::new() } else { format!("{}/", self.route) }
+  }
+
+  /// This entry without its other renders.
+  fn shallow(&self) -> Entry {
+    Entry { path: self.path.clone(), line: self.line, call: self.call, others: Vec::new(), route: self.route.clone(), imports: self.imports.clone(), component: self.component.clone(), passed: self.passed.clone() }
+  }
+
+  /// Each other `render` as an entry of its own, whose page answers the path its component names: `InstallPicker` is `/install-picker`.
+  fn other_pages(&self) -> Vec<Entry> {
+    let mut pages: Vec<Entry> = Vec::new();
+    for (line, call, component, passed) in &self.others {
+      let named = route_name(component);
+      let taken = |route: &str| pages.iter().any(|page| page.route == route);
+      let route = match taken(&named) {
+        false => named,
+        true => (2..).map(|n| format!("{named}-{n}")).find(|route| !taken(route)).expect("a number is free"),
+      };
+      pages.push(Entry { path: self.path.clone(), line: *line, call: *call, others: Vec::new(), route, imports: self.imports.clone(), component: component.clone(), passed: passed.clone() });
+    }
+    pages
+  }
+}
+
+/// A component's name as a route directory: `InstallPicker` is `install-picker` and `ui.Picker` is `picker`.
+fn route_name(component: &str) -> String {
+  let last = component.rsplit('.').next().unwrap_or(component);
+  let mut out = String::new();
+  for (at, c) in last.chars().enumerate() {
+    if c.is_ascii_uppercase() && at > 0 {
+      out.push('-');
+    }
+    if c.is_ascii_alphanumeric() {
+      out.push(c.to_ascii_lowercase());
+    }
+  }
+  if out.is_empty() { "page".to_owned() } else { out }
+}
+
+#[derive(Clone)]
 enum Passed {
   /// `<Root …/>` as written: its source, the prop names on the root, each prop's value as written and every name the tree reads, tags and attribute expressions alike.
   Element { text: String, props: Vec<String>, values: Vec<(String, String)>, names: Vec<String> },
@@ -128,9 +215,9 @@ fn entry(tree: &Tree, root: &str) -> Option<Entry> {
     // The root page is the last render on the straight-line path, outside every branch and callback; the first render when every one is inside a branch.
     let chosen = calls.found.iter().rposition(|(.., straight)| *straight).or_else(|| (!calls.found.is_empty()).then_some(0));
     if let Some(at) = chosen {
-      let earlier = calls.found.iter().enumerate().filter(|(i, _)| *i != at).map(|(_, (line, ..))| *line).collect();
-      let (line, call, component, passed, _) = calls.found.swap_remove(at);
-      found = Some(Entry { path: path.to_owned(), line, call, earlier, imports: calls.dynamic, component, passed });
+      let (line, call, component, passed, _) = calls.found.remove(at);
+      let others = calls.found.into_iter().map(|(line, call, component, passed, _)| (line, call, component, passed)).collect();
+      found = Some(Entry { path: path.to_owned(), line, call, others, route: String::new(), imports: calls.dynamic, component, passed });
     }
   }
   found
@@ -568,18 +655,69 @@ fn enclosing(parsed: &crate::syntax::Parsed, call: Span) -> (Vec<std::ops::Range
   (before, Vec::new(), reads.0)
 }
 
-/// `app/routes/page.loader.ts` from the entry: the statements before `render` in the function that rendered, or at the module's top level, then a `return` of what `render` passed the component, each prop as written. The imports those statements and values read come along, written as [`follow`] writes them. `None` when `render` passed nothing or spread something.
-fn loader_for(tree: &Tree, moves: &BTreeMap<String, String>, aliases: &Aliases, entry: &Entry, report: &mut Report) -> Option<String> {
-  let Passed::Element { props, values, names: value_names, .. } = &entry.passed else { return None };
-  if values.is_empty() || props.iter().any(|p| p == "...") {
-    return None;
+/// The statement that is the `render` call `call` and nothing else, with a bare `return` right after it: what a redirect to that render's page stands in place of. `None` when the call's value is used.
+fn render_statement(parsed: &crate::syntax::Parsed, call: Span) -> Option<std::ops::Range<usize>> {
+  struct Find<'p, 'a> {
+    parsed: &'p crate::syntax::Parsed<'a>,
+    call: Span,
+    found: Option<std::ops::Range<usize>>,
   }
-  let text = tree.text(&entry.path)?;
+  impl<'a> Visit<'a> for Find<'_, 'a> {
+    fn visit_statements(&mut self, stmts: &oxc_allocator::Vec<'a, Statement<'a>>) {
+      for (at, stmt) in stmts.iter().enumerate() {
+        let Statement::ExpressionStatement(only) = stmt else { continue };
+        if only.expression.span() != self.call {
+          continue;
+        }
+        let end = match stmts.get(at + 1) {
+          Some(Statement::ReturnStatement(after)) if after.argument.is_none() => after.span.end,
+          _ => only.span.end,
+        };
+        self.found = Some(self.parsed.range(Span::new(only.span.start, end)));
+      }
+      walk::walk_statements(self, stmts);
+    }
+  }
+  let mut find = Find { parsed, call, found: None };
+  find.visit_program(&parsed.program);
+  find.found
+}
+
+/// `app/routes/page.loader.ts` from the entry: the statements before `render` in the function that rendered, or at the module's top level, then a `return` of what `render` passed the component, each prop as written. The imports those statements and values read come along, written as [`follow`] writes them. `None` when `render` passed nothing or spread something.
+fn loader_for(tree: &Tree, moves: &BTreeMap<String, String>, aliases: &Aliases, entry: &Entry, others: &[Entry], redirected: &mut Vec<String>, report: &mut Report) -> Result<Option<String>, HoldsRender> {
+  let Passed::Element { props, values, names: value_names, .. } = &entry.passed else { return Ok(None) };
+  if values.is_empty() || props.iter().any(|p| p == "...") {
+    return Ok(None);
+  }
+  let Some(text) = tree.text(&entry.path) else { return Ok(None) };
   let allocator = Allocator::default();
-  let parsed = parse(&allocator, &entry.path, text).ok()?;
+  let Ok(parsed) = parse(&allocator, &entry.path, text) else { return Ok(None) };
   let (before, params, mut names) = enclosing(&parsed, entry.call);
   names.extend(value_names.iter().cloned());
   let carried = carried_declarations(&parsed, entry.call, &mut names);
+  // Another `render` among these statements is where the entry chose that page: a redirect to it.
+  let mut redirects: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+  for other in others {
+    let within = |ranges: &[std::ops::Range<usize>], at: &std::ops::Range<usize>| ranges.iter().any(|range| range.start <= at.start && at.end <= range.end);
+    let call = parsed.range(other.call);
+    let Some(at) = render_statement(&parsed, other.call).filter(|at| within(&before, at)) else {
+      // A page other than the root is written only with a loader that holds no `render`.
+      if !entry.route.is_empty() && (within(&before, &call) || within(&carried, &call)) {
+        return Err(HoldsRender);
+      }
+      continue;
+    };
+    {
+      redirects.push((at, format!("return Response.redirect(\"/{}\");", other.route)));
+      redirected.push(other.route.clone());
+      // What only the replaced `render` read is no longer read here.
+      let gone: Vec<&String> = std::iter::once(&other.component).chain(match &other.passed {
+        Passed::Element { names, .. } => names.iter(),
+        _ => [].iter(),
+      }).collect();
+      names.retain(|name| !gone.contains(&name) || value_names.contains(name));
+    }
+  }
   let mut imports = Vec::new();
   for (local, spec, clause) in imports_of(&parsed).into_iter().chain(entry.imports.iter().cloned()) {
     if matches!(spec.as_str(), "ink" | "react" | "react/jsx-runtime") || local == entry.component || !names.contains(&local) {
@@ -587,17 +725,23 @@ fn loader_for(tree: &Tree, moves: &BTreeMap<String, String>, aliases: &Aliases, 
     }
     match follow(tree, moves, aliases, entry, &spec) {
       Ok(module) => imports.push(format!("import {clause} from \"{module}\";")),
-      Err(why) => report.note(&entry.path, entry.line, format!("`{local}` comes from {why}, so `routes/page.loader.ts` does not import it")),
+      Err(why) => report.note(&entry.path, entry.line, format!("`{local}` comes from {why}, so `{}` does not import it", entry.loader())),
     }
   }
   let mut body = String::new();
   if !params.is_empty() {
     body.push_str(&format!("  const {{ {} }} = params;\n", params.join(", ")));
-    report.note(&entry.path, entry.line, format!("the function that rendered took {}, read from `params` in `routes/page.loader.ts`", listed(&params)));
+    report.note(&entry.path, entry.line, format!("the function that rendered took {}, read from `params` in `{}`", listed(&params), entry.loader()));
   }
   for range in before {
     let indent = text[..range.start].rsplit('\n').next().map(|l| l.len() - l.trim_start().len()).unwrap_or(0);
-    for (i, line) in text[range].lines().enumerate() {
+    let mut written = text[range.clone()].to_owned();
+    let mut inside: Vec<&(std::ops::Range<usize>, String)> = redirects.iter().filter(|(at, _)| range.start <= at.start && at.end <= range.end).collect();
+    inside.sort_by_key(|(at, _)| std::cmp::Reverse(at.start));
+    for (at, redirect) in inside {
+      written.replace_range(at.start - range.start..at.end - range.start, redirect);
+    }
+    for (i, line) in written.lines().enumerate() {
       let line = if i == 0 { line.trim_start() } else { line.get(indent..).unwrap_or(line.trim_start()) };
       if !line.trim().is_empty() {
         body.push_str("  ");
@@ -618,9 +762,12 @@ fn loader_for(tree: &Tree, moves: &BTreeMap<String, String>, aliases: &Aliases, 
     out.push_str(&text[range]);
     out.push('\n');
   }
-  out.push_str(&format!("\nexport async function load({{ params }}: {}) {{\n{body}}}\n", ctx_type("app/routes/page.loader.ts")));
-  Some(out)
+  out.push_str(&format!("\nexport async function load({{ params }}: {}) {{\n{body}}}\n", ctx_type(&format!("app/{}", entry.loader()))));
+  Ok(Some(out))
 }
+
+/// The statements a loader would be written from hold another page's `render`, which no loader can.
+struct HoldsRender;
 
 /// The top-level declarations of the entry that `names` read, a function, a class or a `const` or `let`, and each one those read in turn, in source order, as byte ranges of its text; what they read is added to `names`. The declaration holding the `render` call at `call` stays behind.
 fn carried_declarations(parsed: &crate::syntax::Parsed, call: Span, names: &mut Vec<String>) -> Vec<std::ops::Range<usize>> {
@@ -683,13 +830,13 @@ fn page_for(tree: &Tree, moves: &BTreeMap<String, String>, aliases: &Aliases, en
     follow(tree, moves, aliases, entry, spec)
   };
   let Some((_, root_spec, root_clause)) = imports.iter().find(|(local, _, _)| *local == entry.component).cloned() else {
-    report.note(&entry.path, entry.line, format!("`render` renders `{}`, which the file does not import, so `routes/page.tsx` was not written", entry.component));
+    report.note(&entry.path, entry.line, format!("`render` renders `{}`, which the file does not import, so `{}` was not written", entry.component, entry.page()));
     return None;
   };
   let root_module = match follow(&root_spec, report) {
     Ok(module) => module,
     Err(why) => {
-      report.note(&entry.path, entry.line, format!("`render` renders `{}` from {why}, so `routes/page.tsx` was not written", entry.component));
+      report.note(&entry.path, entry.line, format!("`render` renders `{}` from {why}, so `{}` was not written", entry.component, entry.page()));
       return None;
     }
   };
@@ -720,8 +867,9 @@ fn page_for(tree: &Tree, moves: &BTreeMap<String, String>, aliases: &Aliases, en
     if let Passed::Element { values, .. } = &entry.passed {
       let names: Vec<String> = values.iter().map(|(name, _)| name.clone()).collect();
       let attrs: Vec<String> = names.iter().map(|name| format!("{name}={{{name}}}")).collect();
-      report.note(&entry.path, entry.line, format!("`render` passed `{}` the props {}; `routes/page.loader.ts` returns them from the entry's statements and `routes/page.tsx` gives them to `{}`", entry.component, listed(&names), entry.component));
-      return Some(format!("import type {{ RootProps }} from \"@generated/client\";\nimport {root_clause} from \"{root_module}\";\n\nexport default function Page({{ {} }}: RootProps) {{\n  return <{} {} />;\n}}\n", names.join(", "), entry.component, attrs.join(" ")));
+      report.note(&entry.path, entry.line, format!("`render` passed `{}` the props {}; `{}` returns them from the entry's statements and `{}` gives them to `{}`", entry.component, listed(&names), entry.loader(), entry.page(), entry.component));
+      let props = entry.props();
+      return Some(format!("import type {{ {props} }} from \"@generated/client\";\nimport {root_clause} from \"{root_module}\";\n\nexport default function Page({{ {} }}: {props}) {{\n  return <{} {} />;\n}}\n", names.join(", "), entry.component, attrs.join(" ")));
     }
   }
   let mut root = entry.component.clone();
@@ -734,10 +882,10 @@ fn page_for(tree: &Tree, moves: &BTreeMap<String, String>, aliases: &Aliases, en
   match &entry.passed {
     Passed::Element { props, .. } | Passed::Props(props) if !props.is_empty() => {
       let word = if props.len() == 1 { "prop" } else { "props" };
-      report.note(&entry.path, entry.line, format!("`render` passed `{}` the {word} {}, read from the command line; `routes/page.tsx` renders it without them", entry.component, listed(props)));
+      report.note(&entry.path, entry.line, format!("`render` passed `{}` the {word} {}, read from the command line; `{}` renders it without them", entry.component, listed(props), entry.page()));
     }
     Passed::Arguments(n) if *n > 0 => {
-      report.note(&entry.path, entry.line, format!("`render` called `{}` with {n} argument{}, read from the command line; `routes/page.tsx` renders it without them", entry.component, if *n == 1 { "" } else { "s" }));
+      report.note(&entry.path, entry.line, format!("`render` called `{}` with {n} argument{}, read from the command line; `{}` renders it without them", entry.component, if *n == 1 { "" } else { "s" }, entry.page()));
     }
     _ => {}
   }

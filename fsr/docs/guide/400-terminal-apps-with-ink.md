@@ -153,6 +153,8 @@ The sources under `source/` or `src/` go to `app/src/` and a top-level `test.ts`
 
 When `render` passed the component props, `app/routes/page.loader.ts` is written as well: the statements before `render` in the function that rendered become the loader's body and each prop becomes a field of its return, which the page gives to the component from `RootProps`. A function, class or constant the entry declares at its top level comes along when those statements read it, with whatever it reads in turn. The loader runs once when the terminal opens, with the command line after `--` as `params`, so `fsr dev app -- --limit 3` reaches it as `params.limit`.
 
+An entry that calls `render` in more than one place has more than one page. The last `render` on the entry's straight path is the root page. Each other one is written as a page of its own under the route its component names, `routes/install-picker/` for `<InstallPicker />`, with a loader from the statements before it. Where that `render` stood among the root loader's statements, the loader returns `Response.redirect("/install-picker")` in its place. A `render` inside another function is written as a page too and noted with its path, for a loader of yours to redirect to. When the statements that give that page its props render another page themselves, no page is written and the note says so.
+
 ```tsx
 import Ui from "@src/ui";
 
