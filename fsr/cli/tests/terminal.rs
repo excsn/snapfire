@@ -1241,3 +1241,55 @@ fn a_loader_fetches_before_the_page_draws() {
   let mut session = Session::open(&app_with_loader(page, &loader)).unwrap_or_else(|why| panic!("{why}"));
   assert_eq!(snapfire_fsr_terminal::render(&session.view().unwrap(), 30).lines()[0].trim_end(), "loaded");
 }
+
+/// A page whose effect shows what `download(url)` resolves to, `download` a module async function holding `inner` inside a `try` that awaits `fetch`.
+fn nested_try_page(base: &str, inner: &str) -> String {
+  format!("import {{ useEffect, useState }} from \"react\";\nimport {{ Text }} from \"@snapfire/fsr/terminal/ink\";\n\nasync function download(url: string): Promise<string> {{\n  try {{\n    const response = await fetch(url);\n    if (response.status === 404) {{\n      throw new Error(\"not found\");\n    }}\n    const data = await response.json();\n    let note = \"none\";\n{inner}\n    return `${{data.name}} ${{note}}`;\n  }} catch (error) {{\n    return `failed: ${{(error as Error).message}}`;\n  }}\n}}\n\nexport default function Page() {{\n  const [text, setText] = useState(\"waiting\");\n  useEffect(() => {{\n    const run = async () => {{\n      setText(await download(\"{base}/\"));\n    }};\n    run();\n  }}, []);\n  return <Text>{{text}}</Text>;\n}}\n")
+}
+
+/// The first line of `session` once every service call it makes is answered, along with each call those answers lead to.
+fn answered_line(session: &mut Session) -> String {
+  session.view().unwrap();
+  loop {
+    let calls = session.take_calls();
+    if calls.is_empty() {
+      break;
+    }
+    for call in calls {
+      let answer = call.perform(session.services());
+      session.answer(call, answer).unwrap();
+    }
+  }
+  snapfire_fsr_terminal::render(&session.view().unwrap(), 40).lines()[0].trim_end().to_owned()
+}
+
+#[test]
+fn a_try_that_awaits_inside_another_catches_its_own_rejection_and_goes_on_under_the_outer() {
+  let base = answering(r#"{"name":"fetched"}"#);
+  let inner = "    try {\n      await Promise.reject(new Error(\"inner\"));\n      note = \"missed\";\n    } catch (e) {\n      note = (e as Error).message;\n    }";
+  let mut session = Session::open(&app(&nested_try_page(&base, inner))).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(answered_line(&mut session), "fetched inner");
+}
+
+#[test]
+fn a_throw_after_a_try_that_awaits_inside_another_reaches_the_outer_catch() {
+  let base = answering(r#"{"name":"fetched"}"#);
+  let inner = "    try {\n      await Promise.resolve(1);\n    } catch {\n      note = \"wrong\";\n    }\n    throw new Error(\"late\");";
+  let mut session = Session::open(&app(&nested_try_page(&base, inner))).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(answered_line(&mut session), "failed: late");
+}
+
+#[test]
+fn a_rejection_in_the_catch_of_a_try_inside_another_reaches_the_outer_catch() {
+  let base = answering(r#"{"name":"fetched"}"#);
+  let inner = "    try {\n      await Promise.reject(new Error(\"inner\"));\n    } catch {\n      await Promise.reject(new Error(\"again\"));\n    }";
+  let mut session = Session::open(&app(&nested_try_page(&base, inner))).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(answered_line(&mut session), "failed: again");
+}
+
+#[test]
+fn a_throw_after_an_await_in_a_try_reaches_its_catch() {
+  let page = "import { useEffect, useState } from \"react\";\nimport { Text } from \"@snapfire/fsr/terminal/ink\";\n\nasync function check(): Promise<string> {\n  try {\n    const n = await Promise.resolve(404);\n    if (n === 404) {\n      throw new Error(\"not found\");\n    }\n    return \"found\";\n  } catch (error) {\n    return `failed: ${(error as Error).message}`;\n  }\n}\n\nexport default function Page() {\n  const [text, setText] = useState(\"waiting\");\n  useEffect(() => {\n    const run = async () => {\n      setText(await check());\n    };\n    run();\n  }, []);\n  return <Text>{text}</Text>;\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(answered_line(&mut session), "failed: not found");
+}

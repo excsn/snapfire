@@ -123,6 +123,18 @@ pub(crate) fn block_to_expr_from(lowerer: &mut Lowerer<'_>, stmts: &[js::Stateme
   result
 }
 
+/// [`block_to_expr_from`] with each `return v` as `[v]`, so a path that ends without one, `null`, tells itself apart from one that returns.
+pub(crate) fn wrapped_paths(lowerer: &mut Lowerer<'_>, stmts: &[js::Statement], floor: usize) -> Lowered<Expr> {
+  let (depth, cells) = (lowerer.scope.len(), lowerer.cells.len());
+  let wrapped = std::mem::replace(&mut lowerer.wrapped_returns, true);
+  let refs: Vec<&js::Statement> = stmts.iter().collect();
+  let result = block_to_expr_inner(lowerer, &refs, floor);
+  lowerer.wrapped_returns = wrapped;
+  lowerer.scope.truncate(depth);
+  lowerer.cells.truncate(cells);
+  result
+}
+
 /// Statements as the value each path returns: a branch with a `return` in it is a ternary over the paths through it and what follows, a write to a local rebinds it, a path that ends without a `return` is `null`.
 pub(super) fn block_to_expr_inner(lowerer: &mut Lowerer<'_>, stmts: &[&js::Statement], floor: usize) -> Lowered<Expr> {
   let Some((first, rest)) = stmts.split_first() else {

@@ -743,8 +743,30 @@ struct AsyncCatch<'a> {
   param: Option<String>,
   body: &'a [js::Statement<'a>],
   covers: usize,
-  /// The catch over `body`'s first statements: a `finally` that runs before what the body throws goes on.
+  /// The catch over `body`'s statements: a `finally` that runs before what the body throws goes on. Without one it is the catch of the `try` around this one.
   inner: Option<Box<AsyncCatch<'a>>>,
+  /// The catch of the `try` around this one, counted in the same statements: it covers those past the first `covers`.
+  outer: Option<Box<AsyncCatch<'a>>>,
+}
+
+impl<'a> AsyncCatch<'a> {
+  /// The catch over statement `at`: this one while it covers it, otherwise the nearest around it that does.
+  fn over(self, at: usize) -> Option<AsyncCatch<'a>> {
+    match at < self.covers {
+      true => Some(self),
+      false => self.outer.and_then(|outer| outer.over(at)),
+    }
+  }
+
+  /// This catch and those around it counted in the statements that stand for the ones from `at` on: `added` in place of statement `at`, then those after it. One that covers none of them is dropped.
+  fn moved(self, at: usize, added: usize) -> Option<AsyncCatch<'a>> {
+    let outer = self.outer.and_then(|outer| outer.moved(at, added)).map(Box::new);
+    let covers = (self.covers + added).saturating_sub(at + 1);
+    match covers {
+      0 => outer.map(|outer| *outer),
+      covers => Some(AsyncCatch { covers, outer, ..self }),
+    }
+  }
 }
 
 /// A loop that awaits, taken apart for [`Lowerer::awaiting_loop_in`]: the statements that set it up, its test, one pass (the body, then the step) and what a `for...of` runs over.

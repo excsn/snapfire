@@ -287,6 +287,37 @@ pub(crate) fn loop_exits(stmt: &js::Statement) -> bool {
   found.0
 }
 
+/// The names `stmts` assign or update, outside the functions inside them, each once.
+pub(crate) fn written_names(stmts: &[js::Statement]) -> Vec<String> {
+  struct Written(Vec<String>);
+  impl Written {
+    fn note(&mut self, name: &str) {
+      if !self.0.iter().any(|held| held == name) {
+        self.0.push(name.to_owned());
+      }
+    }
+  }
+  impl<'a> oxc_ast_visit::Visit<'a> for Written {
+    fn visit_assignment_expression(&mut self, assign: &js::AssignmentExpression<'a>) {
+      if let js::AssignmentTarget::AssignmentTargetIdentifier(id) = &assign.left {
+        self.note(id.name.as_str());
+      }
+      oxc_ast_visit::walk::walk_assignment_expression(self, assign);
+    }
+    fn visit_update_expression(&mut self, update: &js::UpdateExpression<'a>) {
+      if let js::SimpleAssignmentTarget::AssignmentTargetIdentifier(id) = &update.argument {
+        self.note(id.name.as_str());
+      }
+      oxc_ast_visit::walk::walk_update_expression(self, update);
+    }
+    fn visit_arrow_function_expression(&mut self, _: &js::ArrowFunctionExpression<'a>) {}
+    fn visit_function(&mut self, _: &js::Function<'a>, _: oxc_syntax::scope::ScopeFlags) {}
+  }
+  let mut written = Written(Vec::new());
+  stmts.iter().for_each(|stmt| oxc_ast_visit::Visit::visit_statement(&mut written, stmt));
+  written.0
+}
+
 pub(crate) fn awaits(stmt: &js::Statement) -> bool {
   struct Awaits(bool);
   impl<'a> oxc_ast_visit::Visit<'a> for Awaits {
