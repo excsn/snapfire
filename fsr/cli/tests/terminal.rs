@@ -1510,3 +1510,14 @@ fn a_page_that_does_not_lower_is_refused_for_what_neither_pass_takes() {
   let refused = Session::open(&app(&page)).err().expect("`mystery` is declared nowhere");
   assert!(refused.contains("`mystery`"), "{refused}");
 }
+
+#[test]
+fn an_enum_is_the_object_of_its_members_with_numbers_read_back_by_value() {
+  let kinds = "export enum Menu {\n  THEMES = 'Themes',\n  MISC = 'Misc',\n}\n\nexport enum Level {\n  Low,\n  Mid = 5,\n  High,\n  Mask = 1 << 3,\n  Both = Low | Mask,\n}\n";
+  let page = "import { useState } from \"react\";\nimport { Text } from \"@snapfire/fsr/terminal/ink\";\nimport { Level, Menu } from \"@src/kinds\";\n\nenum Local {\n  On = 'on',\n}\n\nexport default function Page() {\n  const [view] = useState<Menu>(Menu.MISC);\n  return (\n    <Text>\n      {Menu.THEMES} {Level.Low} {Level.High} {Level.Mask} {Level.Both} {Level[6]} {Object.keys(Menu).join(\",\")} {view === Menu.MISC ? \"misc\" : \"other\"} {Local.On}\n    </Text>\n  );\n}\n";
+  let app = app(page);
+  std::fs::create_dir_all(app.join("src")).unwrap();
+  std::fs::write(app.join("src/kinds.ts"), kinds).unwrap();
+  let mut session = Session::open(&app).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut session), "Themes 0 6 8 8 High THEMES,MISC misc on");
+}

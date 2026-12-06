@@ -35,10 +35,104 @@ pub(super) fn find_value<'a>(parsed: &'a Parsed<'a>, name: &str) -> Option<Globa
           }
         }
       }
+      js::Declaration::TSEnumDeclaration(declared) if declared.id.name.as_str() == name && !declared.declare => return enum_object(parsed, declared).map(Global::Const),
       _ => {}
     }
   }
   None
+}
+
+/// What an `enum` is as a value: an object with each member under its name and each numeric member's name under its number, as TypeScript writes one. `None` when a member's value is not a constant the build can work out: a literal, an earlier member or arithmetic over those.
+fn enum_object<'a>(parsed: &'a Parsed<'a>, declared: &js::TSEnumDeclaration<'a>) -> Option<&'a js::Expression<'a>> {
+  let b = crate::syntax::Build::new(parsed.arena());
+  let ast = b.ast();
+  let span = declared.span;
+  let text = |value: &str| js::Expression::new_string_literal(span, b.str(value), None, &ast);
+  let key = |name: &str| js::PropertyKey::from(text(name));
+  let mut known: Vec<(String, EnumValue)> = Vec::new();
+  let mut next = Some(0.0);
+  let mut props = Vec::new();
+  for member in &declared.body.members {
+    let member_name = match &member.id {
+      js::TSEnumMemberName::Identifier(id) => id.name.to_string(),
+      js::TSEnumMemberName::String(literal) | js::TSEnumMemberName::ComputedString(literal) => crate::lossy(literal.value),
+      js::TSEnumMemberName::ComputedTemplateString(_) => return None,
+    };
+    let value = match &member.initializer {
+      Some(initializer) => enum_constant(initializer, declared.id.name.as_str(), &known)?,
+      None => EnumValue::Number(next?),
+    };
+    let written = match &value {
+      EnumValue::Number(n) => {
+        next = Some(n + 1.0);
+        let shown = if n.fract() == 0.0 && n.abs() < 1e15 { format!("{}", *n as i64) } else { n.to_string() };
+        props.push(js::ObjectPropertyKind::new_object_property(span, js::PropertyKind::Init, key(&shown), text(&member_name), false, false, &ast));
+        b.number(*n, span)
+      }
+      EnumValue::Text(value) => {
+        next = None;
+        text(value)
+      }
+    };
+    props.push(js::ObjectPropertyKind::new_object_property(span, js::PropertyKind::Init, key(&member_name), written, false, false, &ast));
+    known.push((member_name, value));
+  }
+  Some(b.alloc(js::Expression::new_object_expression(span, b.vec(props), &ast)))
+}
+
+/// A member's value once worked out.
+#[derive(Clone)]
+enum EnumValue {
+  Number(f64),
+  Text(String),
+}
+
+/// The constant `e` is in the enum `of`, whose earlier members are `known`: a literal, an earlier member by its name or as `Enum.Member`. Arithmetic and joining over those count too.
+fn enum_constant(e: &js::Expression, of: &str, known: &[(String, EnumValue)]) -> Option<EnumValue> {
+  let member = |name: &str| known.iter().rev().find(|(held, _)| held == name).map(|(_, value)| value.clone());
+  match crate::meaning::bare(e) {
+    js::Expression::NumericLiteral(n) => Some(EnumValue::Number(n.value)),
+    js::Expression::StringLiteral(s) => Some(EnumValue::Text(crate::lossy(s.value))),
+    js::Expression::TemplateLiteral(t) if t.expressions.is_empty() => Some(EnumValue::Text(t.quasis.iter().map(|quasi| quasi.value.cooked.as_ref().map(|cooked| crate::lossy(*cooked)).unwrap_or_default()).collect())),
+    js::Expression::Identifier(id) => member(id.name.as_str()),
+    js::Expression::StaticMemberExpression(m) if matches!(&m.object, js::Expression::Identifier(id) if id.name.as_str() == of) => member(m.property.name.as_str()),
+    js::Expression::UnaryExpression(unary) => match (unary.operator, enum_constant(&unary.argument, of, known)?) {
+      (js::UnaryOperator::UnaryNegation, EnumValue::Number(n)) => Some(EnumValue::Number(-n)),
+      (js::UnaryOperator::UnaryPlus, EnumValue::Number(n)) => Some(EnumValue::Number(n)),
+      (js::UnaryOperator::BitwiseNot, EnumValue::Number(n)) => Some(EnumValue::Number(f64::from(!(n as i64 as i32)))),
+      _ => None,
+    },
+    js::Expression::BinaryExpression(binary) => {
+      let (left, right) = (enum_constant(&binary.left, of, known)?, enum_constant(&binary.right, of, known)?);
+      let shown = |value: &EnumValue| match value {
+        EnumValue::Number(n) if n.fract() == 0.0 && n.abs() < 1e15 => format!("{}", *n as i64),
+        EnumValue::Number(n) => n.to_string(),
+        EnumValue::Text(text) => text.clone(),
+      };
+      let (a, c) = match (&left, &right) {
+        (EnumValue::Number(a), EnumValue::Number(c)) => (*a, *c),
+        _ if binary.operator == js::BinaryOperator::Addition => return Some(EnumValue::Text(format!("{}{}", shown(&left), shown(&right)))),
+        _ => return None,
+      };
+      let (whole, other) = (a as i64 as i32, c as i64 as i32);
+      Some(EnumValue::Number(match binary.operator {
+        js::BinaryOperator::Addition => a + c,
+        js::BinaryOperator::Subtraction => a - c,
+        js::BinaryOperator::Multiplication => a * c,
+        js::BinaryOperator::Division => a / c,
+        js::BinaryOperator::Remainder => a % c,
+        js::BinaryOperator::Exponential => a.powf(c),
+        js::BinaryOperator::ShiftLeft => f64::from(whole.wrapping_shl(other as u32 & 31)),
+        js::BinaryOperator::ShiftRight => f64::from(whole.wrapping_shr(other as u32 & 31)),
+        js::BinaryOperator::ShiftRightZeroFill => f64::from((whole as u32).wrapping_shr(other as u32 & 31)),
+        js::BinaryOperator::BitwiseOR => f64::from(whole | other),
+        js::BinaryOperator::BitwiseAnd => f64::from(whole & other),
+        js::BinaryOperator::BitwiseXOR => f64::from(whole ^ other),
+        _ => return None,
+      }))
+    }
+    _ => None,
+  }
 }
 
 /// The module's top-level `let` and `const` declarations with a value that is not a function, in order: each name, its initialiser and whether a function in the module writes it.
