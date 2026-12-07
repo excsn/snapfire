@@ -60,12 +60,13 @@ struct Link {
   inline: Option<Inline>,
 }
 
-/// An arrow callback written in place, with at most one parameter and a block that returns nothing: its parameter as written, the parameter's name and type when it is a name. Then its statements, a line each.
+/// An arrow callback written in place, with at most one parameter and a block: its parameter as written, the parameter's name and type when it is a name. Then its statements, a line each. `returns` says whether one of them is a `return`.
 struct Inline {
   binding: Option<String>,
   name: Option<String>,
   ty: Option<String>,
   body: Vec<String>,
+  returns: bool,
 }
 
 struct Walker<'p, 'a> {
@@ -132,14 +133,11 @@ impl<'a> Walker<'_, 'a> {
     }
     let Expression::ArrowFunctionExpression(arrow) = e.without_parentheses() else { return None };
     let js::ArrowFunctionBody::FunctionBody(block) = &arrow.body else { return None };
-    if arrow.r#async || arrow.params.items.len() > 1 || arrow.params.rest.is_some() {
+    if arrow.params.items.len() > 1 || arrow.params.rest.is_some() {
       return None;
     }
     let mut returns = Returns(false);
     block.statements.iter().for_each(|stmt| returns.visit_statement(stmt));
-    if returns.0 {
-      return None;
-    }
     let param = arrow.params.items.first();
     if param.is_some_and(|p| p.initializer.is_some()) {
       return None;
@@ -162,10 +160,11 @@ impl<'a> Walker<'_, 'a> {
       }),
       ty: param.and_then(|p| p.type_annotation.as_ref()).map(|ty| self.source(ty.type_annotation.span()).to_owned()),
       body,
+      returns: returns.0,
     })
   }
 
-  /// The statements of a chain that is a statement of its own, `base.then(…)…`, each `then` in turn with a `catch` and a `finally` after them as a `try`: an arrow written in place runs as its own statements and a named callback is called. `None` for a chain of another shape, which [`Self::written`] writes with each callback bound to a name.
+  /// The statements of a chain that is a statement of its own, `base.then(…)…`, each `then` in turn with a `catch` and a `finally` after them as a `try`: an arrow written in place runs as its own statements and a named callback is called. A `return` ends the function the statements stand in, which is what it does to the chain only in the last `then` and in a `catch`, so an arrow that returns anywhere else is not written in place. `None` for a chain of another shape, which [`Self::written`] writes with each callback bound to a name.
   fn floating(&mut self, base: &str, links: &[Link]) -> Option<Vec<String>> {
     let plain = |callback: &str| callback.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$' || c == '.');
     let block = |tried: Vec<String>, clause: &str, handled: Vec<String>| -> Vec<String> {
@@ -186,8 +185,8 @@ impl<'a> Walker<'_, 'a> {
     };
     let mut lines = Vec::new();
     let mut value = Some(format!("await {base}"));
-    for link in &links[..thens] {
-      match (&link.inline, &link.callback) {
+    for (at, link) in links[..thens].iter().enumerate() {
+      match (link.inline.as_ref().filter(|inline| !inline.returns || at + 1 == thens), &link.callback) {
         (Some(inline), _) => {
           let held = value.take().unwrap_or_else(|| "undefined".to_owned());
           match &inline.binding {
@@ -224,7 +223,7 @@ impl<'a> Walker<'_, 'a> {
     }
     if let Some(link) = finally {
       let handled = match (&link.inline, &link.callback) {
-        (Some(Inline { binding: None, body, .. }), _) => body.clone(),
+        (Some(Inline { binding: None, body, returns: false, .. }), _) => body.clone(),
         (None, Some(callback)) if plain(callback) => vec![format!("await {callback}();")],
         (None, None) => Vec::new(),
         _ => return None,

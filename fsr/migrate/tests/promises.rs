@@ -72,9 +72,17 @@ fn a_statement_chain_calls_a_named_callback_and_takes_a_catch_and_a_finally() {
 }
 
 #[test]
-fn a_statement_chain_whose_callback_returns_keeps_the_callback_as_a_function() {
-  let source = "export async function start(read, use) {\n  read().then((r) => {\n    if (!r) return;\n    use(r);\n  });\n}\n";
+fn a_statement_chain_whose_callback_returns_to_another_then_keeps_the_callback_as_a_function() {
+  let source = "export async function start(read, use) {\n  read().then((r) => {\n    if (!r) return 0;\n    return r;\n  }).then(use);\n}\n";
   let (out, notes) = migrated(source);
-  assert_eq!(out, "export async function start(read, use) {\n  void (async () => {\n    const $then1 = (r) => {\n    if (!r) return;\n    use(r);\n  };\n    await $then1(await read());\n  })();\n}\n", "{notes:?}");
+  assert_eq!(out, "export async function start(read, use) {\n  void (async () => {\n    const $then1 = (r) => {\n    if (!r) return 0;\n    return r;\n  };\n    await use(await $then1(await read()));\n  })();\n}\n", "{notes:?}");
+  assert!(notes.is_empty(), "{notes:?}");
+}
+
+#[test]
+fn the_last_then_of_a_statement_chain_runs_as_its_own_statements_when_it_returns_or_is_async() {
+  let source = "export function start(read, use, clear, fail) {\n  read().then(async (r) => {\n    if (!r) {\n      use(null);\n      return;\n    }\n    await clear();\n    use(r);\n  });\n  read().then((r) => {\n    if (!r) return;\n    use(r);\n  }).catch((e) => {\n    if (!e) return;\n    fail(e);\n  });\n}\n";
+  let (out, notes) = migrated(source);
+  assert_eq!(out, "export function start(read, use, clear, fail) {\n  void (async () => {\n    const r = await read();\n    if (!r) {\n      use(null);\n      return;\n    }\n    await clear();\n    use(r);\n  })();\n  void (async () => {\n    try {\n      const r = await read();\n      if (!r) return;\n      use(r);\n    } catch (e: any) {\n      if (!e) return;\n      fail(e);\n    }\n  })();\n}\n", "{notes:?}");
   assert!(notes.is_empty(), "{notes:?}");
 }
