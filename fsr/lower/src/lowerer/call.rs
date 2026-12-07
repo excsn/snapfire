@@ -160,7 +160,7 @@ impl<'a> Lowerer<'a> {
       return self.expr(&crate::syntax::arg_expr(&named));
     }
     let math = (callee).as_member_expression().is_some_and(|m| matches!(m.object(), js::Expression::Identifier(id) if id.name.as_str() == "Math"));
-    let applied = matches!(callee, js::Expression::Identifier(id) if self.scope.iter().any(|(n, _)| *n == id.name.as_str()) || self.local_fns.iter().any(|(n, _)| *n == id.name.as_str()) || self.globals.iter().any(|(n, _)| *n == id.name.as_str()))
+    let applied = matches!(callee, js::Expression::Identifier(id) if self.scope.iter().any(|(n, _)| *n == id.name.as_str()) || self.local_fn(id.name.as_str()).is_some() || self.globals.iter().any(|(n, _)| *n == id.name.as_str()))
       || matches!(crate::meaning::bare(callee), js::Expression::ArrowFunctionExpression(_) | js::Expression::FunctionExpression(_));
     let spreads_itself = callee.as_member_expression().is_some_and(|m| matches!(crate::syntax::prop(m), crate::syntax::MemberProp::Ident(p) if SPREADS.contains(&p.name.as_str())));
     for arg in &call.arguments {
@@ -175,8 +175,8 @@ impl<'a> Lowerer<'a> {
     if let js::Expression::Identifier(id) = callee {
       let name = id.name.as_str();
       if !self.scope.iter().any(|(n, _)| n == name) && self.root_of(id).is_none() {
-        if let Some(function) = self.local_fns.iter().rev().find(|(n, _)| n == name).map(|(_, f)| *f) {
-          let f = Box::new(self.function_expr(&function)?);
+        if let Some(function) = self.local_fn(name) {
+          let f = Box::new(self.local_fn_expr(function)?);
           return self.applied(f, call);
         }
         if let Some((_, f)) = self.globals.iter().rev().find(|(n, _)| n == name) {
@@ -882,8 +882,8 @@ impl<'a> Lowerer<'a> {
           let body = Expr::Builtin { name: Builtin::ParseInt, args: vec![Expr::Var(item.clone()), Expr::Var(index.clone())] };
           return Ok(Box::new(Expr::Lambda { params: vec![item, index], body: Box::new(body) }));
         }
-        if let Some(function) = this.local_fns.iter().rev().find(|(n, _)| n == name).map(|(_, f)| *f) {
-          return this.function_expr(&function).map(Box::new);
+        if let Some(function) = this.local_fn(name) {
+          return this.local_fn_expr(function).map(Box::new);
         }
         let bound = this.scope.iter().rev().find(|(n, _)| n == name).or_else(|| this.globals.iter().rev().find(|(n, _)| n == name)).map(|(_, e)| e.clone());
         match &bound {
@@ -1423,8 +1423,8 @@ impl Lowerer<'_> {
           let function = matches!(bound, Expr::Lambda { .. } | Expr::Fix { .. }) || self.function_source(e).is_some();
           return Ok(function.then_some(bound));
         }
-        if let Some(function) = self.local_fns.iter().rev().find(|(n, _)| n == name).map(|(_, f)| *f) {
-          return self.function_expr(&function).map(Some);
+        if let Some(function) = self.local_fn(name) {
+          return self.local_fn_expr(function).map(Some);
         }
         Ok(self.globals.iter().rev().find(|(n, _)| n == name).map(|(_, b)| b.clone()).filter(|b| matches!(b, Expr::Lambda { .. } | Expr::Fix { .. })))
       }

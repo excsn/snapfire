@@ -1619,3 +1619,14 @@ fn an_arrow_called_in_place_inside_markup_draws_the_markup_its_branch_returns() 
   session.press(&pressed('x')).unwrap();
   assert_eq!(shown(&mut session), ["top", "later 4", "past one"]);
 }
+
+#[test]
+fn a_handler_calls_an_arrow_const_the_component_declares_below_it_for_its_value() {
+  let page = "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page() {\n  const [a, setA] = useState(1);\n  useInput(() => {\n    adjust(1);\n  });\n  const adjust = (delta: number) => {\n    const [r] = doubled(a + delta);\n    setA(r);\n  };\n  const doubled = (n: number): [number] => {\n    n *= 2;\n    return [n];\n  };\n  return <Text>{a}</Text>;\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut session), "1");
+  session.press(&pressed('x')).unwrap();
+  assert_eq!(first_line(&mut session), "4");
+  session.press(&pressed('x')).unwrap();
+  assert_eq!(first_line(&mut session), "10");
+}

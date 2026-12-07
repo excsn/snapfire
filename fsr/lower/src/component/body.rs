@@ -43,7 +43,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
           if let (js::Statement::FunctionDeclaration(f), Some(id)) = (stmt, function_name(stmt)) {
             if let Some(body) = &f.body {
               self.handler_fns.insert(id.to_owned(), (crate::params_of(&f.params), FunctionBody::Block(&body.statements)).into());
-              self.lowerer.local_fns.push((id.to_owned(), &**f));
+              self.lowerer.local_fns.push((id.to_owned(), crate::LocalFn::Declared(&**f)));
             }
           }
         }

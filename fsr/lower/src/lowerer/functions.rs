@@ -121,6 +121,18 @@ impl<'a> Lowerer<'a> {
     Ok(Expr::ApplyOf(f, Box::new(Expr::Array(entries))))
   }
 
+  /// The function the body declares as `name` that a call standing here reaches.
+  pub(crate) fn local_fn(&self, name: &str) -> Option<crate::LocalFn<'a>> {
+    self.local_fns.iter().rev().find(|(n, f)| n == name && (self.after_body || matches!(f, crate::LocalFn::Declared(_)))).map(|(_, f)| *f)
+  }
+
+  pub(crate) fn local_fn_expr(&mut self, f: crate::LocalFn<'a>) -> Lowered<Expr> {
+    match f {
+      crate::LocalFn::Declared(f) => self.function_expr(f),
+      crate::LocalFn::Arrow(arrow) => self.lambda(arrow),
+    }
+  }
+
   pub(crate) fn function_expr(&mut self, f: &js::Function) -> Lowered<Expr> {
     if f.generator {
       return Err(self.residue(f.span, "a generator function"));
@@ -222,8 +234,10 @@ impl<'a> Lowerer<'a> {
       }
       js::Expression::Identifier(id) => {
         let name = id.name.as_str();
-        if let Some(function) = self.local_fns.iter().rev().find(|(n, _)| n == name).map(|(_, f)| *f) {
-          return Some(named(name.to_owned(), function));
+        match self.local_fn(name) {
+          Some(crate::LocalFn::Declared(function)) => return Some(named(name.to_owned(), function)),
+          Some(crate::LocalFn::Arrow(arrow)) => return Some((name.to_owned(), &*arrow.params, arrow.span)),
+          None => {}
         }
         let all = self.function_declarators.get_or_init(|| {
           struct Declarators<'a> {

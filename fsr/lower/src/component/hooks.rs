@@ -110,7 +110,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
         let bound = format!("{prefix}{}", id.name);
         if let Some(body) = &f.body {
           self.handler_fns.insert(bound.clone(), (crate::params_of(&f.params), FunctionBody::Block(&body.statements)).into());
-          self.lowerer.local_fns.push((id.name.to_string(), &**f));
+          self.lowerer.local_fns.push((id.name.to_string(), crate::LocalFn::Declared(&**f)));
         }
         self.lowerer.browser_functions.push(id.name.to_string());
         self.browser_function(bound.clone());
@@ -239,6 +239,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
         match (&decl.id, init) {
           (js::BindingPattern::BindingIdentifier(id), Some(js::Expression::ArrowFunctionExpression(arrow))) => {
             self.handler_fns.entry(format!("{prefix}{}", id.name)).or_insert((crate::params_of(&arrow.params), arrow_body(arrow)).into());
+            self.lowerer.local_fns.push((id.name.to_string(), crate::LocalFn::Arrow(&**arrow)));
           }
           (js::BindingPattern::BindingIdentifier(id), Some(js::Expression::FunctionExpression(f))) => {
             if let Some(body) = &f.body {

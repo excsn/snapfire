@@ -528,6 +528,15 @@ enum Root {
   Next,
 }
 
+/// A function a component's body declares.
+#[derive(Clone, Copy)]
+pub(crate) enum LocalFn<'a> {
+  /// A function declaration, hoisted: a call anywhere in the body reaches it.
+  Declared(&'a js::Function<'a>),
+  /// An arrow a `const` holds. JavaScript binds it where the declaration stands, so a call above the declaration reaches it only from what runs after the body.
+  Arrow(&'a js::ArrowFunctionExpression<'a>),
+}
+
 pub(crate) struct Lowerer<'a> {
   parsed: &'a Parsed<'a>,
   defaults: &'a SessionDefaults,
@@ -600,7 +609,7 @@ pub(crate) struct Lowerer<'a> {
   /// A component's setters, dispatchers and inner functions, which only the browser calls. Read as a value on the server one is `render::BROWSER_HANDLER`, a function that renders nothing, as React renders nothing for one.
   pub(crate) browser_functions: Vec<String>,
   /// The functions a component's body declares, by name; a call to one in an expression applies it as a lambda made where the call stands.
-  pub(crate) local_fns: Vec<(String, &'a js::Function<'a>)>,
+  pub(crate) local_fns: Vec<(String, LocalFn<'a>)>,
   /// The application's functions whose every statement the browser alone runs, so a call to one as a statement does nothing on the server.
   pub(crate) browser_effects: Vec<String>,
   /// Names held in a cell, `Expr::Cell` or `Expr::ModuleCell`, because a function writes them, each with the expression for its handle: a write in a block is a `WriteCell` through it.
