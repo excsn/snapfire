@@ -1656,3 +1656,24 @@ fn a_setter_an_updater_calls_on_one_branch_sets_only_when_the_branch_runs() {
   session.press(&pressed('x')).unwrap();
   assert_eq!(first_line(&mut session), "3 3 at 2", "the early return keeps the state and skips the set after it");
 }
+
+const PICKING_CHILD: &str = "function Child({ onPick }: { onPick: (n: number) => void }) {\n  useInput(() => onPick(2));\n  return <Text>child</Text>;\n}\n";
+
+#[test]
+fn a_handler_handed_to_a_child_that_does_not_lower_refuses_the_page() {
+  let page = format!("import {{ useState }} from \"react\";\nimport {{ Box, Text, useInput }} from \"@snapfire/fsr/terminal/ink\";\n\n{PICKING_CHILD}\nexport default function Page() {{\n  const [n, setN] = useState(0);\n  const pick = (v: number) => {{\n    missing(v);\n    setN(5);\n  }};\n  return (\n    <Box>\n      <Text>{{n}} </Text>\n      <Child onPick={{pick}} />\n    </Box>\n  );\n}}\n");
+  let refused = Session::open(&app(&page)).err().map(|why| why.to_string()).unwrap_or_else(|| "the page opened".to_owned());
+  assert!(refused.contains("routes/page.tsx:12:5: a call to `missing`, which the build cannot follow"), "{refused}");
+  let inline = page.replace("onPick={pick}", "onPick={(v: number) => {\n          missing(v);\n          setN(5);\n        }}");
+  let refused = Session::open(&app(&inline)).err().map(|why| why.to_string()).unwrap_or_else(|| "the page opened".to_owned());
+  assert!(refused.contains("a call to `missing`, which the build cannot follow"), "an arrow written at the prop: {refused}");
+}
+
+#[test]
+fn a_setter_handed_to_a_child_by_name_sets_the_state_when_the_child_calls_it() {
+  let page = format!("import {{ useState }} from \"react\";\nimport {{ Box, Text, useInput }} from \"@snapfire/fsr/terminal/ink\";\n\n{PICKING_CHILD}\nexport default function Page() {{\n  const [n, setN] = useState(0);\n  return (\n    <Box>\n      <Text>{{n}} </Text>\n      <Child onPick={{setN}} />\n    </Box>\n  );\n}}\n");
+  let mut session = Session::open(&app(&page)).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut session), "0 child");
+  session.press(&pressed('x')).unwrap();
+  assert_eq!(first_line(&mut session), "2 child");
+}

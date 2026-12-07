@@ -205,6 +205,8 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
             self.note_function(&placed_module, &raw, &value, attr);
             props.push(Entry::Field(raw, value));
           }
+          // A terminal has no browser to run a handler the build does not lower.
+          Err(residue) if self.lowerer.reaches(Reach::Terminal) => return Err(residue),
           Err(residue) => {
             self.lowerer.unbound = None;
             if !props.iter().any(|e| matches!(e, Entry::Field(n, _) if n == UNLOWERED_ATTR)) {
