@@ -323,12 +323,10 @@ impl Env {
         }
         Ok(Value::Bool(true))
       }
-      Expr::Entries(e) => match self.eval_sync(e)? {
-        Value::Map(map) => Ok(Value::Seq(
-          map.into_iter().filter(|(k, _)| !snapfire_fsr_core::value::typed::symbol_key(k)).map(|(k, v)| Value::seq(vec![self.key_value(k.to_string()), v])).collect(),
-        )),
-        other => Err(type_error("Object.entries", "an object", &other)),
-      },
+      Expr::Entries(e) => {
+        let value = self.eval_sync(e)?;
+        self.entries_of(value)
+      }
       Expr::Keys(e) => {
         let value = self.eval_sync(e)?;
         self.keys_of(value)
@@ -568,11 +566,24 @@ impl Env {
     Ok(self.held.get(key).cloned().unwrap_or(value))
   }
 
-  /// `Object.keys(value)`, a `Map`'s object keys read back as the objects they are.
+  /// `Object.keys(value)`, a `Map`'s object keys read back as the objects they are. An array or a string answers its indices as text.
   pub(crate) fn keys_of(&self, value: Value) -> Result<Value, Fail> {
     match value {
       Value::Map(map) => Ok(Value::Seq(map.into_fields().into_keys().filter(|k| !snapfire_fsr_core::value::typed::symbol_key(k)).map(|k| self.key_value(k.to_string())).collect())),
+      Value::Seq(items) => Ok(indices(items.len())),
+      Value::Str(text) => Ok(indices(text.encode_utf16().count())),
       other => Err(type_error("Object.keys", "an object", &other)),
+    }
+  }
+
+  /// `Object.entries(value)`. An array answers each index as text with its item.
+  pub(crate) fn entries_of(&self, value: Value) -> Result<Value, Fail> {
+    match value {
+      Value::Map(map) => Ok(Value::Seq(
+        map.into_iter().filter(|(k, _)| !snapfire_fsr_core::value::typed::symbol_key(k)).map(|(k, v)| Value::seq(vec![self.key_value(k.to_string()), v])).collect(),
+      )),
+      Value::Seq(items) => Ok(Value::Seq(items.into_iter().enumerate().map(|(at, item)| Value::seq(vec![Value::str(at.to_string()), item])).collect())),
+      other => Err(type_error("Object.entries", "an object", &other)),
     }
   }
 

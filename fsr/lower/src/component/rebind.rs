@@ -692,7 +692,7 @@ pub(super) fn rebind_stmt_inner(lowerer: &mut Lowerer<'_>, stmt: &js::Statement,
       }
       Ok(())
     }
-    other => Err(lowerer.residue(other.span(), "a statement a straight-line body cannot hold; it holds `const`s, `let`s, writes to them, `if`, `switch`, `for…of`, `for (let i = a; i < b; i += s)` and `try`")),
+    other => Err(lowerer.residue(other.span(), "a statement a straight-line body cannot hold; it holds `const`s, `let`s, writes to them, `if`, `switch`, `for…of`, `for…in`, `for (let i = a; i < b; i += s)` and `try`")),
   }
 }
 
@@ -785,7 +785,7 @@ pub(super) fn rebind_for_of(lowerer: &mut Lowerer<'_>, for_of: &js::ForOfStateme
   if for_of.r#await {
     return Err(lowerer.residue(for_of.span, "`for await`, which a render cannot wait on"));
   }
-  let Some(head) = LoopNames::head(for_of) else { return Err(lowerer.residue(for_of.span, "a `for…of` whose head is not one `const` or `let`")) };
+  let Some(head) = LoopNames::head(for_of) else { return Err(lowerer.residue(for_of.span, "a `for…of` or `for…in` whose head is not one `const` or `let`")) };
   let names = LoopNames::of(for_of);
   let over = lowerer.expr(&for_of.right)?;
   let item = Expr::Var(names.item.clone());

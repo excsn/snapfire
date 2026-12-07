@@ -42,7 +42,11 @@ impl ComponentSet {
       }
       Some(crate::meaning::Meaning::Config(Some(field))) => return Ok(Some((Expr::Config(field.clone()), key))),
       Some(crate::meaning::Meaning::Config(None)) => return Err(LowerError::Residue(parsed.residue(parsed.module().span, format!("`{name}` from `{}` as a whole; read one of its fields", crate::meaning::CONFIG_MODULE)))),
-      Some(crate::meaning::Meaning::Library(_) | crate::meaning::Meaning::Foreign | crate::meaning::Meaning::Namespace(_)) => return Ok(None),
+      Some(crate::meaning::Meaning::Namespace(members)) => {
+        let members = members.clone();
+        return Ok(self.namespace_value(&members)?.map(|value| (value, key)));
+      }
+      Some(crate::meaning::Meaning::Library(_) | crate::meaning::Meaning::Foreign) => return Ok(None),
       _ => {}
     }
     if let Some(span) = written_module_let(&parsed, name) {
@@ -114,6 +118,20 @@ impl ComponentSet {
       Ok(_) if replays => self.module_init(file, name).map(|expr| Some((expr, key))),
       other => other.map(|expr| Some((expr, key))),
     }
+  }
+
+  /// A module imported whole as the object JavaScript makes of it: each export under its name, in name order. `None` when an export is not a value the application declares, a library's member among them.
+  fn namespace_value(&mut self, members: &HashMap<String, crate::meaning::Meaning>) -> Result<Option<Expr>, LowerError> {
+    let mut names: Vec<&String> = members.keys().collect();
+    names.sort();
+    let mut fields = Vec::with_capacity(names.len());
+    for name in names {
+      let Some(crate::meaning::Meaning::Own { file, name: declared }) = members.get(name) else { return Ok(None) };
+      self.load(file)?;
+      let Some((value, _)) = self.global(file, declared)? else { return Ok(None) };
+      fields.push(Entry::Field(name.clone(), value));
+    }
+    Ok(Some(Expr::Object(fields)))
   }
 
   /// The module's initialisation up to `upto` as a block: each top-level `let` and `const` bound in order, with every call a `const` makes applied, then `upto`'s value returned. A `let` a function writes is advanced by those calls, so what comes out is the value the browser's copy of the module starts with.

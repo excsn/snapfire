@@ -360,6 +360,8 @@ impl<'a> Frame<'a> {
   pub fn key_count(&self, value: Value) -> Result<Value, Fail> {
     match value {
       Value::Map(map) => Ok(Value::F64(map.len() as f64)),
+      Value::Seq(items) => Ok(Value::F64(items.len() as f64)),
+      Value::Str(text) => Ok(Value::F64(text.encode_utf16().count() as f64)),
       other => Err(crate::interp::type_error("Object.keys", "an object", &other)),
     }
   }

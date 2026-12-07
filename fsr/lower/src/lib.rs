@@ -24,6 +24,7 @@ pub mod terminal;
 pub mod vue;
 mod entry;
 mod flow;
+mod for_in;
 mod forms;
 mod kind;
 mod members;

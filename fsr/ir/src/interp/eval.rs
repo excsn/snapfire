@@ -417,20 +417,15 @@ impl Env {
           }
           Ok(Value::Bool(true))
         }
-        Expr::Entries(e) => match self.eval(e).await? {
-          Value::Map(map) => Ok(Value::Seq(
-            map.into_iter().filter(|(k, _)| !snapfire_fsr_core::value::typed::symbol_key(k)).map(|(k, v)| Value::seq(vec![self.key_value(k.to_string()), v])).collect(),
-          )),
-          other => Err(type_error("Object.entries", "an object", &other)),
-        },
-        Expr::Keys(e) => match self.eval(e).await? {
-          Value::Map(map) => Ok(Value::Seq(map.into_fields().into_keys().filter(|k| !snapfire_fsr_core::value::typed::symbol_key(k)).map(|k| self.key_value(k.to_string())).collect())),
-          other => Err(type_error("Object.keys", "an object", &other)),
-        },
-        Expr::Values(e) => match self.eval(e).await? {
-          Value::Map(map) => Ok(Value::Seq(map.into_fields().into_iter().filter(|(k, _)| !snapfire_fsr_core::value::typed::symbol_key(k)).map(|(_, v)| v).collect())),
-          other => Err(type_error("Object.values", "an object", &other)),
-        },
+        Expr::Entries(e) => {
+          let value = self.eval(e).await?;
+          self.entries_of(value)
+        }
+        Expr::Keys(e) => {
+          let value = self.eval(e).await?;
+          self.keys_of(value)
+        }
+        Expr::Values(e) => values_of(self.eval(e).await?),
         Expr::Length(e) => match self.eval(e).await? {
           Value::Seq(items) => Ok(Value::F64(items.len() as f64)),
           Value::Str(s) => Ok(Value::F64(s.encode_utf16().count() as f64)),

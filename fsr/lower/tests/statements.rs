@@ -384,3 +384,34 @@ fn a_spread_argument_passes_an_array_items_as_the_arguments() {
   let page = "const tally = (label: string, ...counts: number[]) => `${label}: ${counts.reduce((a, b) => a + b, 0)}`;\nconst pair = (a: string, b: string) => `${a}${b}`;\nexport default function Page() {\n  const counts = [1, 2];\n  const letters = [\"x\", \"y\"];\n  return <p>{tally(\"n\", ...counts, 3)} / {pair(...letters)}</p>;\n}\n";
   assert_eq!(html("spread_args", page).unwrap(), "<p>n: 6 / xy</p>");
 }
+
+#[test]
+fn a_for_in_runs_its_body_once_for_each_key_of_an_object_in_the_order_they_were_written() {
+  let page = "function sum(prices) {\n  let total = 0;\n  for (const name in prices) {\n    total += prices[name];\n  }\n  return total;\n}\nexport default function Page() {\n  const prices = { tea: 3, cake: 5 };\n  let total = 0;\n  const names = [];\n  for (const name in prices) {\n    total += prices[name];\n    names.push(name);\n  }\n  return <p>{names.join(\",\")}={total}={sum(prices)}</p>;\n}\n";
+  assert_eq!(html("for_in_body", page).as_deref(), Ok("<p>tea,cake=8=8</p>"));
+}
+
+#[test]
+fn a_for_in_over_an_array_runs_once_for_each_index_as_text() {
+  let page = "export default function Page() {\n  const items = [\"a\", \"b\"];\n  const seen = [];\n  for (const at in items) {\n    seen.push(at + 1 + items[at]);\n  }\n  return <p>{seen.join(\",\")}</p>;\n}\n";
+  assert_eq!(html("for_in_array", page).as_deref(), Ok("<p>01a,11b</p>"));
+}
+
+#[test]
+fn a_for_in_at_the_top_of_a_module_fills_a_value_from_each_key() {
+  let page = "const prices = { tea: 3, cake: 5 };\nconst lines = {};\nfor (const name in prices) {\n  if (!(name in lines)) lines[name] = {};\n  lines[name].cost = prices[name] * 2;\n}\nexport default function Page() {\n  return <p>{lines.tea.cost},{lines.cake.cost}</p>;\n}\n";
+  assert_eq!(html("for_in_module", page).as_deref(), Ok("<p>6,10</p>"));
+}
+
+#[test]
+fn a_for_in_over_a_module_imported_whole_runs_once_for_each_export_in_name_order() {
+  let curves = "export function square(t) {\n  return t * t;\n}\nexport function linear(t) {\n  return t;\n}\nexport function cube(t) {\n  return t * t * t;\n}\n";
+  let page = "import * as curves from \"../src/curves\";\nconst table = {};\nconst names = [];\nfor (const name in curves) {\n  names.push(name);\n  table[name] = curves[name](2);\n}\nexport default function Page() {\n  return <p>{names.join(\",\")}:{table.cube},{table.linear},{table.square}</p>;\n}\n";
+  assert_eq!(html_files("for_in_namespace", &[("routes/page.tsx", page), ("src/curves.ts", curves)]).as_deref(), Ok("<p>cube,linear,square:8,2,4</p>"));
+}
+
+#[test]
+fn object_keys_values_and_entries_of_an_array_answer_by_index() {
+  let page = "export default function Page() {\n  const items = [\"a\", \"b\"];\n  return <p>{Object.keys(items).join(\",\")}|{Object.values(items).join(\",\")}|{Object.entries(items).map(([at, item]) => at + item).join(\",\")}|{Object.keys(items).length}|{Object.keys(\"hi\").join(\",\")}</p>;\n}\n";
+  assert_eq!(html("keys_of_array", page).as_deref(), Ok("<p>0,1|a,b|0a,1b|2|0,1</p>"));
+}

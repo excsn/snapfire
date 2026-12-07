@@ -699,6 +699,7 @@ What lowers. Anything not listed is a `Residue`.
 * Library meanings recognised by binding: React's hooks and `createContext`, the client's `useStore`, `useLocale` and `useHoisted`, the store's `key`, the dialect's `createContext` and `use`, the placements, island aliases, the retired `tree`, the server's `action` and `fail`, the client's `action`, `t`, `native`, the standard member modules, Vue's composition functions, the generated client's `actions` and image or font imports.
 * An aliased, namespaced, re-exported or `const`-aliased spelling of any of these lowers as the bare import does.
 * The application's own names resolve to the file and name that declare them. A custom hook is a hook by the name it is declared under.
+* `import * as ns` of one of the application's own modules read as a value is an object of its exports in name order. A module with an export the build cannot bind as a value is residue as a whole value, a library's module among them.
 * A name bound inside a function is a local. It is never a hook, placement or context. A tag naming one is residue.
 * A name nothing binds, such as `Date` or `Intl`, is a JavaScript global.
 
@@ -777,7 +778,8 @@ What lowers. Anything not listed is a `Residue`.
 * A function declared in a body is a `Let` of its lambda before the body's first statement. It is a `Fix` when it calls itself.
 * A body function that calls a function declared after it in the same body is residue.
 * Any other expression statement is `Stmt::Expr`.
-* `for...in`, `for await`, classes, labels and bare blocks are residue.
+* `for (key in object)` is read as `for (key of Object.keys(object ?? {}))` when the file is parsed. A key the object inherits from its prototype is not visited.
+* `for await`, classes, labels and bare blocks are residue.
 
 ### Component Bodies
 
@@ -868,7 +870,7 @@ What lowers. Anything not listed is a `Residue`.
 * `a.b` and `a["b"]` are field reads. `a[e]` is an index. `a.length` is `Expr::Length`.
 * `a?.b.m(x)` is the call as written, `null` when an optional link's object is null or undefined. `f?.()` is residue.
 * `String(e)`, `Number(e)` and `BigInt(e)`. `x.toString()` is `String(x)`.
-* `Object.entries(e)`, `Object.keys(e)` and `Object.values(e)`.
+* `Object.entries(e)`, `Object.keys(e)` and `Object.values(e)`. An array answers by index with each index as text. `Object.keys` of a string answers its indices.
 * `await services.<s>.<m>(args)` and `ctx.services.<s>.<m>(args)`, with `args` absent or one object literal. Argument values that are `null` at run time are omitted.
 * `x = e` inside an expression, with `x` a local the body holds as a variable, is `Block[Set x, Return x]`. A write to anything else inside an expression is residue.
 * `x++`, `x--`, `++x` and `--x` on a local inside an expression are lifted before the statement when it reaches them unconditionally. Under a condition, a short-circuit or a function they are residue.

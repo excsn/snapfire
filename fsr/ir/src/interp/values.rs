@@ -40,8 +40,14 @@ pub(super) fn own_copy(value: &Value) -> Value {
 pub(crate) fn values_of(value: Value) -> Result<Value, Fail> {
   match value {
     Value::Map(map) => Ok(Value::Seq(map.into_fields().into_iter().filter(|(k, _)| !snapfire_fsr_core::value::typed::symbol_key(k)).map(|(_, v)| v).collect())),
+    items @ Value::Seq(_) => Ok(items),
     other => Err(type_error("Object.values", "an object", &other)),
   }
+}
+
+/// The indices of `count` items as the text `Object.keys` answers them in.
+pub(crate) fn indices(count: usize) -> Value {
+  Value::Seq((0..count).map(|at| Value::str(at.to_string())).collect())
 }
 
 /// Bytes or a typed array in the value model's form as the array of items a body works on, [`Collection::Typed`]: a number each, a bigint for a 64-bit element. Any other value as it is.
