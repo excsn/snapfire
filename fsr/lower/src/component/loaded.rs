@@ -527,7 +527,20 @@ impl ComponentSet {
   /// Lowers a described `.vue` file through the Vue front end. The script
   /// block is parsed padded to its line in the file, so every position a
   /// residue names is the file's own.
+  /// A Vue component, lowered again with the heap when the first pass wrote an object, as [`Self::lower_loaded`] lowers a script component.
   pub(super) fn lower_vue(&mut self, file: &str, export: &str) -> Result<Component, LowerError> {
+    let (rewrites, continuations) = (self.rewrites.len(), self.continuations.len());
+    crate::with_heap_fresh(
+      || {
+        self.rewrites.truncate(rewrites);
+        self.continuations.truncate(continuations);
+        self.lower_vue_in(file, export)
+      },
+      |component: &mut Component| component.body.insert(0, crate::heap_marker()),
+    )
+  }
+
+  fn lower_vue_in(&mut self, file: &str, export: &str) -> Result<Component, LowerError> {
     if export != "default" {
       return Err(LowerError::MissingExport { file: file.to_owned(), export: export.to_owned() });
     }
@@ -687,7 +700,20 @@ impl ComponentSet {
   }
 
   /// A Svelte component the plugin described, lowered through the Svelte front end the way `lower_vue` lowers a Vue one.
+  /// A Svelte component, lowered again with the heap when the first pass wrote an object, as [`Self::lower_loaded`] lowers a script component.
   pub(super) fn lower_svelte(&mut self, file: &str, export: &str) -> Result<Component, LowerError> {
+    let (rewrites, continuations) = (self.rewrites.len(), self.continuations.len());
+    crate::with_heap_fresh(
+      || {
+        self.rewrites.truncate(rewrites);
+        self.continuations.truncate(continuations);
+        self.lower_svelte_in(file, export)
+      },
+      |component: &mut Component| component.body.insert(0, crate::heap_marker()),
+    )
+  }
+
+  fn lower_svelte_in(&mut self, file: &str, export: &str) -> Result<Component, LowerError> {
     if export != "default" {
       return Err(LowerError::MissingExport { file: file.to_owned(), export: export.to_owned() });
     }

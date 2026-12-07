@@ -1538,3 +1538,18 @@ fn use_link_status_renders_no_link_pending_as_vue_does() {
   assert_eq!(html, "<span class=\"opening\"></span>");
   std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_vue_component_reads_a_field_a_module_loop_filled() {
+  let compiler = Compiler::new().expect("the compiler boots");
+  let curves = "export function quadIn(t) {\n  return t * t;\n}\nexport function quadOut(t) {\n  return 1 - (1 - t) * (1 - t);\n}\n";
+  let eases = "import * as eases from './curves.js';\n\nconst processed_eases = {};\n\nfor (const ease in eases) {\n  const name = ease.replace(/In$|Out$/, '');\n  const type = ease.match(/In$|Out$/)[0];\n\n  if (!(name in processed_eases)) processed_eases[name] = {};\n  processed_eases[name][type] = {};\n  processed_eases[name][type].fn = eases[ease];\n\n  let shape = 'M0 1000';\n  for (let i = 1; i <= 4; i++) {\n    shape = `${shape} L${(i / 4) * 1000} ${1000 - eases[ease](i / 4) * 1000} `;\n    processed_eases[name][type].shape = shape;\n  }\n}\n\nconst sorted_eases = new Map([['quad', processed_eases.quad]]);\n\nexport { sorted_eases as eases };\n";
+  let source = "<script setup>\nimport { eases } from './eases.js';\n</script>\n<template><p>{{ eases.get('quad').In.shape }}</p></template>\n";
+  let dir = app("module_fill", &[("src/C.vue", source), ("src/eases.js", eases), ("src/curves.js", curves)]);
+  let set = lower(&compiler, &dir, "src/C.vue", source).expect("lowers");
+  let _ = std::fs::remove_dir_all(&dir);
+  let library: Components = set.components.iter().map(|(m, c)| (m.clone(), Arc::new(snapfire_fsr_ir::render::prepare(c)))).collect();
+  let interpreter = Interpreter::default().with_consts(Some(Arc::new(set.consts.clone()))).with_frameworks(Frameworks::default().react(None).vue(Some(VueMajor::V3)));
+  let rendered = interpreter.render(&host("src/C.vue#default", Vec::new()), &ValueMap::default(), &library).expect("renders");
+  assert_eq!(markup(&rendered.islands[0].body), "<p>M0 1000 L250 937.5  L500 750  L750 437.5  L1000 0 </p>");
+}

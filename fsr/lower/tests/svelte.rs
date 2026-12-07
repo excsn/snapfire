@@ -516,8 +516,8 @@ const sorted = rows.slice().sort((a, b) => {
 });</script>
 <p>{sorted.map((r) => r.name).join()}</p>"#;
   check("param-writes", sorted, &props(&[("key", s("n")), ("rows", Value::seq(vec![Value::Map(props(&[("name", s("b")), ("n", Value::int(2i64))])), Value::Map(props(&[("name", s("a")), ("n", Value::int(1i64))]))]))]));
-  let mutates = refused("param-member", "<script>let { rows } = $props(); const out = rows.map((r) => { r.seen = 1; return r; });</script><p>{out.length}</p>");
-  assert!(mutates.contains("which this body did not declare"), "{mutates}");
+  let mutates = "<script>let { rows } = $props(); const out = rows.map((r) => { r.seen = 1; return r; });</script><p>{out.length}{out.map((r) => r.name + r.seen).join()}|{rows.map((r) => r.name + r.seen).join()}</p>";
+  check("param-member", mutates, &props(&[("rows", Value::seq(vec![Value::Map(props(&[("name", s("b"))])), Value::Map(props(&[("name", s("a"))]))]))]));
   let refusal = refused("reduce-outer", "<script>let { cols } = $props(); const seen = {}; const out = cols.reduce((o, k) => ((o[k] = 1), o), seen);</script><p>{JSON.stringify(out)}</p>");
   assert!(refusal.contains("comma") || refusal.contains("assignment"), "{refusal}");
 }
@@ -1146,5 +1146,14 @@ fn an_each_block_over_a_spread_map_a_prop_holds_runs_once_for_each_entry() {
   let child = "<script>let { eases } = $props();</script>{#each [...eases] as [name]}<i>{name}</i>{/each}";
   let eases = "export const eases = new Map([['sine', { In: 1 }], ['quad', { In: 2 }]]);\n";
   let (rust, svelte) = both("each_map_prop", &[("src/P.svelte", parent), ("src/C.svelte", child), ("src/eases.js", eases)], &ValueMap::default(), None);
+  assert_eq!(rust, svelte);
+}
+
+#[test]
+fn a_tweened_store_of_a_field_a_module_loop_filled_holds_the_field() {
+  let curves = "export function quadIn(t) {\n  return t * t;\n}\nexport function quadOut(t) {\n  return 1 - (1 - t) * (1 - t);\n}\n";
+  let eases = "import * as eases from './curves.js';\n\nconst processed_eases = {};\n\nfor (const ease in eases) {\n  const name = ease.replace(/In$|Out$/, '');\n  const type = ease.match(/In$|Out$/)[0];\n\n  if (!(name in processed_eases)) processed_eases[name] = {};\n  processed_eases[name][type] = {};\n  processed_eases[name][type].fn = eases[ease];\n\n  let shape = 'M0 1000';\n  for (let i = 1; i <= 4; i++) {\n    shape = `${shape} L${(i / 4) * 1000} ${1000 - eases[ease](i / 4) * 1000} `;\n    processed_eases[name][type].shape = shape;\n  }\n}\n\nconst sorted_eases = new Map([['quad', processed_eases.quad]]);\n\nexport { sorted_eases as eases };\n";
+  let page = "<script>import { tweened } from 'svelte/motion'; import { eases } from './eases.js'; let current_type = $state('In'); let current_ease = $state('quad'); let current = $state(eases.get(current_ease)[current_type]); const ease_path = tweened(current.shape);</script><svg><path d={$ease_path} /></svg><p>{current.shape}</p>";
+  let (rust, svelte) = both("tweened_shape", &[("src/C.svelte", page), ("src/eases.js", eases), ("src/curves.js", curves)], &ValueMap::default(), None);
   assert_eq!(rust, svelte);
 }
