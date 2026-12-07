@@ -49,7 +49,7 @@ convex	refused: routes/layout.tsx:9:20: `new` of something other than a platform
 custom-server	lowered	pages 1	notes 3
 github-pages	lowered	pages 2	notes 1
 hello-world	lowered	pages 1	notes 0
-i18n-routing	refused: src/get-dictionary.ts:13:3: an optional call of a function value	pages 1	notes 4
+i18n-routing	refused: src/get-dictionary.ts:7:13: an expression outside the IR	pages 1	notes 4
 i18n-routing-pages	client: routes/gsp/[slug]/page.island0.tsx:7:18 `useRouter`, a hook the build cannot follow | routes/gsp/page.island0.tsx:7:18 `useRouter`, a hook the build cannot follow | routes/gssp/page.island0.tsx:7:18 `useRouter`, a hook the build cannot follow | routes/page.island0.tsx:6:18 `useRouter`, a hook the build cannot follow | src/components/locale-switcher.tsx:5:18 `useRouter`, a hook the build cannot follow	pages 4	notes 3
 image-component	refused: src/styles.module.css: 1:1: Unexpected token	pages 8	notes 11
 image-secure-compute	refused: routes/image-api/[...path]/route.ts:5:8: `ctx` as a value; read one of its fields	pages 2	notes 1
