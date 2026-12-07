@@ -23,10 +23,11 @@ fn copy(from: &Path, to: &Path) {
   }
 }
 
-/// `example` laid out as an application whose only page places its `App.svelte`.
+/// `example` laid out as an application whose only page places its `App.svelte`. Its vendor tree is the one `shelf_svelte_ts` commits, the same Svelte the template records.
 fn app_of(root: &Path, example: &Path, scratch: &Path) -> PathBuf {
   let dir = scratch.join(example.file_name().unwrap());
   let _ = std::fs::remove_dir_all(&dir);
+  copy(&root.join("../shelf_svelte_ts/app/vendor"), &dir.join("app/vendor"));
   copy(&root.join("template_svelte/app"), &dir.join("app"));
   std::fs::create_dir_all(dir.join("config")).unwrap();
   std::fs::copy(root.join("template_svelte/app.toml"), dir.join("config/app.toml")).unwrap();

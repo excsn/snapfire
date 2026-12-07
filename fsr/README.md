@@ -61,10 +61,10 @@ We build each framework's own published examples as FSR applications and compare
 | Corpus | Examples | Rendered on the server | After migration | Left to the browser by design | SSR pending |
 |---|---|---|---|---|---|
 | [react.dev](docs/corpus/react-dev.md) | 634 | 577 (91.0%) | 584 (92.1%) | 57 | 0 |
-| [svelte.dev](docs/corpus/svelte-dev.md) | 167 | 150 (89.8%) | 151 (90.4%) | 16 | 1 |
+| [svelte.dev](docs/corpus/svelte-dev.md) | 167 | 151 (90.4%) | 152 (91.0%) | 16 | 0 |
 | [vuejs.org](docs/corpus/vuejs-org.md) | 70 | 58 (82.9%) | 58 (82.9%) | 12 | 0 |
 
-"By design" means the example uses something a server can't reproduce exactly: the current time, `Math.random`, a `fetch` during render or an npm package the build doesn't follow. Leaving those out, the server renders every other example for React and Vue and all but one for Svelte. That one loops over a module's exports with `for…in`, which the build does not run yet.
+"By design" means the example uses something a server can't reproduce exactly: the current time, `Math.random`, a `fetch` during render or an npm package the build doesn't follow. Leaving those out, the server renders every other example for React, Vue and Svelte.
 
 Four of react.dev's 57 are `async` components. The build stops at one and names the route's loader, where what it awaits belongs.
 
