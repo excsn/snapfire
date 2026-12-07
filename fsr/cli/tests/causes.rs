@@ -105,3 +105,12 @@ fn the_report_prints_what_renders_in_the_browser_and_verbose_adds_what_lowered()
   assert!(verbose.lines().any(|l| l.contains("src/ui/Header.tsx#Header") && l.contains("lowered")), "{verbose}");
   assert!(verbose.lines().any(|l| l.contains("src/ui/Stars.tsx#Stars") && l.contains("client")), "{verbose}");
 }
+
+#[test]
+fn a_page_that_calls_svelte_easing_lowers_against_the_vendored_copy() {
+  let manifest = r#"{"packages":{"react":{"version":"18.3.1"},"react-dom":{"version":"18.3.1"},"svelte":{"version":"5.57.2","entries":{"svelte/easing":"svelte/src/easing/index.js"},"published":true}}}"#;
+  let easing = "export function quadIn(t) {\n  return t * t;\n}\n";
+  let page = "import { quadIn } from \"svelte/easing\";\n\nexport default function Index() {\n  return <p>{quadIn(0.5)}</p>;\n}\n";
+  let built = built("easing", &[("vendor/.fsr-vendor.json", manifest), ("vendor/svelte/src/easing/index.js", easing), ("routes/page.tsx", page)]);
+  assert!(built.report.causes.is_empty(), "{}", built.report);
+}

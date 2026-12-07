@@ -245,7 +245,7 @@ impl ComponentSet {
       }
     }
     for (source, imported) in sources {
-      let Some(target) = self.resolve_import(file, &source).filter(|t| !is_foreign(t)) else { continue };
+      let Some(target) = self.resolve_source(file, &source).filter(|t| !is_foreign(t)) else { continue };
       if self.load(&target).is_err() {
         continue;
       }

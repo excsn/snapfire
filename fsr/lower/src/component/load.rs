@@ -159,6 +159,14 @@ impl ComponentSet {
     Ok(Source { name: file.to_owned(), text: written.source, tsx: true, origin: written.origin.map(Rc::new), vue_this: false })
   }
 
+  /// The file the code behind an import is read from: one of the application's files or the vendored copy of a module in [`crate::meaning::READ_FROM_VENDOR`]. The vendored copy is not one of the scripts the application builds for the browser.
+  pub(super) fn resolve_source(&self, from: &str, source: &str) -> Option<String> {
+    if crate::meaning::READ_FROM_VENDOR.contains(&source) {
+      return self.vendored.get(source).filter(|file| self.app.join(file).is_file()).cloned();
+    }
+    self.resolve_import(from, source)
+  }
+
   pub(super) fn resolve_import(&self, from: &str, source: &str) -> Option<String> {
     if self.reaches(Reach::Terminal) {
       if let Some((_, file, _)) = crate::terminal::COMPANIONS.iter().find(|(specifier, _, _)| *specifier == source) {

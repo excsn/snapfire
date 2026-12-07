@@ -85,3 +85,38 @@ fn a_template_import_of_tsx_reaches_the_subdirectories_of_its_directory() {
   assert!(modules.iter().any(|m| *m == "src/panels/admin/users.tsx#default"), "{modules:?}");
   std::fs::remove_dir_all(&dir).unwrap();
 }
+
+const EASING: &[u8] = b"export const linear = (t) => t;\nexport function quadIn(t) {\n  return t * t;\n}\n";
+
+#[test]
+fn a_call_to_svelte_easing_runs_the_copy_the_application_vendors() {
+  use std::sync::Arc;
+
+  use snapfire_fsr_ir::render::{prepare, Components};
+  let page = b"import * as eases from \"svelte/easing\";\nimport { quadIn } from \"svelte/easing\";\nconst names = [];\nfor (const name in eases) {\n  names.push(name + eases[name](0.5));\n}\nexport default function Page() {\n  return <p>{quadIn(0.5)}|{names.join(\",\")}</p>;\n}\n";
+  let dir = app("easing", &[("routes/page.tsx", page), ("vendor/svelte/src/easing/index.js", EASING)]);
+  let mut set = ComponentSet::new(&dir).with_vendored([("svelte/easing".to_owned(), "vendor/svelte/src/easing/index.js".to_owned())]);
+  let lowered = set.lower("routes/page.tsx#default").map_err(|e| e.to_string());
+  let reach = set.local_reach("routes/page.tsx");
+  std::fs::remove_dir_all(&dir).unwrap();
+  lowered.unwrap();
+  assert_eq!(reach, ["routes/page.tsx"], "the vendored file is not one of the application's own scripts");
+  set.settle_fills();
+  assert!(set.browser_only.is_empty(), "{:?}", set.browser_only.first().map(|(module, residue)| format!("{module}: {}", residue.message)));
+  let library: Components = set.components.iter().map(|(module, component)| (module.clone(), Arc::new(prepare(component)))).collect();
+  let module = "routes/page.tsx#default";
+  let rendered = snapfire_fsr_ir::Interpreter::default().with_consts(Some(Arc::new(set.consts.clone()))).render_module(module, &library[module], &snapfire_fsr_core::ValueMap::default(), &library).unwrap();
+  assert_eq!(rendered.html, "<p>0.25|linear0.5,quadIn0.25</p>");
+}
+
+#[test]
+fn a_package_the_application_vendors_is_not_followed_unless_it_is_svelte_easing() {
+  let page = b"import { quadIn } from \"curves\";\nexport default function Page() {\n  return <p>{quadIn(0.5)}</p>;\n}\n";
+  let dir = app("vendored_package", &[("routes/page.tsx", page), ("vendor/curves/index.js", EASING)]);
+  let mut set = ComponentSet::new(&dir).with_vendored([("curves".to_owned(), "vendor/curves/index.js".to_owned())]);
+  let lowered = set.lower("routes/page.tsx#default").map_err(|e| e.to_string());
+  std::fs::remove_dir_all(&dir).unwrap();
+  set.settle_fills();
+  let stopped = lowered.err().or_else(|| set.browser_only.first().map(|(_, residue)| residue.message.clone())).unwrap_or_default();
+  assert!(stopped.contains("`quadIn`"), "{stopped}");
+}

@@ -16,7 +16,7 @@ cargo tree -p snapfire_fsr_host -e normal -i snapfire_fsr_engine
 
 Cargo answers that `snapfire_fsr_engine` did not match any packages, because nothing in the host's graph is that crate.
 
-No npm package runs in the host. A library added with `fsr add` (chapter [301](301-dependencies-without-npm.md)) is vendored for the browser and served as a file.
+No npm package runs in the host. A library added with `fsr add` (chapter [301](301-dependencies-without-npm.md)) is vendored for the browser and served as a file. The exception is `svelte/easing`. Its functions are plain math with one file for the server and the browser, so the build reads the vendored file as it reads the application's own code and a render can call them.
 
 A Rust override (chapter [201](201-graduating-to-rust.md)) runs in the same process as the host. `source_override` and `action_override` replace one loader source or one action with Rust, which suits a path you want written by hand. An override does not isolate anything.
 

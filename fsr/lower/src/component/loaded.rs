@@ -138,7 +138,7 @@ impl ComponentSet {
                 }
               }
               if let Some((source, orig, span)) = reexported(&parsed, export) {
-                let declared = self.resolve_import(file, &source);
+                let declared = self.resolve_source(file, &source);
                 match declared {
                   Some(declared) if !is_foreign(&declared) && declared != file => {
                     self.load(&declared)?;

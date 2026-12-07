@@ -420,6 +420,9 @@ pub(crate) const LIBRARY: &[(&str, &str, Construct)] = &[
 ];
 
 /// Whether `module` is one the table speaks for, so an export it does not list is a library value the build does not read rather than the application's.
+/// A framework's modules that are plain functions with one file for the server and the browser. The build reads each from the copy the application vendors.
+pub const READ_FROM_VENDOR: [&str; 1] = ["svelte/easing"];
+
 pub(crate) fn is_library(module: &str) -> bool {
   rows().iter().any(|(m, _, _)| *m == module)
 }

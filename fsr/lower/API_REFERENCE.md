@@ -286,6 +286,7 @@ Construction:
 * `with_elements(self, elements: HashMap<String, String>) -> ComponentSet`: the custom elements whose shadow template the build lowers, by tag.
 * `for_terminal(self) -> ComponentSet`: lowers for `fsr dev --terminal`. A render may read the clock and the `Terminal`, `Later` and `Process` reaches are allowed.
 * `provide(self, file: impl Into<String>, source: impl Into<String>) -> ComponentSet`: a module the set reads from `source` rather than from disk.
+* `with_vendored(self, entries: impl IntoIterator<Item = (String, String)>) -> ComponentSet`: where the application vendors each module the browser loads, as a specifier with its file under the app. An import of a module in `meaning::READ_FROM_VENDOR` is followed to its file here and read as the application's own code. Every other package stays the browser's.
 
 Plugin descriptions:
 
@@ -644,6 +645,7 @@ The hoist candidates of one component as the lowerer meets them. `Default`, `#[n
 * `pub const COMPONENTS_MODULE: &str = "@snapfire/fsr/components"`: exports `Link`, `Picture`, `Mount`, `Embed` and `Place` in every framework.
 * `pub const TEMPLATE_MODULE: &str = "@snapfire/fsr/template"`: `createContext`, `use` and the template dialect's types.
 * `pub const CONFIG_MODULE: &str = "@snapfire/fsr/config"`: the deployment's `[public]` values as `config` and named exports.
+* `pub const READ_FROM_VENDOR: [&str; 1] = ["svelte/easing"]`: a framework's modules that are plain functions with one file for the server and the browser. The build reads each from the copy the application vendors.
 
 ## 9. Terminal Pages
 

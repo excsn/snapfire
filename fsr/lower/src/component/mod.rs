@@ -147,6 +147,8 @@ pub struct ComponentSet {
   /// Modules the caller supplies rather than the app directory holding, so a
   /// body may call into one the build has not written yet.
   provided: HashMap<String, String>,
+  /// Where the application vendors each module the browser loads, by specifier, as a file under the app.
+  vendored: HashMap<String, String>,
   /// The module-level constants the plan names, so a body reading one carries
   /// a reference rather than a copy of it.
   pub consts: Consts,
@@ -310,7 +312,7 @@ impl Transformed {
 
 impl ComponentSet {
   pub fn new(app: &Path) -> Self {
-    Self { app: app.to_path_buf(), reaches: Vec::new(), sources: HashMap::new(), assets: Rc::new(NoAssets), rewrite_images: true, heads: HashMap::new(), provided: HashMap::new(), consts: Consts::new(), defaults: SessionDefaults::new(), components: Vec::new(), failed: HashMap::new(), resolving: Vec::new(), recursive: Vec::new(), layouts: Vec::new(), slots: Vec::new(), rewrites: Vec::new(), pure: HashMap::new(), natives: Vec::new(), remaining: Vec::new(), foreign: Vec::new(), mounted: Vec::new(), described: HashMap::new(), meanings: HashMap::new(), meaning_in_progress: Vec::new(), meaning_leaned: Vec::new(), foreign_residue: Vec::new(), browser_only: Vec::new(), survey: false, surveyed: Vec::new(), surveying: false, undescribed: HashMap::new(), scripts_only: HashMap::new(), cyclic: false, stateless: HashMap::new(), moving_props: HashSet::new(), keys: HashMap::new(), elements: Rc::default(), transform: None, variants: HashMap::new(), placement_kinds: HashMap::new(), prop_kinds: HashMap::new(), relied: HashMap::new(), browser_texts: Vec::new(), lowering_component: false, module_lets: Vec::new(), continuations: Vec::new(), fn_exports: Vec::new(), fn_names: Vec::new(), fn_files: Vec::new(), classes: Rc::default(), classes_lowered: HashSet::new(), class_graphs: HashSet::new(), aliases: HashMap::new(), parses: std::cell::RefCell::new(HashMap::new()), positional: HashSet::new() }
+    Self { app: app.to_path_buf(), reaches: Vec::new(), sources: HashMap::new(), assets: Rc::new(NoAssets), rewrite_images: true, heads: HashMap::new(), provided: HashMap::new(), vendored: HashMap::new(), consts: Consts::new(), defaults: SessionDefaults::new(), components: Vec::new(), failed: HashMap::new(), resolving: Vec::new(), recursive: Vec::new(), layouts: Vec::new(), slots: Vec::new(), rewrites: Vec::new(), pure: HashMap::new(), natives: Vec::new(), remaining: Vec::new(), foreign: Vec::new(), mounted: Vec::new(), described: HashMap::new(), meanings: HashMap::new(), meaning_in_progress: Vec::new(), meaning_leaned: Vec::new(), foreign_residue: Vec::new(), browser_only: Vec::new(), survey: false, surveyed: Vec::new(), surveying: false, undescribed: HashMap::new(), scripts_only: HashMap::new(), cyclic: false, stateless: HashMap::new(), moving_props: HashSet::new(), keys: HashMap::new(), elements: Rc::default(), transform: None, variants: HashMap::new(), placement_kinds: HashMap::new(), prop_kinds: HashMap::new(), relied: HashMap::new(), browser_texts: Vec::new(), lowering_component: false, module_lets: Vec::new(), continuations: Vec::new(), fn_exports: Vec::new(), fn_names: Vec::new(), fn_files: Vec::new(), classes: Rc::default(), classes_lowered: HashSet::new(), class_graphs: HashSet::new(), aliases: HashMap::new(), parses: std::cell::RefCell::new(HashMap::new()), positional: HashSet::new() }
   }
 
   /// Where an imported image or font is looked up, and whether a plain
@@ -382,6 +384,13 @@ impl ComponentSet {
   pub fn is_described(&self, module: &str) -> bool {
     let file = module.split_once('#').map(|(file, _)| file).unwrap_or(module);
     self.described.contains_key(file)
+  }
+
+  /// Where the application vendors each module the browser loads: its specifier with the file under the app, `svelte/easing` with `vendor/svelte/src/easing/index.js`.
+  /// The set follows an import of a module in [`crate::meaning::READ_FROM_VENDOR`] to its file here and reads it as the application's own code. Every other package stays the browser's.
+  pub fn with_vendored(mut self, entries: impl IntoIterator<Item = (String, String)>) -> Self {
+    self.vendored.extend(entries);
+    self
   }
 
   /// A module the set resolves and reads from `source` rather than from disk.

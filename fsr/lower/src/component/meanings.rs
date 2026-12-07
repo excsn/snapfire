@@ -194,7 +194,7 @@ impl ComponentSet {
     if meaning::is_library(source) {
       return meaning::library(source, export).map(Meaning::Library).unwrap_or(Meaning::Foreign);
     }
-    match self.resolve_import(file, source) {
+    match self.resolve_source(file, source) {
       Some(target) if is_foreign(&target) => Meaning::Own { file: target, name: export.to_owned() },
       Some(target) => self.meanings(&target).exports.get(export).cloned().unwrap_or(Meaning::Own { file: target, name: export.to_owned() }),
       None => Meaning::Foreign,
@@ -210,7 +210,7 @@ impl ComponentSet {
     if meaning::is_library(source) {
       return Meaning::Namespace(meaning::library_namespace(source));
     }
-    match self.resolve_import(file, source) {
+    match self.resolve_source(file, source) {
       Some(target) if !is_foreign(&target) => Meaning::Namespace(Rc::new(self.meanings(&target).exports.clone())),
       _ => Meaning::Foreign,
     }
