@@ -360,6 +360,8 @@ Fields:
 * `foreign: Vec<String>`: components in a language the build does not read, as `file#export`. Each is placed as an island the server writes empty.
 * `foreign_residue: Vec<(String, Residue)>`: each described component that did not lower, with why. It stays foreign and the page lowers on.
 * `browser_only: Vec<(String, Residue)>`: components that did not lower, each with its residue, placed by a component that did. Each is placed as a React island.
+* `survey: bool`: when set, a statement a handler refuses is recorded in `surveyed` and passed over, so one lowering names every such statement of a component. A name the statement declares reads as `null` after it.
+* `surveyed: Vec<Residue>`: what a survey recorded, each place once.
 * `browser_texts: Vec<(String, String)>`: per lowered module, each value only the browser knows, as `file:line:column: reason`.
 * `mounted: Vec<String>`: components in a plugin's language that an `Owner::React` component renders inline, as `file#export`.
 

@@ -162,6 +162,8 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   let resolver = std::rc::Rc::new(assets::Resolver::new(app, &public_path, sections.clone()));
   let mut set = ComponentSet::new(app).with_defaults(defaults.clone()).provide(snapfire_fsr_lower::HEAD_MODULE, HEAD_HELPERS).with_elements(elements.iter().cloned().collect()).with_assets(resolver.clone(), sections.images.rewrite);
   let terminal = is_terminal_app(app);
+  // In a browser application a handler that does not lower is the browser's to run, so only a terminal one has refused statements to survey.
+  set.survey = terminal && skipped.is_some();
   if terminal {
     set = set.for_terminal();
   } else if app.join(ROOT_PAGE).is_file() && set.draws_in_terminal(ROOT_PAGE) {
@@ -533,8 +535,18 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     }
     lower_into(&mut set, module, &mut report)?;
   }
-  if let (true, Some((placed, why))) = (terminal, set.browser_only.first()) {
-    return Err(BuildError::BrowserOnlyInTerminal { placed: placed.clone(), why: why.to_string() });
+  if terminal {
+    match skipped.as_mut() {
+      Some(all) => {
+        all.append(&mut set.surveyed);
+        all.extend(std::mem::take(&mut set.browser_only).into_iter().map(|(_, why)| why));
+      }
+      None => {
+        if let Some((placed, why)) = set.browser_only.first() {
+          return Err(BuildError::BrowserOnlyInTerminal { placed: placed.clone(), why: why.to_string() });
+        }
+      }
+    }
   }
   let (generated_images, generated_heads) = generated_images(app, &routes_dir, &routes, &mut set, &mut sources)?;
   for (module, component) in &set.components {

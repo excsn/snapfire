@@ -93,6 +93,19 @@ pub fn cause_of(message: &str) -> String {
 
 impl fmt::Display for Census {
   fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    self.write(f, 3)
+  }
+}
+
+impl Census {
+  /// The census as `fsr census` prints it, each cause followed by the first `places` places it was met.
+  pub fn listing(&self, places: usize) -> String {
+    let mut out = String::new();
+    self.write(&mut out, places).expect("a string takes every write");
+    out
+  }
+
+  fn write(&self, f: &mut impl fmt::Write, places: usize) -> fmt::Result {
     writeln!(f, "census of {} application{}", self.apps, if self.apps == 1 { "" } else { "s" })?;
     let kinds = [("refused", &self.refused), ("client", &self.client), ("foreign", &self.foreign)];
     for (kind, causes) in kinds {
@@ -101,11 +114,11 @@ impl fmt::Display for Census {
       for (i, (cause, sightings)) in ranked.into_iter().enumerate() {
         let label = if i == 0 { kind } else { "" };
         writeln!(f, "{label:<9} {:>4}  {cause}", sightings.len())?;
-        for sighting in sightings.iter().take(3) {
+        for sighting in sightings.iter().take(places) {
           writeln!(f, "{:<16}{}  {}", "", sighting.at, sighting.app)?;
         }
-        if sightings.len() > 3 {
-          writeln!(f, "{:<16}and {} more", "", sightings.len() - 3)?;
+        if sightings.len() > places {
+          writeln!(f, "{:<16}and {} more", "", sightings.len() - places)?;
         }
       }
     }

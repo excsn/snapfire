@@ -2398,6 +2398,14 @@ client       1  the `…` operator
 
 A name in backticks counts as `…`, so `slugify` and `titleCase` unbound in two loaders are one cause seen twice. `refused` is what a build stops on, `client` a component left to the browser and `foreign` one another framework renders. An application that lowers whole prints `every module lowered`.
 
+A cause is followed by the first three places it was met. `--all` lists every place:
+
+```
+$ fsr census --all app
+```
+
+A terminal application has no browser to leave a component to, so a component that does not lower is `refused`. The census names every such component. Inside a component it names every statement a handler refuses, each once: it passes over the statement and reads the rest of the handler. A component stopped by something outside its handlers is named for that one thing.
+
 ```rust
 let census = snapfire_fsr_cli::census::run(&[app.to_path_buf()]);
 for (cause, seen) in &census.refused {

@@ -61,3 +61,55 @@ fn a_cause_counts_one_construct_under_any_name() {
   assert_eq!(census::cause_of("no names"), "no names");
   assert_eq!(census::cause_of("an open `tick"), "an open `…`");
 }
+
+#[test]
+fn a_census_of_a_terminal_application_names_every_component_that_does_not_lower() {
+  let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-census-terminal-{}-{nanos}", std::process::id()));
+  let dir = root.join("app");
+  let files = [
+    ("config/app.toml", "[app]\nruns = \"terminal\"\n"),
+    ("app/routes/page.tsx", "import { Box } from \"@snapfire/fsr/terminal/ink\";\nimport { One } from \"../src/One\";\nimport { Two } from \"../src/Two\";\nimport { Fine } from \"../src/Fine\";\n\nexport default function Page() {\n  return (\n    <Box flexDirection=\"column\">\n      <One />\n      <Fine />\n      <Two />\n    </Box>\n  );\n}\n"),
+    ("app/src/One.tsx", "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nexport function One() {\n  const [n, setN] = useState(0);\n  useInput(() => {\n    for (;;) {\n      setN(n + 1);\n    }\n  });\n  return <Text>{n}</Text>;\n}\n"),
+    ("app/src/Two.tsx", "import { Text } from \"@snapfire/fsr/terminal/ink\";\n\nexport function Two() {\n  return <Text>{missing()}</Text>;\n}\n"),
+    ("app/src/Fine.tsx", "import { Text } from \"@snapfire/fsr/terminal/ink\";\n\nexport function Fine() {\n  return <Text>fine</Text>;\n}\n"),
+  ];
+  for (name, source) in files {
+    let path = root.join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, source).unwrap();
+  }
+  let stopped = build(&dir, &Options::default()).err().map(|e| e.to_string()).unwrap_or_default();
+  assert!(stopped.contains("src/One.tsx#One") && !stopped.contains("src/Two.tsx"), "a build stops at the first component: {stopped}");
+
+  let census = census::run(&[dir.clone()]);
+  let mut at: Vec<&str> = census.refused.values().flatten().map(|s| s.at.as_str()).collect();
+  at.sort();
+  assert_eq!(at.len(), 2, "{census}");
+  assert!(at[0].starts_with("src/One.tsx:7:") && at[1].starts_with("src/Two.tsx:4:"), "{at:?}");
+  assert_eq!(census.refused.len(), 2, "two causes: {census}");
+  assert!(census.failed.is_empty(), "{census}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_census_of_a_terminal_application_names_every_statement_a_handler_refuses() {
+  let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-census-statements-{}-{nanos}", std::process::id()));
+  let dir = root.join("app");
+  let files = [
+    ("config/app.toml", "[app]\nruns = \"terminal\"\n"),
+    ("app/routes/page.tsx", "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page() {\n  const [n, setN] = useState(0);\n  useInput((input) => {\n    for (;;) {}\n    const xs = [n];\n    xs[0] = 2;\n    if (input === \"a\") {\n      missing();\n    }\n    const got = absent();\n    setN(got + xs[0]);\n  });\n  return <Text>{n}</Text>;\n}\n"),
+  ];
+  for (name, source) in files {
+    let path = root.join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, source).unwrap();
+  }
+  let census = census::run(&[dir.clone()]);
+  let mut lines: Vec<u32> = census.refused.values().flatten().map(|s| s.at.split(':').nth(1).unwrap().parse().unwrap()).collect();
+  lines.sort();
+  assert_eq!(lines, [7, 9, 11, 13], "each refused statement once. The read of a name a refused statement declared adds nothing: {census}");
+  assert!(census.failed.is_empty(), "{census}");
+  std::fs::remove_dir_all(&root).unwrap();
+}

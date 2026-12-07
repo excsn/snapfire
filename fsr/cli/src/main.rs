@@ -299,6 +299,9 @@ struct Census {
   /// The application directories.
   #[arg(required = true)]
   app_dirs: Vec<PathBuf>,
+  /// Lists every place a cause was met, where the count is otherwise followed by the first three.
+  #[arg(long)]
+  all: bool,
 }
 
 #[cfg(feature = "web")]
@@ -807,7 +810,8 @@ fn main() -> ExitCode {
     }
     #[cfg(feature = "web")]
     Command::Census(args) => {
-      print!("{}", snapfire_fsr_cli::census::run(&args.app_dirs));
+      let census = snapfire_fsr_cli::census::run(&args.app_dirs);
+      print!("{}", if args.all { census.listing(usize::MAX) } else { census.to_string() });
       ExitCode::SUCCESS
     }
     #[cfg(feature = "web")]

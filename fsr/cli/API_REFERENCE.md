@@ -371,16 +371,17 @@ The checks, by `Finding::check`:
 
 ### fsr census
 
-* `fsr census <app dir>...`
+* `fsr census [--all] <app dir>...`
 * Builds each application in full and records every residue in a loader, an action, a handler, middleware or an extension.
-* Prints each cause with its count and up to three places, ranked within three kinds: `refused`, `client` and `foreign`.
+* Prints each cause with its count and up to three places, ranked within three kinds: `refused`, `client` and `foreign`. `--all` prints every place.
+* In a terminal application `refused` also holds every component that does not lower and every statement a handler of a component refuses.
 * Writes nothing. Exit 0 whatever it found.
 * `census::run(apps: &[PathBuf]) -> Census`.
 * `pub struct Census { pub apps: usize, pub refused: BTreeMap<String, Vec<Sighting>>, pub client: BTreeMap<String, Vec<Sighting>>, pub foreign: BTreeMap<String, Vec<Sighting>>, pub failed: Vec<(String, String)> }`, `#[non_exhaustive]`. Each map is keyed by the cause.
 * `refused` is residue `fsr build` stops on. `client` is a component left to render in the browser. `foreign` is a component another framework renders.
 * `failed` names an application whose build failed for something other than residue, with the error.
 * `pub struct Sighting { pub app: String, pub at: String, pub message: String }`, `#[non_exhaustive]`. `at` is `file:line:column`. It is the file alone when the file did not parse.
-* `Display` writes the table.
+* `Display` writes the table. `Census::listing(&self, places: usize) -> String` writes it with up to `places` places for each cause.
 * `census::cause_of(message: &str) -> String`: the cause a message counts under, each backticked span written `` `…` ``.
 
 ### fsr ir view

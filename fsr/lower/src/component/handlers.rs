@@ -35,9 +35,10 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
 
   pub(super) fn handler_fn_in(&mut self, params: &[crate::Param], body: FunctionBody<'p>, span: Span) -> Lowered<Vec<Stmt>> {
     let mut walk = HandlerWalk::default();
+    let surveyed = self.surveyed();
     self.handler_fn_into(params, body, &mut walk)?;
     self.patch_module_lets(&mut walk);
-    if walk.patch.is_empty() && !holds_effect(&walk.out) {
+    if walk.patch.is_empty() && !holds_effect(&walk.out) && self.surveyed() == surveyed {
       return Err(self.lowerer.residue(span, NO_EFFECT));
     }
     walk.out.push(Stmt::Return(Expr::Object(walk.patch)));
@@ -180,7 +181,37 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
 
   /// [`Self::handler_block`]'s statements; a `const` arrow the rest calls by name is a function the calls inline, recorded in `declared` with what it shadowed.
   pub(super) fn handler_stmts(&mut self, stmts: &'p [js::Statement], walk: &mut HandlerWalk, declared: &mut Vec<(String, Option<HandlerFn<'p>>)>) -> Lowered<bool> {
-    for (at, stmt) in stmts.iter().enumerate() {
+    for at in 0..stmts.len() {
+      match self.handler_stmt_at(stmts, at, walk, declared) {
+        Ok(true) => return Ok(true),
+        Ok(false) => {}
+        Err(residue) => {
+          let Some(survey) = &mut self.lowerer.survey else { return Err(residue) };
+          survey.push(residue);
+          self.lowerer.unbound = None;
+          // A name the refused statement declares reads as nothing, so a statement after it is refused only for itself.
+          if let js::Statement::VariableDeclaration(var) = &stmts[at] {
+            let mut names = Vec::new();
+            var.declarations.iter().for_each(|decl| crate::pattern_names(&decl.id, &mut names));
+            for name in names {
+              self.lowerer.scope.push((name.name.to_string(), Expr::Lit(Lit::Null)));
+            }
+          }
+        }
+      }
+    }
+    Ok(false)
+  }
+
+  /// How many statements the survey holds. A handler left with nothing to do because the survey passed over its statements is not refused for doing nothing.
+  fn surveyed(&self) -> usize {
+    self.lowerer.survey.as_ref().map_or(0, Vec::len)
+  }
+
+  /// The statement at `at` of `stmts`. True when it is a bare `return`.
+  fn handler_stmt_at(&mut self, stmts: &'p [js::Statement], at: usize, walk: &mut HandlerWalk, declared: &mut Vec<(String, Option<HandlerFn<'p>>)>) -> Lowered<bool> {
+    {
+      let stmt = &stmts[at];
       match stmt {
         js::Statement::ExpressionStatement(e) => self.handler_stmt(&e.expression, walk)?,
         js::Statement::VariableDeclaration(var) => {
@@ -245,7 +276,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
           if !(self.lowerer.reaches(Reach::Process) && listened_names(&stmts[at + 1..]).contains(&local)) {
             let outer = self.handler_fns.insert(local.clone(), (params, body).into());
             declared.push((local, outer));
-            continue;
+            return Ok(false);
           }
           let expr = self.named_listener(&params, body, f.span)?;
           let (name, expr) = match &walk.reach {
@@ -928,10 +959,11 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
                 args.push(self.lowerer.expr(crate::syntax::arg_expr(arg))?);
               }
               self.event_binds = Some(args);
+              let surveyed = self.surveyed();
               let result = self.in_hook(hook, |this| this.handler_fn_into(&params, body, walk));
               self.lowerer.hoisting = hoisting;
               result?;
-              if walk.out.len() == before.0 && walk.patch == before.1 {
+              if walk.out.len() == before.0 && walk.patch == before.1 && self.surveyed() == surveyed {
                 return Err(self.lowerer.residue(call.span, "a handler that sets no state and calls no action"));
               }
               return Ok(());

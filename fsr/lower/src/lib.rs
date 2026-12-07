@@ -600,6 +600,8 @@ pub(crate) struct Lowerer<'a> {
   pub(crate) declared_below: Vec<(String, String)>,
   /// While lowering what runs after the body: a handler, an effect or a continuation.
   pub(crate) after_body: bool,
+  /// The residues of a survey: each statement a handler refused, recorded so the handler's other statements are still read. `None` when a refused statement stops the component, as a build has it.
+  pub(crate) survey: Option<Vec<Residue>>,
   /// Each name read through [`Self::declared_below`], the name it binds, and where.
   pub(crate) read_below: Vec<(String, Span)>,
   /// What the module-level names of a component's file mean, set by the component lowerer.
