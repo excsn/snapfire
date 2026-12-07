@@ -149,7 +149,18 @@ useEffect(() => {
 }, [chosen]);
 ```
 
-`ms`, `stripAnsi`, `stringWidth`, `wrapAnsi`, `terminalLink` and `bigText` from `@snapfire/fsr/terminal` run natively, since a terminal tool reaches for them constantly. FSR's `Spinner` from `@snapfire/fsr/terminal/spinner` with the spinners it reads from `@snapfire/fsr/terminal/spinners` and its `TextInput` from `@snapfire/fsr/terminal/text-input` are TypeScript modules written as `ink-spinner`, `cli-spinners` and `ink-text-input` are, which `fsr migrate` writes in place of those packages, so `<Spinner />` runs on the same timers as any other component and `<TextInput />` reads keys with `useInput` as any other component does. `BigText` from `@snapfire/fsr/terminal/big-text` takes `ink-big-text`'s props, except that `font` is the JSON of a cfonts font file the application ships rather than a name, since cfonts' fonts are GPL-3.0-or-later and FSR ships none. Other npm packages are not followed; [chapter 301](301-dependencies-without-npm.md) covers how an application gets its dependencies without npm.
+`ms`, `stripAnsi`, `stringWidth`, `wrapAnsi`, `terminalLink`, `styleAnsi`, `ansiStyle` and `bigText` from `@snapfire/fsr/terminal` run natively, since a terminal tool reaches for them constantly. FSR's `Spinner` from `@snapfire/fsr/terminal/spinner` with the spinners it reads from `@snapfire/fsr/terminal/spinners` and its `TextInput` from `@snapfire/fsr/terminal/text-input` are TypeScript modules written as `ink-spinner`, `cli-spinners` and `ink-text-input` are, which `fsr migrate` writes in place of those packages, so `<Spinner />` runs on the same timers as any other component and `<TextInput />` reads keys with `useInput` as any other component does. `BigText` from `@snapfire/fsr/terminal/big-text` takes `ink-big-text`'s props, except that `font` is the JSON of a cfonts font file the application ships rather than a name, since cfonts' fonts are GPL-3.0-or-later and FSR ships none. Other npm packages are not followed; [chapter 301](301-dependencies-without-npm.md) covers how an application gets its dependencies without npm.
+
+`styleAnsi` colors a string outside a `Text`, for a line the program prints or a string it builds before drawing. Its style takes the keys `Text` takes. `ansiStyle` is the style a name stands for, for a name chosen as the program runs. A name is a color such as `red` or `redBright`, a background such as `bgRed` or a flag: `bold`, `dim`, `italic`, `underline`, `inverse` and `strikethrough`. It answers `undefined` for any other name.
+
+```tsx
+import { ansiStyle, styleAnsi } from "@snapfire/fsr/terminal";
+
+const warning = styleAnsi("careful", { bold: true, color: "yellow" });
+const label = (text: string, name: string) => styleAnsi(text, ansiStyle(name) ?? { dimColor: true });
+```
+
+`fsr migrate` writes `chalk` onto these two: `chalk.bold.yellow(text)` becomes the first line above, a chalk value kept in a variable becomes the style object and `chalk[name]` becomes `ansiStyle(name)`. A chalk member with no style here, such as `chalk.level`, is left as written with a note.
 
 ## Promises and handing over the terminal
 

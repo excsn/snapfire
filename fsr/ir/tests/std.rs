@@ -488,3 +488,56 @@ fn a_collection_is_read_by_its_site_and_name_and_one_nobody_publishes_fails_nami
   let unmounted = call("en_US", "content.collection", vec![s("news:posts")]).unwrap_err();
   assert_eq!(unmounted, "content.collection(\"news:posts\"): no mounted site publishes it; no site mounted here publishes a collection");
 }
+
+fn style(fields: &[(&str, Value)]) -> Value {
+  Value::Map(fields.iter().map(|(key, value)| ((*key).to_owned(), value.clone())).collect())
+}
+
+#[test]
+fn style_ansi_wraps_text_in_the_escape_codes_of_the_style_text_takes() {
+  let styled = |text: &str, fields: &[(&str, Value)]| call("", "terminal.styleAnsi", vec![s(text), style(fields)]);
+  let on = Value::Bool(true);
+  assert_eq!(styled("x", &[("color", s("red"))]), Ok(s("\u{1b}[31mx\u{1b}[39m")));
+  assert_eq!(styled("x", &[("color", s("gray"))]), Ok(s("\u{1b}[90mx\u{1b}[39m")));
+  assert_eq!(styled("x", &[("color", s("redBright"))]), Ok(s("\u{1b}[91mx\u{1b}[39m")));
+  assert_eq!(styled("x", &[("backgroundColor", s("#ff8800"))]), Ok(s("\u{1b}[48;2;255;136;0mx\u{1b}[49m")));
+  assert_eq!(styled("x", &[("color", s("rgb(1, 2, 3)"))]), Ok(s("\u{1b}[38;2;1;2;3mx\u{1b}[39m")));
+  assert_eq!(styled("x", &[("color", s("yellow")), ("bold", on.clone())]), Ok(s("\u{1b}[1m\u{1b}[33mx\u{1b}[39m\u{1b}[22m")));
+  assert_eq!(styled("x", &[("dimColor", on.clone()), ("italic", on.clone()), ("underline", on.clone()), ("inverse", on.clone()), ("strikethrough", on.clone())]), Ok(s("\u{1b}[2m\u{1b}[3m\u{1b}[4m\u{1b}[7m\u{1b}[9mx\u{1b}[29m\u{1b}[27m\u{1b}[24m\u{1b}[23m\u{1b}[22m")));
+  assert_eq!(styled("x", &[]), Ok(s("x")));
+  assert_eq!(styled("x", &[("bold", Value::Bool(false)), ("color", s("no such color"))]), Ok(s("x")), "a color Text would not draw and a flag that is off add nothing");
+  assert_eq!(styled("", &[("color", s("red"))]), Ok(s("")));
+  assert_eq!(call("", "terminal.styleAnsi", vec![s("x")]), Ok(s("x")));
+}
+
+#[test]
+fn style_ansi_keeps_its_style_around_styled_text_inside_it_and_across_lines() {
+  let styled = |text: &str, fields: &[(&str, Value)]| match call("", "terminal.styleAnsi", vec![s(text), style(fields)]) {
+    Ok(Value::Str(out)) => out.to_string(),
+    other => panic!("{other:?}"),
+  };
+  let inner = styled("b", &[("color", s("blue"))]);
+  assert_eq!(styled(&format!("a{inner}c"), &[("color", s("red"))]), "\u{1b}[31ma\u{1b}[34mb\u{1b}[39m\u{1b}[31mc\u{1b}[39m", "the red is turned back on where the blue ends");
+  assert_eq!(styled("a\nb", &[("backgroundColor", s("red"))]), "\u{1b}[41ma\u{1b}[49m\n\u{1b}[41mb\u{1b}[49m", "a line break is outside the style, so a background does not run to the edge");
+  assert_eq!(styled("a\r\nb", &[("bold", Value::Bool(true))]), "\u{1b}[1ma\u{1b}[22m\r\n\u{1b}[1mb\u{1b}[22m");
+}
+
+#[test]
+fn ansi_style_is_the_style_a_name_stands_for_laid_over_another() {
+  let named = |name: &str, base: Option<Value>| call("", "terminal.ansiStyle", std::iter::once(s(name)).chain(base).collect());
+  let on = Value::Bool(true);
+  assert_eq!(named("red", None), Ok(style(&[("color", s("red"))])));
+  assert_eq!(named("grey", None), Ok(style(&[("color", s("grey"))])));
+  assert_eq!(named("cyanBright", None), Ok(style(&[("color", s("cyanBright"))])));
+  assert_eq!(named("bgRed", None), Ok(style(&[("backgroundColor", s("red"))])));
+  assert_eq!(named("bgGray", None), Ok(style(&[("backgroundColor", s("gray"))])));
+  assert_eq!(named("bgBlueBright", None), Ok(style(&[("backgroundColor", s("blueBright"))])));
+  for (name, key) in [("bold", "bold"), ("dim", "dimColor"), ("italic", "italic"), ("underline", "underline"), ("inverse", "inverse"), ("strikethrough", "strikethrough")] {
+    assert_eq!(named(name, None), Ok(style(&[(key, on.clone())])), "{name}");
+  }
+  assert_eq!(named("bold", Some(style(&[("color", s("red"))]))), Ok(style(&[("color", s("red")), ("bold", on.clone())])));
+  assert_eq!(named("blue", Some(style(&[("color", s("red")), ("bold", on.clone())]))), Ok(style(&[("color", s("blue")), ("bold", on)])));
+  for none in ["sparkle", "bgSparkle", "bg", "bgred", "Red", "#ff0000", ""] {
+    assert_eq!(named(none, Some(style(&[("color", s("red"))]))), Ok(Value::Undefined), "{none:?}");
+  }
+}

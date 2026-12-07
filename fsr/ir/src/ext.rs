@@ -46,6 +46,18 @@ const fn written_for(platform: &'static str, module: &'static str, name: &'stati
   Member { module, name, reach, signatures: &[], platform: Some(platform) }
 }
 
+/// The style `styleAnsi` wraps text in: the keys `Text` takes.
+const ANSI_STYLE: &[Field] = &[
+  Field::optional("color", Ty::String),
+  Field::optional("backgroundColor", Ty::String),
+  Field::optional("bold", Ty::Boolean),
+  Field::optional("dimColor", Ty::Boolean),
+  Field::optional("italic", Ty::Boolean),
+  Field::optional("underline", Ty::Boolean),
+  Field::optional("strikethrough", Ty::Boolean),
+  Field::optional("inverse", Ty::Boolean),
+];
+
 /// The standard library: the table the lowerer checks a call against and the registry fills.
 pub const STANDARD: &[Member] = &[
   written_for("new Intl.NumberFormat(locale, options).format(n)", "intl", "number", Reach::Render),
@@ -125,6 +137,18 @@ pub const STANDARD: &[Member] = &[
     generics: &[],
     params: &[Field::required("text", Ty::String), Field::required("url", Ty::String), Field::optional("options", Ty::Object(&[Field::optional("fallback", Ty::Boolean)]))],
     returns: Ty::String,
+  }], platform: None },
+  Member { module: "terminal", name: "styleAnsi", reach: Reach::Terminal, signatures: &[Signature {
+    doc: "`text` between the escape codes that turn `style` on and off. `style` takes the keys `Text` takes. Styled text inside `text` turns `style` back on where it ends.",
+    generics: &[],
+    params: &[Field::required("text", Ty::String), Field::optional("style", Ty::Object(ANSI_STYLE))],
+    returns: Ty::String,
+  }], platform: None },
+  Member { module: "terminal", name: "ansiStyle", reach: Reach::Terminal, signatures: &[Signature {
+    doc: "`base` with the style `name` stands for set on it, `undefined` for a name that is no style. A name is a color such as `red` or `redBright`, a background such as `bgRed` or a flag: `bold`, `dim`, `italic`, `underline`, `inverse` and `strikethrough`.",
+    generics: &[],
+    params: &[Field::required("name", Ty::String), Field::optional("base", Ty::Object(ANSI_STYLE))],
+    returns: Ty::Union(&[Ty::Object(ANSI_STYLE), Ty::Undefined]),
   }], platform: None },
   Member { module: "terminal", name: "bigText", reach: Reach::Terminal, signatures: &[Signature {
     doc: "`text` drawn in `font`, a font file of cfonts' format, as rows joined by newlines with the font's colours as escape codes. A character the font lacks is left out and `|` starts a row.",

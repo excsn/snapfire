@@ -3,6 +3,8 @@
 //! the keys a page emits for the screen. Both sides build and read these
 //! names only through the constants here.
 
+pub use snapfire_fsr_ir::std::terminal::ansi_style_named;
+
 /// Where a terminal page's Ink API is read from: [`INK_SOURCE`], provided to the build under this name.
 pub const INK_FILE: &str = "$fsr/terminal.tsx";
 

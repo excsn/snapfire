@@ -29,6 +29,7 @@ mod promises;
 mod relocate;
 mod scripts;
 mod stats;
+mod style_ansi;
 mod syntax;
 mod workspace;
 

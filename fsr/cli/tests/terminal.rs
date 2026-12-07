@@ -1580,3 +1580,30 @@ fn a_return_inside_a_try_of_an_async_handler_runs_its_finally_and_nothing_after_
   session.press(&pressed('4')).unwrap();
   assert_eq!(first_line(&mut session), "loaded 4 after idle");
 }
+
+#[test]
+fn style_ansi_draws_what_the_same_style_on_text_draws() {
+  let mut colors: Vec<String> = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"].iter().flat_map(|name| [(*name).to_owned(), format!("{name}Bright")]).collect();
+  colors.extend(["gray", "grey", "#ff8800", "rgb(1, 2, 3)"].map(str::to_owned));
+  let rows: String = colors.iter().map(|color| format!("      <Box>\n        <Text color=\"{color}\">a</Text>\n        <Text>{{styleAnsi(\"b\", {{ color: \"{color}\" }})}}</Text>\n        <Text backgroundColor=\"{color}\">c</Text>\n        <Text>{{styleAnsi(\"d\", {{ backgroundColor: \"{color}\" }})}}</Text>\n      </Box>\n")).collect();
+  let page = format!("import {{ Box, Text }} from \"@snapfire/fsr/terminal/ink\";\nimport {{ ansiStyle, styleAnsi }} from \"@snapfire/fsr/terminal\";\n\nexport default function Page() {{\n  const flags = {{ bold: true, dimColor: true, italic: true, underline: true, strikethrough: true, inverse: true }};\n  return (\n    <Box flexDirection=\"column\">\n{rows}      <Box>\n        <Text bold dimColor italic underline strikethrough inverse>a</Text>\n        <Text>{{styleAnsi(\"b\", flags)}}</Text>\n      </Box>\n      <Text>{{styleAnsi(\"a\" + styleAnsi(\"b\", {{ color: \"blue\" }}) + \"c\", {{ color: \"red\" }})}}</Text>\n      <Text>{{styleAnsi(\"e\", ansiStyle(\"bgRed\", ansiStyle(\"bold\")) ?? {{}})}}</Text>\n      <Text>{{styleAnsi(\"f\", ansiStyle(\"sparkle\") ?? {{}})}}</Text>\n    </Box>\n  );\n}}\n");
+  let mut session = Session::open(&app(&page)).unwrap_or_else(|why| panic!("{why}"));
+  session.resize(12, 30);
+  let frame = snapfire_fsr_terminal::render(&session.view().unwrap(), 12);
+  for (y, color) in colors.iter().enumerate() {
+    let parsed = snapfire_fsr_terminal::Color::parse(color);
+    assert!(parsed.is_some(), "{color}");
+    assert_eq!(frame.cell(0, y).style.color, parsed, "{color}");
+    assert_eq!(frame.cell(1, y).style, frame.cell(0, y).style, "{color}");
+    assert_eq!(frame.cell(2, y).style.background, parsed, "{color}");
+    assert_eq!(frame.cell(3, y).style, frame.cell(2, y).style, "{color} as a background");
+  }
+  let y = colors.len();
+  assert!(frame.cell(0, y).style.bold && frame.cell(0, y).style.inverse);
+  assert_eq!(frame.cell(1, y).style, frame.cell(0, y).style, "every flag");
+  let ansi = |n| Some(snapfire_fsr_terminal::Color::Ansi(n));
+  assert_eq!([0, 1, 2].map(|x| frame.cell(x, y + 1).style.color), [ansi(1), ansi(4), ansi(1)], "the red comes back after the blue");
+  assert_eq!((frame.cell(0, y + 2).style.background, frame.cell(0, y + 2).style.bold), (ansi(1), true));
+  assert!(frame.cell(0, y + 3).style.is_plain(), "a name that is no style leaves the text plain");
+  assert_eq!(frame.lines()[y + 1..y + 4].iter().map(|l| l.trim_end().to_owned()).collect::<Vec<_>>(), ["abc", "e", "f"]);
+}

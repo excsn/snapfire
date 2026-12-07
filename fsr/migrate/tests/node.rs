@@ -127,6 +127,42 @@ fn terminal_link_is_the_terminal_modules_member() {
 }
 
 #[test]
+fn a_chalk_chain_called_on_text_is_style_ansi_with_the_style_it_names() {
+  let source = "import chalk from 'chalk';\n\nexport const warn = (name: string) => chalk.bold.yellow(`careful, ${name}`);\nexport const fail = (a: string, b: string) => chalk.red(a, b);\nexport const mark = chalk.bgRed.whiteBright('!');\nexport const twice = chalk.red.blue.dim('x');\nexport const inside = chalk.gray(\n  'a' + chalk.bgGreenBright.underline('b'),\n);\nexport const plain = chalk('x');\nexport const none = chalk.italic();\nexport const mixed = chalk.hex('#ff8800').bgRgb(1, 2, 3).inverse.strikethrough('y');\n";
+  let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/say.ts", source)]);
+  let (out, report) = migrate(&t);
+  assert_eq!(
+    out.text("app/src/say.ts").unwrap(),
+    "import { styleAnsi } from \"@snapfire/fsr/terminal\";\n\nexport const warn = (name: string) => styleAnsi(`careful, ${name}`, { bold: true, color: \"yellow\" });\nexport const fail = (a: string, b: string) => styleAnsi(`${a} ${b}`, { color: \"red\" });\nexport const mark = styleAnsi('!', { backgroundColor: \"red\", color: \"whiteBright\" });\nexport const twice = styleAnsi('x', { color: \"blue\", dimColor: true });\nexport const inside = styleAnsi(\n  'a' + styleAnsi('b', { backgroundColor: \"greenBright\", underline: true }), { color: \"gray\" },\n);\nexport const plain = styleAnsi('x', {});\nexport const none = styleAnsi(\"\", { italic: true });\nexport const mixed = styleAnsi('y', { color: '#ff8800', backgroundColor: `rgb(${1}, ${2}, ${3})`, inverse: true, strikethrough: true });\n",
+    "{:?}",
+    report.notes
+  );
+}
+
+#[test]
+fn a_chalk_value_held_in_a_variable_is_a_style_and_a_name_chosen_as_it_runs_is_ansi_style() {
+  let source = "import chalk from 'chalk';\n\nexport function paint(text: string, color: string, bold: boolean) {\n  let styled: typeof chalk = chalk;\n  styled =\n    (styled as unknown as Record<string, typeof chalk>)[color] ||\n    styled;\n  if (bold) styled = styled.bold;\n  return styled(text);\n}\n\nconst good = chalk.green;\nexport const ok = (text: string) => good.bold(text) + chalk[text.length > 3 ? 'dim' : 'red'](text) + good(text);\n";
+  let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/paint.ts", source)]);
+  let (out, report) = migrate(&t);
+  assert_eq!(
+    out.text("app/src/paint.ts").unwrap(),
+    "import { ansiStyle, styleAnsi } from \"@snapfire/fsr/terminal\";\n\nexport function paint(text: string, color: string, bold: boolean) {\n  let styled: Parameters<typeof styleAnsi>[1] = {};\n  styled =\n    ansiStyle(color, styled) ||\n    styled;\n  if (bold) styled = { ...styled, bold: true };\n  return styleAnsi(text, styled);\n}\n\nconst good = { color: \"green\" };\nexport const ok = (text: string) => styleAnsi(text, { ...good, bold: true }) + styleAnsi(text, ansiStyle(text.length > 3 ? 'dim' : 'red')) + styleAnsi(text, good);\n",
+    "{:?}",
+    report.notes
+  );
+}
+
+#[test]
+fn a_chalk_member_fsr_has_no_style_for_is_left_with_a_note_and_its_import() {
+  let source = "import chalk from 'chalk';\n\nchalk.level = 0;\nexport const hidden = chalk.red.hidden('x');\nexport const shown = chalk.red('y');\n";
+  let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/odd.ts", source)]);
+  let (out, report) = migrate(&t);
+  assert_eq!(out.text("app/src/odd.ts").unwrap(), "import chalk from 'chalk';\nimport { styleAnsi } from \"@snapfire/fsr/terminal\";\n\nchalk.level = 0;\nexport const hidden = chalk.red.hidden('x');\nexport const shown = styleAnsi('y', { color: \"red\" });\n");
+  let noted: Vec<(usize, &str)> = report.notes.iter().filter(|n| n.file == "app/src/odd.ts").map(|n| (n.line, n.message.as_str())).collect();
+  assert_eq!(noted, [(3, "chalk's `level` has no style in FSR's `styleAnsi`, so `fsr migrate` leaves it as written"), (4, "chalk's `hidden` has no style in FSR's `styleAnsi`, so `fsr migrate` leaves it as written")]);
+}
+
+#[test]
 fn random_uuid_alone_is_the_platforms_and_imports_nothing() {
   let source = "import { randomUUID } from 'node:crypto';\n\nexport const id = () => randomUUID();\n";
   let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/ids.ts", source)]);

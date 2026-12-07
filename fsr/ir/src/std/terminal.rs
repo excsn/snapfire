@@ -10,6 +10,125 @@ pub fn register(extensions: &mut Extensions) {
   extensions.register("terminal.stringWidth", Reach::Terminal, |_, args| Ok(Value::F64(width(text("terminal.stringWidth", args, 0)?) as f64)));
   extensions.register("terminal.wrapAnsi", Reach::Terminal, wrap_ansi);
   extensions.register("terminal.terminalLink", Reach::Terminal, terminal_link);
+  extensions.register("terminal.styleAnsi", Reach::Terminal, style_ansi);
+  extensions.register("terminal.ansiStyle", Reach::Terminal, ansi_style);
+}
+
+/// The flags of a style, as `Text` names them, each with the codes that turn it on and off and the name `ansiStyle` knows it by.
+const FLAGS: [(&str, &str, &str, &str); 6] = [("bold", "1", "22", "bold"), ("dimColor", "2", "22", "dim"), ("italic", "3", "23", "italic"), ("underline", "4", "24", "underline"), ("inverse", "7", "27", "inverse"), ("strikethrough", "9", "29", "strikethrough")];
+
+const COLORS: [&str; 8] = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
+
+/// The palette entry a color name stands for: `red`, `redBright`, `gray`.
+fn palette(name: &str) -> Option<u8> {
+  if name == "gray" || name == "grey" {
+    return Some(8);
+  }
+  let (name, bright) = match name.strip_suffix("Bright") {
+    Some(name) => (name, 8),
+    None => (name, 0),
+  };
+  COLORS.iter().position(|known| *known == name).map(|at| at as u8 + bright)
+}
+
+/// The codes that turn on a color as `Text` takes one: a name, `#rrggbb` or `rgb(r, g, b)`. `None` for one `Text` would not draw.
+fn color_codes(color: &str, background: bool) -> Option<String> {
+  let color = color.trim();
+  let rgb = |r: u8, g: u8, b: u8| format!("{};2;{r};{g};{b}", if background { 48 } else { 38 });
+  if let Some(hex) = color.strip_prefix('#') {
+    if hex.len() != 6 || !hex.is_ascii() {
+      return None;
+    }
+    let byte = |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).ok();
+    return Some(rgb(byte(0)?, byte(2)?, byte(4)?));
+  }
+  if let Some(inner) = color.strip_prefix("rgb(").and_then(|rest| rest.strip_suffix(')')) {
+    let parts: Vec<u8> = inner.split(',').map(|part| part.trim().parse().ok()).collect::<Option<_>>()?;
+    return match parts[..] {
+      [r, g, b] => Some(rgb(r, g, b)),
+      _ => None,
+    };
+  }
+  let entry = u16::from(palette(color)?);
+  Some(match (entry < 8, background) {
+    (true, false) => 30 + entry,
+    (true, true) => 40 + entry,
+    (false, false) => 90 + entry - 8,
+    (false, true) => 100 + entry - 8,
+  }.to_string())
+}
+
+/// `styleAnsi(text, style)`: `text` between the codes that turn `style` on and the ones that turn it off. Styled text inside `text` turns `style` back on where it ends and a line break stands outside the style.
+fn style_ansi(_: &Ambient, args: &[Value]) -> Result<Value, Fail> {
+  let what = "terminal.styleAnsi";
+  let shown = text(what, args, 0)?;
+  let mut pairs: Vec<(String, String)> = Vec::new();
+  for (key, on, off, _) in FLAGS {
+    if option(what, args, 1, key)?.is_some_and(crate::interp::truthy) {
+      pairs.push((format!("\u{1b}[{on}m"), format!("\u{1b}[{off}m")));
+    }
+  }
+  for (key, background) in [("color", false), ("backgroundColor", true)] {
+    if let Some(Value::Str(color)) = option(what, args, 1, key)? {
+      if let Some(codes) = color_codes(color, background) {
+        pairs.push((format!("\u{1b}[{codes}m"), format!("\u{1b}[{}m", if background { 49 } else { 39 })));
+      }
+    }
+  }
+  if pairs.is_empty() || shown.is_empty() {
+    return Ok(Value::str(shown));
+  }
+  let mut inner = shown.to_owned();
+  for (on, off) in &pairs {
+    if inner.contains(off.as_str()) {
+      inner = inner.replace(off.as_str(), &format!("{off}{on}"));
+    }
+  }
+  let on: String = pairs.iter().map(|(on, _)| on.as_str()).collect();
+  let off: String = pairs.iter().rev().map(|(_, off)| off.as_str()).collect();
+  let mut out = on.clone();
+  let mut rest = inner.as_str();
+  while let Some(at) = rest.find('\n') {
+    let line = rest[..at].strip_suffix('\r');
+    out.push_str(line.unwrap_or(&rest[..at]));
+    out.push_str(&off);
+    out.push_str(if line.is_some() { "\r\n" } else { "\n" });
+    out.push_str(&on);
+    rest = &rest[at + 1..];
+  }
+  out.push_str(rest);
+  out.push_str(&off);
+  Ok(Value::str(out))
+}
+
+/// The key of a style that `name` sets and the color it sets it to, `None` for a flag it turns on. `None` for a name that is no style.
+pub fn ansi_style_named(name: &str) -> Option<(&'static str, Option<String>)> {
+  if let Some((key, ..)) = FLAGS.iter().find(|(.., known)| *known == name) {
+    return Some((key, None));
+  }
+  if palette(name).is_some() {
+    return Some(("color", Some(name.to_owned())));
+  }
+  let rest = name.strip_prefix("bg").filter(|rest| rest.starts_with(|c: char| c.is_ascii_uppercase()))?;
+  let color = format!("{}{}", rest[..1].to_ascii_lowercase(), &rest[1..]);
+  palette(&color).map(|_| ("backgroundColor", Some(color)))
+}
+
+/// `ansiStyle(name, base)`: `base` with the style `name` stands for set on it, `undefined` for a name that is no style. A name is a color such as `red` or `redBright`, a background such as `bgRed` or a flag: `bold`, `dim`, `italic`, `underline`, `inverse` and `strikethrough`.
+fn ansi_style(_: &Ambient, args: &[Value]) -> Result<Value, Fail> {
+  let what = "terminal.ansiStyle";
+  let Some((key, color)) = ansi_style_named(text(what, args, 0)?) else { return Ok(Value::Undefined) };
+  let value = color.map_or(Value::Bool(true), Value::str);
+  let mut fields: Vec<(String, Value)> = match args.get(1) {
+    None | Some(Value::Null | Value::Undefined) => Vec::new(),
+    Some(Value::Map(map)) => map.iter().map(|(key, value)| (key.to_string(), value.clone())).collect(),
+    Some(_) => return Err(Fail::internal(format!("{what} takes a style as argument 2"))),
+  };
+  match fields.iter_mut().find(|(held, _)| held == key) {
+    Some((_, held)) => *held = value,
+    None => fields.push((key.to_owned(), value)),
+  }
+  Ok(Value::Map(fields.into_iter().collect()))
 }
 
 /// `ms(x, { long })`: a number of milliseconds as `1m` or `1 minute`, a string such as `2 days` as milliseconds, null for one it cannot read.

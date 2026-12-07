@@ -651,6 +651,7 @@ The hoist candidates of one component as the lowerer meets them. `Default`, `#[n
 * `pub const INK_SOURCE: &str`: Ink's hooks written over the terminal primitives, `lower/terminal/ink.tsx`.
 * `pub const INK_MODULE: &str = "@snapfire/fsr/terminal/ink"`
 * `pub const COMPANIONS: [(&str, &str, &str); 4]`: `(specifier, file, source)` for `@snapfire/fsr/terminal/spinners`, `/spinner`, `/text-input` and `/big-text`, provided under `$fsr/terminal/`.
+* `pub use snapfire_fsr_ir::std::terminal::ansi_style_named`: the style key a name such as `red`, `bgRed` or `bold` sets, with the color it sets it to.
 * `pub const REPLACED: [(&str, &str); 5]`: `ink`, `cli-spinners`, `ink-spinner`, `ink-text-input` and `ink-big-text`, each with FSR's module to import instead.
 * `pub const FOCUSABLE: &str = "focusable"`: the emitted key for `{ id, autoFocus, isActive }`, one per `useFocus`, in render order.
 * `pub const CURSOR: &str = "cursor"`: the emitted key for `{ x, y }`, null to hide the cursor. The last one a step emits holds.
@@ -1106,7 +1107,7 @@ What lowers. Anything not listed is a `Residue`.
 * `emit(kind, value)` from `@snapfire/fsr/terminal/core` lowers to `Builtin::Emit`. A step returns every emitted value as `render::Stepped::emitted`, in order.
 * `action("id")` is an act reference `{ "$act": id }`.
 * `useApp().exit` is the `$exit` act. `suspendTerminal` is `{ "$primitive": "suspendTerminal" }`.
-* `ms`, `stripAnsi`, `stringWidth`, `wrapAnsi` and `bigText` from `@snapfire/fsr/terminal` lower to `terminal.ms`, `terminal.stripAnsi`, `terminal.stringWidth`, `terminal.wrapAnsi` and `terminal.bigText`.
+* `ms`, `stripAnsi`, `stringWidth`, `wrapAnsi`, `terminalLink`, `styleAnsi`, `ansiStyle` and `bigText` from `@snapfire/fsr/terminal` lower to the extension of the same name under `terminal.`, such as `terminal.ms`.
 * A `terminal` member is refused outside a terminal page.
 * `system.*` and `clipboard.*` lower at `Process` reach. `file.*` and the host's `path` members come from `@snapfire/fsr/host`.
 * `crypto.randomUUID()`, `crypto.random` and `crypto.digest(algorithm, encoding, ...parts)` lower as standard members.
