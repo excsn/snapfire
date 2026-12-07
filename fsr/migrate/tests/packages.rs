@@ -173,3 +173,22 @@ fn clipboardy_is_the_clipboard_member() {
   let (out, _) = migrate(&t);
   assert_eq!(out.text("app/src/copy.ts").unwrap(), "import { clipboard } from \"@snapfire/fsr/terminal\";\n\nexport async function copy(text: string) {\n  clipboard.write(text);\n  clipboard.write(text);\n  const back = clipboard.read();\n  return back + clipboard.read();\n}\n");
 }
+
+#[test]
+fn which_is_the_system_member() {
+  let finder = "import which from 'which';\n\nexport async function find(name: string) {\n  const quiet = await which(name, { nothrow: true });\n  const now = which.sync('git', { nothrow: true });\n  try {\n    return [quiet, now, await which('claude'), await which(name)];\n  } catch {\n    return null;\n  }\n}\n";
+  let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/find.ts", finder)]);
+  let (out, report) = migrate(&t);
+  assert_eq!(
+    out.text("app/src/find.ts").unwrap(),
+    "import { system } from \"@snapfire/fsr/terminal\";\n\nexport async function find(name: string) {\n  const quiet = await system.which(name);\n  const now = system.which('git');\n  try {\n    return [quiet, now, await (system.which('claude') ?? Promise.reject(new Error(\"not found: claude\"))), await (system.which(name) ?? Promise.reject(new Error(`not found: ${name}`)))];\n  } catch {\n    return null;\n  }\n}\n",
+    "{:?}",
+    report.notes
+  );
+  assert!(report.notes.is_empty(), "{:?}", report.notes);
+  let finder = "import which from 'which';\n\nexport const all = (name: string) => which(name, { all: true });\n";
+  let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/find.ts", finder)]);
+  let (out, report) = migrate(&t);
+  assert_eq!(out.text("app/src/find.ts").unwrap(), finder, "a file with a use the member does not cover is left whole");
+  assert!(report.notes.iter().any(|n| n.message.contains("`which` has no FSR counterpart for this use")), "{:?}", report.notes);
+}

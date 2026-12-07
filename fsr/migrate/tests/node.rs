@@ -169,3 +169,26 @@ fn random_uuid_alone_is_the_platforms_and_imports_nothing() {
   let (out, report) = migrate(&t);
   assert_eq!(out.text("app/src/ids.ts").unwrap(), "\nexport const id = () => crypto.randomUUID();\n", "{:?}", report.notes);
 }
+
+#[test]
+fn rm_rename_copy_realpath_mkdtemp_and_access_are_file_members() {
+  let source = "import fs from 'node:fs/promises';\nimport * as fsSync from 'node:fs';\n\nexport async function tidy(from: string, to: string, dir: string) {\n  await fs.rm(to, { force: true });\n  fsSync.rmSync(dir, { recursive: true, force: true });\n  await fs.copyFile(from, to);\n  fsSync.copyFileSync(from, to);\n  await fs.rename(from, to);\n  fsSync.renameSync(to, from);\n  const real = await fs.realpath(from);\n  const made = fsSync.mkdtempSync(dir + '/run-');\n  await fs.access(real);\n  return [real, made, await fs.mkdtemp(dir)];\n}\n";
+  let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/tidy.ts", source)]);
+  let (out, report) = migrate(&t);
+  assert_eq!(
+    out.text("app/src/tidy.ts").unwrap(),
+    "import { file } from \"@snapfire/fsr/host\";\n\nexport async function tidy(from: string, to: string, dir: string) {\n  await file.remove(to, { force: true });\n  file.remove(dir, { recursive: true, force: true });\n  await file.copy(from, to);\n  file.copy(from, to);\n  await file.move(from, to);\n  file.move(to, from);\n  const real = await file.realPath(from);\n  const made = file.makeTempDir(dir + '/run-');\n  await file.stat(real);\n  return [real, made, await file.makeTempDir(dir)];\n}\n",
+    "{:?}",
+    report.notes
+  );
+  assert!(report.notes.is_empty(), "{:?}", report.notes);
+}
+
+#[test]
+fn an_access_that_asks_for_a_mode_is_left_with_a_note() {
+  let source = "import fs from 'node:fs/promises';\n\nexport async function writable(p: string) {\n  await fs.access(p, fs.constants.W_OK);\n}\n";
+  let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/writable.ts", source)]);
+  let (out, report) = migrate(&t);
+  assert!(out.text("app/src/writable.ts").unwrap().contains("await fs.access(p, fs.constants.W_OK);"), "{}", out.text("app/src/writable.ts").unwrap());
+  assert!(report.notes.iter().any(|n| n.message.contains("fs.access")), "{:?}", report.notes);
+}

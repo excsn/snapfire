@@ -61,6 +61,12 @@ fn mapped(group: Group, name: &str) -> Option<Mapped> {
     (Group::Fs, "statSync" | "stat") => m("file", "stat", Some(1)),
     (Group::Fs, "unlinkSync" | "unlink") => m("file", "remove", Some(1)),
     (Group::Fs, "chmodSync" | "chmod") => m("file", "chmod", Some(2)),
+    (Group::Fs, "rmSync" | "rm") => m("file", "remove", Some(2)),
+    (Group::Fs, "renameSync" | "rename") => m("file", "move", Some(2)),
+    (Group::Fs, "copyFileSync" | "copyFile") => m("file", "copy", Some(2)),
+    (Group::Fs, "realpathSync" | "realpath") => m("file", "realPath", Some(1)),
+    (Group::Fs, "mkdtempSync" | "mkdtemp") => m("file", "makeTempDir", Some(1)),
+    (Group::Fs, "accessSync" | "access") => m("file", "stat", Some(1)),
     (Group::Path, name @ ("join" | "resolve" | "normalize" | "dirname" | "basename" | "extname" | "relative" | "isAbsolute")) => Some(Mapped { member: "path", method: path_method(name), keep: None, call: true, platform: false }),
     (Group::Os, "homedir") => m("system", "home", Some(0)),
     (Group::Os, "platform") => m("system", "platform", Some(0)),
@@ -581,7 +587,9 @@ impl<'a> Visit<'a> for Uses<'_> {
     }
     if let Some((group, name)) = self.member_of(callee) {
       let bytes = group == Group::Fs && matches!(name.as_str(), "readFile" | "readFileSync") && n.arguments.len() < 2;
-      let found = mapped(group, &name).map(|m| if bytes { Mapped { method: "readBytes", ..m } } else { m });
+      // `access` with a mode asks what `file.stat` does not answer.
+      let asks_mode = group == Group::Fs && matches!(name.as_str(), "access" | "accessSync") && n.arguments.len() > 1;
+      let found = mapped(group, &name).filter(|_| !asks_mode).map(|m| if bytes { Mapped { method: "readBytes", ..m } } else { m });
       match found {
         Some(m) if m.call => {
           let written = match m.platform {

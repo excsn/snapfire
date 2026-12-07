@@ -17,7 +17,7 @@ use crate::{Pass, Report, Tree};
 use snapfire_fsr_lower::terminal::REPLACED;
 
 pub(crate) fn passes() -> Vec<Box<dyn Pass>> {
-  vec![Box::new(GrayMatter), Box::new(Loggers), Box::new(crate::big_text::BigText), Box::new(Terminal), Box::new(crate::style_ansi::StyleAnsi), Box::new(Clipboardy)]
+  vec![Box::new(GrayMatter), Box::new(Loggers), Box::new(crate::big_text::BigText), Box::new(Terminal), Box::new(crate::style_ansi::StyleAnsi), Box::new(Clipboardy), Box::new(crate::which::Which)]
 }
 
 /// The packages a terminal tool reaches for whose functions FSR's terminal module has, by package and member.
@@ -211,16 +211,16 @@ impl<'a> Visit<'a> for ClipboardUses<'_> {
 }
 
 /// A name a file holds a package under: the default export itself or a namespace whose `default` is it.
-struct Held {
-  local: String,
-  namespace: bool,
+pub(crate) struct Held {
+  pub(crate) local: String,
+  pub(crate) namespace: bool,
   /// The import declaration or the line of the `await import()` that binds it.
-  binding: Range<usize>,
-  dynamic: bool,
+  pub(crate) binding: Range<usize>,
+  pub(crate) dynamic: bool,
 }
 
 /// Every name `parsed` binds `package` to, by a static import or an awaited `import()`.
-fn held(parsed: &Parsed, text: &str, package: &str) -> Vec<Held> {
+pub(crate) fn held(parsed: &Parsed, text: &str, package: &str) -> Vec<Held> {
   let mut out = Vec::new();
   for item in parsed.body() {
     let Statement::ImportDeclaration(import) = item else { continue };
