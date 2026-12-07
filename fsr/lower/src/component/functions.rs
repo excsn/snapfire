@@ -257,12 +257,12 @@ pub(crate) fn packing_returns<'a>(lowerer: &Lowerer<'a>, stmts: &[js::Statement]
   let b = lowerer.build();
   let mut out: Vec<js::Statement<'a>> = stmts.iter().map(|stmt| b.copy(stmt)).collect();
   let names: Vec<&str> = written.iter().map(|(_, p)| p.as_str()).collect();
-  pack_returns(b, &mut out, &|span| names.iter().map(|name| b.ident(name, span)).collect(), stmts.last().map(|s| s.span()).unwrap_or_default());
+  pack_returns(b, &mut out, &|span| names.iter().map(|name| b.ident(name, span)).collect(), stmts.last().map(|s| s.span()).unwrap_or_default(), None);
   Ok(out)
 }
 
-/// Every `return value` of `out` written `return [value, …beside]`, with one added at the end when the statements do not end in a `return`.
-fn pack_returns<'a>(b: crate::syntax::Build<'a>, out: &mut Vec<js::Statement<'a>>, beside: &dyn Fn(Span) -> Vec<js::Expression<'a>>, last: Span) {
+/// Every `return value` of `out` written `return [value, …beside]`, with one added at the end when the statements do not end in a `return`. The one added answers `fell` as its value, `undefined` without one.
+fn pack_returns<'a>(b: crate::syntax::Build<'a>, out: &mut Vec<js::Statement<'a>>, beside: &dyn Fn(Span) -> Vec<js::Expression<'a>>, last: Span, fell: Option<js::Expression<'a>>) {
   use crate::syntax::WalkMut;
   let pack = |value: Option<js::Expression<'a>>, span: Span| -> js::Expression<'a> {
     let elems = std::iter::once(value.unwrap_or_else(|| b.ident("undefined", span))).chain(beside(span)).map(js::ArrayExpressionElement::from);
@@ -279,12 +279,12 @@ fn pack_returns<'a>(b: crate::syntax::Build<'a>, out: &mut Vec<js::Statement<'a>
   }
   out.iter_mut().for_each(|stmt| stmt.walk_mut(&mut Returns(&pack)));
   if !matches!(out.last(), Some(js::Statement::ReturnStatement(_))) {
-    out.push(js::Statement::new_return_statement(last, Some(pack(None, last)), &b.ast()));
+    out.push(js::Statement::new_return_statement(last, Some(pack(fell, last)), &b.ast()));
   }
 }
 
-/// An updater's statements as a function that answers what it sets beside its own state. Each call of a setter `held` knows, written as a statement with one value, is a write of `[value]` to a local of its own. Every `return value` is `return [value, …locals]`. Answers the statements and the setters called, in the order of their locals.
-pub(crate) fn packing_sets<'a>(lowerer: &Lowerer<'a>, stmts: &[js::Statement], held: &dyn Fn(&str) -> bool, at: Span) -> (Vec<js::Statement<'a>>, Vec<String>) {
+/// Statements that call setters, as a function that answers what they set beside its own value. Each call of a setter `held` knows, written as a statement with one value, is a write of `[value]` to a local of its own. Every `return value` is `return [value, …locals]`. Statements that run to their end answer `fell` as the value. Answers the statements and the setters called, in the order of their locals.
+pub(crate) fn packing_sets<'a>(lowerer: &Lowerer<'a>, stmts: &[js::Statement], held: &dyn Fn(&str) -> bool, at: Span, fell: Option<js::Expression<'a>>) -> (Vec<js::Statement<'a>>, Vec<String>) {
   use crate::syntax::WalkMut;
   let b = lowerer.build();
   let local = |slot: usize| format!("$set{}${slot}", crate::lo(at));
@@ -335,7 +335,7 @@ pub(crate) fn packing_sets<'a>(lowerer: &Lowerer<'a>, stmts: &[js::Statement], h
     }
     made
   };
-  pack_returns(b, &mut out, &|span| (0..called.len()).map(|slot| read(slot, span)).collect(), stmts.last().map(|s| s.span()).unwrap_or(at));
+  pack_returns(b, &mut out, &|span| (0..called.len()).map(|slot| read(slot, span)).collect(), stmts.last().map(|s| s.span()).unwrap_or(at), fell);
   for slot in (0..called.len()).rev() {
     let name = b.binding(&local(slot), at);
     if let js::BindingPattern::BindingIdentifier(id) = &name {

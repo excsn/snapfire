@@ -46,6 +46,29 @@ export default function Count() {
 
 The build lowers this component as [chapter 102](102-components-the-server-renders.md) describes for a page the server renders: the body becomes IR and each `useInput` callback becomes a handler. The terminal holds the state. A key runs every `useInput` handler over that state, the page renders again and the terminal redraws only the cells that changed. Every component the page places runs in place with its own state, keys and timers.
 
+A handler is written as it would be for Ink. It may declare locals, branch with `if` and `switch`, loop, catch with `try`, write to the fields and elements of its own locals and call setters anywhere in that, inside a loop included:
+
+```tsx
+useInput((input, key) => {
+  if (key.tab) {
+    for (let r = 0; r < ROWS.length; r++) {
+      const c = ROWS[r].indexOf(input);
+      if (c >= 0) {
+        setRow(r);
+        setCol(c);
+        break;
+      }
+    }
+    return;
+  }
+  const next = [...items];
+  [next[at - 1], next[at]] = [next[at], next[at - 1]];
+  setItems(next);
+});
+```
+
+A `return` ends the handler from any depth. Inside a loop a setter takes a value, not a function.
+
 A component the build cannot lower refuses the page. On the web such a component would become an island the browser renders; a terminal has no browser, so it is an error that names the component and what stopped it. `fsr dev --terminal` shows that reason in red in place of the page. Editing the file while it runs lowers it again and redraws with the state kept, the terminal's side of the dev loop in [chapter 300](300-the-build-and-the-dev-loop.md).
 
 ## Ink's hooks are TypeScript

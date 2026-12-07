@@ -1399,6 +1399,10 @@ fn routed_app(root_page: &str, root_loader: &str) -> std::path::PathBuf {
 
 const ROOT_PAGE: &str = "import { Text } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page({ shown }: { shown: string }) {\n  return <Text>root {shown}</Text>;\n}\n";
 
+fn shown(session: &mut Session) -> Vec<String> {
+  snapfire_fsr_terminal::render(&session.view().unwrap(), 20).lines().iter().map(|l| l.trim_end().to_owned()).filter(|l| !l.is_empty()).collect()
+}
+
 fn first_line(session: &mut Session) -> String {
   snapfire_fsr_terminal::render(&session.view().unwrap(), 60).lines()[0].trim_end().to_owned()
 }
@@ -1612,7 +1616,6 @@ fn style_ansi_draws_what_the_same_style_on_text_draws() {
 fn an_arrow_called_in_place_inside_markup_draws_the_markup_its_branch_returns() {
   let page = "import { useState } from \"react\";\nimport { Box, Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nconst items = [\"a\", \"b\", \"c\"];\n\nexport default function Page() {\n  const [n, setN] = useState(0);\n  useInput(() => setN(n + 1));\n  return (\n    <Box flexDirection=\"column\">\n      <Text>top</Text>\n      {(() => {\n        const max = 2;\n        if (n < 1) {\n          const shown = items.slice(0, max);\n          return (\n            <>\n              {shown.map((item) => (\n                <Text key={item}>{item}</Text>\n              ))}\n            </>\n          );\n        }\n        return <Text>later {n + max}</Text>;\n      })()}\n      {n > 1 && (() => <Text>past one</Text>)()}\n    </Box>\n  );\n}\n";
   let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
-  let shown = |session: &mut Session| -> Vec<String> { snapfire_fsr_terminal::render(&session.view().unwrap(), 20).lines().iter().map(|l| l.trim_end().to_owned()).filter(|l| !l.is_empty()).collect() };
   assert_eq!(shown(&mut session), ["top", "a", "b"]);
   session.press(&pressed('x')).unwrap();
   assert_eq!(shown(&mut session), ["top", "later 3"]);
@@ -1676,4 +1679,95 @@ fn a_setter_handed_to_a_child_by_name_sets_the_state_when_the_child_calls_it() {
   assert_eq!(first_line(&mut session), "0 child");
   session.press(&pressed('x')).unwrap();
   assert_eq!(first_line(&mut session), "2 child");
+}
+
+#[test]
+fn a_switch_in_a_handler_runs_the_case_its_value_matches() {
+  let page = "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page() {\n  const [a, setA] = useState(\"-\");\n  const [n, setN] = useState(0);\n  useInput((input) => {\n    setN(n + 1);\n    switch (input) {\n      case \"a\":\n      case \"b\":\n        setA(\"ab\");\n        break;\n      case \"c\":\n        setA(\"c\");\n        return;\n      case \"d\": {\n        const next = \"d\" + n;\n        setA(next);\n        break;\n      }\n      default:\n        setA(\"other\");\n    }\n    setN(n + 10);\n  });\n  return (\n    <Text>\n      {a} {n}\n    </Text>\n  );\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut session), "- 0");
+  session.press(&pressed('a')).unwrap();
+  assert_eq!(first_line(&mut session), "ab 10");
+  session.press(&pressed('b')).unwrap();
+  assert_eq!(first_line(&mut session), "ab 20", "a case with no statements shares the next one's");
+  session.press(&pressed('c')).unwrap();
+  assert_eq!(first_line(&mut session), "c 21", "a case that returns ends the handler");
+  session.press(&pressed('d')).unwrap();
+  assert_eq!(first_line(&mut session), "d21 31");
+  session.press(&pressed('x')).unwrap();
+  assert_eq!(first_line(&mut session), "other 41");
+}
+
+#[test]
+fn a_loop_in_a_handler_sets_state_from_the_pass_it_stops_at() {
+  let page = "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nconst ROWS = [[\"a\", \"b\"], [\"c\"], [\"d\", \"e\", \"f\"]];\n\nexport default function Page() {\n  const [row, setRow] = useState(0);\n  const [col, setCol] = useState(0);\n  const [n, setN] = useState(0);\n  useInput((input) => {\n    if (input === \"q\") {\n      for (const cells of ROWS) {\n        if (cells.length === 1) {\n          setRow(9);\n          return;\n        }\n      }\n    }\n    for (let r = 0; r < ROWS.length; r++) {\n      const c = ROWS[r].indexOf(input);\n      if (c >= 0) {\n        setRow(r);\n        setCol(c);\n        break;\n      }\n    }\n    setN(n + 1);\n  });\n  return (\n    <Text>\n      {row} {col} {n}\n    </Text>\n  );\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut session), "0 0 0");
+  session.press(&pressed('e')).unwrap();
+  assert_eq!(first_line(&mut session), "2 1 1");
+  session.press(&pressed('z')).unwrap();
+  assert_eq!(first_line(&mut session), "2 1 2", "a loop that never reaches a setter leaves the state");
+  session.press(&pressed('c')).unwrap();
+  assert_eq!(first_line(&mut session), "1 0 3");
+  session.press(&pressed('q')).unwrap();
+  assert_eq!(first_line(&mut session), "9 0 3", "a return inside the loop ends the handler");
+}
+
+#[test]
+fn a_destructuring_assignment_in_a_handler_writes_each_element_of_its_local() {
+  let page = "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page() {\n  const [items, setItems] = useState([\"a\", \"b\", \"c\"]);\n  const [at, setAt] = useState(1);\n  useInput((input) => {\n    if (input === \"w\") {\n      if (at > 0) {\n        const next = [...items];\n        [next[at - 1], next[at]] = [next[at], next[at - 1]];\n        setItems(next);\n        setAt((prev) => prev - 1);\n      }\n    } else if (input === \"s\") {\n      if (at < items.length - 1) {\n        const next = [...items];\n        [next[at], next[at + 1]] = [next[at + 1], next[at]];\n        setItems(next);\n        setAt((prev) => prev + 1);\n      }\n    }\n  });\n  return (\n    <Text>\n      {items.join(\"\")} {at}\n    </Text>\n  );\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut session), "abc 1");
+  session.press(&pressed('w')).unwrap();
+  assert_eq!(first_line(&mut session), "bac 0");
+  session.press(&pressed('w')).unwrap();
+  assert_eq!(first_line(&mut session), "bac 0");
+  session.press(&pressed('s')).unwrap();
+  assert_eq!(first_line(&mut session), "abc 1");
+  session.press(&pressed('s')).unwrap();
+  assert_eq!(first_line(&mut session), "acb 2");
+}
+
+#[test]
+fn a_function_handed_to_a_handler_swaps_two_elements_through_a_name_for_the_list() {
+  let page = "import { useCallback, useState } from \"react\";\nimport { Box, Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\ninterface Settings {\n  names?: string[];\n}\n\nfunction Child({ update }: { update: (change: (settings: Settings) => void) => void }) {\n  const [at, setAt] = useState(1);\n  useInput((input) => {\n    if (input === \"u\") {\n      if (at > 0) {\n        update((s) => {\n          if (!s.names) return;\n          const arr = s.names;\n          [arr[at - 1], arr[at]] = [arr[at], arr[at - 1]];\n        });\n        setAt((prev) => prev - 1);\n      }\n    }\n  });\n  return <Text>at {at}</Text>;\n}\n\nexport default function Page() {\n  const [config, setConfig] = useState({ settings: { names: [\"a\", \"b\", \"c\"] } });\n  const updateSettings = useCallback(\n    (updateFn: (settings: Settings) => void) => {\n      const next = JSON.parse(JSON.stringify(config.settings)) as Settings;\n      updateFn(next);\n      setConfig((prev) => ({ ...prev, settings: next }));\n    },\n    [config.settings]\n  );\n  return (\n    <Box flexDirection=\"column\">\n      <Text>{config.settings.names.join(\"\")}</Text>\n      <Child update={updateSettings} />\n    </Box>\n  );\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(shown(&mut session), ["abc", "at 1"]);
+  session.press(&pressed('u')).unwrap();
+  assert_eq!(shown(&mut session), ["bac", "at 0"]);
+  session.press(&pressed('u')).unwrap();
+  assert_eq!(shown(&mut session), ["bac", "at 0"]);
+}
+
+#[test]
+fn an_expression_made_only_to_see_whether_it_throws_runs_inside_a_try() {
+  let page = "import { useEffect, useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page() {\n  const [text, setText] = useState(\"a\");\n  const [error, setError] = useState(\"-\");\n  useInput((input) => setText(input === \"x\" ? \"(\" : input));\n  useEffect(() => {\n    try {\n      new RegExp(text, \"g\");\n      setError(\"fine\");\n    } catch (e) {\n      setError(\"bad: \" + (e as Error).message);\n    }\n  }, [text]);\n  return <Text>{error}</Text>;\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut session), "fine");
+  session.press(&pressed('x')).unwrap();
+  assert!(first_line(&mut session).starts_with("bad: "), "{}", first_line(&mut session));
+  session.press(&pressed('b')).unwrap();
+  assert_eq!(first_line(&mut session), "fine");
+}
+
+#[test]
+fn a_return_under_two_branches_of_a_handler_ends_the_handler() {
+  let page = "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page() {\n  const [a, setA] = useState(0);\n  const [b, setB] = useState(0);\n  useInput((input) => {\n    if (input !== \"n\") {\n      if (input === \"x\") return;\n      setA(a + 1);\n    } else {\n      switch (input) {\n        case \"n\":\n          if (b > 0) return;\n          break;\n      }\n    }\n    setB(b + 1);\n  });\n  return (\n    <Text>\n      {a} {b}\n    </Text>\n  );\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  session.press(&pressed('x')).unwrap();
+  assert_eq!(first_line(&mut session), "0 0", "the inner return leaves nothing after the outer branch to run");
+  session.press(&pressed('y')).unwrap();
+  assert_eq!(first_line(&mut session), "1 1");
+  session.press(&pressed('n')).unwrap();
+  assert_eq!(first_line(&mut session), "1 1", "a return under a case under a branch ends the handler too");
+}
+
+#[test]
+fn a_return_in_a_function_a_handler_calls_ends_that_function_only() {
+  let page = "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page() {\n  const [a, setA] = useState(0);\n  const [b, setB] = useState(0);\n  const bump = (input: string) => {\n    if (input === \"x\") return;\n    setA(a + 1);\n  };\n  useInput((input) => {\n    bump(input);\n    setB(b + 1);\n  });\n  return (\n    <Text>\n      {a} {b}\n    </Text>\n  );\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  session.press(&pressed('x')).unwrap();
+  assert_eq!(first_line(&mut session), "0 1");
+  session.press(&pressed('y')).unwrap();
+  assert_eq!(first_line(&mut session), "1 2");
 }

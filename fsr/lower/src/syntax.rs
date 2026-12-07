@@ -466,6 +466,103 @@ pub(crate) fn target_expr<'a>(b: Build<'a>, target: &js::AssignmentTarget<'_>) -
   }
 }
 
+/// A destructuring assignment, `[a[i], a[j]] = v` or `({ x: o.x } = v)`, as the statements it stands for: `v` held under `name`, then one assignment per target in the order written. A nested pattern is an assignment of its own. `None` for an assignment with a plain target and for an object pattern with a rest.
+pub(crate) fn split_targets<'a>(b: Build<'a>, scope: &crate::scope::Scope, assign: &js::AssignmentExpression<'_>, name: &str) -> Option<Vec<js::Statement<'a>>> {
+  if assign.operator != js::AssignmentOperator::Assign {
+    return None;
+  }
+  let pattern = assign.left.as_assignment_target_pattern()?;
+  let ast = b.ast();
+  let span = assign.span;
+  let held = || {
+    let read = b.ident(name, span);
+    if let js::Expression::Identifier(id) = &read {
+      scope.mark_top(id);
+    }
+    read
+  };
+  let write = |target: &js::AssignmentTargetMaybeDefault<'_>, part: &dyn Fn() -> js::Expression<'a>| -> Option<js::Statement<'a>> {
+    let (target, value) = match target {
+      js::AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(d) => {
+        let undefined = b.ident("undefined", d.span);
+        if let js::Expression::Identifier(id) = &undefined {
+          scope.mark_unresolved(id);
+        }
+        let missing = b.binary(part(), js::BinaryOperator::StrictEquality, undefined, d.span);
+        (b.copy(&d.binding), js::Expression::new_conditional_expression(d.span, missing, b.copy(&d.init), part(), &ast))
+      }
+      other => (b.copy(other.as_assignment_target()?), part()),
+    };
+    Some(b.expr_stmt(js::Expression::new_assignment_expression(span, js::AssignmentOperator::Assign, target, value, &ast)))
+  };
+  let mut out = Vec::new();
+  let value = match pattern {
+    js::AssignmentTargetPattern::ArrayAssignmentTarget(array) => {
+      for (at, element) in array.elements.iter().enumerate() {
+        let Some(element) = element else { continue };
+        out.push(write(element, &|| js::Expression::new_computed_member_expression(span, held(), b.number(at as f64, span), false, &ast))?);
+      }
+      if let Some(rest) = &array.rest {
+        let slice = js::Expression::new_static_member_expression(span, held(), js::IdentifierName::new(span, b.str("slice"), &ast), false, &ast);
+        let from = js::Argument::from(b.number(array.elements.len() as f64, span));
+        let rest_value = js::Expression::new_call_expression(span, slice, None::<oxc_allocator::Box<'a, js::TSTypeParameterInstantiation<'a>>>, b.vec([from]), false, &ast);
+        out.push(b.expr_stmt(js::Expression::new_assignment_expression(span, js::AssignmentOperator::Assign, b.copy(&rest.target), rest_value, &ast)));
+      }
+      match &assign.right {
+        js::Expression::ArrayExpression(_) => b.copy(&assign.right),
+        iterable => {
+          let spread = js::ArrayExpressionElement::new_spread_element(span, b.copy(iterable), &ast);
+          js::Expression::new_array_expression(span, b.vec([spread]), &ast)
+        }
+      }
+    }
+    js::AssignmentTargetPattern::ObjectAssignmentTarget(object) => {
+      if object.rest.is_some() {
+        return None;
+      }
+      for property in &object.properties {
+        match property {
+          js::AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(id) => {
+            let part = || js::Expression::new_static_member_expression(span, held(), js::IdentifierName::new(id.binding.span, b.str(id.binding.name.as_str()), &ast), false, &ast);
+            let value = match &id.init {
+              Some(init) => {
+                let undefined = b.ident("undefined", id.span);
+                if let js::Expression::Identifier(u) = &undefined {
+                  scope.mark_unresolved(u);
+                }
+                js::Expression::new_conditional_expression(id.span, b.binary(part(), js::BinaryOperator::StrictEquality, undefined, id.span), b.copy(init), part(), &ast)
+              }
+              None => part(),
+            };
+            let target = js::AssignmentTarget::AssignmentTargetIdentifier(b.boxed(b.copy(&id.binding)));
+            out.push(b.expr_stmt(js::Expression::new_assignment_expression(span, js::AssignmentOperator::Assign, target, value, &ast)));
+          }
+          js::AssignmentTargetProperty::AssignmentTargetPropertyProperty(pp) => {
+            let part = || match &pp.name {
+              js::PropertyKey::StaticIdentifier(key) => js::Expression::new_static_member_expression(span, held(), b.copy(&**key), false, &ast),
+              key => match key.as_expression() {
+                Some(key) => js::Expression::new_computed_member_expression(span, held(), b.copy(key), false, &ast),
+                None => held(),
+              },
+            };
+            if !matches!(&pp.name, js::PropertyKey::StaticIdentifier(_)) && pp.name.as_expression().is_none() {
+              return None;
+            }
+            out.push(write(&pp.binding, &part)?);
+          }
+        }
+      }
+      b.copy(&assign.right)
+    }
+  };
+  let binding = b.binding(name, span);
+  if let js::BindingPattern::BindingIdentifier(id) = &binding {
+    scope.mark_top_binding(id);
+  }
+  out.insert(0, js::Statement::new_variable_declaration(span, js::VariableDeclarationKind::Const, b.vec([js::VariableDeclarator::new(span, binding, None, Some(value), false, &ast)]), false, &ast));
+  Some(out)
+}
+
 /// A module-level statement in the shapes the build reads it.
 pub(crate) enum Top<'b, 'a> {
   /// `export default function`, named or not.

@@ -88,10 +88,11 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
 
   /// A handler's statements into `walk`, under the reach it holds: an inlined handler runs under the branch that called it.
   pub(super) fn handler_fn_into(&mut self, params: &[crate::Param], body: FunctionBody<'p>, walk: &mut HandlerWalk) -> Lowered<()> {
-    // A `return` in this function is its own, whatever `try` the call to it stands in.
-    let outer = self.returning.take();
+    // A `return` in this function is its own, whatever `try` the call to it stands in. It ends this function only.
+    let (outer, reach) = (self.returning.take(), walk.reach.clone());
     let lowered = self.handler_fn_into_in(params, body, walk);
     self.returning = outer;
+    walk.reach = reach;
     lowered
   }
 
@@ -217,7 +218,14 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     {
       let stmt = &stmts[at];
       match stmt {
-        js::Statement::ExpressionStatement(e) => self.handler_stmt(&e.expression, walk)?,
+        js::Statement::ExpressionStatement(e) => {
+          if let Some(parts) = self.lowerer.split_assignment(stmt) {
+            return self.handler_stmts(parts, walk, declared);
+          }
+          self.handler_stmt(&e.expression, walk)?
+        }
+        js::Statement::SwitchStatement(sw) => self.handler_switch(sw, walk)?,
+        js::Statement::ForStatement(_) | js::Statement::ForOfStatement(_) | js::Statement::ForInStatement(_) | js::Statement::WhileStatement(_) | js::Statement::DoWhileStatement(_) => self.handler_loop(stmt, walk)?,
         js::Statement::VariableDeclaration(var) => {
           for decl in &var.declarations {
             let js::BindingPattern::BindingIdentifier(name) = &decl.id else {
@@ -693,23 +701,22 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     let cond = self.branch_cond(cond, walk);
     let outer = walk.reach.clone();
     let depth = self.lowerer.scope.len();
-    walk.reach = Some(reach_under(&outer, cond.clone()));
+    let taken = reach_under(&outer, cond.clone());
+    walk.reach = Some(taken.clone());
     let then_returned = self.handler_branch(&branch.consequent, walk)?;
+    let then_end = (!then_returned).then(|| walk.reach.clone()).flatten();
     self.lowerer.scope.truncate(depth);
     self.reread_effect_locals(walk);
-    let mut else_returned = false;
+    let skipped = reach_under(&outer, Expr::Not(Box::new(cond)));
+    let mut else_end = Some(skipped.clone());
     if let Some(alt) = &branch.alternate {
-      walk.reach = Some(reach_under(&outer, Expr::Not(Box::new(cond.clone()))));
-      else_returned = self.handler_branch(alt, walk)?;
+      walk.reach = Some(skipped.clone());
+      let else_returned = self.handler_branch(alt, walk)?;
+      else_end = (!else_returned).then(|| walk.reach.clone()).flatten();
       self.lowerer.scope.truncate(depth);
       self.reread_effect_locals(walk);
     }
-    walk.reach = match (then_returned, else_returned) {
-      (false, false) => outer,
-      (true, false) => Some(reach_under(&outer, Expr::Not(Box::new(cond)))),
-      (false, true) => Some(reach_under(&outer, cond)),
-      (true, true) => Some(Expr::Lit(Lit::Bool(false))),
-    };
+    walk.reach = rejoin(outer, vec![(taken, then_end), (skipped, else_end)]);
     Ok(())
   }
 
@@ -756,7 +763,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
       this.lowerer.scope.truncate(depth);
       walk.locals = inner.locals;
       *in_place = inner.in_place.take().unwrap_or_default();
-      if returned? {
+      if returned? || inner.reach.is_some() {
         return Err(this.lowerer.residue(t.span, "a `return` inside a handler's `try` or `catch`"));
       }
       let caught = this.lowerer.temp();
@@ -802,6 +809,124 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     let rethrow = Stmt::Expr(Expr::Builtin { name: Builtin::Throw, args: vec![message, Expr::Var(thrown.clone())] });
     walk.effect(Stmt::If { cond: Expr::Var(failed), then: vec![rethrow], r#else: Vec::new() });
     Ok(returned)
+  }
+
+  /// Sets each state a packed block set, [`packing_sets`]: `answered` holds what the block answered, the setter at `called[n]` wrote slot `n + 1` and a slot nothing wrote sets nothing.
+  fn set_packed(&mut self, answered: &str, called: &[String], walk: &mut HandlerWalk) {
+    let reach = walk.reach.clone();
+    let slot = |at: usize| Expr::Var(answered.to_owned()).index(Expr::Lit(Lit::Int(at as i128)));
+    for (at, written) in called.iter().enumerate() {
+      let state = self.setter_state(written).expect("a setter the block called");
+      walk.reach = Some(reach_under(&reach, Expr::Not(Box::new(Expr::Builtin { name: Builtin::IsNullish, args: vec![slot(at + 1)] }))));
+      walk.set(state, slot(at + 1).index(Expr::Lit(Lit::Int(0))));
+    }
+    walk.reach = reach;
+  }
+
+  /// A loop in a handler. It runs as a loop does anywhere else, with each setter it calls written to a local the handler sets the state from once the loop is done. A bare `return` inside it ends the handler.
+  pub(super) fn handler_loop(&mut self, looped: &'p js::Statement<'p>, walk: &mut HandlerWalk) -> Lowered<()> {
+    struct Returns(bool, Option<Span>);
+    impl<'v> oxc_ast_visit::Visit<'v> for Returns {
+      fn visit_return_statement(&mut self, ret: &js::ReturnStatement<'v>) {
+        self.0 = true;
+        if self.1.is_none() && !ret.argument.as_ref().is_none_or(is_undefined) {
+          self.1 = Some(ret.span);
+        }
+      }
+      fn visit_function(&mut self, _: &js::Function<'v>, _: oxc_syntax::scope::ScopeFlags) {}
+      fn visit_arrow_function_expression(&mut self, _: &js::ArrowFunctionExpression<'v>) {}
+    }
+    let mut returns = Returns(false, None);
+    oxc_ast_visit::Visit::visit_statement(&mut returns, looped);
+    if let Some(valued) = returns.1 {
+      return Err(self.lowerer.residue(valued, "a `return` with a value inside a loop of a handler"));
+    }
+    let b = self.lowerer.build();
+    let held = |written: &str| self.setter_state(written).is_some();
+    let (stmts, called) = packing_sets(&self.lowerer, std::slice::from_ref(looped), &held, looped.span(), Some(b.boolean(false, looped.span())));
+    let packed = Expr::Block(self.lowerer.block(b.stmts(stmts))?);
+    let answered = self.lowerer.temp();
+    walk.out.push(Stmt::Let {
+      name: answered.clone(),
+      expr: match &walk.reach {
+        Some(reach) => Expr::Ternary(Box::new(reach.clone()), Box::new(packed), Box::new(Expr::Lit(Lit::Null))),
+        None => packed,
+      },
+    });
+    self.set_packed(&answered, &called, walk);
+    if returns.0 {
+      let ran_out = Expr::Compare(CompareOp::Eq, Box::new(Expr::Var(answered).index(Expr::Lit(Lit::Int(0)))), Box::new(Expr::Lit(Lit::Bool(false))));
+      walk.reach = Some(reach_under(&walk.reach, ran_out));
+    }
+    Ok(())
+  }
+
+  /// `switch` in a handler: the value is held once and each `case` runs as an `if` branch does, under its own tests and no earlier case's. A case that returns leaves the rest of the handler reachable only when another one ran.
+  pub(super) fn handler_switch(&mut self, sw: &'p js::SwitchStatement<'p>, walk: &mut HandlerWalk) -> Lowered<()> {
+    let (arms, default) = switch_arms(&self.lowerer, sw)?;
+    let value = self.lowerer.expr(&sw.discriminant)?;
+    let held = self.lowerer.temp();
+    let outer = walk.reach.clone();
+    walk.out.push(Stmt::Let {
+      name: held.clone(),
+      expr: match &outer {
+        Some(reach) => Expr::Ternary(Box::new(reach.clone()), Box::new(value), Box::new(Expr::Lit(Lit::Null))),
+        None => value,
+      },
+    });
+    let depth = self.lowerer.scope.len();
+    let mut earlier: Option<Expr> = None;
+    let mut ways: Vec<(Expr, Option<Expr>)> = Vec::new();
+    let has_default = default.is_some();
+    let arms = arms.into_iter().map(|(tests, body)| (Some(tests), body)).chain(default.map(|body| (None, body)));
+    for (tests, body) in arms {
+      walk.reach = outer.clone();
+      let matched = match tests {
+        None => None,
+        Some(tests) => {
+          let mut any: Option<Expr> = None;
+          for test in tests {
+            let equal = Expr::Compare(CompareOp::Eq, Box::new(Expr::Var(held.clone())), Box::new(self.lowerer.expr(test)?));
+            any = Some(match any {
+              None => equal,
+              Some(other) => Expr::Logic(LogicOp::Or, Box::new(other), Box::new(equal)),
+            });
+          }
+          let any = any.unwrap_or(Expr::Lit(Lit::Bool(false)));
+          Some(self.branch_cond(any, walk))
+        }
+      };
+      let first = |matched: Expr| match &earlier {
+        None => matched,
+        Some(earlier) => Expr::Logic(LogicOp::And, Box::new(Expr::Not(Box::new(earlier.clone()))), Box::new(matched)),
+      };
+      let ran = match &matched {
+        Some(matched) => first(matched.clone()),
+        None => match &earlier {
+          Some(earlier) => Expr::Not(Box::new(earlier.clone())),
+          None => Expr::Lit(Lit::Bool(true)),
+        },
+      };
+      let start = reach_under(&outer, ran);
+      walk.reach = Some(start.clone());
+      let returned = self.handler_block(body, walk);
+      self.lowerer.scope.truncate(depth);
+      self.reread_effect_locals(walk);
+      let end = (!returned?).then(|| walk.reach.clone()).flatten();
+      ways.push((start, end));
+      if let Some(matched) = matched {
+        earlier = Some(match earlier {
+          None => matched,
+          Some(earlier) => Expr::Logic(LogicOp::Or, Box::new(earlier), Box::new(matched)),
+        });
+      }
+    }
+    if !has_default {
+      let unmatched = reach_under(&outer, earlier.map_or(Expr::Lit(Lit::Bool(true)), |earlier| Expr::Not(Box::new(earlier))));
+      ways.push((unmatched.clone(), Some(unmatched)));
+    }
+    walk.reach = rejoin(outer, ways);
+    Ok(())
   }
 
   pub(super) fn handler_branch(&mut self, stmt: &'p js::Statement<'p>, walk: &mut HandlerWalk) -> Lowered<bool> {
@@ -889,10 +1014,13 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
             }
             if self.transitions.contains(&name) {
               let Some(js::Expression::ArrowFunctionExpression(arrow)) = call.arguments.first().map(|a| crate::meaning::bare(crate::syntax::arg_expr(a))) else { return Err(self.lowerer.residue(call.span, "`startTransition` of something other than an arrow")) };
-              return match crate::syntax::arrow_body_of(arrow) {
+              let reach = walk.reach.clone();
+              let ran = match crate::syntax::arrow_body_of(arrow) {
                 crate::syntax::ArrowBody::Block(block) => self.handler_block(&block.body, walk).map(|_| ()),
                 crate::syntax::ArrowBody::Expr(e) => self.handler_stmt(e, walk),
               };
+              walk.reach = reach;
+              return ran;
             }
             if let Some((_, state, reducer)) = self.dispatchers.iter().find(|(d, _, _)| *d == name).cloned() {
               let action = match call.arguments.first() {
@@ -906,7 +1034,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
               let arg = call.arguments.first().ok_or_else(|| self.lowerer.residue(call.span, format!("`{name}` without a value")))?;
               if let Some((arrow, body)) = self.updater_setting(crate::syntax::arg_expr(arg)) {
                 let held = |written: &str| self.setter_state(written).is_some();
-                let (stmts, called) = packing_sets(&self.lowerer, body, &held, arrow.span);
+                let (stmts, called) = packing_sets(&self.lowerer, body, &held, arrow.span, None);
                 let b = self.lowerer.build();
                 let stmts: &[js::Statement] = b.stmts(stmts);
                 let depth = self.lowerer.scope.len();
@@ -924,14 +1052,8 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
                     None => packed,
                   },
                 });
-                let slot = |at: usize| Expr::Var(answered.clone()).index(Expr::Lit(Lit::Int(at as i128)));
-                walk.set(state, slot(0));
-                for (at, written) in called.iter().enumerate() {
-                  let other = self.setter_state(written).expect("a setter the updater called");
-                  walk.reach = Some(reach_under(&reach, Expr::Not(Box::new(Expr::Builtin { name: Builtin::IsNullish, args: vec![slot(at + 1)] }))));
-                  walk.set(other, slot(at + 1).index(Expr::Lit(Lit::Int(0))));
-                }
-                walk.reach = reach;
+                walk.set(state, Expr::Var(answered.clone()).index(Expr::Lit(Lit::Int(0))));
+                self.set_packed(&answered, &called, walk);
                 return Ok(());
               }
               let value = match crate::syntax::arg_expr(arg) {
@@ -1059,10 +1181,23 @@ let m = m_expr.as_member_expression().expect("matched as a member");
           },
           None => None,
         };
-        let Some(held) = held else { return Err(self.lowerer.residue(assign.span, "a statement a handler cannot hold; a handler is `const`s, branches, `try`, calls to state setters, writes to the store and calls to actions")) };
+        let Some(held) = held else {
+          if !self.lowerer.object_write(e) {
+            return Err(self.lowerer.residue(assign.span, "a statement a handler cannot hold; a handler is `const`s, branches, `try`, calls to state setters, writes to the store and calls to actions"));
+          }
+          let stmt = self.lowerer.effect(e)?;
+          walk.effect(stmt);
+          return Ok(());
+        };
         let value = self.lowerer.expr(&assign.right)?;
         walk.set(held, Expr::Object(vec![Entry::Field("current".to_owned(), value)]));
         self.reread_effect_locals(walk);
+        Ok(())
+      }
+      // Making an object can throw, which a `try` around the statement is there to catch.
+      js::Expression::NewExpression(_) => {
+        let made = self.lowerer.expr(e)?;
+        walk.effect(Stmt::Expr(made));
         Ok(())
       }
       other => Err(self.lowerer.residue(other.span(), "a statement a handler cannot hold; a handler is `const`s, branches, `try`, calls to state setters, writes to the store and calls to actions")),

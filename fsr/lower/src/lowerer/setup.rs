@@ -292,18 +292,35 @@ let m = m_expr.as_member_expression().expect("matched as a member");
       return Err(residue);
     }
     for stmt in stmts {
-      self.lift_updates(stmt, &mut out)?;
-      match stmt {
-        js::Statement::FunctionDeclaration(_) => {}
-        js::Statement::ForStatement(counted) => out.extend(self.counted_for(counted)?),
-        js::Statement::WhileStatement(looped) if self.reaches(Reach::Terminal) => out.push(self.capped_while(looped)?),
-        js::Statement::VariableDeclaration(var) => self.declarations_into(var, &mut out)?,
-        js::Statement::SwitchStatement(sw) => out.extend(self.switch(sw)?),
-        stmt => out.push(self.stmt(stmt)?),
-      }
+      self.block_stmt(stmt, &mut out)?;
     }
     self.scope.truncate(depth);
     Ok(out)
+  }
+
+  /// One statement of a block into `out`. The names it declares stay bound for the statements after it.
+  fn block_stmt(&mut self, stmt: &js::Statement, out: &mut Body) -> Lowered<()> {
+    if let Some(parts) = self.split_assignment(stmt) {
+      return parts.iter().try_for_each(|part| self.block_stmt(part, out));
+    }
+    self.lift_updates(stmt, out)?;
+    match stmt {
+      js::Statement::FunctionDeclaration(_) => {}
+      js::Statement::ForStatement(counted) => out.extend(self.counted_for(counted)?),
+      js::Statement::WhileStatement(looped) if self.reaches(Reach::Terminal) => out.push(self.capped_while(looped)?),
+      js::Statement::VariableDeclaration(var) => self.declarations_into(var, out)?,
+      js::Statement::SwitchStatement(sw) => out.extend(self.switch(sw)?),
+      stmt => out.push(self.stmt(stmt)?),
+    }
+    Ok(())
+  }
+
+  /// The statements a destructuring assignment written as a statement stands for, [`syntax::split_targets`].
+  pub(crate) fn split_assignment(&self, stmt: &js::Statement) -> Option<&'a [js::Statement<'a>]> {
+    let js::Statement::ExpressionStatement(e) = stmt else { return None };
+    let js::Expression::AssignmentExpression(assign) = crate::meaning::bare(&e.expression) else { return None };
+    let b = self.build();
+    crate::syntax::split_targets(b, &self.parsed.scope, assign, &format!("$parts{}", crate::lo(assign.span))).map(|parts| b.stmts(parts))
   }
 
   /// The functions `stmts` declare, each bound before the first statement as JavaScript hoists them: a `Fix` when it calls itself.

@@ -66,7 +66,15 @@ pub(crate) fn reach_under(outer: &Option<Expr>, cond: Expr) -> Expr {
   }
 }
 
-/// Whether a handler's statements do something besides setting state: an act, or a write to a cell.
+/// The reach after branches that split `outer` between them. Each way is the reach its branch started under and the reach it ended under, `None` for a branch that returned. Where every branch ran to its end under the reach it started with, the reach is `outer` again. Otherwise it is every way through that did not return.
+pub(crate) fn rejoin(outer: Option<Expr>, ways: Vec<(Expr, Option<Expr>)>) -> Option<Expr> {
+  if ways.iter().all(|(start, end)| end.as_ref() == Some(start)) {
+    return outer;
+  }
+  let through = ways.into_iter().filter_map(|(_, end)| end).reduce(|a, b| Expr::Logic(LogicOp::Or, Box::new(a), Box::new(b)));
+  Some(through.unwrap_or(Expr::Lit(Lit::Bool(false))))
+}
+
 /// Whether `expr` is a call of a function it holds as a value, a prop among them: a handler reference the parent passed runs that handler.
 pub(super) fn calls_a_value(expr: &Expr) -> bool {
   matches!(expr, Expr::Apply { f, .. } if !matches!(**f, Expr::Lambda { .. }))
@@ -88,6 +96,7 @@ pub(super) fn writes_store(expr: &Expr) -> bool {
   found
 }
 
+/// Whether a handler's statements do something besides setting state: an act or a write to a cell.
 pub(super) fn holds_effect(stmts: &[Stmt]) -> bool {
   stmts.iter().any(|stmt| match stmt {
     Stmt::Act { .. } | Stmt::Expr(_) => true,

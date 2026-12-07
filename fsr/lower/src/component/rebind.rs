@@ -349,6 +349,9 @@ pub(super) fn write_field(lowerer: &mut Lowerer<'_>, span: Span, name: &str, val
 
 /// Statements with no `return` that bind and assign, run at build time over the scope: a write rebinds its name to the new value, an `if` rebinds each name a branch wrote to the branch's value under the condition. `assigned` collects the names written, first write first.
 pub(crate) fn rebind_stmt(lowerer: &mut Lowerer<'_>, stmt: &js::Statement, writable: &Writable<'_>, assigned: &mut Vec<String>) -> Lowered<()> {
+  if let Some(parts) = lowerer.split_assignment(stmt) {
+    return parts.iter().try_for_each(|part| rebind_stmt(lowerer, part, writable, assigned));
+  }
   if let js::Statement::ExpressionStatement(e) = stmt {
     if lowerer.object_write(&e.expression) {
       if crate::heap_pass() {

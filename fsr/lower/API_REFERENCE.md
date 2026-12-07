@@ -738,6 +738,7 @@ What lowers. Anything not listed is a `Residue`.
 * `let x;` with no value starts as `null`. Any other uninitialised binding is residue.
 * A destructuring binds `e` once under a temporary (`$d1`). Each name reads a part of it: an object pattern's fields (renamed or nested) or an array pattern's items with holes.
 * A rest in a pattern is `Builtin::Omit` of an object or `Builtin::Slice` of an array.
+* A destructuring assignment written as a statement, `[a[i], a[j]] = [a[j], a[i]]` or `({ x: o.x } = v)`, is its value held under `$parts<offset>` and one assignment per target in the order written. An array pattern's value is copied into an array first unless it is an array literal. An object pattern with a rest is residue.
 * A default in a pattern is `Coalesce`. It applies to null as well as to a missing part.
 * `for (const x of e) body`, with `x` a name or a pattern.
 * `for (let i = a; i < b; i++)`, with `<=`, `++i` or `i += s`, is a `Let` of the start and a `ForOf` over `Builtin::Range` of the count.
@@ -1057,8 +1058,12 @@ What lowers. Anything not listed is a `Residue`.
 * An `if`, with `else` or `else if`, holds the same statements. A key set under a branch is `Ternary(reach, value, prior)`.
 * An action called under a branch is `Stmt::If { cond: reach, then: [Act], else: [] }`.
 * A `const` declared under a branch is hoisted as a `Let` under its own name, `rest$1`, with value `Ternary(reach, init, Null)`.
-* A bare `return` in a branch makes the statements after the `if` reachable only where that branch did not run.
-* A handler that sets no state and calls no action, loops or calls anything else leaves `$unlowered` on the element with the line and the reason.
+* A bare `return` in a branch makes the statements after the `if` reachable only where that branch did not run. That holds through any depth of `if`, `switch` and loop. A `return` in a function the handler calls ends that function only.
+* `switch (d) { ... }` holds `d` once and runs each `case` as an `if` branch, under its own tests and no earlier case's. The arms follow the rules a `switch` in a body does.
+* A loop runs as a loop does in a body. Each setter it calls with one value writes `[value]` to a local and the handler sets the state from that local once the loop is done. A bare `return` inside it ends the handler. A `return` with a value and a setter called with a function are residue there.
+* A write to a field or an element of a handler's own local runs where the handler reaches it.
+* `new C(...)` as a statement runs for what making it throws.
+* A handler that sets no state and calls no action or calls anything else leaves `$unlowered` on the element with the line and the reason.
 * A function-valued prop on a component placement lowers into the placing component's handlers. The prop is `Expr::Handler(index)`.
 * A state setter passed by name, `onChange={setQuery}`, is a handler that sets that state to `$event`.
 * A handler's own `let` it writes later is a cell for the step. A branch condition that reads a cell is evaluated once.
