@@ -27,5 +27,8 @@ export const argv: typeof system.argv = system.argv;
 /** The resident set of the running page, in bytes. Runs in a terminal program only. */
 export const memory: typeof system.memory = system.memory;
 
+/** Where the program `name` is: the first directory of `PATH` that holds it. Null when none does. Runs in a terminal program only. */
+export const which: typeof system.which = system.which;
+
 /** Starts `command` with `args`, its output piped, as a process the page hears from: `stdout.on("data", f)` and `stderr.on("data", f)` hear its output, `on("exit", f)` and `on("close", f)` its code and signal and `on("error", f)` a failure to start. `options` are `cwd`, `env`, `shell` and `stdio: "inherit"` for a process that owns the terminal. Terminal pages only. Runs in a terminal program only. */
 export const spawn: typeof system.spawn = system.spawn;

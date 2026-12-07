@@ -1501,7 +1501,11 @@ The files a host body reads and writes: the directories `[files] roots` names on
 * `file.stat(path: string): FileStat`
 * `interface FileStat { isFile: boolean; isDirectory: boolean; size: number; mtimeMs: number; mode: number }`: `mode` is the type and permission bits as `fs.stat` gives them.
 * `file.readBytes(path: string): Uint8Array`: the file's bytes as they are.
-* `file.remove(path: string): void`: deletes the file, as `unlink` does. One that is not there throws `ENOENT`.
+* `file.remove(path: string, options?: { recursive?: boolean; force?: boolean }): void`: deletes the file. A directory goes with everything in it under `recursive` and throws `EISDIR` without it. A path that is not there throws `ENOENT` unless `force` is set.
+* `file.copy(from: string, to: string): void`: writes the bytes of `from` as `to`, replacing a file that is there.
+* `file.move(from: string, to: string): void`: puts the file or directory at `from` under the path `to`, on the same file system.
+* `file.realPath(path: string): string`: the absolute path with every link followed. A path that is not there throws `ENOENT`.
+* `file.makeTempDir(prefix: string): string`: makes a new directory named `prefix` and six characters no other call was given. Answers its path.
 * `file.chmod(path: string, mode: number): void`: sets the permission bits.
 * `file.digest(path: string, algorithm: string, encoding: string): string`: the hash of the file's bytes, read in chunks so a large file is never held whole. `sha256`, `sha512`, `sha384` or `sha224`, as `hex`, `base64` or `utf8`.
 
@@ -1519,6 +1523,7 @@ The machine a terminal program runs on. Terminal only.
 * `system.argv(): string[]`: the command line as `[executable, program, ...arguments]`. Under `fsr dev --terminal` the program is the application's directory and the arguments are those after `--`. A program built as its own binary has the executable's path in both places.
 * `system.lineEnd(): string`: `"\r\n"` on Windows, `"\n"` elsewhere.
 * `system.memory(): number`: the resident set of the running page, in bytes.
+* `system.which(name: string): string | null`: where the program `name` is, the first directory of `PATH` that holds it. Null when none does.
 * `system.spawn(command: string, args?: string[], options?: SpawnOptions): Spawned`: a process with its output piped.
 * `interface SpawnOptions { cwd?: string; env?: { [name: string]: string }; shell?: boolean | string; stdio?: "inherit" | "pipe" }`: `stdio: "inherit"` for a process that owns the terminal.
 * `interface Spawned { stdin: SpawnedInput; stdout: SpawnedOutput; stderr: SpawnedOutput; on(event: "exit" | "close", f: (code: number | null, signal: string | null) => void): void; on(event: "error", f: (error: Error) => void): void; off(event: "exit" | "close" | "error", f: (...args: never[]) => void): void }`

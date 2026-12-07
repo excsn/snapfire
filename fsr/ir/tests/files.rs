@@ -139,3 +139,59 @@ fn a_file_is_hashed_in_chunks_to_the_digest_of_its_bytes() {
   let refused = call(&ambient, "file.digest", &[Value::str("content/big.bin"), Value::str("whirlpool"), Value::str("hex")]).unwrap_err();
   assert!(refused.contains("whirlpool"), "{refused}");
 }
+
+#[test]
+fn remove_takes_a_directory_with_recursive_and_a_missing_path_with_force() {
+  let (root, ambient) = app();
+  let options = |pairs: &[(&str, bool)]| Value::Map(pairs.iter().map(|(k, v)| ((*k).to_owned(), Value::Bool(*v))).collect());
+  call(&ambient, "file.remove", &[Value::str("content/gone.md"), options(&[("force", true)])]).unwrap();
+  assert!(call(&ambient, "file.remove", &[Value::str("content/gone.md"), options(&[("force", false)])]).unwrap_err().contains("ENOENT"));
+  root.write("app/data/tree/deep/n.txt", "n");
+  let whole = call(&ambient, "file.remove", &[Value::str("data/tree")]).unwrap_err();
+  assert!(root.join("app/data/tree/deep/n.txt").exists(), "a directory is not removed without `recursive`: {whole}");
+  call(&ambient, "file.remove", &[Value::str("data/tree"), options(&[("recursive", true)])]).unwrap();
+  assert!(!root.join("app/data/tree").exists());
+  call(&ambient, "file.remove", &[Value::str("data/tree"), options(&[("recursive", true), ("force", true)])]).unwrap();
+  assert!(call(&ambient, "file.remove", &[Value::str("secret.toml"), options(&[("force", true)])]).unwrap_err().contains("[files] roots"));
+}
+
+#[test]
+fn a_file_is_copied_and_moved_inside_the_roots() {
+  let (root, ambient) = app();
+  std::fs::write(root.join("app/content/blob.bin"), [0u8, 159, 255]).unwrap();
+  call(&ambient, "file.makeDir", &[Value::str("data")]).unwrap();
+  call(&ambient, "file.copy", &[Value::str("content/blob.bin"), Value::str("data/copy.bin")]).unwrap();
+  assert_eq!(std::fs::read(root.join("app/data/copy.bin")).unwrap(), [0u8, 159, 255]);
+  assert!(root.join("app/content/blob.bin").exists());
+  call(&ambient, "file.move", &[Value::str("data/copy.bin"), Value::str("data/moved.bin")]).unwrap();
+  assert!(!root.join("app/data/copy.bin").exists());
+  assert_eq!(std::fs::read(root.join("app/data/moved.bin")).unwrap(), [0u8, 159, 255]);
+  assert!(call(&ambient, "file.copy", &[Value::str("content/missing.bin"), Value::str("data/x.bin")]).unwrap_err().contains("ENOENT"));
+  for member in ["file.copy", "file.move"] {
+    assert!(call(&ambient, member, &[Value::str("content/a.md"), Value::str("escaped.md")]).unwrap_err().contains("[files] roots"), "{member}: the target is placed too");
+    assert!(call(&ambient, member, &[Value::str("secret.toml"), Value::str("data/s.toml")]).unwrap_err().contains("[files] roots"), "{member}: the source is placed too");
+  }
+}
+
+#[test]
+fn real_path_follows_links_and_a_temp_dir_is_made_under_its_prefix() {
+  let (root, ambient) = app();
+  std::os::unix::fs::symlink(root.join("app/content/a.md"), root.join("app/content/link.md")).unwrap();
+  let real = call(&ambient, "file.realPath", &[Value::str("content/link.md")]).unwrap();
+  assert_eq!(real, Value::str(root.join("app/content/a.md").canonicalize().unwrap().to_string_lossy().into_owned()));
+  assert!(call(&ambient, "file.realPath", &[Value::str("content/missing.md")]).unwrap_err().contains("ENOENT"));
+  let (Value::Str(first), Value::Str(second)) = (call(&ambient, "file.makeTempDir", &[Value::str("content/run-")]).unwrap(), call(&ambient, "file.makeTempDir", &[Value::str("content/run-")]).unwrap()) else { panic!("a path") };
+  assert_ne!(first, second);
+  for made in [&first, &second] {
+    assert!(made.starts_with("content/run-") && made.len() == "content/run-".len() + 6, "{made}");
+    assert!(root.join("app").join(made.as_str()).is_dir(), "{made}");
+  }
+}
+
+#[test]
+fn which_finds_a_program_on_the_path_or_answers_null() {
+  let ambient = Ambient::default();
+  let Value::Str(found) = call(&ambient, "system.which", &[Value::str("sh")]).unwrap() else { panic!("sh is on the path") };
+  assert!(found.ends_with("/sh") && std::path::Path::new(found.as_str()).is_file(), "{found}");
+  assert_eq!(call(&ambient, "system.which", &[Value::str("no-such-program-fsr")]).unwrap(), Value::Null);
+}

@@ -75,9 +75,10 @@ export const file = {
             path
         ]);
     },
-    remove (path) {
+    remove (path, options) {
         hostOnly("file.remove", [
-            path
+            path,
+            options ?? null
         ]);
     },
     chmod (path, mode) {
@@ -91,6 +92,28 @@ export const file = {
             path,
             algorithm,
             encoding
+        ]);
+    },
+    copy (from, to) {
+        hostOnly("file.copy", [
+            from,
+            to
+        ]);
+    },
+    move (from, to) {
+        hostOnly("file.move", [
+            from,
+            to
+        ]);
+    },
+    realPath (path) {
+        return hostOnly("file.realPath", [
+            path
+        ]);
+    },
+    makeTempDir (prefix) {
+        return hostOnly("file.makeTempDir", [
+            prefix
         ]);
     }
 };
@@ -196,6 +219,11 @@ export const system = {
     },
     memory () {
         return terminalOnly("system.memory", []);
+    },
+    which (name) {
+        return terminalOnly("system.which", [
+            name
+        ]);
     },
     spawn (command, args, options) {
         return terminalOnly("system.spawn", [

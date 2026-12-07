@@ -127,6 +127,10 @@ One bare specifier is not residue: `@snapfire/fsr/client`, the standard library'
 | `file.remove` | `@snapfire/fsr/host/file` | every host body |
 | `file.chmod` | `@snapfire/fsr/host/file` | every host body |
 | `file.digest` | `@snapfire/fsr/host/file` | every host body |
+| `file.copy` | `@snapfire/fsr/host/file` | every host body |
+| `file.move` | `@snapfire/fsr/host/file` | every host body |
+| `file.realPath` | `@snapfire/fsr/host/file` | every host body |
+| `file.makeTempDir` | `@snapfire/fsr/host/file` | every host body |
 | `content.collection` | `@snapfire/fsr/host/content` | every host body |
 | `system.env` | `@snapfire/fsr/terminal/system` | a terminal program |
 | `system.home` | `@snapfire/fsr/terminal/system` | a terminal program |
@@ -136,6 +140,7 @@ One bare specifier is not residue: `@snapfire/fsr/client`, the standard library'
 | `system.cwd` | `@snapfire/fsr/terminal/system` | a terminal program |
 | `system.argv` | `@snapfire/fsr/terminal/system` | a terminal program |
 | `system.memory` | `@snapfire/fsr/terminal/system` | a terminal program |
+| `system.which` | `@snapfire/fsr/terminal/system` | a terminal program |
 | `system.spawn` | `@snapfire/fsr/terminal/system` | a terminal program |
 | `clipboard.write` | `@snapfire/fsr/terminal/clipboard` | a terminal program |
 | `clipboard.read` | `@snapfire/fsr/terminal/clipboard` | a terminal program |

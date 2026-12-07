@@ -15,6 +15,10 @@ pub fn register(extensions: &mut Extensions) {
   extensions.register("file.chmod", Reach::Body, |ambient, args| chmod("file.chmod", ambient, args));
   extensions.register("file.digest", Reach::Body, |ambient, args| digest("file.digest", ambient, args));
   extensions.register("file.stat", Reach::Body, |ambient, args| stat("file.stat", ambient, args));
+  extensions.register("file.copy", Reach::Body, |ambient, args| copy("file.copy", ambient, args));
+  extensions.register("file.move", Reach::Body, |ambient, args| moved("file.move", ambient, args));
+  extensions.register("file.realPath", Reach::Body, |ambient, args| real_path("file.realPath", ambient, args));
+  extensions.register("file.makeTempDir", Reach::Body, |ambient, args| make_temp_dir("file.makeTempDir", ambient, args));
   extensions.register("system.env", Reach::Process, |_, args| Ok(std::env::var(text("system.env", args, 0)?).map_or(Value::Null, Value::str)));
   extensions.register("system.home", Reach::Process, |_, _| Ok(Value::str(std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default())));
   extensions.register("system.platform", Reach::Process, |_, _| Ok(Value::str(std::env::consts::OS)));
@@ -26,6 +30,7 @@ pub fn register(extensions: &mut Extensions) {
     Ok(Value::Seq([executable.clone(), executable].into_iter().chain(std::env::args().skip(1)).map(Value::str).collect()))
   });
   extensions.register("system.memory", Reach::Process, |_, _| Ok(Value::F64(resident_bytes() as f64)));
+  extensions.register("system.which", Reach::Process, |_, args| Ok(which(text("system.which", args, 0)?).map_or(Value::Null, |found| Value::str(found.to_string_lossy().into_owned()))));
 }
 
 #[cfg(target_os = "macos")]
@@ -54,6 +59,7 @@ fn io_fail(what: &str, path: &str, e: std::io::Error) -> Fail {
     std::io::ErrorKind::NotFound => "ENOENT",
     std::io::ErrorKind::PermissionDenied => "EACCES",
     std::io::ErrorKind::AlreadyExists => "EEXIST",
+    std::io::ErrorKind::IsADirectory => "EISDIR",
     _ => "EIO",
   };
   let message = format!("{what} '{path}': {e} ({code})");
@@ -68,7 +74,12 @@ fn io_fail(what: &str, path: &str, e: std::io::Error) -> Fail {
 /// `file.read(path)`: the file as text, bytes that are not UTF-8 as U+FFFD.
 /// The first argument as a path: as written in a terminal program, placed under the roots in a web host.
 fn placed(what: &str, ambient: &Ambient, args: &[Value]) -> Result<std::path::PathBuf, Fail> {
-  let path = text(what, args, 0)?;
+  placed_at(what, ambient, args, 0)
+}
+
+/// The argument at `at` as a path, placed as the first is.
+fn placed_at(what: &str, ambient: &Ambient, args: &[Value], at: usize) -> Result<std::path::PathBuf, Fail> {
+  let path = text(what, args, at)?;
   match &ambient.files {
     Some(roots) => roots.place(what, path),
     None => Ok(std::path::PathBuf::from(path)),
@@ -100,11 +111,87 @@ fn read_bytes(what: &str, ambient: &Ambient, args: &[Value]) -> Result<Value, Fa
   Ok(Value::Bytes(std::fs::read(placed(what, ambient, args)?).map_err(|e| io_fail(what, path, e))?))
 }
 
-/// `file.remove(path)`: deletes the file, as `unlink` does. A file that is not there fails with `ENOENT`.
+/// `file.remove(path, { recursive, force }?)`: deletes the file. A directory goes with everything in it under `recursive` and fails with `EISDIR` without it. A path that is not there fails with `ENOENT` unless `force` is set.
 fn remove(what: &str, ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
   let path = text(what, args, 0)?;
-  std::fs::remove_file(placed(what, ambient, args)?).map_err(|e| io_fail(what, path, e))?;
+  let target = placed(what, ambient, args)?;
+  let recursive = option(what, args, 1, "recursive")?.is_some_and(crate::interp::truthy);
+  let force = option(what, args, 1, "force")?.is_some_and(crate::interp::truthy);
+  let removed = match std::fs::symlink_metadata(&target) {
+    Ok(meta) if meta.is_dir() && recursive => std::fs::remove_dir_all(&target),
+    Ok(meta) if meta.is_dir() => Err(std::io::ErrorKind::IsADirectory.into()),
+    Ok(_) => std::fs::remove_file(&target),
+    Err(e) => Err(e),
+  };
+  match removed {
+    Err(e) if force && e.kind() == std::io::ErrorKind::NotFound => Ok(Value::Undefined),
+    Err(e) => Err(io_fail(what, path, e)),
+    Ok(()) => Ok(Value::Undefined),
+  }
+}
+
+/// `file.copy(from, to)`: the bytes of `from` written as `to`, which is replaced when it is there.
+fn copy(what: &str, ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
+  let from = text(what, args, 0)?;
+  let (source, target) = (placed(what, ambient, args)?, placed_at(what, ambient, args, 1)?);
+  std::fs::copy(source, target).map_err(|e| io_fail(what, from, e))?;
   Ok(Value::Undefined)
+}
+
+/// `file.move(from, to)`: the file or directory under its new path, on the same file system.
+fn moved(what: &str, ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
+  let from = text(what, args, 0)?;
+  let (source, target) = (placed(what, ambient, args)?, placed_at(what, ambient, args, 1)?);
+  std::fs::rename(source, target).map_err(|e| io_fail(what, from, e))?;
+  Ok(Value::Undefined)
+}
+
+/// `file.realPath(path)`: the absolute path with every link followed.
+fn real_path(what: &str, ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
+  let path = text(what, args, 0)?;
+  let real = std::fs::canonicalize(placed(what, ambient, args)?).map_err(|e| io_fail(what, path, e))?;
+  Ok(Value::str(real.to_string_lossy().into_owned()))
+}
+
+/// `file.makeTempDir(prefix)`: a new directory whose path is `prefix` and six characters no other call was given, as written by the caller.
+fn make_temp_dir(what: &str, ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
+  const LETTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  let prefix = text(what, args, 0)?;
+  loop {
+    let mut drawn = [0u8; 6];
+    getrandom::fill(&mut drawn).map_err(|e| Fail::internal(format!("{what}: {e}")))?;
+    let made = format!("{prefix}{}", drawn.iter().map(|b| LETTERS[*b as usize % LETTERS.len()] as char).collect::<String>());
+    let target = match &ambient.files {
+      Some(roots) => roots.place(what, &made)?,
+      None => std::path::PathBuf::from(&made),
+    };
+    match std::fs::create_dir(target) {
+      Ok(()) => return Ok(Value::str(made)),
+      Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+      Err(e) => return Err(io_fail(what, prefix, e)),
+    }
+  }
+}
+
+/// Where the program `name` is: the first directory of `PATH` that holds a file of that name this user may run. A name with a separator in it is looked at where it points.
+fn which(name: &str) -> Option<std::path::PathBuf> {
+  let runs = |candidate: &std::path::Path| std::fs::metadata(candidate).is_ok_and(|meta| meta.is_file() && runnable(&meta));
+  if name.contains(std::path::MAIN_SEPARATOR) {
+    return Some(std::path::PathBuf::from(name)).filter(|candidate| runs(candidate));
+  }
+  let endings: Vec<String> = if cfg!(windows) { std::env::var("PATHEXT").unwrap_or_else(|_| ".EXE;.CMD;.BAT;.COM".to_owned()).split(';').map(str::to_owned).chain([String::new()]).collect() } else { vec![String::new()] };
+  std::env::split_paths(&std::env::var_os("PATH")?).flat_map(|dir| endings.iter().map(move |ending| dir.join(format!("{name}{ending}"))).collect::<Vec<_>>()).find(|candidate| runs(candidate))
+}
+
+#[cfg(unix)]
+fn runnable(meta: &std::fs::Metadata) -> bool {
+  use std::os::unix::fs::PermissionsExt;
+  meta.permissions().mode() & 0o111 != 0
+}
+
+#[cfg(not(unix))]
+fn runnable(_: &std::fs::Metadata) -> bool {
+  true
 }
 
 /// `file.chmod(path, mode)`: sets the file's permission bits, `0o644` and the like.

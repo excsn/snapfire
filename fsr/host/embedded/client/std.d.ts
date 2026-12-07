@@ -47,12 +47,23 @@ export declare const file: {
     stat(path: string): FileStat;
     /** The file's bytes as they are. */
     readBytes(path: string): Uint8Array;
-    /** Deletes the file, as `unlink` does; one that is not there throws `ENOENT`. */
-    remove(path: string): void;
+    /** Deletes the file. A directory goes with everything in it under `recursive` and throws `EISDIR` without it. A path that is not there throws `ENOENT` unless `force` is set. */
+    remove(path: string, options?: {
+        recursive?: boolean;
+        force?: boolean;
+    }): void;
     /** Sets the file's permission bits, such as `0o644`. */
     chmod(path: string, mode: number): void;
     /** The hash of the file's bytes, read in chunks so a large file is never held whole: `sha256`, `sha512`, `sha384` or `sha224`, as `hex`, `base64` or `utf8`. */
     digest(path: string, algorithm: string, encoding: string): string;
+    /** Writes the bytes of `from` as `to`, replacing a file that is there. */
+    copy(from: string, to: string): void;
+    /** Puts the file or directory at `from` under the path `to`, on the same file system. */
+    move(from: string, to: string): void;
+    /** The absolute path with every link followed. A path that is not there throws `ENOENT`. */
+    realPath(path: string): string;
+    /** Makes a new directory named `prefix` and six characters no other call was given. Answers its path. */
+    makeTempDir(prefix: string): string;
 };
 /** One file of a collection, as `generated/content.ts` lists it. */
 export interface CollectionEntry<Meta = Record<string, unknown>> {
@@ -115,6 +126,8 @@ export declare const system: {
     argv(): string[];
     /** The resident set of the running page, in bytes. */
     memory(): number;
+    /** Where the program `name` is: the first directory of `PATH` that holds it. Null when none does. */
+    which(name: string): string | null;
     /** Starts `command` with `args`, its output piped, as a process the page hears from: `stdout.on("data", f)` and `stderr.on("data", f)` hear its output, `on("exit", f)` and `on("close", f)` its code and signal and `on("error", f)` a failure to start. `options` are `cwd`, `env`, `shell` and `stdio: "inherit"` for a process that owns the terminal. Terminal pages only. */
     spawn(command: string, args?: string[], options?: SpawnOptions): Spawned;
 };

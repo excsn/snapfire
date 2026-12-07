@@ -15,9 +15,17 @@ export declare const makeDir: typeof file.makeDir;
 export declare const stat: typeof file.stat;
 /** The file's bytes as they are. Runs in every host body: loaders, actions, route handlers, middleware and terminal programs. */
 export declare const readBytes: typeof file.readBytes;
-/** Deletes the file, as `unlink` does; one that is not there throws `ENOENT`. Runs in every host body: loaders, actions, route handlers, middleware and terminal programs. */
+/** Deletes the file. A directory goes with everything in it under `recursive` and throws `EISDIR` without it. A path that is not there throws `ENOENT` unless `force` is set. Runs in every host body: loaders, actions, route handlers, middleware and terminal programs. */
 export declare const remove: typeof file.remove;
 /** Sets the file's permission bits, such as `0o644`. Runs in every host body: loaders, actions, route handlers, middleware and terminal programs. */
 export declare const chmod: typeof file.chmod;
 /** The hash of the file's bytes, read in chunks so a large file is never held whole: `sha256`, `sha512`, `sha384` or `sha224`, as `hex`, `base64` or `utf8`. Runs in every host body: loaders, actions, route handlers, middleware and terminal programs. */
 export declare const digest: typeof file.digest;
+/** Writes the bytes of `from` as `to`, replacing a file that is there. Runs in every host body: loaders, actions, route handlers, middleware and terminal programs. */
+export declare const copy: typeof file.copy;
+/** Puts the file or directory at `from` under the path `to`, on the same file system. Runs in every host body: loaders, actions, route handlers, middleware and terminal programs. */
+export declare const move: typeof file.move;
+/** The absolute path with every link followed. A path that is not there throws `ENOENT`. Runs in every host body: loaders, actions, route handlers, middleware and terminal programs. */
+export declare const realPath: typeof file.realPath;
+/** Makes a new directory named `prefix` and six characters no other call was given. Answers its path. Runs in every host body: loaders, actions, route handlers, middleware and terminal programs. */
+export declare const makeTempDir: typeof file.makeTempDir;
