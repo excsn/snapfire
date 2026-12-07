@@ -1,3 +1,5 @@
+import { Link } from "@snapfire/fsr/components";
+
 export default function Index() {
   return (
     <section className="ticker">
@@ -15,6 +17,9 @@ export default function Index() {
       <button id="reset" type="button">
         Start over
       </button>
+      <p>
+        <Link href="/about">About this page</Link>
+      </p>
     </section>
   );
 }

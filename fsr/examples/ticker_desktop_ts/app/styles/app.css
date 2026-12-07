@@ -53,3 +53,16 @@ button {
   font: inherit;
   padding: 6px 14px;
 }
+
+
+.tally {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: block;
+  margin-top: 24px;
+  padding: 12px 16px;
+}
+
+.tally.waiting {
+  opacity: 0.6;
+}

@@ -1,27 +1,32 @@
-//! A backend that pushes: a word a second to everyone on the socket topic `ticker` and the live topic `clock` every fifth word.
+//! A backend that pushes: a word a second to everyone on the socket topic `ticker` and the live topic `clock` every fifth word. It also answers one question slowly, which the page shows behind a loading boundary.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
-use snapfire_fsr_core::Value;
+use snapfire_fsr_core::{Value, ValueMap};
 use snapfire_fsr_host::Host;
 use snapfire_fsr_host::socket::{On, Reply, Row, Who};
+use snapfire_fsr_service::{LocalTransport, Transport};
 
 pub const TOPIC: &str = "ticker";
 pub const CLOCK: &str = "clock";
+
+/// How long the backend takes to say how many words it has pushed.
+pub const COUNTING: Duration = Duration::from_secs(3);
 
 const WORDS: [&str; 12] = ["a", "page", "in", "a", "desktop", "window", "hears", "its", "backend", "without", "asking", "again"];
 
 pub struct Ticker {
   count: AtomicI64,
   pushed: parking_lot::Mutex<Instant>,
+  counted: parking_lot::Mutex<Instant>,
   verbose: bool,
 }
 
 impl Ticker {
   pub fn new(verbose: bool) -> Self {
-    Self { count: AtomicI64::new(0), pushed: parking_lot::Mutex::new(Instant::now()), verbose }
+    Self { count: AtomicI64::new(0), pushed: parking_lot::Mutex::new(Instant::now()), counted: parking_lot::Mutex::new(Instant::now()), verbose }
   }
 
   /// The rows of the next word.
@@ -46,6 +51,12 @@ impl Ticker {
         }
         Reply::sender([Row::new("seen", row.value)])
       }
+      On::Said(row) if row.key == "tally" => {
+        if self.verbose {
+          eprintln!("ticker: connection {} showed the tally {} ms after the backend counted it", who.connection, self.counted.lock().elapsed().as_millis());
+        }
+        Reply::default()
+      }
       On::Said(row) if row.key == "reset" => {
         self.count.store(0, Ordering::SeqCst);
         Reply::everyone([Row::new("count", Value::Int(0))])
@@ -65,4 +76,20 @@ impl Ticker {
       }
     }
   }
+}
+
+
+/// The service the page's slow panel asks: how many words were pushed, answered after `pause`.
+pub fn almanac(ticker: Arc<Ticker>, pause: Duration) -> Arc<dyn Transport> {
+  Arc::new(LocalTransport::new().method("almanac.getTally", move |_| {
+    let ticker = ticker.clone();
+    async move {
+      tokio::time::sleep(pause).await;
+      *ticker.counted.lock() = Instant::now();
+      let mut tally = ValueMap::default();
+      tally.insert("words".to_owned(), Value::Int(ticker.count().into()));
+      tally.insert("seconds".to_owned(), Value::Int(pause.as_secs().into()));
+      Ok(Value::Map(tally))
+    }
+  }))
 }

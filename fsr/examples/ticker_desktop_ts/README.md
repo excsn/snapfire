@@ -1,8 +1,8 @@
 # ticker_desktop_ts
 
-A backend that pushes to its page. It sends a word a second to a socket topic and publishes a live topic every fifth word. The page shows each word as it arrives and never asks for one.
+A backend that pushes to its page. It sends a word a second to a socket topic and publishes a live topic every fifth word. The page shows each word as it arrives and never asks for one. A panel under the ticker asks the backend a question that takes three seconds to answer. The page is shown at once with a placeholder in the panel and the answer fills in when it comes.
 
-Sockets and live topics work the same in a browser and in the desktop window. In a browser the socket is a WebSocket and the live topic is an event stream. In the desktop window the page is served over `app://`, which has no WebSocket upgrade and cannot stream a response, so the window carries both over its own bridge. The page's code is the same in both: `socket()` and `live()` from `@snapfire/fsr/client`.
+Sockets, live topics and the panel work the same in a browser and in the desktop window. In a browser the socket is a WebSocket, the live topic is an event stream and the panel arrives at the end of a response that streams. In the desktop window the page is served over `app://`, which has no WebSocket upgrade and cannot stream a response, so the window carries all three over its own bridge. The page's code is the same in both: `socket()` and `live()` from `@snapfire/fsr/client` and a `loading.tsx` beside the panel.
 
 | It shows | Where |
 | --- | --- |
@@ -10,6 +10,9 @@ Sockets and live topics work the same in a browser and in the desktop window. In
 | What the application makes of what a page sends | `Ticker::on` in `src/lib.rs`, given to `.socket(...)` in `src/main.rs` |
 | A page showing each row as it arrives and sending one back | `socket("ticker", ...)` in `app/src/main.ts` |
 | A live topic published by the backend and followed by the page | `host.publish` in `src/lib.rs` and `live(["clock"], ...)` in `app/src/main.ts` |
+| A panel that fills in after the page is shown | `app/routes/slots/tally`: `page.loader.ts` asks the backend, `loading.tsx` is shown meanwhile |
+| The slow answer | `almanac` in `src/lib.rs`, given to `.services_over(...)` in `src/main.rs`, declared in `app/clients/almanac.openapi.json` |
+| A second page reached without loading a new document | `app/routes/about/page.tsx` |
 | One binary that serves a browser or opens its own window | `src/main.rs` |
 | Sockets in the window | the `ws` feature of `snapfire_fsr_desktop` in `Cargo.toml` |
 
@@ -20,7 +23,7 @@ fsr build ticker_desktop_ts/app
 cargo run -p ticker_desktop_ts
 ```
 
-Open `http://127.0.0.1:8250`. The list grows by a word a second, the line above it counts them and the `clock` line changes every five seconds. Start over sends a row to the backend, which starts the count again for every open page.
+Open `http://127.0.0.1:8250`. The list grows by a word a second, the line above it counts them and the `clock` line changes every five seconds. Start over sends a row to the backend, which starts the count again for every open page. The panel at the bottom says the backend is counting, then says how many words it had pushed. About this page goes to a second page without loading a new document and the panel fills in again there.
 
 ## Run it in the desktop window
 
@@ -40,16 +43,19 @@ To see what the window does, run the app's binary with `--verbose`:
 dist/macos/Ticker.app/Contents/MacOS/ticker_desktop_ts --verbose
 ```
 
-It prints a line for each request, for each socket and stream the page opens and for each word the page says it showed:
+It prints a line for each request, for each socket, stream and body the page opens and for what the page says it showed:
 
 ```text
 app: GET / cookie=- -> 200 set=-
-app: push /_sf/socket?topic=ticker -> open 1
-app: push /_sf/live?topics=clock -> open 2
+app: push / -> open 1
+app: push /_sf/socket?topic=ticker -> open 2
+app: push /_sf/live?topics=clock -> open 3
+app: push / -> closed 1 ended
+ticker: connection 0 showed the tally 7 ms after the backend counted it
 ticker: connection 0 showed word Int(3) 2 ms after it was pushed
 ```
 
-After the page and its scripts have loaded there are no more request lines: the words arrive without the page asking.
+`push / -> open 1` is the page asking for what its own document goes on to write, which is the panel. It closes when the panel has arrived. After the page and its scripts have loaded there are no more request lines until a link is followed: the words arrive without the page asking.
 
 ## The backend's side
 
@@ -97,4 +103,4 @@ live(["clock"], { onTopic: () => show("clock", "published") });
 cargo test -p ticker_desktop_ts
 ```
 
-The test opens the topic with `Host::pipe`, as the desktop window does. It checks what a page is told when it joins, hears a word and starts the count over.
+The first test opens the topic with `Host::pipe`, as the desktop window does. It checks what a page is told when it joins, hears a word and starts the count over. The second reads the page's response a frame at a time and checks the page is written before the backend has counted.

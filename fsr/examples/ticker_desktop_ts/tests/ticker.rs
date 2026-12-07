@@ -5,7 +5,8 @@ use std::sync::Arc;
 use bytes::Bytes;
 use http::Request;
 use snapfire_fsr_host::{Host, RenderMode};
-use ticker_desktop_ts::{TOPIC, Ticker};
+use http_body_util::BodyExt;
+use ticker_desktop_ts::{TOPIC, Ticker, almanac};
 
 fn rows(frame: Option<String>) -> serde_json::Value {
   serde_json::from_str::<serde_json::Value>(&frame.expect("a frame")).expect("a frame is JSON")["rows"].clone()
@@ -31,4 +32,20 @@ async fn a_page_on_the_topic_is_told_the_count_hears_each_word_and_starts_the_co
   pipe.said(r#"{"key":"reset","value":true}"#);
   assert_eq!(rows(pipe.next().await), serde_json::json!([{ "key": "count", "value": 0 }]));
   assert_eq!(ticker.count(), 0);
+}
+
+#[tokio::test]
+async fn the_page_is_written_before_the_backend_has_counted_and_the_tally_follows_it() {
+  let ticker = Arc::new(Ticker::new(false));
+  ticker.next();
+  let host = Host::from(env!("CARGO_MANIFEST_DIR")).unwrap().services_over(almanac(ticker.clone(), std::time::Duration::from_millis(50))).socket(|_, _| Default::default()).build().unwrap();
+  let mut body = host.handle(Request::get("/").body(Bytes::new()).unwrap()).await.into_body();
+  let mut frames = Vec::new();
+  while let Some(frame) = body.frame().await {
+    frames.push(String::from_utf8(frame.unwrap().into_data().unwrap().to_vec()).unwrap());
+  }
+  assert!(frames.len() >= 2, "the document and at least the tally: {} frames", frames.len());
+  assert!(frames[0].contains("id=\"words\"") && frames[0].contains("is counting its words") && !frames[0].contains("had pushed"), "{}", frames[0]);
+  let tally = frames[1..].concat();
+  assert!(tally.contains("<template data-sf-fill") && tally.contains("had pushed") && tally.contains("data-words=\"1\""), "{tally}");
 }

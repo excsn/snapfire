@@ -17,5 +17,8 @@ height = 640
 [session]
 ttl = "24h"
 
+[clients.almanac]
+transport = "mock"
+
 [typecheck]
 version = "7.0.2"

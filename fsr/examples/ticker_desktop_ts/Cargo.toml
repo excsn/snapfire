@@ -12,10 +12,12 @@ parking_lot = "0.13"
 snapfire_fsr_core = { path = "../../core" }
 snapfire_fsr_desktop = { path = "../../desktop", features = ["ws"] }
 snapfire_fsr_host = { path = "../../host", features = ["ws"] }
+snapfire_fsr_service = { path = "../../service" }
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 
 [dev-dependencies]
 bytes = "1"
 http = "1"
+http-body-util = "0.1"
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

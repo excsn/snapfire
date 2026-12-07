@@ -1,0 +1,47 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Almanac",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/tally": {
+      "get": {
+        "operationId": "getTally",
+        "responses": {
+          "200": {
+            "description": "how many words the backend has pushed, once it has counted them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tally"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Tally": {
+        "type": "object",
+        "required": [
+          "words",
+          "seconds"
+        ],
+        "properties": {
+          "words": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "seconds": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      }
+    }
+  }
+}
