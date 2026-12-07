@@ -130,6 +130,17 @@ fn a_timer_a_finished_test_left_behind_does_not_fail_the_next_one() {
 }
 
 #[test]
+fn advancing_the_clock_fires_every_timer_due_by_then_in_order() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("tests/clock.spec.ts", "import { advance, expect, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"an interval fires once for every period an advance covers\", async () => {\n  const at: number[] = [];\n  const start = performance.now();\n  const id = setInterval(() => at.push(performance.now() - start), 250);\n  await advance(2000);\n  clearInterval(id);\n  expect(at).toEqual([250, 500, 750, 1000, 1250, 1500, 1750, 2000]);\n  expect(performance.now() - start).toEqual(2000);\n});\n\ntest(\"a timeout set inside a timer counts from when that timer fired\", async () => {\n  const at: number[] = [];\n  const start = performance.now();\n  setTimeout(() => {\n    at.push(performance.now() - start);\n    setTimeout(() => at.push(performance.now() - start), 300);\n  }, 100);\n  await advance(1000);\n  expect(at).toEqual([100, 400]);\n});\n"),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.failed, summary.passed), (0, 2), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
+#[test]
 fn a_node_getter_read_off_node_prototype_answers_for_every_node_as_in_a_browser() {
   let spec = r#"import { expect, test } from "@snapfire/fsr/client/testing";
 

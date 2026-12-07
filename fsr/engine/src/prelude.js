@@ -1,4 +1,5 @@
 let now = 0;
+let until = 0;
 let seq = 0;
 // The test a timer was scheduled under; 0 while the modules load.
 let test = 0;
@@ -147,10 +148,14 @@ globalThis.__sf_end_test = () => {
 };
 
 globalThis.__sf_tick = () => {
-  if (timers.length === 0) return false;
+  const end = Math.max(now, until);
   timers.sort((a, b) => a.due - b.due || a.seq - b.seq);
-  if (timers[0].due > now) return false;
+  if (timers.length === 0 || timers[0].due > end) {
+    now = end;
+    return false;
+  }
   const t = timers.shift();
+  if (t.due > now) now = t.due;
   if (t.repeat !== null) {
     t.due = now + t.repeat;
     t.seq = ++seq;
@@ -192,7 +197,7 @@ globalThis.__sf = {
   ext: (name, args, locale) => __sf_ext(name, args, locale),
   idle: () => new Promise((r) => idlers.push(r)),
   advance: (ms) => {
-    now += Math.max(0, Number(ms) || 0);
+    until = Math.max(now, until) + Math.max(0, Number(ms) || 0);
     return new Promise((r) => idlers.push(r));
   },
 };
