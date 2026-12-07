@@ -1,0 +1,21 @@
+#:schema ../app/generated/config.schema.json
+[app]
+dir = "app"
+
+[server]
+listen = "127.0.0.1:8250"
+
+[document]
+title = "Ticker"
+
+[desktop]
+name = "Ticker"
+identifier = "dev.snapfire.examples.ticker"
+width = 720
+height = 640
+
+[session]
+ttl = "24h"
+
+[typecheck]
+version = "7.0.2"

@@ -1,0 +1,55 @@
+:root {
+  color-scheme: light dark;
+  --ink: #16181d;
+  --paper: #fbfbfd;
+  --line: #e3e4e8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e8e9ed;
+    --paper: #14161a;
+    --line: #2a2d34;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.content {
+  margin: 0 auto;
+  max-width: 40rem;
+  padding: 32px 24px;
+}
+
+.ticker h1 {
+  font-size: 1.75rem;
+  margin: 0 0 12px;
+}
+
+.status {
+  border-block: 1px solid var(--line);
+  padding: 8px 0;
+}
+
+.words {
+  font: 15px/1.7 ui-monospace, monospace;
+  list-style: none;
+  min-height: 20.4em;
+  padding: 0;
+}
+
+code {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+button {
+  font: inherit;
+  padding: 6px 14px;
+}

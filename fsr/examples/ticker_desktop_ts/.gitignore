@@ -1,0 +1,13 @@
+# written by `fsr build app`; rebuilt from routes/
+app/generated/
+app/tsconfig.json
+app/tsconfig.build.json
+app/tsconfig.browser.json
+# fetched by `fsr types`; read by the editor and the typechecker, never served
+app/types/
+# written by snapfirec; rebuilt from the sources
+app/dist/
+# written by `fsr test`
+app/.fsr/
+# written by `fsr package`
+dist/

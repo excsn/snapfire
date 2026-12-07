@@ -1,0 +1,100 @@
+# ticker_desktop_ts
+
+A backend that pushes to its page. It sends a word a second to a socket topic and publishes a live topic every fifth word. The page shows each word as it arrives and never asks for one.
+
+Sockets and live topics work the same in a browser and in the desktop window. In a browser the socket is a WebSocket and the live topic is an event stream. In the desktop window the page is served over `app://`, which has no WebSocket upgrade and cannot stream a response, so the window carries both over its own bridge. The page's code is the same in both: `socket()` and `live()` from `@snapfire/fsr/client`.
+
+| It shows | Where |
+| --- | --- |
+| A backend pushing rows to a socket topic | `Ticker::run` in `src/lib.rs`, with `host.sockets().push` |
+| What the application makes of what a page sends | `Ticker::on` in `src/lib.rs`, given to `.socket(...)` in `src/main.rs` |
+| A page showing each row as it arrives and sending one back | `socket("ticker", ...)` in `app/src/main.ts` |
+| A live topic published by the backend and followed by the page | `host.publish` in `src/lib.rs` and `live(["clock"], ...)` in `app/src/main.ts` |
+| One binary that serves a browser or opens its own window | `src/main.rs` |
+| Sockets in the window | the `ws` feature of `snapfire_fsr_desktop` in `Cargo.toml` |
+
+## Run it in a browser
+
+```sh
+fsr build ticker_desktop_ts/app
+cargo run -p ticker_desktop_ts
+```
+
+Open `http://127.0.0.1:8250`. The list grows by a word a second, the line above it counts them and the `clock` line changes every five seconds. Start over sends a row to the backend, which starts the count again for every open page.
+
+## Run it in the desktop window
+
+`fsr package`, from an `fsr` built with the `desktop` feature, builds the crate in release and writes the app:
+
+```sh
+cd ticker_desktop_ts
+fsr package app
+open dist/macos/Ticker.app
+```
+
+The window shows the same page doing the same thing. Nothing listens on a port.
+
+To see what the window does, run the app's binary with `--verbose`:
+
+```sh
+dist/macos/Ticker.app/Contents/MacOS/ticker_desktop_ts --verbose
+```
+
+It prints a line for each request, for each socket and stream the page opens and for each word the page says it showed:
+
+```text
+app: GET / cookie=- -> 200 set=-
+app: push /_sf/socket?topic=ticker -> open 1
+app: push /_sf/live?topics=clock -> open 2
+ticker: connection 0 showed word Int(3) 2 ms after it was pushed
+```
+
+After the page and its scripts have loaded there are no more request lines: the words arrive without the page asking.
+
+## The backend's side
+
+The socket handler answers what a page says with rows and decides who gets them:
+
+```rust
+pub fn on(&self, who: &Who, on: On) -> Reply {
+  match on {
+    On::Joined => Reply::sender([Row::new("count", Value::Int(self.count().into()))]),
+    On::Said(row) if row.key == "reset" => {
+      self.count.store(0, Ordering::SeqCst);
+      Reply::everyone([Row::new("count", Value::Int(0))])
+    }
+    _ => Reply::default(),
+  }
+}
+```
+
+Pushing needs no connection to answer to:
+
+```rust
+host.sockets().push(TOPIC, self.next());
+host.publish(CLOCK);
+```
+
+## The page's side
+
+```ts
+const ticker = socket("ticker", {
+  onOpen: () => show("link", "connected"),
+  onClose: () => show("link", "reconnecting"),
+  onRow: (key, value) => {
+    if (key === "count") ticker.send("seen", Number(value));
+  },
+});
+
+live(["clock"], { onTopic: () => show("clock", "published") });
+```
+
+`socket()` opens the topic again when the connection drops. In the desktop window that also happens when the page falls far behind what was pushed: the window closes the socket and the page joins again, which the backend hears as `On::Joined`.
+
+## Test it
+
+```sh
+cargo test -p ticker_desktop_ts
+```
+
+The test opens the topic with `Host::pipe`, as the desktop window does. It checks what a page is told when it joins, hears a word and starts the count over.
