@@ -1,13 +1,14 @@
 # react.dev on the server
 
-The corpus in `fsr/examples/corpus` builds the 641 code examples from react.dev through FSR as one application per example and records what the build made of each in `outcomes.txt`. Run it from `fsr/examples` with `cargo test -p corpus`. The counts here are from `006b649d`.
+The corpus in `fsr/examples/corpus` builds the 641 code examples from react.dev through FSR as one application per example and records what the build made of each in `outcomes.txt`. Run it from `fsr/examples` with `cargo test -p corpus`. The counts here are from `c4336dec`.
 
 | Outcome | Examples | Meaning |
 | --- | --- | --- |
-| Rendered on the server | 575 | the server renders every component on the page |
+| Rendered on the server | 577 | the server renders every component on the page |
 | Browser rendered, SSR pending | 0 | a component renders in the browser because it uses something FSR can't render on the server yet |
-| Left to the browser by design | 59 | a component uses something the server can't reproduce exactly, such as the current time, `Math.random`, a promise the render awaits or a portal |
-| Refused | 0 | the build stops |
+| Left to the browser by design | 53 | a component uses something the server can't reproduce exactly, such as the current time, `Math.random`, a promise the render awaits or a portal |
+| Refused by design | 4 | the page is an `async` component. The build stops and names the route's loader, where what it awaits belongs |
+| Refused for another reason | 0 | the build stops on something FSR can't build yet |
 | Not a working example (excluded) | 7 | react.dev shows it broken on purpose, as an empty exercise or as a page with no `App` |
 | Total | 641 | |
 
@@ -19,7 +20,7 @@ The build stops a module at its first cause. A component that fails never lowers
 
 ## What sends a component to the browser
 
-An example can name more than one cause, so the rows add up to more than the counts above. An example with any cause in the by design table is counted there.
+An example can name more than one cause, so the rows add up to more than the counts above. An example with any cause in the by design table is counted there. The four `async` components are in that table too, although the build refuses them.
 
 ### By design
 
@@ -27,10 +28,10 @@ An example can name more than one cause, so the rows add up to more than the cou
 | --- | --- | --- |
 | `use` of a promise, including after an early `return` | 19 | The data belongs in the route's loader |
 | `ShowRenderedHTML.js` | 9 | Not in the corpus, since react.dev's sandbox supplies it; it also renders children to a string through `react-dom/server` |
-| `Math.random`, three of them behind `new Array` | 7 | Nondeterministic |
+| `Math.random` | 6 | Nondeterministic |
 | `createPortal` | 6 | React's server renderer has no portals |
-| A `'use server'` action, a promise cache or a promise in state | 6 | The promise row |
-| An `async` component | 4 | What it awaits belongs in the loader |
+| A `'use server'` action, a promise cache or a promise in state | 5 | The promise row |
+| An `async` component | 4 | The build refuses it. What it awaits belongs in the loader |
 | `useSyncExternalStore` without `getServerSnapshot` | 3 | React's server renderer refuses it too |
 | The viewer's hour choosing a class name, with `document` written during render | 2 | A value only the browser knows that shapes markup rather than text, which the first render in the browser would have to match |
 | A write to `foo` in an error boundary demo | 2 | The component throws on purpose |

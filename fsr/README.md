@@ -60,11 +60,13 @@ We build each framework's own published examples as FSR applications and compare
 
 | Corpus | Examples | Rendered on the server | After migration | Left to the browser by design | SSR pending |
 |---|---|---|---|---|---|
-| [react.dev](docs/corpus/react-dev.md) | 634 | 575 (90.7%) | 582 (91.8%) | 59 | 0 |
-| [svelte.dev](docs/corpus/svelte-dev.md) | 167 | 151 (90.4%) | 152 (91.0%) | 16 | 0 |
+| [react.dev](docs/corpus/react-dev.md) | 634 | 577 (91.0%) | 584 (92.1%) | 57 | 0 |
+| [svelte.dev](docs/corpus/svelte-dev.md) | 167 | 150 (89.8%) | 151 (90.4%) | 16 | 1 |
 | [vuejs.org](docs/corpus/vuejs-org.md) | 70 | 58 (82.9%) | 58 (82.9%) | 12 | 0 |
 
-"By design" means the example uses something a server can't reproduce exactly: the current time, `Math.random`, a `fetch` during render or an npm package the build doesn't follow. Leaving those out, the server renders 100% of the rest for all three frameworks.
+"By design" means the example uses something a server can't reproduce exactly: the current time, `Math.random`, a `fetch` during render or an npm package the build doesn't follow. Leaving those out, the server renders every other example for React and Vue and all but one for Svelte. That one loops over a module's exports with `for…in`, which the build does not run yet.
+
+Four of react.dev's 57 are `async` components. The build stops at one and names the route's loader, where what it awaits belongs.
 
 "After migration" counts by-design examples that render on the server once their data read moves into the route's loader. `fsr migrate` makes that change for react.dev. The svelte.dev one was made by hand. Each corpus page lists the examples and why.
 
@@ -74,7 +76,7 @@ Next.js's own examples go through `fsr migrate` and then build as FSR applicatio
 |---|---|---|---|---|---|
 | Next.js | 223 | 44 (19.7%) | 65 | 111 | 3 |
 
-A refused build names the line it stopped at. `fsr migrate` reads ES modules only, so an application that reaches a CommonJS file isn't migrated and the file is named.
+A refused build names the line it stopped at. Two of the 111 are examples whose migration writes a Rust service. The corpus does not compile the crate around it, so those two stop there. `fsr migrate` reads ES modules only, so an application that reaches a CommonJS file isn't migrated and the file is named.
 
 ## Desktop apps (experimental)
 
