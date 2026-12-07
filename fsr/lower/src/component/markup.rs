@@ -228,10 +228,14 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     }
   }
 
-  /// A call by name to a function the component or its module declares, an arrow `const` or a `function`, whose body returns markup on some path.
+  /// A call by name to a function the component or its module declares, an arrow `const` or a `function`, whose body returns markup on some path. An arrow written where it is called, `(() => { … })()`, is one too, under a name of its own.
   pub(super) fn markup_call(&self, expr: &'p js::Expression<'p>) -> Option<(&'p js::CallExpression<'p>, String, Vec<crate::Param<'p>>, FunctionBody<'p>)> {
     let js::Expression::CallExpression(call) = expr else { return None };
-    let callee = &call.callee;
+    let callee = crate::meaning::bare(&call.callee);
+    if let js::Expression::ArrowFunctionExpression(arrow) = callee {
+      let markup = !arrow.r#async && self.arrow_markup(arrow);
+      return markup.then(|| (&**call, format!("$called{}", crate::lo(arrow.span)), crate::params_of(&arrow.params), arrow_body(arrow)));
+    }
     let js::Expression::Identifier(id) = callee else { return None };
     let name = id.name.to_string();
     let (params, body) = match self.handler_fns.get(&name) {

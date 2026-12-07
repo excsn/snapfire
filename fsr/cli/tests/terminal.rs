@@ -1607,3 +1607,15 @@ fn style_ansi_draws_what_the_same_style_on_text_draws() {
   assert!(frame.cell(0, y + 3).style.is_plain(), "a name that is no style leaves the text plain");
   assert_eq!(frame.lines()[y + 1..y + 4].iter().map(|l| l.trim_end().to_owned()).collect::<Vec<_>>(), ["abc", "e", "f"]);
 }
+
+#[test]
+fn an_arrow_called_in_place_inside_markup_draws_the_markup_its_branch_returns() {
+  let page = "import { useState } from \"react\";\nimport { Box, Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nconst items = [\"a\", \"b\", \"c\"];\n\nexport default function Page() {\n  const [n, setN] = useState(0);\n  useInput(() => setN(n + 1));\n  return (\n    <Box flexDirection=\"column\">\n      <Text>top</Text>\n      {(() => {\n        const max = 2;\n        if (n < 1) {\n          const shown = items.slice(0, max);\n          return (\n            <>\n              {shown.map((item) => (\n                <Text key={item}>{item}</Text>\n              ))}\n            </>\n          );\n        }\n        return <Text>later {n + max}</Text>;\n      })()}\n      {n > 1 && (() => <Text>past one</Text>)()}\n    </Box>\n  );\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  let shown = |session: &mut Session| -> Vec<String> { snapfire_fsr_terminal::render(&session.view().unwrap(), 20).lines().iter().map(|l| l.trim_end().to_owned()).filter(|l| !l.is_empty()).collect() };
+  assert_eq!(shown(&mut session), ["top", "a", "b"]);
+  session.press(&pressed('x')).unwrap();
+  assert_eq!(shown(&mut session), ["top", "later 3"]);
+  session.press(&pressed('x')).unwrap();
+  assert_eq!(shown(&mut session), ["top", "later 4", "past one"]);
+}
