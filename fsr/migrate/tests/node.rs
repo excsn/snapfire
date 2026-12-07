@@ -192,3 +192,17 @@ fn an_access_that_asks_for_a_mode_is_left_with_a_note() {
   assert!(out.text("app/src/writable.ts").unwrap().contains("await fs.access(p, fs.constants.W_OK);"), "{}", out.text("app/src/writable.ts").unwrap());
   assert!(report.notes.iter().any(|n| n.message.contains("fs.access")), "{:?}", report.notes);
 }
+
+#[test]
+fn deep_strict_equality_is_deep_equal() {
+  let source = "import { isDeepStrictEqual } from 'node:util';\nimport util from 'util';\n\nexport function changed(config: object, defaults: object) {\n  return !isDeepStrictEqual(config, defaults) || util.isDeepStrictEqual(config, {});\n}\n";
+  let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/changed.ts", source)]);
+  let (out, report) = migrate(&t);
+  assert_eq!(
+    out.text("app/src/changed.ts").unwrap(),
+    "import { deep } from \"@snapfire/fsr/host\";\n\nexport function changed(config: object, defaults: object) {\n  return !deep.equal(config, defaults) || deep.equal(config, {});\n}\n",
+    "{:?}",
+    report.notes
+  );
+  assert!(report.notes.is_empty(), "{:?}", report.notes);
+}

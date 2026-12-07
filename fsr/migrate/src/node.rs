@@ -1,6 +1,6 @@
-//! Node's `fs`, `path`, `os`, `child_process`, `crypto` and `async_hooks`
+//! Node's `fs`, `path`, `os`, `child_process`, `crypto`, `async_hooks` and `util`
 //! modules and its `process` global written as FSR's `file`, `path`, `system`,
-//! `crypto` and `Scope` from the standard module.
+//! `crypto`, `Scope` and `deep` from the standard module.
 
 use std::collections::BTreeSet;
 
@@ -27,6 +27,7 @@ enum Group {
   ChildProcess,
   Crypto,
   AsyncHooks,
+  Util,
 }
 
 fn group(source: &str) -> Option<Group> {
@@ -37,6 +38,7 @@ fn group(source: &str) -> Option<Group> {
     "child_process" => Some(Group::ChildProcess),
     "crypto" => Some(Group::Crypto),
     "async_hooks" => Some(Group::AsyncHooks),
+    "util" => Some(Group::Util),
     _ => None,
   }
 }
@@ -73,6 +75,7 @@ fn mapped(group: Group, name: &str) -> Option<Mapped> {
     (Group::Os, "tmpdir") => m("system", "tempDir", Some(0)),
     (Group::Os, "EOL") => Some(Mapped { member: "system", method: "lineEnd", keep: Some(0), call: false, platform: false }),
     (Group::ChildProcess, "spawn") => m("system", "spawn", None),
+    (Group::Util, "isDeepStrictEqual") => m("deep", "equal", Some(2)),
     (Group::Crypto, "randomUUID") => Some(Mapped { member: "crypto", method: "randomUUID", keep: Some(0), call: true, platform: true }),
     _ => None,
   }
@@ -90,7 +93,7 @@ struct Held {
   member: Option<String>,
 }
 
-/// Node's modules, a named member or the module, and the `process` global, as the standard module's members: `fs` as `file`, `path` as `path`, `os` and `spawn` as `system`, `randomUUID`, `randomBytes(n).toString(encoding)` and a `createHash` chain as `crypto` and an `AsyncLocalStorage` as a `Scope`. A file with a use of a Node module that has no FSR member is left as written with a note for each such use. A `process` use with no FSR member is noted and the rest of the file is still written.
+/// Node's modules and the `process` global as the standard module's members, a module held whole or by a named member: `fs` as `file`, `path` as `path`, `os` and `spawn` as `system`, `randomUUID`, `randomBytes(n).toString(encoding)` and a `createHash` chain as `crypto`, an `AsyncLocalStorage` as a `Scope` and `isDeepStrictEqual` as `deep.equal`. A file with a use of a Node module that has no FSR member is left as written with a note for each such use. A `process` use with no FSR member is noted and the rest of the file is still written.
 struct Node;
 
 impl Pass for Node {
