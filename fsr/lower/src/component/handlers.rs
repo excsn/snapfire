@@ -337,9 +337,6 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
         let mut returns = within.returns.clone();
         if let Some(finalizer) = t.finalizer.as_ref().filter(|finalizer| !finalizer.body.is_empty()) {
           let inside = || t.block.body.iter().chain(t.handler.iter().flat_map(|c| &c.body.body));
-          if inside().any(holds_throw) {
-            return Err(self.lowerer.residue(t.span, "a `throw` inside a `try` whose `finally` follows an `await`"));
-          }
           if finalizer.body.iter().any(crate::awaits) {
             if inside().any(holds_return) {
               return Err(self.lowerer.residue(t.span, "a `return` inside a `try` whose `finally` awaits"));
