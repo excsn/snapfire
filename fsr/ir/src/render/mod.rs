@@ -364,7 +364,7 @@ impl HandlerRef {
 
 /// The key a component's state binding takes in an island's state map: the
 /// name at the island's own component, `<path>/<name>` inside it.
-fn state_key(path: &str, name: &str) -> String {
+pub(crate) fn state_key(path: &str, name: &str) -> String {
   if path.is_empty() {
     name.to_owned()
   } else {
@@ -761,6 +761,7 @@ impl Interpreter {
       if let Some(own) = own_props {
         env.scope.extend(component_scope(Value::Map(own), Value::Map(ValueMap::default())));
       }
+      let outer_path = std::mem::replace(&mut env.component_path, path.clone());
       for stmt in &target.body {
         let Stmt::Let { name, expr } = stmt else { continue };
         let value = match state.get(&state_key(&path, name)) {
@@ -769,7 +770,10 @@ impl Interpreter {
           None => match env.eval_sync(expr) {
             Ok(value) => value,
             Err(fail) if fail.thrown.is_some() => continue,
-            Err(fail) => return Err(fail),
+            Err(fail) => {
+              env.component_path = outer_path;
+              return Err(fail);
+            }
           },
         };
         env.scope.push((Name::new(name), value));
@@ -784,7 +788,7 @@ impl Interpreter {
       env.scope.push((Name::new_static("$state"), Value::Map(own_state)));
       env.scope.push((Name::new_static("$event"), event.clone()));
       env.store_written.clear();
-      let outer_path = std::mem::replace(&mut env.component_path, path.clone());
+      env.state_sets.clear();
       env.handling = true;
       let patch = env.block_sync(&body.body).and_then(crate::interp::Flow::value);
       env.handling = false;
@@ -801,6 +805,9 @@ impl Interpreter {
             state.insert(state_key(&path, &name), value);
           }
         }
+      }
+      for (key, value) in std::mem::take(&mut env.state_sets) {
+        state.insert(key, value);
       }
       queue.extend(std::mem::take(&mut env.handler_calls).into_iter().filter_map(|(token, event)| handler_ref(&token).map(|handler| (handler, event))));
     }

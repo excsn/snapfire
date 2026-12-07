@@ -77,7 +77,12 @@ pub(crate) fn rejoin(outer: Option<Expr>, ways: Vec<(Expr, Option<Expr>)>) -> Op
 
 /// Whether `expr` is a call of a function it holds as a value, a prop among them: a handler reference the parent passed runs that handler.
 pub(super) fn calls_a_value(expr: &Expr) -> bool {
-  matches!(expr, Expr::Apply { f, .. } if !matches!(**f, Expr::Lambda { .. }))
+  match expr {
+    Expr::Apply { f, .. } => !matches!(**f, Expr::Lambda { .. }),
+    // `a?.f()` and `f?.()`: the call under the guard an optional link makes.
+    Expr::Ternary(missing, skipped, called) => matches!(**missing, Expr::Builtin { name: Builtin::IsNullish, .. }) && matches!(**skipped, Expr::Lit(Lit::Undefined)) && calls_a_value(called),
+    _ => false,
+  }
 }
 
 /// `undefined` or `void 0`, which a `return` hands back as a bare `return` does.
@@ -434,7 +439,7 @@ pub(super) fn effectful(expr: &Expr) -> bool {
   let mut found = false;
   expr.visit(&mut |e| {
     found |= match e {
-      Expr::Builtin { name: Builtin::Emit, .. } | Expr::WriteCell(..) | Expr::WriteStore(..) => true,
+      Expr::Builtin { name: Builtin::Emit | Builtin::SetState, .. } | Expr::WriteCell(..) | Expr::WriteStore(..) => true,
       Expr::Ext { module, name, .. } => matches!(snapfire_fsr_ir::standard_reach(module, name), Some(Reach::Process | Reach::Later)),
       Expr::Block(body) => acts(body),
       _ => false,

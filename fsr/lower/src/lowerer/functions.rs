@@ -24,6 +24,38 @@ impl<'a> Lowerer<'a> {
     Ok(out)
   }
 
+  /// `f?.(x)`: the call where `f` is neither null nor undefined, `undefined` otherwise.
+  pub(crate) fn optional_value_call(&mut self, call: &js::CallExpression) -> Lowered<Expr> {
+    let b = self.build();
+    let mut guards = Vec::new();
+    let callee = strip_optional(b, &call.callee, &mut guards);
+    let Ok(held) = self.expr(&callee) else {
+      return Err(self.residue_with(call.span, "an optional call of a function value", "write `f ? f(x) : null` or call a helper the build can follow"));
+    };
+    let plain = js::CallExpression::new(call.span, callee, None, b.copy(&call.arguments), false, &b.ast());
+    let called = self.call(&plain)?;
+    let mut out = Expr::Ternary(Box::new(Expr::Builtin { name: Builtin::IsNullish, args: vec![held] }), Box::new(Expr::Lit(Lit::Undefined)), Box::new(called));
+    for guard in guards.iter().rev() {
+      let object = self.expr(guard)?;
+      out = Expr::Ternary(Box::new(Expr::Builtin { name: Builtin::IsNullish, args: vec![object] }), Box::new(Expr::Lit(Lit::Undefined)), Box::new(out));
+    }
+    Ok(out)
+  }
+
+  /// A call to the setter of `state` as a `set-state` of the step that runs it. A function given to the setter is applied to the state as that step has it.
+  pub(crate) fn value_set(&mut self, state: &str, call: &js::CallExpression) -> Lowered<Expr> {
+    let given = match call.arguments.first() {
+      Some(arg) => {
+        self.value_fn_depth += 1;
+        let given = self.expr(crate::syntax::arg_expr(arg));
+        self.value_fn_depth -= 1;
+        given?
+      }
+      None => Expr::Lit(Lit::Undefined),
+    };
+    Ok(Expr::Builtin { name: Builtin::SetState, args: vec![Expr::Var(crate::component::state_key_name(state)), given, Expr::Var(state.to_owned())] })
+  }
+
   /// A `function` expression or a method as the lambda it is; a generator is residue.
   /// `scope.get()`, `scope.run(value, fn, ...args)` and `scope.set(value)` on a `Scope` a module holds as a cell: the cell read; the cell set to `value` around a call of `fn` with the value before put back after, the call's result answered; the cell set. A web page has no process to scope, so there the storage is residue.
   pub(crate) fn scope_call(&mut self, method: &str, member: &js::MemberExpression, call: &js::CallExpression) -> Lowered<Expr> {
@@ -139,7 +171,9 @@ impl<'a> Lowerer<'a> {
     }
     let depth = self.scope.len();
     let outer = std::mem::take(&mut self.breakable);
+    self.value_fn_depth += 1;
     let lowered = self.function_body(f, depth);
+    self.value_fn_depth -= 1;
     self.breakable = outer;
     lowered
   }
@@ -207,6 +241,7 @@ impl<'a> Lowerer<'a> {
     };
     let roots = self.bind_services_params(&pats, depth);
     let defaults = crate::component::held_frame(self, |this| crate::component::settle(this, depth)).0;
+    self.value_fn_depth += 1;
     let body = match arrow_body(arrow) {
       FunctionBody::Expr(e) => self.expr(e),
       FunctionBody::Block(stmts) if !writes_a_member_of(stmts, &params) => crate::component::block_to_expr_from(self, stmts, depth),
@@ -215,6 +250,7 @@ impl<'a> Lowerer<'a> {
         crate::component::packing_returns(self, stmts, &written).and_then(|packed| crate::component::block_to_expr_from(self, &packed, depth)).map(|packed| crate::component::write_back(packed, &written))
       }
     };
+    self.value_fn_depth -= 1;
     self.roots.truncate(roots);
     self.scope.truncate(depth);
     Ok(Expr::Lambda { params, body: Box::new(crate::component::sequenced(defaults, body?)) })

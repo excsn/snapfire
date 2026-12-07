@@ -1071,7 +1071,7 @@ fn writes_back(body: &Expr) -> bool {
 
 /// Whether a builtin runs on its arguments' values alone, as [`Env::builtin_values`] applies it.
 fn builtin_on_values(name: Builtin) -> bool {
-  !matches!(name, Builtin::HeapOn | Builtin::Overwrite | Builtin::WriteBack | Builtin::Json | Builtin::CloneElement | Builtin::CallMethod | Builtin::GetMember | Builtin::Emit)
+  !matches!(name, Builtin::HeapOn | Builtin::Overwrite | Builtin::WriteBack | Builtin::Json | Builtin::CloneElement | Builtin::CallMethod | Builtin::GetMember | Builtin::Emit | Builtin::StateKey | Builtin::SetState)
 }
 
 fn literal(lit: &Lit) -> Option<String> {

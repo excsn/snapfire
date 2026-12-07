@@ -1783,3 +1783,28 @@ fn a_return_in_a_function_a_handler_calls_ends_that_function_only() {
   session.press(&pressed('y')).unwrap();
   assert_eq!(first_line(&mut session), "1 2");
 }
+
+const MENU: &str = "import { useMemo, useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\ninterface Item {\n  title: string;\n  toggle: () => void;\n  increment?: () => void;\n}\n\nfunction Menu() {\n  const [index, setIndex] = useState(0);\n  const [warned, setWarned] = useState(false);\n  const [count, setCount] = useState(0);\n  const items: Item[] = useMemo(\n    () => [\n      {\n        title: \"warn\",\n        toggle: () => {\n          if (!warned) {\n            setWarned(true);\n          } else {\n            setWarned(false);\n          }\n        },\n      },\n      {\n        title: \"count\",\n        toggle: () => {\n          setCount((c) => c + 1);\n        },\n        increment: () => {\n          setCount((c) => c + 10);\n        },\n      },\n    ],\n    [warned],\n  );\n  useInput((input, key) => {\n    if (key.downArrow) {\n      setIndex((i) => Math.min(items.length - 1, i + 1));\n    } else if (key.upArrow) {\n      setIndex((i) => Math.max(0, i - 1));\n    } else if (input === \" \") {\n      items[index]?.toggle();\n    } else if (key.rightArrow) {\n      items[index]?.increment?.();\n    } else if (input === \"x\") {\n      setCount(5);\n      items[1].toggle();\n      setCount((c) => c * 2);\n    }\n  });\n  return (\n    <Text>\n      {items[index].title} {String(warned)} {count}\n    </Text>\n  );\n}\n\nexport default function Page() {\n  return <Menu />;\n}\n";
+
+#[test]
+fn a_function_kept_in_data_sets_state_when_a_handler_calls_it() {
+  let mut session = Session::open(&app(MENU)).unwrap_or_else(|why| panic!("{why}"));
+  let plain = |code| {
+    let Some(Press::Input(key)) = key_event(KeyEvent::new(code, KeyModifiers::NONE)) else { panic!("an input") };
+    key
+  };
+  assert_eq!(first_line(&mut session), "warn false 0");
+  session.press(&pressed(' ')).unwrap();
+  assert_eq!(first_line(&mut session), "warn true 0", "the function the list holds sets the state");
+  session.press(&pressed(' ')).unwrap();
+  assert_eq!(first_line(&mut session), "warn false 0", "it reads the state of the render it was made in");
+  session.press(&plain(KeyCode::Right)).unwrap();
+  assert_eq!(first_line(&mut session), "warn false 0", "an item without the function is passed over");
+  session.press(&plain(KeyCode::Down)).unwrap();
+  session.press(&pressed(' ')).unwrap();
+  assert_eq!(first_line(&mut session), "count false 1");
+  session.press(&plain(KeyCode::Right)).unwrap();
+  assert_eq!(first_line(&mut session), "count false 11");
+  session.press(&pressed('x')).unwrap();
+  assert_eq!(first_line(&mut session), "count false 12", "the function's set lands between the handler's own: (5 + 1) * 2");
+}

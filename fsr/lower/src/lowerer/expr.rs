@@ -229,7 +229,7 @@ impl<'a> Lowerer<'a> {
       js::Expression::CallExpression(call) => self.call(call),
       js::Expression::ArrowFunctionExpression(arrow) => self.lambda(arrow),
       js::Expression::ChainExpression(o) => match &o.expression {
-        js::ChainElement::CallExpression(call) if call.optional => Err(self.residue_with(call.span, "an optional call of a function value", "write `f ? f(x) : null` or call a helper the build can follow")),
+        js::ChainElement::CallExpression(call) if call.optional => self.optional_value_call(call),
         js::ChainElement::CallExpression(call) => self.optional_call(call),
         js::ChainElement::TSNonNullExpression(e) => self.expr(&e.expression),
         member => self.member(member.as_member_expression().expect("a chain element is a call, a `!` or a member")),

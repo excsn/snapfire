@@ -50,6 +50,7 @@ mod places;
 mod premake;
 mod rebind;
 mod tree;
+mod value_sets;
 mod values;
 
 pub(crate) use self::block::*;
@@ -61,6 +62,7 @@ pub(crate) use self::jsx::*;
 use self::lowerer::*;
 pub(crate) use self::rebind::*;
 use self::tree::*;
+pub(crate) use self::value_sets::state_key_name;
 pub(crate) use self::values::*;
 
 /// An import of components another framework mounts: the declaration as
@@ -1483,6 +1485,8 @@ struct ComponentLowerer<'a, 'p> {
   wanted_hook: Option<(String, Option<(String, String)>)>,
   /// Lets an inlined custom hook bound, which the body places before the declaration that called it.
   pending_lets: Vec<Stmt>,
+  /// The `let` binding a state's key for the step, to follow the `let` of the state it was made with.
+  key_lets: Vec<Stmt>,
   /// How many custom hook calls have been inlined, which names each call's bindings apart.
   hook_calls: usize,
   /// The file a name the lowerer could not bind was met in, when that is a hook's rather than the component's.

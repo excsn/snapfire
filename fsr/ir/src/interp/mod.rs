@@ -382,6 +382,7 @@ impl Interpreter {
       module_cells: Vec::new(),
       store_written: ValueMap::default(),
       handler_calls: Vec::new(),
+      state_sets: Vec::new(),
       written_back: None,
       backing: false,
       module_seed: (*self.module_cells).clone(),
@@ -492,6 +493,8 @@ pub(crate) struct Env {
   pub(crate) store_written: ValueMap,
   /// The handlers a handler called through a reference, by token, each with what it was called with; the step runs them after it.
   pub(crate) handler_calls: Vec<(String, Value)>,
+  /// Each state a function value set in the step being run, by the key the step keeps it under, in the order they were set.
+  pub(crate) state_sets: Vec<(String, Value)>,
   /// What the last function applied changed of its parameters, [`Builtin::WriteBack`], for the call to write back to its arguments.
   written_back: Option<Vec<(usize, Value)>>,
   /// Set by a call that can write back to its arguments, taken by the function it applies.

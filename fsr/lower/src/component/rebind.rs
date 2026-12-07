@@ -571,9 +571,13 @@ pub(super) fn rebind_stmt_inner(lowerer: &mut Lowerer<'_>, stmt: &js::Statement,
           // A terminal page runs a render's side effects as JavaScript does, in order: a call that emits, acts or writes a cell is held where it stands.
           let effect = lowerer.expr(&e.expression)?;
           if effectful(&effect) {
-            let held = lowerer.temp();
-            lowerer.scope.push((held.clone(), effect));
-            note(assigned, &held);
+            if lowerer.held.is_empty() {
+              let held = lowerer.temp();
+              lowerer.scope.push((held.clone(), effect));
+              note(assigned, &held);
+            } else {
+              hold_in_reach(lowerer, effect);
+            }
             return Ok(());
           }
         }

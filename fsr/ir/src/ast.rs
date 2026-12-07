@@ -468,6 +468,10 @@ pub enum Builtin {
   SetAt,
   /// `emit(kind, value)`: hands `value` to the step's host as an emitted value of `kind`, with the path of the component whose render or handler evaluated it; null. Only a step in server mode, a terminal's, emits; anywhere else it does nothing.
   Emit,
+  /// `(state-key name)`: the key a step keeps the state `name` under for the component being evaluated.
+  StateKey,
+  /// `(set-state key value current)`: sets the state kept under `key` in the step being run. A function `value` is applied to the state as the step has it: what an earlier set of the step left, else `current`.
+  SetState,
 }
 
 impl Builtin {

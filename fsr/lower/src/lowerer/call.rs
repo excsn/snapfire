@@ -175,6 +175,11 @@ impl<'a> Lowerer<'a> {
     if let js::Expression::Identifier(id) = callee {
       let name = id.name.as_str();
       if !self.scope.iter().any(|(n, _)| n == name) && self.root_of(id).is_none() {
+        if self.value_fn_depth > 0 {
+          if let Some((_, state)) = self.value_setters.iter().find(|(setter, _)| setter == name).cloned() {
+            return self.value_set(&state, call);
+          }
+        }
         if let Some(function) = self.local_fn(name) {
           let f = Box::new(self.local_fn_expr(function)?);
           return self.applied(f, call);

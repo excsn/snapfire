@@ -1746,7 +1746,7 @@ pub(super) fn builtin(name: Builtin, args: Vec<Value>) -> Result<Value, Fail> {
         None => Value::seq(segments),
       }
     }
-    Builtin::Emit => Value::Null,
+    Builtin::Emit | Builtin::StateKey | Builtin::SetState => Value::Null,
     Builtin::SetAt => {
       let value = arg(2)?.clone();
       match arg(0)? {

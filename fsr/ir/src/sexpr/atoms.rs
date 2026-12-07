@@ -243,6 +243,8 @@ pub(crate) fn builtin_sym(b: Builtin) -> &'static str {
     Builtin::AsView => "as-view",
     Builtin::AsSet => "as-set",
     Builtin::Emit => "emit",
+    Builtin::StateKey => "state-key",
+    Builtin::SetState => "set-state",
   }
 }
 
@@ -400,6 +402,8 @@ pub(crate) fn builtin_of(s: &str) -> Option<Builtin> {
     "as-view" => Builtin::AsView,
     "as-set" => Builtin::AsSet,
     "emit" => Builtin::Emit,
+    "state-key" => Builtin::StateKey,
+    "set-state" => Builtin::SetState,
     _ => return None,
   })
 }

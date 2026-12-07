@@ -1031,6 +1031,17 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
               return Ok(());
             }
             if let Some((_, state)) = self.setters.iter().find(|(s, _)| *s == name).cloned() {
+              // A state a function kept as a value also sets: every set of it runs where it stands, so the order holds whoever sets.
+              if self.lowerer.value_setters.iter().any(|(_, set)| *set == state) {
+                let unbound = self.lowerer.unbound.clone();
+                match self.lowerer.value_set(&state, call) {
+                  Ok(set) => {
+                    walk.effect(Stmt::Expr(set));
+                    return Ok(());
+                  }
+                  Err(_) => self.lowerer.unbound = unbound,
+                }
+              }
               let arg = call.arguments.first().ok_or_else(|| self.lowerer.residue(call.span, format!("`{name}` without a value")))?;
               if let Some((arrow, body)) = self.updater_setting(crate::syntax::arg_expr(arg)) {
                 let held = |written: &str| self.setter_state(written).is_some();
@@ -1143,7 +1154,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
             }
             let unbound = self.lowerer.unbound.clone();
             match self.lowerer.expr(e) {
-              Ok(lowered) if effectful(&lowered) || writes_back(&lowered) => {
+              Ok(lowered) if effectful(&lowered) || writes_back(&lowered) || calls_a_value(&lowered) => {
                 walk.effect(Stmt::Expr(lowered));
                 return Ok(());
               }
@@ -1193,6 +1204,21 @@ let m = m_expr.as_member_expression().expect("matched as a member");
         walk.set(held, Expr::Object(vec![Entry::Field("current".to_owned(), value)]));
         self.reread_effect_locals(walk);
         Ok(())
+      }
+      // `a?.f()` and `f?.()` of a function the handler holds as a value.
+      js::Expression::ChainExpression(_) => {
+        let unbound = self.lowerer.unbound.clone();
+        match self.lowerer.expr(e) {
+          Ok(lowered) if effectful(&lowered) || writes_back(&lowered) || calls_a_value(&lowered) => {
+            walk.effect(Stmt::Expr(lowered));
+            Ok(())
+          }
+          Ok(_) => Err(self.lowerer.residue(e.span(), "a statement a handler cannot hold; a handler is `const`s, branches, `try`, calls to state setters, writes to the store and calls to actions")),
+          Err(residue) => {
+            self.lowerer.unbound = unbound;
+            Err(residue)
+          }
+        }
       }
       // Making an object can throw, which a `try` around the statement is there to catch.
       js::Expression::NewExpression(_) => {

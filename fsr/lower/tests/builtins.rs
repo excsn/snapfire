@@ -45,14 +45,14 @@ fn a_loader_reads_a_class_declared_at_module_level() {
 }
 
 #[test]
-fn a_function_value_lowers_behind_a_condition_where_an_optional_call_does_not() {
+fn a_function_value_lowers_behind_a_condition_and_behind_an_optional_call() {
   let lowers = |tag: &str, helper: &str| {
     let source = format!("const pick = (f, x) => {helper};\nexport async function load() {{\n  return {{ a: pick((n) => n + 1, 1) }};\n}}\n");
     let dir = app(tag, &[("routes/a/page.loader.ts", &source)]);
     ComponentSet::new(&dir).lower_loader("routes/a/page.loader.ts").map(|_| ()).map_err(|e| e.to_string())
   };
   assert_eq!(lowers("cond_call", "(f ? f(x) : null)"), Ok(()));
-  assert!(lowers("opt_call", "f?.(x)").unwrap_err().contains("f ? f(x) : null"), "the hint names the form that lowers");
+  assert_eq!(lowers("opt_call", "f?.(x)"), Ok(()));
 }
 
 #[test]
@@ -252,11 +252,13 @@ fn decode_uri_component_lowers_beside_encode() {
 }
 
 #[test]
-fn an_optional_call_of_a_method_lowers_and_one_of_a_function_value_is_residue() {
+fn an_optional_call_of_a_method_and_one_of_a_function_value_lower_behind_their_guard() {
   let body = lowered("opt_method", "params.tags?.map((t) => t.length)").unwrap();
   assert!(matches!(&body[0], Stmt::Let { expr: Expr::Ternary(..), .. }), "{body:?}");
-  let err = lowered("opt_value", "params.done?.()").unwrap_err();
-  assert!(err.contains("an optional call of a function value"), "{err}");
+  let body = lowered("opt_value", "params.done?.()").unwrap();
+  let Stmt::Let { expr: Expr::Ternary(missing, skipped, called), .. } = &body[0] else { panic!("{body:?}") };
+  assert!(matches!(&**missing, Expr::Builtin { name: snapfire_fsr_ir::ast::Builtin::IsNullish, .. }), "{body:?}");
+  assert!(matches!(&**skipped, Expr::Lit(snapfire_fsr_ir::ast::Lit::Undefined)) && matches!(&**called, Expr::Apply { .. }), "{body:?}");
 }
 
 #[test]

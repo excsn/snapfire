@@ -433,6 +433,23 @@ impl Env {
     self.builtin_values(name, values)
   }
 
+  /// `(set-state key value current)`: the state under `key` set for the step being run. A function is applied to the state as the step has it.
+  fn set_state(&mut self, values: Vec<Value>) -> Result<Value, Fail> {
+    let mut values = values.into_iter();
+    let Some(Value::Str(key)) = values.next() else { return Err(Fail::internal("a state set without the state's key")) };
+    let (given, current) = (values.next().unwrap_or(Value::Undefined), values.next().unwrap_or(Value::Undefined));
+    if !self.handling {
+      return Err(Fail::new(FailureKind::Invalid, "a state setter called while the component renders. A render only reads state. A handler or an effect sets it"));
+    }
+    let held = self.state_sets.iter().rev().find(|(set, _)| *set == key.as_str()).map(|(_, value)| value.clone()).unwrap_or(current);
+    let value = match closure_index(&given) {
+      Some(_) => self.apply_sync(&Expr::Folded(given), vec![held])?,
+      None => given,
+    };
+    self.state_sets.push((key.to_string(), value));
+    Ok(Value::Undefined)
+  }
+
   /// A builtin applied to its arguments, evaluated already: what [`Self::builtin_sync`] does once it has them.
   pub(crate) fn builtin_values(&mut self, name: &Builtin, values: Vec<Value>) -> Result<Value, Fail> {
     match name {
@@ -457,6 +474,11 @@ impl Env {
         Ok(Value::Null)
       }
       Builtin::MapKey | Builtin::MapOf => self.keyed(*name, values),
+      Builtin::StateKey => Ok(match values.first() {
+        Some(Value::Str(state)) => Value::str(crate::render::state_key(&self.component_path, state)),
+        _ => Value::Null,
+      }),
+      Builtin::SetState => self.set_state(values),
       Builtin::Replay => Ok(self.replay(values)),
       Builtin::Join => self.join(values),
       Builtin::LooseEq if values.iter().any(converts_itself) => {

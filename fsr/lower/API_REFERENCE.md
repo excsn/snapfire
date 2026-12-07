@@ -819,6 +819,9 @@ What lowers. Anything not listed is a `Residue`.
 * A capitalised tag naming a local is a `Tmpl::If` per tag string the local can hold. A list the build cannot complete is residue. So is an entry that is not a lowercase element name.
 * `Children.count(children)` and `Children.toArray(children).length` over the component's own children read `render::CHILD_COUNT`. `Children.map`, `forEach`, `only` and `toArray` read `render::CHILD_ITEMS`.
 * An object literal in a component body whose every field is a function and that does not lower as a value is a table of handlers. Each field lowers as a handler of the component.
+* A function kept as a value that calls a `useState` setter lowers as a function: a field of an object, an item of an array or a function written inside another, `toggle: () => setOpen(true)` in a list of items among them. The call is a `Builtin::SetState` of the step that runs the function. Every set of such a state in the component's handlers is one too, so sets land in the order they run whoever makes them.
+* A handler statement that calls a function it holds as a value runs it where it stands: `items[i].toggle()`, `items[i]?.toggle()` and `item.increment?.()`.
+* `f?.(x)` is the call where `f` is neither null nor undefined and `undefined` otherwise.
 * A module-level `let` a function of its file writes is state. So is a module-level collection a function changes in place.
 * Such a module state is bound in a component to the store key `file#name`, seeded with what the module's initialisation leaves it at.
 * A constant of a module with such state is read by replaying the module's top-level `let` and `const` bindings in order.

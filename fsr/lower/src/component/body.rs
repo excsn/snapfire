@@ -47,6 +47,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
             }
           }
         }
+        self.lowerer.value_setters = super::value_sets::value_setters(stmts);
         self.declare_below(stmts, "");
         for (at, stmt) in stmts.iter().enumerate() {
           match stmt {
@@ -136,6 +137,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
                 if let Some(stmt) = stmt {
                   lets.push(stmt);
                 }
+                lets.append(&mut self.key_lets);
               }
             }
             js::Statement::WhileStatement(_) if self.lowerer.reaches(Reach::Terminal) => {
@@ -877,6 +879,11 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
         self.state.push(name.clone());
         self.state_bindings.push(name.clone());
         self.lowerer.scope.push((name.clone(), Expr::Var(name.clone())));
+        if self.lowerer.value_setters.iter().any(|(_, set)| *set == name) {
+          let key = state_key_name(&name);
+          self.lowerer.scope.push((key.clone(), Expr::Var(key.clone())));
+          self.key_lets.push(Stmt::Let { name: key, expr: Expr::Builtin { name: Builtin::StateKey, args: vec![Expr::lit_str(name.clone())] } });
+        }
         if browser {
           self.lowerer.kinds.push((name.clone(), Expr::Var(name.clone()), crate::Kind::Browser));
         } else if let Some(initial) = call.arguments.first() {

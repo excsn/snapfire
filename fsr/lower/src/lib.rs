@@ -611,6 +611,10 @@ pub(crate) struct Lowerer<'a> {
   pub(crate) reader: Option<oxc_syntax::symbol::SymbolId>,
   /// A component's setters, dispatchers and inner functions, which only the browser calls. Read as a value on the server one is `render::BROWSER_HANDLER`, a function that renders nothing, as React renders nothing for one.
   pub(crate) browser_functions: Vec<String>,
+  /// The setters a function kept as a value calls, each with the state it sets. A call to one where `value_fn_depth` is above zero is a `set-state` of the step that calls the function.
+  pub(crate) value_setters: Vec<(String, String)>,
+  /// How many functions being lowered as values enclose the expression at hand.
+  pub(crate) value_fn_depth: usize,
   /// The functions a component's body declares, by name; a call to one in an expression applies it as a lambda made where the call stands.
   pub(crate) local_fns: Vec<(String, LocalFn<'a>)>,
   /// The application's functions whose every statement the browser alone runs, so a call to one as a statement does nothing on the server.
