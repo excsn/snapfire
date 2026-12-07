@@ -104,8 +104,8 @@ fn an_await_inside_an_expression_answers_into_its_place() {
 }
 
 #[test]
-fn an_await_on_one_branch_of_a_condition_is_refused_naming_the_branch() {
-  for (body, branch) in [("  const v = version === \"1\" && (await later(\"b\"));\n  return String(v);", "`&&`"), ("  const v = version === \"2\" ? await later(\"b\") : \"c\";\n  return v;", "`?`")] {
+fn an_await_inside_an_optional_chain_is_refused_naming_the_chain() {
+  for (body, branch) in [("  const held = version === \"1\" ? { m: (s: string) => s } : undefined;\n  const v = held?.m(await later(\"b\"));\n  return String(v);", "optional chain")] {
     let page = format!("{HEAD}const later = async (what: string) => what;\nconst sync = async (version: string) => {{\n{body}\n}};\n\nexport default function Page() {{\n  const [text, setText] = useState(\"loading\");\n  useEffect(() => {{\n    const run = async () => {{\n      setText(await sync(\"1\"));\n    }};\n    run();\n  }}, []);\n  return <Text>{{text}}</Text>;\n}}\n");
     let refused = Session::open(&app(&page)).err().unwrap_or_else(|| panic!("refused: {body}"));
     assert!(refused.contains("await") && refused.contains(branch) && !refused.contains("switch"), "{body}: {refused}");

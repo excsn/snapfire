@@ -1370,6 +1370,12 @@ fn a_call_on_a_standard_namespace_takes_an_awaited_argument() {
 }
 
 #[test]
+fn an_await_that_runs_only_on_one_side_of_an_operator_runs_only_then() {
+  let module = "let calls = 0;\n\nasync function load(n: number): Promise<number> {\n  calls = calls + 1;\n  return await Promise.resolve(n * 2);\n}\n\nasync function work(): Promise<string> {\n  const none: number | undefined = undefined;\n  const seven: number | undefined = 7;\n  const a = none ?? (await load(1));\n  const b = seven ?? (await load(100));\n  const c = seven > 5 && (await load(3));\n  const d = seven > 9 || (await load(4));\n  const e = seven > 9 ? await load(5) : (await load(6)) + 1;\n  const f = seven < 9 || (await load(200));\n  return `${a} ${b} ${c} ${d} ${e} ${f} after ${calls}`;\n}";
+  assert_eq!(worked(module), "2 7 6 8 13 true after 4");
+}
+
+#[test]
 fn a_terminal_program_reads_its_command_line_through_system_argv() {
   let page = "import { Text } from \"@snapfire/fsr/terminal/ink\";\nimport { system } from \"@snapfire/fsr/terminal\";\n\nexport default function Page({ first }: { first: string }) {\n  return <Text>{first} of {system.argv().length}</Text>;\n}\n";
   let loader = "import { system } from \"@snapfire/fsr/terminal\";\n\nexport async function load() {\n  const argv = system.argv();\n  return { first: `${argv[1]}|${argv.slice(2).join(\",\")}` };\n}\n";
