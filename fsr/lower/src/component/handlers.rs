@@ -117,6 +117,31 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     result
   }
 
+  /// The state the setter written as `written` sets.
+  fn setter_state(&self, written: &str) -> Option<String> {
+    let name = self.hook_renames.iter().rev().find(|(from, _)| from == written).map_or(written, |(_, to)| to.as_str());
+    self.setters.iter().find(|(setter, _)| setter == name).map(|(_, state)| state.clone())
+  }
+
+  /// An updater, `prev => { … }`, whose block calls a setter of the component as a statement, with its statements.
+  fn updater_setting(&self, updater: &'p js::Expression<'p>) -> Option<(&'p js::ArrowFunctionExpression<'p>, &'p [js::Statement<'p>])> {
+    struct Sets<'c, 'a, 'p>(&'c ComponentLowerer<'a, 'p>, bool);
+    impl<'v> oxc_ast_visit::Visit<'v> for Sets<'_, '_, '_> {
+      fn visit_expression_statement(&mut self, e: &js::ExpressionStatement<'v>) {
+        if let js::Expression::CallExpression(call) = &e.expression {
+          self.1 |= matches!(&call.callee, js::Expression::Identifier(id) if self.0.setter_state(id.name.as_str()).is_some());
+        }
+      }
+      fn visit_function(&mut self, _: &js::Function<'v>, _: oxc_syntax::scope::ScopeFlags) {}
+      fn visit_arrow_function_expression(&mut self, _: &js::ArrowFunctionExpression<'v>) {}
+    }
+    let js::Expression::ArrowFunctionExpression(arrow) = crate::meaning::bare(updater) else { return None };
+    let crate::syntax::ArrowBody::Block(block) = crate::syntax::arrow_body_of(arrow) else { return None };
+    let mut sets = Sets(self, false);
+    block.body.iter().for_each(|stmt| oxc_ast_visit::Visit::visit_statement(&mut sets, stmt));
+    sets.1.then_some((&**arrow, block.body))
+  }
+
   /// Statements of a handler or of one of its branches. True when the block ended in a bare `return`, which makes what follows the branch reachable only when the branch was not taken.
   pub(super) fn handler_block(&mut self, stmts: &'p [js::Statement], walk: &mut HandlerWalk) -> Lowered<bool> {
     let mut declared: Vec<(String, Option<HandlerFn<'p>>)> = Vec::new();
@@ -844,6 +869,36 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
             }
             if let Some((_, state)) = self.setters.iter().find(|(s, _)| *s == name).cloned() {
               let arg = call.arguments.first().ok_or_else(|| self.lowerer.residue(call.span, format!("`{name}` without a value")))?;
+              if let Some((arrow, body)) = self.updater_setting(crate::syntax::arg_expr(arg)) {
+                let held = |written: &str| self.setter_state(written).is_some();
+                let (stmts, called) = packing_sets(&self.lowerer, body, &held, arrow.span);
+                let b = self.lowerer.build();
+                let stmts: &[js::Statement] = b.stmts(stmts);
+                let depth = self.lowerer.scope.len();
+                if let Some(prev) = crate::first_param(&arrow.params).and_then(|p| p.ident()) {
+                  self.lowerer.scope.push((prev.name.to_string(), Expr::Var(state.clone())));
+                }
+                let packed = block_to_expr(&mut self.lowerer, stmts);
+                self.lowerer.scope.truncate(depth);
+                let packed = packed?;
+                let (answered, reach) = (self.lowerer.temp(), walk.reach.clone());
+                walk.out.push(Stmt::Let {
+                  name: answered.clone(),
+                  expr: match &reach {
+                    Some(reach) => Expr::Ternary(Box::new(reach.clone()), Box::new(packed), Box::new(Expr::Lit(Lit::Null))),
+                    None => packed,
+                  },
+                });
+                let slot = |at: usize| Expr::Var(answered.clone()).index(Expr::Lit(Lit::Int(at as i128)));
+                walk.set(state, slot(0));
+                for (at, written) in called.iter().enumerate() {
+                  let other = self.setter_state(written).expect("a setter the updater called");
+                  walk.reach = Some(reach_under(&reach, Expr::Not(Box::new(Expr::Builtin { name: Builtin::IsNullish, args: vec![slot(at + 1)] }))));
+                  walk.set(other, slot(at + 1).index(Expr::Lit(Lit::Int(0))));
+                }
+                walk.reach = reach;
+                return Ok(());
+              }
               let value = match crate::syntax::arg_expr(arg) {
                 js::Expression::ArrowFunctionExpression(arrow) => {
                   let depth = self.lowerer.scope.len();

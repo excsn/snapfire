@@ -1630,3 +1630,29 @@ fn a_handler_calls_an_arrow_const_the_component_declares_below_it_for_its_value(
   session.press(&pressed('x')).unwrap();
   assert_eq!(first_line(&mut session), "10");
 }
+
+#[test]
+fn a_setters_updater_calls_a_helper_the_component_declares_below_the_handler() {
+  let page = "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page() {\n  const [a, setA] = useState({ h: 1 });\n  const [b, setB] = useState(0);\n  useInput(() => {\n    adjust(1);\n  });\n  const adjust = (delta: number) => {\n    setA((prev) => {\n      const next = { ...prev };\n      next.h = prev.h + delta;\n      const [r] = doubled(next.h);\n      setB(r);\n      return next;\n    });\n  };\n  const doubled = (n: number): [number] => {\n    n *= 2;\n    return [n];\n  };\n  return (\n    <Text>\n      {a.h} {b}\n    </Text>\n  );\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut session), "1 0");
+  session.press(&pressed('x')).unwrap();
+  assert_eq!(first_line(&mut session), "2 4");
+  session.press(&pressed('x')).unwrap();
+  assert_eq!(first_line(&mut session), "3 6");
+}
+
+#[test]
+fn a_setter_an_updater_calls_on_one_branch_sets_only_when_the_branch_runs() {
+  let page = "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page() {\n  const [a, setA] = useState(1);\n  const [b, setB] = useState(9);\n  const [c, setC] = useState(\"-\");\n  useInput((input) => {\n    if (input === \"n\") return;\n    setA((prev) => {\n      if (prev > 1) {\n        setB(prev);\n        if (prev > 2) return prev;\n      }\n      setC(`at ${prev}`);\n      return prev + 1;\n    });\n  });\n  return (\n    <Text>\n      {a} {b} {c}\n    </Text>\n  );\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut session), "1 9 -");
+  session.press(&pressed('n')).unwrap();
+  assert_eq!(first_line(&mut session), "1 9 -", "a handler that returned first runs no updater");
+  session.press(&pressed('x')).unwrap();
+  assert_eq!(first_line(&mut session), "2 9 at 1");
+  session.press(&pressed('x')).unwrap();
+  assert_eq!(first_line(&mut session), "3 2 at 2");
+  session.press(&pressed('x')).unwrap();
+  assert_eq!(first_line(&mut session), "3 3 at 2", "the early return keeps the state and skips the set after it");
+}

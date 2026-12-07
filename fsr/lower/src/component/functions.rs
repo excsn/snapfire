@@ -255,9 +255,17 @@ pub(crate) fn packing_returns<'a>(lowerer: &Lowerer<'a>, stmts: &[js::Statement]
     return Err(lowerer.residue_with(span, format!("a write to `{name}`, a parameter whose fields the function also writes"), "write the fields of the object passed, or return a new object and have the caller use it"));
   }
   let b = lowerer.build();
+  let mut out: Vec<js::Statement<'a>> = stmts.iter().map(|stmt| b.copy(stmt)).collect();
+  let names: Vec<&str> = written.iter().map(|(_, p)| p.as_str()).collect();
+  pack_returns(b, &mut out, &|span| names.iter().map(|name| b.ident(name, span)).collect(), stmts.last().map(|s| s.span()).unwrap_or_default());
+  Ok(out)
+}
+
+/// Every `return value` of `out` written `return [value, …beside]`, with one added at the end when the statements do not end in a `return`.
+fn pack_returns<'a>(b: crate::syntax::Build<'a>, out: &mut Vec<js::Statement<'a>>, beside: &dyn Fn(Span) -> Vec<js::Expression<'a>>, last: Span) {
+  use crate::syntax::WalkMut;
   let pack = |value: Option<js::Expression<'a>>, span: Span| -> js::Expression<'a> {
-    let mut elems = vec![js::ArrayExpressionElement::from(value.unwrap_or_else(|| b.ident("undefined", span)))];
-    elems.extend(written.iter().map(|(_, p)| js::ArrayExpressionElement::from(b.ident(p, span))));
+    let elems = std::iter::once(value.unwrap_or_else(|| b.ident("undefined", span))).chain(beside(span)).map(js::ArrayExpressionElement::from);
     js::Expression::new_array_expression(span, b.vec(elems), &b.ast())
   };
   struct Returns<'p, 'a>(&'p dyn Fn(Option<js::Expression<'a>>, Span) -> js::Expression<'a>);
@@ -269,13 +277,73 @@ pub(crate) fn packing_returns<'a>(lowerer: &Lowerer<'a>, stmts: &[js::Statement]
     fn visit_arrow_function_expression(&mut self, _: &mut js::ArrowFunctionExpression<'a>) {}
     fn visit_class(&mut self, _: &mut js::Class<'a>) {}
   }
-  let mut out: Vec<js::Statement<'a>> = stmts.iter().map(|stmt| b.copy(stmt)).collect();
   out.iter_mut().for_each(|stmt| stmt.walk_mut(&mut Returns(&pack)));
   if !matches!(out.last(), Some(js::Statement::ReturnStatement(_))) {
-    let span = stmts.last().map(|s| s.span()).unwrap_or_default();
-    out.push(js::Statement::new_return_statement(span, Some(pack(None, span)), &b.ast()));
+    out.push(js::Statement::new_return_statement(last, Some(pack(None, last)), &b.ast()));
   }
-  Ok(out)
+}
+
+/// An updater's statements as a function that answers what it sets beside its own state. Each call of a setter `held` knows, written as a statement with one value, is a write of `[value]` to a local of its own. Every `return value` is `return [value, …locals]`. Answers the statements and the setters called, in the order of their locals.
+pub(crate) fn packing_sets<'a>(lowerer: &Lowerer<'a>, stmts: &[js::Statement], held: &dyn Fn(&str) -> bool, at: Span) -> (Vec<js::Statement<'a>>, Vec<String>) {
+  use crate::syntax::WalkMut;
+  let b = lowerer.build();
+  let local = |slot: usize| format!("$set{}${slot}", crate::lo(at));
+  struct Sets<'s, 'a> {
+    b: crate::syntax::Build<'a>,
+    parsed: &'s Parsed<'a>,
+    held: &'s dyn Fn(&str) -> bool,
+    local: &'s dyn Fn(usize) -> String,
+    called: Vec<String>,
+  }
+  impl<'a> oxc_ast_visit::VisitMut<'a> for Sets<'_, 'a> {
+    fn visit_statement(&mut self, stmt: &mut js::Statement<'a>) {
+      let set = match stmt {
+        js::Statement::ExpressionStatement(e) => match &e.expression {
+          js::Expression::CallExpression(call) => match (&call.callee, &call.arguments[..]) {
+            (js::Expression::Identifier(id), [arg]) if (self.held)(id.name.as_str()) => arg.as_expression().filter(|value| !matches!(value, js::Expression::ArrowFunctionExpression(_) | js::Expression::FunctionExpression(_))).map(|value| (id.name.to_string(), self.b.copy(value), e.span)),
+            _ => None,
+          },
+          _ => None,
+        },
+        _ => None,
+      };
+      let Some((setter, value, span)) = set else { return oxc_ast_visit::walk_mut::walk_statement(self, stmt) };
+      let slot = self.called.iter().position(|called| *called == setter).unwrap_or_else(|| {
+        self.called.push(setter);
+        self.called.len() - 1
+      });
+      let ast = self.b.ast();
+      let target = js::SimpleAssignmentTarget::new_assignment_target_identifier(span, self.b.str(&(self.local)(slot)), &ast);
+      if let js::SimpleAssignmentTarget::AssignmentTargetIdentifier(id) = &target {
+        self.parsed.scope.mark_top(id);
+      }
+      let wrapped = js::Expression::new_array_expression(span, self.b.vec([js::ArrayExpressionElement::from(value)]), &ast);
+      *stmt = self.b.expr_stmt(js::Expression::new_assignment_expression(span, js::AssignmentOperator::Assign, js::AssignmentTarget::from(target), wrapped, &ast));
+    }
+    fn visit_function(&mut self, _: &mut js::Function<'a>, _: oxc_syntax::scope::ScopeFlags) {}
+    fn visit_arrow_function_expression(&mut self, _: &mut js::ArrowFunctionExpression<'a>) {}
+    fn visit_class(&mut self, _: &mut js::Class<'a>) {}
+  }
+  let mut out: Vec<js::Statement<'a>> = stmts.iter().map(|stmt| b.copy(stmt)).collect();
+  let mut sets = Sets { b, parsed: lowerer.parsed, held, local: &local, called: Vec::new() };
+  out.iter_mut().for_each(|stmt| stmt.walk_mut(&mut sets));
+  let called = sets.called;
+  let read = |slot: usize, span: Span| {
+    let made = b.ident(&local(slot), span);
+    if let js::Expression::Identifier(id) = &made {
+      lowerer.parsed.scope.mark_top(id);
+    }
+    made
+  };
+  pack_returns(b, &mut out, &|span| (0..called.len()).map(|slot| read(slot, span)).collect(), stmts.last().map(|s| s.span()).unwrap_or(at));
+  for slot in (0..called.len()).rev() {
+    let name = b.binding(&local(slot), at);
+    if let js::BindingPattern::BindingIdentifier(id) = &name {
+      lowerer.parsed.scope.mark_top_binding(id);
+    }
+    out.insert(0, js::Statement::new_variable_declaration(at, js::VariableDeclarationKind::Let, b.vec([js::VariableDeclarator::new(at, name, None, None, false, &b.ast())]), false, &b.ast()));
+  }
+  (out, called)
 }
 
 /// A body lowered from [`packing_returns`]' statements, `[value, last, ...]`, as what [`Builtin::WriteBack`] answers.
