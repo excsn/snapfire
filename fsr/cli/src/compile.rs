@@ -533,13 +533,26 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
         Err(_) => {}
       }
     }
+    if terminal {
+      // A terminal has no browser to leave a page to, so a page that does not lower is refused as a component it places is.
+      match set.lower(module) {
+        Ok(()) => {}
+        Err(LowerError::Residue(residue)) => set.browser_only.push((module.clone(), residue)),
+        Err(e) => return Err(e.into()),
+      }
+      continue;
+    }
     lower_into(&mut set, module, &mut report)?;
   }
   if terminal {
     match skipped.as_mut() {
       Some(all) => {
-        all.append(&mut set.surveyed);
-        all.extend(std::mem::take(&mut set.browser_only).into_iter().map(|(_, why)| why));
+        let found = std::mem::take(&mut set.surveyed).into_iter().chain(std::mem::take(&mut set.browser_only));
+        for (_, why) in found {
+          if !all.iter().any(|held| (&held.file, held.line, held.column, &held.message) == (&why.file, why.line, why.column, &why.message)) {
+            all.push(why);
+          }
+        }
       }
       None => {
         if let Some((placed, why)) = set.browser_only.first() {

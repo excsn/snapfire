@@ -17,6 +17,17 @@ pub(crate) fn note_deferred() {
   DEFERRED.set(true);
 }
 
+/// `run` as the heap pass alone, the pass whose refusal stands when a body is refused.
+pub(crate) fn in_heap_pass<T>(run: impl FnOnce() -> T) -> T {
+  let outer = (HEAP_PASS.replace(true), HEAP_WANTED.replace(false), HEAP_ACTIVE.replace(true), DEFERRED.replace(false));
+  let out = run();
+  HEAP_PASS.set(outer.0);
+  HEAP_WANTED.set(outer.1);
+  HEAP_ACTIVE.set(outer.2);
+  DEFERRED.set(outer.3);
+  out
+}
+
 /// `run`, then `run` again with the heap when the first pass wrote an object or could not lower the body.
 pub(crate) fn with_heap<T, E: std::fmt::Debug>(mut run: impl FnMut() -> Result<T, E>, mark: impl FnOnce(&mut T)) -> Result<T, E> {
   if HEAP_ACTIVE.get() {

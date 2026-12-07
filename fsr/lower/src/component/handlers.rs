@@ -186,6 +186,10 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
         Ok(true) => return Ok(true),
         Ok(false) => {}
         Err(residue) => {
+          // A name the build can follow into another file is the set's to follow: the component is lowered again once it has.
+          if self.unbound_is_followable() {
+            return Err(residue);
+          }
           let Some(survey) = &mut self.lowerer.survey else { return Err(residue) };
           survey.push(residue);
           self.lowerer.unbound = None;

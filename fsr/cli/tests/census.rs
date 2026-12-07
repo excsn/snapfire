@@ -106,6 +106,8 @@ fn a_census_of_a_terminal_application_names_every_statement_a_handler_refuses() 
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, source).unwrap();
   }
+  let stopped = build(&dir, &Options::default()).err().map(|e| e.to_string()).unwrap_or_default();
+  assert!(stopped.starts_with("`routes/page.tsx#default` does not lower, so only a browser could render it: routes/page.tsx:7:5: a statement a handler cannot hold"), "a page is refused as a component it places is: {stopped}");
   let census = census::run(&[dir.clone()]);
   let mut lines: Vec<u32> = census.refused.values().flatten().map(|s| s.at.split(':').nth(1).unwrap().parse().unwrap()).collect();
   lines.sort();

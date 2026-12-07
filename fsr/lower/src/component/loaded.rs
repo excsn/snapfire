@@ -53,7 +53,23 @@ impl ComponentSet {
   pub(super) fn lower_loaded(&mut self, file: &str, export: &str) -> Result<Component, LowerError> {
     let outer = std::mem::replace(&mut self.lowering_component, true);
     let (rewrites, continuations) = (self.rewrites.len(), self.continuations.len());
+    let module = format!("{file}#{export}");
+    self.surveyed.retain(|(lowered, _)| *lowered != module);
+    // A component placed by one being surveyed is lowered as a build lowers it first.
+    let surveying = std::mem::replace(&mut self.surveying, false);
     let result = crate::with_heap_fresh(|| { self.rewrites.truncate(rewrites); self.continuations.truncate(continuations); self.lower_loaded_in(file, export) }, |component: &mut Component| component.body.insert(0, crate::heap_marker()));
+    // A survey reads a component the build refuses once more, as the pass whose refusal stands, to name every statement its handlers refuse. One that lowers is never surveyed, so nothing a pass recovers from is recorded.
+    if self.survey && matches!(result, Err(LowerError::Residue(_))) {
+      self.surveying = true;
+      let _ = crate::in_heap_pass(|| {
+        self.rewrites.truncate(rewrites);
+        self.continuations.truncate(continuations);
+        self.lower_loaded_in(file, export)
+      });
+      self.rewrites.truncate(rewrites);
+      self.continuations.truncate(continuations);
+    }
+    self.surveying = surveying;
     self.lowering_component = outer;
     result
   }
@@ -162,11 +178,11 @@ impl ComponentSet {
         let layout_root = self.layouts.iter().any(|m| *m == module);
         let slot_names = self.slots.iter().find(|(m, _)| *m == module).map(|(_, names)| names.clone()).unwrap_or_default();
         let mut cl = ComponentLowerer { lowerer, file, handlers: Vec::new(), refs: Vec::new(), select_value: None, props_name: None, props_rest: None, children_name: None, forwards_ref: forwards_ref(&parsed, export), class, layout_root, slot_names, slot_props: Vec::new(), state: Vec::new(), hook: None, state_bindings: Vec::new(), store_bindings: Vec::new(), store_lets: Vec::new(), setters: Vec::new(), handler_fns: HashMap::new(), lowered_handlers: Vec::new(), event_binds: None, writers: Vec::new(), animations: 0, elements: self.elements.clone(), providers: Vec::new(), assets: self.assets.clone(), rewrite_images: self.rewrite_images, heads: Vec::new(), hooks: hook_sources.iter().map(|(name, parsed, export)| (name.clone(), parsed.get(), export.clone())).collect(), wanted_hook: None, pending_lets: Vec::new(), hook_calls: 0, unbound_in: None, inlining: Vec::new(), checking: std::cell::RefCell::new(Vec::new()), counts_children: Vec::new(), imports: imports.clone(), chosen: HashMap::new(), variants: Vec::new(), placed_kinds: Vec::new(), browser_texts: Vec::new(), module_lets: module_bindings.clone(), fn_refs: Vec::new(), held_refs: Vec::new(), dispatchers: Vec::new(), transitions: Vec::new(), effect_locals: Vec::new(), effect_fns: Vec::new(), stable_callbacks: Vec::new(), spawns: Vec::new(), hook_ids: 0, cleanup_for: None, hook_renames: Vec::new(), named_listeners: Vec::new(), written_after: Vec::new(), returning: None, positional: self.positional.contains(&module), positional_refs: Vec::new() };
-        cl.lowerer.survey = self.survey.then(Vec::new);
+        cl.lowerer.survey = self.surveying.then(Vec::new);
         let result = cl.component(&function);
         for residue in cl.lowerer.survey.take().unwrap_or_default() {
-          if !self.surveyed.iter().any(|held| (&held.file, held.line, held.column, &held.message) == (&residue.file, residue.line, residue.column, &residue.message)) {
-            self.surveyed.push(residue);
+          if !self.surveyed.iter().any(|(_, held)| (&held.file, held.line, held.column, &held.message) == (&residue.file, residue.line, residue.column, &residue.message)) {
+            self.surveyed.push((module.clone(), residue));
           }
         }
         let consts = &self.consts;
