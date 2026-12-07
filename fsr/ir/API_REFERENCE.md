@@ -1092,6 +1092,7 @@ A `file` path resolves against `Ambient.files`, confined to its roots. Without o
 | `intl.systemLocale` | body | | the locale `LC_ALL`, `LC_MESSAGES` or `LANG` names as BCP 47, else `en-US` |
 | `text.slug` | render | `s` | NFD, marks dropped, lowercased, every run outside `a-z0-9` one hyphen, none at either end |
 | `text.truncate` | render | `s`, `max`, `ellipsis?` (`…`) | the first `max` code points and the ellipsis when longer, else `s` |
+| `deep.equal` | render | `a`, `b` | whether the two are the same value all the way down: numbers as `Object.is` compares them, arrays item by item, objects and a `Map` by their keys in any order, a `Set` by its values in any order, a function only with itself |
 | `text.frontMatter` | body | `source`, `{ delimiters? }?` | `{ data, content }` as gray-matter 4 reads them: the YAML between a first line holding the opening delimiter and a line holding the closing one, `content` the text after it less one line break; `delimiters` is one string or `[open, close]`, `---` by default; text that does not open with the delimiter is all `content` and `data` is `{}`; YAML that does not parse is `Internal` |
 | `text.withFrontMatter` | body | `content`, `data`, `{ delimiters? }?` | `data` as YAML between the delimiter lines, then `content` ending in a line break, as gray-matter's `stringify` of a `{ content }` file writes it; empty `data` writes `content` alone |
 | `time.format` | render | `when`, `pattern` | `YYYY`, `MM`, `DD`, `HH`, `mm`, `ss` and `SSS` replaced in UTC, every other character kept |

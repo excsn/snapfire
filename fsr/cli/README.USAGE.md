@@ -2176,6 +2176,7 @@ The table is written from the build's own list, so it holds what the build reads
 | `path.basename` | `@snapfire/fsr/client/path`, `@snapfire/fsr/host/path` | a server render, the browser and every host body |
 | `path.extname` | `@snapfire/fsr/client/path`, `@snapfire/fsr/host/path` | a server render, the browser and every host body |
 | `path.isAbsolute` | `@snapfire/fsr/client/path`, `@snapfire/fsr/host/path` | a server render, the browser and every host body |
+| `deep.equal` | `@snapfire/fsr/client/deep`, `@snapfire/fsr/host/deep` | a server render, the browser and every host body |
 | `log.trace` | `@snapfire/fsr/client/log`, `@snapfire/fsr/host/log` | a server render, the browser and every host body |
 | `log.debug` | `@snapfire/fsr/client/log`, `@snapfire/fsr/host/log` | a server render, the browser and every host body |
 | `log.info` | `@snapfire/fsr/client/log`, `@snapfire/fsr/host/log` | a server render, the browser and every host body |

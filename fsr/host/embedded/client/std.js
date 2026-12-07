@@ -163,6 +163,82 @@ export const path = {
         return p.startsWith("/");
     }
 };
+function sameParts(a, b, comparing) {
+    if (a instanceof Date) return Object.is(a.getTime(), b.getTime());
+    if (a instanceof RegExp) return a.source === b.source && a.flags === b.flags && a.lastIndex === b.lastIndex;
+    if (a instanceof Map) {
+        const other = b;
+        if (a.size !== other.size) return false;
+        for (const [key, held] of a){
+            if (!other.has(key) || !sameDeep(held, other.get(key), comparing)) return false;
+        }
+        return true;
+    }
+    if (a instanceof Set) {
+        const rest = Array.from(b);
+        if (a.size !== rest.length) return false;
+        for (const held of a){
+            const at = rest.findIndex((other)=>sameDeep(held, other, comparing));
+            if (at < 0) return false;
+            rest.splice(at, 1);
+        }
+        return true;
+    }
+    if (a instanceof ArrayBuffer || a instanceof DataView) {
+        const bytes = (buffer)=>buffer instanceof DataView ? new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength) : new Uint8Array(buffer);
+        const [x, y] = [
+            bytes(a),
+            bytes(b)
+        ];
+        return x.length === y.length && x.every((byte, i)=>byte === y[i]);
+    }
+    if (ArrayBuffer.isView(a)) {
+        const [x, y] = [
+            a,
+            b
+        ];
+        if (x.length !== y.length) return false;
+        for(let i = 0; i < x.length; i++){
+            if (!Object.is(x[i], y[i])) return false;
+        }
+        return true;
+    }
+    if (a instanceof Number || a instanceof String || a instanceof Boolean) return Object.is(a.valueOf(), b.valueOf());
+    if (typeof URL === "function" && a instanceof URL) return a.href === b.href;
+    if (String(a[Symbol.toStringTag]).startsWith("Temporal.")) return String(a) === String(b);
+    if (Array.isArray(a)) {
+        const other = b;
+        if (a.length !== other.length) return false;
+        for(let i = 0; i < a.length; i++){
+            if (!sameDeep(a[i], other[i], comparing)) return false;
+        }
+        return true;
+    }
+    if (a instanceof Error && !(a.name === b.name && a.message === b.message && sameDeep(a.cause, b.cause, comparing))) return false;
+    const keys = (o)=>Reflect.ownKeys(o).filter((key)=>Object.prototype.propertyIsEnumerable.call(o, key));
+    const mine = keys(a);
+    if (mine.length !== keys(b).length) return false;
+    return mine.every((key)=>Object.prototype.propertyIsEnumerable.call(b, key) && sameDeep(a[key], b[key], comparing));
+}
+function sameDeep(a, b, comparing) {
+    if (Object.is(a, b)) return true;
+    if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+    const kind = (o)=>Object.getPrototypeOf(o) ?? Object.prototype;
+    if (kind(a) !== kind(b)) return false;
+    if (comparing.some(([x, y])=>x === a && y === b)) return true;
+    comparing.push([
+        a,
+        b
+    ]);
+    const same = sameParts(a, b, comparing);
+    comparing.pop();
+    return same;
+}
+export const deep = {
+    equal (a, b) {
+        return sameDeep(a, b, []);
+    }
+};
 function normalizePath(p) {
     const absolute = p.startsWith("/");
     const trailing = p.length > 1 && p.endsWith("/");

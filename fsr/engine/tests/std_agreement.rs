@@ -31,6 +31,8 @@ impl Loader for Files {
 enum Arg<'a> {
   Str(&'a str),
   Num(f64),
+  /// A value as JavaScript writes it and as the server holds it.
+  Made(&'a str, &'a Value),
 }
 
 impl Arg<'_> {
@@ -38,6 +40,7 @@ impl Arg<'_> {
     match self {
       Arg::Str(s) => format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n")),
       Arg::Num(n) => format!("{n:?}"),
+      Arg::Made(source, _) => (*source).to_owned(),
     }
   }
 
@@ -45,6 +48,7 @@ impl Arg<'_> {
     match self {
       Arg::Str(s) => Value::str(*s),
       Arg::Num(n) => Value::F64(*n),
+      Arg::Made(_, value) => (*value).clone(),
     }
   }
 }
@@ -109,6 +113,92 @@ fn a_path() -> impl Strategy<Value = String> {
     .prop_map(|(parts, lead, trail)| format!("{}{}{}", if lead { "/" } else { "" }, parts.join("/"), if trail { "/" } else { "" }))
 }
 
+/// A value `deep.equal` is given, which writes itself for both halves.
+#[derive(Debug, Clone)]
+enum Tree {
+  Null,
+  Undefined,
+  Bool(bool),
+  Num(f64),
+  Str(&'static str),
+  Date(f64),
+  List(Vec<Tree>),
+  Object(Vec<(&'static str, Tree)>),
+  Map(Vec<(&'static str, Tree)>),
+  /// Its items are lists, which a `Set` never folds into one.
+  Set(Vec<Vec<Tree>>),
+}
+
+impl Tree {
+  fn js(&self) -> String {
+    let fields = |fields: &[(&str, Tree)], open: &str, close: &str, pair: fn(&str, String) -> String| format!("{open}{}{close}", fields.iter().map(|(key, held)| pair(key, held.js())).collect::<Vec<_>>().join(", "));
+    match self {
+      Tree::Null => "null".to_owned(),
+      Tree::Undefined => "undefined".to_owned(),
+      Tree::Bool(b) => b.to_string(),
+      Tree::Num(n) => format!("{n:?}"),
+      Tree::Str(s) => format!("{s:?}"),
+      Tree::Date(ms) => format!("new Date({ms:?})"),
+      Tree::List(items) => format!("[{}]", items.iter().map(Tree::js).collect::<Vec<_>>().join(", ")),
+      Tree::Object(held) => fields(held, "({", "})", |key, value| format!("{key:?}: {value}")),
+      Tree::Map(held) => fields(held, "new Map([", "])", |key, value| format!("[{key:?}, {value}]")),
+      Tree::Set(items) => format!("new Set([{}])", items.iter().map(|item| Tree::List(item.clone()).js()).collect::<Vec<_>>().join(", ")),
+    }
+  }
+
+  fn value(&self) -> Value {
+    use snapfire_fsr_core::value::Collection;
+    let fields = |fields: &[(&str, Tree)]| snapfire_fsr_core::ValueMap::from_iter(fields.iter().map(|(key, held)| ((*key).to_owned(), held.value())));
+    match self {
+      Tree::Null => Value::Null,
+      Tree::Undefined => Value::Undefined,
+      Tree::Bool(b) => Value::Bool(*b),
+      Tree::Num(n) => Value::F64(*n),
+      Tree::Str(s) => Value::str(*s),
+      Tree::Date(ms) => Value::Variant { tag: "$date".to_owned(), payload: Some(Box::new(Value::F64(*ms))) },
+      Tree::List(items) => Value::seq(items.iter().map(Tree::value).collect::<Vec<_>>()),
+      Tree::Object(held) => Value::Map(fields(held)),
+      Tree::Map(held) => Value::Map(fields(held).with_kind(Collection::Map)),
+      Tree::Set(items) => Value::Seq(snapfire_fsr_core::ValueSeq::from(items.iter().map(|item| Tree::List(item.clone()).value()).collect::<Vec<_>>()).with_kind(Collection::Set)),
+    }
+  }
+}
+
+fn a_tree() -> impl Strategy<Value = Tree> {
+  let keyed = |inner: BoxedStrategy<Tree>| prop::collection::vec((prop_oneof![Just("a"), Just("b"), Just("c")], inner), 0..3).prop_map(|mut held| {
+    held.sort_by_key(|(key, _)| *key);
+    held.dedup_by_key(|(key, _)| *key);
+    held
+  });
+  let leaf = prop_oneof![
+    Just(Tree::Null),
+    Just(Tree::Undefined),
+    any::<bool>().prop_map(Tree::Bool),
+    prop_oneof![Just(0.0), Just(-0.0), Just(f64::NAN), Just(1.0), Just(1.5), Just(-2.0), Just(1e21)].prop_map(Tree::Num),
+    prop_oneof![Just(""), Just("a"), Just("1")].prop_map(Tree::Str),
+    prop_oneof![Just(0.0), Just(86_400_000.0)].prop_map(Tree::Date),
+  ];
+  leaf.prop_recursive(3, 24, 3, move |inner| {
+    prop_oneof![
+      prop::collection::vec(inner.clone(), 0..3).prop_map(Tree::List),
+      keyed(inner.clone().boxed()).prop_map(Tree::Object),
+      keyed(inner.clone().boxed()).prop_map(Tree::Map),
+      prop::collection::vec(prop::collection::vec(inner, 0..2), 0..3).prop_map(Tree::Set),
+    ]
+  })
+}
+
+/// `tree` with its keys and its `Set` items in the other order, which is the same value.
+fn reordered(tree: &Tree) -> Tree {
+  match tree {
+    Tree::List(items) => Tree::List(items.iter().map(reordered).collect()),
+    Tree::Object(held) => Tree::Object(held.iter().rev().map(|(key, value)| (*key, reordered(value))).collect()),
+    Tree::Map(held) => Tree::Map(held.iter().rev().map(|(key, value)| (*key, reordered(value))).collect()),
+    Tree::Set(items) => Tree::Set(items.iter().rev().map(|item| item.iter().map(reordered).collect()).collect()),
+    other => other.clone(),
+  }
+}
+
 fn agree(name: &str, args: &[&str]) -> Result<(), TestCaseError> {
   let args: Vec<Arg> = args.iter().map(|a| Arg::Str(a)).collect();
   prop_assert_eq!(browser("path", name, &args), rust("path", name, &args), "path.{}({:?})", name, args.iter().map(Arg::js).collect::<Vec<_>>());
@@ -116,6 +206,19 @@ fn agree(name: &str, args: &[&str]) -> Result<(), TestCaseError> {
 }
 
 proptest! {
+  #[test]
+  fn deep_equal_answers_in_the_browser_as_on_the_server(a in a_tree(), b in a_tree()) {
+    for (x, y, same) in [(&a, &b, None), (&a, &a.clone(), Some("true")), (&a, &reordered(&a), Some("true")), (&b, &reordered(&b), Some("true"))] {
+      let (written, held) = ([x.js(), y.js()], [x.value(), y.value()]);
+      let args = [Arg::Made(&written[0], &held[0]), Arg::Made(&written[1], &held[1])];
+      let answered = browser("deep", "equal", &args);
+      prop_assert_eq!(&answered, &rust("deep", "equal", &args), "deep.equal({}, {})", written[0], written[1]);
+      if let Some(same) = same {
+        prop_assert_eq!(answered.as_str(), same, "deep.equal({}, {})", written[0], written[1]);
+      }
+    }
+  }
+
   #[test]
   fn each_pure_path_member_answers_in_the_browser_as_on_the_server(a in a_path(), b in a_path(), ext in prop_oneof![Just(".md"), Just(".gz"), Just(""), Just("b.md")]) {
     agree("normalize", &[&a])?;

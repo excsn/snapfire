@@ -1425,7 +1425,7 @@ Members the server runs under the same names. A member that runs in the browser 
 
 | Module | Members | From |
 | --- | --- | --- |
-| `intl`, `text`, `time`, `crypto`, `i18n`, `path`, `log` and `t` | the browser members | `@snapfire/fsr/client` and `@snapfire/fsr/client/<module>` |
+| `intl`, `text`, `time`, `crypto`, `i18n`, `path`, `deep`, `log` and `t` | the browser members | `@snapfire/fsr/client` and `@snapfire/fsr/client/<module>` |
 | the same plus `file` and `id`, with the host-only members | everything a host body runs | `@snapfire/fsr/host` |
 | `system`, `clipboard` and `Scope` | what a terminal program runs | `@snapfire/fsr/terminal` |
 | `native` | | `@snapfire/fsr` |
@@ -1469,6 +1469,12 @@ POSIX paths as text.
 * `path.dirname(p: string): string`, `path.basename(p: string, ext?: string): string`, `path.extname(p: string): string` and `path.isAbsolute(p: string): boolean`.
 * `path.resolve(...parts: string[]): string`: the parts right to left until one is absolute, the working directory before them otherwise. Host only.
 * `path.relative(from: string, to: string): string`: the path from `from` to `to`, both resolved. Host only.
+
+### deep
+
+Operations that go all the way down a value.
+
+* `deep.equal(a: unknown, b: unknown): boolean`: whether `a` and `b` are the same value all the way down. Primitives compare as `Object.is` compares them, so `NaN` equals itself and `0` is not `-0`. Arrays compare item by item. Objects of one class compare by their own keys in any order. A key holding `undefined` is still a key. A `Map` compares by the keys `has` finds and a `Set` by its values in any order. A date compares by its instant and a regular expression by its source, flags and `lastIndex`. A function equals only itself. A value that holds itself ends.
 
 ### log
 

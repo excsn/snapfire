@@ -47,7 +47,7 @@ let Value::Map(data) = outcome.value else { unreachable!("a loader returns an ob
 
 * **Bodies.** Loaders, actions, route handlers, middleware and themes, with service calls, session writes, guards, loops, `try` and closures.
 * **Components.** Server rendering byte for byte as React 18 and 19, Vue 3 and Svelte 5 write it, plus islands that round-trip their events to the server.
-* **A standard library.** `intl`, `text`, `time`, `crypto`, `encoding`, `path`, `file`, `i18n` and `log`, each answering the same on the server and in the browser where it runs in both.
+* **A standard library.** `intl`, `text`, `time`, `crypto`, `encoding`, `path`, `file`, `deep`, `i18n` and `log`, each answering the same on the server and in the browser where it runs in both.
 * **JavaScript semantics.** Numbers, strings in UTF-16 code units, sorting, regular expressions and `Math` follow what V8 does.
 * **Ahead-of-time compilation.** A production build can compile a body to Rust and run it in place of the interpreter.
 

@@ -431,7 +431,7 @@ impl<'a> Inferer<'a> {
       Expr::Ext { module, name, .. } => match (module.as_str(), name.as_str()) {
         ("time", "add" | "diff" | "parse") => Ts::Num,
         ("time", "now") => Ts::Big,
-        ("crypto", "verify") => Ts::Bool,
+        ("crypto", "verify") | ("deep", "equal") => Ts::Bool,
         _ => Ts::Str,
       },
     }

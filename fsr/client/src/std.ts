@@ -1,4 +1,4 @@
-/** The standard library's browser half: `localeTag`, `text`, `time`, `crypto` and `id`, the same names the server answers in Rust. A `render` member agrees with the server byte for byte under the same locale, which is the document's, read from `currentLocale()`; a `body` member runs where it is called and has no such promise. `native` declares an application's own pair. */
+/** The standard library's browser half: `localeTag`, `text`, `time`, `crypto`, `deep` and `id`, the same names the server answers in Rust. A `render` member agrees with the server byte for byte under the same locale, which is the document's, read from `currentLocale()`; a `body` member runs where it is called and has no such promise. `native` declares an application's own pair. */
 
 import { catalog, currentLocale } from "./locale.js";
 
@@ -185,6 +185,80 @@ export const path = {
   /** Whether `p` starts with `/`. */
   isAbsolute(p: string): boolean {
     return p.startsWith("/");
+  },
+};
+
+/** Whether two objects of one kind hold the same parts. */
+function sameParts(a: object, b: object, comparing: [object, object][]): boolean {
+  if (a instanceof Date) return Object.is(a.getTime(), (b as Date).getTime());
+  if (a instanceof RegExp) return a.source === (b as RegExp).source && a.flags === (b as RegExp).flags && a.lastIndex === (b as RegExp).lastIndex;
+  if (a instanceof Map) {
+    const other = b as Map<unknown, unknown>;
+    if (a.size !== other.size) return false;
+    for (const [key, held] of a) {
+      if (!other.has(key) || !sameDeep(held, other.get(key), comparing)) return false;
+    }
+    return true;
+  }
+  if (a instanceof Set) {
+    const rest = Array.from(b as Set<unknown>);
+    if (a.size !== rest.length) return false;
+    for (const held of a) {
+      const at = rest.findIndex((other) => sameDeep(held, other, comparing));
+      if (at < 0) return false;
+      rest.splice(at, 1);
+    }
+    return true;
+  }
+  if (a instanceof ArrayBuffer || a instanceof DataView) {
+    const bytes = (buffer: object) => (buffer instanceof DataView ? new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength) : new Uint8Array(buffer as ArrayBuffer));
+    const [x, y] = [bytes(a), bytes(b)];
+    return x.length === y.length && x.every((byte, i) => byte === y[i]);
+  }
+  if (ArrayBuffer.isView(a)) {
+    const [x, y] = [a as unknown as ArrayLike<unknown>, b as unknown as ArrayLike<unknown>];
+    if (x.length !== y.length) return false;
+    for (let i = 0; i < x.length; i++) {
+      if (!Object.is(x[i], y[i])) return false;
+    }
+    return true;
+  }
+  if (a instanceof Number || a instanceof String || a instanceof Boolean) return Object.is(a.valueOf(), (b as Number).valueOf());
+  if (typeof URL === "function" && a instanceof URL) return a.href === (b as URL).href;
+  if (String((a as { [Symbol.toStringTag]?: unknown })[Symbol.toStringTag]).startsWith("Temporal.")) return String(a) === String(b);
+  if (Array.isArray(a)) {
+    const other = b as unknown[];
+    if (a.length !== other.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!sameDeep(a[i], other[i], comparing)) return false;
+    }
+    return true;
+  }
+  if (a instanceof Error && !(a.name === (b as Error).name && a.message === (b as Error).message && sameDeep(a.cause, (b as Error).cause, comparing))) return false;
+  const keys = (o: object) => Reflect.ownKeys(o).filter((key) => Object.prototype.propertyIsEnumerable.call(o, key));
+  const mine = keys(a);
+  if (mine.length !== keys(b).length) return false;
+  return mine.every((key) => Object.prototype.propertyIsEnumerable.call(b, key) && sameDeep((a as Record<PropertyKey, unknown>)[key], (b as Record<PropertyKey, unknown>)[key], comparing));
+}
+
+/** `deep.equal`'s comparison. `comparing` holds each pair of objects being compared, so a value that holds itself ends. */
+function sameDeep(a: unknown, b: unknown, comparing: [object, object][]): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  const kind = (o: object) => Object.getPrototypeOf(o) ?? Object.prototype;
+  if (kind(a) !== kind(b)) return false;
+  if (comparing.some(([x, y]) => x === a && y === b)) return true;
+  comparing.push([a, b]);
+  const same = sameParts(a, b, comparing);
+  comparing.pop();
+  return same;
+}
+
+/** Operations that go all the way down a value. They give the same answer on the server and in the browser. */
+export const deep = {
+  /** Whether `a` and `b` are the same value all the way down: primitives as `Object.is` compares them, arrays item by item, objects of one class by their keys in any order, a `Map` by the keys `has` finds, a `Set` by its values in any order and a date by its instant. */
+  equal(a: unknown, b: unknown): boolean {
+    return sameDeep(a, b, []);
   },
 };
 

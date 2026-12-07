@@ -541,3 +541,45 @@ fn ansi_style_is_the_style_a_name_stands_for_laid_over_another() {
     assert_eq!(named(none, Some(style(&[("color", s("red"))]))), Ok(Value::Undefined), "{none:?}");
   }
 }
+
+#[test]
+fn deep_equal_compares_all_the_way_down() {
+  use snapfire_fsr_core::value::Collection;
+  let equal = |a: &Value, b: &Value| call("", "deep.equal", vec![a.clone(), b.clone()]) == Ok(Value::Bool(true));
+  let object = |pairs: &[(&str, Value)]| snapfire_fsr_core::ValueMap::from_iter(pairs.iter().map(|(k, v)| ((*k).to_owned(), v.clone())));
+  let date = |ms: f64| Value::Variant { tag: "$date".to_owned(), payload: Some(Box::new(n(ms))) };
+  let function = |index: i128| Value::Variant { tag: "$fn".to_owned(), payload: Some(Box::new(Value::Int(index))) };
+
+  assert!(equal(&n(f64::NAN), &n(f64::NAN)), "NaN is NaN");
+  assert!(!equal(&n(0.0), &n(-0.0)), "0 is not -0");
+  assert!(!equal(&n(1.0), &s("1")));
+  assert!(!equal(&Value::Null, &Value::Undefined));
+
+  let nested = Value::seq(vec![n(1.0), Value::seq(vec![s("a"), Value::Null])]);
+  assert!(equal(&nested, &Value::seq(vec![n(1.0), Value::seq(vec![s("a"), Value::Null])])));
+  assert!(!equal(&nested, &Value::seq(vec![n(1.0), Value::seq(vec![s("a")])])), "a shorter array");
+  assert!(!equal(&Value::seq(vec![n(1.0)]), &Value::Map(object(&[("0", n(1.0))]))), "an array is not an object");
+
+  let one = Value::Map(object(&[("a", n(1.0)), ("b", Value::Map(object(&[("c", s("x"))])))]));
+  let other = Value::Map(object(&[("b", Value::Map(object(&[("c", s("x"))]))), ("a", n(1.0))]));
+  assert!(equal(&one, &other), "keys in any order");
+  assert!(!equal(&Value::Map(object(&[("a", Value::Undefined)])), &Value::Map(object(&[]))), "a key holding undefined is still a key");
+  assert!(!equal(&one, &Value::Map(object(&[("a", n(1.0)), ("b", Value::Map(object(&[("c", s("y"))])))]))));
+
+  let map = |pairs: &[(&str, Value)]| Value::Map(object(pairs).with_kind(Collection::Map));
+  assert!(equal(&map(&[("a", n(1.0)), ("b", n(2.0))]), &map(&[("b", n(2.0)), ("a", n(1.0))])));
+  assert!(!equal(&map(&[("a", n(1.0))]), &Value::Map(object(&[("a", n(1.0))]))), "a Map is not a plain object");
+
+  let set = |items: Vec<Value>| Value::Seq(snapfire_fsr_core::ValueSeq::from(items).with_kind(Collection::Set));
+  assert!(equal(&set(vec![n(1.0), Value::seq(vec![n(2.0)])]), &set(vec![Value::seq(vec![n(2.0)]), n(1.0)])), "a Set in any order");
+  assert!(!equal(&set(vec![n(1.0)]), &Value::seq(vec![n(1.0)])), "a Set is not an array");
+  assert!(!equal(&set(vec![n(1.0), n(1.5)]), &set(vec![n(1.0), n(2.0)])));
+
+  assert!(equal(&date(86_400_000.0), &date(86_400_000.0)));
+  assert!(!equal(&date(86_400_000.0), &date(86_400_001.0)));
+  assert!(!equal(&date(86_400_000.0), &n(86_400_000.0)), "a date is not its number");
+
+  assert!(equal(&function(3), &function(3)), "a function is itself");
+  assert!(!equal(&function(3), &function(4)), "two functions are two functions");
+  assert!(call("", "deep.equal", vec![n(1.0)]).unwrap() == Value::Bool(false), "one argument compares with undefined");
+}

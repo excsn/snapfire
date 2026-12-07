@@ -1271,7 +1271,7 @@ console.log(currentLocale());
 
 A component formats with the platform's own `Intl`, `toLocaleString` and `localeCompare`. It imports nothing for them. The server answers each call it reads with Rust checked against Chrome's output, so the text React hydrates against is the text the browser computes. A formatter written without a locale formats under the document's locale: the compiler gives it `localeTag()` from `@snapfire/fsr/client/intl`, the document's locale as BCP 47 read from `currentLocale()`. The server formats under the request's, which is the same one.
 
-`@snapfire/fsr/client` carries the browser half of what the platform has no form for: `intl.localeTag`, `text`, `time`, `crypto`, `i18n`, `log` and `path`, each also at `@snapfire/fsr/client/<module>`. The members only a host runs, `crypto.random`, `id.new` and `file` among them, are under `@snapfire/fsr/host`, which no browser code imports.
+`@snapfire/fsr/client` carries the browser half of what the platform has no form for: `intl.localeTag`, `text`, `time`, `crypto`, `i18n`, `log`, `path` and `deep`, each also at `@snapfire/fsr/client/<module>`. The members only a host runs, `crypto.random`, `id.new` and `file` among them, are under `@snapfire/fsr/host`, which no browser code imports.
 
 ```tsx
 import { text, time } from "@snapfire/fsr/client";

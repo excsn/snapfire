@@ -177,6 +177,7 @@ pub const STANDARD: &[Member] = &[
   member("path", "extname", Reach::Render),
   member("path", "relative", Reach::Body),
   member("path", "isAbsolute", Reach::Render),
+  member("deep", "equal", Reach::Render),
   member("system", "env", Reach::Process),
   member("system", "home", Reach::Process),
   member("system", "platform", Reach::Process),

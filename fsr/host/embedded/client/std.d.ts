@@ -101,6 +101,11 @@ export declare const path: {
     /** Whether `p` starts with `/`. */
     isAbsolute(p: string): boolean;
 };
+/** Operations that go all the way down a value. They give the same answer on the server and in the browser. */
+export declare const deep: {
+    /** Whether `a` and `b` are the same value all the way down: primitives as `Object.is` compares them, arrays item by item, objects of one class by their keys in any order, a `Map` by the keys `has` finds, a `Set` by its values in any order and a date by its instant. */
+    equal(a: unknown, b: unknown): boolean;
+};
 /** The system clipboard of the machine a terminal page runs on, through its own copy and paste commands. Terminal pages only. */
 export declare const clipboard: {
     /** Puts `text` on the clipboard. */

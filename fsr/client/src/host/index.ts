@@ -6,6 +6,7 @@ export * as crypto from "./crypto.js";
 export * as id from "./id.js";
 export * as i18n from "./i18n.js";
 export * as path from "./path.js";
+export * as deep from "./deep.js";
 export * as log from "./log.js";
 export * as file from "./file.js";
 export * as content from "./content.js";
