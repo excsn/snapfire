@@ -1376,6 +1376,12 @@ fn an_await_that_runs_only_on_one_side_of_an_operator_runs_only_then() {
 }
 
 #[test]
+fn an_assignment_to_a_local_inside_an_expression_writes_the_local_and_reads_as_the_value() {
+  let module = "function count(content: string): string {\n  const re = /v(\\d)/g;\n  const seen: string[] = [];\n  let match;\n  while ((match = re.exec(content)) !== null) {\n    seen.push(match[1]);\n  }\n  let n = 0;\n  const size = (n = seen.length) > 1 ? \"many\" : \"few\";\n  return `${seen.join(\",\")} ${size} ${n}`;\n}\n\nasync function work(): Promise<string> {\n  const text = await Promise.resolve(\"v1 v2 v3\");\n  return count(text);\n}";
+  assert_eq!(worked(module), "1,2,3 many 3");
+}
+
+#[test]
 fn a_terminal_program_reads_its_command_line_through_system_argv() {
   let page = "import { Text } from \"@snapfire/fsr/terminal/ink\";\nimport { system } from \"@snapfire/fsr/terminal\";\n\nexport default function Page({ first }: { first: string }) {\n  return <Text>{first} of {system.argv().length}</Text>;\n}\n";
   let loader = "import { system } from \"@snapfire/fsr/terminal\";\n\nexport async function load() {\n  const argv = system.argv();\n  return { first: `${argv[1]}|${argv.slice(2).join(\",\")}` };\n}\n";

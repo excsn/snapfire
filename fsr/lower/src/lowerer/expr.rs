@@ -240,6 +240,11 @@ impl<'a> Lowerer<'a> {
         Stmt::Expr(write) => Ok(write),
         _ => Err(self.residue(a.span, "an assignment inside an expression")),
       },
+      // A local the body holds as a variable is written where the expression runs. The expression reads as what it now holds.
+      js::Expression::AssignmentExpression(a) if matches!(&a.left, js::AssignmentTarget::AssignmentTargetIdentifier(id) if self.is_local(id.name.as_str())) => match self.local_assign(a)? {
+        Stmt::Set { name, expr } => Ok(Expr::Block(vec![Stmt::Set { name: name.clone(), expr }, Stmt::Return(Expr::Var(name))])),
+        _ => Err(self.residue(a.span, "an assignment inside an expression")),
+      },
       js::Expression::AssignmentExpression(a) => Err(self.residue(a.span, "an assignment inside an expression")),
       js::Expression::ThisExpression(_) if self.scope.iter().any(|(n, _)| n == "this") => Ok(self.scope.iter().rev().find(|(n, _)| n == "this").map(|(_, e)| e.clone()).expect("checked")),
       other => {

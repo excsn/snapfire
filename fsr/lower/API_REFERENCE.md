@@ -870,6 +870,7 @@ What lowers. Anything not listed is a `Residue`.
 * `String(e)`, `Number(e)` and `BigInt(e)`. `x.toString()` is `String(x)`.
 * `Object.entries(e)`, `Object.keys(e)` and `Object.values(e)`.
 * `await services.<s>.<m>(args)` and `ctx.services.<s>.<m>(args)`, with `args` absent or one object literal. Argument values that are `null` at run time are omitted.
+* `x = e` inside an expression, with `x` a local the body holds as a variable, is `Block[Set x, Return x]`. A write to anything else inside an expression is residue.
 * `x++`, `x--`, `++x` and `--x` on a local inside an expression are lifted before the statement when it reaches them unconditionally. Under a condition, a short-circuit or a function they are residue.
 * A module function that calls itself lowers to `Fix { name, f }`. A call nested `interp::MAX_APPLIES` deep fails.
 * A function's name where a callback goes, `items.map(sum)`, is that function value.
