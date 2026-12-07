@@ -1146,10 +1146,17 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
     Ok(())
   }
 
-  /// The length of `Array(n)` or `new Array(n)` when that is what `code` is: an array of `n` holes, which an each block reads as `undefined`.
+  /// The length of `Array(n)`, `new Array(n)` or `{ length: n }` when that is what `code` is: `n` items an each block reads as `undefined`.
   fn holes(&mut self, code: &str, (line, column): (usize, usize)) -> Lowered<Option<Expr>> {
     let mut parsed = self.lowerer.parsed.parse_expr_at(code, line, column).map_err(|message| self.at(line, column, format!("`{}`: {message}", code.trim())))?;
     self.to_top_level(&mut parsed);
+    if let js::Expression::ObjectExpression(object) = unwrap_types(&parsed) {
+      let [js::ObjectPropertyKind::ObjectProperty(only)] = object.properties.as_slice() else { return Ok(None) };
+      return match crate::syntax::prop_of(only) {
+        crate::syntax::Prop::KeyValue(kv) if crate::prop_name(&kv.key, kv.key.is_computed()).as_deref() == Some("length") => Ok(Some(self.lowerer.expr(&kv.value)?)),
+        _ => Ok(None),
+      };
+    }
     let (callee, args) = match unwrap_types(&parsed) {
       js::Expression::CallExpression(call) => (&call.callee, &call.arguments[..]),
       js::Expression::NewExpression(made) => (&made.callee, &made.arguments[..]),

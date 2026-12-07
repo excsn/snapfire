@@ -1199,6 +1199,7 @@ A described `.svelte` module lowers to a `Component` with `owner` `Owner::Svelte
 * A class whose fields, constructor writes and one-`return` getters lower is read. A class that extends another is residue.
 * Markers follow Svelte's server visitors at v5.57.2: `<!--[-->` and `<!--]-->` around blocks, `<!--[!-->` for an else branch, `<!---->` for an empty anchor and `{@html}` between two of them.
 * `{#if}`, `{#each}` with index, key and `{:else}`, `{#key}`, `{#await}`, `{#snippet}`, `{@render}` of a prop or a declared snippet, `{@const}`, `{@html}` and `<slot>` with `$$slots` lower.
+* `{#each}` over `Array(n)`, `new Array(n)` or `{ length: n }` written in place runs `n` times with each item `undefined`.
 * `<svelte:element this>`, `<svelte:component this>`, `<svelte:self>`, `<svelte:fragment>` and `<svelte:boundary>` render.
 * `<svelte:window>`, `<svelte:body>` and `<svelte:document>` write nothing.
 * `<svelte:head>` and `<title>` are residue. Head content goes in a loader's `meta` export.

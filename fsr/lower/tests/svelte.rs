@@ -1131,6 +1131,11 @@ fn use_link_status_renders_no_link_pending_as_svelte_does() {
 }
 
 #[test]
+fn an_each_block_over_an_array_like_object_runs_once_for_each_index_below_its_length() {
+  check("each_length", "{#each { length: 3 } as _, i}<i>{i}</i>{/each}", &ValueMap::default());
+}
+
+#[test]
 fn an_each_block_over_a_spread_map_runs_once_for_each_entry() {
   check("each_map", "<script>const m = new Map([['a', 1], ['b', 2]]);</script>{#each [...m] as [name]}<i>{name}</i>{/each}", &ValueMap::default());
 }
