@@ -237,7 +237,7 @@ pub(crate) fn written_params(params: &[crate::Param], stmts: &[js::Statement]) -
 
 /// `stmts` with each `return e` outside a function of their own made `return [e, p, ...]` and a last `return [undefined, p, ...]`, `p` each written parameter, so the value answers with each parameter's last value where it returns. A written parameter the body also assigns whole is refused: the caller would keep the object it passed and the field writes after the assignment would reach nothing it holds.
 pub(crate) fn packing_returns<'a>(lowerer: &Lowerer<'a>, stmts: &[js::Statement], written: &[(usize, String)]) -> Lowered<Vec<js::Statement<'a>>> {
-  use crate::syntax::{Walk, WalkMut};
+  use crate::syntax::Walk;
   struct Replaced<'w>(&'w [(usize, String)], Option<(Span, String)>);
   impl<'a> oxc_ast_visit::Visit<'a> for Replaced<'_> {
     fn visit_assignment_expression(&mut self, assign: &js::AssignmentExpression<'a>) {
