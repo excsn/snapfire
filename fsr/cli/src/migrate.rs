@@ -83,6 +83,9 @@ pub fn run(from: &Path, to: &Path, fetch: bool, map: Option<&Path>) -> Result<Mi
     }
     std::fs::write(&config, toml).map_err(|e| BuildError::Io(config.clone(), e))?;
   }
+  let results = to.join(snapfire_fsr_migrate::RESULTS_FILE);
+  std::fs::write(&results, report.results(&to.join("app").display().to_string())).map_err(|e| BuildError::Io(results.clone(), e))?;
+  written.push(results);
   Ok(Migrated { created, written, report })
 }
 

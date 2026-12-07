@@ -222,7 +222,9 @@ A terminal program has no module loader, so a package it loads with `import()` c
 absent = true
 ```
 
-Each `import()` of the package is then written as a rejected promise, so the tool's own `catch` runs. Chapter [112](112-moving-an-application-from-nextjs.md) has the whole map.
+Each `import()` of the package is then written as a rejected promise, so the tool's own `catch` runs. A module that imports the package is left out of the project. Chapter [112](112-moving-an-application-from-nextjs.md) has the whole map.
+
+The tool's vitest tests move onto `@snapfire/fsr/testing` where FSR's testing API has what each uses. `migration_results.md` in the new project lists each test and each file that was left out with why, beside every line left for a person. Chapter [112](112-moving-an-application-from-nextjs.md#the-command) describes it.
 
 ## How much of Ink runs
 

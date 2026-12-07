@@ -20,9 +20,33 @@ wrote     14 files under ./my-fsr-app
 note      app/routes/layout.tsx: the root layout's `<head>` was taken out; a route's head comes from its loader's `meta`
 next      fsr add ./my-fsr-app/app clsx date-fns
 next      fsr check ./my-fsr-app/app
+results   ./my-fsr-app/migration_results.md
 ```
 
 `fsr add` vendors the packages the application imports. `fsr check` builds and typechecks it, which is where the build names any component it leaves to the browser and why.
+
+`migration_results.md` holds the same notes by file and line, the files left out of the project with why and the commands to run next. It is what to work from when a migration needs more done by hand.
+
+```md
+## Left for a person
+
+### `app/routes/layout.tsx`
+
+- the root layout's `<head>` was taken out; a route's head comes from its loader's `meta`
+
+## Removed
+
+| File | Why |
+| --- | --- |
+| `app/tests/cart.test.ts` | a vitest test that uses `vi.mock` (line 4), which FSR's testing API does not have |
+| `app/src/cart-fixtures.ts` | only what was left out imported it |
+```
+
+A file is left out only when the migrated project could not use it. It is still in the application the project was migrated from.
+
+- A vitest test imports `describe`, `it`, `test`, `expect`, `vi` and the four hooks from `@snapfire/fsr/testing` where every name it uses is one FSR has. A `.test.ts` is lowered and run without JavaScript, so it has `vi.fn`, `vi.clearAllMocks`, `vi.resetAllMocks`, `vi.restoreAllMocks` and the matchers a lowered test has. A test that uses anything else is left out.
+- A script that imports a package the map marks `absent` could never load. Neither could a script that imports one of those. Both are left out.
+- A script whose every importer was left out goes with them. A script nothing imported in the application as it came stays.
 
 `fsr migrate` reads ES modules only. When a page, a layout, a route handler or a file they import is CommonJS, `require` or `module.exports`, nothing is written: the command names each such file and the line that shows it, to be rewritten as `import` and `export` first. `next.config.js` and a server entry beside the application are not migrated, so CommonJS there is not refused.
 
@@ -160,7 +184,7 @@ Each key under `map` is a module or one export of it after `#`, with `#default` 
 | `to` | the import is rewritten to the module or export named, so whatever applies to that export applies here: a Next export is then rewritten by the rules above, an FSR export is used as it is. A module's entry takes a module |
 | `call` | a call to the export or an `await` of it becomes the expression in a route module, where the route's loader runs it with the request in reach. A call anywhere else is left with a note |
 | `drop` | each statement that only calls the export is removed with its import. A call inside an expression is left with a note |
-| `absent` | the package is not there when the application runs, as an optional dependency is on a machine that could not build it. Each `import()` of it is written as a rejected promise, so the application's own handling of the failure runs. So is each `import()` of one of the application's modules that imports it. The package is left out of the `fsr add` line. Goes on a module's key |
+| `absent` | the package is not there when the application runs, as an optional dependency is on a machine that could not build it. Each `import()` of it is written as a rejected promise, so the application's own handling of the failure runs. A module of the application that imports it could not load either: it is left out of the project, each `import()` of it is the same rejection and each type read from it is `any`. The package is left out of the `fsr add` line. Goes on a module's key |
 | `note` | the text is noted at each import of the module or export |
 
 `fsr migrate` reads `migrate.toml` from the application's root and from the root of each workspace package it brings in, so a shell can ship the map for itself and every application using it migrates the same way; the application's entries win over a package's. `--map <file>` reads that file in place of the application's own. `fsr migrate --schema` prints the file's JSON Schema; save it beside the map and name it on the first line, as above, for completion and checking in an editor. An entry that gives more than one of `to`, `call` and `drop` is noted and not applied. So is a module that stands for an export.

@@ -67,10 +67,7 @@ impl Pass for Map {
       return;
     }
     let absent: BTreeSet<String> = map.iter().filter(|(_, entry)| entry.absent).map(|(key, _)| key.clone()).collect();
-    if !absent.is_empty() {
-      crate::absent::apply(tree, &absent, report);
-      report.absent = absent;
-    }
+    report.absent = absent;
     let paths: Vec<String> = tree.paths().filter(|p| is_script(p)).map(str::to_owned).collect();
     for path in paths {
       let Some(text) = tree.text(&path).map(str::to_owned) else { continue };

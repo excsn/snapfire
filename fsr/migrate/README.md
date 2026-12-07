@@ -51,6 +51,10 @@ for command in &report.commands {
 
 The `Report` says which framework it detected and which passes ran. It lists the notes, the packages the output still imports with the version ranges `package.json` asked for, the commands to run in the migrated project and the tables to add to `config/app.toml`.
 
+`Report::results(app)` is the text of `migration_results.md` (`RESULTS_FILE`): the notes by file and line, each file in `Report::removed` with why it was left out and the commands to run next. `fsr migrate` writes it at the root of the new project.
+
+The last pass leaves out what the migrated project could not use. A script that imports a package the map marks `absent` goes, with each script that imports one of those. A vitest test moves onto `@snapfire/fsr/testing` when every name, every `vi` member and every matcher it uses is one FSR has (`TESTING_NAMES` and `VI_MEMBERS`; `BODY_VI_MEMBERS` and `BODY_MATCHERS` for a `.test.ts`). One that uses anything else goes. A script whose every importer went goes with them.
+
 `lift` runs the passes that apply to any FSR application on their own, such as moving what a component awaits while it renders into the route's loader. `relayout` moves an FSR project from the old client imports onto `@snapfire/fsr/client` and `@snapfire/fsr/host`.
 
 ## Limits

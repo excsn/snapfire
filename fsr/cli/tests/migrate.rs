@@ -108,3 +108,25 @@ fn a_shell_package_in_the_workspace_moves_in_and_its_map_applies_unless_one_is_n
   assert!(migrated.report.notes.iter().any(|n| n.message.ends_with("by hand")), "{:?}", migrated.report.notes);
   std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_migration_writes_its_results_into_the_project() {
+  let dir = scratch();
+  let from = dir.join("tool");
+  write(
+    &from,
+    &[
+      ("package.json", r#"{ "name": "tool", "type": "module", "dependencies": { "ink": "^5", "react": "^18" } }"#),
+      ("src/cli.tsx", "import React from 'react';\nimport {render} from 'ink';\nimport Ui from './ui.js';\n\nrender(<Ui />);\n"),
+      ("src/ui.tsx", "import React from 'react';\nimport {Text} from 'ink';\nimport fs from 'node:fs';\n\nexport default function Ui() {\n  fs.watch('.', () => {});\n  return <Text>hi</Text>;\n}\n"),
+    ],
+  );
+  let to = dir.join("fsr");
+  let migrated = run(&from, &to, false, None).unwrap();
+  let results = std::fs::read_to_string(to.join("migration_results.md")).unwrap();
+  assert!(results.starts_with("# Migration results\n\nMigrated from Ink by `fsr migrate`."), "{results}");
+  assert!(results.contains("### `app/src/ui.tsx`\n\n- Line 6: `fs.watch('.', () => {})`"), "{results}");
+  assert!(results.contains(&format!("- `fsr check {}`", to.join("app").display())), "{results}");
+  assert!(migrated.written.contains(&to.join("migration_results.md")));
+  std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -28,15 +28,20 @@ mod pages;
 mod prisma;
 mod promises;
 mod relocate;
+mod results;
 mod scripts;
 mod stats;
 mod style_ansi;
 mod syntax;
+mod unused;
+mod vitest;
 mod which;
 mod workspace;
 
 pub use big_text::CFONTS_DIR;
 pub use map::{schema as map_schema, Entry, MigrationMap, MAP_FILE};
+pub use results::{Removed, RESULTS_FILE};
+pub use vitest::{BODY_MATCHERS, BODY_VI_MEMBERS, TESTING_NAMES, VI_MEMBERS};
 pub use workspace::WORKSPACE_DIR;
 pub use layout::{is_old_layout, relayout};
 
@@ -188,6 +193,8 @@ pub struct Report {
   pub config: Vec<String>,
   /// Why the application is not migrated at all, each at the file and line that shows it: a CommonJS file. With any, no pass runs.
   pub refusals: Vec<Note>,
+  /// The files the migration left out of the project, each with why.
+  pub removed: Vec<Removed>,
   /// The packages the migration map marks absent, which are left out of `packages`.
   pub(crate) absent: std::collections::BTreeSet<String>,
 }
@@ -217,9 +224,9 @@ pub trait Pass {
 /// The passes for `source`, in the order they run.
 pub fn passes(source: Source) -> Vec<Box<dyn Pass>> {
   match source {
-    Source::NextApp => workspace_pass().into_iter().chain(next::app_passes()).chain(modules::passes()).chain(packages::passes()).chain(lift::passes()).chain(promises::passes()).chain(prisma_pass()).chain(env_pass()).collect(),
-    Source::NextPages => workspace_pass().into_iter().chain(pages::passes()).chain(modules::passes()).chain(packages::passes()).chain(lift::passes()).chain(promises::passes()).chain(prisma_pass()).chain(env_pass()).collect(),
-    Source::Ink => workspace_pass().into_iter().chain(ink::passes()).chain(packages::passes()).chain(exits::passes()).chain(node::passes()).chain(stats::passes()).chain(callbacks::passes()).chain(promises::passes()).collect(),
+    Source::NextApp => workspace_pass().into_iter().chain(next::app_passes()).chain(modules::passes()).chain(packages::passes()).chain(lift::passes()).chain(promises::passes()).chain(prisma_pass()).chain(env_pass()).chain(tests_pass()).collect(),
+    Source::NextPages => workspace_pass().into_iter().chain(pages::passes()).chain(modules::passes()).chain(packages::passes()).chain(lift::passes()).chain(promises::passes()).chain(prisma_pass()).chain(env_pass()).chain(tests_pass()).collect(),
+    Source::Ink => workspace_pass().into_iter().chain(ink::passes()).chain(packages::passes()).chain(exits::passes()).chain(node::passes()).chain(stats::passes()).chain(callbacks::passes()).chain(promises::passes()).chain(tests_pass()).collect(),
     Source::SvelteKit | Source::Nuxt => Vec::new(),
   }
 }
@@ -240,6 +247,11 @@ fn imported_packages(tree: &Tree) -> Vec<String> {
 
 fn workspace_pass() -> Vec<Box<dyn Pass>> {
   vec![Box::new(map::Map), Box::new(workspace::Workspace)]
+}
+
+/// The pass that runs last, so each file is judged by what the other passes left in it.
+fn tests_pass() -> Vec<Box<dyn Pass>> {
+  vec![Box::new(unused::Finish)]
 }
 
 fn prisma_pass() -> Vec<Box<dyn Pass>> {

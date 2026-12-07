@@ -32,7 +32,42 @@ fn an_import_of_a_package_marked_absent_and_of_a_module_that_needs_it_is_a_rejec
   let (text, notes) = migrated(Some(ABSENT), NATIVE);
   assert!(text.contains(&format!("    await {REJECTION};\n    cached = await {REJECTION};\n")), "{text}");
   assert!(!text.contains("import("), "{text}");
-  assert!(notes.iter().any(|n| n.contains("src/native.ts") && n.contains("`node-lief`") && n.contains("absent")), "{notes:?}");
+  assert!(notes.is_empty(), "{notes:?}");
+}
+
+#[test]
+fn a_module_that_cannot_load_without_an_absent_package_is_left_out_and_its_types_are_any() {
+  let native = "import LIEF from 'node-lief';
+
+export interface Binary {
+  name: string;
+}
+
+export function parse(path: string): Binary {
+  return LIEF.parse(path);
+}
+";
+  let user = "import type { Binary, parse as Parse } from './native';
+
+export const held: { binary: Binary | null; parse: typeof Parse | null } = { binary: null, parse: null };
+";
+  let through = "import { parse } from './native';
+
+export const first = (path: string) => parse(path);
+";
+  let files = [("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/loader.ts", LOADER), ("src/native.ts", native), ("src/user.ts", user), ("src/through.ts", through), ("migrate.toml", ABSENT)];
+  let (out, report) = migrate(&tree(&files));
+  assert_eq!(out.text("app/src/native.ts"), None, "nothing could load it");
+  assert_eq!(out.text("app/src/through.ts"), None, "nor a module that imports it for a value");
+  let why = |file: &str| report.removed.iter().find(|r| r.file == file).map(|r| r.why.clone()).unwrap_or_else(|| panic!("{file}: {:?}", report.removed));
+  assert!(why("app/src/native.ts").contains("imports `node-lief`, which the map marks absent"), "{}", why("app/src/native.ts"));
+  assert!(why("app/src/through.ts").contains("imports `app/src/native.ts`") && why("app/src/through.ts").contains("`node-lief`"), "{}", why("app/src/through.ts"));
+  assert_eq!(out.text("app/src/user.ts").unwrap(), "type Binary = any;
+declare const Parse: any;
+
+export const held: { binary: Binary | null; parse: typeof Parse | null } = { binary: null, parse: null };
+");
+  assert!(report.notes.iter().any(|n| n.file.ends_with("src/user.ts") && n.message.contains("`Binary`") && n.message.contains("`any`")), "{:?}", report.notes);
 }
 
 #[test]

@@ -1025,6 +1025,7 @@ fn run_migrate(args: Migrate) -> ExitCode {
         println!("next      {command}");
       }
       println!("next      fsr check {}", app.display());
+      println!("results   {}", project_dir.join(snapfire_fsr_migrate::RESULTS_FILE).display());
       ExitCode::SUCCESS
     }
     Err(e) => failed(e),
