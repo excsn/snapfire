@@ -567,12 +567,10 @@ fn eval(code: &Code, env: &mut Env, base: usize) -> Result<Value, Fail> {
       for part in parts {
         match part {
           Part::Item(e) => items.push(eval(e, env, base)?),
-          Part::Spread(e) => match crate::interp::as_items(eval(e, env, base)?) {
-            Value::Seq(inner) => items.extend(inner),
-            Value::Null | Value::Undefined => {}
-            Value::Str(text) => items.extend(text.chars().map(|c| Value::str(c.to_string()))),
-            other => return Err(crate::interp::type_error("spread into an array", "an array", &other)),
-          },
+          Part::Spread(e) => {
+            let spread = eval(e, env, base)?;
+            env.spread_into(&mut items, spread)?;
+          }
           _ => unreachable!("an array holds items and spreads"),
         }
       }

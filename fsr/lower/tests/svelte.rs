@@ -1129,3 +1129,17 @@ fn fsr_components_in_svelte_write_what_their_svelte_components_write() {
 fn use_link_status_renders_no_link_pending_as_svelte_does() {
   check("link_status", "<script>import { useLinkStatus } from '@snapfire/fsr/client/svelte'; const status = useLinkStatus();</script><span class={$status.pending ? 'opening opening-on' : 'opening'}>{$status.pending ? 'opening' : ''}</span>", &props(&[]));
 }
+
+#[test]
+fn an_each_block_over_a_spread_map_runs_once_for_each_entry() {
+  check("each_map", "<script>const m = new Map([['a', 1], ['b', 2]]);</script>{#each [...m] as [name]}<i>{name}</i>{/each}", &ValueMap::default());
+}
+
+#[test]
+fn an_each_block_over_a_spread_map_a_prop_holds_runs_once_for_each_entry() {
+  let parent = "<script>import C from './C.svelte'; import { eases } from './eases.js';</script><C {eases} />";
+  let child = "<script>let { eases } = $props();</script>{#each [...eases] as [name]}<i>{name}</i>{/each}";
+  let eases = "export const eases = new Map([['sine', { In: 1 }], ['quad', { In: 2 }]]);\n";
+  let (rust, svelte) = both("each_map_prop", &[("src/P.svelte", parent), ("src/C.svelte", child), ("src/eases.js", eases)], &ValueMap::default(), None);
+  assert_eq!(rust, svelte);
+}

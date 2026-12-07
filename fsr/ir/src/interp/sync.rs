@@ -381,12 +381,10 @@ impl Env {
       match entry {
         Entry::Baked(_) => {}
         Entry::Item(e) => items.push(self.eval_sync(e)?),
-        Entry::Spread(e) => match as_items(self.eval_sync(e)?) {
-          Value::Seq(inner) => items.extend(inner),
-          Value::Null | Value::Undefined => {}
-          Value::Str(text) => items.extend(text.chars().map(|c| Value::str(c.to_string()))),
-          other => return Err(type_error("spread into an array", "an array", &other)),
-        },
+        Entry::Spread(e) => {
+          let spread = self.eval_sync(e)?;
+          self.spread_into(&mut items, spread)?;
+        }
         Entry::Field(..) | Entry::Computed(..) => return Err(Fail::internal("an array literal has no named entries")),
       }
     }
@@ -591,6 +589,22 @@ impl Env {
       Value::Seq(items) => Ok(Value::Seq(items.into_iter().enumerate().map(|(at, item)| Value::seq(vec![Value::str(at.to_string()), item])).collect())),
       other => Err(type_error("Object.entries", "an object", &other)),
     }
+  }
+
+  /// What `...value` adds to an array: an array's items, a string's characters and a `Map`'s entries as `[key, value]` pairs. Null and undefined add nothing.
+  pub(crate) fn spread_into(&self, items: &mut Vec<Value>, value: Value) -> Result<(), Fail> {
+    match as_items(value) {
+      Value::Seq(inner) => items.extend(inner),
+      Value::Null | Value::Undefined => {}
+      Value::Str(text) => items.extend(text.chars().map(|c| Value::str(c.to_string()))),
+      Value::Map(map) if map.kind() == Collection::Map => {
+        if let Value::Seq(pairs) = self.entries_of(Value::Map(map))? {
+          items.extend(pairs);
+        }
+      }
+      other => return Err(type_error("spread into an array", "an array", &other)),
+    }
+    Ok(())
   }
 
   pub(crate) fn heap_on(&mut self) {

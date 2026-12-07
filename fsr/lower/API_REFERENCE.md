@@ -1001,6 +1001,7 @@ What lowers. Anything not listed is a `Residue`.
 * `new URLSearchParams(x)` is `Builtin::FormEncode`. Its `.get(k)` is `Builtin::FormGet`.
 * A name bound to a `new Map`, `new Set` or `new URLSearchParams`, module-level included, has that kind.
 * A `Map` or `Set` name's `.size`, `.get(k)`, `.has(k)`, `.keys()`, `.values()`, `.entries()`, a spread of it and `for...of` over it read the collection.
+* A spread into an array of a value that holds a `Map` at run time, a prop among them, adds its entries as `[key, value]` pairs.
 * In a body, `m.set(k, v)`, `m.delete(k)` and `s.add(x)` on a local are writes.
 * `new` of anything else is residue.
 * `new Date(...)`, a bigint literal and `BigInt(x)` give their kinds the same way.

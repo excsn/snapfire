@@ -248,14 +248,8 @@ impl<'a> Frame<'a> {
     Ok(())
   }
 
-  pub fn spread_items(items: &mut Vec<Value>, value: Value) -> Result<(), Fail> {
-    match value {
-      Value::Seq(inner) => items.extend(inner),
-      Value::Null | Value::Undefined => {}
-      Value::Str(text) => items.extend(text.chars().map(|c| Value::str(c.to_string()))),
-      other => return Err(crate::interp::type_error("spread into an array", "an array", &other)),
-    }
-    Ok(())
+  pub fn spread_items(&self, items: &mut Vec<Value>, value: Value) -> Result<(), Fail> {
+    self.env.spread_into(items, value)
   }
 
   pub fn seq(value: Value, what: &str) -> Result<ValueSeq, Fail> {
@@ -757,7 +751,7 @@ impl Gen<'_> {
             }
             Entry::Spread(e) => {
               let value = self.expr(e)?;
-              let _ = write!(out, "{{ let v = {value}; {F}::spread_items(&mut a, v)?; }} ");
+              let _ = write!(out, "{{ let v = {value}; f.spread_items(&mut a, v)?; }} ");
             }
             _ => return None,
           }
