@@ -306,7 +306,7 @@ fn desktop(config: &Config, manifest: Option<&Manifest>) -> Vec<Finding> {
   vec![Finding::new(
     "desktop",
     format!("`[desktop] serve = \"scheme\"` with {} behind a loading boundary", streaming.iter().map(|p| format!("`{p}`")).collect::<Vec<_>>().join(", ")),
-    "a scheme response arrives whole, so the window shows nothing of these until their loaders finish, and live topics and sockets do not connect. Serve the window over loopback, the default, to keep streaming",
+    "a scheme response arrives whole, so the window shows nothing of these until their loaders finish. Serve the window over loopback, the default, to keep streaming",
   )]
 }
 

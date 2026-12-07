@@ -153,7 +153,7 @@ fn the_scheme_limits_name_every_route_that_streams() {
   let limits = desktop::scheme_limits(&manifest);
   assert!(limits.iter().any(|line| line.contains("/cart") && line.contains("loading")), "{limits:?}");
   assert!(!limits.iter().any(|line| line.contains("`/`")), "{limits:?}");
-  assert!(limits.iter().any(|line| line.contains("live")), "{limits:?}");
+  assert!(!limits.iter().any(|line| line.contains("live") || line.contains("socket")), "live topics and sockets reach a scheme window over its bridge: {limits:?}");
 }
 
 #[test]

@@ -864,6 +864,7 @@ Under `activity`:
 * The browser reconnects a dropped stream on its own.
 * The stream closes on `pagehide` and opens again on a `pageshow` from the back-forward cache. A topic published meanwhile is not replayed.
 * Returns a no-op when `topics` is empty or `EventSource` is absent.
+* In a desktop window that serves the application over `app://`, the window carries the stream in place of an `EventSource`.
 
 ### socket
 
@@ -875,6 +876,7 @@ Under `activity`:
 * Rows from the server are written into the store under their keys unless `onRow` is given.
 * `send` while the socket is down drops the row.
 * Returns a socket whose methods do nothing where `WebSocket` is absent.
+* In a desktop window that serves the application over `app://`, the window carries the socket in place of a `WebSocket`. It closes a socket whose page has fallen far behind and the socket opens again as after any drop.
 
 ### enablePwa
 

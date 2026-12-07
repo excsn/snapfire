@@ -22,6 +22,27 @@ export interface Socket {
   close(): void;
 }
 
+/** What `socket` needs of a connection: a `WebSocket` is one and so is what a desktop window carries over its bridge. */
+interface Wire {
+  readyState: number;
+  onopen: ((event: unknown) => void) | null;
+  onmessage: ((event: { data: unknown }) => void) | null;
+  onclose: ((event: unknown) => void) | null;
+  send(data: string): void;
+  close(): void;
+}
+
+const OPEN = 1;
+
+/** A desktop window that serves the application over its own scheme carries sockets itself, since a custom scheme has no WebSocket upgrade. */
+function wire(path: string): Wire {
+  const carried = (globalThis as { __sfDesktop?: { socket?: (url: string) => Wire } }).__sfDesktop?.socket;
+  if (carried) return carried(path);
+  const url = new URL(path, window.location.href);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  return new WebSocket(url) as Wire;
+}
+
 /** Opens a socket on `topic` and keeps it open, reconnecting with a widening delay when it drops. Rows the server sends are written into the store by default. Sends made while the socket is down are dropped rather than queued, since what a wave sends is the state of a keystroke and the next one supersedes it. Returns a no-op socket where `WebSocket` is absent, which is every server-side render. */
 export function socket(topic: string, options: SocketOptions = {}): Socket {
   if (typeof WebSocket !== "function") {
@@ -31,22 +52,20 @@ export function socket(topic: string, options: SocketOptions = {}): Socket {
   const write = options.onRow ?? ((k: string, value: unknown) => set(key(k), value));
   const first = options.backoffMs ?? 500;
 
-  let live: WebSocket | null = null;
+  let live: Wire | null = null;
   let closed = false;
   let wait = first;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   function connect(): void {
     if (closed) return;
-    const url = new URL(`${path}?topic=${encodeURIComponent(topic)}`, window.location.href);
-    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    const ws = new WebSocket(url);
+    const ws = wire(`${path}?topic=${encodeURIComponent(topic)}`);
     live = ws;
     ws.onopen = () => {
       wait = first;
       options.onOpen?.();
     };
-    ws.onmessage = (event: MessageEvent) => {
+    ws.onmessage = (event) => {
       let rows: { key: string; value: unknown }[] = [];
       try {
         rows = (JSON.parse(event.data as string) as { rows?: { key: string; value: unknown }[] }).rows ?? [];
@@ -70,12 +89,12 @@ export function socket(topic: string, options: SocketOptions = {}): Socket {
 
   return {
     send(k: string, value: SfValue): void {
-      if (live?.readyState === WebSocket.OPEN) {
+      if (live?.readyState === OPEN) {
         live.send(JSON.stringify({ key: k, value: encodeValue(value) }));
       }
     },
     open(): boolean {
-      return live?.readyState === WebSocket.OPEN;
+      return live?.readyState === OPEN;
     },
     close(): void {
       closed = true;

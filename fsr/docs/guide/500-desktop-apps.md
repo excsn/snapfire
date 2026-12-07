@@ -149,10 +149,12 @@ min_height = 700
 
 A window loads its page in one of two ways. `[desktop] serve` picks between them for `fsr serve --desktop`:
 
-- **`loopback`**, the default: the host listens on `127.0.0.1` and the window loads it like a browser would. Everything works as in a browser, including streaming and live updates. `fsr dev --desktop` always uses it, since development refresh streams.
+- **`loopback`**, the default: the host listens on `127.0.0.1` and the window loads it like a browser would. Everything works as in a browser, including a page that streams in behind `loading.tsx`. `fsr dev --desktop` always uses it.
 - **`scheme`**: the window asks the host in process through `app://localhost`. No port is open for another program or a web page to reach and the origin is the same on every launch, so the page's storage survives a restart.
 
-A packaged app always uses the scheme. The webview takes each scheme response whole, so a route behind `loading.tsx` arrives once its slowest loader finishes and a live topic answers 204 and stops. `fsr doctor` reports a route that streams under a scheme window as a `desktop` finding. Cookies are kept by fsr for the window. They last the run. With `[desktop] cookies = "disk"` they are kept in the app's data directory.
+A packaged app always uses the scheme. The webview takes each scheme response whole, so a route behind `loading.tsx` arrives once its slowest loader finishes. `fsr doctor` reports a route that streams under a scheme window as a `desktop` finding.
+
+Live topics, sockets and development refresh work in a scheme window as they do in a browser. A scheme has no WebSocket upgrade and its responses cannot stream, so the window carries them itself: `socket()` and `live()` from `@snapfire/fsr/client` use the window in place of a `WebSocket` and an `EventSource`. The topic rule sees the session the window's requests hold. The window does not keep frames without limit for a page that stops reading: past 4096 frames or 8 MiB waiting on one socket it closes the socket and `socket()` opens it again. An application with a crate turns on the `ws` feature of `snapfire_fsr_desktop` for sockets. Cookies are kept by fsr for the window. They last the run. With `[desktop] cookies = "disk"` they are kept in the app's data directory.
 
 ## An application with a crate opens its own window
 

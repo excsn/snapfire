@@ -1,5 +1,13 @@
 import { decodeValue, encodeValue } from "./values.js";
 import { key, set, transaction } from "./store.js";
+const OPEN = 1;
+function wire(path) {
+    const carried = globalThis.__sfDesktop?.socket;
+    if (carried) return carried(path);
+    const url = new URL(path, window.location.href);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    return new WebSocket(url);
+}
 export function socket(topic, options = {}) {
     if (typeof WebSocket !== "function") {
         return {
@@ -17,9 +25,7 @@ export function socket(topic, options = {}) {
     let timer = null;
     function connect() {
         if (closed) return;
-        const url = new URL(`${path}?topic=${encodeURIComponent(topic)}`, window.location.href);
-        url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-        const ws = new WebSocket(url);
+        const ws = wire(`${path}?topic=${encodeURIComponent(topic)}`);
         live = ws;
         ws.onopen = ()=>{
             wait = first;
@@ -47,7 +53,7 @@ export function socket(topic, options = {}) {
     connect();
     return {
         send (k, value) {
-            if (live?.readyState === WebSocket.OPEN) {
+            if (live?.readyState === OPEN) {
                 live.send(JSON.stringify({
                     key: k,
                     value: encodeValue(value)
@@ -55,7 +61,7 @@ export function socket(topic, options = {}) {
             }
         },
         open () {
-            return live?.readyState === WebSocket.OPEN;
+            return live?.readyState === OPEN;
         },
         close () {
             closed = true;

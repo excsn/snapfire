@@ -24,6 +24,7 @@ mod folders;
 mod menus;
 mod opened;
 mod panel;
+mod push;
 mod scheme;
 #[cfg(target_os = "macos")]
 mod scripting;
@@ -37,6 +38,7 @@ pub use access::{Access, folders_to_ask, sort_paths};
 pub use folders::{FOLDERS_FILE, Folders};
 pub use menus::{Command, Effect, Entry, MenuSpec, Platform, effect, menus, shortcut};
 pub use opened::{OPENED_SCRIPT, Opened, launch_files};
+pub use push::{PUSH_SCRIPT, PushLimits, Pushes};
 pub use window::{Screen, WINDOW_FILE, WindowSize, WindowState};
 pub use scheme::{CookieJar, Handler, SCHEME_URL, cookie_file, data_dir, data_dir_here, followable, scheme, streams, to_host};
 
@@ -67,6 +69,7 @@ enum Shown {
   Title(String),
   Menu(muda::MenuId),
   Bridge(String),
+  Script(String),
   Done,
 }
 
@@ -173,10 +176,20 @@ where
     .with_ipc_handler(move |message| {
       let _ = bridged.send_event(Shown::Bridge(message.into_body()));
     });
+  let scripts = event_loop.create_proxy();
+  let pushes = scheme.as_ref().and_then(|handler| {
+    handler.pushes(move |script| {
+      let _ = scripts.send_event(Shown::Script(script));
+    })
+  });
+  let builder = match pushes {
+    Some(_) => builder.with_initialization_script(PUSH_SCRIPT),
+    None => builder,
+  };
   let builder = match scheme {
     Some(handler) => builder
       .with_asynchronous_custom_protocol("app".to_owned(), move |_, request, responder| {
-        handler(request, Box::new(move |response| responder.respond(response)));
+        handler.answer(request, Box::new(move |response| responder.respond(response)));
       })
       .with_url(SCHEME_URL),
     None => builder.with_html(WAITING),
@@ -239,6 +252,10 @@ where
           }
         }
       },
+      Event::UserEvent(Shown::Script(script)) => {
+        let _ = webview.evaluate_script(&script);
+      }
+      Event::UserEvent(Shown::Bridge(body)) if pushes.as_ref().is_some_and(|pushes| pushes.take(&body)) => {}
       Event::UserEvent(Shown::Bridge(body)) => {
         let (id, result) = match bridge_call(&body) {
           Ok(call) => (Some(call.id), bridge::answer(call.method, &mut opened, folders.as_ref(), &mut menus, &grants)),
@@ -266,6 +283,9 @@ where
     if let Err(e) = (WindowState { x: at.x, y: at.y, width: size.width, height: size.height }).save(dir) {
       eprintln!("{}", e.0);
     }
+  }
+  if let Some(pushes) = &pushes {
+    pushes.reset();
   }
   drop(webview);
   drop(shown);

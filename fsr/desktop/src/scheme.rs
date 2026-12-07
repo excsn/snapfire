@@ -17,8 +17,84 @@ use crate::Platform;
 /// The page a scheme window opens. Windows serves it as `http://app.localhost/`.
 pub const SCHEME_URL: &str = "app://localhost/";
 
-/// Answers one request to `app://`, handing the response to the callback.
-pub type Handler = Arc<dyn Fn(http::Request<Vec<u8>>, Box<dyn FnOnce(http::Response<Vec<u8>>) + Send>) + Send + Sync>;
+type Answer = Arc<dyn Fn(http::Request<Vec<u8>>, Box<dyn FnOnce(http::Response<Vec<u8>>) + Send>) + Send + Sync>;
+
+/// What a scheme window is served by: it answers each request to `app://` and, over a host, carries that host's sockets and event streams to the page.
+#[derive(Clone)]
+pub struct Handler {
+  answer: Answer,
+  served: Option<Arc<Served>>,
+}
+
+impl Handler {
+  /// A handler that answers requests alone, with no sockets or event streams.
+  pub fn new(answer: impl Fn(http::Request<Vec<u8>>, Box<dyn FnOnce(http::Response<Vec<u8>>) + Send>) + Send + Sync + 'static) -> Self {
+    Self { answer: Arc::new(answer), served: None }
+  }
+
+  /// Answers one request to `app://`, handing the response to the callback.
+  pub fn answer(&self, request: http::Request<Vec<u8>>, respond: Box<dyn FnOnce(http::Response<Vec<u8>>) + Send>) {
+    (self.answer)(request, respond);
+  }
+
+  /// The sockets and event streams of the host behind this handler, which reach the page as the scripts handed to `emit`. `None` for a handler over no host.
+  pub fn pushes(&self, emit: impl Fn(String) + Send + Sync + 'static) -> Option<crate::Pushes> {
+    self.served.clone().map(|served| crate::Pushes::new(served, Arc::new(emit)))
+  }
+}
+
+/// A host answering a scheme window, with the cookies the window holds for it.
+pub(crate) struct Served {
+  pub(crate) host: Arc<Host>,
+  pub(crate) runtime: tokio::runtime::Handle,
+  jar: Mutex<CookieJar>,
+  file: Option<PathBuf>,
+  pub(crate) log: bool,
+}
+
+fn now() -> u64 {
+  std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+impl Served {
+  /// `request` as the host reads it, with the cookies held now.
+  pub(crate) fn outgoing(&self, request: http::Request<Vec<u8>>) -> http::Request<Bytes> {
+    let cookie = self.jar.lock().header(now());
+    to_host(request, cookie)
+  }
+
+  /// Keeps the cookies a response set.
+  pub(crate) fn incoming(&self, headers: &http::HeaderMap) {
+    let mut changed = false;
+    let mut held = self.jar.lock();
+    for value in headers.get_all(SET_COOKIE).iter().filter_map(|value| value.to_str().ok()) {
+      changed |= held.store(value, now());
+    }
+    if let (true, Some(file)) = (changed, self.file.as_deref())
+      && let Err(e) = held.save(file)
+    {
+      eprintln!("desktop: cookies: {}: {e}", file.display());
+    }
+  }
+
+  /// What the host answers `request` with, logged when the window logs.
+  pub(crate) async fn ask(&self, request: http::Request<Vec<u8>>) -> http::Response<snapfire_fsr_host::Body> {
+    let request = self.outgoing(request);
+    let line = self.log.then(|| {
+      let cookie = request.headers().get(COOKIE).and_then(|value| value.to_str().ok()).unwrap_or("-");
+      format!("app: {} {} cookie={cookie}", request.method(), request.uri().path_and_query().map_or("/", |p| p.as_str()))
+    });
+    let response = self.host.handle(request).await;
+    if let Some(line) = line {
+      let headers = response.headers();
+      let set: Vec<&str> = headers.get_all(SET_COOKIE).iter().filter_map(|value| value.to_str().ok()).map(|value| value.split(';').next().unwrap_or(value)).collect();
+      let location = headers.get(http::header::LOCATION).and_then(|value| value.to_str().ok()).map(|value| format!(" location={value}")).unwrap_or_default();
+      eprintln!("{line} -> {}{location} set={}", response.status().as_u16(), if set.is_empty() { "-".to_owned() } else { set.join(",") });
+    }
+    self.incoming(response.headers());
+    response
+  }
+}
 
 /// The cookies a scheme window holds for the host, since the webview keeps
 /// none set by a custom scheme's responses. Reads `Max-Age` alone, which is
@@ -147,32 +223,14 @@ pub fn cookie_file(name: &str) -> Option<PathBuf> {
 /// The handler a scheme window serves `host` through, run on `runtime`, with
 /// the jar held in memory or in `cookies`. `log` prints a line per request.
 pub fn scheme(host: Arc<Host>, runtime: tokio::runtime::Handle, cookies: Option<PathBuf>, log: bool) -> Handler {
-  let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-  let jar = Arc::new(Mutex::new(cookies.as_deref().map(|file| CookieJar::load(file, now())).unwrap_or_default()));
-  Arc::new(move |request, respond| {
-    let (host, jar, cookies) = (host.clone(), jar.clone(), cookies.clone());
-    runtime.spawn(async move {
-      let cookie = jar.lock().header(now());
+  let jar = Mutex::new(cookies.as_deref().map(|file| CookieJar::load(file, now())).unwrap_or_default());
+  let served = Arc::new(Served { host, runtime, jar, file: cookies, log });
+  let answering = served.clone();
+  let answer: Answer = Arc::new(move |request, respond| {
+    let served = answering.clone();
+    answering.runtime.spawn(async move {
       let navigation = request.headers().get(http::header::ACCEPT).and_then(|value| value.to_str().ok()).is_some_and(|accept| accept.starts_with("text/html"));
-      let line = log.then(|| format!("app: {} {} cookie={}", request.method(), request.uri().path_and_query().map_or("/", |p| p.as_str()), cookie.as_deref().unwrap_or("-")));
-      let (parts, body) = host.handle(to_host(request, cookie)).await.into_parts();
-      if let Some(line) = line {
-        let set: Vec<&str> = parts.headers.get_all(SET_COOKIE).iter().filter_map(|value| value.to_str().ok()).map(|value| value.split(';').next().unwrap_or(value)).collect();
-        let location = parts.headers.get(http::header::LOCATION).and_then(|value| value.to_str().ok()).map(|value| format!(" location={value}")).unwrap_or_default();
-        eprintln!("{line} -> {}{location} set={}", parts.status.as_u16(), if set.is_empty() { "-".to_owned() } else { set.join(",") });
-      }
-      let mut changed = false;
-      {
-        let mut held = jar.lock();
-        for value in parts.headers.get_all(SET_COOKIE).iter().filter_map(|value| value.to_str().ok()) {
-          changed |= held.store(value, now());
-        }
-        if let (true, Some(file)) = (changed, cookies.as_deref()) {
-          if let Err(e) = held.save(file) {
-            eprintln!("desktop: cookies: {}: {e}", file.display());
-          }
-        }
-      }
+      let (parts, body) = served.ask(request).await.into_parts();
       if streams(&parts.headers) {
         respond(http::Response::builder().status(http::StatusCode::NO_CONTENT).body(Vec::new()).unwrap_or_default());
         return;
@@ -186,5 +244,6 @@ pub fn scheme(host: Arc<Host>, runtime: tokio::runtime::Handle, cookies: Option<
       };
       respond(followable(http::Response::from_parts(parts, body), navigation));
     });
-  })
+  });
+  Handler { answer, served: Some(served) }
 }

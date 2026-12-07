@@ -45,7 +45,5 @@ pub fn size(app: &Path) -> WindowSize {
 
 /// What `[desktop] serve = "scheme"` takes away from this application.
 pub fn scheme_limits(manifest: &snapfire_fsr_plan::Manifest) -> Vec<String> {
-  let mut limits: Vec<String> = crate::doctor::streaming_routes(manifest).iter().map(|pattern| format!("`{pattern}` has a loading boundary; it arrives whole once its loader finishes")).collect();
-  limits.push("live topics, sockets and development refresh do not connect, since a scheme response cannot stream".to_owned());
-  limits
+  crate::doctor::streaming_routes(manifest).iter().map(|pattern| format!("`{pattern}` has a loading boundary; it arrives whole once its loader finishes")).collect()
 }

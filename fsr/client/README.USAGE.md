@@ -996,6 +996,8 @@ What the server makes of a sent row is its business: it answers with rows, they 
 
 One connection is enough for a page. Hold it in a module rather than in a component, hand each island a share and close it when the last one goes, which is what `wave_react_ts` does in `src/ui/wire.ts`.
 
+The same code runs in a packaged desktop app. Its pages are served over `app://`, which has no WebSocket, so the window carries the socket and the `live` stream itself. `ticker_desktop_ts` shows both in a browser and in a window.
+
 ## Calling an Action
 
 `action` turns a stable id into a callable. Input and result both cross as encoded values:

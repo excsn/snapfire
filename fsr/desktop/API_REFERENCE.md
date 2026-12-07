@@ -23,6 +23,8 @@ A SnapFire FSR host in a native window over the system webview, with menus, file
   * [Opened](#opened)
 * [4. The Scheme](#4-the-scheme)
   * [scheme](#scheme)
+  * [Handler](#handler)
+  * [Pushes](#pushes)
   * [CookieJar](#cookiejar)
   * [Data directory](#data-directory)
 * [5. fsr-desktop](#5-fsr-desktop)
@@ -181,12 +183,44 @@ The parts the AI agents panel is built from, for an app's own panels and setup i
 
 ### scheme
 
-* `scheme(host: Arc<Host>, runtime: tokio::runtime::Handle, cookies: Option<PathBuf>, log: bool) -> Handler`: answers each `app://` request with `Host::handle` on `runtime`, the body collected whole.
-* `pub type Handler = Arc<dyn Fn(http::Request<Vec<u8>>, Box<dyn FnOnce(http::Response<Vec<u8>>) + Send>) + Send + Sync>`.
+* `scheme(host: Arc<Host>, runtime: tokio::runtime::Handle, cookies: Option<PathBuf>, log: bool) -> Handler`: answers each `app://` request with `Host::handle` on `runtime`, the body collected whole. With `log` it prints a line per request and per socket or stream opened, refused and closed.
 * `SCHEME_URL`: `"app://localhost/"`. Windows serves it as `http://app.localhost/`.
 * `to_host(request: http::Request<Vec<u8>>, cookie: Option<String>) -> http::Request<Bytes>`: the path and query alone, with `Host: localhost` and the jar's `Cookie`.
 * `followable(response: http::Response<Vec<u8>>, navigation: bool) -> http::Response<Vec<u8>>`: a redirect answering a navigation becomes a `200` page that replaces itself with the location.
-* `streams(headers: &http::HeaderMap) -> bool`: `text/event-stream`, which is answered `204`.
+* `streams(headers: &http::HeaderMap) -> bool`: `text/event-stream`, which a request is answered `204` for. The page reaches such a stream through `Pushes`.
+
+### Handler
+
+What serves a scheme window: it answers each request and, over a host, carries that host's sockets and event streams to the page.
+
+* `pub struct Handler`, `Clone`.
+* `Handler::new(answer: impl Fn(http::Request<Vec<u8>>, Box<dyn FnOnce(http::Response<Vec<u8>>) + Send>) + Send + Sync + 'static) -> Handler`: answers requests alone, with no sockets or streams.
+* `Handler::answer(&self, request: http::Request<Vec<u8>>, respond: Box<dyn FnOnce(http::Response<Vec<u8>>) + Send>)`.
+* `Handler::pushes(&self, emit: impl Fn(String) + Send + Sync + 'static) -> Option<Pushes>`: the sockets and streams of the host behind the handler, which reach the page as the scripts handed to `emit`. `None` for a handler from `Handler::new`.
+
+### Pushes
+
+The sockets and event streams one window's page has open. `app://` has no WebSocket upgrade and its responses cannot stream, so the window carries both: a frame goes into the page as a script and the page answers over IPC. `run_sized` makes one for a handler over a host, runs `PUSH_SCRIPT` in each document and lets go of everything when the window closes.
+
+* `PUSH_SCRIPT`: run after `BRIDGE_SCRIPT`. It adds `socket(url)` and `events(url)` to `window.__sfDesktop`, each taking a path of the application.
+  * `socket(url)` answers an object with a WebSocket's `onopen`, `onmessage`, `onerror`, `onclose`, `readyState`, `send` and `close`.
+  * `events(url)` answers one with an EventSource's `onopen`, `onmessage`, `onerror`, `addEventListener`, `removeEventListener`, `readyState` and `close`. It opens again a second after its stream ends.
+  * A new document tells the window first, which lets go of whatever the last one opened.
+* `pub struct Pushes`.
+* `Pushes::limits(self, limits: PushLimits) -> Pushes`.
+* `Pushes::take(&self, body: &str) -> bool`: one message the page posted. `false` for a bridge call, which is not the pushes' to take. A message naming a socket this window did not open is taken and dropped.
+* `Pushes::open(&self) -> usize`: how many sockets and streams the page has open.
+* `Pushes::reset(&self)`: lets go of everything the page opened. Each socket leaves its topic and each stream ends.
+* `pub struct PushLimits { pub flying: usize, pub queued: usize, pub queued_bytes: usize }`, `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Default`: 256 frames handed to the page that it has not said it read, then 4096 frames or 8 MiB kept for it.
+
+How a socket or a stream behaves:
+
+* A socket opens through `Host::pipe` with the cookies the window holds, so the topic rule sees the session a request does. It is in the host's `Sockets` with every other socket on its topic.
+* A stream is a `GET` the host answers with `text/event-stream`. Its `data`, `event` and `id` fields reach the page. `retry` is not read. Bytes that are not UTF-8 read as U+FFFD.
+* A refused open fails in the page with the status and the text a request would get: a socket closes with code 1006 and a stream stays closed.
+* Each frame is written into its script as a string literal that holds it exactly. `<`, `>`, U+2028 and U+2029 are escaped.
+* The page says how many frames it read. With `flying` unread, later frames wait. Past `queued` frames or `queued_bytes` waiting, the window closes the socket or stream with code 1013 and the reason `the page fell behind what was pushed to it`.
+* Without the `ws` feature a socket is refused as a request for it is. Where the host would have gone on to the handshake it is refused with status 501, naming the feature.
 
 ### CookieJar
 

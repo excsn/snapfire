@@ -1401,7 +1401,7 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
       let _ = stop.send(Msg::Stop);
     });
     if config.desktop.as_ref().is_some_and(|desktop| desktop.serve == snapfire_fsr_host::config::DesktopServe::Scheme) {
-      println!("dev: the window loads the server over loopback, since development refresh streams; `[desktop] serve = \"scheme\"` applies to fsr serve --desktop");
+      println!("dev: the window loads the server over loopback; `[desktop] serve = \"scheme\"` applies to fsr serve --desktop");
     }
     window.open(crate::desktop::url(&config.server.listen, false)?);
   }
