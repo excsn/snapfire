@@ -28,7 +28,7 @@ pub struct MigrationMap {
   pub map: BTreeMap<String, Entry>,
 }
 
-/// What one module or export stands for. Exactly one of `to`, `call` and `drop`; `note` goes with any of them or alone.
+/// What one module or export stands for. Exactly one of `to`, `call`, `drop` and `absent`; `note` goes with any of them or alone.
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
@@ -41,6 +41,9 @@ pub struct Entry {
   /// The statements calling the export are removed with its import, for setup FSR does itself: analytics, error reporting, a provider.
   #[serde(default)]
   pub drop: bool,
+  /// The package is not there when the application runs, as an optional dependency is on a machine that could not build it. Each `import()` of it is written as a rejected promise. So is each `import()` of a module of the application that imports it, since that module cannot load either. The application's own handling of the failure then runs. Goes on a module's key.
+  #[serde(default)]
+  pub absent: bool,
   /// Noted at each import of it, for what a person has to rewrite.
   #[serde(default)]
   pub note: Option<String>,
@@ -62,6 +65,11 @@ impl Pass for Map {
     let map = read(tree, report);
     if map.is_empty() {
       return;
+    }
+    let absent: BTreeSet<String> = map.iter().filter(|(_, entry)| entry.absent).map(|(key, _)| key.clone()).collect();
+    if !absent.is_empty() {
+      crate::absent::apply(tree, &absent, report);
+      report.absent = absent;
     }
     let paths: Vec<String> = tree.paths().filter(|p| is_script(p)).map(str::to_owned).collect();
     for path in paths {
@@ -94,9 +102,13 @@ fn read(tree: &Tree, report: &mut Report) -> BTreeMap<String, Entry> {
       }
     };
     for (key, entry) in parsed.map {
-      let kinds = [entry.to.is_some(), entry.call.is_some(), entry.drop].iter().filter(|k| **k).count();
+      let kinds = [entry.to.is_some(), entry.call.is_some(), entry.drop, entry.absent].iter().filter(|k| **k).count();
       if kinds > 1 {
-        report.note(shown, 0, format!("`{key}` gives more than one of `to`, `call` and `drop`, so it was not applied"));
+        report.note(shown, 0, format!("`{key}` gives more than one of `to`, `call`, `drop` and `absent`, so it was not applied"));
+        continue;
+      }
+      if entry.absent && key.contains('#') {
+        report.note(shown, 0, format!("`{key}` is an export and `absent` goes on a module, so it was not applied"));
         continue;
       }
       if let (Some(to), false) = (&entry.to, key.contains('#')) {
@@ -401,14 +413,14 @@ note = "rewrite its banner by hand"
     let map = "[map.\"@shell/nav#Link\"]\nto = \"next/link#default\"\ndrop = true\n\n[map.\"@shell/nav\"]\nto = \"next/navigation#redirect\"\n";
     let input = tree(&[("package.json", r#"{ "dependencies": { "next": "15" } }"#), ("migrate.toml", map), ("app/page.tsx", "import { Link } from \"@shell/nav\";\nexport default function Page() { return <Link href=\"/\" />; }\n")]);
     let (_, report) = migrate(&input);
-    assert!(report.notes.iter().any(|n| n.message.contains("`@shell/nav#Link` gives more than one of `to`, `call` and `drop`")), "{:?}", report.notes);
+    assert!(report.notes.iter().any(|n| n.message.contains("`@shell/nav#Link` gives more than one of `to`, `call`, `drop` and `absent`")), "{:?}", report.notes);
     assert!(report.notes.iter().any(|n| n.message.contains("a module stands for a module")), "{:?}", report.notes);
   }
 
   #[test]
   fn the_schema_describes_every_field_of_an_entry() {
     let schema = super::schema().to_string();
-    for field in ["\"to\"", "\"call\"", "\"drop\"", "\"note\"", "migrate.toml"] {
+    for field in ["\"to\"", "\"call\"", "\"drop\"", "\"absent\"", "\"note\"", "migrate.toml"] {
       assert!(schema.contains(field), "{field}: {schema}");
     }
   }

@@ -3,6 +3,7 @@
 //! [`Tree`]s, so nothing here touches the disk; what a pass could not rewrite
 //! is a [`Note`] naming the line.
 
+mod absent;
 mod actions;
 mod big_text;
 mod callbacks;
@@ -186,6 +187,8 @@ pub struct Report {
   pub config: Vec<String>,
   /// Why the application is not migrated at all, each at the file and line that shows it: a CommonJS file. With any, no pass runs.
   pub refusals: Vec<Note>,
+  /// The packages the migration map marks absent, which are left out of `packages`.
+  pub(crate) absent: std::collections::BTreeSet<String>,
 }
 
 impl Report {
@@ -266,7 +269,8 @@ pub fn migrate(input: &Tree) -> (Tree, Report) {
         pass.run(&mut tree, &mut report);
       }
       let imported = imported_packages(&tree);
-      report.packages.retain(|name, _| imported.iter().any(|spec| spec == name || spec.starts_with(&format!("{name}/"))));
+      let absent = std::mem::take(&mut report.absent);
+      report.packages.retain(|name, _| !absent.contains(name) && imported.iter().any(|spec| spec == name || spec.starts_with(&format!("{name}/"))));
       report.passes.push("eslint");
       eslint::translate(input, &mut tree, &mut report);
     }
