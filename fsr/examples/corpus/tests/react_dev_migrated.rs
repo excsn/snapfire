@@ -42,12 +42,8 @@ fn every_example_left_to_the_browser_builds_after_the_lift_to_the_outcome_it_is_
   let root = Path::new(env!("CARGO_MANIFEST_DIR"));
   let scratch = std::env::temp_dir().join(format!("fsr-corpus-migrated-{}", std::process::id()));
   let held_outcomes = std::fs::read_to_string(root.join("outcomes.txt")).unwrap();
-  let mut lines = Vec::new();
-  for line in held_outcomes.lines() {
-    let Some((name, held)) = line.split_once('\t') else { continue };
-    if held == "lowered" {
-      continue;
-    }
+  let names: Vec<&str> = held_outcomes.lines().filter_map(|line| line.split_once('\t')).filter(|(_, held)| *held != "lowered").map(|(name, _)| name).collect();
+  let lines = corpus::each(&names, |name| {
     let example: PathBuf = root.join("react_dev").join(name);
     let app = app_of(root, &example, &scratch);
     let project = app.parent().unwrap().to_path_buf();
@@ -65,9 +61,10 @@ fn every_example_left_to_the_browser_builds_after_the_lift_to_the_outcome_it_is_
       outcome(&app)
     };
     let eager = report.notes.iter().any(|n| n.message.contains("loads with the page before any render reads it"));
-    lines.push(format!("{name}\t{outcome}{}\tnotes {}", if eager { "\teager" } else { "" }, report.notes.len()));
+    let line = format!("{name}\t{outcome}{}\tnotes {}", if eager { "\teager" } else { "" }, report.notes.len());
     let _ = std::fs::remove_dir_all(&project);
-  }
+    line
+  });
   let _ = std::fs::remove_dir_all(&scratch);
   let actual = lines.join("\n") + "\n";
   let held_at = root.join("migrated_outcomes.txt");

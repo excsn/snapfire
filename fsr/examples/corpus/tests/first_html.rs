@@ -164,6 +164,21 @@ fn main() {
   let exact = args.iter().any(|a| a == "--exact");
   let filter = args.iter().find(|a| !a.starts_with('-'));
   let chosen: Vec<String> = examples().into_iter().filter(|name| filter.is_none_or(|f| if exact { name == f } else { name.contains(f.as_str()) })).collect();
+  // An example's budget is the processor time of its process, so several run as a process each.
+  if chosen.len() > 1 {
+    let exe = std::env::current_exe().unwrap();
+    let runs = corpus::each(&chosen, |name| std::process::Command::new(&exe).args(["--exact", name]).output().unwrap());
+    for run in &runs {
+      String::from_utf8_lossy(&run.stdout).lines().filter(|line| !line.starts_with("test result:")).for_each(|line| println!("{line}"));
+      eprint!("{}", String::from_utf8_lossy(&run.stderr));
+    }
+    let failed = runs.iter().filter(|run| !run.status.success()).count();
+    println!("test result: {}. {} passed; {failed} failed", if failed == 0 { "ok" } else { "FAILED" }, chosen.len() - failed);
+    if failed > 0 {
+      std::process::exit(101);
+    }
+    return;
+  }
   let blessing = std::env::var_os("CORPUS_BLESS").is_some_and(|v| v == "1");
   let held = held();
   let mut failed = 0;

@@ -26,12 +26,12 @@ fn every_example_builds_to_the_outcome_it_is_held_to() {
   let scratch = std::env::temp_dir().join(format!("fsr-corpus-{}", std::process::id()));
   let mut examples: Vec<PathBuf> = std::fs::read_dir(root.join("react_dev")).unwrap().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
   examples.sort();
-  let mut lines = Vec::new();
-  for example in &examples {
+  let lines = corpus::each(&examples, |example| {
     let app = app_of(root, example, &scratch);
-    lines.push(format!("{}\t{}", example.file_name().unwrap().to_string_lossy(), outcome(&app)));
+    let line = format!("{}\t{}", example.file_name().unwrap().to_string_lossy(), outcome(&app));
     let _ = std::fs::remove_dir_all(app.parent().unwrap());
-  }
+    line
+  });
   let _ = std::fs::remove_dir_all(&scratch);
   let actual = lines.join("\n") + "\n";
   let held_at = root.join("outcomes.txt");

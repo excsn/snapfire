@@ -2,6 +2,30 @@
 
 use std::path::{Path, PathBuf};
 
+/// `run` over every item on as many threads as the machine has cores, the answers in the items' order.
+pub fn each<T: Sync, R: Send>(items: &[T], run: impl Fn(&T) -> R + Sync) -> Vec<R> {
+  let next = std::sync::atomic::AtomicUsize::new(0);
+  let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(items.len());
+  let mut answers: Vec<(usize, R)> = std::thread::scope(|scope| {
+    let handles: Vec<_> = (0..workers)
+      .map(|_| {
+        scope.spawn(|| {
+          let mut mine = Vec::new();
+          loop {
+            let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let Some(item) = items.get(at) else { break };
+            mine.push((at, run(item)));
+          }
+          mine
+        })
+      })
+      .collect();
+    handles.into_iter().flat_map(|handle| handle.join().unwrap()).collect()
+  });
+  answers.sort_by_key(|(at, _)| *at);
+  answers.into_iter().map(|(_, answer)| answer).collect()
+}
+
 pub fn copy(from: &Path, to: &Path) {
   std::fs::create_dir_all(to).unwrap();
   for entry in std::fs::read_dir(from).unwrap().flatten() {

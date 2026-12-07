@@ -92,8 +92,8 @@ fn every_next_example_migrates_and_builds_to_the_outcome_it_is_held_to() {
   let mut examples: Vec<PathBuf> = std::fs::read_dir(root.join("next_examples")).unwrap().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
   examples.sort();
   let print_notes = std::env::var_os("CORPUS_NOTES").is_some_and(|v| v == "1");
-  let mut lines = Vec::new();
-  for example in &examples {
+  let lines: Vec<String> = corpus::each(&examples, |example| {
+    let mut lines = Vec::new();
     let apps = apps_in(example);
     if apps.is_empty() {
       lines.push(format!("{}\tno application", example.file_name().unwrap().to_string_lossy()));
@@ -121,7 +121,11 @@ fn every_next_example_migrates_and_builds_to_the_outcome_it_is_held_to() {
     };
     lines.push(format!("{name}\t{outcome}\tpages {}\tnotes {}", pages(&migrated), report.notes.len()));
     }
-  }
+    lines
+  })
+  .into_iter()
+  .flatten()
+  .collect();
   let _ = std::fs::remove_dir_all(&scratch);
   let actual = lines.join("\n") + "\n";
   let held_at = root.join("next_outcomes.txt");

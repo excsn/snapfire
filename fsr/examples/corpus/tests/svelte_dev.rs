@@ -55,20 +55,22 @@ fn every_svelte_example_builds_to_the_outcome_it_is_held_to() {
   let scratch = std::env::temp_dir().join(format!("fsr-svelte-corpus-{}", std::process::id()));
   let mut examples: Vec<PathBuf> = std::fs::read_dir(root.join("svelte_dev")).unwrap().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
   examples.sort();
-  let mut compiler: Option<Vec<u8>> = None;
-  let mut lines = Vec::new();
-  for example in &examples {
+  // The first build leaves the compiler in its application. Every other application is handed that copy.
+  let built = |example: &PathBuf, compiler: Option<&Vec<u8>>| {
     let app = app_of(root, example, &scratch);
-    if let Some(bytes) = &compiler {
+    if let Some(bytes) = compiler {
       std::fs::create_dir_all(app.join(COMPILER).parent().unwrap()).unwrap();
       std::fs::write(app.join(COMPILER), bytes).unwrap();
     }
-    lines.push(format!("{}\t{}", example.file_name().unwrap().to_string_lossy(), outcome(&app)));
-    if compiler.is_none() {
-      compiler = std::fs::read(app.join(COMPILER)).ok();
-    }
+    let line = format!("{}\t{}", example.file_name().unwrap().to_string_lossy(), outcome(&app));
+    let left = if compiler.is_none() { std::fs::read(app.join(COMPILER)).ok() } else { None };
     let _ = std::fs::remove_dir_all(app.parent().unwrap());
-  }
+    (line, left)
+  };
+  let (first, rest) = examples.split_first().unwrap();
+  let (line, compiler) = built(first, None);
+  let mut lines = vec![line];
+  lines.extend(corpus::each(rest, |example| built(example, compiler.as_ref()).0));
   let _ = std::fs::remove_dir_all(&scratch);
   let actual = lines.join("\n") + "\n";
   let held_at = root.join("svelte_outcomes.txt");
