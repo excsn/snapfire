@@ -86,6 +86,10 @@ pub static BOX_PROPS: &[Prop<BoxStyle>] = &[
     ]),
   },
   Prop {
+    name: "alignSelf",
+    value: Value::Words(&[("flex-start", |s| s.align_self = Some(Align::Start)), ("center", |s| s.align_self = Some(Align::Center)), ("flex-end", |s| s.align_self = Some(Align::End)), ("auto", |s| s.align_self = None)]),
+  },
+  Prop {
     name: "borderStyle",
     value: Value::Words(&[
       ("single", |s| s.border = Some(Border::Single)),
@@ -98,6 +102,10 @@ pub static BOX_PROPS: &[Prop<BoxStyle>] = &[
       ("arrow", |s| s.border = Some(Border::Arrow)),
     ]),
   },
+  Prop { name: "borderTop", value: Value::Flag(|s, on| s.border_off[0] = !on) },
+  Prop { name: "borderRight", value: Value::Flag(|s, on| s.border_off[1] = !on) },
+  Prop { name: "borderBottom", value: Value::Flag(|s, on| s.border_off[2] = !on) },
+  Prop { name: "borderLeft", value: Value::Flag(|s, on| s.border_off[3] = !on) },
   Prop { name: "borderColor", value: Value::Color(|s, c| s.border_color = c) },
   Prop { name: "overflow", value: Value::Words(&[("visible", |s| (s.overflow_x, s.overflow_y) = (false, false)), ("hidden", |s| (s.overflow_x, s.overflow_y) = (true, true))]) },
   Prop { name: "overflowX", value: Value::Words(&[("visible", |s| s.overflow_x = false), ("hidden", |s| s.overflow_x = true)]) },

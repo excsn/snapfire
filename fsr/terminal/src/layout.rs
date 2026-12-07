@@ -14,7 +14,8 @@ struct Leaf {
 }
 
 enum Kind {
-  Box { border: Option<Border>, color: CellStyle, clip: (bool, bool), offset: (i32, i32), id: Option<String> },
+  /// `sides` is the border's width on each side, 0 or 1: top, right, bottom, left.
+  Box { border: Option<Border>, sides: [i64; 4], color: CellStyle, clip: (bool, bool), offset: (i32, i32), id: Option<String> },
   Text(Leaf),
 }
 
@@ -106,7 +107,7 @@ fn add(tree: &mut TaffyTree<usize>, kinds: &mut Vec<(NodeId, Kind)>, node: &Node
     Node::Box(boxed) => {
       let children: Vec<NodeId> = boxed.children.iter().map(|child| add(tree, kinds, child)).collect();
       let s = &boxed.style;
-      let edge = if s.border.is_some() { 1.0 } else { 0.0 };
+      let sides: [i64; 4] = std::array::from_fn(|side| i64::from(s.border.is_some() && !s.border_off[side]));
       let cells = |v: [f32; 4]| Rect { top: length(v[0]), right: length(v[1]), bottom: length(v[2]), left: length(v[3]) };
       let style = Style {
         flex_direction: match s.direction {
@@ -118,7 +119,7 @@ fn add(tree: &mut TaffyTree<usize>, kinds: &mut Vec<(NodeId, Kind)>, node: &Node
         gap: Size { width: length(s.gap as f32), height: length(s.gap as f32) },
         padding: cells(s.padding),
         margin: Rect { top: LengthPercentageAuto::length(s.margin[0]), right: LengthPercentageAuto::length(s.margin[1]), bottom: LengthPercentageAuto::length(s.margin[2]), left: LengthPercentageAuto::length(s.margin[3]) },
-        border: Rect { top: length(edge), right: length(edge), bottom: length(edge), left: length(edge) },
+        border: Rect { top: length(sides[0] as f32), right: length(sides[1] as f32), bottom: length(sides[2] as f32), left: length(sides[3] as f32) },
         size: Size { width: dimension(s.width), height: dimension(s.height) },
         flex_grow: s.grow,
         flex_shrink: s.shrink.unwrap_or(1.0),
@@ -140,11 +141,17 @@ fn add(tree: &mut TaffyTree<usize>, kinds: &mut Vec<(NodeId, Kind)>, node: &Node
           Some(Align::Center) => AlignItems::CENTER,
           Some(Align::End) => AlignItems::FLEX_END,
         },
+        align_self: s.align_self.map(|own| match own {
+          Align::Stretch => AlignItems::STRETCH,
+          Align::Start => AlignItems::FLEX_START,
+          Align::Center => AlignItems::CENTER,
+          Align::End => AlignItems::FLEX_END,
+        }),
         ..Default::default()
       };
       let id = tree.new_with_children(style, &children).expect("a box");
       let color = CellStyle { color: s.border_color, ..CellStyle::default() };
-      kinds.push((id, Kind::Box { border: s.border, color, clip: (s.overflow_x, s.overflow_y), offset: s.content_offset, id: boxed.id.clone() }));
+      kinds.push((id, Kind::Box { border: s.border, sides, color, clip: (s.overflow_x, s.overflow_y), offset: s.content_offset, id: boxed.id.clone() }));
       id
     }
   }
@@ -167,35 +174,46 @@ fn draw(tree: &TaffyTree<usize>, id: NodeId, at: (f32, f32), clip: Clip, kinds: 
         }
       }
     }
-    Some(Kind::Box { border, color, clip: (cut_x, cut_y), offset, id: named }) => {
-      let edge = i64::from(border.is_some());
+    Some(Kind::Box { border, sides: [above, right, below, before], color, clip: (cut_x, cut_y), offset, id: named }) => {
+      let (above, right, below, before) = (*above, *right, *below, *before);
       if let Some(name) = named {
         let cells = |n: i64| n.clamp(0, i64::from(u16::MAX)) as u16;
         let place = |n: f32| n.round() as i32;
-        metrics.push((name.clone(), Metrics { width: cells(w), height: cells(h), left: place(layout.location.x), top: place(layout.location.y), client_width: cells(w - 2 * edge), client_height: cells(h - 2 * edge) }));
+        metrics.push((name.clone(), Metrics { width: cells(w), height: cells(h), left: place(layout.location.x), top: place(layout.location.y), client_width: cells(w - before - right), client_height: cells(h - above - below) }));
       }
-      if let Some(border) = border.filter(|_| w >= 2 && h >= 2) {
+      if let Some(border) = border.filter(|_| w >= before + right && h >= above + below) {
         let [tl, tr, bl, br, top_edge, bottom_edge, left_edge, right_edge] = border.glyphs();
-        for column in left + 1..left + w - 1 {
-          clip.put(frame, column, top, top_edge, *color);
-          clip.put(frame, column, top + h - 1, bottom_edge, *color);
+        // A corner is drawn where both of its sides are on. With one of them off the other side's line runs to the end.
+        for (on, row, edge, corners) in [(above, top, top_edge, (tl, tr)), (below, top + h - 1, bottom_edge, (bl, br))] {
+          if on == 0 {
+            continue;
+          }
+          for column in left + before..left + w - right {
+            clip.put(frame, column, row, edge, *color);
+          }
+          if before == 1 {
+            clip.put(frame, left, row, corners.0, *color);
+          }
+          if right == 1 {
+            clip.put(frame, left + w - 1, row, corners.1, *color);
+          }
         }
-        for row in top + 1..top + h - 1 {
-          clip.put(frame, left, row, left_edge, *color);
-          clip.put(frame, left + w - 1, row, right_edge, *color);
+        for row in top + above..top + h - below {
+          if before == 1 {
+            clip.put(frame, left, row, left_edge, *color);
+          }
+          if right == 1 {
+            clip.put(frame, left + w - 1, row, right_edge, *color);
+          }
         }
-        clip.put(frame, left, top, tl, *color);
-        clip.put(frame, left + w - 1, top, tr, *color);
-        clip.put(frame, left, top + h - 1, bl, *color);
-        clip.put(frame, left + w - 1, top + h - 1, br, *color);
       }
       if *cut_x {
-        inner.x1 = inner.x1.max(left + edge);
-        inner.x2 = inner.x2.min(left + w - edge);
+        inner.x1 = inner.x1.max(left + before);
+        inner.x2 = inner.x2.min(left + w - right);
       }
       if *cut_y {
-        inner.y1 = inner.y1.max(top + edge);
-        inner.y2 = inner.y2.min(top + h - edge);
+        inner.y1 = inner.y1.max(top + above);
+        inner.y2 = inner.y2.min(top + h - below);
       }
       shift = (offset.0 as f32, offset.1 as f32);
     }

@@ -77,7 +77,7 @@ Ink's `Box`. `Debug`, `Clone`, `Default`.
 
 Ink's `Box` props, in cells. `Debug`, `Clone`, `Default`.
 
-* `pub struct BoxStyle { pub direction: Direction, pub gap: u16, pub padding: [f32; 4], pub margin: [f32; 4], pub width: Option<Extent>, pub height: Option<Extent>, pub grow: f32, pub shrink: Option<f32>, pub basis: Option<Extent>, pub justify: Option<Justify>, pub align: Option<Align>, pub border: Option<Border>, pub border_color: Option<Color>, pub overflow_x: bool, pub overflow_y: bool, pub content_offset: (i32, i32) }`
+* `pub struct BoxStyle { pub direction: Direction, pub gap: u16, pub padding: [f32; 4], pub margin: [f32; 4], pub width: Option<Extent>, pub height: Option<Extent>, pub grow: f32, pub shrink: Option<f32>, pub basis: Option<Extent>, pub justify: Option<Justify>, pub align: Option<Align>, pub border: Option<Border>, pub border_off: [bool; 4], pub border_color: Option<Color>, pub align_self: Option<Align>, pub overflow_x: bool, pub overflow_y: bool, pub content_offset: (i32, i32) }`
 * `padding` and `margin` are top, right, bottom and left, fractions allowed. Each box's position is rounded to whole cells.
 * `shrink` is 1 when `None`. `basis` is `auto` when `None`.
 * A border takes one cell on each side.
@@ -267,8 +267,9 @@ What a prop's value is and what it sets.
   * `padding`, `paddingX`, `paddingY`, `paddingTop`, `paddingRight`, `paddingBottom`, `paddingLeft` and the same `margin` forms.
   * `width`, `height`, `flexGrow`, `flexShrink` and `flexBasis`.
   * `justifyContent` (`flex-start`, `center`, `flex-end`, `space-between`, `space-around`, `space-evenly`).
-  * `alignItems` (`flex-start`, `center`, `flex-end`, `stretch`).
+  * `alignItems` (`flex-start`, `center`, `flex-end`, `stretch`) and `alignSelf` (`flex-start`, `center`, `flex-end`, `auto`).
   * `borderStyle` (`single`, `double`, `round`, `bold`, `singleDouble`, `doubleSingle`, `classic`, `arrow`) and `borderColor`.
+  * `borderTop`, `borderRight`, `borderBottom` and `borderLeft`: a side written `false` is not drawn and takes no room. A corner is drawn where both of its sides are on.
   * `overflow`, `overflowX` and `overflowY` (`visible`, `hidden`).
   * `contentOffsetX` and `contentOffsetY`.
   * `aria-label`, `aria-hidden`, `aria-role` and `aria-state`, drawn as nothing.

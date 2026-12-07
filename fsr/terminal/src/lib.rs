@@ -123,7 +123,11 @@ pub struct BoxStyle {
   pub justify: Option<Justify>,
   pub align: Option<Align>,
   pub border: Option<Border>,
+  /// The sides of the border that are off, as Ink's `borderTop`, `borderRight`, `borderBottom` and `borderLeft` written `false`: top, right, bottom, left. A side that is off is not drawn and takes no room.
+  pub border_off: [bool; 4],
   pub border_color: Option<Color>,
+  /// Ink's `alignSelf`; `None` is `auto`.
+  pub align_self: Option<Align>,
   /// Whether what overflows the box is cut at its inner border edge, across and down, as Ink's `overflowX` and `overflowY` set to `hidden`.
   pub overflow_x: bool,
   pub overflow_y: bool,

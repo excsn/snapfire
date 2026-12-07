@@ -106,3 +106,27 @@ fn a_hidden_overflow_clips_at_the_border_and_a_content_offset_scrolls_what_it_sh
   assert_eq!(metrics("view"), snapfire_fsr_terminal::Metrics { width: 6, height: 4, left: 0, top: 0, client_width: 4, client_height: 2 });
   assert_eq!(metrics("content"), snapfire_fsr_terminal::Metrics { width: 4, height: 5, left: 1, top: 1, client_width: 4, client_height: 5 });
 }
+
+#[test]
+fn a_border_draws_only_the_sides_left_on_and_takes_room_only_for_those() {
+  let drawn = |sides: &str| snapfire_fsr_terminal::render(&snapfire_fsr_terminal::from_markup(&format!("<ink-box><ink-box border-style=\"single\" {sides}><ink-text>hi</ink-text></ink-box></ink-box>")).unwrap(), 10).lines();
+  assert_eq!(drawn(""), ["┌──┐", "│hi│", "└──┘"]);
+  assert_eq!(drawn("border-top=\"false\" border-left=\"false\""), ["hi│", "──┘"], "no corner where a side is off");
+  assert_eq!(drawn("border-bottom=\"false\" border-right=\"false\""), ["┌──", "│hi"]);
+  assert_eq!(drawn("border-left=\"false\" border-right=\"false\""), ["──", "hi", "──"]);
+  assert_eq!(drawn("border-top=\"false\" border-bottom=\"false\" border-right=\"false\""), ["│hi"]);
+  assert_eq!(drawn("border-top=\"true\" border-bottom=\"false\""), ["┌──┐", "│hi│"]);
+}
+
+#[test]
+fn align_self_places_one_child_across_its_parent() {
+  let drawn = |own: &str| snapfire_fsr_terminal::render(&snapfire_fsr_terminal::from_markup(&format!("<ink-box flex-direction=\"column\" width=\"7\"><ink-text>ab</ink-text><ink-box {own}><ink-text>c</ink-text></ink-box></ink-box>")).unwrap(), 10).lines();
+  assert_eq!(drawn(""), ["ab", "c"]);
+  assert_eq!(drawn("align-self=\"flex-end\""), ["ab", "      c"]);
+  assert_eq!(drawn("align-self=\"center\""), ["ab", "   c"]);
+  assert_eq!(drawn("align-self=\"flex-start\""), ["ab", "c"]);
+  let declared = snapfire_fsr_terminal::prop_declarations();
+  for line in ["  borderTop?: boolean;", "  borderLeft?: boolean;", "  alignSelf?: \"flex-start\" | \"center\" | \"flex-end\" | \"auto\";"] {
+    assert!(declared.lines().any(|held| held == line), "{line} in\n{declared}");
+  }
+}
