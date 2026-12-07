@@ -55,6 +55,21 @@ fn a_census_of_applications_that_lower_says_so() {
 }
 
 #[test]
+fn a_detailed_census_says_under_each_place_what_was_refused_there_by_name() {
+  let mut census = census::Census::default();
+  census.apps = 1;
+  for (at, message) in [("a.ts:1:1", "a call to `one`, which the build cannot follow"), ("b.ts:2:2", "a call to `two`, which the build cannot follow"), ("c.ts:3:3", "no names")] {
+    let seen = census::Sighting::new("app", at, message);
+    census.refused.entry(census::cause_of(message)).or_default().push(seen);
+  }
+  let detailed = census.detailed();
+  assert!(detailed.contains("a.ts:1:1  app\n                  a call to `one`, which the build cannot follow\n"), "{detailed}");
+  assert!(detailed.contains("b.ts:2:2  app\n                  a call to `two`, which the build cannot follow\n"), "{detailed}");
+  assert!(detailed.contains("c.ts:3:3  app\n") && detailed.matches("no names").count() == 1, "a message with no name is its cause, written once: {detailed}");
+  assert!(!census.listing(usize::MAX).contains("`one`"), "the plain listing keeps to causes");
+}
+
+#[test]
 fn a_cause_counts_one_construct_under_any_name() {
   assert_eq!(census::cause_of("`total` is not bound here"), "`…` is not bound here");
   assert_eq!(census::cause_of("`a` as a whole; read `b`"), "`…` as a whole; read `…`");
@@ -99,7 +114,7 @@ fn a_census_of_a_terminal_application_names_every_statement_a_handler_refuses() 
   let dir = root.join("app");
   let files = [
     ("config/app.toml", "[app]\nruns = \"terminal\"\n"),
-    ("app/routes/page.tsx", "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page() {\n  const [n, setN] = useState(0);\n  useInput((input) => {\n    for (;;) {}\n    const xs = [n];\n    xs[0] = 2;\n    if (input === \"a\") {\n      missing();\n    }\n    const got = absent();\n    setN(got + xs[0]);\n  });\n  return <Text>{n}</Text>;\n}\n"),
+    ("app/routes/page.tsx", "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page() {\n  const [n, setN] = useState(0);\n  useInput((input) => {\n    outer: n;\n    const xs = [n];\n    debugger;\n    if (input === \"a\") {\n      missing();\n    }\n    const got = absent();\n    setN(got + xs[0]);\n  });\n  return <Text>{n}</Text>;\n}\n"),
   ];
   for (name, source) in files {
     let path = root.join(name);

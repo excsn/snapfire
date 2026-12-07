@@ -18,6 +18,12 @@ pub struct Sighting {
   pub message: String,
 }
 
+impl Sighting {
+  pub fn new(app: impl Into<String>, at: impl Into<String>, message: impl Into<String>) -> Self {
+    Self { app: app.into(), at: at.into(), message: message.into() }
+  }
+}
+
 /// Every cause met, keyed by the cause with each backticked name written `…`,
 /// so one construct met under different names counts once.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -93,7 +99,7 @@ pub fn cause_of(message: &str) -> String {
 
 impl fmt::Display for Census {
   fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    self.write(f, 3)
+    self.write(f, 3, false)
   }
 }
 
@@ -101,11 +107,18 @@ impl Census {
   /// The census as `fsr census` prints it, each cause followed by the first `places` places it was met.
   pub fn listing(&self, places: usize) -> String {
     let mut out = String::new();
-    self.write(&mut out, places).expect("a string takes every write");
+    self.write(&mut out, places, false).expect("a string takes every write");
     out
   }
 
-  fn write(&self, f: &mut impl fmt::Write, places: usize) -> fmt::Result {
+  /// The census with every place listed. A place whose message names something is followed by that message, which the cause writes as `…`.
+  pub fn detailed(&self) -> String {
+    let mut out = String::new();
+    self.write(&mut out, usize::MAX, true).expect("a string takes every write");
+    out
+  }
+
+  fn write(&self, f: &mut impl fmt::Write, places: usize, named: bool) -> fmt::Result {
     writeln!(f, "census of {} application{}", self.apps, if self.apps == 1 { "" } else { "s" })?;
     let kinds = [("refused", &self.refused), ("client", &self.client), ("foreign", &self.foreign)];
     for (kind, causes) in kinds {
@@ -116,6 +129,9 @@ impl Census {
         writeln!(f, "{label:<9} {:>4}  {cause}", sightings.len())?;
         for sighting in sightings.iter().take(places) {
           writeln!(f, "{:<16}{}  {}", "", sighting.at, sighting.app)?;
+          if named && sighting.message != **cause {
+            writeln!(f, "{:<18}{}", "", sighting.message)?;
+          }
         }
         if sightings.len() > places {
           writeln!(f, "{:<16}and {} more", "", sightings.len() - places)?;

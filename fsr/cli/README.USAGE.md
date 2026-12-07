@@ -2398,10 +2398,16 @@ client       1  the `…` operator
 
 A name in backticks counts as `…`, so `slugify` and `titleCase` unbound in two loaders are one cause seen twice. `refused` is what a build stops on, `client` a component left to the browser and `foreign` one another framework renders. An application that lowers whole prints `every module lowered`.
 
-A cause is followed by the first three places it was met. `--all` lists every place:
+A cause is followed by the first three places it was met. `--all` lists every place. A place whose message names something is followed by that message, since the cause writes each name as `…`:
 
 ```
 $ fsr census --all app
+census of 1 application
+refused      2  a call to `…`, which the build cannot follow
+                src/ui/App.tsx:137:15  app
+                  a call to `restore`, which the build cannot follow
+                src/ui/Misc.tsx:786:13  app
+                  a call to `setWarning`, which the build cannot follow
 ```
 
 A terminal application has no browser to leave a component to, so a component that does not lower is `refused`. The census names every such component. Inside a component it names every statement a handler refuses, each once: it passes over the statement and reads the rest of the handler. A component stopped by something outside its handlers is named for that one thing.
