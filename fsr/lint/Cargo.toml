@@ -1,6 +1,6 @@
 [package]
 name = "snapfire_fsr_lint"
-version = "0.1.2"
+version = "0.1.3"
 include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/README.USAGE.md", "/API_REFERENCE.md", "/LICENSE"]
 description = "FSR's own lint rules and base levels for snapfire_lint, which fsr lint runs."
 
