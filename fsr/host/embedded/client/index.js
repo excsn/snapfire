@@ -3,7 +3,7 @@ export { action, ActionFailure, upload } from "./actions.js";
 export { answer, AuthFailure, enrol, signIn } from "./auth.js";
 export { adopt, clear, derive, get, key, optimistic, reset, seed, set, snapshot, subscribe, transaction } from "./store.js";
 export { adoptCatalog, adoptLocale, catalog, currentLocale, setCatalog, setLocale, subscribeLocale, subscribeMessages } from "./locale.js";
-export { decodeNode, linesOf, parsePayload, parseRow } from "./reader.js";
+export { decodeNode, linesOf, parsePayload, parseRow, rowsOf } from "./reader.js";
 export { nodeToHtml, renderSegment } from "./render.js";
 export { loadDeclaredScripts, loadMarkedScript, loadScript } from "./script.js";
 export { applyHead, clearRouterCache, currentAddressPath, currentDocumentPath, enableNavigation, localePath, markLinks, navigate, pendingLink, prefetch, refresh, subscribePendingLink } from "./navigator.js";

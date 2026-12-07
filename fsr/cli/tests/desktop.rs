@@ -138,25 +138,6 @@ fn the_cookie_file_lives_in_each_platforms_data_directory() {
 }
 
 #[test]
-fn the_scheme_limits_name_every_route_that_streams() {
-  let manifest = snapfire_fsr_plan::Manifest::from_text(
-    r#"(plan 2)
-(route / (node 0 routes/page.tsx#default))
-(route /cart
-  (node 0
-    shell#document
-    (slot content
-      (node 1 routes/cart/page.tsx#default (deferred) (fallback routes/cart/loading.tsx#default)))))
-"#,
-  )
-  .unwrap();
-  let limits = desktop::scheme_limits(&manifest);
-  assert!(limits.iter().any(|line| line.contains("/cart") && line.contains("loading")), "{limits:?}");
-  assert!(!limits.iter().any(|line| line.contains("`/`")), "{limits:?}");
-  assert!(!limits.iter().any(|line| line.contains("live") || line.contains("socket")), "live topics and sockets reach a scheme window over its bridge: {limits:?}");
-}
-
-#[test]
 fn a_redirect_answering_a_navigation_reaches_the_window_as_a_page_that_replaces_itself() {
   let redirect = || http::Response::builder().status(303).header("location", "/?q=\"x\"&a=<b>").header("set-cookie", "sf_state=1").body(Vec::new()).unwrap();
   let page = desktop::followable(redirect(), true);

@@ -94,12 +94,7 @@ fn scheming(app: &Path, options: ServeOptions, cookies: snapfire_fsr_host::confi
   } else {
     print!("{}", host.report().brief());
   }
-  let plan = app.join(crate::PLAN_FILE);
-  let manifest = std::fs::read_to_string(&plan).ok().and_then(|text| snapfire_fsr_plan::Manifest::from_text(&text).ok());
   println!("fsr window on {} through the host in process, with no port", crate::desktop::SCHEME_URL);
-  for limit in manifest.as_ref().map(crate::desktop::scheme_limits).unwrap_or_default() {
-    println!("  scheme: {limit}");
-  }
   let name = crate::desktop::name(app);
   let file = match cookies {
     snapfire_fsr_host::config::DesktopCookies::Memory => None,

@@ -48,6 +48,8 @@ snapfire_fsr_test_internal = { path = "../test_internal" }
 snapfire_fsr_desktop = { path = ".", features = ["ws"] }
 snapfire_fsr_host = { workspace = true, features = ["intl_compiled"] }
 snapfire_fsr_core.workspace = true
+snapfire_fsr_service.workspace = true
+tokio = { version = "1", features = ["sync"] }
 rquickjs = { version = "0.15", features = ["loader"] }
 
 [[bin]]

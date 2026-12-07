@@ -2,7 +2,7 @@ import { loadMarkedScript } from "./script.js";
 import { addStyles, discard, keptBy, loadEntry, mountedIsland, owned, patchIsland, pruneStyles, release, remount, resume, scan } from "./boot.js";
 import { filledPlaces, placedPieces, recordFilled } from "./places.js";
 import { catalog, currentLocale, setCatalog, setLocale } from "./locale.js";
-import { linesOf, parseRow } from "./reader.js";
+import { parseRow, rowsOf } from "./reader.js";
 import { CHILDREN_ATTR, childrenOf, escapeKey, markupOf, nodeToHtml, PLACED_ATTR, PLACED_END, PLACED_ISLAND, PLACED_OPEN, PLACED_TO, propsScript, regionSources, renderSegment, subtreeAt } from "./render.js";
 import { parsed, previousMarker, previousRegion, readyRecords, recordMarker, recordMorphed, recordWritten } from "./rendered.js";
 import { morphElement, morphNodes } from "./server.js";
@@ -834,16 +834,17 @@ function fetchFeed(url, headers) {
     void (async ()=>{
         let res;
         try {
-            res = await fetch(payloadUrl(url), {
-                headers
-            });
+            res = await rowsOf(payloadUrl(url), headers);
             feed.status = res.status;
             feed.route = res.headers.get("x-sf-route");
             feed.trace = res.headers.get("x-sf-trace");
             const payload = res.ok || (res.headers.get("content-type") ?? "").includes("x-sf-payload");
             feed.open(payload);
-            if (!payload) return;
-            for await (const line of linesOf(res))feed.push(line);
+            if (!payload) {
+                res.cancel();
+                return;
+            }
+            for await (const line of res.lines)feed.push(line);
         } catch  {
             if (!res) feed.unreachable = true;
         } finally{

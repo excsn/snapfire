@@ -156,6 +156,33 @@ export function parseRow(line: string): Row {
   }
 }
 
+/** Cuts text that arrives in pieces at newlines: empty lines skipped, an unterminated last line flushed when the pieces end. */
+async function* cut(chunks: AsyncIterable<string>): AsyncGenerator<string> {
+  let carry = "";
+  for await (const chunk of chunks) {
+    carry += chunk;
+    let at = carry.indexOf("\n");
+    while (at !== -1) {
+      const line = carry.slice(0, at);
+      carry = carry.slice(at + 1);
+      if (line.length > 0) yield line;
+      at = carry.indexOf("\n");
+    }
+  }
+  if (carry.length > 0) yield carry;
+}
+
+async function* decoded(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  for (;;) {
+    const { done, value } = await reader.read();
+    const text = done ? decoder.decode() : decoder.decode(value, { stream: true });
+    if (text.length > 0) yield text;
+    if (done) return;
+  }
+}
+
 /** The rows of a response body as they arrive: the byte stream decoded and cut at newlines, empty lines skipped, an unterminated last line flushed when the stream ends. A response without a body stream yields the whole text's rows at once. */
 export async function* linesOf(res: Response): AsyncGenerator<string> {
   const body = res.body;
@@ -165,22 +192,37 @@ export async function* linesOf(res: Response): AsyncGenerator<string> {
     }
     return;
   }
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let carry = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    carry += done ? decoder.decode() : decoder.decode(value, { stream: true });
-    let cut = carry.indexOf("\n");
-    while (cut !== -1) {
-      const line = carry.slice(0, cut);
-      carry = carry.slice(cut + 1);
-      if (line.length > 0) yield line;
-      cut = carry.indexOf("\n");
-    }
-    if (done) break;
+  yield* cut(decoded(body));
+}
+
+/** A response whose rows are read as they arrive. */
+export interface Rows {
+  status: number;
+  ok: boolean;
+  headers: { get(name: string): string | null };
+  lines: AsyncGenerator<string>;
+  /** Lets go of the body without reading the rest of it. */
+  cancel(): void;
+}
+
+/** What a desktop window answers a body it carries with. */
+interface Carried {
+  status: number;
+  ok: boolean;
+  headers: { get(name: string): string | null };
+  chunks: AsyncIterable<string>;
+  cancel(): void;
+}
+
+/** Asks for `url` and answers once the response's status and headers are known, with its rows arriving as the body is written. A desktop window that serves the application over its own scheme answers a fetch with the whole body at once, so there the window carries the body itself. */
+export async function rowsOf(url: string, headers: Record<string, string> = {}): Promise<Rows> {
+  const carried = (globalThis as { __sfDesktop?: { stream?: (url: string, headers: Record<string, string>) => Promise<Carried> } }).__sfDesktop?.stream;
+  if (carried) {
+    const res = await carried(url, headers);
+    return { status: res.status, ok: res.ok, headers: res.headers, lines: cut(res.chunks), cancel: () => res.cancel() };
   }
-  if (carry.length > 0) yield carry;
+  const res = await fetch(url, { headers });
+  return { status: res.status, ok: res.ok, headers: res.headers, lines: linesOf(res), cancel: () => void res.body?.cancel().catch(() => {}) };
 }
 
 /** Parses a complete wire response, whatever order its rows came in. Throws when no `N` row was present. */

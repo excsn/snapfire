@@ -1,10 +1,13 @@
 //! `[desktop] serve = "scheme"`: the window's `app://` requests answered by a
 //! host in process, with no port.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use bytes::Bytes;
+use fibre::mpsc;
 use http::HeaderValue;
 use http::header::{COOKIE, HOST, SET_COOKIE};
 use http_body_util::BodyExt;
@@ -37,9 +40,12 @@ impl Handler {
     (self.answer)(request, respond);
   }
 
-  /// The sockets and event streams of the host behind this handler, which reach the page as the scripts handed to `emit`. `None` for a handler over no host.
+  /// The sockets, event streams and streamed bodies of the host behind this handler, which reach the page as the scripts handed to `emit`. Once taken, the window's navigation to a document behind a loading boundary is answered with its first frame and the rest is kept for the page to ask for. `None` for a handler over no host.
   pub fn pushes(&self, emit: impl Fn(String) + Send + Sync + 'static) -> Option<crate::Pushes> {
-    self.served.clone().map(|served| crate::Pushes::new(served, Arc::new(emit)))
+    self.served.clone().map(|served| {
+      served.carrying.store(true, Ordering::Release);
+      crate::Pushes::new(served, Arc::new(emit))
+    })
   }
 }
 
@@ -50,6 +56,10 @@ pub(crate) struct Served {
   jar: Mutex<CookieJar>,
   file: Option<PathBuf>,
   pub(crate) log: bool,
+  /// Whether something carries what this handler keeps to the page.
+  carrying: AtomicBool,
+  /// What each document answered in part goes on to write, by its path and query.
+  rest: Mutex<HashMap<String, mpsc::UnboundedAsyncReceiver<String>>>,
 }
 
 fn now() -> u64 {
@@ -57,6 +67,14 @@ fn now() -> u64 {
 }
 
 impl Served {
+  /// What the document at `path` goes on to write, once. What other documents left unread is let go.
+  pub(crate) fn rest(&self, path: &str) -> Option<mpsc::UnboundedAsyncReceiver<String>> {
+    let mut kept = self.rest.lock();
+    let mine = kept.remove(path);
+    kept.clear();
+    mine
+  }
+
   /// `request` as the host reads it, with the cookies held now.
   pub(crate) fn outgoing(&self, request: http::Request<Vec<u8>>) -> http::Request<Bytes> {
     let cookie = self.jar.lock().header(now());
@@ -224,15 +242,38 @@ pub fn cookie_file(name: &str) -> Option<PathBuf> {
 /// the jar held in memory or in `cookies`. `log` prints a line per request.
 pub fn scheme(host: Arc<Host>, runtime: tokio::runtime::Handle, cookies: Option<PathBuf>, log: bool) -> Handler {
   let jar = Mutex::new(cookies.as_deref().map(|file| CookieJar::load(file, now())).unwrap_or_default());
-  let served = Arc::new(Served { host, runtime, jar, file: cookies, log });
+  let served = Arc::new(Served { host, runtime, jar, file: cookies, log, carrying: AtomicBool::new(false), rest: Mutex::default() });
   let answering = served.clone();
   let answer: Answer = Arc::new(move |request, respond| {
     let served = answering.clone();
     answering.runtime.spawn(async move {
       let navigation = request.headers().get(http::header::ACCEPT).and_then(|value| value.to_str().ok()).is_some_and(|accept| accept.starts_with("text/html"));
-      let (parts, body) = served.ask(request).await.into_parts();
+      let path = request.uri().path_and_query().map_or("/", |path| path.as_str()).to_owned();
+      let (parts, mut body) = served.ask(request).await.into_parts();
       if streams(&parts.headers) {
         respond(http::Response::builder().status(http::StatusCode::NO_CONTENT).body(Vec::new()).unwrap_or_default());
+        return;
+      }
+      if navigation && parts.extensions.get::<snapfire_fsr_host::Fills>().is_some() && served.carrying.load(Ordering::Acquire) {
+        let mut document = Vec::new();
+        while let Some(Ok(frame)) = body.frame().await {
+          if let Ok(data) = frame.into_data() {
+            document = data.to_vec();
+            break;
+          }
+        }
+        let (mut fills, rest) = mpsc::unbounded();
+        served.rest.lock().insert(path, rest.to_async());
+        served.runtime.spawn(async move {
+          while let Some(Ok(frame)) = body.frame().await {
+            if let Ok(data) = frame.into_data()
+              && fills.send(String::from_utf8_lossy(&data).into_owned()).is_err()
+            {
+              break;
+            }
+          }
+        });
+        respond(followable(http::Response::from_parts(parts, document), navigation));
         return;
       }
       let body = match body.collect().await {

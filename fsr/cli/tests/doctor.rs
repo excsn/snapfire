@@ -50,12 +50,12 @@ fn a_healthy_application_reports_nothing() {
   let dir = app("", &[]);
   let out = doctor::run(&dir).expect("runs");
   assert!(out.is_clean(), "{out}");
-  assert_eq!(out.clean.len(), 22, "{out}");
+  assert_eq!(out.clean.len(), 21, "{out}");
   assert!(out.to_string().contains("nothing to report"), "{out}");
 }
 
 #[test]
-fn a_scheme_window_over_a_route_that_streams_is_reported() {
+fn a_scheme_window_over_a_route_that_streams_is_no_finding() {
   let plan = snapfire_fsr_plan::Manifest::from_text(
     r#"(plan 2)
 (route /cart
@@ -68,10 +68,9 @@ fn a_scheme_window_over_a_route_that_streams_is_reported() {
   .unwrap()
   .to_sexpr();
   let scheme = app("[desktop]\nserve = \"scheme\"\n", &[("app/generated/plan.sexp", &plan)]);
-  assert_eq!(findings(&scheme), vec!["desktop"]);
-  assert!(report(&scheme).contains("/cart"), "{}", report(&scheme));
+  assert!(findings(&scheme).is_empty(), "a scheme window streams such a route: {}", report(&scheme));
   let loopback = app("[desktop]\nname = \"Shop\"\n", &[("app/generated/plan.sexp", &plan)]);
-  assert!(!findings(&loopback).contains(&"desktop".to_owned()), "{}", report(&loopback));
+  assert!(findings(&loopback).is_empty(), "{}", report(&loopback));
 }
 
 #[test]
@@ -253,7 +252,7 @@ fn several_findings_are_all_reported_and_counted() {
   );
   let out = doctor::run(&dir).expect("runs");
   assert_eq!(out.findings.iter().map(|f| f.check).collect::<Vec<_>>(), vec!["canonical", "locales", "render"]);
-  assert!(out.to_string().contains("3 of 22 checks"), "{out}");
+  assert!(out.to_string().contains("3 of 21 checks"), "{out}");
   assert!(!out.is_clean());
 }
 

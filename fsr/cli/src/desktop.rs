@@ -1,6 +1,6 @@
 //! `--desktop`: the window `snapfire_fsr_desktop` opens, and what the CLI
-//! decides about it: the address a loopback window opens, the application's
-//! name and what a scheme window takes away.
+//! decides about it: the address a loopback window opens and the
+//! application's name.
 
 use std::net::{IpAddr, ToSocketAddrs};
 use std::path::Path;
@@ -41,9 +41,4 @@ pub fn name(app: &Path) -> String {
 pub fn size(app: &Path) -> WindowSize {
   let root = crate::serve::project_root(app);
   Config::load(&root).ok().and_then(|config| config.desktop).map_or_else(WindowSize::default, |desktop| WindowSize::from_section(&desktop))
-}
-
-/// What `[desktop] serve = "scheme"` takes away from this application.
-pub fn scheme_limits(manifest: &snapfire_fsr_plan::Manifest) -> Vec<String> {
-  crate::doctor::streaming_routes(manifest).iter().map(|pattern| format!("`{pattern}` has a loading boundary; it arrives whole once its loader finishes")).collect()
 }

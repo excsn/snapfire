@@ -15,11 +15,37 @@ use snapfire_fsr_host::{Host, HostBuilder};
 const PLAN: &str = r#"(plan 2)
 (route /
   (node 0 shell#document (slot content (node 1 routes/index/page.tsx#default))))
+(route /shelf
+  (node 0
+    shell#document
+    (slot content
+      (node 1
+        routes/layout.tsx#default
+        (slot content (node 2 routes/shelf/page.tsx#default))
+        (slot late
+          (node 3
+            routes/slots/late/page.tsx#default
+            (source shelf.late)
+            (deferred)
+            (fallback routes/slots/late/loading.tsx#default)))
+        (slot later
+          (node 4
+            routes/slots/later/page.tsx#default
+            (source shelf.later)
+            (deferred)
+            (fallback routes/slots/later/loading.tsx#default)))))))
+(source shelf.late lowered (module routes/slots/late/page.loader.ts) (body (ret (obj (day (call shop late))))))
+(source shelf.later lowered (module routes/slots/later/page.loader.ts) (body (ret (obj (day (call shop later))))))
 (action room.enter
   lowered
   (module routes/index/actions.ts)
   (body (session-set room () (. (input) room)) (ret (session room))))
 "#;
+
+const CONTRACT: &str = r#"{
+  "types": {},
+  "services": { "shop": { "methods": { "late": { "params": [], "returns": "str" }, "later": { "params": [], "returns": "str" } } } }
+}"#;
 
 static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
@@ -27,8 +53,9 @@ fn app() -> PathBuf {
   let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
   let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-desktop-push-{}-{next}", std::process::id()));
   let _ = std::fs::remove_dir_all(&dir);
-  std::fs::create_dir_all(dir.join("generated")).unwrap();
+  std::fs::create_dir_all(dir.join("generated/contracts")).unwrap();
   std::fs::write(dir.join("generated/plan.sexp"), PLAN).unwrap();
+  std::fs::write(dir.join("generated/contracts/shop.json"), CONTRACT).unwrap();
   std::fs::write(dir.join("importmap.json"), r#"{"imports":{}}"#).unwrap();
   std::fs::write(dir.join("app.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"test-key\"\nttl = \"10m\"\n").unwrap();
   dir
@@ -90,6 +117,15 @@ impl Window {
     }
   }
 
+  /// The status and text the window's own navigation to `path` is answered with.
+  fn navigate(&self, path: &str) -> (u16, String) {
+    let (answered, answer) = std::sync::mpsc::channel();
+    let request = http::Request::get(format!("app://localhost{path}")).header("accept", "text/html,application/xhtml+xml,*/*;q=0.8").body(Vec::new()).unwrap();
+    self.handler.answer(request, Box::new(move |response| drop(answered.send(response))));
+    let response = answer.recv_timeout(PATIENCE).expect("the navigation is answered while its loaders are still running");
+    (response.status().as_u16(), String::from_utf8_lossy(response.body()).into_owned())
+  }
+
   /// The status and text a request through the scheme handler answers with.
   fn over_http(&self, method: &str, path: &str, body: &str) -> (u16, String) {
     let (answered, answer) = std::sync::mpsc::channel();
@@ -103,13 +139,25 @@ impl Window {
 const DOCUMENT: &str = r#"
 globalThis.window = globalThis;
 window.top = window;
+globalThis.location = { pathname: "__PATH__", search: "__SEARCH__" };
+const __loaded = [];
+globalThis.document = {
+  readyState: "loading",
+  addEventListener: (type, run) => { if (type === "DOMContentLoaded") __loaded.push(run); },
+  querySelectorAll: () => [],
+  querySelector: () => null,
+  getElementById: () => null,
+  createRange: () => ({ createContextualFragment: (markup) => ({ markup }) }),
+  body: { appendChild: (piece) => { t.appended.push(piece.markup); } },
+};
+globalThis.__parsed = () => { document.readyState = "interactive"; for (const run of __loaded.splice(0)) run(); };
 window.ipc = { postMessage: (message) => __post(message) };
 let __timer = 0;
 const __timers = new Map();
 globalThis.setTimeout = (run) => { __timers.set(++__timer, run); return __timer; };
 globalThis.clearTimeout = (id) => { __timers.delete(id); };
 globalThis.__elapse = () => { const due = [...__timers.values()]; __timers.clear(); for (const run of due) run(); return due.length; };
-globalThis.t = { opened: 0, got: [], closed: [], errors: [], thrown: [] };
+globalThis.t = { opened: 0, got: [], closed: [], errors: [], thrown: [], appended: [] };
 globalThis.reportError = (e) => { t.thrown.push(String(e)); };
 globalThis.watch = (url) => {
   const s = window.__sfDesktop.socket(url);
@@ -150,10 +198,20 @@ struct Page {
   _runtime: rquickjs::Runtime,
   context: rquickjs::Context,
   posted: Rc<RefCell<VecDeque<String>>>,
+  /// How many scripts carrying frames the page has run.
+  pushed: std::cell::Cell<usize>,
+  /// How many refusals the page has run.
+  refused: std::cell::Cell<usize>,
 }
 
 impl Page {
   fn load() -> Self {
+    Self::at("/")
+  }
+
+  /// The document the window loaded from `path`, still being read.
+  fn at(path: &str) -> Self {
+    let (pathname, search) = path.split_once('?').map_or((path, String::new()), |(pathname, query)| (pathname, format!("?{query}")));
     let runtime = rquickjs::Runtime::new().unwrap();
     let context = rquickjs::Context::full(&runtime).unwrap();
     let posted: Rc<RefCell<VecDeque<String>>> = Rc::default();
@@ -162,8 +220,8 @@ impl Page {
       let post = rquickjs::Function::new(ctx.clone(), move |message: String| heard.borrow_mut().push_back(message)).unwrap();
       ctx.globals().set("__post", post).unwrap();
     });
-    let page = Self { _runtime: runtime, context, posted };
-    page.run(DOCUMENT);
+    let page = Self { _runtime: runtime, context, posted, pushed: std::cell::Cell::new(0), refused: std::cell::Cell::new(0) };
+    page.run(&DOCUMENT.replace("__PATH__", pathname).replace("__SEARCH__", &search));
     page.run(BRIDGE_SCRIPT);
     page.run(PUSH_SCRIPT);
     page
@@ -185,6 +243,12 @@ impl Page {
 
   fn run(&self, script: &str) {
     use rquickjs::CatchResultExt;
+    if script.contains("window.__sfDesktop.push(") {
+      self.pushed.set(self.pushed.get() + 1);
+    }
+    if script.contains("window.__sfDesktop.refused(") {
+      self.refused.set(self.refused.get() + 1);
+    }
     self.context.with(|ctx| {
       if let Err(e) = ctx.eval::<rquickjs::Value, _>(script).catch(&ctx) {
         panic!("the page threw {e} running {}", script.chars().take(400).collect::<String>());
@@ -488,4 +552,188 @@ fn the_development_refresh_script_hears_the_host_over_the_window() {
   window.host.changed();
   window.pump(&page, "a change the host announces refreshes the page", || page.count("t.got.length") == 1);
   assert_eq!(page.json("[t.got, t.thrown]"), serde_json::json!([["refresh"], []]));
+}
+
+/// The two loaders `/shelf` defers, each held until the test lets it go.
+struct Loaders {
+  late: Arc<tokio::sync::Semaphore>,
+  later: Arc<tokio::sync::Semaphore>,
+}
+
+impl Loaders {
+  fn held() -> Self {
+    Self { late: Arc::new(tokio::sync::Semaphore::new(0)), later: Arc::new(tokio::sync::Semaphore::new(0)) }
+  }
+
+  fn serving(&self, builder: HostBuilder) -> HostBuilder {
+    let answer = |gate: &Arc<tokio::sync::Semaphore>, day: &'static str| {
+      let gate = gate.clone();
+      move |_| {
+        let gate = gate.clone();
+        async move {
+          gate.acquire().await.expect("the gate stays open").forget();
+          Ok(Value::str(day))
+        }
+      }
+    };
+    builder.services_over(Arc::new(snapfire_fsr_service::LocalTransport::new().method("shop.late", answer(&self.late, "Monday")).method("shop.later", answer(&self.later, "Tuesday"))))
+  }
+}
+
+#[test]
+fn a_document_behind_a_loading_boundary_is_answered_with_its_shell_and_each_fill_reaches_the_page_as_it_resolves() {
+  let loaders = Loaders::held();
+  let window = window(|builder| loaders.serving(builder), PushLimits::default());
+
+  let (status, shell) = window.navigate("/shelf?row=1");
+  assert_eq!(status, 200);
+  assert!(shell.contains("routes/slots/late/loading.tsx") && shell.contains("routes/slots/later/loading.tsx") && shell.contains("</html>"), "the shell holds both fallbacks: {shell}");
+  assert!(!shell.contains("Monday") && !shell.contains("<template data-sf-fill"), "and nothing a loader has yet to answer: {shell}");
+
+  let page = Page::at("/shelf?row=1");
+  window.pump(&page, "the document asks for the rest of itself", || window.pushes.open() == 1);
+  loaders.late.add_permits(1);
+  window.pump(&page, "the first fill reaches the page", || page.pushed.get() == 1);
+  assert_eq!(page.count("t.appended.length"), 0, "a fill waits for the document to be read");
+  page.run("__parsed()");
+  assert_eq!(page.count("t.appended.length"), 1, "then it is added to the document");
+  let fill = page.json("t.appended[0]").as_str().unwrap().to_owned();
+  assert!(fill.contains("<template data-sf-fill") && fill.contains("Monday") && fill.contains("__sfFill("), "the fill is the markup a browser would have read next: {fill}");
+  assert!(!fill.contains("Tuesday"));
+
+  loaders.later.add_permits(1);
+  window.pump(&page, "the second fill is added as it resolves", || page.count("t.appended.length") == 2);
+  assert!(page.json("t.appended[1]").as_str().unwrap().contains("Tuesday"));
+  window.pump(&page, "the document's stream ends", || window.pushes.open() == 0);
+  assert_eq!(page.json("t.thrown"), serde_json::json!([]));
+
+  loaders.late.add_permits(2);
+  loaders.later.add_permits(2);
+  let (status, whole) = window.over_http("GET", "/shelf?row=1", "");
+  assert!(status == 200 && whole.contains("Monday") && whole.contains("Tuesday") && whole.contains("</html>"), "a request that is not the window's navigation is answered whole: {whole}");
+  let alone = scheme(window.host.clone(), window.runtime.handle().clone(), None, false);
+  let (answered, answer) = std::sync::mpsc::channel();
+  alone.answer(http::Request::get("app://localhost/shelf").header("accept", "text/html").body(Vec::new()).unwrap(), Box::new(move |response| drop(answered.send(response))));
+  let whole = String::from_utf8_lossy(answer.recv_timeout(PATIENCE).expect("the handler answers").body()).into_owned();
+  assert!(whole.contains("Monday") && whole.contains("Tuesday"), "a handler nobody carries pushes for answers a navigation whole: {whole}");
+}
+
+#[test]
+fn a_document_that_is_never_read_on_holds_nothing_and_another_document_does_not_get_its_fills() {
+  let loaders = Loaders::held();
+  let window = window(|builder| loaders.serving(builder), PushLimits::default());
+  let (_, shell) = window.navigate("/shelf");
+  assert!(shell.contains("routes/slots/late/loading.tsx"));
+  loaders.late.add_permits(1);
+
+  let elsewhere = Page::at("/");
+  window.pump(&elsewhere, "a document at another path asks for its rest and there is none", || elsewhere.refused.get() == 1);
+  let page = Page::at("/shelf");
+  window.pump(&page, "the document the window moved on from is not kept", || page.refused.get() == 1);
+  page.run("__parsed()");
+  assert_eq!((page.count("t.appended.length"), window.pushes.open()), (0, 0));
+
+  let (_, shell) = window.navigate("/shelf");
+  assert!(!shell.contains("Monday"));
+  let page = Page::at("/shelf");
+  page.run("__parsed()");
+  loaders.late.add_permits(1);
+  window.pump(&page, "a document read on gets its own fill", || page.count("t.appended.length") == 1);
+  let reloaded = Page::at("/shelf");
+  window.hear(&page);
+  window.pump(&reloaded, "a new document lets go of the last one's stream", || window.pushes.open() == 0 && reloaded.refused.get() == 1);
+  loaders.later.add_permits(1);
+  assert!(window.scripts.recv_timeout(Duration::from_millis(50)).is_err(), "and hears none of its fills");
+  assert_eq!(reloaded.count("t.appended.length"), 0);
+}
+
+const READ: &str = r#"
+globalThis.read = (url, headers) => {
+  t.head = null; t.done = false; t.failed = null;
+  window.__sfDesktop.stream(url, headers).then(async (res) => {
+    t.head = { status: res.status, ok: res.ok, type: res.headers.get("Content-Type"), route: res.headers.get("x-sf-route"), none: res.headers.get("x-none") };
+    globalThis.chunks = res.chunks[Symbol.asyncIterator]();
+    for (;;) { const step = await chunks.next(); if (step.done) break; t.got.push(step.value); }
+    t.done = true;
+  }).catch((e) => { t.failed = String(e && e.message || e); });
+};
+"#;
+
+#[test]
+fn a_body_the_page_asks_the_window_to_stream_arrives_as_it_is_written() {
+  let loaders = Loaders::held();
+  let window = window(|builder| loaders.serving(builder), PushLimits::default());
+  let page = Page::load();
+  page.run(READ);
+  page.run("read('/shelf?__payload', { 'x-sf-from': '/' })");
+  window.pump(&page, "the response's head and first rows arrive while its loaders run", || page.read("t.head") != "null" && page.count("t.got.length") >= 1);
+  assert_eq!(page.json("t.head"), serde_json::json!({ "status": 200, "ok": true, "type": "application/x-sf-payload+json; charset=utf-8", "route": "/shelf", "none": null }));
+  let early = page.json("t.got.join('')").as_str().unwrap().to_owned();
+  assert!(early.lines().any(|row| row.starts_with("N ")), "the rows a navigation reads first: {early}");
+  assert!(!early.contains("Monday") && page.read("t.done") == "false");
+
+  loaders.late.add_permits(1);
+  window.pump(&page, "a resolution arrives as its loader answers", || page.read("t.got.join('')").contains("Monday"));
+  assert!(!page.read("t.got.join('')").contains("Tuesday") && page.read("t.done") == "false");
+  loaders.later.add_permits(1);
+  window.pump(&page, "the body ends when the response does", || page.read("t.done") == "true" && window.pushes.open() == 0);
+  loaders.late.add_permits(1);
+  loaders.later.add_permits(1);
+  let (_, whole) = window.over_http("GET", "/shelf?__payload", "");
+  let rows = |text: &str| { let mut rows: Vec<String> = text.lines().map(str::to_owned).collect(); rows.sort(); rows };
+  assert_eq!(rows(page.json("t.got.join('')").as_str().unwrap()), rows(&whole), "every row a request would have been answered with, none cut");
+
+  page.run("t.got = []; read('/nowhere?__payload', {})");
+  window.pump(&page, "a response that is not ok is still a response", || page.read("t.done") == "true");
+  assert_eq!(page.json("[t.head.status, t.head.ok, t.failed]"), serde_json::json!([404, false, null]));
+
+  page.run("t.got = []; read('https://elsewhere.example/', {})");
+  window.pump(&page, "only a path of the application is read", || page.read("t.failed") != "null");
+  assert_eq!(page.json("[t.head, t.failed]"), serde_json::json!([null, "a socket or a stream in this window opens a path of the application"]));
+
+  page.run("t.got = []; read('/shelf?__payload', {})");
+  window.pump(&page, "a second read opens", || page.read("t.head") != "null" && window.pushes.open() == 1);
+  page.run("chunks.return()");
+  window.pump(&page, "a reader that stops lets go of the body", || window.pushes.open() == 0);
+  assert_eq!(page.json("t.thrown"), serde_json::json!([]));
+}
+
+#[test]
+fn the_clients_navigation_reads_its_rows_over_the_window_as_they_arrive() {
+  let loaders = Loaders::held();
+  let window = window(|builder| loaders.serving(builder), PushLimits::default());
+  let page = Page::load();
+  page.run(r#"globalThis.fetch = () => { throw new Error("the page fetched a body that streams, which a scheme window answers whole"); };"#);
+  page.module(
+    r#"
+    import { rowsOf } from "reader.js";
+    globalThis.rows = [];
+    rowsOf("/shelf?__payload", { "x-sf-from": "/" }).then(async (res) => {
+      t.head = { status: res.status, ok: res.ok, route: res.headers.get("x-sf-route") };
+      for await (const line of res.lines) rows.push(line);
+      t.done = true;
+    });
+    "#,
+  );
+  window.pump(&page, "the first rows arrive while the loaders run", || page.count("rows.length") >= 1);
+  assert_eq!(page.json("t.head"), serde_json::json!({ "status": 200, "ok": true, "route": "/shelf" }));
+  assert!(page.json(r#"rows.every((row) => !row.includes("\n") && row.length > 0)"#) == serde_json::json!(true) && !page.read("rows").contains("Monday"));
+  loaders.late.add_permits(1);
+  window.pump(&page, "a slot's row arrives as its loader answers", || page.read("rows").contains("Monday"));
+  assert_eq!(page.json("[rows.filter((row) => row.startsWith('S ')).length, t.done || false]"), serde_json::json!([1, false]));
+  loaders.later.add_permits(1);
+  window.pump(&page, "the rows end with the response", || page.read("t.done === true") == "true");
+  assert_eq!(page.json("[rows.filter((row) => row.startsWith('S ')).length, t.thrown]"), serde_json::json!([2, []]));
+}
+
+#[test]
+fn a_socket_the_host_let_go_for_falling_behind_closes_in_the_page_with_that_reason() {
+  let window = window(|builder| builder.socket(|_, _| Reply::default()).sockets(Arc::new(snapfire_fsr_host::socket::Sockets::holding(0))), PushLimits::default());
+  let page = Page::load();
+  page.run("globalThis.ticks = watch('/_sf/socket?topic=ticks')");
+  window.pump(&page, "the socket opens", || page.count("t.opened") == 1);
+  window.host.sockets().push("ticks", [Row::new("tick", Value::Int(1))]);
+  window.pump(&page, "the socket is closed", || page.count("t.closed.length") == 1);
+  assert_eq!(page.json("[t.closed, t.got]"), serde_json::json!([[{ "code": 1013, "reason": "the page fell behind what was pushed to it" }], []]));
+  assert_eq!((window.host.sockets().on("ticks"), window.pushes.open()), (0, 0));
 }

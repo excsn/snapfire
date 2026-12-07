@@ -132,5 +132,18 @@ export declare function decodeNode(row: unknown): SfNode;
 export declare function parseRow(line: string): Row;
 /** The rows of a response body as they arrive: the byte stream decoded and cut at newlines, empty lines skipped, an unterminated last line flushed when the stream ends. A response without a body stream yields the whole text's rows at once. */
 export declare function linesOf(res: Response): AsyncGenerator<string>;
+/** A response whose rows are read as they arrive. */
+export interface Rows {
+    status: number;
+    ok: boolean;
+    headers: {
+        get(name: string): string | null;
+    };
+    lines: AsyncGenerator<string>;
+    /** Lets go of the body without reading the rest of it. */
+    cancel(): void;
+}
+/** Asks for `url` and answers once the response's status and headers are known, with its rows arriving as the body is written. A desktop window that serves the application over its own scheme answers a fetch with the whole body at once, so there the window carries the body itself. */
+export declare function rowsOf(url: string, headers?: Record<string, string>): Promise<Rows>;
 /** Parses a complete wire response, whatever order its rows came in. Throws when no `N` row was present. */
 export declare function parsePayload(text: string): Payload;
