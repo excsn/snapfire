@@ -114,6 +114,61 @@ pub(crate) struct Accepted {
   pub(crate) handler: SocketHandler,
 }
 
+/// A socket the host serves over something other than a WebSocket, such as a desktop window's bridge. It is in the registry with every other socket on its topic: the application hears it join, say and leave and what is pushed to the topic reaches it. Dropping it leaves the topic.
+pub struct Pipe {
+  who: Who,
+  sockets: Arc<Sockets>,
+  handler: SocketHandler,
+  inbox: mpsc::UnboundedAsyncReceiver<Arc<Frame>>,
+}
+
+impl Pipe {
+  pub(crate) fn open(accepted: Accepted) -> Self {
+    let Accepted { who, sockets, handler } = accepted;
+    let (connection, inbox) = sockets.join(&who.topic);
+    let who = Who { connection, ..who };
+    sockets.deliver(&who.topic, &handler(&who, On::Joined), connection);
+    Self { who, sockets, handler, inbox }
+  }
+
+  /// This connection, as `Who::connection` names it.
+  pub fn connection(&self) -> u64 {
+    self.who.connection
+  }
+
+  pub fn topic(&self) -> &str {
+    &self.who.topic
+  }
+
+  pub(crate) async fn frame(&mut self) -> Option<Arc<Frame>> {
+    self.inbox.recv().await.ok()
+  }
+
+  /// The next frame for the page, as the text a WebSocket would carry.
+  pub async fn next(&mut self) -> Option<String> {
+    self.frame().await.map(|frame| frame.text().to_string())
+  }
+
+  /// A frame already waiting, without waiting for one.
+  pub fn ready(&mut self) -> Option<String> {
+    self.inbox.try_recv().ok().map(|frame| frame.text().to_string())
+  }
+
+  /// One text frame the page sent. Text that is not a row is dropped.
+  pub fn said(&self, text: &str) {
+    if let Some(row) = decode(text) {
+      self.sockets.deliver(&self.who.topic, &(self.handler)(&self.who, On::Said(row)), self.who.connection);
+    }
+  }
+}
+
+impl Drop for Pipe {
+  fn drop(&mut self) {
+    self.sockets.leave(&self.who.topic, self.who.connection);
+    self.sockets.deliver(&self.who.topic, &(self.handler)(&self.who, On::Left), self.who.connection);
+  }
+}
+
 /// In a request's extensions from a binding with its own upgrade, where the host leaves what it accepted.
 #[derive(Clone, Default)]
 pub(crate) struct BindingUpgrade(pub(crate) Arc<parking_lot::Mutex<Option<Accepted>>>);
@@ -255,27 +310,20 @@ where
     + futures_util::Sink<Message, Error = tokio_tungstenite::tungstenite::Error>
     + Unpin,
 {
-  let (id, mut inbox) = sockets.join(&who.topic);
-  let who = Who { connection: id, ..who };
-  sockets.deliver(&who.topic, &handler(&who, On::Joined), id);
-
+  let mut pipe = Pipe::open(Accepted { who, sockets, handler });
   let (mut writer, mut reader) = stream.split();
   loop {
     tokio::select! {
-      frame = inbox.recv() => match frame {
-        Ok(frame) => {
+      frame = pipe.frame() => match frame {
+        Some(frame) => {
           if writer.send(Message::Text(frame.text())).await.is_err() {
             break;
           }
         }
-        Err(_) => break,
+        None => break,
       },
       frame = reader.next() => match frame {
-        Some(Ok(Message::Text(text))) => {
-          if let Some(row) = decode(&text) {
-            sockets.deliver(&who.topic, &handler(&who, On::Said(row)), id);
-          }
-        }
+        Some(Ok(Message::Text(text))) => pipe.said(&text),
         Some(Ok(Message::Close(_))) | None => break,
         Some(Ok(_)) => {}
         Some(Err(e)) => {
@@ -285,7 +333,4 @@ where
       },
     }
   }
-
-  sockets.leave(&who.topic, id);
-  sockets.deliver(&who.topic, &handler(&who, On::Left), id);
 }

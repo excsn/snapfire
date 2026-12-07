@@ -4267,6 +4267,56 @@ async fn a_socket_is_refused_without_a_handler_a_topic_or_the_rule_s_blessing() 
   assert_eq!(host.sockets().on("wave/1"), 0, "nothing was opened");
 }
 
+#[cfg(feature = "ws")]
+#[tokio::test]
+async fn a_pipe_is_a_socket_in_the_registry_carried_by_whoever_holds_it() {
+  use snapfire_fsr_host::socket::{On, Reply, Row};
+  use std::sync::atomic::{AtomicBool, Ordering};
+
+  let left = Arc::new(AtomicBool::new(false));
+  let saw_left = left.clone();
+  let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
+  let host = Host::from(app_dir().join("app.toml"))
+    .unwrap()
+    .services_over(transport)
+    .topics(|topic, _, _| topic == "wave/1")
+    .socket(move |who, on| match on {
+      On::Joined => Reply::sender([Row::new("joined", Value::str(who.topic.clone()))]),
+      On::Said(row) => Reply::everyone([row]),
+      On::Left => {
+        saw_left.store(true, Ordering::SeqCst);
+        Reply::default()
+      }
+    })
+    .build()
+    .unwrap();
+  let asking = |path: &str| Request::get(path).body(Bytes::new()).unwrap();
+  let rows = |frame: Option<String>| serde_json::from_str::<serde_json::Value>(&frame.expect("a frame")).unwrap()["rows"].clone();
+
+  let refused = host.pipe(asking("/_sf/socket?topic=wave/2")).await.err().expect("the rule refuses the topic");
+  let over_http = host.handle(asking("/_sf/socket?topic=wave/2")).await;
+  assert_eq!(refused.status(), over_http.status());
+  assert_eq!(body_of(refused).await, body_of(over_http).await, "a pipe is refused as a request is");
+  assert_eq!(host.pipe(asking("/_sf/socket")).await.err().expect("no topic").status(), StatusCode::BAD_REQUEST);
+
+  let mut pipe = host.pipe(asking("/_sf/socket?topic=wave/1")).await.ok().expect("the topic opens");
+  assert_eq!(host.sockets().on("wave/1"), 1);
+  assert_eq!(host.sockets().connections("wave/1"), [pipe.connection()]);
+  assert_eq!(rows(pipe.next().await), serde_json::json!([{ "key": "joined", "value": "wave/1" }]));
+  pipe.said(r#"{"key":"draft","value":"hi"}"#);
+  assert_eq!(rows(pipe.next().await), serde_json::json!([{ "key": "draft", "value": "hi" }]));
+  host.sockets().push("wave/1", [Row::new("tick", Value::Int(1)), Row::new("tock", Value::Int(2))]);
+  host.sockets().push("wave/1", [Row::new("tick", Value::Int(3))]);
+  assert_eq!(rows(pipe.ready()), serde_json::json!([{ "key": "tick", "value": 1 }, { "key": "tock", "value": 2 }]));
+  assert_eq!(rows(pipe.next().await), serde_json::json!([{ "key": "tick", "value": 3 }]));
+  assert_eq!(pipe.ready(), None, "nothing more is waiting");
+
+  drop(pipe);
+  assert_eq!(host.sockets().on("wave/1"), 0, "a pipe let go leaves its topic");
+  assert!(left.load(Ordering::SeqCst), "the application is told it left");
+  host.sockets().push("wave/1", [Row::new("tick", Value::Int(4))]);
+}
+
 #[tokio::test]
 async fn a_payload_into_a_site_carries_its_stylesheets_and_one_out_of_it_carries_none() {
   let site = site_dir();

@@ -73,30 +73,21 @@ async fn read_body(host: &Host, payload: &mut web::Payload) -> Result<Bytes, Htt
 /// One upgraded connection, as `socket::serve` serves one over hyper's.
 #[cfg(feature = "ws")]
 async fn serve_socket(mut session: actix_ws::Session, mut messages: actix_ws::MessageStream, accepted: crate::socket::Accepted) {
-  use crate::socket::{On, Who, decode};
   use futures_util::StreamExt;
 
-  let crate::socket::Accepted { who, sockets, handler } = accepted;
-  let (id, mut inbox) = sockets.join(&who.topic);
-  let who = Who { connection: id, ..who };
-  sockets.deliver(&who.topic, &handler(&who, On::Joined), id);
-
+  let mut pipe = crate::socket::Pipe::open(accepted);
   loop {
     tokio::select! {
-      frame = inbox.recv() => match frame {
-        Ok(frame) => {
+      frame = pipe.frame() => match frame {
+        Some(frame) => {
           if session.text(frame.text().to_string()).await.is_err() {
             break;
           }
         }
-        Err(_) => break,
+        None => break,
       },
       message = messages.next() => match message {
-        Some(Ok(actix_ws::Message::Text(text))) => {
-          if let Some(row) = decode(&text) {
-            sockets.deliver(&who.topic, &handler(&who, On::Said(row)), id);
-          }
-        }
+        Some(Ok(actix_ws::Message::Text(text))) => pipe.said(&text),
         Some(Ok(actix_ws::Message::Ping(bytes))) => {
           if session.pong(&bytes).await.is_err() {
             break;
@@ -111,9 +102,7 @@ async fn serve_socket(mut session: actix_ws::Session, mut messages: actix_ws::Me
       },
     }
   }
-
-  sockets.leave(&who.topic, id);
-  sockets.deliver(&who.topic, &handler(&who, On::Left), id);
+  drop(pipe);
   let _ = session.close(None).await;
 }
 

@@ -893,6 +893,7 @@ The running host: the tables a request reads and the sessions, which outlive a r
 * `types(&self, message: impl Into<String>)`: tells every open development document what the typechecker found. An empty message clears it. Does nothing when `dev` is off.
 * `publish(&self, topic: impl Into<String>)`: tells every open `/_sf/live` stream watching `topic` that it changed.
 * `sockets(&self) -> Arc<socket::Sockets>`, `ws` feature: every open socket, by topic.
+* `pipe(&self, req: Request<Bytes>) -> Result<socket::Pipe, Response<Body>>`, async, `ws` feature: opens the socket `GET /_sf/socket?topic=x` names without a WebSocket handshake. The request goes through the whole edge, so its session and the topic rule are those of a request. A refusal is the response a request would get.
 * `async fn invalidate(&self, plan_key: &str) -> usize`: drops every cached subtree under the plan `cache_key`, a lowered page's or layout's module name. Returns how many went. Zero without `[cache]`.
 * `invalidate_tags<I, S>(&self, tags: I) where I: IntoIterator<Item = S>, S: AsRef<str>`: drops every data cache answer under the named tags. Does nothing without `[cache.data]`.
 * `async fn refresh_sitemap(&self) -> Result<(), HostError>`: builds the sitemap again from what the host serves now and swaps it in. Requests meanwhile get the one held. A failed build keeps it and returns `HostError::Sitemap`. `Ok(())` without `[crawl] sitemap`.
@@ -1494,6 +1495,11 @@ AppleScript and Shortcuts, in `tools::script`:
   * A connection leaves its topic when the browser closes the socket or the connection breaks.
 * `pub type SocketHandler = Arc<dyn Fn(&Who, On) -> Reply + Send + Sync>`.
 * `pub async fn serve<S>(stream: S, sockets: Arc<Sockets>, handler: SocketHandler, who: Who)` where `S` is a tungstenite `Stream` and `Sink` of `Message`: serves one upgraded connection.
+* `pub struct Pipe`: a socket served over something other than a WebSocket, such as a desktop window's bridge. It is in the registry with every other socket on its topic. `Host::pipe` opens one and dropping it leaves the topic.
+  * `connection(&self) -> u64` and `topic(&self) -> &str`.
+  * `next(&mut self) -> Option<String>`, async: the next frame for the page, as the text a WebSocket would carry.
+  * `ready(&mut self) -> Option<String>`: a frame already waiting.
+  * `said(&self, text: &str)`: one text frame the page sent. Text that is not a row is dropped.
 
 ### client
 

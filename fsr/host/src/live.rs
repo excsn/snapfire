@@ -178,16 +178,16 @@ impl Host {
         return text_response(StatusCode::FORBIDDEN, format!("not yours to open: {topic}"));
       }
     }
+    if let Some(binding) = req.extensions_mut().remove::<socket::BindingUpgrade>() {
+      let who = socket::Who { topic, session: opened.cell.clone(), identity, connection: 0 };
+      *binding.0.lock() = Some(socket::Accepted { who, sockets: self.sockets.clone(), handler });
+      return Response::builder().status(StatusCode::SWITCHING_PROTOCOLS).body(Body::default()).expect("a handshake response");
+    }
     let key = req
       .headers()
       .get("sec-websocket-key")
       .and_then(|v| v.to_str().ok())
       .map(str::to_owned);
-    if let (Some(_), Some(binding)) = (&key, req.extensions_mut().remove::<socket::BindingUpgrade>()) {
-      let who = socket::Who { topic, session: opened.cell.clone(), identity, connection: 0 };
-      *binding.0.lock() = Some(socket::Accepted { who, sockets: self.sockets.clone(), handler });
-      return Response::builder().status(StatusCode::SWITCHING_PROTOCOLS).body(Body::default()).expect("a handshake response");
-    }
     let (Some(key), Some(upgrading)) = (key, req.extensions_mut().remove::<hyper::upgrade::OnUpgrade>()) else {
       return text_response(StatusCode::BAD_REQUEST, "not a websocket upgrade".to_owned());
     };
@@ -223,6 +223,18 @@ impl Host {
       .header("sec-websocket-accept", accept)
       .body(Body::default())
       .expect("a handshake response")
+  }
+
+  /// Opens the socket `GET /_sf/socket?topic=x` names without a WebSocket handshake, for a window or a binding that carries the frames itself. The request goes through the whole edge, so its session, the topic rule and every refusal are those of a request. A refusal is the response a request would get.
+  #[cfg(feature = "ws")]
+  pub async fn pipe(&self, mut req: Request<Bytes>) -> Result<socket::Pipe, Response<Body>> {
+    let binding = socket::BindingUpgrade::default();
+    req.extensions_mut().insert(binding.clone());
+    let response = self.handle(req).await;
+    match binding.0.lock().take() {
+      Some(accepted) => Ok(socket::Pipe::open(accepted)),
+      None => Err(response),
+    }
   }
 
   /// Tells every `/_sf/live` stream watching `topic` that it changed. What a
