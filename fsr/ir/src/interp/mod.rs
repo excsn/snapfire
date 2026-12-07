@@ -158,6 +158,10 @@ impl Held {
       let _ = cell.set(value.frozen());
     }
   }
+
+  fn is_pure(&self, key: &str) -> bool {
+    self.cells.contains_key(key)
+  }
 }
 
 fn undeclared(key: &str) -> Fail {
@@ -369,6 +373,7 @@ impl Interpreter {
       scoped: None,
       made: Some(Vec::new()),
       closures: Some(Vec::new()),
+      closed_consts: HashMap::new(),
       cells: Some(Vec::new()),
       heap_live: false,
       heap_copies: Vec::new(),
@@ -567,6 +572,8 @@ pub(crate) struct Env {
   pub(crate) placed: Vec<usize>,
   /// The function values this render made, which a value made here names by index. `None` in a copy for parallel evaluation.
   pub(crate) closures: Option<Vec<Closure>>,
+  /// The pure constants read here whose value holds a function, by key. Such a value names functions in `closures`, so the process cannot hold it.
+  pub(crate) closed_consts: HashMap<String, Value>,
   /// The cells this render made, which a handle names by index. `None` in a copy for parallel evaluation.
   pub(crate) cells: Option<Vec<Value>>,
   /// Whether this render or body writes objects, so that it reads its own copy of what requests share.

@@ -127,3 +127,18 @@ fn a_constant_that_reads_the_request_is_evaluated_on_every_read() {
   assert!(interpreter.held.get("a#LATER").is_none());
   assert!(interpreter.held.get("a#LOCALE").is_none());
 }
+
+#[test]
+fn a_pure_constant_that_holds_a_function_is_made_once_in_a_run() {
+  let same = Expr::Lambda { params: vec!["x".to_owned()], body: Box::new(Expr::var("x")) };
+  let interpreter = interpreter(vec![("a#FNS", Expr::object(vec![("same", same)]))]);
+  let mut env = Env::detached(&interpreter, Vec::new());
+  let read = Expr::Const("a#FNS".to_owned()).field("same");
+  let first = env.eval_sync(&read).unwrap();
+  assert_eq!(first, env.eval_sync(&read).unwrap());
+  assert_eq!(1, env.closures.as_ref().unwrap().len());
+  assert!(interpreter.held.get("a#FNS").is_none());
+  let call = Expr::Apply { f: Box::new(read), args: vec![int(7)] };
+  let mut other = Env::detached(&interpreter, Vec::new());
+  assert_eq!(other.eval_sync(&call).unwrap(), env.eval_sync(&call).unwrap());
+}

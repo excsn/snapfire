@@ -551,9 +551,9 @@ impl Env {
     })
   }
 
-  /// A module constant: held once for the process when it is pure, a function value of its prepared function, otherwise evaluated as written.
+  /// A module constant: held once for the process when it is pure, once for this run when it is pure and holds a function, a function value of its prepared function, otherwise evaluated as written.
   pub(crate) fn const_value(&mut self, key: &str) -> Result<Value, Fail> {
-    if let Some(value) = self.held.get(key) {
+    if let Some(value) = self.held.get(key).or_else(|| self.closed_consts.get(key)) {
       return Ok(value.clone());
     }
     if let Some(f) = self.functions.get(key).cloned() {
@@ -562,6 +562,12 @@ impl Env {
     let Some(consts) = self.consts.clone() else { return Err(undeclared(key)) };
     let Some(expr) = consts.get(key) else { return Err(undeclared(key)) };
     let value = self.eval_sync(expr)?;
+    if holds_closure(&value) {
+      if self.held.is_pure(key) {
+        self.closed_consts.insert(key.to_owned(), value.clone());
+      }
+      return Ok(value);
+    }
     self.held.hold(key, &value);
     Ok(self.held.get(key).cloned().unwrap_or(value))
   }
