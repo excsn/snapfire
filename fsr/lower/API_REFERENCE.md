@@ -850,6 +850,7 @@ What lowers. Anything not listed is a `Residue`.
 * A context root used whole is residue. So is a computed key on a root.
 * Strings and booleans lower as themselves. Numbers are `Lit::Float` and bigints `Lit::Int`. `null` and `undefined` are `Lit::Null`.
 * A regular expression is an object holding its source under `jsregex::PATTERN` and its flags under `jsregex::FLAGS`.
+* `new RegExp(pattern, flags)` with either one not a string literal compiles the pattern where the expression is made, so a pattern that does not compile throws there.
 * A regular expression `jsregex::compiled` refuses is residue: the `y` flag, a nested unbounded quantifier, a pattern past its length cap or one JavaScript would not compile.
 * Template literals. Object literals with shorthand, `key: value`, `[computed]: value` and spread entries. Array literals with spread.
 * A method in an object literal is a function value. A getter or a setter is residue.

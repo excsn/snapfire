@@ -372,11 +372,15 @@ let inner = inner_expr.as_member_expression().expect("matched as a member");
           Some(f) => Expr::Str(Box::new(self.expr(f)?)),
           None => Expr::lit_str(""),
         };
-        Ok(Expr::Object(vec![
+        let made = Expr::Object(vec![
           Entry::Field(snapfire_fsr_ir::jsregex::PATTERN.to_owned(), Expr::Str(Box::new(pattern))),
           Entry::Field(snapfire_fsr_ir::jsregex::FLAGS.to_owned(), flags),
           Entry::Field(snapfire_fsr_ir::jsregex::LAST_INDEX.to_owned(), Expr::Lit(Lit::Float(0.0))),
-        ]))
+        ]);
+        // JavaScript throws for a pattern it cannot compile where the expression is made, so the pattern is compiled here and not at its first use.
+        let held = self.temp();
+        let compiled = Expr::Builtin { name: Builtin::RegexTest, args: vec![Expr::Var(held.clone()), Expr::lit_str("")] };
+        Ok(Expr::Block(vec![Stmt::Let { name: held.clone(), expr: made }, Stmt::Expr(compiled), Stmt::Return(Expr::Var(held))]))
       }
       (other, _) => Err(self.residue(n.span, format!("`new {other}`"))),
     }

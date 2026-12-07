@@ -76,6 +76,13 @@ fn a_thrown_value_that_is_not_an_error_is_what_the_catch_binds() {
 }
 
 #[test]
+fn a_pattern_that_does_not_compile_throws_where_the_expression_is_made() {
+  let fields = loaded(&format!("{LOAD}function check(pattern: string): string {{\n  try {{\n    new RegExp(pattern);\n    return \"fine\";\n  }} catch (e) {{\n    return \"bad\";\n  }}\n}}\n\nexport async function load({{ params }}: Ctx) {{\n  return {{ good: check(\"a+\"), open: check(\"(\") }};\n}}\n"));
+  assert_eq!(field(&fields, "good"), Value::str("fine"));
+  assert_eq!(field(&fields, "open"), Value::str("bad"));
+}
+
+#[test]
 fn a_catch_parameter_may_be_a_pattern() {
   let fields = loaded(&format!("{LOAD}export async function load({{ services }}: Ctx) {{\n  try {{\n    await services.shop.list({{}});\n    return {{ message: \"\" }};\n  }} catch ({{ message }}) {{\n    return {{ message }};\n  }}\n}}\n"));
   assert_eq!(field(&fields, "message"), Value::str("the shop is closed"));
