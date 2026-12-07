@@ -19,6 +19,8 @@ pub(crate) struct Intercept {
 pub(crate) struct Rendered {
   pub(crate) chunks: BoxStream<'static, String>,
   pub(crate) failed: Option<FailureKind>,
+  /// Whether a loading boundary holds part of the route back, so the chunks after the first are its fills.
+  pub(crate) deferred: bool,
 }
 
 /// The route pattern that serves `path`, which telemetry groups by since a path can hold anything.
@@ -389,6 +391,7 @@ impl Host {
       None => assemble_shared(&t.app.runtime, plan, &ctx, head).await?,
     };
     let failed = assembly.failed;
+    let deferred = matches!(mode, RenderMode::Html) && !assembly.pending.is_empty();
     let chunks: BoxStream<'static, String> = match mode {
       RenderMode::Html => Box::pin(html_stream(assembly)),
       RenderMode::Payload => Box::pin(wire_stream(assembly)),
@@ -399,7 +402,7 @@ impl Host {
         Box::pin(futures_util::stream::once(async move { html }))
       }
     };
-    Ok(Rendered { chunks, failed })
+    Ok(Rendered { chunks, failed, deferred })
   }
 
   pub async fn render_navigation_to_string(

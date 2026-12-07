@@ -176,6 +176,10 @@ pub fn template_files(app: &Path) -> Result<Vec<PathBuf>, HostError> {
   Ok(out)
 }
 
+/// In the extensions of a response whose body is a document followed by its fills: the first frame is the whole document with a fallback in each slot a loading boundary holds back and each later frame is the markup that fills one slot, whole. Whoever cannot stream a body to the page sends the first frame as the response and adds each later one to the document as it arrives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fills;
+
 /// The response body: a stream of chunks, the same one the runtime produces.
 pub type Body = http_body_util::combinators::UnsyncBoxBody<Bytes, std::io::Error>;
 

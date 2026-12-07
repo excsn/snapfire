@@ -76,11 +76,16 @@ async fn serve_socket(mut session: actix_ws::Session, mut messages: actix_ws::Me
   use futures_util::StreamExt;
 
   let mut pipe = crate::socket::Pipe::open(accepted);
+  let gate = pipe.gate();
   loop {
     tokio::select! {
       frame = pipe.frame() => match frame {
         Some(frame) => {
-          if session.text(frame.text().to_string()).await.is_err() {
+          let sent = tokio::select! {
+            sent = session.text(frame.text().to_string()) => sent.is_ok(),
+            _ = gate.fallen() => false,
+          };
+          if !sent {
             break;
           }
         }
@@ -102,8 +107,9 @@ async fn serve_socket(mut session: actix_ws::Session, mut messages: actix_ws::Me
       },
     }
   }
+  let why = pipe.behind().then(|| actix_ws::CloseReason { code: actix_ws::CloseCode::Again, description: Some(crate::socket::BEHIND.to_owned()) });
   drop(pipe);
-  let _ = session.close(None).await;
+  let _ = tokio::time::timeout(crate::socket::CLOSING, session.close(why)).await;
 }
 
 /// The host's response as actix's, headers as the host wrote them.

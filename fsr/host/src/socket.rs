@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use futures_util::{SinkExt, StreamExt};
 use snapfire_fsr_core::Value;
@@ -114,21 +114,50 @@ pub(crate) struct Accepted {
   pub(crate) handler: SocketHandler,
 }
 
-/// A socket the host serves over something other than a WebSocket, such as a desktop window's bridge. It is in the registry with every other socket on its topic: the application hears it join, say and leave and what is pushed to the topic reaches it. Dropping it leaves the topic.
+/// The frames a registry keeps for one socket that is not reading, unless it is made with another number.
+pub const QUEUED: usize = 4096;
+
+/// The close code of a socket the host let go because it fell behind, 1013.
+pub const BEHIND_CODE: u16 = 1013;
+
+/// The reason such a socket is closed with.
+pub const BEHIND: &str = "the page fell behind what was pushed to it";
+
+/// How long a close waits on a connection that is not reading before the connection is dropped.
+pub(crate) const CLOSING: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Whether the registry let a socket go and what wakes whoever holds it.
+#[derive(Default)]
+pub(crate) struct Gate {
+  behind: AtomicBool,
+  told: tokio::sync::Notify,
+}
+
+impl Gate {
+  /// Ends when the registry lets the socket go.
+  pub(crate) async fn fallen(&self) {
+    while !self.behind.load(Ordering::Acquire) {
+      self.told.notified().await;
+    }
+  }
+}
+
+/// A socket the host serves over something other than a WebSocket, such as a desktop window's bridge. It is in the registry with every other socket on its topic: the application hears it join, say and leave and what is pushed to the topic reaches it. Dropping it leaves the topic. The registry lets it go when more frames wait on it than the registry keeps: it then ends and `behind` says so.
 pub struct Pipe {
   who: Who,
   sockets: Arc<Sockets>,
   handler: SocketHandler,
   inbox: mpsc::UnboundedAsyncReceiver<Arc<Frame>>,
+  gate: Arc<Gate>,
 }
 
 impl Pipe {
   pub(crate) fn open(accepted: Accepted) -> Self {
     let Accepted { who, sockets, handler } = accepted;
-    let (connection, inbox) = sockets.join(&who.topic);
+    let (connection, inbox, gate) = sockets.join(&who.topic);
     let who = Who { connection, ..who };
     sockets.deliver(&who.topic, &handler(&who, On::Joined), connection);
-    Self { who, sockets, handler, inbox }
+    Self { who, sockets, handler, inbox, gate }
   }
 
   /// This connection, as `Who::connection` names it.
@@ -140,8 +169,21 @@ impl Pipe {
     &self.who.topic
   }
 
+  /// Whether the registry let this socket go for falling behind. What it kept for the socket is dropped.
+  pub fn behind(&self) -> bool {
+    self.gate.behind.load(Ordering::Acquire)
+  }
+
+  pub(crate) fn gate(&self) -> Arc<Gate> {
+    self.gate.clone()
+  }
+
   pub(crate) async fn frame(&mut self) -> Option<Arc<Frame>> {
-    self.inbox.recv().await.ok()
+    tokio::select! {
+      biased;
+      _ = self.gate.fallen() => None,
+      frame = self.inbox.recv() => frame.ok(),
+    }
   }
 
   /// The next frame for the page, as the text a WebSocket would carry.
@@ -151,6 +193,9 @@ impl Pipe {
 
   /// A frame already waiting, without waiting for one.
   pub fn ready(&mut self) -> Option<String> {
+    if self.behind() {
+      return None;
+    }
     self.inbox.try_recv().ok().map(|frame| frame.text().to_string())
   }
 
@@ -173,13 +218,26 @@ impl Drop for Pipe {
 #[derive(Clone, Default)]
 pub(crate) struct BindingUpgrade(pub(crate) Arc<parking_lot::Mutex<Option<Accepted>>>);
 
+struct Peer {
+  id: u64,
+  tx: mpsc::UnboundedSyncSender<Arc<Frame>>,
+  gate: Arc<Gate>,
+}
+
 /// Every open socket, by topic. A connection is dropped from its topic when
 /// its writer half goes, which happens when the browser closes the socket or
-/// the connection breaks.
-#[derive(Default)]
+/// the connection breaks. A socket with more frames waiting on it than the
+/// registry keeps is dropped from its topic too and closed with `BEHIND`.
 pub struct Sockets {
-  open: parking_lot::Mutex<HashMap<String, Vec<(u64, mpsc::UnboundedSyncSender<Arc<Frame>>)>>>,
+  open: parking_lot::Mutex<HashMap<String, Vec<Peer>>>,
   next: AtomicU64,
+  queued: usize,
+}
+
+impl Default for Sockets {
+  fn default() -> Self {
+    Self::holding(QUEUED)
+  }
 }
 
 impl Sockets {
@@ -187,22 +245,49 @@ impl Sockets {
     Self::default()
   }
 
-  /// Frames go out from `send` (synchronous) and are read by `serve` (not),
-  /// so the sync half is kept and the receiver is converted.
-  pub(crate) fn join(&self, topic: &str) -> (u64, mpsc::UnboundedAsyncReceiver<Arc<Frame>>) {
-    let id = self.next.fetch_add(1, Ordering::Relaxed);
-    let (tx, rx) = mpsc::unbounded();
-    self.open.lock().entry(topic.to_owned()).or_default().push((id, tx));
-    (id, rx.to_async())
+  /// A registry that keeps up to `queued` frames for a socket that is not reading.
+  pub fn holding(queued: usize) -> Self {
+    Self { open: parking_lot::Mutex::default(), next: AtomicU64::new(0), queued }
   }
 
-  pub(crate) fn leave(&self, topic: &str, id: u64) {
+  /// Frames go out from `send` (synchronous) and are read by `serve` (not),
+  /// so the sync half is kept and the receiver is converted.
+  fn join(&self, topic: &str) -> (u64, mpsc::UnboundedAsyncReceiver<Arc<Frame>>, Arc<Gate>) {
+    let id = self.next.fetch_add(1, Ordering::Relaxed);
+    let (tx, rx) = mpsc::unbounded();
+    let gate = Arc::new(Gate::default());
+    self.open.lock().entry(topic.to_owned()).or_default().push(Peer { id, tx, gate: gate.clone() });
+    (id, rx.to_async(), gate)
+  }
+
+  fn leave(&self, topic: &str, id: u64) {
     let mut open = self.open.lock();
     if let Some(peers) = open.get_mut(topic) {
-      peers.retain(|(peer, _)| *peer != id);
+      peers.retain(|peer| peer.id != id);
       if peers.is_empty() {
         open.remove(topic);
       }
+    }
+  }
+
+  /// Puts `frame` on each wanted socket of a topic and drops the ones that already hold all the registry keeps.
+  fn give(&self, topic: &str, frame: &Arc<Frame>, wanted: impl Fn(u64) -> bool) {
+    let mut open = self.open.lock();
+    let Some(peers) = open.get_mut(topic) else { return };
+    peers.retain_mut(|peer| {
+      if !wanted(peer.id) {
+        return true;
+      }
+      if peer.tx.len() >= self.queued {
+        peer.gate.behind.store(true, Ordering::Release);
+        peer.gate.told.notify_one();
+        return false;
+      }
+      let _ = peer.tx.send(frame.clone());
+      true
+    });
+    if peers.is_empty() {
+      open.remove(topic);
     }
   }
 
@@ -216,19 +301,11 @@ impl Sockets {
     if rows.is_empty() {
       return;
     }
-    let frame = Frame::new(rows.to_vec());
-    let mut open = self.open.lock();
-    let Some(peers) = open.get_mut(topic) else { return };
-    for (id, tx) in peers.iter_mut() {
-      let wanted = match to {
-        Reach::Everyone => true,
-        Reach::Others => *id != from,
-        Reach::Sender => *id == from,
-      };
-      if wanted {
-        let _ = tx.send(frame.clone());
-      }
-    }
+    self.give(topic, &Frame::new(rows.to_vec()), |id| match to {
+      Reach::Everyone => true,
+      Reach::Others => id != from,
+      Reach::Sender => id == from,
+    });
   }
 
   pub(crate) fn deliver(&self, topic: &str, reply: &Reply, from: u64) {
@@ -258,14 +335,7 @@ impl Sockets {
     if rows.is_empty() || connections.is_empty() {
       return;
     }
-    let frame = Frame::new(rows);
-    let mut open = self.open.lock();
-    let Some(peers) = open.get_mut(topic) else { return };
-    for (id, tx) in peers.iter_mut() {
-      if connections.contains(id) {
-        let _ = tx.send(frame.clone());
-      }
-    }
+    self.give(topic, &Frame::new(rows), |id| connections.contains(&id));
   }
 
   /// The connections a topic holds, in the order they arrived.
@@ -274,7 +344,7 @@ impl Sockets {
       .open
       .lock()
       .get(topic)
-      .map(|peers| peers.iter().map(|(id, _)| *id).collect())
+      .map(|peers| peers.iter().map(|peer| peer.id).collect())
       .unwrap_or_default()
   }
 }
@@ -303,7 +373,8 @@ pub(crate) fn decode(text: &str) -> Option<Row> {
 
 /// Serves one upgraded connection: the application is told when it joined,
 /// once per row it sends and once when it left. Whatever it answers goes out
-/// to the topic.
+/// to the topic. A connection the registry let go for falling behind is closed
+/// with `BEHIND_CODE` and `BEHIND`.
 pub async fn serve<S>(stream: S, sockets: Arc<Sockets>, handler: SocketHandler, who: Who)
 where
   S: futures_util::Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>>
@@ -311,12 +382,17 @@ where
     + Unpin,
 {
   let mut pipe = Pipe::open(Accepted { who, sockets, handler });
+  let gate = pipe.gate();
   let (mut writer, mut reader) = stream.split();
   loop {
     tokio::select! {
       frame = pipe.frame() => match frame {
         Some(frame) => {
-          if writer.send(Message::Text(frame.text())).await.is_err() {
+          let sent = tokio::select! {
+            sent = writer.send(Message::Text(frame.text())) => sent.is_ok(),
+            _ = gate.fallen() => false,
+          };
+          if !sent {
             break;
           }
         }
@@ -332,5 +408,10 @@ where
         }
       },
     }
+  }
+  if pipe.behind() {
+    drop(pipe);
+    let close = tokio_tungstenite::tungstenite::protocol::CloseFrame { code: BEHIND_CODE.into(), reason: BEHIND.into() };
+    let _ = tokio::time::timeout(CLOSING, writer.send(Message::Close(Some(close)))).await;
   }
 }

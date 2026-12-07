@@ -1356,6 +1356,7 @@ What a document gains from the manifest:
 ### Body
 
 * `pub type Body = UnsyncBoxBody<Bytes, std::io::Error>`.
+* `pub struct Fills`, `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`: in the extensions of a response whose body is a document followed by its fills. The first frame is the whole document with a fallback in each slot a loading boundary holds back. Each later frame is the markup that fills one slot, whole. A binding that cannot stream a body to the page sends the first frame as the response and adds each later one to the document as it arrives.
 
 ### Constants
 
@@ -1485,7 +1486,8 @@ AppleScript and Shortcuts, in `tools::script`:
   * `Reply::everyone(rows: impl IntoIterator<Item = Row>) -> Reply`, `Reply::others(rows) -> Reply`, `Reply::sender(rows) -> Reply`
   * `Reply::default()` sends nothing.
 * `pub struct Sockets`: every open socket, by topic. `Default`.
-  * `Sockets::new() -> Sockets`
+  * `Sockets::new() -> Sockets`: keeps up to `QUEUED` frames for a socket that is not reading.
+  * `Sockets::holding(queued: usize) -> Sockets`: keeps up to `queued`.
   * `on(&self, topic: &str) -> usize`: how many sockets a topic holds.
   * `connections(&self, topic: &str) -> Vec<u64>`: which ones.
   * `push(&self, topic: &str, rows: impl IntoIterator<Item = Row>)`: rows to every socket on the topic.
@@ -1493,12 +1495,15 @@ AppleScript and Shortcuts, in `tools::script`:
   * `push_to_each(&self, topic: &str, connections: &[u64], rows: impl IntoIterator<Item = Row>)`: the same rows to several sockets.
   * A send encodes its rows once, however many sockets take them.
   * A connection leaves its topic when the browser closes the socket or the connection breaks.
+  * A socket already holding all the registry keeps is dropped from its topic by the next send to it. What was kept for it is dropped, its WebSocket is closed with `BEHIND_CODE` and `BEHIND` and the application hears `On::Left`.
+* `pub const QUEUED: usize = 4096`, `pub const BEHIND_CODE: u16 = 1013` and `pub const BEHIND: &str = "the page fell behind what was pushed to it"`.
 * `pub type SocketHandler = Arc<dyn Fn(&Who, On) -> Reply + Send + Sync>`.
 * `pub async fn serve<S>(stream: S, sockets: Arc<Sockets>, handler: SocketHandler, who: Who)` where `S` is a tungstenite `Stream` and `Sink` of `Message`: serves one upgraded connection.
 * `pub struct Pipe`: a socket served over something other than a WebSocket, such as a desktop window's bridge. It is in the registry with every other socket on its topic. `Host::pipe` opens one and dropping it leaves the topic.
   * `connection(&self) -> u64` and `topic(&self) -> &str`.
   * `next(&mut self) -> Option<String>`, async: the next frame for the page, as the text a WebSocket would carry.
   * `ready(&mut self) -> Option<String>`: a frame already waiting.
+  * `behind(&self) -> bool`: whether the registry let it go for falling behind. `next` and `ready` then answer `None`.
   * `said(&self, text: &str)`: one text frame the page sent. Text that is not a row is dropped.
 
 ### client

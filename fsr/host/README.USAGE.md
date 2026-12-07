@@ -509,6 +509,12 @@ The handler is called once when a connection joins, once per row it sends and on
 
 A row is `{"key": ..., "value": ...}` going in and `{"rows": [...]}` coming back and the browser half writes each row into the store, so an island reading that key follows without being told. `Host::sockets()` gives the registry: `on(topic)` counts what is open and `push(topic, rows)` sends from outside any connection.
 
+The registry keeps up to 4096 frames for a socket that is not reading them. The next send to a socket holding that many drops it from its topic and closes it with code 1013 and the reason `the page fell behind what was pushed to it`. The handler hears `On::Left` and the browser half opens the topic again. A registry made with another number takes its place:
+
+```rust
+builder.sockets(Arc::new(Sockets::holding(64 * 1024)))
+```
+
 Nothing durable belongs on this seam. A message worth keeping is an action and the page learns about it through `publish` and a loader; the socket is for what is not worth keeping, which is why `wave_react_ts` uses both at once.
 
 ## Serving with actix

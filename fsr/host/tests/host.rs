@@ -4317,6 +4317,145 @@ async fn a_pipe_is_a_socket_in_the_registry_carried_by_whoever_holds_it() {
   host.sockets().push("wave/1", [Row::new("tick", Value::Int(4))]);
 }
 
+#[cfg(feature = "ws")]
+fn stalling_host(left: Arc<parking_lot::Mutex<Vec<u64>>>) -> Arc<Host> {
+  use snapfire_fsr_host::socket::{On, Reply};
+
+  let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
+  let host = Host::from(app_dir().join("app.toml"))
+    .unwrap()
+    .services_over(transport)
+    .socket(move |who, on| {
+      if matches!(on, On::Left) {
+        left.lock().push(who.connection);
+      }
+      Reply::default()
+    })
+    .build()
+    .unwrap();
+  Arc::new(host)
+}
+
+#[cfg(feature = "ws")]
+#[tokio::test]
+async fn a_pipe_nobody_reads_leaves_its_topic_at_the_bound_and_ends() {
+  use snapfire_fsr_host::socket::Row;
+
+  let left = Arc::new(parking_lot::Mutex::new(Vec::new()));
+  let host = stalling_host(left.clone());
+  let asking = || Request::get("/_sf/socket?topic=wave/1").body(Bytes::new()).unwrap();
+  let mut stalled = host.pipe(asking()).await.ok().expect("the topic opens");
+  let mut reading = host.pipe(asking()).await.ok().expect("the topic opens");
+  let bound = 4096;
+  for n in 0..bound {
+    host.sockets().push("wave/1", [Row::new("n", Value::Int(n))]);
+    assert!(reading.ready().is_some(), "a pipe that reads gets row {n}");
+  }
+  assert_eq!(host.sockets().on("wave/1"), 2, "a pipe holding the bound is still on its topic");
+  host.sockets().push("wave/1", [Row::new("n", Value::Int(bound))]);
+  assert_eq!(host.sockets().connections("wave/1"), [reading.connection()], "the pipe past the bound left its topic");
+  assert!(reading.ready().is_some(), "the pipe that reads is still served");
+  let ended = tokio::time::timeout(std::time::Duration::from_secs(5), stalled.next()).await.expect("the pipe ends without being read to its end");
+  assert_eq!(ended, None, "what was kept for the pipe is dropped");
+  assert_eq!(stalled.ready(), None);
+  assert!(left.lock().is_empty(), "the application hears it left when its holder lets go");
+  let connection = stalled.connection();
+  drop(stalled);
+  assert_eq!(*left.lock(), [connection]);
+}
+
+/// Opens one socket that reads and one that stops, pushes until the host lets the stopped one go and reads what it was sent.
+#[cfg(feature = "ws")]
+async fn a_socket_that_stops_reading_is_closed(address: std::net::SocketAddr, host: Arc<Host>, left: Arc<parking_lot::Mutex<Vec<u64>>>) {
+  use futures::StreamExt;
+  use snapfire_fsr_host::socket::Row;
+  use tokio_tungstenite::tungstenite::Message;
+  use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+
+  let patience = std::time::Duration::from_secs(10);
+  let open = || async {
+    let tcp = tokio::net::TcpStream::connect(address).await.unwrap();
+    let opened = tokio::time::timeout(patience, tokio_tungstenite::client_async(format!("ws://{address}/_sf/socket?topic=wave/1"), tcp)).await.expect("the handshake answered");
+    opened.unwrap_or_else(|e| panic!("{e}")).0
+  };
+  let mut stalled = open().await;
+  let stalled_connection = host.sockets().connections("wave/1")[0];
+  let mut reading = open().await;
+  assert_eq!(host.sockets().on("wave/1"), 2);
+
+  let numbered = |frame: Option<Result<Message, tokio_tungstenite::tungstenite::Error>>| match frame {
+    Some(Ok(Message::Text(text))) => {
+      let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+      assert_eq!(json["rows"][1]["value"].as_str().map(str::len), Some(8192), "a frame arrives whole");
+      i128::from(json["rows"][0]["value"].as_i64().unwrap())
+    }
+    other => panic!("{other:?}"),
+  };
+  let pad = "x".repeat(8192);
+  let mut pushed = 0i128;
+  while host.sockets().on("wave/1") == 2 && pushed < 12_000 {
+    for _ in 0..256 {
+      host.sockets().push("wave/1", [Row::new("n", Value::Int(pushed)), Row::new("pad", Value::str(pad.clone()))]);
+      pushed += 1;
+    }
+    for expected in pushed - 256..pushed {
+      assert_eq!(numbered(tokio::time::timeout(patience, reading.next()).await.expect("the socket that reads is served")), expected);
+    }
+  }
+  assert_eq!(host.sockets().connections("wave/1").len(), 1, "the socket that stopped reading left its topic after {pushed} rows");
+  assert!(!host.sockets().connections("wave/1").contains(&stalled_connection));
+
+  let mut next = 0;
+  let closed = loop {
+    match tokio::time::timeout(patience, stalled.next()).await.expect("the socket is closed") {
+      Some(Ok(Message::Close(frame))) => break frame,
+      frame => {
+        assert_eq!(numbered(frame), next, "what it was sent before it was closed is in order");
+        next += 1;
+      }
+    }
+  };
+  let closed = closed.expect("the close says why");
+  assert_eq!(closed.code, CloseCode::Again);
+  assert_eq!(closed.reason.as_str(), "the page fell behind what was pushed to it");
+  assert!(next < pushed, "the rows kept for it were dropped");
+  let until = std::time::Instant::now() + patience;
+  while left.lock().is_empty() && std::time::Instant::now() < until {
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+  }
+  assert_eq!(*left.lock(), [stalled_connection], "the application hears it left");
+}
+
+#[cfg(feature = "ws")]
+#[tokio::test]
+async fn a_socket_that_stops_reading_is_closed_at_the_bound_with_the_reason() {
+  let left = Arc::new(parking_lot::Mutex::new(Vec::new()));
+  let host = stalling_host(left.clone());
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = listener.local_addr().unwrap();
+  tokio::spawn(host.clone().serve_listener(listener));
+  a_socket_that_stops_reading_is_closed(address, host, left).await;
+}
+
+#[cfg(all(feature = "ws", feature = "actix"))]
+#[actix_web::test]
+async fn a_socket_that_stops_reading_is_closed_at_the_bound_through_the_actix_binding() {
+  let left = Arc::new(parking_lot::Mutex::new(Vec::new()));
+  let host = stalling_host(left.clone());
+  let app_host = host.clone();
+  let server = actix_web::HttpServer::new(move || actix_web::App::new().app_data(actix_web::web::Data::new(app_host.clone())).default_service(actix_web::web::to(snapfire_fsr_host::actix::handle)))
+    .workers(1)
+    .disable_signals()
+    .bind(("127.0.0.1", 0))
+    .unwrap();
+  let address = server.addrs()[0];
+  let running = server.run();
+  let stopper = running.handle();
+  actix_web::rt::spawn(running);
+  a_socket_that_stops_reading_is_closed(address, host, left).await;
+  stopper.stop(false).await;
+}
+
 #[tokio::test]
 async fn a_payload_into_a_site_carries_its_stylesheets_and_one_out_of_it_carries_none() {
   let site = site_dir();

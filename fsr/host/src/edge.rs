@@ -1178,7 +1178,7 @@ impl Host {
         .await
     };
     let rendered = match rendered {
-      Ok(rendered) => Ok((status_of(rendered.failed), rendered.chunks)),
+      Ok(rendered) => Ok((status_of(rendered.failed), rendered.chunks, rendered.deferred)),
       Err(HostError::NotFound(path)) => match self
         .render_not_found_in(
           t,
@@ -1189,14 +1189,14 @@ impl Host {
         )
         .await
       {
-        Ok(Some(rendered)) => Ok((StatusCode::NOT_FOUND, rendered.chunks)),
+        Ok(Some(rendered)) => Ok((StatusCode::NOT_FOUND, rendered.chunks, rendered.deferred)),
         Ok(None) => return text_response(StatusCode::NOT_FOUND, format!("no route: {path}")),
         Err(e) => Err(e),
       },
       Err(e) => Err(e),
     };
     match rendered {
-      Ok((status, chunks)) => {
+      Ok((status, chunks, deferred)) => {
         let content_type = match mode {
           RenderMode::Html | RenderMode::Fragment(_) => "text/html; charset=utf-8",
           RenderMode::Payload => "application/x-sf-payload+json; charset=utf-8",
@@ -1223,6 +1223,9 @@ impl Host {
           .header(header::CONTENT_TYPE, content_type)
           .body(body.boxed_unsync())
           .expect("a response with a valid header");
+        if deferred {
+          response.extensions_mut().insert(crate::Fills);
+        }
         set_csp(t, &mode, nonce.as_deref(), &mut response);
         let pattern = crate::render::route_pattern(t, &target_visit.path);
         if let Some(pattern) = pattern {
