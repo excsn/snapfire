@@ -177,10 +177,6 @@ pub fn server_timing(trace: &Trace) -> String {
     .join(", ")
 }
 
-/// A page body that ends with [`tail_script`] of its own request: the last chunk
-/// is held until the body ends, then written with the script before its
-/// `</body>`. It keeps the request's root span open until then, so the trace
-/// holds every span the request ran, the session save included.
 /// Keeps a request's root open while its body is produced, so a page that streams has its work in the trace and its real duration.
 pub(crate) struct InTrace {
   inner: crate::Body,
@@ -212,9 +208,12 @@ impl http_body::Body for InTrace {
   }
 }
 
+/// A page body that ends with [`tail_script`] of its own request. It keeps the request's root span open until the body ends, so the trace holds every span the request ran, the session save included. A document's last chunk is held until the body ends, then written with the script before its `</body>`. A document that goes on to write its fills is not held: each chunk goes out as it is written and the script follows the last fill.
 pub(crate) struct TraceTail {
   inner: crate::Body,
   held: Option<bytes::Bytes>,
+  /// Whether the body is a document followed by its fills, which waits on loaders between chunks.
+  fills: bool,
   root: tracing::Span,
   started: std::time::Instant,
   traces: Traces,
@@ -222,8 +221,8 @@ pub(crate) struct TraceTail {
 }
 
 impl TraceTail {
-  pub(crate) fn new(inner: crate::Body, root: tracing::Span, started: std::time::Instant, traces: Traces) -> Self {
-    Self { inner, held: None, root, started, traces, ended: false }
+  pub(crate) fn new(inner: crate::Body, fills: bool, root: tracing::Span, started: std::time::Instant, traces: Traces) -> Self {
+    Self { inner, held: None, fills, root, started, traces, ended: false }
   }
 
   fn tail(&mut self) -> bytes::Bytes {
@@ -259,6 +258,7 @@ impl http_body::Body for TraceTail {
       match std::pin::Pin::new(&mut self.inner).poll_frame(cx) {
         Poll::Pending => return Poll::Pending,
         Poll::Ready(Some(Ok(frame))) => match frame.into_data() {
+          Ok(data) if self.fills => return Poll::Ready(Some(Ok(http_body::Frame::data(data)))),
           Ok(data) => {
             if let Some(previous) = self.held.replace(data) {
               return Poll::Ready(Some(Ok(http_body::Frame::data(previous))));

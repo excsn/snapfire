@@ -409,7 +409,7 @@ impl Host {
       Some(traces) => {
         parts.headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
         parts.headers.remove(header::CONTENT_LENGTH);
-        Body::new(crate::trace::TraceTail::new(body, root.clone(), started, traces))
+        Body::new(crate::trace::TraceTail::new(body, parts.extensions.get::<crate::Fills>().is_some(), root.clone(), started, traces))
       }
       None => body,
     };

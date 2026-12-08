@@ -1077,7 +1077,7 @@ The routes the host answers itself.
   * A token that verifies under no key in the ring, an id the ring no longer holds and a trace still in flight are 404 `no such trace`.
   * With `expose` empty and `dev` off, no response carries a token and the path is not a route.
 * With a collector given to `traces`, on an HTML page `trace.inline` covers:
-  * The body ends with `<script type="application/json" id="sf-trace">`, written before the last `</body>` once the rest of the body has been sent.
+  * The body ends with `<script type="application/json" id="sf-trace">`, written before the last `</body>` once the rest of the body has been sent. A page behind a loading boundary is sent as it is written and the script follows its last fill.
   * It holds the request's trace as `trace::one_value` writes it, with `<` escaped and `ms` measured up to that point.
   * The response is `Cache-Control: private, no-cache` and has no `Content-Length`.
   * A payload or fragment request gets no script.

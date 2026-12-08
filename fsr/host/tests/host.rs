@@ -7640,6 +7640,45 @@ async fn an_inlined_page_ends_with_its_own_trace_through_the_session_save() {
 }
 
 #[tokio::test]
+async fn an_inlined_page_behind_a_loading_boundary_is_sent_before_its_loader_answers_and_ends_with_its_trace() {
+  use tracing_subscriber::layer::SubscriberExt;
+  let (layer, traces) = fibre_tracing::layer();
+  let _guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(layer));
+  let dir = app_dir();
+  let plan = SHELF_PLAN.replace(r#"(body (ret (obj (day "Monday"))))"#, "(body (ret (obj (day (call shop list)))))").replace("(body (ret (obj (tools (call shop list)))))", r#"(body (ret (obj (tools "none"))))"#);
+  write_plan(&dir, &plan);
+  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  std::fs::write(dir.join("app.toml"), format!("{toml}\n[trace]\ninline = [\"/shelf\"]\n")).unwrap();
+  let gate = Arc::new(tokio::sync::Semaphore::new(0));
+  let held = gate.clone();
+  let transport = Arc::new(snapfire_fsr_service::LocalTransport::new().method("shop.list", move |_| {
+    let held = held.clone();
+    async move {
+      held.acquire().await.expect("the gate stays open").forget();
+      Ok(Value::seq(vec![Value::str("Monday")]))
+    }
+  }));
+  let host = Host::from(dir.join("app.toml")).unwrap().services_over(transport).traces(Some(traces)).build().unwrap();
+
+  let mut body = host.handle(Request::get("/shelf").body(Bytes::new()).unwrap()).await.into_body();
+  let first = tokio::time::timeout(std::time::Duration::from_secs(5), body.frame()).await.expect("the document is sent while its loader is still running");
+  let first = String::from_utf8(first.unwrap().unwrap().into_data().unwrap().to_vec()).unwrap();
+  assert!(first.contains("routes/slots/late/loading.tsx") && first.contains("</html>"), "the whole document with its fallback: {first}");
+  assert!(!first.contains("Monday") && !first.contains("id=\"sf-trace\""), "{first}");
+
+  gate.add_permits(1);
+  let mut rest = String::new();
+  while let Some(frame) = body.frame().await {
+    rest.push_str(&String::from_utf8(frame.unwrap().into_data().unwrap().to_vec()).unwrap());
+  }
+  assert!(rest.contains("<template data-sf-fill") && rest.contains("Monday"), "{rest}");
+  let json = tail_of(&rest).unwrap_or_else(|| panic!("no sf-trace script: {rest}"));
+  assert!(rest.find("id=\"sf-trace\"").unwrap() > rest.rfind("__sfFill(").unwrap() && rest.ends_with("</script>"), "the trace is the last thing written, after the fill: {rest}");
+  assert_eq!(json["spans"][0]["name"], "request", "{json}");
+  assert!(json["spans"].as_array().unwrap().iter().any(|span| span["name"] == "call"), "the loader that answered late is in the trace: {json}");
+}
+
+#[tokio::test]
 async fn a_path_outside_trace_inline_and_a_payload_carry_no_tail() {
   let (host, _traces, _guard) = traced_host(false, "[trace]\ninline = [\"/docs\"]\n");
   let html = body_of(host.handle(Request::get("/").body(Bytes::new()).unwrap()).await).await;
