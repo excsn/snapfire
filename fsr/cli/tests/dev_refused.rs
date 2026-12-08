@@ -117,3 +117,26 @@ fn a_server_that_dies_on_start_answers_on_the_apps_port_with_that() {
   assert!(answer.starts_with("HTTP/1.1 503"), "{answer}");
   assert!(answer.contains("server exited"), "{answer}");
 }
+
+#[cfg(feature = "desktop")]
+#[test]
+fn a_window_served_over_the_scheme_is_shown_the_refusal() {
+  let port = free_port();
+  let root = project("window", port);
+  let config = root.join("config/app.toml");
+  let text = std::fs::read_to_string(&config).unwrap();
+  std::fs::write(&config, format!("{text}\n[desktop]\nname = \"Refused\"\nserve = \"scheme\"\n")).unwrap();
+  let _dev = fsr_dev(&root);
+  answer_where(port, Duration::from_secs(60), |answer| answer.starts_with("HTTP/1.1 503")).unwrap_or_else(|last| panic!("no refusal: {last:?}"));
+
+  let (_told, window) = snapfire_fsr_cli::desktop::attended(&root.join("app"), false).unwrap().expect("a window served over the scheme");
+  let (answered, answer) = std::sync::mpsc::channel();
+  let navigation = http::Request::get("app://localhost/").header("accept", "text/html").body(Vec::new()).unwrap();
+  window.answer(navigation, Box::new(move |response| drop(answered.send(response))));
+  let response = answer.recv_timeout(Duration::from_secs(10)).expect("the window is answered");
+  let page = String::from_utf8_lossy(response.body()).into_owned();
+  assert_eq!(response.status().as_u16(), 503, "{page}");
+  assert_eq!(response.headers().get("content-type").and_then(|kind| kind.to_str().ok()), Some("text/html; charset=utf-8"));
+  assert!(page.contains("the last build was refused") && page.contains("routes/page.loader.ts"), "{page}");
+  assert!(page.contains("http-equiv=\"refresh\""), "the page asks again, so a fixed build replaces it: {page}");
+}
