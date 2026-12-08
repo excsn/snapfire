@@ -97,6 +97,7 @@ The stock FSR host: `config/` and the build's artifacts served as a `tower::Serv
   * [actix](#actix)
   * [tls](#tls)
   * [socket](#socket)
+  * [window](#window)
   * [client](#client)
 * [5. Observing a Request](#5-observing-a-request)
   * [Collectors](#collectors)
@@ -812,6 +813,7 @@ A built application as the host reads it.
   * Without a rule anyone may follow any topic.
   * `pub type TopicRule = Arc<dyn Fn(&str, &SessionCell, Option<&Identity>) -> bool + Send + Sync>`.
 * `sockets(self, sockets: Arc<socket::Sockets>) -> Self`, `ws` feature: the registry to serve from. Without it the host makes its own.
+* `attended(self, attended: window::Attended) -> Self`, `window` feature: serves a desktop window in another process. Without it the host does so when `window::ATTENDED` is in its environment.
 * `socket<F>(self, handler: F) -> Self where F: Fn(&socket::Who, socket::On) -> socket::Reply + Send + Sync + 'static`, `ws` feature: the answer to what a page sends over `/_sf/socket`.
   * Called once when a connection joins a topic, once per row it sends and once when it leaves.
   * Its reply goes out to the topic as store rows.
@@ -1505,6 +1507,34 @@ AppleScript and Shortcuts, in `tools::script`:
   * `ready(&mut self) -> Option<String>`: a frame already waiting.
   * `behind(&self) -> bool`: whether the registry let it go for falling behind. `next` and `ready` then answer `None`.
   * `said(&self, text: &str)`: one text frame the page sent. Text that is not a row is dropped.
+
+### window
+
+`window` feature. Module `window`. What a desktop window needs of a host it serves over its own scheme, with no port. `snapfire_fsr_desktop` turns the feature on, re-exports these and is the window. Its reference describes how a socket or a stream behaves.
+
+* `SCHEME_URL`: `"app://localhost/"`.
+* `scheme(host: Arc<Host>, runtime: tokio::runtime::Handle, cookies: Option<PathBuf>, log: bool) -> Handler`: answers each request of the window with `Host::handle`.
+* `pub struct Handler`, `Clone`: `new(answer)`, `answer(&self, request, respond)` and `pushes(&self, emit) -> Option<Pushes>`.
+* `pub struct Pushes`: `limits`, `take`, `open` and `reset`. `pub struct PushLimits`. `PUSH_SCRIPT`.
+* `pub struct CookieJar`: `store`, `header`, `load` and `save`.
+* `to_host`, `followable` and `streams`.
+* `pub struct Attended { pub token: String, pub cookies: Option<PathBuf>, pub log: bool }`, `Debug`, `Clone`, `PartialEq`, `Eq`, `Serialize`, `Deserialize`: what a host is told when it is started for a window in another process, as `fsr dev --desktop` starts one.
+  * `Attended::new(cookies: Option<PathBuf>, log: bool) -> Attended`: with a token of its own.
+  * `environment(&self) -> String`: the value of `ATTENDED` that tells a host this. `Attended::from_environment() -> Option<Attended>` reads it back.
+  * `relay(&self, listen: impl Into<String>) -> Relay`: the window's half, for the host listening on `listen`.
+* `ATTENDED`: `"FSR_HOST_WINDOW"`. A host built with this in its environment serves that window. `HostBuilder::attended` says the same in Rust.
+* `pub struct Relay { pub listen: String, pub token: String, pub reach: Duration }`, `Debug`, `Clone`: carries a window's requests and its page's messages to an attended host over the address it listens on.
+  * `handler(self) -> Handler`: the handler of the window. Its `Pushes` pass the page's messages on in order and hand the host's scripts to `emit`.
+  * A request waits up to `reach`, 10 seconds, for a host that is not listening yet. After that a navigation is answered with a page that asks again each second and anything else with 503.
+  * When the host goes away the page is told with `window.__sfDesktop.dropped`, which closes what it had open with code 1012. Messages the page posts meanwhile are kept and reach the next host.
+
+An attended host answers three paths, each only for a request that carries its token in `x-fsr-window`. Any other request for them is a path the host does not have.
+
+* `POST /__fsr/window/request`: one request of the window, as a line of JSON with its method, path and headers followed by its body. The answer is the response in the same form.
+* `POST /__fsr/window/bridge`: one message the page posted.
+* `GET /__fsr/window/scripts`: the scripts for the page, a line each, for as long as the window reads them.
+
+The host keeps the window's cookies in `Attended::cookies`, so they outlive the host. `serve`, `HostService` and the actix binding all answer these paths.
 
 ### client
 

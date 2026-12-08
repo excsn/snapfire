@@ -9,15 +9,16 @@ use fibre::mpsc;
 use http_body_util::BodyExt;
 use parking_lot::Mutex;
 
-use crate::scheme::{Served, streams};
+use super::relay::Carried;
+use super::{Emit, Served, streams};
 
-/// Run after `BRIDGE_SCRIPT` in a scheme window. It adds `socket(url)`, `events(url)` and `stream(url, headers)` to `window.__sfDesktop`: the first answers an object with a WebSocket's `onopen`, `onmessage`, `onerror`, `onclose`, `readyState`, `send` and `close`, the second one with an EventSource's `onopen`, `onmessage`, `onerror`, `addEventListener`, `removeEventListener`, `readyState` and `close`. The third makes a GET and answers a promise of its `status`, `ok`, `headers.get(name)`, `chunks` and `cancel()`, where `chunks` is the body's text as it is written. All take a path of the application. A new document tells the window first, which lets go of whatever the last one opened. It then asks for what its own response goes on to write and adds each piece to its body once the document has been read.
+/// Run after `BRIDGE_SCRIPT` in a scheme window. It adds `socket(url)`, `events(url)` and `stream(url, headers)` to `window.__sfDesktop`: the first answers an object with a WebSocket's `onopen`, `onmessage`, `onerror`, `onclose`, `readyState`, `send` and `close`, the second one with an EventSource's `onopen`, `onmessage`, `onerror`, `addEventListener`, `removeEventListener`, `readyState` and `close`. The third makes a GET and answers a promise of its `status`, `ok`, `headers.get(name)`, `chunks` and `cancel()`, where `chunks` is the body's text as it is written. All take a path of the application. `dropped(reason)` closes everything the page has open or is opening with code 1012, which a window calls when the host it is served by went away. A document numbers what it asks for from a number of its own, so a script answering another document names nothing in this one. A new document tells the window first, which lets go of whatever the last one opened. It then asks for what its own response goes on to write and adds each piece to its body once the document has been read.
 pub const PUSH_SCRIPT: &str = r#"(()=>{
 const d=window.__sfDesktop;
 if(!d||d.socket||window.top!==window)return;
 const post=m=>window.ipc.postMessage(JSON.stringify(m));
 post({push:"reset"});
-let asked=0;
+let asked=Math.floor(Math.random()*2147483648)*1048576;
 const opening=new Map(),open=new Map();
 const safely=(f,e)=>{if(typeof f!=="function")return;try{f(e)}catch(x){window.reportError?window.reportError(x):console.error(x)}};
 const later=f=>Promise.resolve().then(f);
@@ -28,6 +29,7 @@ d.opened=(ask,id,head)=>{const chan=opening.get(ask);opening.delete(ask);if(!cha
 d.refused=(ask,status,text)=>{const chan=opening.get(ask);opening.delete(ask);if(chan&&!chan.gone)chan.shut(status,text,true);};
 d.push=(id,frames)=>{const chan=open.get(id);if(!chan)return;for(const frame of frames){if(chan.gone)break;chan.frame(frame);}post({push:"ack",id,count:frames.length});};
 d.shut=(id,code,reason)=>{const chan=open.get(id);if(!chan)return;open.delete(id);chan.gone=true;chan.shut(code,reason,false);};
+d.dropped=reason=>{const all=[...opening.values(),...open.values()];opening.clear();open.clear();for(const chan of all){if(chan.gone)continue;chan.gone=true;chan.shut(1012,reason,false);}};
 d.socket=url=>{
 const s={readyState:0,onopen:null,onmessage:null,onerror:null,onclose:null,
 send(data){if(s.readyState!==1)throw new Error("the socket is not open");post({push:"send",id:chan.id,data:whole(String(data))});},
@@ -53,10 +55,11 @@ start();
 return e;};
 d.stream=(url,headers)=>new Promise((answer,refuse)=>{
 const got=[];
-let wake=null,done=false,failed=null;
+let wake=null,done=false,failed=null,answered=false;
 const stir=()=>{const w=wake;wake=null;if(w)w();};
 const chan={
 opened(head){
+answered=true;
 const held=new Map();
 for(const [name,value] of head.headers){const key=name.toLowerCase();held.set(key,held.has(key)?held.get(key)+", "+value:value);}
 const next=async()=>{for(;;){if(got.length)return{done:false,value:got.shift()};if(failed)throw failed;if(done)return{done:true,value:undefined};await new Promise(r=>{wake=r;});}};
@@ -64,7 +67,7 @@ const cancel=()=>{if(done)return;done=true;leave(chan);stir();};
 answer({status:head.status,ok:head.status>=200&&head.status<300,headers:{get:name=>{const value=held.get(String(name).toLowerCase());return value===undefined?null:value;}},cancel,
 chunks:{[Symbol.asyncIterator]:()=>({next,return:()=>{cancel();return Promise.resolve({done:true,value:undefined});}})}});},
 frame(text){got.push(text);stir();},
-shut(code,reason,refused){if(refused){refuse(new Error(reason));return;}if(code!==1000)failed=new Error(reason);done=true;stir();}};
+shut(code,reason,refused){if(refused||!answered){refuse(new Error(reason));return;}if(code!==1000)failed=new Error(reason);done=true;stir();}};
 begin("body",url,chan,undefined,headers||{});});
 const fills=[];
 let parsed=document.readyState!=="loading";
@@ -136,34 +139,80 @@ struct Open {
 
 struct Inner {
   served: Arc<Served>,
-  emit: Arc<dyn Fn(String) + Send + Sync>,
+  emit: Emit,
   limits: Mutex<PushLimits>,
   open: Mutex<Open>,
   next: AtomicU64,
 }
 
-/// The sockets and event streams one window's page has open. The window hands it each message the page posts and evaluates each script it emits.
+/// The sockets and event streams one window's page has open. The window hands it each message the page posts and evaluates each script it emits. Over a host in another process it passes the messages on and the host in that process holds what is open.
 pub struct Pushes {
-  inner: Arc<Inner>,
+  held: Held,
+}
+
+enum Held {
+  Here(Arc<Inner>),
+  There(Carried),
+}
+
+/// The message a page posted, when it is one of the pushes' own.
+pub(crate) fn pushed(body: &str) -> Option<serde_json::Value> {
+  serde_json::from_str::<serde_json::Value>(body).ok().filter(|message| message.get("push").is_some_and(serde_json::Value::is_string))
 }
 
 impl Pushes {
-  pub(crate) fn new(served: Arc<Served>, emit: Arc<dyn Fn(String) + Send + Sync>) -> Self {
-    Self { inner: Arc::new(Inner { served, emit, limits: Mutex::new(PushLimits::default()), open: Mutex::new(Open { generation: 0, channels: HashMap::new() }), next: AtomicU64::new(1) }) }
+  /// Pushes over a host in this process, numbering what the page opens from `first`.
+  pub(crate) fn new(served: Arc<Served>, emit: Emit, first: u64) -> Self {
+    Self { held: Held::Here(Arc::new(Inner { served, emit, limits: Mutex::new(PushLimits::default()), open: Mutex::new(Open { generation: 0, channels: HashMap::new() }), next: AtomicU64::new(first) })) }
   }
 
+  pub(crate) fn there(carried: Carried) -> Self {
+    Self { held: Held::There(carried) }
+  }
+
+  /// Sets how far a page may fall behind. A window over a host in another process is held to that host's limits.
   pub fn limits(self, limits: PushLimits) -> Self {
-    *self.inner.limits.lock() = limits;
+    if let Held::Here(inner) = &self.held {
+      *inner.limits.lock() = limits;
+    }
     self
   }
 
   /// Takes one message the page posted. Answers whether it was one of the pushes' own, which a bridge call is not. A message naming a socket this window did not open is taken and dropped.
   pub fn take(&self, body: &str) -> bool {
-    let Ok(message) = serde_json::from_str::<serde_json::Value>(body) else { return false };
-    let Some(kind) = message.get("push").and_then(serde_json::Value::as_str) else { return false };
+    match &self.held {
+      Held::Here(inner) => inner.take(body),
+      Held::There(carried) => pushed(body).is_some_and(|_| {
+        carried.pass(body);
+        true
+      }),
+    }
+  }
+
+  /// How many sockets and streams the page has open. Always 0 over a host in another process, which is where they are counted.
+  pub fn open(&self) -> usize {
+    match &self.held {
+      Held::Here(inner) => inner.open.lock().channels.len(),
+      Held::There(_) => 0,
+    }
+  }
+
+  /// Lets go of everything the page opened: each socket leaves its topic and each stream ends. What the page was still opening is let go as it opens.
+  pub fn reset(&self) {
+    match &self.held {
+      Held::Here(inner) => inner.reset(),
+      Held::There(carried) => carried.pass(r#"{"push":"reset"}"#),
+    }
+  }
+}
+
+impl Inner {
+  fn take(self: &Arc<Self>, body: &str) -> bool {
+    let Some(message) = pushed(body) else { return false };
+    let kind = message.get("push").and_then(serde_json::Value::as_str).unwrap_or_default();
     let id = message.get("id").and_then(serde_json::Value::as_u64);
     let tell = |told: Told| {
-      if let Some(channel) = id.and_then(|id| self.inner.open.lock().channels.get_mut(&id).map(|channel| channel.send(told))) {
+      if let Some(channel) = id.and_then(|id| self.open.lock().channels.get_mut(&id).map(|channel| channel.send(told))) {
         let _ = channel;
       }
     };
@@ -181,9 +230,9 @@ impl Pushes {
           _ => return true,
         };
         let headers: Vec<(String, String)> = message.get("headers").and_then(serde_json::Value::as_object).map(|headers| headers.iter().filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_owned()))).collect()).unwrap_or_default();
-        let inner = self.inner.clone();
+        let inner = self.clone();
         let generation = inner.open.lock().generation;
-        self.inner.served.runtime.spawn(async move { inner.serve(generation, ask, kind, url, last, headers).await });
+        self.served.runtime.spawn(async move { inner.serve(generation, ask, kind, url, last, headers).await });
       }
       "send" => {
         if let Some(data) = message.get("data").and_then(serde_json::Value::as_str) {
@@ -193,7 +242,7 @@ impl Pushes {
       "ack" => tell(Told::Read(message.get("count").and_then(serde_json::Value::as_u64).unwrap_or_default() as usize)),
       "close" => {
         if let Some(id) = id {
-          self.inner.open.lock().channels.remove(&id);
+          self.open.lock().channels.remove(&id);
         }
       }
       _ => {}
@@ -201,14 +250,8 @@ impl Pushes {
     true
   }
 
-  /// How many sockets and streams the page has open.
-  pub fn open(&self) -> usize {
-    self.inner.open.lock().channels.len()
-  }
-
-  /// Lets go of everything the page opened: each socket leaves its topic and each stream ends. What the page was still opening is let go as it opens.
-  pub fn reset(&self) {
-    let mut open = self.inner.open.lock();
+  fn reset(&self) {
+    let mut open = self.open.lock();
     open.generation += 1;
     open.channels.clear();
   }
@@ -216,7 +259,7 @@ impl Pushes {
 
 enum Source {
   #[cfg(feature = "ws")]
-  Socket(snapfire_fsr_host::socket::Pipe),
+  Socket(crate::socket::Pipe),
   Events(Box<Events>),
   Body(Box<Text>),
   Rest(mpsc::UnboundedAsyncReceiver<String>),
@@ -417,7 +460,7 @@ impl Inner {
   async fn socket(&self, request: http::Request<Vec<u8>>) -> Result<Source, (u16, String)> {
     let response = self.served.ask(request).await;
     match response.status().as_u16() {
-      101 | 200 | 400 => Err((501, "this window was built without sockets: turn on the `ws` feature of snapfire_fsr_desktop".to_owned())),
+      101 | 200 | 400 => Err((501, "this host was built without sockets: turn on the `ws` feature of snapfire_fsr_host".to_owned())),
       status => Err((status, refusal(response).await)),
     }
   }
@@ -433,7 +476,7 @@ fn local(url: &str) -> bool {
 
 /// A response body read as text while it is written.
 struct Text {
-  body: Option<snapfire_fsr_host::Body>,
+  body: Option<crate::Body>,
   pending: Vec<u8>,
   /// Why the body stopped before its end.
   broke: Option<String>,
@@ -497,7 +540,7 @@ fn decode(pending: &mut Vec<u8>, last: bool) -> String {
   out
 }
 
-async fn refusal(response: http::Response<snapfire_fsr_host::Body>) -> String {
+async fn refusal(response: http::Response<crate::Body>) -> String {
   match response.into_body().collect().await {
     Ok(body) => String::from_utf8_lossy(&body.to_bytes()).into_owned(),
     Err(e) => e.to_string(),
@@ -506,13 +549,13 @@ async fn refusal(response: http::Response<snapfire_fsr_host::Body>) -> String {
 
 /// A `text/event-stream` body read as its events, each the JSON of its `data`, with its `event` and `id` when it has them. `retry` is not read. Bytes that are not UTF-8 read as U+FFFD, as a browser reads them.
 struct Events {
-  body: Option<snapfire_fsr_host::Body>,
+  body: Option<crate::Body>,
   parser: EventParser,
   ready: VecDeque<String>,
 }
 
 impl Events {
-  fn over(body: snapfire_fsr_host::Body) -> Self {
+  fn over(body: crate::Body) -> Self {
     Self { body: Some(body), parser: EventParser::default(), ready: VecDeque::new() }
   }
 

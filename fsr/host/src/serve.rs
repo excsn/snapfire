@@ -29,7 +29,13 @@ where
         Err(_) => Bytes::new(),
       };
       let version = parts.version;
-      let mut response = host.handle(Request::from_parts(parts, bytes)).await;
+      let request = Request::from_parts(parts, bytes);
+      #[cfg(feature = "window")]
+      let request = match crate::window::attend(&host, request).await {
+        Ok(response) => return Ok(response),
+        Err(request) => request,
+      };
+      let mut response = host.handle(request).await;
       // HTTP/1.0 has no chunked encoding, so a body of unknown length ends with the connection; hyper keeps it open for a 1.1 response.
       if version == http::Version::HTTP_10 && !response.headers().contains_key(header::CONTENT_LENGTH) && http_body::Body::size_hint(response.body()).exact().is_none() {
         *response.version_mut() = http::Version::HTTP_10;
@@ -108,7 +114,13 @@ where
         Ok(collected) => collected.to_bytes(),
         Err(_) => Bytes::new(),
       };
-      Ok(host.handle(Request::from_parts(parts, bytes)).await)
+      let request = Request::from_parts(parts, bytes);
+      #[cfg(feature = "window")]
+      let request = match crate::window::attend(&host, request).await {
+        Ok(response) => return Ok(response),
+        Err(request) => request,
+      };
+      Ok(host.handle(request).await)
     })
   }
 }

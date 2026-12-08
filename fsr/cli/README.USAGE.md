@@ -1443,6 +1443,8 @@ cookies = "disk"
 
 `fsr serve app --desktop` refuses `--listen` under the scheme. A route behind `loading.tsx` streams in a scheme window as it does in a browser.
 
+`fsr dev app --desktop` follows the same setting. Under the scheme the window is on `app://localhost` and the server the dev loop starts answers it, so a page in development sees the origin, the cookies and the sockets it will see once packaged. The window stays open while the server is replaced.
+
 The window installs a bridge before the page's scripts run, which `@snapfire/fsr/desktop` calls: `openFile`, `openFolder` and `saveFile` open the system's dialogs on the window's thread, `showInFolder(path)` opens Finder on a file's folder, `openExternal(url)` hands an `http`, `https` or `mailto` link to the system and `onOpenFiles` receives the files macOS opens with a packaged app. In the sandbox `remember` and `requestAccess` keep folders and files readable across launches. `showCommands`, `copyText` and `isSandboxed` build an app's own panels the way the AI agents panel is built. Every host serves that module and names it in the page's import map when the application's bundle imports it, so the same page also runs in a browser, where every call but `isDesktop` and `onOpenFiles` rejects. The client's guide has the calls. The fsr guide's chapter 500 walks through a desktop app end to end.
 
 ## Packaging a macOS App

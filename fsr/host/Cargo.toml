@@ -37,6 +37,8 @@ client_source_maps = []
 actix = ["dep:actix-web", "dep:actix-ws"]
 tls = ["dep:rustls", "dep:rustls-pki-types", "dep:tokio-rustls"]
 ws = ["dep:tokio-tungstenite"]
+# What a desktop window needs of the host it serves over its own scheme: the request handler, the cookie jar and the sockets and streams carried over the window's bridge.
+window = []
 # Sign-in: the `/auth/` routes, the `file` and `service` methods, several methods
 # on one page, a second factor and token refresh at the outbound call. Off, an
 # `[auth]` section is refused at boot naming the feature.

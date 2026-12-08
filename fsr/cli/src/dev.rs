@@ -343,6 +343,9 @@ struct Project {
   programs: Programs,
   /// `--verbose`: the loop's own progress lines are printed too.
   verbose: bool,
+  /// What each server is told when the dev loop's window is served by it over the scheme.
+  #[cfg(feature = "desktop")]
+  attended: Option<crate::desktop::Attended>,
 }
 
 impl Project {
@@ -358,7 +361,7 @@ impl Project {
       println!("dev: serving {} under the shell at {}", site.name, root.display());
       let mut programs = programs_of(app);
       programs.verbose = verbose;
-      return Ok(Self { apps: vec![shell, site_app], cargo: None, mount: Some((site.name, site_root)), programs, verbose });
+      return Ok(Self { apps: vec![shell, site_app], cargo: None, mount: Some((site.name, site_root)), programs, verbose, #[cfg(feature = "desktop")] attended: None });
     }
     let shell = App::open(app, options)?;
     let cargo = shell.dir.parent().map(Path::to_path_buf).filter(|p| p.join("Cargo.toml").is_file());
@@ -372,7 +375,7 @@ impl Project {
     }
     let mut programs = programs_of(&apps[0].dir);
     programs.verbose = verbose;
-    Ok(Self { apps, cargo, mount: None, programs, verbose })
+    Ok(Self { apps, cargo, mount: None, programs, verbose, #[cfg(feature = "desktop")] attended: None })
   }
 
   /// The arguments `fsr serve` takes for the run: the shell's app directory
@@ -435,8 +438,18 @@ impl Project {
     self.host_command(executable).env(snapfire_fsr_host::LIFELINE, "1").stdin(Stdio::piped()).spawn().map_err(|e| BuildError::Dev(format!("{named}: {e}")))
   }
 
-  /// The command `spawn` runs.
+  /// The command `spawn` runs. A server whose window the dev loop holds over the scheme is told so.
   fn host_command(&self, executable: Option<&Path>) -> Command {
+    #[cfg_attr(not(feature = "desktop"), allow(unused_mut))]
+    let mut command = self.server_command(executable);
+    #[cfg(feature = "desktop")]
+    if let Some(attended) = &self.attended {
+      command.env(crate::desktop::ATTENDED, attended.environment());
+    }
+    command
+  }
+
+  fn server_command(&self, executable: Option<&Path>) -> Command {
     match (&self.cargo, executable) {
       (Some(cargo), Some(executable)) => {
         let mut command = Command::new(executable);
@@ -1383,27 +1396,36 @@ pub fn run(app: &Path, options: DevOptions) -> Result<(), BuildError> {
     let app = app.to_path_buf();
     let size = crate::desktop::size(&app);
     let grants = snapfire_fsr_host::ext::FileGrants::default();
-    return crate::desktop::run_sized(&crate::desktop::name(&app), None, Vec::new(), size, grants.clone(), move |window| watching(&app, options, Some((window, grants))));
+    let (attended, handler) = crate::desktop::attended(&app, options.verbose)?.unzip();
+    return crate::desktop::run_sized(&crate::desktop::name(&app), handler, Vec::new(), size, grants.clone(), move |window| watching(&app, options, Some((window, grants, attended))));
   }
   watching(app, options, None)
 }
 
-fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fsr_host::ext::FileGrants)>) -> Result<(), BuildError> {
-  let grants = window.as_ref().map(|(_, grants)| grants.clone());
-  let window = window.map(|(window, _)| window);
-  let project = Project::open(app, options)?;
+#[cfg(feature = "desktop")]
+type Attended = crate::desktop::Attended;
+#[cfg(not(feature = "desktop"))]
+type Attended = std::convert::Infallible;
+
+fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fsr_host::ext::FileGrants, Option<Attended>)>) -> Result<(), BuildError> {
+  let grants = window.as_ref().map(|(_, grants, _)| grants.clone());
+  #[cfg_attr(not(feature = "desktop"), allow(unused_mut))]
+  let mut project = Project::open(app, options)?;
   let (tx, rx) = unbounded::<Msg>();
   #[cfg(feature = "desktop")]
-  if let Some(window) = &window {
+  if let Some((window, _, attended)) = window {
     let config = Config::load(&crate::serve::project_root(&project.shell().dir)).map_err(|e| BuildError::Dev(format!("dev: {e}")))?;
     let mut stop = tx.clone();
     window.on_close(move || {
       let _ = stop.send(Msg::Stop);
     });
-    if config.desktop.as_ref().is_some_and(|desktop| desktop.serve == snapfire_fsr_host::config::DesktopServe::Scheme) {
-      println!("dev: the window loads the server over loopback; `[desktop] serve = \"scheme\"` applies to fsr serve --desktop");
+    match attended {
+      Some(attended) => {
+        println!("dev: the window is on {} and the server fsr dev starts answers it", crate::desktop::SCHEME_URL);
+        project.attended = Some(attended);
+      }
+      None => window.open(crate::desktop::url(&config.server.listen, false)?),
     }
-    window.open(crate::desktop::url(&config.server.listen, false)?);
   }
   #[cfg(not(feature = "desktop"))]
   let _ = window;
@@ -2146,11 +2168,23 @@ mod tests {
   }
 
   fn project(shell: &Path) -> Project {
-    Project { apps: vec![app(shell)], cargo: Some(shell.parent().unwrap().to_path_buf()), mount: None, programs: Programs::default(), verbose: false }
+    Project { apps: vec![app(shell)], cargo: Some(shell.parent().unwrap().to_path_buf()), mount: None, programs: Programs::default(), verbose: false, #[cfg(feature = "desktop")] attended: None }
   }
 
   fn with_site(shell: &Path, site: &Path) -> Project {
-    Project { apps: vec![app(shell), app(site)], cargo: Some(shell.parent().unwrap().to_path_buf()), mount: None, programs: Programs::default(), verbose: false }
+    Project { apps: vec![app(shell), app(site)], cargo: Some(shell.parent().unwrap().to_path_buf()), mount: None, programs: Programs::default(), verbose: false, #[cfg(feature = "desktop")] attended: None }
+  }
+
+  #[cfg(feature = "desktop")]
+  #[test]
+  fn a_server_whose_window_the_dev_loop_holds_over_the_scheme_is_told_so_each_time_it_is_started() {
+    let mut p = project(Path::new("/p/app"));
+    let told = |project: &Project| project.host_command(Some(Path::new("/p/target/debug/app"))).get_envs().find(|(name, _)| *name == crate::desktop::ATTENDED).and_then(|(_, value)| value.map(|value| value.to_string_lossy().into_owned()));
+    assert_eq!(told(&p), None, "a server for a window on loopback is told nothing");
+    let attended = crate::desktop::Attended::new(Some(PathBuf::from("/p/app/.fsr/window-cookies.json")), true);
+    p.attended = Some(attended.clone());
+    assert_eq!(told(&p).and_then(|value| serde_json::from_str::<crate::desktop::Attended>(&value).ok()), Some(attended.clone()));
+    assert_eq!(told(&p), Some(attended.environment()), "a server started again is told the same token and cookies");
   }
 
   #[test]

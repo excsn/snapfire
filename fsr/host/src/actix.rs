@@ -42,6 +42,11 @@ pub async fn handle(req: HttpRequest, host: Data<Arc<Host>>, mut payload: web::P
     Err(e) => return HttpResponse::BadRequest().body(e.to_string()),
   };
 
+  #[cfg(feature = "window")]
+  let request = match crate::window::attend(host.get_ref(), request).await {
+    Ok(answered) => return to_actix(answered),
+    Err(request) => request,
+  };
   let answered = host.handle(request).await;
   #[cfg(feature = "ws")]
   if let (Some(accepted), Some(payload)) = (binding.and_then(|binding| binding.0.lock().take()), payload) {

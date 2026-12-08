@@ -25,6 +25,7 @@ A SnapFire FSR host in a native window over the system webview, with menus, file
   * [scheme](#scheme)
   * [Handler](#handler)
   * [Pushes](#pushes)
+  * [Attended and Relay](#attended-and-relay)
   * [CookieJar](#cookiejar)
   * [Data directory](#data-directory)
 * [5. fsr-desktop](#5-fsr-desktop)
@@ -189,6 +190,8 @@ The parts the AI agents panel is built from, for an app's own panels and setup i
 * `followable(response: http::Response<Vec<u8>>, navigation: bool) -> http::Response<Vec<u8>>`: a redirect answering a navigation becomes a `200` page that replaces itself with the location.
 * `streams(headers: &http::HeaderMap) -> bool`: `text/event-stream`, which a request is answered `204` for. The page reaches such a stream through `Pushes`.
 
+`scheme`, `Handler`, `Pushes`, `CookieJar`, `Attended` and `Relay` are the host's, from `snapfire_fsr_host::window`, re-exported here.
+
 ### Handler
 
 What serves a scheme window: it answers each request and, over a host, carries that host's sockets, event streams and streamed bodies to the page.
@@ -224,6 +227,15 @@ How a socket or a stream behaves:
 * A socket the host's registry let go for falling behind closes in the page with the same code and reason.
 * A body that breaks before its end closes in the page with code 1011 and the error, which the reader of `chunks` gets as a rejection.
 * Without the `ws` feature a socket is refused as a request for it is. Where the host would have gone on to the handshake it is refused with status 501, naming the feature.
+
+### Attended and Relay
+
+A window in one process over a host in another, which is how `fsr dev --desktop` serves a scheme window: the dev loop holds the window and starts the server.
+
+* `pub struct Attended { pub token: String, pub cookies: Option<PathBuf>, pub log: bool }`: what the host is told. `Attended::new(cookies, log)`, `environment(&self) -> String` and `relay(&self, listen) -> Relay`.
+* `ATTENDED`: `"FSR_HOST_WINDOW"`, the environment variable the host reads it from.
+* `pub struct Relay { pub listen: String, pub token: String, pub reach: Duration }`: the window's half. `handler(self) -> Handler` gives the handler to open the window with.
+* The host's reference has the paths the two halves speak over.
 
 ### CookieJar
 

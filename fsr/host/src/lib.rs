@@ -37,6 +37,7 @@ mod remote;
 mod render;
 mod report;
 mod lifeline;
+pub mod window;
 mod serve;
 mod taint;
 mod theme;
@@ -299,6 +300,9 @@ pub struct Host {
   sockets: Arc<socket::Sockets>,
   #[cfg(feature = "ws")]
   socket_handler: Option<socket::SocketHandler>,
+  /// Set when this host was started for a desktop window in another process.
+  #[cfg(feature = "window")]
+  attending: Option<window::Attending>,
   reloader: Option<Reloader>,
   /// How the artifact was read, for a `reload` with no reloader to read it
   /// again. Absent when the host was built from an artifact in memory.
@@ -636,6 +640,8 @@ impl Host {
       sockets: None,
       #[cfg(feature = "ws")]
       socket_handler: None,
+      #[cfg(feature = "window")]
+      attended: None,
       mounts: Vec::new(),
       http2: None,
       every_locale: false,

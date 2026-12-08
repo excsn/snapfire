@@ -13,6 +13,26 @@ use crate::BuildError;
 /// What `fsr serve --desktop` binds when no `--listen` is given.
 pub const LOOPBACK: &str = "127.0.0.1:0";
 
+/// The address this machine reaches a host listening on `listen` at: loopback for a wildcard address. Port 0 is refused, since the port is only known once something binds it.
+pub fn address(listen: &str) -> Result<String, BuildError> {
+  url(listen, false).map(|url| url.trim_start_matches("http://").trim_end_matches('/').to_owned())
+}
+
+/// What the server `fsr dev --desktop` starts is told and what carries the window to it, when `[desktop] serve = "scheme"`: the window is then served over `app://` by that server, as a packaged app's is by its own host. The window's cookies outlive each server: they are kept under the app's `.fsr` directory and with `[desktop] cookies = "disk"` in the application's data directory.
+pub fn attended(app: &Path, verbose: bool) -> Result<Option<(Attended, Handler)>, BuildError> {
+  let root = crate::serve::project_root(app);
+  let config = Config::load(&root).map_err(|e| BuildError::Dev(format!("dev: {e}")))?;
+  let Some(desktop) = config.desktop.as_ref().filter(|desktop| desktop.serve == snapfire_fsr_host::config::DesktopServe::Scheme) else { return Ok(None) };
+  let cookies = match desktop.cookies {
+    snapfire_fsr_host::config::DesktopCookies::Disk => cookie_file(&name(app)),
+    snapfire_fsr_host::config::DesktopCookies::Memory => None,
+  };
+  let cookies = cookies.unwrap_or_else(|| app.join(crate::FSR_DIR).join("window-cookies.json"));
+  let told = Attended::new(Some(cookies), verbose);
+  let handler = told.relay(address(&config.server.listen)?).handler();
+  Ok(Some((told, handler)))
+}
+
 /// The URL a window opens for a host listening on `listen`. A wildcard
 /// address opens on loopback; port 0 is refused, since the port is only
 /// known once something binds it.

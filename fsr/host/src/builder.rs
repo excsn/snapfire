@@ -45,6 +45,8 @@ pub struct HostBuilder {
   pub(crate) sockets: Option<Arc<socket::Sockets>>,
   #[cfg(feature = "ws")]
   pub(crate) socket_handler: Option<socket::SocketHandler>,
+  #[cfg(feature = "window")]
+  pub(crate) attended: Option<crate::window::Attended>,
   pub(crate) mounts: Vec<Mount>,
   /// Overrides `server.http2` for a host built in Rust.
   pub(crate) http2: Option<bool>,
@@ -156,6 +158,13 @@ impl HostBuilder {
   #[cfg(feature = "ws")]
   pub fn sockets(mut self, sockets: Arc<socket::Sockets>) -> Self {
     self.sockets = Some(sockets);
+    self
+  }
+
+  /// Serves a desktop window in another process, as `fsr dev --desktop` runs one. Without this the host does so when it was started with `window::ATTENDED` in its environment.
+  #[cfg(feature = "window")]
+  pub fn attended(mut self, attended: crate::window::Attended) -> Self {
+    self.attended = Some(attended);
     self
   }
 
@@ -484,6 +493,8 @@ impl HostBuilder {
     let socket_handler = self.socket_handler.take();
     #[cfg(feature = "ws")]
     let sockets = self.sockets.take().unwrap_or_else(|| Arc::new(socket::Sockets::new()));
+    #[cfg(feature = "window")]
+    let attended = self.attended.take().or_else(crate::window::Attended::from_environment);
     let http2 = self.http2;
     let handed_services = self.services.is_some();
     let needs = crate::features::needs(&self.artifact.config, false)?;
@@ -587,6 +598,8 @@ impl HostBuilder {
       None => (None, None),
     };
     Ok(Host {
+      #[cfg(feature = "window")]
+      attending: attended.map(crate::window::Attending::new),
       traces,
       live: parking_lot::RwLock::new(Arc::new(tables)),
       sessions,

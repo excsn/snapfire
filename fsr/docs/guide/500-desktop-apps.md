@@ -147,12 +147,16 @@ min_height = 700
 
 ## Loopback or the scheme
 
-A window loads its page in one of two ways. `[desktop] serve` picks between them for `fsr serve --desktop`:
+A window loads its page in one of two ways. `[desktop] serve` picks between them for `fsr serve --desktop` and `fsr dev --desktop`:
 
-- **`loopback`**, the default: the host listens on `127.0.0.1` and the window loads it like a browser would. `fsr dev --desktop` always uses it.
+- **`loopback`**, the default: the host listens on `127.0.0.1` and the window loads it like a browser would.
 - **`scheme`**: the window asks the host in process through `app://localhost`. No port is open for another program or a web page to reach and the origin is the same on every launch, so the page's storage survives a restart.
 
 A packaged app always uses the scheme.
+
+Under `fsr dev --desktop` with `serve = "scheme"` the page runs as it does in a packaged app: on `app://localhost`, with its cookies kept by fsr and its sockets and streams carried by the window. The dev loop keeps the window open while it replaces the server, so the window is in one process and the host in another. The dev loop passes the window's requests and its page's messages to the server it started, over the address that server listens on. The server answers them only for the dev loop that started it. An application with a crate needs nothing in its `main` for this, as long as it depends on `snapfire_fsr_desktop`.
+
+While the server is being replaced the window shows a page that waits for it. Whatever the page had open is closed with code 1012 and opens again on the new server. The window's cookies outlive each server. They are kept in `app/.fsr/window-cookies.json` and with `cookies = "disk"` in the application's data directory. A session kept in the server's memory, which is the default `session.store`, still ends when the server is replaced, as it does in a browser.
 
 A route behind `loading.tsx` streams in a scheme window as it does in a browser. The webview takes each scheme response whole, so the window answers the document with its fallbacks in place and adds each part when its loader finishes. A navigation reads its rows the same way, as they are written. Two things differ from a browser. The document's `DOMContentLoaded` fires once the fallbacks are in place, before the parts arrive. A body the page asks for with `fetch` still arrives whole once it is complete, so read a payload with `rowsOf` from `@snapfire/fsr/client`, which the window carries.
 

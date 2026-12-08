@@ -16,17 +16,14 @@ readme = "README.md"
 default = []
 # The `fsr-desktop` binary: the stock host for an application with no crate of its own, in a window.
 stock = ["dep:snapfire_fsr_sites", "snapfire_fsr_sites/server"]
-# `/_sf/socket` in a scheme window, carried over the window's bridge. It turns on the host's `ws`.
+# `/_sf/socket` in a scheme window, carried over the window's bridge. It is the host's `ws`.
 ws = ["snapfire_fsr_host/ws"]
 
 [dependencies]
-snapfire_fsr_host.workspace = true
+snapfire_fsr_host = { workspace = true, features = ["window"] }
 snapfire_fsr_session.workspace = true
 snapfire_fsr_sites = { workspace = true, optional = true }
-bytes = "1"
-fibre = "0.7"
 http = "1"
-http-body-util = "0.1"
 muda = "0.22"
 open = "5"
 parking_lot = "0.13"
@@ -49,6 +46,7 @@ snapfire_fsr_desktop = { path = ".", features = ["ws"] }
 snapfire_fsr_host = { workspace = true, features = ["intl_compiled"] }
 snapfire_fsr_core.workspace = true
 snapfire_fsr_service.workspace = true
+bytes = "1"
 tokio = { version = "1", features = ["sync"] }
 rquickjs = { version = "0.15", features = ["loader"] }
 

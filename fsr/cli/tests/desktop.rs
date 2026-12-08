@@ -251,3 +251,31 @@ fn a_bridge_call_reads_is_sandboxed_copy_text_and_show_commands() {
   assert!(desktop::bridge_call(r#"{"id":5,"method":"showCommands","args":{"title":"x","commands":[]}}"#).unwrap_err().1.contains("commands"), "a panel copies at least one command");
   assert!(desktop::bridge_call(r#"{"id":6,"method":"showCommands","args":{"commands":[{"label":"a","text":"b"}]}}"#).unwrap_err().1.contains("title"));
 }
+
+fn project(desktop: &str) -> std::path::PathBuf {
+  static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+  let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-desktop-dev-{}-{n}", std::process::id()));
+  std::fs::create_dir_all(dir.join("app")).unwrap();
+  std::fs::write(dir.join("app.toml"), format!("[app]\ndir = \"app\"\n[server]\nlisten = \"0.0.0.0:8177\"\n[session]\nkey = \"k\"\n[document]\ntitle = \"t\"\n{desktop}")).unwrap();
+  dir
+}
+
+#[test]
+fn fsr_dev_serves_its_window_over_the_scheme_when_the_configuration_says_scheme() {
+  let loopback = project("[desktop]\nname = \"Shop\"\n");
+  assert!(desktop::attended(&loopback.join("app"), false).unwrap().is_none(), "a window on loopback is opened on the server's address as before");
+  assert!(desktop::attended(&project("").join("app"), false).unwrap().is_none());
+
+  let scheme = project("[desktop]\nname = \"Shop\"\nserve = \"scheme\"\n");
+  let (told, _handler) = desktop::attended(&scheme.join("app"), true).unwrap().expect("a scheme window is served by the server the dev loop starts");
+  assert!(told.token.len() >= 32 && told.log, "{told:?}");
+  assert_eq!(told.cookies, Some(scheme.join("app/.fsr/window-cookies.json")), "the window's cookies are kept beside the app so they outlive each server");
+  let (again, _handler) = desktop::attended(&scheme.join("app"), false).unwrap().unwrap();
+  assert_ne!(again.token, told.token, "each run has a token of its own");
+
+  let disk = project("[desktop]\nname = \"Shop\"\nserve = \"scheme\"\ncookies = \"disk\"\n");
+  let (told, _handler) = desktop::attended(&disk.join("app"), false).unwrap().unwrap();
+  assert_eq!(told.cookies, desktop::cookie_file("Shop"), "kept where the packaged application keeps them");
+  assert_eq!(desktop::address("0.0.0.0:8177").unwrap(), "127.0.0.1:8177");
+}

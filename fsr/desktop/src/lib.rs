@@ -24,7 +24,6 @@ mod folders;
 mod menus;
 mod opened;
 mod panel;
-mod push;
 mod scheme;
 #[cfg(target_os = "macos")]
 mod scripting;
@@ -38,9 +37,9 @@ pub use access::{Access, folders_to_ask, sort_paths};
 pub use folders::{FOLDERS_FILE, Folders};
 pub use menus::{Command, Effect, Entry, MenuSpec, Platform, effect, menus, shortcut};
 pub use opened::{OPENED_SCRIPT, Opened, launch_files};
-pub use push::{PUSH_SCRIPT, PushLimits, Pushes};
+pub use snapfire_fsr_host::window::{PUSH_SCRIPT, PushLimits, Pushes};
 pub use window::{Screen, WINDOW_FILE, WindowSize, WindowState};
-pub use scheme::{CookieJar, Handler, SCHEME_URL, cookie_file, data_dir, data_dir_here, followable, scheme, streams, to_host};
+pub use scheme::{ATTENDED, Attended, CookieJar, Handler, Relay, SCHEME_URL, cookie_file, data_dir, data_dir_here, followable, scheme, streams, to_host};
 
 /// This crate's version, which `fsr package` installs `fsr-desktop` at.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -737,3 +737,213 @@ fn a_socket_the_host_let_go_for_falling_behind_closes_in_the_page_with_that_reas
   assert_eq!(page.json("[t.closed, t.got]"), serde_json::json!([[{ "code": 1013, "reason": "the page fell behind what was pushed to it" }], []]));
   assert_eq!((window.host.sockets().on("ticks"), window.pushes.open()), (0, 0));
 }
+
+/// A window in one process over a host in another, as `fsr dev --desktop` runs them: the host listens the way the server the dev loop starts does and the window reaches it through a relay.
+struct Served {
+  window: Window,
+  told: snapfire_fsr_host::window::Attended,
+  address: std::net::SocketAddr,
+  build: Box<dyn Fn(HostBuilder) -> HostBuilder>,
+  dir: PathBuf,
+  running: Option<(tokio::sync::oneshot::Sender<()>, tokio::task::JoinHandle<std::io::Result<()>>)>,
+}
+
+fn serving(build: impl Fn(HostBuilder) -> HostBuilder + 'static) -> Served {
+  let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+  let dir = app();
+  let config = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  std::fs::write(dir.join("app.toml"), config.replace("[session]\n", "[session]\nstore = \"cookie\"\n")).unwrap();
+  let told = snapfire_fsr_host::window::Attended::new(Some(dir.join("window-cookies.json")), false);
+  let host = Arc::new(build(Host::from(dir.join("app.toml")).unwrap()).attended(told.clone()).build().unwrap());
+  let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+  let address = listener.local_addr().unwrap();
+  let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+  let serving = runtime.spawn(host.clone().serve_until(listener, async move { drop(stopped.await) }));
+  let mut relay = told.relay(address.to_string());
+  relay.reach = Duration::from_millis(300);
+  let handler = relay.handler();
+  let (emit, scripts) = std::sync::mpsc::channel::<String>();
+  let pushes = handler.pushes(move |script| drop(emit.send(script))).expect("a relay carries its window's pushes");
+  Served { window: Window { runtime, host, handler, pushes, scripts }, told, address, build: Box::new(build), dir, running: Some((stop, serving)) }
+}
+
+impl Served {
+  /// Stops the server as the dev loop stops one it is about to replace.
+  fn stop(&mut self) {
+    let (stop, serving) = self.running.take().expect("a server is running");
+    drop(stop);
+    self.window.runtime.block_on(serving).unwrap().unwrap();
+  }
+
+  /// Starts a new host on the same address, told what the last one was.
+  fn start(&mut self) {
+    let host = Arc::new((self.build)(Host::from(self.dir.join("app.toml")).unwrap()).attended(self.told.clone()).build().unwrap());
+    let listener = self.window.runtime.block_on(tokio::net::TcpListener::bind(self.address)).unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    self.running = Some((stop, self.window.runtime.spawn(host.clone().serve_until(listener, async move { drop(stopped.await) }))));
+    self.window.host = host;
+  }
+}
+
+/// The status a request made to a server's own address answers with.
+fn status(address: std::net::SocketAddr, method: &str, path: &str, token: Option<&str>) -> u16 {
+  use std::io::{Read, Write};
+  let mut stream = std::net::TcpStream::connect(address).unwrap();
+  let token = token.map(|token| format!("x-fsr-window: {token}\r\n")).unwrap_or_default();
+  stream.write_all(format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\n{token}Content-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).unwrap();
+  stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+  let mut first = [0u8; 12];
+  stream.read_exact(&mut first).unwrap();
+  String::from_utf8_lossy(&first[9..12]).parse().unwrap()
+}
+
+fn roomed(builder: HostBuilder) -> HostBuilder {
+  echoing(builder).topics(|topic, session, _| topic != "den" || session.get("room") == Some(Value::str("den")))
+}
+
+#[test]
+fn a_window_in_another_process_is_served_its_requests_sockets_streams_and_fills_by_the_host_started_for_it() {
+  let loaders = Arc::new(Loaders::held());
+  let held = loaders.clone();
+  let served = serving(move |builder| held.serving(roomed(builder)));
+  let window = &served.window;
+
+  assert_eq!(window.over_http("GET", "/_sf/socket?topic=den", ""), (403, "not yours to open: den".to_owned()));
+  assert_eq!(window.over_http("POST", "/_sf/action/room.enter", r#"{"room":"den"}"#), (200, "\"den\"".to_owned()));
+  let page = Page::load();
+  page.run("globalThis.den = watch('/_sf/socket?topic=den')");
+  window.pump(&page, "the session the host keeps for the window opens the topic", || page.count("t.opened") == 1 && page.count("t.got.length") == 1);
+  assert_eq!(rows(&page.json("t.got[0]")), serde_json::json!([{ "key": "joined", "value": "den" }]));
+  assert_eq!(window.host.sockets().on("den"), 1, "the socket is in the registry of the host in the other process");
+  for n in 0..300 {
+    window.host.sockets().push("den", [Row::new("tick", Value::Int(n))]);
+  }
+  window.pump(&page, "every row arrives", || page.count("t.got.length") == 301);
+  assert_eq!(page.json("t.got.slice(1).map((frame) => JSON.parse(frame).rows[0].value)"), serde_json::Value::from((0..300).collect::<Vec<u64>>()), "in the order pushed");
+  page.run("den.send(JSON.stringify({ key: 'said', value: 'hello </script>\u{2028}' }))");
+  window.pump(&page, "what the page said comes back", || page.count("t.got.length") == 302);
+  assert_eq!(rows(&page.json("t.got[301]")), serde_json::json!([{ "key": "said", "value": "hello </script>\u{2028}" }]));
+
+  page.run("t.got = []; globalThis.board = follow('/_sf/live?topics=board')");
+  window.pump(&page, "the stream opens", || page.count("t.opened") == 2);
+  window.host.publish("board");
+  window.pump(&page, "a publish arrives", || page.count("t.got.length") == 1);
+  assert_eq!(page.json("JSON.parse(t.got[0])"), serde_json::json!({ "topic": "board" }));
+
+  let (status, shell) = window.navigate("/shelf");
+  assert!(status == 200 && shell.contains("routes/slots/late/loading.tsx") && !shell.contains("Monday"), "the document is answered while its loaders run: {shell}");
+  let document = Page::at("/shelf");
+  window.hear(&page);
+  window.pump(&document, "a new document lets go of what the last one opened", || window.host.sockets().on("den") == 0);
+  document.run("__parsed()");
+  loaders.late.add_permits(1);
+  window.pump(&document, "the first fill is added", || document.count("t.appended.length") == 1);
+  assert!(document.json("t.appended[0]").as_str().unwrap().contains("Monday"));
+  loaders.later.add_permits(1);
+  window.pump(&document, "the second fill is added", || document.count("t.appended.length") == 2);
+
+  loaders.late.add_permits(1);
+  loaders.later.add_permits(1);
+  document.run(READ);
+  document.run("read('/shelf?__payload', {})");
+  window.pump(&document, "a body the page streams ends", || document.read("t.done") == "true");
+  assert!(document.read("t.got.join('')").contains("Monday") && document.json("t.head.status") == serde_json::json!(200));
+  assert_eq!(document.json("t.thrown"), serde_json::json!([]));
+}
+
+#[test]
+fn a_host_answers_the_window_it_was_started_for_and_nothing_else_on_those_paths() {
+  let served = serving(echoing);
+  let token = served.told.token.clone();
+  assert_eq!(status(served.address, "POST", "/__fsr/window/bridge", Some(&token)), 204);
+  let unknown = status(served.address, "POST", "/__fsr/window/nothing-here", None);
+  for path in ["/__fsr/window/bridge", "/__fsr/window/request", "/__fsr/window/scripts"] {
+    assert_eq!(status(served.address, "POST", path, None), unknown, "{path} without the token is a path the host does not have");
+    assert_eq!(status(served.address, "POST", path, Some("not-the-token")), unknown, "{path} with another token");
+  }
+
+  let unattended = Arc::new(echoing(Host::from(app().join("app.toml")).unwrap()).build().unwrap());
+  let listener = served.window.runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+  let address = listener.local_addr().unwrap();
+  served.window.runtime.spawn(unattended.serve_listener(listener));
+  assert_eq!(status(address, "POST", "/__fsr/window/bridge", Some(&token)), unknown, "a host started for no window has no such path");
+  let relayed = served.told.relay(address.to_string()).handler();
+  let (answered, answer) = std::sync::mpsc::channel();
+  relayed.answer(http::Request::get("app://localhost/").body(Vec::new()).unwrap(), Box::new(move |response| drop(answered.send(response))));
+  let response = answer.recv_timeout(PATIENCE).expect("the relay answers");
+  assert_eq!(response.status().as_u16(), 502);
+  assert!(String::from_utf8_lossy(response.body()).contains("does not serve a desktop window"), "a window pointed at such a host is told why");
+}
+
+#[test]
+fn a_server_that_is_replaced_is_reached_again_with_the_windows_cookies_and_the_page_is_told() {
+  let mut served = serving(roomed);
+  assert_eq!(served.window.over_http("POST", "/_sf/action/room.enter", r#"{"room":"den"}"#), (200, "\"den\"".to_owned()));
+  let page = Page::load();
+  page.run("globalThis.den = watch('/_sf/socket?topic=den'); globalThis.board = follow('/_sf/live?topics=board')");
+  served.window.pump(&page, "the socket and the stream open", || page.count("t.opened") == 2 && page.count("t.got.length") == 1);
+
+  served.stop();
+  served.window.pump(&page, "the page is told the server went away", || page.count("t.closed.length") == 1 && page.count("t.errors.length") == 1);
+  assert_eq!(page.json("[t.closed, den.readyState]"), serde_json::json!([[{ "code": 1012, "reason": "the server restarted" }], 3]));
+  assert_eq!(page.json("t.errors.map((error) => error.state)"), serde_json::json!([0]), "the stream ended with the server or was dropped with it and is due to open again either way");
+  let (status, text) = served.window.over_http("GET", "/", "");
+  assert!(status == 503 && text.starts_with("the server is not answering"), "a request while nothing listens says so: {status} {text}");
+  let (status, waiting) = served.window.navigate("/");
+  assert!(status == 503 && waiting.contains("http-equiv=\"refresh\""), "a navigation while nothing listens gets a page that asks again: {waiting}");
+
+  page.run("t.got = []; globalThis.again = watch('/_sf/socket?topic=den')");
+  served.window.hear(&page);
+  assert_eq!(page.count("__elapse()"), 1, "the stream is due to open again");
+  served.window.hear(&page);
+  served.start();
+  served.window.pump(&page, "what the page opened while nothing listened opens on the new server", || page.count("t.opened") == 4 && page.count("t.got.length") == 1);
+  assert_eq!(rows(&page.json("t.got[0]")), serde_json::json!([{ "key": "joined", "value": "den" }]), "the window's cookies outlived the server and the session is sealed in one, so the topic rule passes");
+  assert_eq!(served.window.host.sockets().on("den"), 1);
+  served.window.host.publish("board");
+  served.window.pump(&page, "the new server's publish arrives", || page.count("t.got.length") == 2);
+  assert_eq!(page.json("t.thrown"), serde_json::json!([]));
+}
+
+#[test]
+fn what_a_document_posted_before_the_next_one_loaded_never_reaches_a_server_that_was_not_listening() {
+  let joined: Arc<parking_lot::Mutex<Vec<String>>> = Arc::default();
+  let seen = joined.clone();
+  let mut served = serving(move |builder| {
+    let seen = seen.clone();
+    builder.socket(move |who, on| {
+      if matches!(on, On::Joined) {
+        seen.lock().push(who.topic.clone());
+      }
+      Reply::default()
+    })
+  });
+  served.stop();
+  let waiting = Page::load();
+  waiting.run("globalThis.old = watch('/_sf/socket?topic=old')");
+  served.window.hear(&waiting);
+  let page = Page::load();
+  page.run("globalThis.mine = watch('/_sf/socket?topic=mine')");
+  served.window.hear(&page);
+  served.start();
+  served.window.pump(&page, "the document in the window opens its socket on the server that came up", || page.count("t.opened") == 1);
+  assert_eq!(*joined.lock(), ["mine"], "nothing the document before it asked for was opened");
+  assert_eq!(waiting.count("t.opened"), 0);
+}
+
+#[test]
+fn a_script_answering_what_another_document_asked_for_opens_nothing_in_this_one() {
+  let asks = |page: &Page| -> Vec<u64> { page.posted.borrow().iter().filter_map(|message| serde_json::from_str::<serde_json::Value>(message).ok()?.get("ask")?.as_u64()).collect() };
+  let before = Page::load();
+  before.run("globalThis.old = watch('/_sf/socket?topic=old')");
+  let page = Page::load();
+  page.run("globalThis.mine = watch('/_sf/socket?topic=mine')");
+  let (theirs, ours) = (asks(&before), asks(&page));
+  assert_eq!((theirs.len(), ours.len()), (2, 2), "each document asked for the rest of itself and for a socket");
+  assert!(theirs.iter().all(|ask| !ours.contains(ask)), "two documents never ask under the same number: {theirs:?} {ours:?}");
+
+  page.posted.borrow_mut().clear();
+  page.run(&format!("window.__sfDesktop.opened({}, 7)", theirs[1]));
+  assert_eq!(page.json("[t.opened, mine.readyState]"), serde_json::json!([0, 0]), "the socket this document asked for is still opening");
+  assert_eq!(*page.posted.borrow(), [r#"{"push":"close","id":7}"#], "and what was opened for the other document is let go");
+}
