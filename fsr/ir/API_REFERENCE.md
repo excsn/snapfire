@@ -873,7 +873,7 @@ Each mark is followed by its payload and a NUL in `Rendered::html`.
 * `ACT = "act"`: the kind a block in a step emits for an act it issues, `{ action, input }`.
 * `SERVER_MODE = "server"`: the island mode whose events round-trip to the server.
 * `FUNCTION_FORM_ACTION`: what React 19 writes as the `action` or `formAction` of a form whose action is a function, re-exported from `snapfire_fsr_runtime::stream`.
-* `interp::FUNCTION_VALUE = "$fn"`: the tag of a function value.
+* `interp::FUNCTION_VALUE = "$fn"`: the tag of a function value. Its payload is an integer. From zero up it names a function of the run that made it. Below zero it names a function a pure module constant holds, which the process keeps with the constant and every run reads.
 * `interp::CELL_VALUE = "$cell"`: the tag of a cell's handle.
 
 ### Slot and context names

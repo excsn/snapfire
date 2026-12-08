@@ -129,16 +129,84 @@ fn a_constant_that_reads_the_request_is_evaluated_on_every_read() {
 }
 
 #[test]
-fn a_pure_constant_that_holds_a_function_is_made_once_in_a_run() {
+fn a_pure_constant_that_holds_a_function_is_made_once_for_the_process() {
   let same = Expr::Lambda { params: vec!["x".to_owned()], body: Box::new(Expr::var("x")) };
   let interpreter = interpreter(vec![("a#FNS", Expr::object(vec![("same", same)]))]);
   let mut env = Env::detached(&interpreter, Vec::new());
   let read = Expr::Const("a#FNS".to_owned()).field("same");
   let first = env.eval_sync(&read).unwrap();
   assert_eq!(first, env.eval_sync(&read).unwrap());
-  assert_eq!(1, env.closures.as_ref().unwrap().len());
-  assert!(interpreter.held.get("a#FNS").is_none());
-  let call = Expr::Apply { f: Box::new(read), args: vec![int(7)] };
+  assert!(holds_closure(&first), "what is read is still a function value");
+  assert_eq!(Some(&first), interpreter.held.get("a#FNS").and_then(|held| match held { Value::Map(map) => map.get("same"), _ => None }), "the process holds the constant with its function");
+
+  let call = Expr::Apply { f: Box::new(read.clone()), args: vec![int(7)] };
   let mut other = Env::detached(&interpreter, Vec::new());
-  assert_eq!(other.eval_sync(&call).unwrap(), env.eval_sync(&call).unwrap());
+  assert_eq!(other.eval_sync(&read).unwrap(), first, "another run reads the same function");
+  assert_eq!(other.eval_sync(&call).unwrap(), Value::Int(7));
+  assert_eq!(0, other.closures.as_ref().unwrap().len(), "and makes none of its own to do it");
+  assert_eq!(env.eval_sync(&call).unwrap(), Value::Int(7));
+}
+
+/// `((k) => ({ add: (x) => x + k, both: [(x) => x * k, (f) => (x) => f(x) + k] }))(3)`: functions that took a value, one of them answering a function when it is called.
+fn made_with_three() -> Expr {
+  let plus = |left: Expr, right: Expr| Expr::Arith(ArithOp::Add, Box::new(left), Box::new(right));
+  let add = Expr::lambda(&["x"], plus(Expr::var("x"), Expr::var("k")));
+  let times = Expr::lambda(&["x"], Expr::Arith(ArithOp::Mul, Box::new(Expr::var("x")), Box::new(Expr::var("k"))));
+  let after = Expr::lambda(&["f"], Expr::lambda(&["x"], plus(Expr::Apply { f: Box::new(Expr::var("f")), args: vec![Expr::var("x")] }, Expr::var("k"))));
+  let made = Expr::object(vec![("add", add), ("both", Expr::Array(vec![Entry::Item(times), Entry::Item(after)]))]);
+  Expr::Apply { f: Box::new(Expr::lambda(&["k"], made)), args: vec![int(3)] }
+}
+
+#[test]
+fn a_held_function_keeps_what_it_took_and_a_function_it_answers_belongs_to_the_run_that_called_it() {
+  let interpreter = interpreter(vec![("a#MADE", made_with_three()), ("a#TWICE", Expr::Array(vec![Entry::Item(Expr::Const("a#MADE".to_owned()).field("add")), Entry::Item(Expr::Const("a#MADE".to_owned()).field("add"))]))]);
+  let made = Expr::Const("a#MADE".to_owned());
+  let index = |of: Expr, at: i128| Expr::Index(Box::new(of), Box::new(int(at)));
+  let apply = |f: Expr, arg: Expr| Expr::Apply { f: Box::new(f), args: vec![arg] };
+  let mut first = Env::detached(&interpreter, Vec::new());
+  assert_eq!(first.eval_sync(&apply(made.clone().field("add"), int(4))).unwrap(), Value::Int(7));
+  assert!(interpreter.held.get("a#MADE").is_some());
+
+  let mut run = Env::detached(&interpreter, Vec::new());
+  assert_eq!(run.eval_sync(&apply(made.clone().field("add"), int(4))).unwrap(), Value::Int(7), "the function still adds the 3 it took in the run that made it");
+  assert_eq!(run.eval_sync(&apply(index(made.clone().field("both"), 0), int(5))).unwrap(), Value::Int(15));
+  assert_eq!(0, run.closures.as_ref().unwrap().len());
+  let composed = apply(index(made.clone().field("both"), 1), made.clone().field("add"));
+  assert_eq!(run.eval_sync(&apply(composed.clone(), int(1))).unwrap(), Value::Int(7), "(1 + 3) + 3, through a function made by calling a held one with a held one");
+  assert_eq!(1, run.closures.as_ref().unwrap().len(), "the function it answered is this run's");
+  let own = Expr::lambda(&["x"], Expr::Arith(ArithOp::Mul, Box::new(Expr::var("x")), Box::new(int(10))));
+  assert_eq!(run.eval_sync(&apply(apply(index(made.clone().field("both"), 1), own), int(2))).unwrap(), Value::Int(23), "and a held function calls one a run hands it");
+
+  let twice = run.eval_sync(&Expr::Const("a#TWICE".to_owned())).unwrap();
+  let Value::Seq(pair) = &twice else { panic!("{twice:?}") };
+  assert_eq!(pair[0], pair[1], "one function read twice into another constant is one function");
+  assert_eq!(pair[0], first.eval_sync(&made.field("add")).unwrap());
+  assert!(interpreter.held.get("a#TWICE").is_some());
+}
+
+#[test]
+fn runs_that_first_read_a_constant_at_once_all_get_functions_that_work() {
+  let interpreter = interpreter(vec![("a#MADE", made_with_three())]);
+  let call = Expr::Apply { f: Box::new(Expr::Const("a#MADE".to_owned()).field("add")), args: vec![int(4)] };
+  let answers: Vec<Value> = std::thread::scope(|scope| {
+    let runs: Vec<_> = (0..8).map(|_| scope.spawn(|| (0..50).map(|_| Env::detached(&interpreter, Vec::new()).eval_sync(&call).unwrap()).collect::<Vec<_>>())).collect();
+    runs.into_iter().flat_map(|run| run.join().unwrap()).collect()
+  });
+  assert!(answers.iter().all(|answer| *answer == Value::Int(7)), "{answers:?}");
+  assert!(interpreter.held.closures() <= 3, "the process holds the three functions once, not once for each run that raced: {}", interpreter.held.closures());
+}
+
+#[test]
+fn the_function_a_call_names_is_worked_out_once() {
+  let bump = Expr::WriteCell(Box::new(Expr::var("c")), Box::new(Expr::Arith(ArithOp::Add, Box::new(Expr::ReadCell(Box::new(Expr::var("c")))), Box::new(int(1)))));
+  let make = Expr::lambda(&[], Expr::Block(vec![Stmt::Expr(bump), Stmt::Return(Expr::lambda(&["x"], Expr::var("x")))]));
+  let body = Expr::Block(vec![
+    Stmt::Let { name: "c".to_owned(), expr: Expr::Cell(Box::new(int(0))) },
+    Stmt::Let { name: "make".to_owned(), expr: make },
+    Stmt::Let { name: "got".to_owned(), expr: Expr::Apply { f: Box::new(Expr::Apply { f: Box::new(Expr::var("make")), args: Vec::new() }), args: vec![int(5)] } },
+    Stmt::Return(Expr::Array(vec![Entry::Item(Expr::var("got")), Entry::Item(Expr::ReadCell(Box::new(Expr::var("c"))))])),
+  ]);
+  let interpreter = interpreter(Vec::new());
+  let mut env = Env::detached(&interpreter, Vec::new());
+  assert_eq!(env.eval_sync(&body).unwrap(), Value::seq(vec![Value::Int(5), Value::Int(1)]), "`make()(5)` calls `make` once");
 }

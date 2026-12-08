@@ -135,6 +135,94 @@ impl Derive {
 #[derive(Default)]
 pub(crate) struct Held {
   cells: HashMap<String, OnceLock<Value>>,
+  /// The functions the held values hold. A function value names one by its place here, written below zero, where a run's own functions are numbered from zero.
+  closures: HeldClosures,
+}
+
+/// How many functions one segment of [`HeldClosures`] holds.
+const SEGMENT: usize = 256;
+
+/// The functions the process holds, added to and never taken from. A call reads one with two loads and no lock, since a render calls held functions from every thread at once.
+struct HeldClosures {
+  segments: Box<[OnceLock<Box<[OnceLock<Closure>]>>]>,
+  /// How many are held, behind the lock one writer at a time adds under.
+  held: parking_lot::Mutex<usize>,
+}
+
+impl Default for HeldClosures {
+  fn default() -> Self {
+    Self { segments: (0..4096).map(|_| OnceLock::new()).collect(), held: parking_lot::Mutex::new(0) }
+  }
+}
+
+impl HeldClosures {
+  fn get(&self, index: usize) -> Option<&Closure> {
+    self.segments.get(index / SEGMENT)?.get()?.get(index % SEGMENT)?.get()
+  }
+
+  /// Adds `closures` from `at` on. `false` when there is no room, which leaves the table as it was read.
+  fn add(&self, at: usize, closures: Vec<Closure>) -> bool {
+    if (at + closures.len()).div_ceil(SEGMENT) > self.segments.len() {
+      return false;
+    }
+    for (offset, closure) in closures.into_iter().enumerate() {
+      let index = at + offset;
+      let segment = self.segments[index / SEGMENT].get_or_init(|| (0..SEGMENT).map(|_| OnceLock::new()).collect());
+      let _ = segment[index % SEGMENT].set(closure);
+    }
+    true
+  }
+}
+
+/// How deep a held value's functions may nest in what they took before the value is left to each run.
+const DEEPEST_HELD: usize = 512;
+
+/// The functions being moved into the process's table, which already holds `base`: the ones moved so far and where each of the run's functions went.
+struct Moving<'a> {
+  made: Option<&'a [Closure]>,
+  base: usize,
+  moved: Vec<Closure>,
+  went: HashMap<usize, usize>,
+}
+
+/// `value` with every function of the run that made it moved into the process's own table, along with what each took where it was written. `None` when a function it names is not in `made` or the nesting runs past [`DEEPEST_HELD`].
+fn promoted(value: &Value, moving: &mut Moving, depth: usize) -> Option<Value> {
+  if depth > DEEPEST_HELD {
+    return None;
+  }
+  Some(match value {
+    Value::Seq(items) if items.iter().any(holds_closure) => {
+      let mut copy = items.clone();
+      for item in copy.iter_mut() {
+        *item = promoted(item, moving, depth + 1)?;
+      }
+      Value::Seq(copy)
+    }
+    Value::Map(map) if map.values().any(holds_closure) => {
+      let mut copy = map.clone();
+      for field in copy.values_mut() {
+        *field = promoted(field, moving, depth + 1)?;
+      }
+      Value::Map(copy)
+    }
+    other => match closure_ref(other) {
+      Some(Made::Run(index)) => {
+        if let Some(at) = moving.went.get(&index) {
+          return Some(held_function(*at));
+        }
+        let closure = moving.made?.get(index)?;
+        let mut scope = Vec::with_capacity(closure.scope.len());
+        for (name, taken) in &closure.scope {
+          scope.push((name.clone(), promoted(taken, moving, depth + 1)?.frozen()));
+        }
+        moving.moved.push(Closure { params: closure.params.clone(), body: closure.body.clone(), scope, name: closure.name.clone(), compiled: closure.compiled.clone() });
+        let at = moving.base + moving.moved.len() - 1;
+        moving.went.insert(index, at);
+        held_function(at)
+      }
+      _ => other.clone(),
+    },
+  })
 }
 
 impl Held {
@@ -143,20 +231,42 @@ impl Held {
     for key in consts.keys() {
       is_pure(key, consts, &mut pure);
     }
-    Self { cells: pure.into_iter().filter(|(_, p)| *p == Some(true)).map(|(k, _)| (k, OnceLock::new())).collect() }
+    Self { cells: pure.into_iter().filter(|(_, p)| *p == Some(true)).map(|(k, _)| (k, OnceLock::new())).collect(), closures: HeldClosures::default() }
   }
 
   fn get(&self, key: &str) -> Option<&Value> {
     self.cells.get(key)?.get()
   }
 
-  fn hold(&self, key: &str, value: &Value) {
-    if holds_closure(value) {
+  /// Keeps `value` for the process when `key` is pure. A value that holds functions of the run that made it, `made`, is kept with those functions moved into the process's own. It is not kept when one of them cannot be moved, which leaves it to each run.
+  fn hold(&self, key: &str, value: &Value, made: Option<&[Closure]>) {
+    let Some(cell) = self.cells.get(key) else { return };
+    if !holds_closure(value) {
+      let _ = cell.set(value.frozen());
       return;
     }
-    if let Some(cell) = self.cells.get(key) {
+    let mut held = self.closures.held.lock();
+    if cell.get().is_some() {
+      return;
+    }
+    let mut moving = Moving { made, base: *held, moved: Vec::new(), went: HashMap::new() };
+    let Some(value) = promoted(value, &mut moving, 0) else { return };
+    let moved = moving.moved.len();
+    if self.closures.add(*held, moving.moved) {
+      *held += moved;
       let _ = cell.set(value.frozen());
     }
+  }
+
+  /// The function a held value names by `index`.
+  fn closure(&self, index: usize) -> Option<&Closure> {
+    self.closures.get(index)
+  }
+
+  /// How many functions the held values hold.
+  #[cfg(test)]
+  pub(crate) fn closures(&self) -> usize {
+    *self.closures.held.lock()
   }
 
   fn is_pure(&self, key: &str) -> bool {
@@ -575,7 +685,7 @@ pub(crate) struct Env {
   pub(crate) placed: Vec<usize>,
   /// The function values this render made, which a value made here names by index. `None` in a copy for parallel evaluation.
   pub(crate) closures: Option<Vec<Closure>>,
-  /// The pure constants read here whose value holds a function, by key. Such a value names functions in `closures`, so the process cannot hold it.
+  /// The pure constants read here whose value holds a function the process could not take, by key. Such a value names functions in `closures`.
   pub(crate) closed_consts: HashMap<String, Value>,
   /// The cells this render made, which a handle names by index. `None` in a copy for parallel evaluation.
   pub(crate) cells: Option<Vec<Value>>,
@@ -657,7 +767,7 @@ pub(crate) struct Closure {
   compiled: Option<Arc<crate::compiled::Function>>,
 }
 
-/// The tag of a function value: its payload indexes the render's closure table.
+/// The tag of a function value. Its payload names the function. From zero up it is the function's place in the closure table of the run that made it. Below zero it is a function a held constant holds, which every run reads from the process.
 pub const FUNCTION_VALUE: &str = snapfire_fsr_core::value::typed::FUNCTION;
 
 /// How deep function values may nest their calls before the step fails. The stack grows to fit, [`on_enough_stack`].
@@ -750,14 +860,27 @@ fn cell_index(handle: &Value) -> Option<usize> {
   }
 }
 
-fn closure_index(value: &Value) -> Option<usize> {
+/// What a function value names.
+pub(crate) enum Made {
+  /// A function of the run that made it, by its place in that run's table.
+  Run(usize),
+  /// A function a held constant holds, by its place in the process's table.
+  Held(usize),
+}
+
+pub(crate) fn closure_ref(value: &Value) -> Option<Made> {
   match value {
     Value::Variant { tag, payload: Some(payload) } if tag == FUNCTION_VALUE => match &**payload {
-      Value::Int(n) => usize::try_from(*n).ok(),
+      Value::Int(n) if *n >= 0 => usize::try_from(*n).ok().map(Made::Run),
+      Value::Int(n) => usize::try_from(-(*n + 1)).ok().map(Made::Held),
       _ => None,
     },
     _ => None,
   }
+}
+
+fn held_function(index: usize) -> Value {
+  Value::Variant { tag: FUNCTION_VALUE.to_owned(), payload: Some(Box::new(Value::Int(-(index as i128) - 1))) }
 }
 
 /// Whether `value` is or holds a function value, which only a render can call.
@@ -765,7 +888,7 @@ pub(crate) fn holds_closure(value: &Value) -> bool {
   match value {
     Value::Seq(items) => items.iter().any(holds_closure),
     Value::Map(map) => map.values().any(holds_closure),
-    other => closure_index(other).is_some(),
+    other => closure_ref(other).is_some(),
   }
 }
 

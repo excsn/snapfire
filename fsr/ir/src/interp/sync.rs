@@ -442,7 +442,7 @@ impl Env {
       return Err(Fail::new(FailureKind::Invalid, "a state setter called while the component renders. A render only reads state. A handler or an effect sets it"));
     }
     let held = self.state_sets.iter().rev().find(|(set, _)| *set == key.as_str()).map(|(_, value)| value.clone()).unwrap_or(current);
-    let value = match closure_index(&given) {
+    let value = match closure_ref(&given) {
       Some(_) => self.apply_sync(&Expr::Folded(given), vec![held])?,
       None => given,
     };
@@ -499,7 +499,7 @@ impl Env {
     let order = if string_first { ["toString", "valueOf"] } else { ["valueOf", "toString"] };
     for method in order {
       let own = match &value {
-        Value::Map(map) => map.get(method).filter(|f| closure_index(f).is_some()).cloned(),
+        Value::Map(map) => map.get(method).filter(|f| closure_ref(f).is_some()).cloned(),
         _ => None,
       };
       let result = match own {
@@ -571,25 +571,28 @@ impl Env {
     })
   }
 
-  /// A module constant: held once for the process when it is pure, once for this run when it is pure and holds a function, a function value of its prepared function, otherwise evaluated as written.
+  /// A module constant: held once for the process when it is pure, with any function it holds, a function value of its prepared function, otherwise evaluated as written. A pure one whose functions the process could not take is held for this run.
   pub(crate) fn const_value(&mut self, key: &str) -> Result<Value, Fail> {
     if let Some(value) = self.held.get(key).or_else(|| self.closed_consts.get(key)) {
       return Ok(value.clone());
     }
-    if let Some(f) = self.functions.get(key).cloned() {
-      return self.close_compiled(&f);
-    }
-    let Some(consts) = self.consts.clone() else { return Err(undeclared(key)) };
-    let Some(expr) = consts.get(key) else { return Err(undeclared(key)) };
-    let value = self.eval_sync(expr)?;
-    if holds_closure(&value) {
-      if self.held.is_pure(key) {
-        self.closed_consts.insert(key.to_owned(), value.clone());
+    let value = match self.functions.get(key).cloned() {
+      Some(f) if f.captures.is_empty() => self.close_compiled(&f)?,
+      Some(f) => return self.close_compiled(&f),
+      None => {
+        let Some(consts) = self.consts.clone() else { return Err(undeclared(key)) };
+        let Some(expr) = consts.get(key) else { return Err(undeclared(key)) };
+        self.eval_sync(expr)?
       }
-      return Ok(value);
+    };
+    self.held.hold(key, &value, self.closures.as_deref());
+    if let Some(held) = self.held.get(key) {
+      return Ok(held.clone());
     }
-    self.held.hold(key, &value);
-    Ok(self.held.get(key).cloned().unwrap_or(value))
+    if holds_closure(&value) && self.held.is_pure(key) {
+      self.closed_consts.insert(key.to_owned(), value.clone());
+    }
+    Ok(value)
   }
 
   /// `Object.keys(value)`, a `Map`'s object keys read back as the objects they are. An array or a string answers its indices as text.

@@ -57,11 +57,14 @@ impl Env {
     Ok(value)
   }
 
-  /// The function value `f` evaluates to, for a call whose target is not a lambda written in place.
-  pub(super) fn closure_of(&mut self, f: &Expr) -> Result<(Value, Closure), Fail> {
-    let value = self.eval_sync(f)?;
-    let closure = closure_index(&value).and_then(|index| self.closures.as_ref().and_then(|table| table.get(index)).cloned()).ok_or_else(|| type_error("call", "a function", &value))?;
-    Ok((value, closure))
+  /// The function `value` names, for a call whose target is not a lambda written in place.
+  pub(super) fn closure_for(&self, value: &Value) -> Result<Closure, Fail> {
+    let closure = match closure_ref(value) {
+      Some(Made::Run(index)) => self.closures.as_ref().and_then(|table| table.get(index)).cloned(),
+      Some(Made::Held(index)) => self.held.closure(index).cloned(),
+      None => None,
+    };
+    closure.ok_or_else(|| type_error("call", "a function", value))
   }
 
   /// A callback of an array method applied to an item and its index, with no list of arguments when it is a lambda written in place.
@@ -88,15 +91,18 @@ impl Env {
 
   pub(crate) fn apply_sync(&mut self, f: &Expr, args: Vec<Value>) -> Result<Value, Fail> {
     let backing = std::mem::take(&mut self.backing);
-    if !matches!(f, Expr::Lambda { .. }) {
-      if let Some(token) = self.eval_sync(f).ok().as_ref().and_then(crate::render::handler_token) {
-        self.handler_calls.push((token.to_owned(), args.into_iter().next().unwrap_or(Value::Null)));
-        return Ok(Value::Null);
-      }
-    }
     let Expr::Lambda { params, body } = f else {
-      let (value, closure) = match self.closure_of(f) {
-        Ok(found) => found,
+      let named = self.eval_sync(f).and_then(|value| match crate::render::handler_token(&value) {
+        Some(_) => Ok((value, None)),
+        None => self.closure_for(&value).map(|closure| (value, Some(closure))),
+      });
+      let (value, closure) = match named {
+        Ok((value, Some(closure))) => (value, closure),
+        Ok((handler, None)) => {
+          let token = crate::render::handler_token(&handler).unwrap_or_default();
+          self.handler_calls.push((token.to_owned(), args.into_iter().next().unwrap_or(Value::Null)));
+          return Ok(Value::Null);
+        }
         Err(_) if self.in_framework => {
           self.unrendered = true;
           return Ok(Value::Null);
