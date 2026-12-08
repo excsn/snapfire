@@ -75,7 +75,31 @@ pub(crate) struct Served {
   carrying: AtomicBool,
   /// What each document answered in part goes on to write, by its path and query.
   rest: Mutex<HashMap<String, mpsc::UnboundedAsyncReceiver<String>>>,
+  /// The responses whose bodies the page was told to ask for, by the name each was told.
+  kept: Mutex<HashMap<String, (std::time::Instant, Kept)>>,
 }
+
+/// A response to a `fetch` whose body is still being written: the page was answered with the name it is kept under and reads it over the bridge.
+pub(crate) struct Kept {
+  /// The path the page fetched.
+  pub(crate) path: String,
+  /// Its status and headers, as JSON.
+  pub(crate) head: String,
+  /// The frames read before the body was found to be unfinished.
+  pub(crate) read: std::collections::VecDeque<Bytes>,
+  pub(crate) body: Option<crate::Body>,
+  /// Why the body stopped before its end.
+  pub(crate) broke: Option<String>,
+}
+
+/// The request header a page's `fetch` sets in a scheme window: the response may be answered with `CARRIED`.
+const CARRY: &str = "x-sf-carry";
+
+/// The response header that tells a page's `fetch` the body is kept for it under this name.
+const CARRIED: &str = "x-sf-carried";
+
+/// How long a response waits to be asked for before it is let go.
+const UNCLAIMED: std::time::Duration = std::time::Duration::from_secs(30);
 
 fn now() -> u64 {
   std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
@@ -88,6 +112,20 @@ impl Served {
     let mine = kept.remove(path);
     kept.clear();
     mine
+  }
+
+  /// Keeps a response whose body is still being written and answers the name to ask for it under.
+  fn keep(&self, kept: Kept) -> String {
+    let name = snapfire_fsr_session::random_token();
+    let mut held = self.kept.lock();
+    held.retain(|_, (since, _)| since.elapsed() < UNCLAIMED);
+    held.insert(name.clone(), (std::time::Instant::now(), kept));
+    name
+  }
+
+  /// The response kept under `name`, once.
+  pub(crate) fn kept(&self, name: &str) -> Option<Kept> {
+    self.kept.lock().remove(name).map(|(_, kept)| kept)
   }
 
   /// `request` as the host reads it, with the cookies held now.
@@ -240,14 +278,38 @@ pub fn scheme(host: Arc<Host>, runtime: tokio::runtime::Handle, cookies: Option<
 /// `scheme`, numbering what the page opens from `first`.
 pub(crate) fn scheme_numbered(host: Arc<Host>, runtime: tokio::runtime::Handle, cookies: Option<PathBuf>, log: bool, first: u64) -> Handler {
   let jar = Mutex::new(cookies.as_deref().map(|file| CookieJar::load(file, now())).unwrap_or_default());
-  let served = Arc::new(Served { host, runtime, jar, file: cookies, log, carrying: AtomicBool::new(false), rest: Mutex::default() });
+  let served = Arc::new(Served { host, runtime, jar, file: cookies, log, carrying: AtomicBool::new(false), rest: Mutex::default(), kept: Mutex::default() });
   let answering = served.clone();
-  let answer: Answer = Arc::new(move |request, respond| {
+  let answer: Answer = Arc::new(move |mut request, respond| {
     let served = answering.clone();
     answering.runtime.spawn(async move {
+      let carried = request.headers_mut().remove(CARRY).is_some() && served.carrying.load(Ordering::Acquire);
       let navigation = request.headers().get(http::header::ACCEPT).and_then(|value| value.to_str().ok()).is_some_and(|accept| accept.starts_with("text/html"));
       let path = request.uri().path_and_query().map_or("/", |path| path.as_str()).to_owned();
       let (parts, mut body) = served.ask(request).await.into_parts();
+      if carried && http_body::Body::size_hint(&body).exact().is_none() {
+        let mut read = std::collections::VecDeque::new();
+        let unfinished = loop {
+          match tokio::time::timeout(std::time::Duration::ZERO, body.frame()).await {
+            Ok(Some(Ok(frame))) => read.extend(frame.into_data().ok()),
+            Ok(Some(Err(e))) => {
+              eprintln!("desktop: {e}");
+              read.clear();
+              break false;
+            }
+            Ok(None) => break false,
+            Err(_) => break true,
+          }
+        };
+        if !unfinished {
+          return respond(followable(http::Response::from_parts(parts, read.into_iter().flatten().collect()), navigation));
+        }
+        let told: Vec<[&str; 2]> = parts.headers.iter().filter(|(name, _)| *name != SET_COOKIE).filter_map(|(name, value)| Some([name.as_str(), value.to_str().ok()?])).collect();
+        let head = serde_json::json!({ "status": parts.status.as_u16(), "headers": told }).to_string();
+        let name = served.keep(Kept { path, head, read, body: Some(body), broke: None });
+        let marker = http::Response::builder().header(CARRIED, name).header(http::header::CACHE_CONTROL, "no-store").body(Vec::new()).unwrap_or_default();
+        return respond(marker);
+      }
       if streams(&parts.headers) {
         respond(http::Response::builder().status(http::StatusCode::NO_CONTENT).body(Vec::new()).unwrap_or_default());
         return;

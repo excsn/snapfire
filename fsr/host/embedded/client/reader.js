@@ -118,32 +118,6 @@ export function parseRow(line) {
             throw new Error(`unknown payload row tag: ${tag}`);
     }
 }
-async function* cut(chunks) {
-    let carry = "";
-    for await (const chunk of chunks){
-        carry += chunk;
-        let at = carry.indexOf("\n");
-        while(at !== -1){
-            const line = carry.slice(0, at);
-            carry = carry.slice(at + 1);
-            if (line.length > 0) yield line;
-            at = carry.indexOf("\n");
-        }
-    }
-    if (carry.length > 0) yield carry;
-}
-async function* decoded(body) {
-    const reader = body.getReader();
-    const decoder = new TextDecoder();
-    for(;;){
-        const { done, value } = await reader.read();
-        const text = done ? decoder.decode() : decoder.decode(value, {
-            stream: true
-        });
-        if (text.length > 0) yield text;
-        if (done) return;
-    }
-}
 export async function* linesOf(res) {
     const body = res.body;
     if (!body) {
@@ -152,30 +126,24 @@ export async function* linesOf(res) {
         }
         return;
     }
-    yield* cut(decoded(body));
-}
-export async function rowsOf(url, headers = {}) {
-    const carried = globalThis.__sfDesktop?.stream;
-    if (carried) {
-        const res = await carried(url, headers);
-        return {
-            status: res.status,
-            ok: res.ok,
-            headers: res.headers,
-            lines: cut(res.chunks),
-            cancel: ()=>res.cancel()
-        };
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let carry = "";
+    for(;;){
+        const { done, value } = await reader.read();
+        carry += done ? decoder.decode() : decoder.decode(value, {
+            stream: true
+        });
+        let cut = carry.indexOf("\n");
+        while(cut !== -1){
+            const line = carry.slice(0, cut);
+            carry = carry.slice(cut + 1);
+            if (line.length > 0) yield line;
+            cut = carry.indexOf("\n");
+        }
+        if (done) break;
     }
-    const res = await fetch(url, {
-        headers
-    });
-    return {
-        status: res.status,
-        ok: res.ok,
-        headers: res.headers,
-        lines: linesOf(res),
-        cancel: ()=>void res.body?.cancel().catch(()=>{})
-    };
+    if (carry.length > 0) yield carry;
 }
 export function parsePayload(text) {
     let format = 0;

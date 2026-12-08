@@ -70,6 +70,11 @@ struct Window {
   scripts: std::sync::mpsc::Receiver<String>,
 }
 
+thread_local! {
+  /// What the handler answered each fetch a page made, by the fetch's number.
+  static ANSWERS: (std::sync::mpsc::Sender<(u64, http::Response<Vec<u8>>)>, std::sync::mpsc::Receiver<(u64, http::Response<Vec<u8>>)>) = std::sync::mpsc::channel();
+}
+
 fn window(build: impl FnOnce(HostBuilder) -> HostBuilder, limits: PushLimits) -> Window {
   let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
   let host = Arc::new(build(Host::from(app().join("app.toml")).unwrap()).build().unwrap());
@@ -104,7 +109,26 @@ impl Window {
   fn hear(&self, page: &Page) {
     let posted: Vec<String> = page.posted.borrow_mut().drain(..).collect();
     for message in posted {
+      if message.contains(r#""kind":"body""#) {
+        page.bodies.set(page.bodies.get() + 1);
+      }
       assert!(self.pushes.take(&message), "the window takes {message}");
+    }
+    let fetched: Vec<String> = page.fetched.borrow_mut().drain(..).collect();
+    for fetch in fetched {
+      let fetch: serde_json::Value = serde_json::from_str(&fetch).unwrap();
+      let mut request = http::Request::builder().method(fetch["method"].as_str().unwrap()).uri(fetch["url"].as_str().unwrap());
+      for header in fetch["headers"].as_array().unwrap() {
+        request = request.header(header[0].as_str().unwrap(), header[1].as_str().unwrap());
+      }
+      let id = fetch["id"].as_u64().unwrap();
+      let answered = ANSWERS.with(|answers| answers.0.clone());
+      self.handler.answer(request.body(fetch["body"].as_str().unwrap().as_bytes().to_vec()).unwrap(), Box::new(move |response| drop(answered.send((id, response)))));
+    }
+    while let Ok((id, response)) = ANSWERS.with(|answers| answers.1.try_recv()) {
+      let headers: Vec<[&str; 2]> = response.headers().iter().filter_map(|(name, value)| Some([name.as_str(), value.to_str().ok()?])).collect();
+      let body: Vec<u8> = response.body().clone();
+      page.run(&format!("__fetched({id}, {}, {}, {})", response.status().as_u16(), serde_json::to_string(&headers).unwrap(), serde_json::to_string(&body).unwrap()));
     }
   }
 
@@ -139,7 +163,89 @@ impl Window {
 const DOCUMENT: &str = r#"
 globalThis.window = globalThis;
 window.top = window;
-globalThis.location = { pathname: "__PATH__", search: "__SEARCH__" };
+globalThis.location = { pathname: "__PATH__", search: "__SEARCH__", protocol: "app:", host: "localhost" };
+class Headers {
+  constructor(init) { this.held = new Map(); for (const [name, value] of init ? (Array.isArray(init) ? init : init instanceof Headers ? init.entries() : Object.entries(init)) : []) this.append(name, value); }
+  append(name, value) { const key = String(name).toLowerCase(); this.held.set(key, this.held.has(key) ? this.held.get(key) + ", " + value : String(value)); }
+  set(name, value) { this.held.set(String(name).toLowerCase(), String(value)); }
+  get(name) { const value = this.held.get(String(name).toLowerCase()); return value === undefined ? null : value; }
+  entries() { return [...this.held.entries()]; }
+}
+class Request {
+  constructor(input, init = {}) {
+    const from = input instanceof Request ? input : null;
+    this.url = from ? from.url : String(input).startsWith("/") ? "app://localhost" + input : String(input);
+    this.method = init.method || (from ? from.method : "GET");
+    this.headers = new Headers(init.headers || (from ? from.headers : undefined));
+    this.body = init.body !== undefined ? init.body : from ? from.body : null;
+    this.signal = init.signal || (from ? from.signal : null);
+  }
+}
+class ReadableStream {
+  constructor(source) {
+    const stream = this;
+    Object.assign(this, { source, queue: [], state: "readable", failure: undefined, waiting: [] });
+    this.controller = {
+      get desiredSize() { return 1 - stream.queue.length; },
+      enqueue(chunk) { stream.queue.push(chunk); stream.wake(); },
+      close() { stream.state = "closed"; stream.wake(); },
+      error(failure) { stream.state = "errored"; stream.failure = failure; stream.wake(); },
+    };
+    if (source.start) source.start(this.controller);
+  }
+  wake() { for (const woken of this.waiting.splice(0)) woken(); }
+  getReader() {
+    const stream = this;
+    return {
+      async read() {
+        for (;;) {
+          if (stream.queue.length) { const value = stream.queue.shift(); if (stream.source.pull) stream.source.pull(stream.controller); return { done: false, value }; }
+          if (stream.state === "closed") return { done: true, value: undefined };
+          if (stream.state === "errored") throw stream.failure;
+          if (stream.source.pull) stream.source.pull(stream.controller);
+          await new Promise((woken) => stream.waiting.push(woken));
+        }
+      },
+      cancel(reason) { stream.state = "closed"; stream.queue = []; if (stream.source.cancel) stream.source.cancel(reason); stream.wake(); return Promise.resolve(); },
+    };
+  }
+}
+class Response {
+  constructor(body, init = {}) {
+    this.status = init.status === undefined ? 200 : init.status;
+    this.ok = this.status >= 200 && this.status < 300;
+    this.headers = new Headers(init.headers);
+    this.url = "";
+    this.body = body instanceof ReadableStream ? body : new ReadableStream({ start(controller) { if (body && body.length) controller.enqueue(body); controller.close(); } });
+  }
+}
+class TextDecoder {
+  decode(bytes) { return bytes ? decodeURIComponent(escape(String.fromCharCode(...bytes))) : ""; }
+}
+globalThis.atob = (text) => {
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  let out = "", held = 0, bits = 0;
+  for (const letter of text.replace(/=+$/, "")) { held = (held << 6) | letters.indexOf(letter); bits += 6; if (bits >= 8) { bits -= 8; out += String.fromCharCode((held >> bits) & 255); } }
+  return out;
+};
+let __fetches = 0;
+const __asked = new Map();
+globalThis.fetch = (input, init) => {
+  const request = input instanceof Request ? input : new Request(input, init);
+  t.asked.push({ url: request.url, carry: request.headers.get("x-sf-carry") });
+  return new Promise((answer) => {
+    const id = ++__fetches;
+    __asked.set(id, { answer, url: request.url });
+    __fetch(JSON.stringify({ id, method: request.method, url: request.url, headers: request.headers.entries(), body: request.body == null ? "" : String(request.body) }));
+  });
+};
+globalThis.__fetched = (id, status, headers, body) => {
+  const asked = __asked.get(id);
+  __asked.delete(id);
+  const response = new Response(Uint8Array.from(body), { status, headers });
+  response.url = asked.url;
+  asked.answer(response);
+};
 const __loaded = [];
 globalThis.document = {
   readyState: "loading",
@@ -157,7 +263,7 @@ const __timers = new Map();
 globalThis.setTimeout = (run) => { __timers.set(++__timer, run); return __timer; };
 globalThis.clearTimeout = (id) => { __timers.delete(id); };
 globalThis.__elapse = () => { const due = [...__timers.values()]; __timers.clear(); for (const run of due) run(); return due.length; };
-globalThis.t = { opened: 0, got: [], closed: [], errors: [], thrown: [], appended: [] };
+globalThis.t = { opened: 0, got: [], closed: [], errors: [], thrown: [], appended: [], asked: [] };
 globalThis.reportError = (e) => { t.thrown.push(String(e)); };
 globalThis.watch = (url) => {
   const s = window.__sfDesktop.socket(url);
@@ -202,6 +308,10 @@ struct Page {
   pushed: std::cell::Cell<usize>,
   /// How many refusals the page has run.
   refused: std::cell::Cell<usize>,
+  /// The requests the page's `fetch` made, each as JSON, for the window to answer.
+  fetched: Rc<RefCell<VecDeque<String>>>,
+  /// How many bodies the page asked the window to carry.
+  bodies: std::cell::Cell<usize>,
 }
 
 impl Page {
@@ -215,12 +325,15 @@ impl Page {
     let runtime = rquickjs::Runtime::new().unwrap();
     let context = rquickjs::Context::full(&runtime).unwrap();
     let posted: Rc<RefCell<VecDeque<String>>> = Rc::default();
-    let heard = posted.clone();
+    let fetched: Rc<RefCell<VecDeque<String>>> = Rc::default();
+    let (heard, asked) = (posted.clone(), fetched.clone());
     context.with(|ctx| {
       let post = rquickjs::Function::new(ctx.clone(), move |message: String| heard.borrow_mut().push_back(message)).unwrap();
       ctx.globals().set("__post", post).unwrap();
+      let fetch = rquickjs::Function::new(ctx.clone(), move |request: String| asked.borrow_mut().push_back(request)).unwrap();
+      ctx.globals().set("__fetch", fetch).unwrap();
     });
-    let page = Self { _runtime: runtime, context, posted, pushed: std::cell::Cell::new(0), refused: std::cell::Cell::new(0) };
+    let page = Self { _runtime: runtime, context, posted, pushed: std::cell::Cell::new(0), refused: std::cell::Cell::new(0), fetched, bodies: std::cell::Cell::new(0) };
     page.run(&DOCUMENT.replace("__PATH__", pathname).replace("__SEARCH__", &search));
     page.run(BRIDGE_SCRIPT);
     page.run(PUSH_SCRIPT);
@@ -648,26 +761,31 @@ fn a_document_that_is_never_read_on_holds_nothing_and_another_document_does_not_
 }
 
 const READ: &str = r#"
-globalThis.read = (url, headers) => {
+globalThis.read = (url, init) => {
   t.head = null; t.done = false; t.failed = null;
-  window.__sfDesktop.stream(url, headers).then(async (res) => {
-    t.head = { status: res.status, ok: res.ok, type: res.headers.get("Content-Type"), route: res.headers.get("x-sf-route"), none: res.headers.get("x-none") };
-    globalThis.chunks = res.chunks[Symbol.asyncIterator]();
-    for (;;) { const step = await chunks.next(); if (step.done) break; t.got.push(step.value); }
+  fetch(url, init).then(async (res) => {
+    t.head = { status: res.status, ok: res.ok, type: res.headers.get("Content-Type"), route: res.headers.get("x-sf-route"), marker: res.headers.get("x-sf-carried"), url: res.url };
+    globalThis.reader = res.body.getReader();
+    if (init && init.wait) return;
+    for (;;) { const step = await reader.read(); if (step.done) break; t.got.push(String.fromCharCode(...step.value)); }
     t.done = true;
   }).catch((e) => { t.failed = String(e && e.message || e); });
+};
+globalThis.drain = async () => {
+  for (;;) { const step = await reader.read(); if (step.done) break; t.got.push(String.fromCharCode(...step.value)); }
+  t.done = true;
 };
 "#;
 
 #[test]
-fn a_body_the_page_asks_the_window_to_stream_arrives_as_it_is_written() {
+fn a_body_the_page_fetches_arrives_as_it_is_written() {
   let loaders = Loaders::held();
   let window = window(|builder| loaders.serving(builder), PushLimits::default());
   let page = Page::load();
   page.run(READ);
-  page.run("read('/shelf?__payload', { 'x-sf-from': '/' })");
+  page.run("read('/shelf?__payload', { headers: { 'x-sf-from': '/' } })");
   window.pump(&page, "the response's head and first rows arrive while its loaders run", || page.read("t.head") != "null" && page.count("t.got.length") >= 1);
-  assert_eq!(page.json("t.head"), serde_json::json!({ "status": 200, "ok": true, "type": "application/x-sf-payload+json; charset=utf-8", "route": "/shelf", "none": null }));
+  assert_eq!(page.json("t.head"), serde_json::json!({ "status": 200, "ok": true, "type": "application/x-sf-payload+json; charset=utf-8", "route": "/shelf", "marker": null, "url": "app://localhost/shelf?__payload" }));
   let early = page.json("t.got.join('')").as_str().unwrap().to_owned();
   assert!(early.lines().any(|row| row.starts_with("N ")), "the rows a navigation reads first: {early}");
   assert!(!early.contains("Monday") && page.read("t.done") == "false");
@@ -682,35 +800,114 @@ fn a_body_the_page_asks_the_window_to_stream_arrives_as_it_is_written() {
   let (_, whole) = window.over_http("GET", "/shelf?__payload", "");
   let rows = |text: &str| { let mut rows: Vec<String> = text.lines().map(str::to_owned).collect(); rows.sort(); rows };
   assert_eq!(rows(page.json("t.got.join('')").as_str().unwrap()), rows(&whole), "every row a request would have been answered with, none cut");
+  assert_eq!(page.bodies.get(), 1, "the window carried the body");
 
-  page.run("t.got = []; read('/nowhere?__payload', {})");
+  page.run("t.got = []; read('/nowhere?__payload')");
   window.pump(&page, "a response that is not ok is still a response", || page.read("t.done") == "true");
-  assert_eq!(page.json("[t.head.status, t.head.ok, t.failed]"), serde_json::json!([404, false, null]));
+  assert_eq!(page.json("[t.head.status, t.head.ok, t.failed, t.got.join('')]"), serde_json::json!([404, false, null, "no route: /nowhere"]));
+  page.run("t.got = []; read('/')");
+  window.pump(&page, "a body that is already whole is answered as it always was", || page.read("t.done") == "true");
+  assert!(page.read("t.got.join('')").contains("</html>"));
+  assert_eq!(page.bodies.get(), 1, "the window carries only a body that is still being written");
 
-  page.run("t.got = []; read('https://elsewhere.example/', {})");
-  window.pump(&page, "only a path of the application is read", || page.read("t.failed") != "null");
-  assert_eq!(page.json("[t.head, t.failed]"), serde_json::json!([null, "a socket or a stream in this window opens a path of the application"]));
-
-  page.run("t.got = []; read('/shelf?__payload', {})");
-  window.pump(&page, "a second read opens", || page.read("t.head") != "null" && window.pushes.open() == 1);
-  page.run("chunks.return()");
+  page.run("t.got = []; read('/_sf/live?topics=board')");
+  window.pump(&page, "an event stream the page fetches is a response that streams", || page.read("t.head") != "null" && window.pushes.open() == 1);
+  assert_eq!(page.json("[t.head.status, t.head.type]"), serde_json::json!([200, "text/event-stream"]));
+  window.host.publish("board");
+  window.pump(&page, "an event arrives in it", || page.read("t.got.join('')").contains(r#"\"topic\":\"board\""#));
+  page.run("reader.cancel()");
   window.pump(&page, "a reader that stops lets go of the body", || window.pushes.open() == 0);
+
+  page.run("globalThis.signal = { aborted: false, reason: undefined, heard: [], addEventListener(type, run) { this.heard.push(run); } }; t.got = []; read('/_sf/live?topics=board', { signal })");
+  window.pump(&page, "a second stream opens", || page.read("t.head") != "null" && window.pushes.open() == 1);
+  page.run("signal.aborted = true; signal.reason = new Error('stopped by the page'); for (const run of signal.heard) run();");
+  window.pump(&page, "a fetch the page aborts fails with the reason and lets go of the body", || page.read("t.failed") != "null" && window.pushes.open() == 0);
+  assert_eq!(page.json("t.failed"), serde_json::json!("stopped by the page"));
+
+  page.run("t.asked = []; fetch('https://elsewhere.example/feed'); fetch('/static/app.js')");
+  assert_eq!(page.json("t.asked"), serde_json::json!([{ "url": "https://elsewhere.example/feed", "carry": null }, { "url": "app://localhost/static/app.js", "carry": "1" }]), "only a request to the application says it can be carried");
+  let (answered, answer) = std::sync::mpsc::channel();
+  window.handler.answer(http::Request::get("app://localhost/shelf?__payload").body(Vec::new()).unwrap(), Box::new(move |response| drop(answered.send(response))));
+  assert!(answer.recv_timeout(Duration::from_millis(300)).is_err(), "a request that cannot be carried, such as a script or an image, still waits for the whole body");
+  loaders.late.add_permits(1);
+  loaders.later.add_permits(1);
+  assert!(answer.recv_timeout(PATIENCE).is_ok_and(|response| response.headers().get("x-sf-carried").is_none() && String::from_utf8_lossy(response.body()).contains("Tuesday")));
   assert_eq!(page.json("t.thrown"), serde_json::json!([]));
 }
 
 #[test]
-fn the_clients_navigation_reads_its_rows_over_the_window_as_they_arrive() {
+fn a_reader_that_falls_behind_holds_the_body_back_and_loses_none_of_it() {
+  let loaders = Loaders::held();
+  let window = window(|builder| loaders.serving(builder), PushLimits { flying: 1, queued: 1, queued_bytes: 1 << 20 });
+  let page = Page::load();
+  page.run(READ);
+  page.run("read('/shelf?__payload', { wait: true })");
+  window.pump(&page, "the response is answered", || page.read("t.head") != "null");
+  loaders.late.add_permits(1);
+  loaders.later.add_permits(1);
+  let mut sent = Vec::new();
+  while let Ok(script) = window.scripts.recv_timeout(Duration::from_millis(200)) {
+    sent.push(script);
+  }
+  assert_eq!(sent.iter().filter(|script| script.contains(".push(")).count(), 1, "one frame is with the page and the window sends no more until it is read: {sent:?}");
+  assert!(!sent.iter().any(|script| script.contains(".shut(")), "the body is held back, not closed: {sent:?}");
+  for script in &sent {
+    page.run(script);
+  }
+  page.run("drain()");
+  window.pump(&page, "the page reads on and the rest follows", || page.read("t.done") == "true");
+  loaders.late.add_permits(1);
+  loaders.later.add_permits(1);
+  let (_, whole) = window.over_http("GET", "/shelf?__payload", "");
+  let rows = |text: &str| { let mut rows: Vec<String> = text.lines().map(str::to_owned).collect(); rows.sort(); rows };
+  assert_eq!(rows(page.json("t.got.join('')").as_str().unwrap()), rows(&whole), "nothing was dropped");
+  assert_eq!(page.json("t.thrown"), serde_json::json!([]));
+}
+
+#[test]
+fn every_byte_of_a_carried_body_reaches_the_reader_unchanged() {
+  use base64::Engine;
+  let page = Page::load();
+  page.run(
+    r#"
+    globalThis.fetch_ = fetch;
+    t.bytes = [];
+    fetch('/feed').then(async (res) => {
+      t.head = { status: res.status, kind: res.headers.get("content-type"), url: res.url };
+      const reader = res.body.getReader();
+      for (;;) { const step = await reader.read(); if (step.done) break; t.bytes.push(...step.value); }
+      t.done = true;
+    });
+    "#,
+  );
+  let asked: serde_json::Value = serde_json::from_str(&page.fetched.borrow_mut().pop_front().expect("the page fetched")).unwrap();
+  page.run(&format!("__fetched({}, 200, [['x-sf-carried', 'token-1'], ['cache-control', 'no-store']], [])", asked["id"]));
+  let open: serde_json::Value = page.posted.borrow().iter().filter_map(|message| serde_json::from_str::<serde_json::Value>(message).ok()).find(|message| message["kind"] == "body").expect("the page asks the window for the body");
+  assert_eq!(open["url"], "token-1");
+  let every: Vec<u8> = (0..=255).collect();
+  let head = serde_json::json!({ "status": 206, "headers": [["content-type", "application/octet-stream"]] }).to_string();
+  page.run(&format!("window.__sfDesktop.opened({}, 5, {})", open["ask"], serde_json::to_string(&head).unwrap()));
+  for half in every.chunks(100) {
+    page.run(&format!("window.__sfDesktop.push(5, [{}])", serde_json::to_string(&base64::engine::general_purpose::STANDARD.encode(half)).unwrap()));
+  }
+  page.run("window.__sfDesktop.shut(5, 1000, 'the stream ended')");
+  assert_eq!(page.json("t.done"), serde_json::json!(true));
+  assert_eq!(page.json("t.bytes"), serde_json::Value::from(every.iter().map(|byte| u64::from(*byte)).collect::<Vec<u64>>()));
+  assert_eq!(page.json("t.head"), serde_json::json!({ "status": 206, "kind": "application/octet-stream", "url": "app://localhost/feed" }), "the response is the one the host answered, not the one that said to ask for it");
+}
+
+#[test]
+fn the_clients_reader_gets_a_payloads_rows_as_they_arrive_in_the_window() {
   let loaders = Loaders::held();
   let window = window(|builder| loaders.serving(builder), PushLimits::default());
   let page = Page::load();
-  page.run(r#"globalThis.fetch = () => { throw new Error("the page fetched a body that streams, which a scheme window answers whole"); };"#);
   page.module(
     r#"
-    import { rowsOf } from "reader.js";
+    import { linesOf } from "reader.js";
     globalThis.rows = [];
-    rowsOf("/shelf?__payload", { "x-sf-from": "/" }).then(async (res) => {
+    fetch("/shelf?__payload", { headers: { "x-sf-from": "/" } }).then(async (res) => {
       t.head = { status: res.status, ok: res.ok, route: res.headers.get("x-sf-route") };
-      for await (const line of res.lines) rows.push(line);
+      for await (const line of linesOf(res)) rows.push(line);
       t.done = true;
     });
     "#,
@@ -845,7 +1042,7 @@ fn a_window_in_another_process_is_served_its_requests_sockets_streams_and_fills_
   loaders.late.add_permits(1);
   loaders.later.add_permits(1);
   document.run(READ);
-  document.run("read('/shelf?__payload', {})");
+  document.run("read('/shelf?__payload')");
   window.pump(&document, "a body the page streams ends", || document.read("t.done") == "true");
   assert!(document.read("t.got.join('')").contains("Monday") && document.json("t.head.status") == serde_json::json!(200));
   assert_eq!(document.json("t.thrown"), serde_json::json!([]));

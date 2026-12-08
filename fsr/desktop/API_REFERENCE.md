@@ -184,7 +184,7 @@ The parts the AI agents panel is built from, for an app's own panels and setup i
 
 ### scheme
 
-* `scheme(host: Arc<Host>, runtime: tokio::runtime::Handle, cookies: Option<PathBuf>, log: bool) -> Handler`: answers each `app://` request with `Host::handle` on `runtime`, the body collected whole. Once the handler's `pushes` are taken, the window's own navigation to a document the host marks `snapfire_fsr_host::Fills` is answered with the document's first frame. What follows is kept for that document to ask for. With `log` it prints a line per request and per socket or stream opened, refused and closed.
+* `scheme(host: Arc<Host>, runtime: tokio::runtime::Handle, cookies: Option<PathBuf>, log: bool) -> Handler`: answers each `app://` request with `Host::handle` on `runtime`, the body collected whole. Once the handler's `pushes` are taken, a request carrying `x-sf-carry` whose response is still being written is answered with `x-sf-carried` and the response is kept for the page to ask for. The window's own navigation to a document the host marks `snapfire_fsr_host::Fills` is answered with the document's first frame. What follows is kept for that document to ask for. With `log` it prints a line per request and per socket or stream opened, refused and closed.
 * `SCHEME_URL`: `"app://localhost/"`. Windows serves it as `http://app.localhost/`.
 * `to_host(request: http::Request<Vec<u8>>, cookie: Option<String>) -> http::Request<Bytes>`: the path and query alone, with `Host: localhost` and the jar's `Cookie`.
 * `followable(response: http::Response<Vec<u8>>, navigation: bool) -> http::Response<Vec<u8>>`: a redirect answering a navigation becomes a `200` page that replaces itself with the location.
@@ -205,10 +205,10 @@ What serves a scheme window: it answers each request and, over a host, carries t
 
 The sockets, event streams and streamed bodies one window's page has open. `app://` has no WebSocket upgrade and its responses cannot stream, so the window carries them: a frame goes into the page as a script and the page answers over IPC. `run_sized` makes one for a handler over a host, runs `PUSH_SCRIPT` in each document and lets go of everything when the window closes.
 
-* `PUSH_SCRIPT`: run after `BRIDGE_SCRIPT`. It adds `socket(url)`, `events(url)` and `stream(url, headers)` to `window.__sfDesktop`, each taking a path of the application.
+* `PUSH_SCRIPT`: run after `BRIDGE_SCRIPT`. It adds `socket(url)` and `events(url)` to `window.__sfDesktop`, each taking a path of the application. It also puts itself in front of `window.fetch`.
   * `socket(url)` answers an object with a WebSocket's `onopen`, `onmessage`, `onerror`, `onclose`, `readyState`, `send` and `close`.
   * `events(url)` answers one with an EventSource's `onopen`, `onmessage`, `onerror`, `addEventListener`, `removeEventListener`, `readyState` and `close`. It opens again a second after its stream ends.
-  * `stream(url, headers)` makes a GET and answers a promise of `{ status, ok, headers, chunks, cancel }`. `headers.get(name)` reads a response header, `chunks` is an async iterable of the body's text as it is written and `cancel()` lets go of the body. A redirect to a path of the application is followed. The promise rejects for a URL that is not a path of the application.
+  * `fetch` to the application sends `x-sf-carry: 1`. A response that is still being written is answered with `x-sf-carried` naming it and an empty body. The page's `fetch` then resolves with a `Response` holding the status and headers the host answered and a body the window carries, a `Uint8Array` per frame. The window sends no more than the reader takes. Cancelling the reader or aborting the request lets go of the body. A request to anywhere else and a response that is already whole are left to the webview.
   * A new document tells the window first, which lets go of whatever the last one opened. It then asks for what its own response went on to write and adds each piece to `document.body` once the document has been read, running the scripts in it.
 * `pub struct Pushes`.
 * `Pushes::limits(self, limits: PushLimits) -> Pushes`.
@@ -225,7 +225,8 @@ How a socket or a stream behaves:
 * Each frame is written into its script as a string literal that holds it exactly. `<`, `>`, U+2028 and U+2029 are escaped.
 * The page says how many frames it read. With `flying` unread, later frames wait. Past `queued` frames or `queued_bytes` waiting, the window closes the socket or stream with code 1013 and the reason `the page fell behind what was pushed to it`.
 * A socket the host's registry let go for falling behind closes in the page with the same code and reason.
-* A body that breaks before its end closes in the page with code 1011 and the error, which the reader of `chunks` gets as a rejection.
+* A body is asked for by the name `x-sf-carried` gave, once. Its frames are base64 of its bytes. With `queued` frames or `queued_bytes` waiting the window stops reading the body until the page has read on, where a socket or an event stream is closed. A response nobody asks for is let go after 30 seconds.
+* A body that breaks before its end closes in the page with code 1011 and the error, which the reader gets as a rejection.
 * Without the `ws` feature a socket is refused as a request for it is. Where the host would have gone on to the handshake it is refused with status 501, naming the feature.
 
 ### Attended and Relay

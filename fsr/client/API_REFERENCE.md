@@ -24,7 +24,6 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [parseRow](#parserow)
   * [parsePayload](#parsepayload)
   * [linesOf](#linesof)
-  * [rowsOf](#rowsof)
   * [Row Grammar](#row-grammar)
 * [4. Rendering](#4-rendering)
   * [IdAlloc](#idalloc)
@@ -423,13 +422,6 @@ A parsed response.
 * `linesOf(res: Response): AsyncGenerator<string>`: the rows of a response body as they arrive, decoded as UTF-8 and cut at newlines.
 * Empty lines are skipped and an unterminated last line is yielded when the stream ends.
 * A response without a body stream yields the rows of `res.text()` at once.
-
-### rowsOf
-
-* `rowsOf(url: string, headers?: Record<string, string>): Promise<Rows>`: a GET of `url`, answered once the response's status and headers are known.
-* `Rows` holds `status`, `ok`, `headers.get(name)`, `lines` and `cancel()`. `lines` is an `AsyncGenerator<string>` of the body's rows as they arrive, cut as `linesOf` cuts them. `cancel()` lets go of the body without reading the rest.
-* In a browser it is a `fetch`. In a desktop window that serves the application over its own scheme the window carries the body, since a fetch there is answered with the whole body at once.
-* Rejects when the request cannot be made.
 
 ### Row Grammar
 

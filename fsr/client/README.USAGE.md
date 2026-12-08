@@ -1443,20 +1443,6 @@ for await (const line of linesOf(await fetch("/servers/eu?__payload"))) {
 }
 ```
 
-`rowsOf` makes the request and reads the rows in one call. Use it where the page may run in a desktop window. A window that serves the application over its own scheme answers a `fetch` with the whole body at once, so there the window carries the body itself and the rows still arrive as they are written:
-
-```ts
-import { parseRow, rowsOf } from "@snapfire/fsr/client";
-
-const res = await rowsOf("/servers/eu?__payload");
-if (res.ok) {
-  for await (const line of res.lines) {
-    const row = parseRow(line);
-    if (row.tag === "S") console.log("slot", row.slot, "resolved to", row.node.kind);
-  }
-}
-```
-
 `decodeNode` reads one node row on its own:
 
 ```ts
