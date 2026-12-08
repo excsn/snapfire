@@ -10,6 +10,7 @@ title = "Ticker"
 
 [desktop]
 name = "Ticker"
+serve = "scheme"
 identifier = "dev.snapfire.examples.ticker"
 width = 720
 height = 640

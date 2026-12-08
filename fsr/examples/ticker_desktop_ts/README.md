@@ -57,6 +57,17 @@ ticker: connection 0 showed word Int(3) 2 ms after it was pushed
 
 `push / -> open 1` is the page asking for what its own document goes on to write, which is the panel. It closes when the panel has arrived. After the page and its scripts have loaded there are no more request lines until a link is followed: the words arrive without the page asking.
 
+## Develop it in the window
+
+`config/app.toml` says `serve = "scheme"`, so `fsr dev` opens the same window a packaged app has while it rebuilds on every change:
+
+```sh
+cd ticker_desktop_ts
+fsr dev app --desktop
+```
+
+The page is on `app://localhost` and the window carries its socket, its live topic and its panel, as in the packaged app. Change `src/lib.rs` and the dev loop replaces the server while the window stays open. The page's socket closes and opens again on the new server.
+
 ## The backend's side
 
 The socket handler answers what a page says with rows and decides who gets them:
