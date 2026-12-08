@@ -29,7 +29,7 @@ use http::header::{COOKIE, SET_COOKIE};
 use plaza::{StateControllerBuilder, TickDriver};
 use snapfire_fsr_core::Value;
 use snapfire_fsr_host::Host;
-use snapfire_fsr_host::socket::Sockets;
+use snapfire_fsr_host::socket::{BEHIND_CODE, Sockets};
 use tokio::sync::Barrier;
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
@@ -117,6 +117,8 @@ struct Tally {
   gaps: u64,
   frames: u64,
   latencies: Vec<u64>,
+  /// Whether the host closed this window's socket for falling behind what it was sent.
+  behind: bool,
   began: Option<Instant>,
   last_frame: Option<Instant>,
 }
@@ -197,6 +199,7 @@ where
           }
         }
       }
+      Some(Ok(Message::Close(Some(frame)))) if u16::from(frame.code) == BEHIND_CODE => tally.behind = true,
       Some(Ok(_)) => {}
       Some(Err(_)) | None => break,
     }
@@ -246,6 +249,7 @@ async fn row(room: usize, pace: Option<Duration>, length: Duration, settings: Se
   let seen: u64 = tallies.iter().map(|t| t.seen).sum();
   let gaps: u64 = tallies.iter().map(|t| t.gaps).sum();
   let frames: u64 = tallies.iter().map(|t| t.frames).sum();
+  let behind = tallies.iter().filter(|t| t.behind).count();
   let began = tallies.iter().filter_map(|t| t.began).min().unwrap();
   let active = tallies.iter().filter_map(|t| t.last_frame).max().map(|last| last.duration_since(began)).unwrap_or(length).as_secs_f64();
   let expected = sent * (room as u64 - 1);
@@ -253,7 +257,7 @@ async fn row(room: usize, pace: Option<Duration>, length: Duration, settings: Se
   latencies.sort_unstable();
   let at = |q: f64| latencies.get(((latencies.len() as f64 * q) as usize).min(latencies.len().saturating_sub(1))).map(|us| *us as f64 / 1000.0).unwrap_or(f64::NAN);
   println!(
-    "{room:>7}  {:>9.0}  {:>9.0}  {:>9.0}  {:>6.1}%  {:>7}  {:>8.2}  {:>8.2}  {:>8.2}",
+    "{room:>7}  {:>9.0}  {:>9.0}  {:>9.0}  {:>6.1}%  {:>7}  {:>8.2}  {:>8.2}  {:>8.2}  {behind:>6}",
     sent as f64 / length.as_secs_f64(),
     frames as f64 / room as f64 / active,
     frames as f64 / active,
@@ -269,7 +273,7 @@ fn setting(name: &str, default: u64) -> u64 {
   std::env::var(name).ok().and_then(|value| value.parse().ok()).unwrap_or(default)
 }
 
-const HEADER: &str = "windows     sent/s  applied/s    views/s    seen     gaps   p50 ms    p99 ms    max ms";
+const HEADER: &str = "windows     sent/s  applied/s    views/s    seen     gaps   p50 ms    p99 ms    max ms  closed";
 
 #[tokio::main]
 async fn main() {

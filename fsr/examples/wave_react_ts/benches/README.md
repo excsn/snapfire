@@ -37,10 +37,11 @@ The clients run in the same process and on the same tokio runtime as the host. T
 | seen | the share of other windows' keystrokes each window received |
 | gaps | sequence numbers a window skipped |
 | p50, p99, max | keystroke to screen, over every keystroke a window saw |
+| closed | windows whose socket the host closed for falling behind, with close code 1013 |
 
-A gap is a keystroke the wire dropped: `Wire::submit` hands the op to the controller with `try_send` into a queue 256 deep and ignores a full one. The way back to each socket is unbounded, so nothing is dropped there.
+A gap is a keystroke the wire dropped: `Wire::submit` hands the op to the controller with `try_send` into a queue 256 deep and ignores a full one. The way back to each socket holds 4096 frames. The host closes a socket that falls that far behind with close code 1013 and the window stops typing.
 
-In the flat out rows applied/s is taken until the last frame, well after sending stopped, so it is lower than the rate the host applied at while the row ran. Latency falls at 8 and 16 windows flat out because almost every keystroke is dropped and the few that get through are recent.
+In the flat out rows applied/s is taken until the last frame, well after sending stopped, so it is lower than the rate the host applied at while the row ran. Latency falls at 8 and 16 windows flat out because almost every keystroke is dropped and the few that get through are recent. With 2 and 4 windows flat out the way back fills before the controller's queue does, so the host closes every window partway through the row and sent/s counts only what was sent until then.
 
 On a tick, a view carries each window's latest draft and the keystrokes between two ticks are never sent, so gaps count superseded drafts rather than drops and seen falls toward 0 flat out. Latency is then the age of the draft a view carries. In the paced rows every window types on the same beat, so a 20 Hz tick finds a new keystroke on every other tick and applied/s reads 10.
 
