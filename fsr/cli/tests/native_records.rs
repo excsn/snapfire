@@ -45,3 +45,24 @@ fn a_native_module_declares_a_vec_of_options_as_an_array_of_nullable_items() {
   assert!(declarations.contains("    all(): (string | null)[];"), "{declarations}");
   std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_native_module_takes_the_name_its_attribute_gives() {
+  let dir = src("named", &[("catalog.rs", "pub struct SizeCatalog;\n\n#[native(name = \"catalog\")]\nimpl SizeCatalog {\n  /// Lists the sizes.\n  #[tool(read_only)]\n  pub async fn list(&self) -> String {\n    todo!()\n  }\n}\n\npub struct WordList;\n\n#[native]\nimpl WordList {\n  pub fn count(&self) -> f64 {\n    todo!()\n  }\n}\n")]);
+  let found = native::read(&dir).unwrap();
+  let declarations = native::declarations(&found);
+  assert!(declarations.contains("  catalog: {\n    list(): Promise<string>;\n  };\n"), "{declarations}");
+  assert!(declarations.contains("  word_list: {\n"), "{declarations}");
+  assert!(!declarations.contains("size_catalog"), "{declarations}");
+  let tools = native::tools_file(&found);
+  assert!(tools.contains("\"name\": \"catalog_list\"") && tools.contains("\"module\": \"catalog\""), "{tools}");
+  std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_native_method_named_then_is_refused() {
+  let dir = src("then", &[("later.rs", "pub struct Later;\n\n#[native]\nimpl Later {\n  pub async fn then(&self) -> String {\n    todo!()\n  }\n}\n")]);
+  let why = native::read(&dir).err().map(|e| e.to_string()).unwrap_or_default();
+  std::fs::remove_dir_all(&dir).unwrap();
+  assert!(why.contains("later.rs") && why.contains("`then`"), "{why}");
+}

@@ -65,8 +65,10 @@ impl Digest {
 ```
 
 ```rust
-Host::from(...).native("digest", Arc::new(Digest))
+Host::from(...).native_module(Arc::new(Digest))
 ```
+
+The module is named after its struct in snake case, so `Digest` is `native.digest`. `#[native(name = "text")]` gives it another name, which the page's types, the tools and `native_module` all use.
 
 ```ts
 export async function load({ params, services, native }: Ctx<"/room/{id}">) {

@@ -61,7 +61,7 @@ impl Fleet {
   }
 }
 
-let host = Host::from(env!("CARGO_MANIFEST_DIR")).map(|b| b.native("digest", Arc::new(Digest)).service(Arc::new(Fleet)));
+let host = Host::from(env!("CARGO_MANIFEST_DIR")).map(|b| b.native_module(Arc::new(Digest)).service(Arc::new(Fleet)));
 ```
 
 ```ts
@@ -90,8 +90,25 @@ impl Digest {
 ```
 
 ```rust
-Host::from(env!("CARGO_MANIFEST_DIR")).map(|b| b.native("digest", Arc::new(Digest)))
+Host::from(env!("CARGO_MANIFEST_DIR")).map(|b| b.native_module(Arc::new(Digest)))
 ```
+
+The module is named after its struct in snake case, so `Digest` is `digest` and `SizeCatalog` is `size_catalog`. Give it another name on the attribute. `native_module` registers it under that name and `fsr build` writes the same name into the page's types and the tools:
+
+```rust
+#[native(name = "catalog")]
+impl SizeCatalog {
+  pub fn list(&self) -> Vec<String> {
+    vec!["small".to_owned()]
+  }
+}
+```
+
+```ts
+const sizes = ctx.native.catalog.list();
+```
+
+`native("catalog", Arc::new(SizeCatalog))` still works when the name is the one the module declares. Any other name stops `build`.
 
 A `fn` answers a value and an `async fn` answers a promise; the build reads which off the signature and types the TypeScript call to match. A method a body names that the block does not declare answers `FailureKind::NotFound`.
 

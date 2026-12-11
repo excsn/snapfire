@@ -25,9 +25,27 @@ struct Method {
 }
 
 #[proc_macro_attribute]
-pub fn native(_attr: TokenStream, item: TokenStream) -> TokenStream {
+pub fn native(attr: TokenStream, item: TokenStream) -> TokenStream {
   let block = parse_macro_input!(item as ItemImpl);
   let ty = &block.self_ty;
+  let mut named: Option<syn::LitStr> = None;
+  let reader = syn::meta::parser(|meta| {
+    if meta.path.is_ident("name") {
+      named = Some(meta.value()?.parse()?);
+      Ok(())
+    } else {
+      Err(meta.error("`#[native]` takes `name = \"...\"` and nothing else"))
+    }
+  });
+  parse_macro_input!(attr with reader);
+  let module_name = match (&named, &**ty) {
+    (Some(lit), _) => lit.value(),
+    (None, syn::Type::Path(p)) => match p.path.segments.last() {
+      Some(last) => snake(&last.ident.to_string()),
+      None => return err(ty, "`#[native]` goes on an `impl` of a named type"),
+    },
+    (None, _) => return err(ty, "`#[native]` goes on an `impl` of a named type"),
+  };
 
   let mut methods = Vec::new();
   for item in &block.items {
@@ -50,6 +68,9 @@ pub fn native(_attr: TokenStream, item: TokenStream) -> TokenStream {
     }
     if !takes_self {
       return err(&f.sig, "a native method takes `&self`");
+    }
+    if f.sig.ident == "then" {
+      return err(&f.sig.ident, "a native method named `then` makes TypeScript read its module as a promise; give it another name");
     }
     methods.push(Method {
       ident: f.sig.ident.clone(),
@@ -135,6 +156,10 @@ pub fn native(_attr: TokenStream, item: TokenStream) -> TokenStream {
           #(#sync_arms)*
           _ => None,
         }
+      }
+
+      fn name(&self) -> ::std::option::Option<&'static str> {
+        ::std::option::Option::Some(#module_name)
       }
     }
   };
@@ -748,7 +773,7 @@ fn camel(name: &str) -> String {
   out
 }
 
-/// `Fleet` declares as `fleet`, the name a body calls the service by.
+/// `Fleet` declares as `fleet`, the name a body calls the service or the native module by when it names none.
 fn snake(name: &str) -> String {
   let mut out = String::with_capacity(name.len() + 4);
   for (i, c) in name.chars().enumerate() {

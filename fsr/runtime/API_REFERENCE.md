@@ -885,7 +885,8 @@ One module of the application's own Rust, reached from a body as `ctx.native.<na
 * `pub trait Native: Send + Sync`
 * `fn call(&self, method: &str, args: ValueMap) -> BoxFuture<'static, Result<Value, ServiceError>>`
 * `fn call_sync(&self, method: &str, args: ValueMap) -> Option<Result<Value, ServiceError>>`: a method the build read as `fn`, answered without a future. `None` for a method that is async or unknown. Defaults to `None`.
-* `#[native]` from `snapfire_fsr_macros` implements both from an `impl` block. Only the methods the block declares `pub` are reachable.
+* `fn name(&self) -> Option<&'static str>`: the name `fsr build` declares the module under, the struct's own in snake case or the one `#[native(name = "...")]` gives. Defaults to `None`.
+* `#[native]` from `snapfire_fsr_macros` implements all three from an `impl` block. Only the methods the block declares `pub` are reachable.
 
 ### Natives
 
@@ -895,6 +896,7 @@ The registered modules, by the name a body calls them under. `Default`.
 * `register(&mut self, name: impl Into<String>, module: Arc<dyn Native>)`: a name registered twice keeps the last.
 * `get(&self, name: &str) -> Option<&Arc<dyn Native>>`
 * `is_empty(&self) -> bool`
+* `iter(&self) -> impl Iterator<Item = (&str, &Arc<dyn Native>)>`: each module with the name it is registered under, in registration order.
 * `names(&self) -> Vec<&str>`: in registration order.
 
 ### NativeHandle

@@ -27,6 +27,11 @@ pub trait Native: Send + Sync {
     let _ = (method, args);
     None
   }
+
+  /// The name `fsr build` declares the module under in `generated/native.d.ts` and `generated/tools.json`: the struct's own in snake case, or the one `#[native(name = "...")]` gives. `None` for a module written without `#[native]`.
+  fn name(&self) -> Option<&'static str> {
+    None
+  }
 }
 
 /// `ctx.native`. Empty unless the host registered something and an unbound
@@ -57,6 +62,11 @@ impl Natives {
 
   pub fn is_empty(&self) -> bool {
     self.modules.is_empty()
+  }
+
+  /// Every registered module with the name it is registered under, in registration order.
+  pub fn iter(&self) -> impl Iterator<Item = (&str, &Arc<dyn Native>)> {
+    self.modules.iter().map(|(name, module)| (name.as_str(), module))
   }
 
   /// Every registered name, in registration order, for the boot report.

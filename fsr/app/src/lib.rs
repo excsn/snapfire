@@ -51,6 +51,10 @@ pub enum BindError {
   UnknownInput { id: String, input: String },
   #[error("`{owner}` calls extension `{name}`, which nothing registers; the standard library has no such member and no `extension(\"{name}\", ..)` was bound")]
   UnknownExtension { owner: String, name: String },
+  #[error("native module `{declared}` is registered as `{registered}`, a name the build does not declare for it; register it with `native_module` or as `{declared}`")]
+  NativeName { registered: String, declared: String },
+  #[error("a module passed to `native_module` declares no name; `#[native]` gives one, or register it with `native(name, module)`")]
+  NativeUnnamed,
   #[error("handler `{0}` is lowered by the plan file and bound in Rust; mark the Rust one as an override")]
   HandlerClaimed(String),
   #[error("handler `{0}` is marked an override but the plan lowers no such handler")]
@@ -531,6 +535,7 @@ pub struct AppBuilder {
   /// actions, metadata and the store still run in Rust.
   /// The application's own Rust, registered by name.
   natives: snapfire_fsr_runtime::Natives,
+  unnamed_native: bool,
   islands: snapfire_fsr_runtime::IslandRegistry,
   routes: Routes,
   lowered_middleware: Option<snapfire_fsr_ir::PreparedBody>,
@@ -610,6 +615,7 @@ impl App {
   pub fn builder(routes: Routes) -> AppBuilder {
     AppBuilder {
       natives: snapfire_fsr_runtime::Natives::new(),
+      unnamed_native: false,
       islands: snapfire_fsr_runtime::IslandRegistry::new(),
       routes,
       lowered_middleware: None,
@@ -788,6 +794,15 @@ impl AppBuilder {
   /// so it takes no contract and passes through no interceptor.
   pub fn native(mut self, name: impl Into<String>, module: Arc<dyn snapfire_fsr_runtime::Native>) -> Self {
     self.natives.register(name, module);
+    self
+  }
+
+  /// Registers a `#[native]` module under the name the build declares for it.
+  pub fn native_module(mut self, module: Arc<dyn snapfire_fsr_runtime::Native>) -> Self {
+    match module.name() {
+      Some(name) => self.natives.register(name, module),
+      None => self.unnamed_native = true,
+    }
     self
   }
 
@@ -1008,6 +1023,12 @@ impl AppBuilder {
   /// Refuses rather than serving a plan nothing can answer: every data source
   /// the plan names must be bound and every override must name something.
   pub fn build(mut self) -> Result<App, BindError> {
+    if self.unnamed_native {
+      return Err(BindError::NativeUnnamed);
+    }
+    if let Some((registered, declared)) = self.natives.iter().find_map(|(registered, module)| module.name().filter(|declared| *declared != registered).map(|declared| (registered.to_owned(), declared.to_owned()))) {
+      return Err(BindError::NativeName { registered, declared });
+    }
     let declared: Vec<String> = self.routes.plans().flat_map(declared_sources).collect();
 
     let check = |owner: &str, body: &snapfire_fsr_ir::Body| -> Result<(), BindError> {

@@ -353,6 +353,12 @@ impl HostBuilder {
     self
   }
 
+  /// Registers a `#[native]` module under the name the build declares for it: the struct's own in snake case, or the one `#[native(name = "...")]` gives.
+  pub fn native_module(mut self, module: Arc<dyn snapfire_fsr_runtime::Native>) -> Self {
+    self.app_mut(move |app| app.native_module(module));
+    self
+  }
+
   /// Lowered bodies compiled into the application, the `BODIES` of a `generated/bodies.rs`, for the shell or a mounted site.
   pub fn bodies(mut self, bodies: &'static [crate::bodies::Native]) -> Self {
     self.app_mut(move |app| app.bodies(bodies));

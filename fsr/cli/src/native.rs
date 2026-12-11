@@ -164,14 +164,19 @@ fn read_file(
       out.services.push(RustService { name: snake(&rust_type), rust_type, file });
       continue;
     }
-    if !block.attrs.iter().any(|a| is_attr(a, "native")) {
-      continue;
-    }
+    let Some(attr) = block.attrs.iter().find(|a| is_attr(a, "native")) else { continue };
+    let name = match declared_name(attr) {
+      Ok(declared) => declared.unwrap_or_else(|| snake(&rust_type)),
+      Err(e) => return Err(BuildError::Manifest(path.to_path_buf(), format!("`#[native]` on `{rust_type}`: {e}"))),
+    };
     let mut methods = Vec::new();
     for item in &block.items {
       let syn::ImplItem::Fn(f) = item else { continue };
       if !matches!(f.vis, syn::Visibility::Public(_)) {
         continue;
+      }
+      if f.sig.ident == "then" {
+        return Err(BuildError::Manifest(path.to_path_buf(), format!("`{rust_type}::then`: a native method named `then` makes TypeScript read its module as a promise; give it another name")));
       }
       let mut args = Vec::new();
       for arg in &f.sig.inputs {
@@ -215,7 +220,7 @@ fn read_file(
         rust_name: f.sig.ident.to_string(),
       });
     }
-    out.modules.push(NativeModule { name: snake(&rust_type), rust_type, methods });
+    out.modules.push(NativeModule { name, rust_type, methods });
   }
 
   let mut seen = Vec::new();
@@ -286,6 +291,23 @@ fn variant_tag(variant: &syn::Variant) -> String {
       None => String::new(),
     }
   })
+}
+
+/// The name `#[native(name = "...")]` gives, if it gives one.
+fn declared_name(attr: &syn::Attribute) -> syn::Result<Option<String>> {
+  if matches!(attr.meta, syn::Meta::Path(_)) {
+    return Ok(None);
+  }
+  let mut named = None;
+  attr.parse_nested_meta(|meta| {
+    if meta.path.is_ident("name") {
+      named = Some(meta.value()?.parse::<syn::LitStr>()?.value());
+      Ok(())
+    } else {
+      Err(meta.error("takes `name = \"...\"` and nothing else"))
+    }
+  })?;
+  Ok(named)
 }
 
 fn is_attr(attr: &syn::Attribute, name: &str) -> bool {

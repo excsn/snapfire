@@ -836,7 +836,8 @@ A built application as the host reads it.
   * The handler answers with the state the module is rendered from next.
   * The boot report lists each as an `islands` row, `<module> <name>`.
 * `route`, `route_override`, `not_found`, `handler`, `handler_override`, `middleware`, `middleware_override`, `source`, `source_override`, `source_impl`, `action`, `action_override`, `evaluator`: the `snapfire_fsr::AppBuilder` methods with the same signatures.
-* `native(self, name: impl Into<String>, module: Arc<dyn Native>) -> Self`: the application's own Rust, reached from a body as `ctx.native.<name>.<method>()`.
+* `native(self, name: impl Into<String>, module: Arc<dyn Native>) -> Self`: the application's own Rust, reached from a body as `ctx.native.<name>.<method>()`. A `#[native]` module registered under a name other than the one it declares fails `build` with `BindError::NativeName`.
+* `native_module(self, module: Arc<dyn Native>) -> Self`: a `#[native]` module under the name it declares. That is the struct's own name in snake case unless `#[native(name = "...")]` gives one.
 * `bodies(self, bodies: &'static [bodies::Native]) -> Self`: forwarded to `AppBuilder::bodies`, once for the shell's `generated/bodies.rs` and once for each mounted site's.
   * `snapfire_fsr_host::bodies` re-exports `snapfire_fsr_ir::native`, which the generated file is written against.
   * A production `fsr build` writes every loader it can into the file. A development build writes an empty `BODIES`.

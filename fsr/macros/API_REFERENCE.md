@@ -23,13 +23,15 @@ The attributes and the derive that give a lowered TypeScript body Rust to call.
 ### native
 
 * `#[native]` on `impl Type { ... }`: emits the block unchanged and implements `snapfire_fsr_runtime::Native` for `Type`.
+* `#[native(name = "catalog")]`: the module's name. Without it the name is `Type` in snake case, `SizeCatalog` as `size_catalog`. `Native::name` answers it and `fsr build` writes it into `generated/native.d.ts` and `generated/tools.json`.
 * `Native::call(&self, method, args: ValueMap) -> BoxFuture<'static, Result<Value, ServiceError>>` and `Native::call_sync(...) -> Option<Result<Value, ServiceError>>` dispatch on the method's name camelCased, `fetch_count` as `fetchCount`.
 * Each `pub` method is callable; any other is not. Every method takes `&self`.
 * Each argument is read from `args` under its parameter's name camelCased, through `snapfire_fsr_runtime::FromNativeValue`. The return value is encoded through `IntoNativeValue`; `()` answers `Value::Null`.
 * A `Vec<u8>` argument or return is a `Uint8Array` in TypeScript. A `Vec` of anything else is an array.
 * A `fn` answers synchronously; an `async fn` answers a promise.
 * `Type` must be `Clone + Send + Sync + 'static` (`snapfire_fsr_runtime::CallState`).
-* Registered with the host builder's `native(name, Arc::new(value))`; a body calls it as `ctx.native.<name>.<method>({ ... })`.
+* Registered with the host builder's `native_module(Arc::new(value))` under its name. `native(name, Arc::new(value))` takes the same name. A body calls it as `ctx.native.<name>.<method>({ ... })`.
+* A method named `then` is refused, since TypeScript would read the module as a promise.
 * Dependencies of the crate using it: `snapfire_fsr_runtime`, `snapfire_fsr_core`.
 
 ### tool
@@ -93,6 +95,8 @@ The attributes and the derive that give a lowered TypeScript body Rust to call.
 Each is reported at the item that breaks the rule:
 
 * `` a native method takes `&self` ``, `` a service method takes `&self` ``
+* `` a native method named `then` makes TypeScript read its module as a promise; give it another name ``
+* `` `#[native]` takes `name = "..."` and nothing else ``
 * `a native method's argument must be a plain name`, `a service method's argument must be a plain name`
 * `` a service method takes `Caller` once ``
 * `` a service is an `impl` of a named type ``

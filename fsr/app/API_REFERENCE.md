@@ -159,6 +159,7 @@ Services, contract and the body environment:
 * `pub fn contract(self, contract: Contract) -> Self`: required when any lowered action or handler names an input type.
 * `pub fn bearer_services(self, services: impl IntoIterator<Item = String>) -> Self`: the services whose calls carry the session's token. A body calling one counts as reading the identity.
 * `pub fn native(self, name: impl Into<String>, module: Arc<dyn snapfire_fsr_runtime::Native>) -> Self`: a Rust module a body reaches as `ctx.native.<name>.<method>()`. It takes no contract and passes through no interceptor.
+* `pub fn native_module(self, module: Arc<dyn snapfire_fsr_runtime::Native>) -> Self`: a `#[native]` module under the name it declares, `Native::name`.
 * `pub fn extension<F>(self, name: impl Into<String>, reach: Reach, f: F) -> Self` where `F: Fn(&Ambient, &[Value]) -> Result<Value, Fail> + Send + Sync + 'static`: the Rust half of a native pair. `name` is `module.member` from its `native(..)` declaration under `ext/` and `reach` is what that declaration says. Replaces a standard member of the same name.
 * `pub fn extensions(&self) -> &Extensions`: the extensions bound so far, the standard library included.
 * `pub fn config(self, config: ValueMap) -> Self`: `[public]` from the deployment's configuration, read through `@snapfire/fsr/config`.
@@ -181,6 +182,7 @@ Routes and plan files:
 Building:
 
 * `pub fn build(self) -> Result<App, BindError>`
+  * A module passed to `native_module` must declare a name (`NativeUnnamed`). A module registered with `native` under a name other than the one it declares is refused (`NativeName`).
   * Every body is checked for unknown extensions before anything binds (`UnknownExtension`).
   * Binds every lowered source, action and handler not overridden. The lowered components bind under the IR evaluator.
   * A handler row with no body must be answered in Rust (`UnboundHandler`).
@@ -299,6 +301,8 @@ What was bound. `Debug`, `Clone`, `Default`, `PartialEq`, `Eq`, `Display`. `#[no
 * `NoContract { id: String, input: String }`: a lowered action or handler names an input type and no contract was passed.
 * `UnknownInput { id: String, input: String }`: the contract does not define the type.
 * `UnknownExtension { owner: String, name: String }`: a body or component `owner` calls extension `name` and neither the standard library nor an `extension` call registers it.
+* `NativeName { registered: String, declared: String }`: a native module that declares `declared` was registered as `registered`. The page's types and the tools name it `declared`.
+* `NativeUnnamed`: a module passed to `native_module` declares no name.
 * `HandlerClaimed(String)`: a handler lowered by the file and bound in Rust without an override. The string is `METHOD pattern`.
 * `HandlerOverridesNothing(String)`: a handler override the file has nothing for.
 * `UnboundHandler(String)`: a handler row with no body that no Rust handler answers.
