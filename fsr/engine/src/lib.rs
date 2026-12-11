@@ -660,6 +660,33 @@ mod tests {
   }
 
   #[test]
+  fn date_reads_the_clock_advance_moves() {
+    let e = engine();
+    let read = "[Date.now(), new Date().getTime(), performance.now(), new Date() instanceof Date, new Date(5).getTime(), Date.UTC(2020, 0, 1), Date.parse('2020-01-01T00:00:00Z'), (() => { class D extends Date {} const d = new D(); return d instanceof D && d instanceof Date && d.getTime(); })()].join(',')";
+    assert_eq!(e.eval_string(read).unwrap(), "0,0,0,true,5,1577836800000,1577836800000,0");
+    e.eval_string("__sf.advance(60000); ''").unwrap();
+    run(e.settle()).unwrap();
+    assert_eq!(e.eval_string(read).unwrap(), "60000,60000,60000,true,5,1577836800000,1577836800000,60000");
+  }
+
+  #[test]
+  fn each_test_starts_the_clock_at_zero_and_an_earlier_tests_timer_keeps_what_was_left_of_its_delay() {
+    let e = engine();
+    e.eval_string("globalThis.log = []; __sf_begin_test(); setTimeout(() => log.push(`late ${Date.now()}`), 100); __sf.advance(60000); ''").unwrap();
+    run(e.settle()).unwrap();
+    e.eval_string("setTimeout(() => log.push(`left ${Date.now()}`), 500); __sf.advance(200); ''").unwrap();
+    run(e.settle()).unwrap();
+    e.eval_string("__sf_end_test(); __sf_begin_test(); ''").unwrap();
+    assert_eq!(e.eval_string("[Date.now(), performance.now()].join(',')").unwrap(), "0,0");
+    e.eval_string("__sf.advance(299); ''").unwrap();
+    run(e.settle()).unwrap();
+    assert_eq!(e.eval_string("log.join(',')").unwrap(), "late 100");
+    e.eval_string("__sf.advance(1); ''").unwrap();
+    run(e.settle()).unwrap();
+    assert_eq!(e.eval_string("log.join(',')").unwrap(), "late 100,left 300");
+  }
+
+  #[test]
   fn fetch_is_answered_by_the_hooks_and_console_is_captured() {
     let e = engine();
     e.eval_string("globalThis.got = null; fetch('/_sf/action/x', { method: 'POST', body: '{\"a\":1}' }).then((r) => r.json()).then((j) => { got = j.echo; console.warn('done %s', got); }); ''").unwrap();

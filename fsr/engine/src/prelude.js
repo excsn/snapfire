@@ -32,6 +32,19 @@ if (typeof globalThis.queueMicrotask !== "function") {
   };
 }
 globalThis.performance = { now: () => now, timeOrigin: 0 };
+{
+  const RealDate = Date;
+  const ClockDate = function Date(...args) {
+    if (!new.target) return new RealDate(now).toString();
+    return Reflect.construct(RealDate, args.length === 0 ? [now] : args, new.target);
+  };
+  Object.setPrototypeOf(ClockDate, RealDate);
+  Object.defineProperty(ClockDate, "prototype", { value: RealDate.prototype });
+  Object.defineProperty(ClockDate, "length", { value: 7 });
+  ClockDate.now = () => now;
+  Object.defineProperty(RealDate.prototype, "constructor", { value: ClockDate, writable: true, configurable: true });
+  globalThis.Date = ClockDate;
+}
 
 function format(args) {
   if (typeof args[0] !== "string" || !/%[sdifoOc]/.test(args[0])) return args.map(text).join(" ");
@@ -141,6 +154,9 @@ globalThis.__sf_complete = (id, status, body, headers) => {
 
 globalThis.__sf_begin_test = () => {
   test = seq + 1;
+  for (const t of timers) t.due = Math.max(0, t.due - now);
+  now = 0;
+  until = 0;
 };
 
 globalThis.__sf_end_test = () => {

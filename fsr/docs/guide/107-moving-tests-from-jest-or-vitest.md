@@ -45,7 +45,7 @@ There is no `vitest`, `@jest/globals`, `@testing-library/react`, `@testing-libra
 
 **Services are mocked through `ctx`, not modules.** There is no `vi.mock` or `jest.mock`. A loader or action reaches the world only through its services, so `ctx({ services: { shopping: { listProducts: () => [filament] } } })` is where a mock goes, in a body test and in a page spec. A service method may be a function, a value or a mock function. The contract checks both what a mock is asked and what it answers. A module mock that stubs a fetch wrapper has no counterpart because the page never calls one: its actions and loaders go through the generated client, which the runner answers.
 
-**The clock is always fake.** Time never passes on its own. `advance(ms)` moves it. `vi.advanceTimersByTime(ms)` is the same call and returns a promise to await. `vi.useFakeTimers()` and `vi.useRealTimers()` change nothing. `waitFor` and every `findBy` query move the clock in steps of 50 while they wait, up to a second.
+**The clock is always fake.** Time never passes on its own. `advance(ms)` moves it. `Date.now()`, `new Date()` and `performance.now()` all read it. Each test starts it at 0, which `Date` reads as 1970-01-01T00:00:00Z. `vi.advanceTimersByTime(ms)` is the same call and returns a promise to await. `vi.useFakeTimers()` and `vi.useRealTimers()` change nothing. `waitFor` and every `findBy` query move the clock in steps of 50 while they wait, up to a second.
 
 **There are no snapshots.** `toMatchSnapshot` and `toMatchInlineSnapshot` fail with a message saying so. Assert on the value.
 

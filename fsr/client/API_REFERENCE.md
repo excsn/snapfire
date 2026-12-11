@@ -1724,7 +1724,7 @@ The clipboard of a terminal program. Terminal only.
 
 * `settle(): Promise<void>`: runs everything due now: microtasks, action calls, their re-renders and timers already due.
 * `advance(ms: number): Promise<void>`: moves the clock `ms` forward and settles. Timers due by then fire in order.
-* Time never passes on its own.
+* Time never passes on its own. `Date.now()`, `new Date()` and `performance.now()` read this clock. Each test starts it at 0, which `Date` reads as 1970-01-01T00:00:00Z.
 * `show(value: unknown): string`: a value as the report prints it. `1n` and `1` stay distinct and strings are quoted.
 
 ### assert

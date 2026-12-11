@@ -19,7 +19,7 @@ export interface Sf {
 export declare function sf(): Sf;
 /** Runs everything that happens now: microtasks, action calls, their re-renders and timers already due. A timer set for later waits for `advance`. */
 export declare function settle(): Promise<void>;
-/** Moves the clock `ms` forward and settles, so timers due by then fire in order. Time never passes on its own. */
+/** Moves the clock `ms` forward and settles, so timers due by then fire in order. Time never passes on its own. `Date.now()`, `new Date()` and `performance.now()` read this clock, which each test starts at 0. */
 export declare function advance(ms: number): Promise<void>;
 export declare class AssertionError extends Error {
     constructor(message: string);

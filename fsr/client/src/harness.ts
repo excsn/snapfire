@@ -28,7 +28,7 @@ export function settle(): Promise<void> {
   return sf().idle();
 }
 
-/** Moves the clock `ms` forward and settles, so timers due by then fire in order. Time never passes on its own. */
+/** Moves the clock `ms` forward and settles, so timers due by then fire in order. Time never passes on its own. `Date.now()`, `new Date()` and `performance.now()` read this clock, which each test starts at 0. */
 export function advance(ms: number): Promise<void> {
   return sf().advance(ms);
 }
