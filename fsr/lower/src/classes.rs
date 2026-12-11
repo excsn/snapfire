@@ -546,12 +546,14 @@ impl Lowerer<'_> {
   }
 
   /// Whether `e` may be an instance: not a receiver already dispatched on, nor rooted in a global or an import from a package.
+  /// What the host hands a body (the context, its fields, `native` and `services`) is never an instance.
   fn may_hold_instance(&self, e: &js::Expression) -> bool {
     let mut root = crate::meaning::bare(e);
     while let Some(m) = (root).as_member_expression() {
       root = crate::meaning::bare(m.object());
     }
     match root {
+      js::Expression::Identifier(id) if self.root_of(id).is_some() && !self.scope.iter().any(|(n, _)| n == id.name.as_str()) => false,
       js::Expression::Identifier(id) => {
         self.parsed.ctxt(id) != crate::Ctxt::Unresolved && !self.dispatching.iter().any(|d| d == id.name.as_str()) && matches!(self.meanings.as_ref().and_then(|m| m.of_ident(id)), None | Some(crate::meaning::Meaning::Own { .. }))
       }

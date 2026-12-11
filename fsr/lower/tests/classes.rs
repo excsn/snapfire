@@ -250,3 +250,35 @@ fn a_second_render_calls_the_methods_the_first_evaluated() {
     assert_eq!(html.as_deref(), Ok("<p>https://www.example.com/a</p>"));
   }
 }
+
+#[test]
+fn a_native_or_service_call_lowers_as_one_whatever_methods_the_classes_declare() {
+  let dir = app(
+    "host_calls",
+    &[
+      ("src/follow.ts", "export class Following {\n  private shown = \"\";\n\n  set(value: string): void {\n    this.shown = value;\n  }\n\n  show(): string {\n    return this.shown;\n  }\n\n  get(): string {\n    return this.shown;\n  }\n}\n"),
+      ("routes/page.tsx", "import { Following } from \"@src/follow\";\n\nconst following = new Following();\n\nexport default function Index() {\n  return <h1>{following.show()}</h1>;\n}\n"),
+      (
+        "routes/actions.ts",
+        "import { action } from \"@snapfire/fsr/host\";\n\nexport const a = action(async ({ input, native }) => {\n  return await native.text.set({ key: input.key });\n});\n\nexport const b = action(async (ctx) => {\n  return await ctx.native.text.show({ key: ctx.input.key });\n});\n\nexport const c = action(async ({ input, services }) => {\n  return await services.mail.set({ key: input.key });\n});\n\nexport const d = action(async (ctx) => {\n  return await ctx.services.mail.show({ key: ctx.input.key });\n});\n",
+      ),
+      ("routes/page.loader.ts", "export async function load({ native }) {\n  return { text: await native.text.get({ key: \"a\" }) };\n}\n"),
+    ],
+  );
+  let mut set = ComponentSet::new(&dir);
+  set.lower("routes/page.tsx#default").unwrap_or_else(|e| panic!("{e}"));
+  let actions = set.lower_actions("routes/actions.ts").map_err(|e| e.to_string());
+  let loader = set.lower_loader("routes/page.loader.ts").map_err(|e| e.to_string());
+  std::fs::remove_dir_all(&dir).unwrap();
+  let actions = actions.unwrap_or_else(|e| panic!("{e}"));
+  let bodies: Vec<String> = actions.iter().map(|a| format!("{:?}", a.body)).collect();
+  assert!(bodies[0].contains("NativeCall { module: \"text\", method: \"set\""), "{}", bodies[0]);
+  assert!(bodies[1].contains("NativeCall { module: \"text\", method: \"show\""), "{}", bodies[1]);
+  assert!(bodies[2].contains("Call { service: \"mail\", method: \"set\""), "{}", bodies[2]);
+  assert!(bodies[3].contains("Call { service: \"mail\", method: \"show\""), "{}", bodies[3]);
+  for body in &bodies {
+    assert!(!body.contains("ClassOf"), "{body}");
+  }
+  let loader = format!("{:?}", loader.unwrap_or_else(|e| panic!("{e}")));
+  assert!(loader.contains("NativeCall { module: \"text\", method: \"get\""), "{loader}");
+}
