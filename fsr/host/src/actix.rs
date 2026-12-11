@@ -153,7 +153,7 @@ pub async fn serve(host: Arc<Host>, addr: (&str, u16)) -> std::io::Result<()> {
   })
   .disable_signals()
   .shutdown_timeout(grace)
-  .bind(addr)?
+  .listen(crate::listener(&if addr.0.contains(':') { format!("[{}]:{}", addr.0, addr.1) } else { format!("{}:{}", addr.0, addr.1) })?)?
   .run();
   let handle = server.handle();
   actix_web::rt::spawn(async move {

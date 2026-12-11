@@ -83,7 +83,7 @@ impl Desktop {
   /// `run`, with the host's requests on `runtime`.
   pub fn run_on(self, host: Arc<Host>, runtime: tokio::runtime::Handle) -> Result<(), Error> {
     if let Some(listen) = &self.mcp {
-      let listener = runtime.block_on(tokio::net::TcpListener::bind(listen)).map_err(|e| Error(format!("desktop: [tools] http on {listen}: {e}")))?;
+      let listener = runtime.block_on(async { snapfire_fsr_host::tokio_listener(listen) }).map_err(|e| Error(format!("desktop: [tools] http on {listen}: {e}")))?;
       let serving = host.clone();
       runtime.spawn(async move {
         if let Err(e) = serving.serve_mcp_listener(listener).await {

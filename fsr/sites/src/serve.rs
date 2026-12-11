@@ -84,7 +84,7 @@ pub fn host_granting(app: &Path, serve: bool, mounts: &[(String, PathBuf)], gran
 /// from `root` watched. `bound` is told the address the listener took.
 pub async fn listen(host: Arc<Host>, root: PathBuf, listen: &str, bound: impl FnOnce(&str) -> std::io::Result<()>) -> std::io::Result<()> {
   let poll = Config::load(&root).ok().as_ref().and_then(crate::poll_of);
-  let listener = tokio::net::TcpListener::bind(listen).await?;
+  let listener = snapfire_fsr_host::tokio_listener(listen)?;
   let at = listener.local_addr().map_or_else(|_| listen.to_owned(), |addr| addr.to_string());
   bound(&at)?;
   crate::watch(host.clone(), root, poll);

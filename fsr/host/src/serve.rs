@@ -155,9 +155,9 @@ impl Host {
     }
   }
 
-  /// Serves on `listen` with hyper. `Host::listen` is the configured address.
+  /// Serves on `listen` with hyper. `Host::listen` is the configured address. Under `fsr dev` the socket is the one `fsr dev` holds, see [`crate::listener`].
   pub async fn serve(self: Arc<Self>, listen: &str) -> std::io::Result<()> {
-    let listener = tokio::net::TcpListener::bind(listen).await?;
+    let listener = crate::tokio_listener(listen)?;
     self.serve_listener(listener).await
   }
 

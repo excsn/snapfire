@@ -1385,7 +1385,12 @@ What a document gains from the manifest:
 
 ### Host::serve
 
-* `async fn serve(self: Arc<Self>, listen: &str) -> std::io::Result<()>`: binds `listen`, then `serve_listener`.
+* `async fn serve(self: Arc<Self>, listen: &str) -> std::io::Result<()>`: takes a listener from `listener(listen)`, then `serve_listener`.
+* `listener(listen: &str) -> std::io::Result<std::net::TcpListener>`: binds `listen`. `serve`, `actix::serve` and `fsr serve` all take their socket from it.
+  * Under `fsr dev` it also hands a copy of the socket to `fsr dev`, which keeps the port open while the host restarts and hands it to the next host. A host started that way takes the socket it is given.
+  * Outside `fsr dev` neither happens, so in production it is `bind`.
+* `tokio_listener(listen: &str) -> std::io::Result<tokio::net::TcpListener>`: `listener`, ready for tokio.
+* `LISTEN_FD: &str = "FSR_LISTEN_FD"` and `HANDOFF: &str = "FSR_DEV_HANDOFF"`: what `fsr dev` sets in a host's environment for `listener`.
 * `async fn serve_listener(self: Arc<Self>, listener: tokio::net::TcpListener) -> std::io::Result<()>`: `serve_until` on `shutdown_signal()`. Returns `Ok(())` once a SIGTERM or SIGINT has drained.
 * `async fn serve_until(self: Arc<Self>, listener: tokio::net::TcpListener, shutdown: impl Future<Output = ()>) -> std::io::Result<()>`: serves until `shutdown` resolves, then calls `begin_drain`.
   * Each connection is served by `hyper::server::conn::http1`. With `http2` on it is `hyper_util::server::conn::auto`.

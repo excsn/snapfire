@@ -267,7 +267,7 @@ impl App {
     let connected = if starting { connect(&listen) } else { std::net::TcpStream::connect(&listen) };
     let Ok(mut stream) = connected else { return };
     let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
+    let _ = stream.set_read_timeout(Some(if starting { REACH } else { Duration::from_secs(1) }));
     let head = format!("POST {path} HTTP/1.1\r\nHost: {listen}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
     let _ = std::io::Write::write_all(&mut stream, head.as_bytes());
     let _ = std::io::Write::write_all(&mut stream, body.as_bytes());
@@ -429,13 +429,34 @@ impl Project {
   /// else this binary's `serve` over the shell. Running the binary itself keeps cargo from
   /// looking at the build script's inputs a second time, which a script that wrote one of them
   /// makes a rebuild.
-  fn spawn(&self, executable: Option<&Path>) -> Result<Child, BuildError> {
+  fn spawn(&self, executable: Option<&Path>, held: Option<i32>, handoff: Option<&Path>) -> Result<Child, BuildError> {
     let named = match (&self.cargo, executable) {
       (Some(_), Some(executable)) => executable.display().to_string(),
       (Some(_), None) => "cargo run".to_owned(),
       (None, _) => "fsr serve".to_owned(),
     };
-    self.host_command(executable).env(snapfire_fsr_host::LIFELINE, "1").stdin(Stdio::piped()).spawn().map_err(|e| BuildError::Dev(format!("{named}: {e}")))
+    let mut command = self.host_command(executable);
+    command.env(snapfire_fsr_host::LIFELINE, "1").stdin(Stdio::piped());
+    if let Some(handoff) = handoff {
+      command.env(snapfire_fsr_host::HANDOFF, handoff);
+    }
+    #[cfg(unix)]
+    if let Some(fd) = held {
+      use std::os::unix::process::CommandExt;
+      command.env(snapfire_fsr_host::LISTEN_FD, fd.to_string());
+      // SAFETY: runs in the child between fork and exec and calls only `fcntl`, which is async-signal-safe.
+      unsafe {
+        command.pre_exec(move || {
+          if libc::fcntl(fd, libc::F_SETFD, 0) == -1 {
+            return Err(std::io::Error::last_os_error());
+          }
+          Ok(())
+        });
+      }
+    }
+    #[cfg(not(unix))]
+    let _ = held;
+    command.spawn().map_err(|e| BuildError::Dev(format!("{named}: {e}")))
   }
 
   /// The command `spawn` runs. A server whose window the dev loop holds over the scheme is told so.
@@ -487,7 +508,7 @@ impl Project {
   /// Which application each changed path belongs to, else a program's declared input, else the project around them.
   fn classify(&self, changed: &[PathBuf], declared: &[PathBuf]) -> Change {
     let watched = self.watched();
-    let mut change = Change { apps: vec![None; self.apps.len()], project: false, programs: false, counted: Vec::new() };
+    let mut change = Change { apps: vec![None; self.apps.len()], project: false, programs: false, counted: Vec::new(), restart: false };
     for path in changed {
       let owner = self.apps.iter().enumerate().filter(|(_, app)| path.starts_with(&app.dir)).max_by_key(|(_, app)| app.dir.as_os_str().len());
       match owner {
@@ -616,15 +637,17 @@ struct Change {
   programs: bool,
   /// The changed paths that caused the rest, build output and served applications left out.
   counted: Vec<PathBuf>,
+  /// The server is started again though nothing changed.
+  restart: bool,
 }
 
 impl Change {
   fn everything(apps: usize) -> Self {
-    Self { apps: vec![Some(Vec::new()); apps], project: true, programs: false, counted: Vec::new() }
+    Self { apps: vec![Some(Vec::new()); apps], project: true, programs: false, counted: Vec::new(), restart: false }
   }
 
   fn any(&self) -> bool {
-    self.project || self.programs || self.apps.iter().any(Option::is_some)
+    self.project || self.restart || self.programs || self.apps.iter().any(Option::is_some)
   }
 }
 
@@ -640,6 +663,18 @@ struct Seen {
 impl Seen {
   fn changed(&mut self, paths: Vec<PathBuf>) -> Vec<PathBuf> {
     paths.into_iter().filter(|path| self.differs(path)).collect()
+  }
+
+  /// Whether any of `paths` holds something other than what the loop last saw, without recording it.
+  fn would_change(&self, paths: &HashSet<PathBuf>) -> Vec<PathBuf> {
+    paths.iter().filter(|path| match std::fs::read(path) {
+      Ok(bytes) => {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        bytes.hash(&mut hasher);
+        self.hashes.get(*path) != Some(&hasher.finish())
+      }
+      Err(_) => !path.is_dir(),
+    }).cloned().collect()
   }
 
   fn differs(&mut self, path: &Path) -> bool {
@@ -1121,7 +1156,10 @@ impl RefusalPage {
   const RECHECK_SECONDS: u32 = 2;
 
   fn start(listen: &str, message: &str) -> std::io::Result<Self> {
-    let listener = std::net::TcpListener::bind(listen)?;
+    Self::on(std::net::TcpListener::bind(listen)?, message)
+  }
+
+  fn on(listener: std::net::TcpListener, message: &str) -> std::io::Result<Self> {
     listener.set_nonblocking(true)?;
     let held = Arc::new(Mutex::new(message.to_owned()));
     let stop = Arc::new(AtomicBool::new(false));
@@ -1178,6 +1216,12 @@ struct Server {
   grants: Option<snapfire_fsr_host::ext::FileGrants>,
   /// The running child's lifeline, which `grants` writes to.
   lifeline: Arc<parking_lot::Mutex<Option<ChildStdin>>>,
+  /// A copy of the socket a child listens on `server.listen` with, which it handed over when it bound it. The next child serves it and the refusal page answers on it between them, so the port stays open across a restart.
+  held: Arc<Mutex<Option<std::net::TcpListener>>>,
+  /// The Unix socket children hand their listening socket to.
+  handoff: Option<PathBuf>,
+  /// When the running child was started with `held`, so one that fails on start is started again without it.
+  given: Option<std::time::Instant>,
 }
 
 impl Server {
@@ -1191,13 +1235,42 @@ impl Server {
         }
       });
     }
-    Self { child: None, refusal: None, exited: None, grants, lifeline }
+    Self { child: None, refusal: None, exited: None, grants, lifeline, held: Arc::default(), handoff: None, given: None }
+  }
+
+  /// Takes the listening socket a child hands over when it binds `listen`. A child that binds the port some other way hands nothing over and is started as before.
+  #[cfg(unix)]
+  fn take_handoffs(&mut self, listen: &str) {
+    let Ok(wanted) = std::net::ToSocketAddrs::to_socket_addrs(listen).map(Iterator::collect::<Vec<_>>) else { return };
+    let path = std::env::temp_dir().join(format!("fsr-dev-{}.sock", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let socket = match std::os::unix::net::UnixListener::bind(&path) {
+      Ok(socket) => socket,
+      Err(e) => {
+        eprintln!("dev: the port will close while the server restarts: {e}");
+        return;
+      }
+    };
+    let held = self.held.clone();
+    std::thread::spawn(move || {
+      for stream in socket.incoming().flatten() {
+        if let Some(listener) = received(&stream).filter(|listener| listener.local_addr().is_ok_and(|addr| wanted.contains(&addr))) {
+          *held.lock() = Some(listener);
+        }
+      }
+    });
+    self.handoff = Some(path);
   }
 
   fn restart(&mut self, project: &Project, executable: Option<&Path>) {
     self.stop();
     self.refusal = None;
-    match project.spawn(executable) {
+    #[cfg(unix)]
+    let held = self.held.lock().as_ref().map(std::os::fd::AsRawFd::as_raw_fd);
+    #[cfg(not(unix))]
+    let held = None;
+    self.given = held.map(|_| std::time::Instant::now());
+    match project.spawn(executable, held, self.handoff.as_deref()) {
       Ok(mut child) => {
         if project.verbose {
           println!("dev: server started, pid {}", child.id());
@@ -1215,7 +1288,21 @@ impl Server {
     }
   }
 
+  /// Closes the child's lifeline, which stops it the way SIGTERM does: it stops accepting and answers what it accepted. It is killed if it is still running after [`STOP_GRACE`].
   fn stop(&mut self) {
+    drop(self.lifeline.lock().take());
+    if let Some(mut child) = self.child.take() {
+      drop(child.stdin.take());
+      let until = std::time::Instant::now() + STOP_GRACE;
+      while matches!(child.try_wait(), Ok(None)) && std::time::Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+      }
+      let _ = child.kill();
+      let _ = child.wait();
+    }
+  }
+
+  fn kill(&mut self) {
     drop(self.lifeline.lock().take());
     if let Some(mut child) = self.child.take() {
       let _ = child.kill();
@@ -1225,11 +1312,17 @@ impl Server {
 
   /// Notices a server that exited on its own. One that failed is started again by the next
   /// change, so a fix brings it back. One that exited 0 finished as a program does, which a
-  /// server never does, so `fsr dev` stops on it.
-  fn poll(&mut self) -> Result<(), BuildError> {
+  /// server never does, so `fsr dev` stops on it. `true` when it is to be started again now:
+  /// it was handed the port and failed on start, as a server that binds its port itself does.
+  fn poll(&mut self) -> Result<bool, BuildError> {
     if let Some(child) = &mut self.child {
       if let Ok(Some(status)) = child.try_wait() {
         self.child = None;
+        if self.given.take().is_some_and(|at| at.elapsed() < GIVEN_START) && !status.success() {
+          eprintln!("dev: the server did not take the port it was handed; starting it again with the port its own");
+          *self.held.lock() = None;
+          return Ok(true);
+        }
         if status.success() {
           return Err(BuildError::Dev("dev: the app exited 0; fsr dev runs it as the server and a server listens until it is stopped. A program that writes files and exits is named in `[build] before` or `after`, not `src/main.rs`".to_owned()));
         }
@@ -1238,7 +1331,7 @@ impl Server {
         self.exited = Some(message);
       }
     }
-    Ok(())
+    Ok(false)
   }
 
   /// With a server running it carries the refusal to open documents. Without one, the port shows it.
@@ -1246,16 +1339,64 @@ impl Server {
     match (&self.child, &self.refusal) {
       (Some(_), _) => shell.notify_failed(message),
       (None, Some(page)) => page.set(message),
-      (None, None) => self.refusal = shell.refusal_page(message),
+      (None, None) => {
+        let held = self.held.lock().as_ref().map(std::net::TcpListener::try_clone);
+        self.refusal = match held {
+          Some(Ok(listener)) => RefusalPage::on(listener, message).map_err(|e| eprintln!("dev: could not show the refusal: {e}")).ok(),
+          Some(Err(e)) => {
+            eprintln!("dev: could not show the refusal: {e}");
+            None
+          }
+          None => shell.refusal_page(message),
+        }
+      }
     }
   }
 }
 
 impl Drop for Server {
   fn drop(&mut self) {
-    self.stop();
+    self.kill();
+    if let Some(path) = &self.handoff {
+      let _ = std::fs::remove_file(path);
+    }
   }
 }
+
+/// How soon after it starts a child that was handed the port and failed is taken not to have used it.
+const GIVEN_START: Duration = Duration::from_secs(10);
+
+/// The listening socket a child sent on `stream`.
+#[cfg(unix)]
+fn received(stream: &std::os::unix::net::UnixStream) -> Option<std::net::TcpListener> {
+  use std::os::fd::{AsRawFd, FromRawFd};
+  let mut byte = [0u8; 1];
+  let mut iov = libc::iovec { iov_base: byte.as_mut_ptr().cast(), iov_len: 1 };
+  // SAFETY: CMSG_SPACE computes a size from a constant.
+  let space = unsafe { libc::CMSG_SPACE(std::mem::size_of::<libc::c_int>() as u32) } as usize;
+  let mut control = vec![0u8; space];
+  // SAFETY: `msghdr` is plain data; its pointers outlive `recvmsg`. A descriptor is read only from a header the kernel filled as SCM_RIGHTS.
+  unsafe {
+    let mut message: libc::msghdr = std::mem::zeroed();
+    message.msg_iov = &mut iov;
+    message.msg_iovlen = 1;
+    message.msg_control = control.as_mut_ptr().cast();
+    message.msg_controllen = space as _;
+    if libc::recvmsg(stream.as_raw_fd(), &mut message, 0) <= 0 {
+      return None;
+    }
+    let header = libc::CMSG_FIRSTHDR(&message);
+    if header.is_null() || (*header).cmsg_level != libc::SOL_SOCKET || (*header).cmsg_type != libc::SCM_RIGHTS {
+      return None;
+    }
+    let fd = std::ptr::read_unaligned(libc::CMSG_DATA(header).cast::<libc::c_int>());
+    libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+    Some(std::net::TcpListener::from_raw_fd(fd))
+  }
+}
+
+/// How long a restart waits for the child it stops: the host's own exit after its lifeline closes plus a little more.
+const STOP_GRACE: Duration = Duration::from_secs(6);
 
 /// A complete artifact: what `build` and `write` produced, plus the paths
 /// they wrote. The browser bundle is in `dist/` beside them.
@@ -1448,6 +1589,18 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
   }
 
   let mut server = Server::new(grants);
+  #[cfg(feature = "desktop")]
+  let attended = project.attended.is_some();
+  #[cfg(not(feature = "desktop"))]
+  let attended = false;
+  #[cfg(unix)]
+  if !attended {
+    if let Ok(config) = Config::load(&crate::serve::project_root(&project.shell().dir)) {
+      server.take_handoffs(&config.server.listen);
+    }
+  }
+  #[cfg(not(unix))]
+  let _ = attended;
   let mut told_types = String::new();
   let root = project.root();
   let sites: Vec<String> = project.apps[1..].iter().map(|app| app.dir.strip_prefix(&root).unwrap_or(&app.dir).display().to_string()).collect();
@@ -1466,9 +1619,11 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
   let mut want = Change::everything(project.apps.len());
   let mut declared: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
   let mut declared_watched: HashSet<PathBuf> = HashSet::new();
+  let mut held: HashSet<PathBuf> = HashSet::new();
+  let mut again = 0;
   loop {
     if want.any() {
-      let mut restart = want.project || server.child.is_none();
+      let mut restart = want.project || want.restart || server.child.is_none();
       let rebuilds = want.project || want.apps.iter().any(Option::is_some);
       let mut reload = false;
       let mut failed = false;
@@ -1529,6 +1684,19 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
           }
         }
       }
+      if !failed && restart && built.is_some() && again < LOOP_LIMIT {
+        if !drain(&rx, &mut held) {
+          return Ok(());
+        }
+        let inputs: Vec<PathBuf> = declared.values().flatten().cloned().collect();
+        if project.classify(&seen.would_change(&held), &inputs).project {
+          println!("dev: the project changed while cargo built; building again before restarting");
+          again += 1;
+          want = project.classify(&seen.changed(held.drain().collect()), &inputs);
+          continue;
+        }
+      }
+      again = 0;
       if !failed && restart {
         match built.take().map_or_else(|| project.cargo_build(), Ok) {
           Ok(built) => {
@@ -1565,12 +1733,16 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
         }
       }
     }
-    let Some(batch) = collect(&rx, &mut server, project.shell())? else {
+    let Some(batch) = collect(&rx, &mut server, project.shell(), std::mem::take(&mut held))? else {
       if project.verbose {
         println!("dev: stopping");
       }
       return Ok(());
     };
+    if batch.restart {
+      want = Change { apps: vec![None; project.apps.len()], restart: true, ..Change::default() };
+      continue;
+    }
     let changed = seen.changed(batch.paths);
     let inputs: Vec<PathBuf> = declared.values().flatten().cloned().collect();
     want = project.classify(&changed, &inputs);
@@ -1786,13 +1958,40 @@ impl Loops {
 struct Batch {
   paths: Vec<PathBuf>,
   queued: bool,
+  /// The server is to be started again with nothing changed.
+  restart: bool,
 }
 
-/// Takes whatever is already queued, else blocks for the first event, polling the server
+/// Moves into `held` whatever events are queued and, when there were any, the rest of their burst
+/// until the filesystem has been quiet for `SETTLE`. `false` on a stop signal or once the watcher
+/// has hung up.
+fn drain(rx: &UnboundedSyncReceiver<Msg>, held: &mut HashSet<PathBuf>) -> bool {
+  let mut any = false;
+  loop {
+    match rx.try_recv() {
+      Ok(Msg::Fs(event)) => {
+        absorb(event, held);
+        any = true;
+      }
+      Ok(Msg::Stop) | Err(TryRecvError::Disconnected) => return false,
+      Err(TryRecvError::Empty) => break,
+    }
+  }
+  while any {
+    match rx.recv_timeout(SETTLE) {
+      Ok(Msg::Fs(event)) => absorb(event, held),
+      Ok(Msg::Stop) | Err(RecvErrorTimeout::Disconnected) => return false,
+      Err(RecvErrorTimeout::Timeout) => break,
+    }
+  }
+  true
+}
+
+/// Takes `held` and whatever is already queued, else blocks for the first event, polling the server
 /// meanwhile, then keeps draining until the filesystem has been quiet for `SETTLE`. `None` on a
 /// stop signal or once the watcher has hung up.
-fn collect(rx: &UnboundedSyncReceiver<Msg>, server: &mut Server, shell: &App) -> Result<Option<Batch>, BuildError> {
-  let mut paths: HashSet<PathBuf> = HashSet::new();
+fn collect(rx: &UnboundedSyncReceiver<Msg>, server: &mut Server, shell: &App, held: HashSet<PathBuf>) -> Result<Option<Batch>, BuildError> {
+  let mut paths = held;
   loop {
     match rx.try_recv() {
       Ok(Msg::Fs(event)) => absorb(event, &mut paths),
@@ -1806,7 +2005,9 @@ fn collect(rx: &UnboundedSyncReceiver<Msg>, server: &mut Server, shell: &App) ->
       Ok(Msg::Fs(event)) => absorb(event, &mut paths),
       Ok(Msg::Stop) | Err(RecvErrorTimeout::Disconnected) => return Ok(None),
       Err(RecvErrorTimeout::Timeout) => {
-        server.poll()?;
+        if server.poll()? {
+          return Ok(Some(Batch { paths: Vec::new(), queued: false, restart: true }));
+        }
         if let Some(message) = server.exited.take() {
           server.show_refusal(shell, &message);
         }
@@ -1820,7 +2021,7 @@ fn collect(rx: &UnboundedSyncReceiver<Msg>, server: &mut Server, shell: &App) ->
       Err(RecvErrorTimeout::Timeout) => break,
     }
   }
-  Ok(Some(Batch { paths: paths.into_iter().collect(), queued }))
+  Ok(Some(Batch { paths: paths.into_iter().collect(), queued, restart: false }))
 }
 
 fn absorb(event: notify::Result<notify::Event>, paths: &mut HashSet<PathBuf>) {
@@ -2739,13 +2940,16 @@ mod server_tests {
   use super::*;
 
   /// Polls until the child has been seen to exit, returning what `poll` said then.
-  fn polled(command: &str) -> Result<(), BuildError> {
-    let mut server = Server::new(None);
+  fn polled(command: &str) -> Result<bool, BuildError> {
+    polled_on(Server::new(None), command).0
+  }
+
+  fn polled_on(mut server: Server, command: &str) -> (Result<bool, BuildError>, Server) {
     server.child = Some(Command::new(command).spawn().unwrap());
     for _ in 0..500 {
       let result = server.poll();
       if server.child.is_none() {
-        return result;
+        return (result, server);
       }
       std::thread::sleep(Duration::from_millis(10));
     }
@@ -2760,7 +2964,17 @@ mod server_tests {
 
   #[test]
   fn an_app_that_fails_waits_for_the_next_change() {
-    polled("false").expect("a failure is started again by the next change");
+    assert!(!polled("false").expect("a failure is started again by the next change"));
+  }
+
+  #[test]
+  fn an_app_that_fails_on_start_with_the_port_it_was_handed_starts_again_without_it() {
+    let mut server = Server::new(None);
+    *server.held.lock() = Some(std::net::TcpListener::bind("127.0.0.1:0").unwrap());
+    server.given = Some(std::time::Instant::now());
+    let (result, server) = polled_on(server, "false");
+    assert!(result.unwrap(), "started again at once");
+    assert!(server.held.lock().is_none(), "and without the port");
   }
 }
 
