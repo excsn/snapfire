@@ -3,9 +3,10 @@
 
 use std::sync::OnceLock;
 
+use dispatch2::{DispatchQueue, MainThreadBound};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{ClassType, define_class};
+use objc2::{ClassType, MainThreadMarker, Message, define_class};
 use objc2_foundation::{NSNumber, NSScriptCommand, NSString};
 use serde_json::Value as Json;
 use snapfire_fsr_host::tools::{self, script::{self, ScriptKind}};
@@ -25,22 +26,45 @@ define_class!(
   impl ToolCommand {
     #[unsafe(method_id(performDefaultImplementation))]
     fn perform(&self) -> Option<Retained<AnyObject>> {
-      match self.answer() {
-        Ok(text) => Some(Retained::into_super(Retained::into_super(NSString::from_str(&text)))),
-        Err(why) => {
-          self.setScriptErrorNumber(COMMAND_FAILED);
-          self.setScriptErrorString(Some(&NSString::from_str(&why)));
-          None
-        }
-      }
+      self.performed()
     }
   }
 );
 
 impl ToolCommand {
-  /// Calls the tool the command names with the script's arguments, on the window's thread: the script waits for the
-  /// answer and so does the window.
-  fn answer(&self) -> Result<String, String> {
+  /// Runs the tool the command names. On the window's thread the command waits, suspended, while the tool runs on
+  /// the runtime. It is resumed with the answer, so the window stays free for tools that need it.
+  fn performed(&self) -> Option<Retained<AnyObject>> {
+    let (server, runtime, name, arguments) = match self.asked() {
+      Ok(asked) => asked,
+      Err(why) => {
+        self.refuse(&why);
+        return None;
+      }
+    };
+    let Some(main) = MainThreadMarker::new() else {
+      return match runtime.block_on(script::script_call(server, &name, arguments)) {
+        Ok(text) => Some(Retained::into_super(Retained::into_super(NSString::from_str(&text)))),
+        Err(why) => {
+          self.refuse(&why);
+          None
+        }
+      };
+    };
+    self.suspendExecution();
+    let held = MainThreadBound::new(self.retain(), main);
+    runtime.spawn(async move {
+      let answer = script::script_call(server, &name, arguments).await;
+      DispatchQueue::main().exec_async(move || {
+        let Some(main) = MainThreadMarker::new() else { return };
+        held.into_inner(main).resume(answer);
+      });
+    });
+    None
+  }
+
+  /// The tool the command names with the script's arguments, with the server and runtime that call it.
+  fn asked(&self) -> Result<(&'static tools::Server, &'static tokio::runtime::Handle, String, serde_json::Map<String, Json>), String> {
     let (server, runtime) = SERVING.get().ok_or("the window serves no tools")?;
     let name = self.commandDescription().commandName().to_string();
     let commands = script::script_commands(server.tools());
@@ -52,7 +76,25 @@ impl ToolCommand {
         arguments.insert(parameter.key.clone(), json_of(&value, parameter.kind)?);
       }
     }
-    runtime.block_on(script::script_call(server, &name, arguments))
+    Ok((server, runtime, name, arguments))
+  }
+
+  fn refuse(&self, why: &str) {
+    self.setScriptErrorNumber(COMMAND_FAILED);
+    self.setScriptErrorString(Some(&NSString::from_str(why)));
+  }
+
+  /// Answers the script that was left waiting while the tool ran off the window's thread.
+  fn resume(&self, answer: Result<String, String>) {
+    match answer {
+      // SAFETY: a string is a value a script command may answer with.
+      Ok(text) => unsafe { self.resumeExecutionWithResult(Some(&NSString::from_str(&text))) },
+      Err(why) => {
+        self.refuse(&why);
+        // SAFETY: no result is what a failed command answers with.
+        unsafe { self.resumeExecutionWithResult(None) }
+      }
+    }
   }
 }
 
