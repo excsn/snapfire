@@ -216,7 +216,7 @@ end tell
 
 The command answers the tool's result as JSON text. A failed call raises error -10000 with the result as its message, so `try` catches it. Script Editor's Open Dictionary shows the commands with their descriptions.
 
-The command runs on the window's thread of the app, which is launched first when it is not open. The window waits for the answer like the script does. macOS asks the user once before another app may script it.
+The app is launched first when it is not open. The command arrives on the window's thread and waits there suspended while its tool runs off that thread, so the window keeps drawing and a tool that needs the window can use it. macOS asks the user once before another app may script it.
 
 ## Shortcuts
 
@@ -243,6 +243,22 @@ shortcuts = true
 | a failed call | an error that stops the shortcut, with the failure's text |
 
 The action runs in the app, which Shortcuts opens when it is not running. Inside the App Sandbox a path passed as text is readable only inside a remembered folder.
+
+## Looking at the window
+
+A tool can answer with a picture of the window, so an AI client sees what the person sees. `snapfire_fsr_host::window::look` takes the page as the window shows it, with what a script answers in the page:
+
+```rust
+#[tool(read_only)]
+pub async fn look(&self) -> Looked {
+  match snapfire_fsr_host::window::look(Some("document.title")).await {
+    Ok(look) => written(look.picture, look.width, look.height, look.page),
+    Err(why) => failed(why),
+  }
+}
+```
+
+`look.picture` is a PNG at the window's size. In a packaged app the window in the same process takes it. Under `fsr dev --desktop` the window is in the dev loop's process and the server asks it across, in either `[desktop] serve` mode. With no window, such as over `--mcp` or for a browser, it fails with a reason that starts `no window`. `examples/ticker_desktop_ts` has a `look` tool and a script that calls it every way.
 
 ## What a client is told
 
