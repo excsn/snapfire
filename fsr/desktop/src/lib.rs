@@ -21,6 +21,7 @@ mod agents;
 mod app;
 mod bridge;
 mod folders;
+mod look;
 mod menus;
 mod opened;
 mod panel;
@@ -69,6 +70,7 @@ enum Shown {
   Menu(muda::MenuId),
   Bridge(String),
   Script(String),
+  Look(Option<String>, snapfire_fsr_host::window::Reply),
   Done,
 }
 
@@ -213,6 +215,11 @@ where
   }
   opened.push(files);
 
+  let looks = Mutex::new(event_loop.create_proxy());
+  let _captured = snapfire_fsr_host::window::capture_here(move |script, reply| {
+    let _ = looks.lock().send_event(Shown::Look(script, reply));
+  });
+
   let mut closed = false;
   let mut kept: Option<WindowState> = None;
   let mut keep_place = |shown: &tao::window::Window| {
@@ -262,6 +269,7 @@ where
       Event::UserEvent(Shown::Script(script)) => {
         let _ = webview.evaluate_script(&script);
       }
+      Event::UserEvent(Shown::Look(script, reply)) => look::take(&webview, &shown, script, reply),
       Event::UserEvent(Shown::Bridge(body)) if pushes.as_ref().is_some_and(|pushes| pushes.take(&body)) => {}
       Event::UserEvent(Shown::Bridge(body)) => {
         let (id, result) = match bridge_call(&body) {

@@ -8,6 +8,7 @@ use http::{Method, Request, Response, StatusCode};
 use http_body_util::BodyExt;
 use parking_lot::Mutex;
 
+use super::look::LOOKED;
 use super::relay::{BRIDGE, REQUEST, SCRIPTS, TOKEN, headers_of, headers_onto, pack, unpack};
 use super::{Attended, Handler, Pushes};
 use crate::{Body, Host};
@@ -54,6 +55,10 @@ pub(crate) async fn attend(host: &Arc<Host>, request: Request<Bytes>) -> Result<
       full(StatusCode::NO_CONTENT, Vec::new())
     }
     (&Method::GET, SCRIPTS) => attached.scripts(host),
+    (&Method::POST, LOOKED) => match super::look::looked(request.body()) {
+      true => full(StatusCode::NO_CONTENT, Vec::new()),
+      false => full(StatusCode::BAD_REQUEST, Vec::new()),
+    },
     _ => full(StatusCode::NOT_FOUND, Vec::new()),
   };
   response.headers_mut().insert(TOKEN, http::HeaderValue::from_static("1"));
@@ -73,6 +78,7 @@ impl Attached {
       let _ = emitting.lock().send(script);
     };
     let pushes = handler.pushes(emit).expect("a handler over a host carries its pushes");
+    super::look::attended_over(sink.clone());
     Self { handler, pushes, sink, waiting: Mutex::new(Some(waiting.to_async())) }
   }
 

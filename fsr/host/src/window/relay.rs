@@ -285,6 +285,50 @@ impl Relay {
   }
 }
 
+/// `page` with the looks the host asks for on the scripts stream taken first: the window in this process answers
+/// each and the picture is posted back to the host.
+fn answering_looks(relay: Arc<Relay>, page: Emit) -> Emit {
+  Arc::new(move |line: String| match line.strip_prefix(super::look::LOOK_LINE) {
+    Some(asked) => {
+      let poster = relay.clone();
+      super::look::answer_here(asked, move |packed| {
+        std::thread::spawn(move || drop(poster.exchange("POST", super::look::LOOKED, &packed, Duration::ZERO)));
+      });
+    }
+    None => page(line),
+  })
+}
+
+/// Answers the looks a host asks a window for while the window loads its page from the host over HTTP, so nothing
+/// else comes over the scripts stream. Stops when dropped.
+#[must_use = "the looks are no longer answered once this is dropped"]
+pub struct Looks {
+  stopped: Arc<AtomicBool>,
+}
+
+impl Relay {
+  /// Reads the host's scripts stream for looks alone, for a window whose page the host serves over HTTP.
+  pub fn looks(self) -> Looks {
+    let relay = Arc::new(self);
+    let stopped = Arc::new(AtomicBool::new(false));
+    let stopping = stopped.clone();
+    let emit = answering_looks(relay.clone(), Arc::new(|_| {}));
+    std::thread::spawn(move || {
+      while !stopping.load(Ordering::Acquire) {
+        relay.scripts(&emit, &stopping);
+        std::thread::sleep(AGAIN);
+      }
+    });
+    Looks { stopped }
+  }
+}
+
+impl Drop for Looks {
+  fn drop(&mut self) {
+    self.stopped.store(true, Ordering::Release);
+  }
+}
+
 /// The page a window shows while no server listens, which asks again each second.
 fn waiting() -> http::Response<Vec<u8>> {
   let page = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"1\"><title>Waiting for the server</title></head><body style=\"font:14px/1.5 system-ui,sans-serif;padding:24px\">Waiting for the server.</body></html>";
@@ -337,6 +381,7 @@ impl Carried {
       }
     });
     let stopping = stopped.clone();
+    let emit = answering_looks(relay.clone(), emit);
     std::thread::spawn(move || {
       while !stopping.load(Ordering::Acquire) {
         if relay.scripts(&emit, &stopping) && !stopping.load(Ordering::Acquire) {

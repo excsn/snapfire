@@ -38,7 +38,10 @@ wry = "0.58"
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSError", "NSScriptCommand", "NSScriptCommandDescription", "NSString", "NSURL", "NSValue"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAlert", "NSApplication", "NSButton", "NSControl", "NSFont", "NSFontDescriptor", "NSLayoutConstraint", "NSPasteboard", "NSResponder", "NSText", "NSTextField", "NSView", "objc2-core-foundation"] }
+block2 = "0.6"
+dispatch2 = "0.3"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAlert", "NSApplication", "NSBitmapImageRep", "NSButton", "NSControl", "NSFont", "NSFontDescriptor", "NSImage", "NSImageRep", "NSLayoutConstraint", "NSPasteboard", "NSResponder", "NSText", "NSTextField", "NSView", "objc2-core-foundation"] }
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKSnapshotConfiguration", "WKWebView"] }
 
 [dev-dependencies]
 snapfire_fsr_test_internal = { path = "../test_internal" }

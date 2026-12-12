@@ -3,11 +3,13 @@
 #![cfg(feature = "window")]
 
 mod attend;
+mod look;
 mod push;
 mod relay;
 
+pub use look::{Captured, Look, Reply, capture_here, look};
 pub use push::{PUSH_SCRIPT, PushLimits, Pushes};
-pub use relay::{ATTENDED, Attended, Relay};
+pub use relay::{ATTENDED, Attended, Looks, Relay};
 
 pub(crate) use attend::{Attending, attend};
 
