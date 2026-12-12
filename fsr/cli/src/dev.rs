@@ -346,6 +346,9 @@ struct Project {
   /// What each server is told when the dev loop's window is served by it over the scheme.
   #[cfg(feature = "desktop")]
   attended: Option<crate::desktop::Attended>,
+  /// What each server is told when the dev loop's window loads it over HTTP, so it can ask the window for a look.
+  #[cfg(feature = "desktop")]
+  looked: Option<crate::desktop::Attended>,
 }
 
 impl Project {
@@ -361,7 +364,7 @@ impl Project {
       println!("dev: serving {} under the shell at {}", site.name, root.display());
       let mut programs = programs_of(app);
       programs.verbose = verbose;
-      return Ok(Self { apps: vec![shell, site_app], cargo: None, mount: Some((site.name, site_root)), programs, verbose, #[cfg(feature = "desktop")] attended: None });
+      return Ok(Self { apps: vec![shell, site_app], cargo: None, mount: Some((site.name, site_root)), programs, verbose, #[cfg(feature = "desktop")] attended: None, #[cfg(feature = "desktop")] looked: None });
     }
     let shell = App::open(app, options)?;
     let cargo = shell.dir.parent().map(Path::to_path_buf).filter(|p| p.join("Cargo.toml").is_file());
@@ -375,7 +378,7 @@ impl Project {
     }
     let mut programs = programs_of(&apps[0].dir);
     programs.verbose = verbose;
-    Ok(Self { apps, cargo, mount: None, programs, verbose, #[cfg(feature = "desktop")] attended: None })
+    Ok(Self { apps, cargo, mount: None, programs, verbose, #[cfg(feature = "desktop")] attended: None, #[cfg(feature = "desktop")] looked: None })
   }
 
   /// The arguments `fsr serve` takes for the run: the shell's app directory
@@ -464,7 +467,7 @@ impl Project {
     #[cfg_attr(not(feature = "desktop"), allow(unused_mut))]
     let mut command = self.server_command(executable);
     #[cfg(feature = "desktop")]
-    if let Some(attended) = &self.attended {
+    if let Some(attended) = self.attended.as_ref().or(self.looked.as_ref()) {
       command.env(crate::desktop::ATTENDED, attended.environment());
     }
     command
@@ -1554,6 +1557,8 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
   let mut project = Project::open(app, options)?;
   let (tx, rx) = unbounded::<Msg>();
   #[cfg(feature = "desktop")]
+  let mut _looks: Option<snapfire_fsr_host::window::Looks> = None;
+  #[cfg(feature = "desktop")]
   if let Some((window, _, attended)) = window {
     let config = Config::load(&crate::serve::project_root(&project.shell().dir)).map_err(|e| BuildError::Dev(format!("dev: {e}")))?;
     let mut stop = tx.clone();
@@ -1565,7 +1570,12 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
         println!("dev: the window is on {} and the server fsr dev starts answers it", crate::desktop::SCHEME_URL);
         project.attended = Some(attended);
       }
-      None => window.open(crate::desktop::url(&config.server.listen, false)?),
+      None => {
+        let looking = crate::desktop::Attended::new(None, false);
+        _looks = Some(looking.relay(crate::desktop::address(&config.server.listen)?).looks());
+        project.looked = Some(looking);
+        window.open(crate::desktop::url(&config.server.listen, false)?);
+      }
     }
   }
   #[cfg(not(feature = "desktop"))]
@@ -2369,11 +2379,11 @@ mod tests {
   }
 
   fn project(shell: &Path) -> Project {
-    Project { apps: vec![app(shell)], cargo: Some(shell.parent().unwrap().to_path_buf()), mount: None, programs: Programs::default(), verbose: false, #[cfg(feature = "desktop")] attended: None }
+    Project { apps: vec![app(shell)], cargo: Some(shell.parent().unwrap().to_path_buf()), mount: None, programs: Programs::default(), verbose: false, #[cfg(feature = "desktop")] attended: None, #[cfg(feature = "desktop")] looked: None }
   }
 
   fn with_site(shell: &Path, site: &Path) -> Project {
-    Project { apps: vec![app(shell), app(site)], cargo: Some(shell.parent().unwrap().to_path_buf()), mount: None, programs: Programs::default(), verbose: false, #[cfg(feature = "desktop")] attended: None }
+    Project { apps: vec![app(shell), app(site)], cargo: Some(shell.parent().unwrap().to_path_buf()), mount: None, programs: Programs::default(), verbose: false, #[cfg(feature = "desktop")] attended: None, #[cfg(feature = "desktop")] looked: None }
   }
 
   #[cfg(feature = "desktop")]
@@ -2386,6 +2396,17 @@ mod tests {
     p.attended = Some(attended.clone());
     assert_eq!(told(&p).and_then(|value| serde_json::from_str::<crate::desktop::Attended>(&value).ok()), Some(attended.clone()));
     assert_eq!(told(&p), Some(attended.environment()), "a server started again is told the same token and cookies");
+  }
+
+  #[cfg(feature = "desktop")]
+  #[test]
+  fn a_server_whose_window_loads_it_over_http_is_told_of_the_window_so_it_can_ask_for_a_look() {
+    let mut p = project(Path::new("/p/app"));
+    let told = |project: &Project| project.host_command(Some(Path::new("/p/target/debug/app"))).get_envs().find(|(name, _)| *name == crate::desktop::ATTENDED).and_then(|(_, value)| value.map(|value| value.to_string_lossy().into_owned()));
+    let looking = crate::desktop::Attended::new(None, false);
+    p.looked = Some(looking.clone());
+    assert_eq!(told(&p), Some(looking.environment()));
+    assert!(p.attended.is_none(), "the window still loads the server over HTTP, so the server keeps its handoffs");
   }
 
   #[test]
