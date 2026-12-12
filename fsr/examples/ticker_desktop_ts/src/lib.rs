@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use snapfire_fsr_core::{Value, ValueMap};
 use snapfire_fsr_host::Host;
 use snapfire_fsr_host::socket::{On, Reply, Row, Who};
+use snapfire_fsr_macros::{Record, native, tool};
 use snapfire_fsr_service::{LocalTransport, Transport};
 
 pub const TOPIC: &str = "ticker";
@@ -41,6 +42,11 @@ impl Ticker {
     self.count.load(Ordering::SeqCst)
   }
 
+  /// Starts the count over: the next word pushed is word 1.
+  pub fn start_over(&self) {
+    self.count.store(0, Ordering::SeqCst);
+  }
+
   /// What the application makes of a page on the topic: one that joins is told the count, `seen` says which word a page has shown and `reset` starts the count over for everyone.
   pub fn on(&self, who: &Who, on: On) -> Reply {
     match on {
@@ -58,7 +64,7 @@ impl Ticker {
         Reply::default()
       }
       On::Said(row) if row.key == "reset" => {
-        self.count.store(0, Ordering::SeqCst);
+        self.start_over();
         Reply::everyone([Row::new("count", Value::Int(0))])
       }
       _ => Reply::default(),
@@ -92,4 +98,69 @@ pub fn almanac(ticker: Arc<Ticker>, pause: Duration) -> Arc<dyn Transport> {
       Ok(Value::Map(tally))
     }
   }))
+}
+
+/// How many words the ticker has pushed since it started or was last started over.
+#[derive(Record)]
+pub struct Words {
+  pub words: i64,
+}
+
+/// A picture of the window, written as a PNG.
+#[derive(Record)]
+pub struct Looked {
+  /// Where the PNG was written.
+  pub path: String,
+  /// The window's size in points.
+  pub width: f64,
+  pub height: f64,
+  /// The page's title as the window shows it.
+  pub title: String,
+  /// Why there is no picture, empty when there is one.
+  pub error: String,
+}
+
+/// What an AI client, a script, AppleScript, Shortcuts or the command line can call, beside the page.
+#[derive(Clone)]
+pub struct Tools {
+  ticker: Arc<Ticker>,
+}
+
+impl Tools {
+  pub fn new(ticker: Arc<Ticker>) -> Self {
+    Self { ticker }
+  }
+}
+
+#[native(name = "ticker")]
+impl Tools {
+  /// How many words the ticker has pushed since it started or was last started over. Changes nothing.
+  #[tool(read_only)]
+  pub async fn pushed(&self) -> Words {
+    Words { words: self.ticker.count() }
+  }
+
+  /// Starts the count over for every page: the next word pushed is word 1.
+  #[tool(destructive)]
+  pub async fn start_over(&self) -> Words {
+    self.ticker.start_over();
+    Words { words: 0 }
+  }
+
+  /// A picture of the Ticker window as it shows now, written as a PNG in the system's temporary folder, with the
+  /// window's size and the page's title. Fails when the app runs without a window, such as for a browser or the
+  /// command line.
+  #[tool(read_only)]
+  pub async fn look(&self) -> Looked {
+    let failed = |error: String| Looked { path: String::new(), width: 0.0, height: 0.0, title: String::new(), error };
+    let look = match snapfire_fsr_host::window::look(Some("document.title")).await {
+      Ok(look) => look,
+      Err(why) => return failed(why),
+    };
+    let path = std::env::temp_dir().join("ticker-look.png");
+    match std::fs::write(&path, &look.picture) {
+      Ok(()) => Looked { path: path.to_string_lossy().into_owned(), width: look.width, height: look.height, title: look.page, error: String::new() },
+      Err(why) => failed(format!("{}: {why}", path.display())),
+    }
+  }
 }

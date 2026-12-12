@@ -14,9 +14,14 @@ serve = "scheme"
 identifier = "dev.snapfire.examples.ticker"
 width = 720
 height = 640
+minimum_macos = "13.0"
+shortcuts = true
 
 [session]
 ttl = "24h"
+
+[tools]
+instructions = "Ticker pushes a word a second to its window. `ticker_pushed` says how many words it has pushed, `ticker_start_over` starts the count again and `ticker_look` takes a picture of the window."
 
 [clients.almanac]
 transport = "mock"
