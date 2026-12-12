@@ -1660,18 +1660,54 @@ pub struct DesktopSection {
   /// `[[desktop.documents]]`: the kinds of file the app opens from Finder.
   #[serde(default)]
   pub documents: Vec<DesktopDocument>,
-  /// The window's width in logical pixels the first time it opens; absent, 1280.
+  /// The window's width the first time it opens: logical pixels or a share of the main screen such as `"90%"`;
+  /// absent, 1280.
   #[serde(default)]
-  pub width: Option<u32>,
-  /// The window's height in logical pixels the first time it opens; absent, 800.
+  pub width: Option<WindowLength>,
+  /// The window's height the first time it opens: logical pixels or a share of the main screen such as `"90%"`;
+  /// absent, 800.
   #[serde(default)]
-  pub height: Option<u32>,
+  pub height: Option<WindowLength>,
   /// The narrowest the window can be made.
   #[serde(default)]
   pub min_width: Option<u32>,
   /// The shortest the window can be made.
   #[serde(default)]
   pub min_height: Option<u32>,
+  /// Opens the window in the middle of the main screen when it has no kept place.
+  #[serde(default)]
+  pub center: bool,
+  /// Opens the window where and as large as it closed; absent, true. False opens it at `width` by `height` every time.
+  #[serde(default)]
+  pub remember: Option<bool>,
+}
+
+/// `[desktop] width` or `height`: logical pixels such as `1280` or a share of the main screen from 1% to 100% such as `"90%"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, schemars::JsonSchema)]
+#[schemars(untagged)]
+pub enum WindowLength {
+  Pixels(u32),
+  #[schemars(with = "String")]
+  Percent(u32),
+}
+
+impl<'de> Deserialize<'de> for WindowLength {
+  fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Given {
+      Pixels(u32),
+      Words(String),
+    }
+    let refused = |given: &str| serde::de::Error::custom(format!("{given} is not a window length; give pixels such as 1280 or a share of the screen such as \"90%\""));
+    match Given::deserialize(deserializer)? {
+      Given::Pixels(pixels) => Ok(WindowLength::Pixels(pixels)),
+      Given::Words(words) => match words.strip_suffix('%').and_then(|number| number.trim().parse::<u32>().ok()) {
+        Some(percent) if (1..=100).contains(&percent) => Ok(WindowLength::Percent(percent)),
+        _ => Err(refused(&format!("{words:?}"))),
+      },
+    }
+  }
 }
 
 /// `[tools]`. The tools are the native methods the build marked `#[tool]`.
@@ -1702,7 +1738,7 @@ pub struct ToolsSection {
 pub const TOOLS_KEYS: [&str; 5] = ["http", "token", "name", "instructions", "guide"];
 
 /// The `[desktop]` keys, in the order a refusal names them.
-pub const DESKTOP_KEYS: [&str; 17] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "credits", "sandbox", "shortcuts", "folders", "category", "documents", "width", "height", "min_width", "min_height"];
+pub const DESKTOP_KEYS: [&str; 19] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "credits", "sandbox", "shortcuts", "folders", "category", "documents", "width", "height", "min_width", "min_height", "center", "remember"];
 
 /// The categories `[desktop] category` takes: Apple's `public.app-category.` UTIs without that prefix.
 pub const APP_CATEGORIES: [&str; 40] = [

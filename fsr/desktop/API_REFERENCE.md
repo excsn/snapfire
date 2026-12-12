@@ -96,7 +96,7 @@ Which of a list of paths this process can read. The folders to ask the user for 
 * With `scheme` the window opens `SCHEME_URL` answered by it. Without, it shows a waiting page until `Window::open`.
 * `files` and every file macOS opens with the app wait in an `Opened` for the page to take.
 * Returns the work's result when the work ends. It also returns when the window closes and the stop the work registered has run. With no stop registered, a closed window returns `Ok(())` at once.
-* The window opens at `WindowSize::opening` of the state kept in `WINDOW_FILE`, titled `name`. It cannot be made smaller than the size's minimum. It takes `window_title` of each document title the webview reports. Back and forward swipe gestures are on.
+* The window opens at `WindowSize::opening` of the state kept in `WINDOW_FILE` on the system's primary monitor, titled `name`. It cannot be made smaller than the size's minimum. It takes `window_title` of each document title the webview reports. Back and forward swipe gestures are on.
 * `window_title(name: &str, page: &str) -> String`: `<name> - <page>`, else `name` when `page` is blank or equal to it.
 
 ### Window
@@ -113,9 +113,10 @@ Which of a list of paths this process can read. The folders to ask the user for 
 * `WindowState::save(&self, dir: &Path) -> Result<(), Error>`: creates `dir` when needed.
 * `WindowState::placed(&self, screens: &[Screen]) -> (Option<(f64, f64)>, (f64, f64))`: the corner when a screen still holds the title bar, else `None`. The size is kept between `MIN_WIDTH` × `MIN_HEIGHT` (480 × 320) and the largest screen.
 * `pub struct Screen { pub x: f64, pub y: f64, pub width: f64, pub height: f64 }`: a screen's area in logical pixels.
-* `pub struct WindowSize { pub width: f64, pub height: f64, pub min_width: Option<f64>, pub min_height: Option<f64> }`: the size the window opens at the first time and its minimum. `Default` is 1280 by 800 with no minimum.
-* `WindowSize::from_section(section: &DesktopSection) -> WindowSize`: `[desktop] width`, `height`, `min_width` and `min_height`, each absent one at its default.
-* `WindowSize::opening(&self, kept: Option<WindowState>, screens: &[Screen]) -> (Option<(f64, f64)>, (f64, f64))`: `kept` placed on `screens`, else this size with no corner. Neither side goes below the minimum.
+* `pub struct WindowSize { pub width: Length, pub height: Length, pub min_width: Option<f64>, pub min_height: Option<f64>, pub center: bool, pub remember: bool }`: how the window opens the first time and its minimum. `Default` is 1280 by 800 with no minimum, not centered, remembering.
+* `pub enum Length { Pixels(f64), Percent(f64) }`: a width or height in logical pixels or as a percent of the main screen. `From<WindowLength>`.
+* `WindowSize::from_section(section: &DesktopSection) -> WindowSize`: `[desktop] width`, `height`, `min_width`, `min_height`, `center` and `remember`, each absent one at its default.
+* `WindowSize::opening(&self, kept: Option<WindowState>, screens: &[Screen], main: Option<Screen>) -> (Option<(f64, f64)>, (f64, f64))`: `kept` placed on `screens` when the size remembers. Otherwise this size on `main`, a percent taken of `main` and the default size when no screen is known. The corner is the middle of `main` when centered, else none. Neither side goes below the minimum.
 * `Desktop::window_size(&self) -> WindowSize`: the size `Desktop::from_config` read.
 
 ### Menus

@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use snapfire_fsr_desktop::{Screen, WindowState};
+use snapfire_fsr_desktop::{Length, Screen, WindowSize, WindowState};
 
 fn scratch(name: &str) -> PathBuf {
   let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
@@ -53,9 +53,44 @@ fn a_window_too_small_to_use_opens_at_the_smallest_usable_size() {
 
 #[test]
 fn a_kept_size_below_the_windows_minimum_opens_at_the_minimum() {
-  use snapfire_fsr_desktop::WindowSize;
-  let size = WindowSize { width: 1300.0, height: 700.0, min_width: Some(1300.0), min_height: Some(700.0) };
+  let size = WindowSize { width: Length::Pixels(1300.0), height: Length::Pixels(700.0), min_width: Some(1300.0), min_height: Some(700.0), ..WindowSize::default() };
   let state = WindowState { x: 0.0, y: 0.0, width: 900.0, height: 500.0 };
-  assert_eq!(size.opening(Some(state), &[LAPTOP]), (Some((0.0, 0.0)), (1300.0, 700.0)));
-  assert_eq!(size.opening(None, &[LAPTOP]), (None, (1300.0, 700.0)));
+  assert_eq!(size.opening(Some(state), &[LAPTOP], Some(LAPTOP)), (Some((0.0, 0.0)), (1300.0, 700.0)));
+  assert_eq!(size.opening(None, &[LAPTOP], Some(LAPTOP)), (None, (1300.0, 700.0)));
+}
+
+const WIDE: Screen = Screen { x: 0.0, y: 0.0, width: 2000.0, height: 1000.0 };
+
+#[test]
+fn a_share_of_the_screen_opens_at_that_share_of_the_main_screen() {
+  let size = WindowSize { width: Length::Percent(90.0), height: Length::Percent(80.0), ..WindowSize::default() };
+  assert_eq!(size.opening(None, &[LAPTOP, WIDE], Some(WIDE)), (None, (1800.0, 800.0)));
+}
+
+#[test]
+fn a_centered_window_opens_in_the_middle_of_the_main_screen() {
+  let size = WindowSize { width: Length::Percent(90.0), height: Length::Percent(90.0), center: true, ..WindowSize::default() };
+  assert_eq!(size.opening(None, &[LAPTOP, BESIDE], Some(BESIDE)), (Some((1512.0 + 128.0, 72.0)), (2304.0, 1296.0)));
+  let fixed = WindowSize { center: true, ..WindowSize::default() };
+  assert_eq!(fixed.opening(None, &[LAPTOP], Some(LAPTOP)), (Some((116.0, 91.0)), (1280.0, 800.0)));
+}
+
+#[test]
+fn a_kept_place_wins_over_the_configured_size_and_center() {
+  let size = WindowSize { width: Length::Percent(90.0), height: Length::Percent(90.0), center: true, ..WindowSize::default() };
+  let kept = WindowState { x: 40.0, y: 60.0, width: 1000.0, height: 700.0 };
+  assert_eq!(size.opening(Some(kept), &[LAPTOP], Some(LAPTOP)), (Some((40.0, 60.0)), (1000.0, 700.0)));
+}
+
+#[test]
+fn a_window_that_does_not_remember_opens_at_the_configured_size_every_time() {
+  let size = WindowSize { width: Length::Percent(50.0), height: Length::Percent(50.0), center: true, remember: false, ..WindowSize::default() };
+  let kept = WindowState { x: 40.0, y: 60.0, width: 1000.0, height: 700.0 };
+  assert_eq!(size.opening(Some(kept), &[WIDE], Some(WIDE)), (Some((500.0, 250.0)), (1000.0, 500.0)));
+}
+
+#[test]
+fn a_share_with_no_screen_known_opens_at_the_default_size() {
+  let size = WindowSize { width: Length::Percent(90.0), height: Length::Percent(90.0), center: true, ..WindowSize::default() };
+  assert_eq!(size.opening(None, &[], None), (None, (1280.0, 800.0)));
 }

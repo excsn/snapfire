@@ -38,7 +38,7 @@ pub use folders::{FOLDERS_FILE, Folders};
 pub use menus::{Command, Effect, Entry, MenuSpec, Platform, effect, menus, shortcut};
 pub use opened::{OPENED_SCRIPT, Opened, launch_files};
 pub use snapfire_fsr_host::window::{PUSH_SCRIPT, PushLimits, Pushes};
-pub use window::{Screen, WINDOW_FILE, WindowSize, WindowState};
+pub use window::{Length, Screen, WINDOW_FILE, WindowSize, WindowState};
 pub use scheme::{ATTENDED, Attended, CookieJar, Handler, Relay, SCHEME_URL, cookie_file, data_dir, data_dir_here, followable, scheme, streams, to_host};
 
 /// This crate's version, which `fsr package` installs `fsr-desktop` at.
@@ -146,24 +146,20 @@ where
   let failed = |what: &str, e: &dyn std::fmt::Display| E::from(Error(format!("desktop: {what}: {e}")));
 
   let kept_in = data_dir_here(name);
-  let screens: Vec<Screen> = event_loop
-    .available_monitors()
-    .map(|monitor| {
-      let scale = monitor.scale_factor();
-      let at = monitor.position().to_logical::<f64>(scale);
-      let size = monitor.size().to_logical::<f64>(scale);
-      Screen { x: at.x, y: at.y, width: size.width, height: size.height }
-    })
-    .collect();
-  let (at, (width, height)) = size.opening(kept_in.as_deref().and_then(WindowState::load), &screens);
-  let mut window = WindowBuilder::new().with_title(name).with_inner_size(LogicalSize::new(width, height));
-  if let Some((x, y)) = at {
-    window = window.with_position(LogicalPosition::new(x, y));
-  }
+  let screens: Vec<Screen> = event_loop.available_monitors().map(|monitor| screen_of(&monitor)).collect();
+  let main = event_loop.primary_monitor().map(|monitor| screen_of(&monitor));
+  let (at, (width, height)) = size.opening(kept_in.as_deref().and_then(WindowState::load), &screens, main);
+  let mut window = WindowBuilder::new().with_title(name).with_inner_size(LogicalSize::new(width, height)).with_visible(false);
   if size.min_width.is_some() || size.min_height.is_some() {
     window = window.with_min_inner_size(LogicalSize::new(size.min_width.unwrap_or(0.0), size.min_height.unwrap_or(0.0)));
   }
   let shown = window.build(&event_loop).map_err(|e| failed("window", &e))?;
+  // On macOS `WindowBuilder::with_position` places the content's corner, below the title bar. The place is kept as
+  // the outer corner, so it is set as one.
+  if let Some((x, y)) = at {
+    shown.set_outer_position(LogicalPosition::new(x, y));
+  }
+  shown.set_visible(true);
   let titles = event_loop.create_proxy();
   let bridged = event_loop.create_proxy();
   let builder = WebViewBuilder::new()
@@ -218,9 +214,21 @@ where
   opened.push(files);
 
   let mut closed = false;
+  let mut kept: Option<WindowState> = None;
+  let mut keep_place = |shown: &tao::window::Window| {
+    let Some(dir) = &kept_in else { return };
+    let Some(now) = place_of(shown) else { return };
+    if kept != Some(now) {
+      if let Err(e) = now.save(dir) {
+        eprintln!("{}", e.0);
+      }
+      kept = Some(now);
+    }
+  };
   event_loop.run_return(|event, _, flow| {
     *flow = ControlFlow::Wait;
     match event {
+      Event::WindowEvent { event: WindowEvent::Moved(_) | WindowEvent::Resized(_), .. } => keep_place(&shown),
       Event::Opened { urls } => {
         if opened.push(urls.iter().filter_map(|url| url.to_file_path().ok())) {
           let _ = webview.evaluate_script(OPENED_SCRIPT);
@@ -272,17 +280,7 @@ where
       _ => {}
     }
   });
-  if let Some(dir) = &kept_in
-    && !shown.is_minimized()
-    && let Ok(at) = shown.outer_position()
-  {
-    let scale = shown.scale_factor();
-    let at = at.to_logical::<f64>(scale);
-    let size = shown.inner_size().to_logical::<f64>(scale);
-    if let Err(e) = (WindowState { x: at.x, y: at.y, width: size.width, height: size.height }).save(dir) {
-      eprintln!("{}", e.0);
-    }
-  }
+  keep_place(&shown);
   if let Some(pushes) = &pushes {
     pushes.reset();
   }
@@ -296,4 +294,24 @@ where
     }
   }
   worker.join().unwrap_or_else(|_| Err(E::from(Error("desktop: the server beside the window panicked".to_owned()))))
+}
+
+/// A monitor's area in logical pixels.
+fn screen_of(monitor: &tao::monitor::MonitorHandle) -> Screen {
+  let scale = monitor.scale_factor();
+  let at = monitor.position().to_logical::<f64>(scale);
+  let size = monitor.size().to_logical::<f64>(scale);
+  Screen { x: at.x, y: at.y, width: size.width, height: size.height }
+}
+
+/// Where the window is and how large, as `WindowState` keeps it. None while it is minimized or full screen, so
+/// those never become the place it opens at.
+fn place_of(shown: &tao::window::Window) -> Option<WindowState> {
+  if shown.is_minimized() || shown.fullscreen().is_some() {
+    return None;
+  }
+  let scale = shown.scale_factor();
+  let at = shown.outer_position().ok()?.to_logical::<f64>(scale);
+  let size = shown.inner_size().to_logical::<f64>(scale);
+  Some(WindowState { x: at.x, y: at.y, width: size.width, height: size.height })
 }

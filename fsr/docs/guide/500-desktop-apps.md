@@ -134,7 +134,7 @@ The page writes the labels, so they follow its language. Each call replaces the 
 
 ## The window's size and place
 
-The window opens at the size and place it closed at. It keeps them in `window.json` in the app's data directory. The first time it opens at `[desktop] width` by `height`, 1280 by 800 unless set. `min_width` and `min_height` stop it being made smaller than a layout needs:
+The window opens at the size and place it closed at. It keeps them in `window.json` in the app's data directory. The first time it opens at `[desktop] width` by `height`, 1280 by 800 unless set. Each is logical pixels or a share of the main screen, such as `"90%"`. `center = true` opens that first window in the middle of the main screen. `min_width` and `min_height` stop it being made smaller than a layout needs:
 
 ```toml
 [desktop]
@@ -144,6 +144,16 @@ min_width = 1300
 min_height = 700
 ```
  A size larger than every screen is shrunk to the largest one. A place whose screen is gone is left to the system.
+
+A window that should open the same way every launch sets `remember = false`. It then opens at `width` by `height`, centered when `center` is set, wherever it was closed:
+
+```toml
+[desktop]
+width = "90%"
+height = "90%"
+center = true
+remember = false
+```
 
 ## Loopback or the scheme
 

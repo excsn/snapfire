@@ -589,6 +589,11 @@ impl Config {
           json.insert(key.to_owned(), to_json(&value));
         }
       }
+      for key in ["width", "height"] {
+        if let Some(length) = json.get(key) {
+          serde_json::from_value::<WindowLength>(length.clone()).map_err(|e| HostError::Config(at.clone(), format!("desktop.{key}: {e}")))?;
+        }
+      }
       let section: DesktopSection = serde_json::from_value(serde_json::Value::Object(json))
         .map_err(|e| HostError::Config(at.clone(), format!("desktop: {e}")))?;
       if let Some(category) = &section.category

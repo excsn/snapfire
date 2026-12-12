@@ -75,10 +75,25 @@ fn a_window_serves_mcp_on_the_listen_address_only_when_http_is_on() {
 
 #[test]
 fn the_window_opens_at_the_configured_size_and_keeps_to_its_minimum() {
-  use snapfire_fsr_desktop::WindowSize;
+  use snapfire_fsr_desktop::{Length, WindowSize};
   let sized = Config::load(project("sized", "\n[desktop]\nwidth = 1300\nheight = 700\nmin_width = 1300\nmin_height = 700\n")).unwrap();
-  assert_eq!(Desktop::from_config(&sized).window_size(), WindowSize { width: 1300.0, height: 700.0, min_width: Some(1300.0), min_height: Some(700.0) });
+  assert_eq!(Desktop::from_config(&sized).window_size(), WindowSize { width: Length::Pixels(1300.0), height: Length::Pixels(700.0), min_width: Some(1300.0), min_height: Some(700.0), center: false, remember: true });
   let plain = Config::load(project("plain", "")).unwrap();
   assert_eq!(Desktop::from_config(&plain).window_size(), WindowSize::default());
-  assert_eq!(WindowSize::default(), WindowSize { width: 1280.0, height: 800.0, min_width: None, min_height: None });
+  assert_eq!(WindowSize::default(), WindowSize { width: Length::Pixels(1280.0), height: Length::Pixels(800.0), min_width: None, min_height: None, center: false, remember: true });
+}
+
+#[test]
+fn the_window_can_open_at_a_share_of_the_screen_centered_every_time() {
+  use snapfire_fsr_desktop::{Length, WindowSize};
+  let shared = Config::load(project("shared", "\n[desktop]\nwidth = \"90%\"\nheight = \"85%\"\ncenter = true\nremember = false\n")).unwrap();
+  assert_eq!(Desktop::from_config(&shared).window_size(), WindowSize { width: Length::Percent(90.0), height: Length::Percent(85.0), min_width: None, min_height: None, center: true, remember: false });
+}
+
+#[test]
+fn a_share_of_the_screen_is_a_percent_from_1_to_100() {
+  for (name, width) in [("over", "\"120%\""), ("none", "\"0%\""), ("words", "\"wide\""), ("bare", "\"90\"")] {
+    let refused = Config::load(project(name, &format!("\n[desktop]\nwidth = {width}\n"))).unwrap_err().to_string();
+    assert!(refused.contains("width") && refused.contains("90%"), "{name}: {refused}");
+  }
 }

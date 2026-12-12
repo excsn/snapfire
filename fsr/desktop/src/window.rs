@@ -7,20 +7,53 @@ use serde::{Deserialize, Serialize};
 
 use crate::Error;
 
-/// The size a window opens at the first time and the smallest it can be
-/// made, in logical pixels: `[desktop] width`, `height`, `min_width` and
-/// `min_height`.
+/// How the window opens the first time and the smallest it can be made, in
+/// logical pixels: `[desktop] width`, `height`, `min_width`, `min_height`,
+/// `center` and `remember`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WindowSize {
-  pub width: f64,
-  pub height: f64,
+  pub width: Length,
+  pub height: Length,
   pub min_width: Option<f64>,
   pub min_height: Option<f64>,
+  /// Opens in the middle of the main screen when there is no kept place.
+  pub center: bool,
+  /// Opens where and as large as the window closed, ahead of the size above.
+  pub remember: bool,
 }
+
+/// A window's width or height: logical pixels or a percent of the main screen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Length {
+  Pixels(f64),
+  Percent(f64),
+}
+
+impl Length {
+  fn on(self, screen: Option<f64>, fallback: f64) -> f64 {
+    match (self, screen) {
+      (Length::Pixels(pixels), _) => pixels,
+      (Length::Percent(percent), Some(screen)) => screen * percent / 100.0,
+      (Length::Percent(_), None) => fallback,
+    }
+  }
+}
+
+impl From<snapfire_fsr_host::config::WindowLength> for Length {
+  fn from(length: snapfire_fsr_host::config::WindowLength) -> Self {
+    match length {
+      snapfire_fsr_host::config::WindowLength::Pixels(pixels) => Length::Pixels(f64::from(pixels)),
+      snapfire_fsr_host::config::WindowLength::Percent(percent) => Length::Percent(f64::from(percent)),
+    }
+  }
+}
+
+const DEFAULT_WIDTH: f64 = 1280.0;
+const DEFAULT_HEIGHT: f64 = 800.0;
 
 impl Default for WindowSize {
   fn default() -> Self {
-    WindowSize { width: 1280.0, height: 800.0, min_width: None, min_height: None }
+    WindowSize { width: Length::Pixels(DEFAULT_WIDTH), height: Length::Pixels(DEFAULT_HEIGHT), min_width: None, min_height: None, center: false, remember: true }
   }
 }
 
@@ -28,20 +61,29 @@ impl WindowSize {
   pub fn from_section(section: &snapfire_fsr_host::config::DesktopSection) -> Self {
     let defaults = Self::default();
     WindowSize {
-      width: section.width.map_or(defaults.width, f64::from),
-      height: section.height.map_or(defaults.height, f64::from),
+      width: section.width.map_or(defaults.width, Length::from),
+      height: section.height.map_or(defaults.height, Length::from),
       min_width: section.min_width.map(f64::from),
       min_height: section.min_height.map(f64::from),
+      center: section.center,
+      remember: section.remember.unwrap_or(true),
     }
   }
 
-  /// Where and how large the window opens: as `kept` was when it closed,
-  /// placed on `screens`, else at this size where the system puts it. Never
-  /// below the minimum.
-  pub fn opening(&self, kept: Option<WindowState>, screens: &[Screen]) -> (Option<(f64, f64)>, (f64, f64)) {
-    let (at, (width, height)) = match kept {
+  /// Where and how large the window opens. A `kept` place, placed on
+  /// `screens`, comes first unless the window does not remember. Otherwise it
+  /// opens at this size on `main`, the screen the system opens windows on, in
+  /// its middle when centered and else where the system puts it. Never below
+  /// the minimum.
+  pub fn opening(&self, kept: Option<WindowState>, screens: &[Screen], main: Option<Screen>) -> (Option<(f64, f64)>, (f64, f64)) {
+    let (at, (width, height)) = match kept.filter(|_| self.remember) {
       Some(state) => state.placed(screens),
-      None => (None, (self.width, self.height)),
+      None => {
+        let width = self.width.on(main.map(|screen| screen.width), DEFAULT_WIDTH);
+        let height = self.height.on(main.map(|screen| screen.height), DEFAULT_HEIGHT);
+        let at = main.filter(|_| self.center).map(|screen| (screen.x + (screen.width - width) / 2.0, screen.y + (screen.height - height) / 2.0));
+        (at, (width, height))
+      }
     };
     (at, (width.max(self.min_width.unwrap_or(0.0)), height.max(self.min_height.unwrap_or(0.0))))
   }
