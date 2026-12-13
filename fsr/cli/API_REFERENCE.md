@@ -476,7 +476,7 @@ The checks, by `Finding::check`:
 * Into a site with a `[shell]` row, `install` takes a shell archive into `shell.root` and writes `hash` into the last configuration file that declares `[shell]` when the row names that version. A site archive is refused there and a shell archive is refused under `[sites] root`.
 * `--layer` writes the pin into `config/<layer>.toml`, created when absent, instead of `app.toml`.
 * `pub struct Installation { pub installed: snapfire_fsr_sites::Installed, pub kind: ArtifactKind, pub named: bool, pub pinned: Option<Pinned> }`. `named` is whether the row already names this version. `pinned` is `None` when nothing names that version yet or `--no-pin` was given. A shell's `Pinned` is named `shell`.
-* `fsr sites keygen <key file>`: `sites::keygen(out: &Path) -> Result<String, BuildError>`. Writes a new hybrid Ed25519 and ML-DSA-65 private key with mode `0600` and prints the public key. Refuses a file that exists.
+* `fsr sites keygen <key file>`: `sites::keygen(out: &Path) -> Result<String, BuildError>`. Writes a new hybrid Ed25519 and ML-DSA-65 private key with mode `0600` and prints its fingerprint, the text `trust` lists. Refuses a file that exists.
 * `fsr sites pin <shell dir> [<name>] [--layer <layer>]`: `sites::pin(shell: &Path, only: Option<&str>, layer: Option<&str>) -> Result<Vec<Pinned>, BuildError>`. Hashes what each mount resolves to and writes `hash` into `[sites.<name>]`, replacing the line when it is there.
 * Only a `name@version` artifact is pinned. A path mount is skipped.
 * `pin` errors on a name the table does not mount.

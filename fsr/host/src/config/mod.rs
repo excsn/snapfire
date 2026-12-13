@@ -435,7 +435,7 @@ pub struct ShellSection {
   /// Where a version the cache under `root` lacks is fetched from, read like `[sites] store`.
   #[serde(default)]
   pub store: Option<String>,
-  /// The public keys, `ed25519-mldsa65:<base64>`, whose signature on the shell this process accepts.
+  /// The fingerprints, `sha256:<hex>`, of the keys whose signature on the shell this process accepts.
   #[serde(default)]
   pub trust: Vec<String>,
   /// Refuse a shell that carries no signature by a key in `trust`.
@@ -456,7 +456,7 @@ pub struct MountConfig {
   pub hash: Option<String>,
   #[serde(default)]
   pub allow_engine: bool,
-  /// The public keys, `ed25519-mldsa65:<base64>`, whose signature this row accepts.
+  /// The fingerprints, `sha256:<hex>`, of the keys whose signature this row accepts.
   #[serde(default)]
   pub trust: Vec<String>,
 }

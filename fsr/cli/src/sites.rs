@@ -415,7 +415,7 @@ pub fn pack_signed(site: &Path, version: &str, out: Option<&Path>, key: Option<&
   Ok(Packed { manifest, out, bytes, unpacked: hashed.bytes })
 }
 
-/// Writes a new signing key to `out`, readable by its owner only, and answers its public key, the text a receiving side lists in `trust`. Refuses a file that exists.
+/// Writes a new signing key to `out`, readable by its owner only. Answers its fingerprint, the text a receiving side lists in `trust`. Refuses a file that exists.
 pub fn keygen(out: &Path) -> Result<String, BuildError> {
   if out.exists() {
     return Err(BuildError::Sites(format!("{} exists; a key is never overwritten", out.display())));
@@ -427,7 +427,7 @@ pub fn keygen(out: &Path) -> Result<String, BuildError> {
   std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
   let mut file = options.open(out).map_err(|e| BuildError::Sites(format!("{}: {e}", out.display())))?;
   std::io::Write::write_all(&mut file, format!("{private}\n").as_bytes()).map_err(|e| BuildError::Sites(format!("{}: {e}", out.display())))?;
-  Ok(signer.public_key().to_owned())
+  Ok(signer.fingerprint().to_owned())
 }
 
 /// Installs the packed artifact at `archive` into the shell's cache, which is

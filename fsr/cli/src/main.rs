@@ -1303,7 +1303,7 @@ fn run_sites(command: SitesCommand) -> ExitCode {
     SitesCommand::Keygen { out } => match sites::keygen(&out) {
       Ok(public) => {
         println!("wrote     {}", out.display());
-        println!("public    {public}");
+        println!("trust     {public}");
         ExitCode::SUCCESS
       }
       Err(e) => failed(e),
@@ -1317,7 +1317,7 @@ fn run_sites(command: SitesCommand) -> ExitCode {
           println!("packed    {} {}", packed.manifest.name, packed.manifest.version);
           println!("hash      {}", packed.manifest.hash);
           for signed in &packed.manifest.signatures {
-            println!("signed    {}", signed.key);
+            println!("signed    {}", snapfire_fsr_sites::sign::fingerprint_of(&signed.key).unwrap_or_default());
           }
           println!(
             "wrote     {} ({} of {} in {} files)",

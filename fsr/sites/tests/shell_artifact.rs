@@ -222,7 +222,7 @@ fn a_site_s_process_requiring_signatures_takes_only_a_shell_signed_by_a_trusted_
   let root = dir("signed");
   let shell_dir = shell(&root, "Portal");
   let signer = snapfire_fsr_sites::sign::Signer::generate().unwrap().1;
-  let site_dir = site(&root, &format!("[shell]\nartifact = \"portal@1.0.0\"\nroot = \"shells\"\nrequire_signed = true\ntrust = [\"{}\"]\n", signer.public_key()));
+  let site_dir = site(&root, &format!("[shell]\nartifact = \"portal@1.0.0\"\nroot = \"shells\"\nrequire_signed = true\ntrust = [\"{}\"]\n", signer.fingerprint()));
   publish(&shell_dir, "1.0.0", &site_dir);
   let why = snapfire_fsr_sites::under_shell(&site_dir).err().map(|e| e.to_string()).unwrap_or_default();
   assert!(why.contains("portal 1.0.0 is unsigned"), "{why}");

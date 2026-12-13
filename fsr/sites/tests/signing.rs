@@ -57,7 +57,7 @@ fn mounted(shell: &Path) -> Result<Host, String> {
 fn a_site_signed_by_a_trusted_key_mounts_when_signatures_are_required() {
   let root = dir("trusted");
   let signer = Signer::generate().unwrap().1;
-  let shell = shell(&root, "require_signed = true", &format!("trust = [\"{}\"]", signer.public_key()));
+  let shell = shell(&root, "require_signed = true", &format!("trust = [\"{}\"]", signer.fingerprint()));
   install(&site(&root), &shell, Some(&signer));
   let host = mounted(&shell).unwrap_or_else(|e| panic!("{e}"));
   assert_eq!(host.report().sites[0].name, "billing");
@@ -68,7 +68,7 @@ fn a_site_signed_by_a_trusted_key_mounts_when_signatures_are_required() {
 fn an_unsigned_site_is_refused_when_signatures_are_required() {
   let root = dir("unsigned");
   let signer = Signer::generate().unwrap().1;
-  let shell = shell(&root, "require_signed = true", &format!("trust = [\"{}\"]", signer.public_key()));
+  let shell = shell(&root, "require_signed = true", &format!("trust = [\"{}\"]", signer.fingerprint()));
   install(&site(&root), &shell, None);
   let why = mounted(&shell).err().unwrap_or_default();
   assert!(why.contains("billing") && why.contains("1.0.0") && why.contains("unsigned"), "{why}");
@@ -80,10 +80,10 @@ fn a_site_signed_by_a_key_the_row_does_not_trust_is_refused_naming_the_key() {
   let root = dir("untrusted");
   let trusted = Signer::generate().unwrap().1;
   let other = Signer::generate().unwrap().1;
-  let shell = shell(&root, "require_signed = true", &format!("trust = [\"{}\"]", trusted.public_key()));
+  let shell = shell(&root, "require_signed = true", &format!("trust = [\"{}\"]", trusted.fingerprint()));
   install(&site(&root), &shell, Some(&other));
   let why = mounted(&shell).err().unwrap_or_default();
-  assert!(why.contains(other.public_key()), "{why}");
+  assert!(why.contains(other.fingerprint()), "{why}");
   std::fs::remove_dir_all(&root).unwrap();
 }
 
@@ -129,7 +129,7 @@ fn a_signed_pack_is_deterministic_and_an_unsigned_one_is_unchanged() {
 fn a_key_round_trips_through_its_text_form() {
   let (text, signer) = Signer::generate().unwrap();
   let again = Signer::from_text(&text).unwrap();
-  assert_eq!(again.public_key(), signer.public_key());
-  assert!(signer.public_key().starts_with("ed25519-mldsa65:"));
+  assert_eq!((again.public_key(), again.fingerprint()), (signer.public_key(), signer.fingerprint()));
+  assert!(signer.public_key().starts_with("ed25519-mldsa65:") && signer.fingerprint().starts_with("sha256:"));
   assert!(Signer::from_text("ed25519-mldsa65-secret:not base64").is_err());
 }

@@ -257,7 +257,7 @@ fsr sites keygen publisher.key
 fsr sites pack . --version 2.0.0 --sign publisher.key
 ```
 
-`keygen` writes the private key readable by its owner only. It prints the public key, `ed25519-mldsa65:<base64>`, about 2,650 characters. A signature is an Ed25519 signature and an ML-DSA-65 signature (FIPS 204) together and is accepted only when both verify, so it stays sound if either algorithm is broken, by a quantum computer or otherwise. Keep the private key where the build signs, such as a CI secret. The signature covers the artifact's kind, name, version and content hash, so one signature covers every file and cannot vouch for another version.
+`keygen` writes the private key readable by its owner only. It prints the key's fingerprint, `sha256:<hex>`, which is what a receiving side trusts. Every signature carries its full public key, so the receiver needs only the fingerprint. A signature is an Ed25519 signature and an ML-DSA-65 signature (FIPS 204) together and is accepted only when both verify, so it stays sound if either algorithm is broken, by a quantum computer or otherwise. Keep the private key where the build signs, such as a CI secret. The signature covers the artifact's kind, name, version and content hash, so one signature covers every file and cannot vouch for another version.
 
 ```toml
 [sites]
@@ -266,10 +266,10 @@ require_signed = true
 
 [sites.billing]
 artifact = "billing@2.0.0"
-trust = ["ed25519-mldsa65:<the public key keygen printed>"]
+trust = ["sha256:661f136f9cb2f653e2e6569a0e101e6d7fea098c115e18bc19ad8332331ab073"]
 ```
 
-A site's process puts `trust` and `require_signed` on its `[shell]` row. `fsr sites install` checks the archive before it unpacks anything. The host checks again whenever it resolves the artifact, at boot and on every reload or swap. With `require_signed` an unsigned artifact or one signed by a key not in `trust` is refused, naming the package, the version and the key. Without it an unsigned artifact is allowed. A signature that does not match its content is always refused. A refused reload leaves the running version serving.
+A site's process puts `trust` and `require_signed` on its `[shell]` row. `fsr sites install` checks the archive before it unpacks anything. The host checks again whenever it resolves the artifact, at boot and on every reload or swap. With `require_signed` an unsigned artifact or one signed by a key not in `trust` is refused, naming the package, the version and the key's fingerprint. Without it an unsigned artifact is allowed. A signature that does not match its content is always refused. A refused reload leaves the running version serving.
 
 ## Checking a site before it swaps in
 

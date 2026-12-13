@@ -527,7 +527,7 @@ fn keygen_writes_a_key_once_and_a_signed_shell_installs_where_it_is_trusted() {
   let (shell, site) = shell_and_site("keygen");
   let key = shell.parent().unwrap().join("publisher.key");
   let public = sites::keygen(&key).unwrap();
-  assert!(public.starts_with("ed25519-mldsa65:"));
+  assert!(public.starts_with("sha256:") && public.len() == 71);
   assert!(sites::keygen(&key).unwrap_err().to_string().contains("never overwritten"));
   #[cfg(unix)]
   assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&key).unwrap().permissions()) & 0o777, 0o600);

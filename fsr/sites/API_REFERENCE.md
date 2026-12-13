@@ -192,14 +192,16 @@ The `.snapfire-site.json` at an artifact's root. Constants in `artifact`, the tw
 
 ## 4. Signing
 
-In module `sign`, on fibre_crypt's hybrid signature: Ed25519 beside ML-DSA-65, accepted only when both verify. A public key's text form is `ed25519-mldsa65:<base64>` (`PUBLIC_PREFIX`) and a private key's `ed25519-mldsa65-secret:<base64>` (`SECRET_PREFIX`). Signatures are made under the context `snapfire-artifact`.
+In module `sign`, on fibre_crypt's hybrid signature: Ed25519 beside ML-DSA-65, accepted only when both verify. A public key's text form is `ed25519-mldsa65:<base64>` (`PUBLIC_PREFIX`), its fingerprint `sha256:<hex>` (`FINGERPRINT_PREFIX`) and a private key's `ed25519-mldsa65-secret:<base64>` (`SECRET_PREFIX`). `trust` lists fingerprints and every signature carries its full public key. Signatures are made under the context `snapfire-artifact`.
 
 ### Signer
 
 * `pub struct Signer`: a publisher's private key.
 * `Signer::generate() -> Result<(String, Signer), String>`: a new key with its private text form.
 * `Signer::from_text(text: &str) -> Result<Signer, String>` and `Signer::from_file(path: &Path) -> Result<Signer, String>`.
-* `public_key(&self) -> &str`: the text a receiving side lists in `trust`.
+* `public_key(&self) -> &str`: the public key's text form, which every signature carries.
+* `fingerprint(&self) -> &str`: what a receiving side lists in `trust`.
+* `fingerprint_of(key: &str) -> Option<String>`: the fingerprint of a public key's text form.
 * `sign(&self, manifest: &Manifest) -> Result<Signature, String>`: over the manifest's kind, name, version and hash. Deterministic.
 
 ### Signature
@@ -209,7 +211,7 @@ In module `sign`, on fibre_crypt's hybrid signature: Ed25519 beside ML-DSA-65, a
 
 ### check
 
-* `check(dir: &Path, hash: &str, trust: &[String], required: bool) -> Result<Option<String>, String>`: the artifact at `dir`, whose content hashes to `hash`. Answers the key that vouched for it, or `None` for an unsigned artifact allowed through.
+* `check(dir: &Path, hash: &str, trust: &[String], required: bool) -> Result<Option<String>, String>`: the artifact at `dir`, whose content hashes to `hash`. Answers the fingerprint of the key that vouched for it. Answers `None` for an unsigned artifact allowed through. Messages name keys by fingerprint.
 * `check_manifest(manifest: &Manifest, hash: &str, trust: &[String], required: bool) -> Result<Option<String>, String>`: the same over a manifest already read.
 * Every signature has to match the content whatever the policy. With `trust` set, one has to be by a listed key. With `required`, an unsigned artifact is refused and so is a signed one when `trust` is empty.
 * `resolve` runs it for every mount with the row's `trust` and `[sites] require_signed`. `under_shell` runs it with `[shell] trust` and `require_signed`.

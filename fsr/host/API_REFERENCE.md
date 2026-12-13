@@ -711,7 +711,7 @@ One `[[auth.methods]]` entry.
 * `artifact`: `name@version` under the root, a path against the project root or a bare name whose version `[sites] table` names. A bare name with no table is a path.
 * `hash`: pins the content hash.
 * `allow_engine`: admits an artifact with engine-owned rows.
-* `trust`: the public keys, `ed25519-mldsa65:<base64>`, whose signature this row accepts.
+* `trust`: the fingerprints, `sha256:<hex>`, of the keys whose signature this row accepts. `fsr sites keygen` prints a key's fingerprint.
 * A row without `artifact` or with any other key is refused at load.
 
 ### ShellSection
