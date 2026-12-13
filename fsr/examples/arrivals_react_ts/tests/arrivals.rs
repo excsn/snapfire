@@ -56,7 +56,7 @@ async fn the_clock_decides_what_every_flight_says() {
 
   assert!(whole.contains("<td class=\"flight\">LH 906</td>"), "a flight that has landed is still on the board for an hour: {whole}");
   for (flight, status) in [("AF 1680", "delayed"), ("KL 1007", "on time"), ("SK 1512", "delayed"), ("KL 1008", "departed"), ("AZ 205", "boarding")] {
-    let row = whole.split(flight).nth(1).unwrap_or_default();
+    let row = whole.split(&format!("<td class=\"flight\">{flight}</td>")).nth(1).unwrap_or_default();
     let cell = row.split("class=\"status\">").nth(1).unwrap_or_default();
     assert!(cell.starts_with(status), "{flight} reads {status} at 08:25: {}", &cell[..cell.len().min(40)]);
   }
@@ -76,7 +76,8 @@ async fn a_gate_change_reaches_the_flight_and_the_panel() {
 async fn every_component_renders_on_the_server_so_a_stall_is_the_only_thing_the_reader_waits_for() {
   let host = board(Duration::from_millis(0));
   let report = host.report().to_string();
-  let rendered: Vec<&str> = report.lines().filter(|line| line.contains("#default") || line.contains("#Table")).collect();
+  let rendered: Vec<&str> = report.lines().skip_while(|line| !line.starts_with("rendered")).take_while(|line| line.starts_with("rendered") || line.starts_with(' ')).filter(|line| line.contains("#default") || line.contains("#Table")).collect();
+  assert!(!rendered.is_empty(), "the report has a rendered section: {report}");
   assert!(rendered.iter().all(|line| line.ends_with("lowered")), "nothing but the live island falls to the browser: {rendered:?}");
   assert!(report.contains("src/ui/Live.tsx#default"), "the island that follows the field is registered: {report}");
 }
