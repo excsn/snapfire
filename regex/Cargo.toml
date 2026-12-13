@@ -31,7 +31,13 @@ regex-syntax = { version = "0.8", optional = true }
 regress = { version = "0.12", default-features = false, features = ["std", "utf16"], optional = true }
 
 [dev-dependencies]
+criterion = "0.8"
 proptest = "1"
 regress = { version = "0.12", default-features = false, features = ["std", "utf16"] }
+regex = "1"
 rquickjs = "0.15"
 serde_json = "1"
+
+[[bench]]
+name = "engines"
+harness = false
