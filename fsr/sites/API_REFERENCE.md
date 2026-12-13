@@ -142,7 +142,7 @@ Every file an artifact ships, in path order.
 
 ### Manifest
 
-The `.snapfire-site.json` at an artifact's root. Constants in `artifact`: `MANIFEST = ".snapfire-site.json"`, `FORMAT = 2`.
+The `.snapfire-site.json` at an artifact's root. Constants in `artifact`, the two formats also at the crate root: `MANIFEST = ".snapfire-site.json"`, `FORMAT = 2` (the format written) and `OLDEST_READABLE = 2` (the oldest read). A manifest is read when its `format` is from `OLDEST_READABLE` to `FORMAT`, at install, when unpacking and when the cache already holds the version. A raise of `FORMAT` keeps `OLDEST_READABLE` where it was, so a host upgraded past it still installs every site an older fsr published.
 
 * `pub struct Manifest { pub format: u32, pub name: String, pub version: String, pub at: String, pub hash: String, pub files: Vec<Entry> }`. `Debug`, `Clone`, `PartialEq`, `Eq`, `Serialize`, `Deserialize`, `#[non_exhaustive]`.
 * `name` is the site's `[site] name` and `at` is its `[site] at`.
@@ -334,7 +334,7 @@ The stock host over an application with no crate of its own, in module `serve`. 
 * `Config(HostError)`: transparent.
 * `NotASite(PathBuf)`: the configuration has no `[site]`.
 * `Manifest { path: PathBuf, message: String }`
-* `Format(PathBuf, u32)`: a manifest format this build does not read.
+* `Format(PathBuf, u32)`: a manifest format outside `OLDEST_READABLE` to `FORMAT`. The message names the range.
 * `Archive(PathBuf, String)`
 * `Layout(LayoutError)`: transparent.
 * From `verify`: `Hash { found: String, declared: String }`, `Digest { path: String, found: String, declared: String }`, `Missing { path: String }`, `Extra { path: String }`.

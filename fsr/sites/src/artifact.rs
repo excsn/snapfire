@@ -19,8 +19,22 @@ use snapfire_fsr_host::config::Config;
 /// outside every part, so it is never a member of the listing it describes.
 pub const MANIFEST: &str = ".snapfire-site.json";
 
-/// The manifest format this crate writes and reads.
+/// The manifest format this crate writes.
+///
+/// Raise it only together with a reader for the format it replaces, and leave
+/// [`OLDEST_READABLE`] where it is: a host upgraded past this number still has
+/// to install every site an older fsr published. Raise `OLDEST_READABLE` only
+/// when a format is dropped on purpose, in a release that says so.
 pub const FORMAT: u32 = 2;
+
+/// The oldest manifest format this crate reads. Format 1 laid a tree out by
+/// where each file sat in the project, which this crate no longer reads.
+pub const OLDEST_READABLE: u32 = 2;
+
+/// Whether this crate reads a manifest written in `format`.
+fn readable(format: u32) -> bool {
+  (OLDEST_READABLE..=FORMAT).contains(&format)
+}
 
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -33,7 +47,7 @@ pub enum ArtifactError {
   NotASite(PathBuf),
   #[error("{path}: {message}")]
   Manifest { path: PathBuf, message: String },
-  #[error("{0}: manifest format {1}, this build reads {FORMAT}")]
+  #[error("{0}: manifest format {1}, this build reads {OLDEST_READABLE} to {FORMAT}")]
   Format(PathBuf, u32),
   #[error("hash {found}, the manifest says {declared}")]
   Hash { found: String, declared: String },
@@ -196,7 +210,7 @@ impl Manifest {
       path: path.clone(),
       message: e.to_string(),
     })?;
-    if manifest.format != FORMAT {
+    if !readable(manifest.format) {
       return Err(ArtifactError::Format(path, manifest.format));
     }
     Ok(Some(manifest))
@@ -225,7 +239,7 @@ impl Manifest {
         path: archive.to_path_buf(),
         message: e.to_string(),
       })?;
-      if read.format != FORMAT {
+      if !readable(read.format) {
         return Err(ArtifactError::Format(archive.to_path_buf(), read.format));
       }
       return Ok(read);
@@ -370,7 +384,7 @@ pub fn unpack(archive: &Path, into: &Path) -> Result<Manifest, ArtifactError> {
         path: archive.to_path_buf(),
         message: e.to_string(),
       })?;
-      if read.format != FORMAT {
+      if !readable(read.format) {
         return Err(ArtifactError::Format(archive.to_path_buf(), read.format));
       }
       manifest = Some(read);

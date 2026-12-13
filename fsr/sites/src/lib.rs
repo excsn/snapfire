@@ -15,7 +15,7 @@ pub mod install;
 pub mod layout;
 pub mod serve;
 
-pub use artifact::{pack, parts, unpack, ArtifactError, Entry, Listing, Manifest};
+pub use artifact::{pack, parts, unpack, ArtifactError, Entry, Listing, Manifest, FORMAT, OLDEST_READABLE};
 pub use layout::{layout, Layout, LayoutError, Placement, Row, Source};
 pub use install::{ArchiveStore, Cache, InstallError, Installed, Store, TarStore};
 #[cfg(feature = "http")]
