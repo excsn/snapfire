@@ -384,11 +384,11 @@ The bundle's own facts, read from `dist/.snapfire-build.json`.
 `[session]`. The section may be left out. Every field then takes its default.
 
 * `pub struct config::SessionSection`, with the fields below.
-* `key: Option<String>`: the signing key.
+* `key: Option<Secret>`: the signing key. `Debug` prints it as `Secret(***)`.
   * Absent, `HostBuilder::build` generates one on a development host. Any other host that builds its own key ring refuses with `HostError::Config`.
   * `config::SESSION_KEY_PLACEHOLDER` (`replace-this-with-a-generated-key`) is refused on any host.
   * A key written but empty, such as a `.c5encval` that did not decrypt, refuses the load.
-* `previous_keys: Vec<String>` (default empty): keys that still verify a cookie signed before `key` replaced them, in order.
+* `previous_keys: Vec<Secret>` (default empty): keys that still verify a cookie signed before `key` replaced them, in order.
 * `key` and `previous_keys` fill the `Keyring` the stock codec and a `derived` CSRF scheme sign with, `key` first.
 * `store: String` (default `memory`): `memory` or `service`. `service` keeps every record behind the client `client` names, through `ServiceSessionStore`. Any other value is `HostError::Value`.
 * `client: Option<String>`: required with `service`. It must be a `[clients]` entry, else `HostError::Config`.

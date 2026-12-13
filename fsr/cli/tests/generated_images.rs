@@ -226,7 +226,7 @@ fn a_prerender_writes_each_pages_images_and_production_serves_them() {
   std::fs::write(&image, solid_png()).unwrap();
   let mut production = Config::load(&root).unwrap();
   production.server.dev = Some(false);
-  production.session.key = Some("a-test-key-of-sixty-four-characters-for-the-production-boot-0123".to_owned());
+  production.session.key = Some(snapfire_fsr_host::config::Secret::new("a-test-key-of-sixty-four-characters-for-the-production-boot-0123"));
   let host = Host::from_config(production).unwrap().build().unwrap();
   let (status, kind, bytes) = get(&host, "/notice/roof/opengraph-image.png");
   assert_eq!((status, kind.as_str()), (200, "image/png"));
@@ -433,7 +433,7 @@ fn a_card_kept_in_production_is_drawn_again_when_the_static_file_it_shows_change
   boot(&root);
   let mut production = Config::load(&root).unwrap();
   production.server.dev = Some(false);
-  production.session.key = Some("a-test-key-of-sixty-four-characters-for-the-production-boot-0123".to_owned());
+  production.session.key = Some(snapfire_fsr_host::config::Secret::new("a-test-key-of-sixty-four-characters-for-the-production-boot-0123"));
   let host = Host::from_config(production).unwrap().build().unwrap();
   let (status, _, first) = get(&host, "/about/opengraph-image.png");
   assert_eq!(status, 200, "{}", String::from_utf8_lossy(&first));

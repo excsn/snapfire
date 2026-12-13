@@ -700,7 +700,7 @@ fn a_step_that_fails_inside_the_interpreter_does_not_name_the_failure_outside_de
     let mut config = Config::load(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
     config.cache = None;
     config.server.dev = Some(dev);
-    config.session.key = Some("a-test-key-that-is-long-enough-to-sign-cookies-with".to_owned());
+    config.session.key = Some(snapfire_fsr_host::config::Secret::new("a-test-key-that-is-long-enough-to-sign-cookies-with"));
     let app = Host::from_config(config).unwrap().services_over(Arc::new(MockTransport::new())).build().unwrap();
     let request = http::Request::post("/_sf/island/src/ui/OrderHelp.tsx%23OrderHelp")
       .header("content-type", "application/json")

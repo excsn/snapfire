@@ -45,7 +45,7 @@ async fn get(host: &Host, path: &str) -> (u16, bool, String) {
 fn production(root: &Path) -> Host {
   let mut config = Config::load(root).unwrap();
   config.server.dev = Some(false);
-  config.session.key = Some("a-test-key-of-sixty-four-characters-for-the-production-boot-0123".to_owned());
+  config.session.key = Some(snapfire_fsr_host::config::Secret::new("a-test-key-of-sixty-four-characters-for-the-production-boot-0123"));
   Host::from_config(config).unwrap().build().unwrap_or_else(|e| panic!("boots: {e}"))
 }
 

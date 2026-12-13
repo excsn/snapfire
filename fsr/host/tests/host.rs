@@ -6126,7 +6126,7 @@ mod secrets {
     std::fs::create_dir_all(dir.join("private_keys")).unwrap();
     std::fs::write(dir.join("private_keys/app.txt"), "unused by base64").unwrap();
     let builder = Host::from(dir.join("app.toml")).unwrap();
-    assert_eq!(builder.config().session.key.as_deref(), Some("test-key"));
+    assert_eq!(builder.config().session.key.as_ref().map(snapfire_fsr_host::config::Secret::expose), Some("test-key"));
     builder.build().unwrap();
   }
 
@@ -6148,7 +6148,7 @@ mod secrets {
     std::fs::write(elsewhere.join("app.txt"), "unused by base64").unwrap();
     let keys = elsewhere.clone();
     let loader = Loader::at(dir.join("app.toml")).secrets(move |s| s.secret_keys_path = Some(keys.clone()));
-    assert_eq!(loader.config().unwrap().session.key.as_deref(), Some("test-key"));
+    assert_eq!(loader.config().unwrap().session.key.as_ref().map(snapfire_fsr_host::config::Secret::expose), Some("test-key"));
     assert!(Loader::at(dir.join("app.toml")).config().is_err(), "the default key directory does not exist");
   }
 
@@ -6165,7 +6165,7 @@ mod secrets {
       .secrets(move |s| s.secret_keys_path = Some(keys.clone()));
     assert_eq!(loader.config().unwrap().document.title.literal(), "Extra");
     let mounted = loader.mount(site.join("app.toml")).config().unwrap();
-    assert_eq!(mounted.session.key.as_deref(), Some("test-key"));
+    assert_eq!(mounted.session.key.as_ref().map(snapfire_fsr_host::config::Secret::expose), Some("test-key"));
     assert_eq!(mounted.document.title.literal(), "Test <app>");
   }
 }

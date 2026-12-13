@@ -519,7 +519,7 @@ impl HostBuilder {
     }
     let (tables, mut config) = self.assemble()?;
     if config.session.key.is_none() && config.dev() {
-      config.session.key = Some(snapfire_fsr_session::random_token());
+      config.session.key = Some(config::Secret::new(snapfire_fsr_session::random_token()));
     }
     if config.runtime_values().iter().any(|value| value.state == config::ValueState::Placeholder) {
       return Err(placeholder_session_key(&config));
@@ -569,7 +569,7 @@ impl HostBuilder {
           Some(codec) => codec,
           None => Arc::new(HmacCodec::over(ring.clone())),
         };
-        Sessions::with_codec(store, config.session.key.as_deref().unwrap_or_default().as_bytes(), codec, session_config)
+        Sessions::with_codec(store, config.session.key.as_ref().map(config::Secret::expose).unwrap_or_default().as_bytes(), codec, session_config)
       }
       None if chosen_codec.is_some() => {
         return Err(HostError::Config(config.config_dir(), "session.store = \"cookie\" seals the record into the cookie, so a cookie codec has no id to sign; drop the codec or keep sessions in a store".to_owned()));
@@ -1474,7 +1474,7 @@ pub(crate) fn session_keys(config: &Config) -> Vec<Vec<u8>> {
     .key
     .iter()
     .chain(config.session.previous_keys.iter())
-    .map(|k| k.as_bytes().to_vec())
+    .map(|k| k.expose().as_bytes().to_vec())
     .collect()
 }
 

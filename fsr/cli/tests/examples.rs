@@ -110,7 +110,7 @@ fn boot_and_render(root: &Path) -> (Result<(), String>, Result<(), String>) {
     .map_err(|e| e.to_string())
     .map(|mut config| {
       if config.session.key.is_none() {
-        config.session.key = Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_owned());
+        config.session.key = Some(snapfire_fsr_host::config::Secret::new("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"));
       }
       config
     })

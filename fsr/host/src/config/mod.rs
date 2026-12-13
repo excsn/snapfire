@@ -948,12 +948,12 @@ pub struct SessionSection {
   /// development host signs with a key it generates at boot and any other host that builds its own
   /// key ring refuses to start.
   #[serde(default)]
-  pub key: Option<String>,
+  pub key: Option<Secret>,
   /// Keys that still verify a cookie signed before `key` replaced them, in
   /// order; a rotation moves the old key here and removes it once the ttl
   /// has passed. A reload may change both.
   #[serde(default)]
-  pub previous_keys: Vec<String>,
+  pub previous_keys: Vec<Secret>,
   /// `memory`, `cookie` (the record sealed into the cookie under the
   /// session keys) or `service` with `client` naming the `[clients.<name>]`
   /// entry whose contract declares `getSession`, `putSession` and
@@ -1195,7 +1195,7 @@ impl schemars::JsonSchema for Secret {
   }
 
   fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-    schemars::json_schema!({ "type": ["string", "object"], "description": "Set by the C5_SECRETS__<NAME>__VALUE variable or written as a `.c5encval` value; plain text only in development." })
+    schemars::json_schema!({ "type": ["string", "object"], "description": "Set by its C5_ variable, such as C5_SECRETS__<NAME>__VALUE or C5_SESSION__KEY, or written as a `.c5encval` value; plain text only in development." })
   }
 }
 

@@ -74,7 +74,7 @@ impl Config {
   }
 
   pub fn runtime_values(&self) -> Vec<RuntimeValue> {
-    let state = match self.session.key.as_deref() {
+    let state = match self.session.key.as_ref().map(Secret::expose) {
       None if self.undecrypted.iter().any(|key| key == "session.key") => ValueState::Encrypted,
       Some(SESSION_KEY_PLACEHOLDER) => ValueState::Placeholder,
       None if !self.dev() => ValueState::Missing,

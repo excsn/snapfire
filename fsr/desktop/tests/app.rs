@@ -44,9 +44,9 @@ fn the_machine_session_key_replaces_a_placeholder_the_app_shipped() {
   let machine = snapfire_fsr_desktop::machine_session(&root.join("data")).unwrap();
   let production = Deployment::default().release_env("production".to_owned());
   let shipped = Loader::at(&root).deployment(production.clone()).config().unwrap();
-  assert_eq!(shipped.session.key.as_deref(), Some("replace-this-with-a-generated-key"));
+  assert_eq!(shipped.session.key.as_ref().map(snapfire_fsr_host::config::Secret::expose), Some("replace-this-with-a-generated-key"));
   let config = Loader::at(&root).deployment(production).extra(&machine.file).config().unwrap();
-  assert_eq!(config.session.key.as_deref(), Some(machine.key.as_str()));
+  assert_eq!(config.session.key.as_ref().map(snapfire_fsr_host::config::Secret::expose), Some(machine.key.as_str()));
 }
 
 #[test]

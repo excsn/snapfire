@@ -660,7 +660,7 @@ impl Host {
     }
     if let Some(ring) = &self.keyring {
       match &config.session.key {
-        Some(key) if key == config::SESSION_KEY_PLACEHOLDER => {
+        Some(key) if key.expose() == config::SESSION_KEY_PLACEHOLDER => {
           return Err(placeholder_session_key(&config));
         }
         Some(_) => ring.replace(session_keys(&config)),
