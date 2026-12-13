@@ -15,7 +15,7 @@ mod set;
 
 use std::ops::Range;
 
-use crate::{Found, SPLIT_PAIR, byte_offsets, utf16_index};
+use crate::{Found, SPLIT_PAIR, byte_offsets};
 use bt::{Aborted, Backtracker, NONE};
 use compile::Unit;
 use meta::Meta;
@@ -204,23 +204,27 @@ impl Hybrid {
   /// every match quadratic; once the walk has taken far longer than its progress through the
   /// subject, the PikeVM takes the rest, which stops rescanning. Both answer the same matches.
   fn on_linear(&self, linear: &regex::Regex, subject: &str, from: usize, limit: usize, sticky: bool) -> Result<(Vec<Found>, Option<usize>), String> {
-    let offsets = byte_offsets(subject);
-    let Some(&Some(start)) = offsets.get(from) else { return Ok((Vec::new(), None)) };
+    let mut cursor = Utf16Cursor::new(subject);
+    let Some(start) = cursor.byte(from) else { return Ok((Vec::new(), None)) };
     let mut expected = from;
     let mut out = Vec::new();
     let mut at = start;
     let began = std::time::Instant::now();
     while at <= subject.len() && out.len() < limit {
-      if out.len() % HANDOFF_EVERY == HANDOFF_EVERY - 1 && began.elapsed().as_nanos() as usize > HANDOFF_NS_PER_BYTE * (at - start + HANDOFF_SLACK) {
-        return Ok((out, Some(utf16_index(subject, at))));
+      if out.len() % HANDOFF_EVERY == HANDOFF_EVERY - 1 && began.elapsed().as_nanos() as usize > HANDOFF_SCALE * (HANDOFF_NS_PER_BYTE * (at - start) + HANDOFF_NS_PER_MATCH * out.len() + HANDOFF_SLACK_NS) {
+        #[cfg(test)]
+        HANDOFFS.with(|n| n.set(n.get() + 1));
+        return Ok((out, Some(cursor.utf16(at))));
       }
       let Some(captures) = linear.captures_at(subject, at) else { break };
       let whole = captures.get(0).expect("a match has its whole").range();
-      let range16 = utf16_index(subject, whole.start)..utf16_index(subject, whole.end);
-      if sticky && range16.start != expected {
-        break;
+      if sticky {
+        let range16 = cursor.utf16(whole.start)..cursor.utf16(whole.end);
+        if range16.start != expected {
+          break;
+        }
+        expected = if range16.is_empty() { range16.end + 1 } else { range16.end };
       }
-      expected = if range16.is_empty() { range16.end + 1 } else { range16.end };
       let groups = (0..captures.len()).map(|g| captures.get(g).map(|m| m.range())).collect();
       let names = linear.capture_names().enumerate().filter_map(|(g, name)| name.map(|name| (name.into(), captures.get(g).map(|m| m.range())))).collect();
       out.push(Found { groups, names });
@@ -235,10 +239,62 @@ impl Hybrid {
 
 /// How many matches the `regex` crate walk takes between looks at the clock.
 const HANDOFF_EVERY: usize = 16;
-/// The time per byte of progress past which the walk goes to the PikeVM, far above any linear search.
-const HANDOFF_NS_PER_BYTE: usize = 200;
-/// Bytes of progress the walk is credited with from the start, so a short walk never hands off.
-const HANDOFF_SLACK: usize = 16 * 1024;
+/// The walk goes to the PikeVM once it has taken longer than this per byte it has covered plus
+/// [`HANDOFF_NS_PER_MATCH`] per match it has found plus [`HANDOFF_SLACK_NS`], all far above what a
+/// search that does not rescan costs.
+const HANDOFF_NS_PER_BYTE: usize = 20;
+const HANDOFF_NS_PER_MATCH: usize = 2_000;
+const HANDOFF_SLACK_NS: usize = 4_000_000;
+/// A debug build runs the `regex` crate about twenty times slower.
+const HANDOFF_SCALE: usize = if cfg!(debug_assertions) { 20 } else { 1 };
+
+/// Byte offsets and UTF-16 indices into one subject, read in increasing order, so a walk over
+/// every match converts positions in one pass over the subject.
+struct Utf16Cursor<'s> {
+  subject: &'s str,
+  byte: usize,
+  unit: usize,
+}
+
+impl<'s> Utf16Cursor<'s> {
+  fn new(subject: &'s str) -> Self {
+    Utf16Cursor { subject, byte: 0, unit: 0 }
+  }
+
+  /// The UTF-16 index of a byte offset; one at or after the last asked for costs only the bytes between.
+  fn utf16(&mut self, byte: usize) -> usize {
+    if byte < self.byte {
+      self.byte = 0;
+      self.unit = 0;
+    }
+    self.unit += self.subject[self.byte..byte].encode_utf16().count();
+    self.byte = byte;
+    self.unit
+  }
+
+  /// The byte offset of the UTF-16 index `unit`, `None` past the end or between the halves of a pair.
+  fn byte(&mut self, unit: usize) -> Option<usize> {
+    let mut at = 0;
+    let mut at16 = 0;
+    for c in self.subject.chars() {
+      if at16 >= unit {
+        break;
+      }
+      at16 += c.len_utf16();
+      at += c.len_utf8();
+    }
+    (at16 == unit).then(|| {
+      self.byte = at;
+      self.unit = at16;
+      at
+    })
+  }
+}
+
+#[cfg(test)]
+thread_local! {
+  static HANDOFFS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 #[cfg(test)]
 mod tests;

@@ -159,7 +159,9 @@ fn engines(c: &mut Criterion) {
       }
       Err(why) => eprintln!("{}: {} refuses the pattern: {why}", cell.name, snapfire_regex::ENGINE),
     }
-    if let Some(source) = cell.regex {
+    // walking every match rescans to the end from each start, so the regex crate finishes no walk over 1 MiB
+    let regex_hangs = cell.name.starts_with("I1") && cell.name.ends_with("1MiB");
+    if let Some(source) = cell.regex.filter(|_| !regex_hangs) {
       let re = regex::Regex::new(source).expect("the regex form compiles");
       group.bench_function("regex", |b| {
         b.iter(|| match cell.mode {

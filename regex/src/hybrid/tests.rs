@@ -35,6 +35,17 @@ fn a_nested_quantifier_compiles_and_answers_in_linear_time() {
 }
 
 #[test]
+fn every_match_on_the_regex_crate_costs_time_linear_in_the_subject() {
+  let subject = "12 ".repeat(300 * 1024);
+  let before = HANDOFFS.with(|n| n.get());
+  let all = compiled(r"\d+", "g").unwrap().all(&subject).unwrap();
+  assert_eq!(all.len(), 300 * 1024);
+  assert_eq!(HANDOFFS.with(|n| n.get()), before, "a walk that finds a match every few bytes stays on the regex crate");
+  let sticky = compiled(r"\d+ ", "y").unwrap();
+  assert_eq!(sticky.all(&subject).unwrap().len(), 300 * 1024, "a sticky walk follows each match from where the one before ended");
+}
+
+#[test]
 fn every_match_of_a_pattern_that_scans_to_the_end_takes_time_linear_in_the_subject() {
   let subject = "A".repeat(256 * 1024);
   let started = std::time::Instant::now();
