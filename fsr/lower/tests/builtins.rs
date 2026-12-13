@@ -208,8 +208,9 @@ fn a_regular_expression_lowers_and_one_past_the_caps_is_residue() {
   assert_eq!(builtin_of(&lowered("backref", "/(a)\\1/.test(params.slug)").unwrap()), snapfire_fsr_ir::ast::Builtin::RegexTest);
   assert_eq!(builtin_of(&lowered("lookahead", "params.slug.replace(/a(?=b)/, \"\")").unwrap()), snapfire_fsr_ir::ast::Builtin::Replace);
   assert_eq!(builtin_of(&lowered("sticky", "/a/y.test(params.slug)").unwrap()), snapfire_fsr_ir::ast::Builtin::RegexTest);
+  assert_eq!(builtin_of(&lowered("nested", "/(a+)+$/.test(params.slug)").unwrap()), snapfire_fsr_ir::ast::Builtin::RegexTest, "the hybrid engine runs a nested quantifier in linear time");
   for (tag, expr, says) in [
-    ("nested", "/(a+)+$/.test(params.slug)", "a nested quantifier"),
+    ("out_of_order", "/a{2,1}/.test(params.slug)", "a pattern JavaScript would not compile"),
     ("all_without_g", "params.slug.replaceAll(/a/, \"b\")", "without `g`"),
   ] {
     let err = lowered(tag, expr).unwrap_err();

@@ -1,0 +1,37 @@
+[package]
+name = "snapfire_regex"
+version = "0.1.0"
+include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/LICENSE"]
+description = "JavaScript regular expressions for a server, on linear-time engines with a budgeted backtracker or on regress"
+keywords = ["snapfire", "regex", "javascript", "ecmascript", "redos"]
+categories = ["text-processing"]
+
+edition = { workspace = true }
+authors = { workspace = true }
+license = { workspace = true }
+repository = "https://github.com/excsn/snapfire"
+homepage = "https://github.com/excsn/snapfire/tree/main/regex"
+readme = "README.md"
+
+[features]
+default = ["hybrid"]
+# The `regex` crate for each pattern it runs with JavaScript's meaning, a
+# linear-time engine for the other patterns without backreferences and a
+# backtracker with a step and memory budget for patterns with them.
+hybrid = ["dep:regex", "dep:regex-syntax", "dep:memchr"]
+# `regress` for every pattern, with no budget: a nested unbounded quantifier
+# is refused and the subject length is capped. Exclusive with `hybrid`.
+regress = ["dep:regress"]
+
+[dependencies]
+parking_lot = "0.13"
+memchr = { version = "2", optional = true }
+regex = { version = "1", optional = true }
+regex-syntax = { version = "0.8", optional = true }
+regress = { version = "0.12", default-features = false, features = ["std", "utf16"], optional = true }
+
+[dev-dependencies]
+proptest = "1"
+regress = { version = "0.12", default-features = false, features = ["std", "utf16"] }
+rquickjs = "0.15"
+serde_json = "1"

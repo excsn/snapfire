@@ -31,7 +31,7 @@ oxc_str = "0.160"
 oxc_syntax = "0.160"
 
 [dev-dependencies]
-snapfire_fsr_ir = { workspace = true, features = ["intl_compiled"] }
+snapfire_fsr_ir = { workspace = true, features = ["intl_compiled", "regex_hybrid"] }
 snapfire_time = { path = "../../time", version = "0.1.0", features = ["tz_compiled"] }
 snapfire_fsr_test_internal = { path = "../test_internal" }
 parking_lot = "0.13"

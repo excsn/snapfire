@@ -1,6 +1,6 @@
-//! A JavaScript pattern rewritten for the `regex` crate, whose engine runs in time linear in the subject, when the rewrite means exactly what JavaScript means. `None` leaves the pattern to the backtracking engine.
+//! A JavaScript pattern rewritten for the `regex` crate, whose engine runs in time linear in the subject, when the rewrite means exactly what JavaScript means. `None` leaves the pattern to the hybrid engine's own tiers.
 //!
-//! Left to the backtracker: backreferences, lookaround, property escapes, `v` set notation, a quantified atom that can match empty, a capture inside a quantified group, a case-insensitive letter outside ASCII without `u`, and `\w` or `\b` under `i` with `u`. Each of those matches differently in the two engines or not at all in `regex`.
+//! Left to them: backreferences, lookaround, property escapes, `v` set notation, a quantified atom that can match empty, a capture inside a quantified group, a case-insensitive letter outside ASCII without `u`, and `\w` or `\b` under `i` with `u`. Each of those matches differently in the two engines or not at all in `regex`.
 
 /// JavaScript's `\s`: WhiteSpace and LineTerminator.
 const SPACE: &str = r"\t\n\x{B}\x{C}\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}";

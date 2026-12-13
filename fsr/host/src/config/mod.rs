@@ -71,6 +71,8 @@ pub struct Config {
   pub crawl: Option<CrawlSection>,
   /// `[time] zones`: where `Date`'s local time reads its zone rules when the build holds both sources; absent means the compiled database.
   pub time_zones: Option<TimeZones>,
+  /// `[regex]`: the budget of one search by the backtracker the `regex_hybrid` engine runs patterns with backreferences on; absent means the defaults.
+  pub regex: Option<RegexSection>,
   /// `[desktop]`: the native window `fsr dev --desktop` and `fsr serve
   /// --desktop` open; the host reads none of it.
   pub desktop: Option<DesktopSection>,
@@ -1517,6 +1519,35 @@ pub struct VendorSection {
 /// `/docs`. `expose` lists the paths whose requests carry an `x-sf-request`
 /// token and whose trace that token reads back from `/__fsr/trace/{token}`.
 /// Empty exposes nothing; `fsr dev` exposes every path.
+/// The `[regex]` section. A search by the backtracker past either budget ends with an error. The `regex_regress` engine has no budget and reads none of it.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RegexSection {
+  /// Steps per instruction of the pattern per unit of the subject; 64 when absent.
+  pub step_factor: Option<u64>,
+  /// The most steps one search takes, whatever the subject's length; 100000000 when absent.
+  pub step_ceiling: Option<u64>,
+  /// The most bytes of backtracking frames one search holds; 67108864, 64 MiB, when absent.
+  pub stack_bytes: Option<u64>,
+}
+
+impl RegexSection {
+  /// The budget this section sets, the defaults filling what it leaves out.
+  pub fn limits(&self) -> snapfire_fsr_ir::jsregex::Limits {
+    let mut limits = snapfire_fsr_ir::jsregex::Limits::default();
+    if let Some(v) = self.step_factor {
+      limits.step_factor = v;
+    }
+    if let Some(v) = self.step_ceiling {
+      limits.step_ceiling = v;
+    }
+    if let Some(v) = self.stack_bytes {
+      limits.stack_bytes = usize::try_from(v).unwrap_or(usize::MAX);
+    }
+    limits
+  }
+}
+
 /// `[time] zones`: the time zone source the host reads, one the build holds through the `tz_compiled` or the `tz_system` feature.
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]

@@ -4,7 +4,7 @@ use crate::config::{Config, TimeZones};
 use crate::HostError;
 
 /// The features of the host's `stock` feature, which `fsr serve` and `fsr-server` are both built with.
-pub const STOCK: &[&str] = &["auth", "oidc", "passkey", "tera", "tls", "grpc", "graphql", "http", "share_cards", "tz_compiled", "tz_system"];
+pub const STOCK: &[&str] = &["auth", "oidc", "passkey", "tera", "tls", "grpc", "graphql", "http", "share_cards", "tz_compiled", "tz_system", "regex_hybrid"];
 
 /// One feature an application calls for and what in it calls for the feature.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,6 +15,8 @@ pub struct Need {
   pub because: String,
   /// What a crate can do in code instead of turning the feature on.
   pub instead: Option<Instead>,
+  /// Other features that answer the need as well as `feature` does.
+  pub or_features: &'static [&'static str],
 }
 
 /// What answers a need in code, in place of the feature.
@@ -39,17 +41,26 @@ impl Instead {
 
 impl Need {
   fn new(feature: &'static str, because: impl Into<String>) -> Self {
-    Self { feature, because: because.into(), instead: None }
+    Self { feature, because: because.into(), instead: None, or_features: &[] }
   }
 
   fn or(feature: &'static str, because: impl Into<String>, instead: Instead) -> Self {
-    Self { feature, because: because.into(), instead: Some(instead) }
+    Self { feature, because: because.into(), instead: Some(instead), or_features: &[] }
+  }
+
+  /// Whether a binary holding the features `held` answers this need.
+  pub fn met_by(&self, held: impl Fn(&str) -> bool) -> bool {
+    held(self.feature) || self.or_features.iter().any(|f| held(f))
   }
 }
 
 impl std::fmt::Display for Need {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    write!(f, "`{}` for {}", self.feature, self.because)
+    write!(f, "`{}`", self.feature)?;
+    for other in self.or_features {
+      write!(f, " or `{other}`")?;
+    }
+    write!(f, " for {}", self.because)
   }
 }
 
@@ -71,12 +82,14 @@ pub fn built(feature: &str) -> bool {
     "actix" => cfg!(feature = "actix"),
     "sites_reload" => cfg!(feature = "sites_reload"),
     "intl_compiled" => cfg!(feature = "intl_compiled"),
+    "regex_hybrid" => cfg!(feature = "regex_hybrid"),
+    "regex_regress" => cfg!(feature = "regex_regress"),
     _ => false,
   }
 }
 
-/// The features `config` and the files under its app directory call for. `draws_cards` is whether the plan holds a card image, which only the build or the loaded plan knows.
-pub fn needs(config: &Config, draws_cards: bool) -> Result<Vec<Need>, HostError> {
+/// The features `config` and the files under its app directory call for. `draws_cards` is whether the plan holds a card image and `uses_regex` whether it holds a regular expression, which only the build or the loaded plan knows.
+pub fn needs(config: &Config, draws_cards: bool, uses_regex: bool) -> Result<Vec<Need>, HostError> {
   let mut needs = Vec::new();
   if let Some(auth) = &config.auth {
     needs.push(Need::new("auth", "[auth]"));
@@ -103,6 +116,9 @@ pub fn needs(config: &Config, draws_cards: bool) -> Result<Vec<Need>, HostError>
   }
   if draws_cards {
     needs.push(Need::new("share_cards", "a card image the plan draws"));
+  }
+  if uses_regex {
+    needs.push(Need { or_features: &["regex_regress"], ..Need::new("regex_hybrid", "a regular expression the plan runs") });
   }
   for (name, client) in &config.clients {
     let document = client.document.clone().unwrap_or_else(|| format!("clients/{name}.openapi.json"));

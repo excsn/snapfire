@@ -14,7 +14,7 @@ repository = { workspace = true }
 readme = "README.md"
 
 [features]
-default = ["client_readable", "tz_compiled"]
+default = ["client_readable", "tz_compiled", "regex_hybrid"]
 # The IANA time zone database compiled into the binary, about 240 KiB, which
 # `Date`'s local time reads. Every host answers the same, slim containers
 # included. Either source may be on, or both, with `[time] zones` choosing.
@@ -22,6 +22,13 @@ tz_compiled = ["snapfire_fsr_ir/tz_compiled", "snapfire_time/tz_compiled"]
 # The host's own zoneinfo under `/usr/share/zoneinfo`, read when a zone is
 # first used.
 tz_system = ["snapfire_fsr_ir/tz_system", "snapfire_time/tz_system"]
+# The engine regular expressions run on; the two are exclusive. `regex_hybrid`
+# runs each pattern in linear time or, with backreferences, under the `[regex]`
+# budget. `regex_regress` runs every pattern on regress with no budget, refusing
+# nested unbounded quantifiers. With neither, a plan that holds a regular
+# expression does not build.
+regex_hybrid = ["snapfire_fsr_ir/regex_hybrid"]
+regex_regress = ["snapfire_fsr_ir/regex_regress"]
 # Every locale's data built into the binary, about 19 MB, which a host formats
 # from when its application has no `generated/locale.data`. Off, a host formats
 # only from the file `fsr build` cut for the application's locales.
@@ -60,7 +67,7 @@ graphql = ["snapfire_fsr_service/graphql"]
 # An OpenAPI contract called over HTTP. A mocked one needs no feature.
 http = ["snapfire_fsr_service/http"]
 # What the stock host carries, the one `fsr serve` runs in development and `fsr-server` in production, so the two boot the same applications. `features::STOCK` lists it.
-stock = ["auth", "oidc", "passkey", "tera", "tls", "grpc", "graphql", "http", "share_cards", "tz_compiled", "tz_system"]
+stock = ["auth", "oidc", "passkey", "tera", "tls", "grpc", "graphql", "http", "share_cards", "tz_compiled", "tz_system", "regex_hybrid"]
 
 [dependencies]
 fibre = "0.7"

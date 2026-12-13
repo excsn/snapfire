@@ -54,17 +54,6 @@ async fn without_u_a_pattern_sees_utf16_code_units() {
   assert!(err.contains("surrogate"), "a match that would split a surrogate pair is refused: {err}");
 }
 
-#[test]
-fn a_nested_unbounded_quantifier_is_refused_at_compile_time() {
-  for pattern in ["(a+)+$", "(a*)*b", r"(?:\s*\w+)*$", "(a|b+)+c", "((a+))+"] {
-    let err = jsregex::compiled(pattern, "").unwrap_err();
-    assert!(err.contains("a nested quantifier"), "{pattern}: {err}");
-  }
-  for pattern in [r"(\d+,)*\d+", r"(\d{2})+", "(ab)+", r"(?:\s*,\s*\w)+", "(a?)+", r"[(+]+"] {
-    assert!(jsregex::compiled(pattern, "").is_ok(), "{pattern} has a fixed atom in every repetition");
-  }
-}
-
 #[tokio::test]
 async fn a_pattern_or_a_subject_past_its_cap_is_refused() {
   let long = "a".repeat(jsregex::MAX_PATTERN + 1);

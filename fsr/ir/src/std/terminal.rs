@@ -162,8 +162,6 @@ fn wrap_ansi(_: &Ambient, args: &[Value]) -> Result<Value, Fail> {
 }
 
 
-use std::sync::OnceLock;
-
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -171,18 +169,15 @@ use unicode_width::UnicodeWidthStr;
 /// `ansi-regex` 6.1's pattern: CSI and OSC sequences, terminated by BEL, `ESC \` or ST.
 const ANSI: &str = r"[\u001B\u009B][[\]()#;?]*(?:(?:(?:(?:;[-a-zA-Z\d\/#&.:=?%@~_]+)*|[a-zA-Z\d]+(?:;[-a-zA-Z\d\/#&.:=?%@~_]*)*)?(?:\u0007|\u001B\|\u009C))|(?:(?:\d{1,4}(?:;\d{0,4})*)?[\dA-PR-TZcf-nq-uy=><~]))";
 
-fn ansi() -> &'static regress::Regex {
-  static RE: OnceLock<regress::Regex> = OnceLock::new();
-  RE.get_or_init(|| regress::Regex::new(ANSI).expect("ansi-regex compiles"))
-}
-
-/// `stripAnsi(s)`.
+/// `stripAnsi(s)`. A build without a regular expression engine leaves the escape codes in.
 pub fn strip(s: &str) -> String {
+  let Ok(found) = snapfire_regex::compiled(ANSI, "").and_then(|re| re.all(s)) else { return s.to_owned() };
   let mut out = String::with_capacity(s.len());
   let mut at = 0;
-  for found in ansi().find_iter(s) {
-    out.push_str(&s[at..found.start()]);
-    at = found.end();
+  for m in found {
+    let whole = m.whole();
+    out.push_str(&s[at..whole.start]);
+    at = whole.end;
   }
   out.push_str(&s[at..]);
   out

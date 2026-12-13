@@ -9409,13 +9409,40 @@ fn needs_names_each_feature_with_what_calls_for_it() {
   std::fs::create_dir_all(dir.join("routes/about")).unwrap();
   std::fs::write(dir.join("routes/about/page.tera"), "<p>about</p>").unwrap();
   let config = snapfire_fsr_host::config::Config::load(dir.join("app.toml")).unwrap();
-  let needs = snapfire_fsr_host::features::needs(&config, true).unwrap();
+  let needs = snapfire_fsr_host::features::needs(&config, true, false).unwrap();
   let named: Vec<String> = needs.iter().map(|need| need.to_string()).collect();
   for want in ["`tz_compiled` for [time] zones = \"compiled\"", "`grpc` for clients/stock.proto", "`graphql` for clients/ledger.graphql", "`tera` for routes/about/page.tera", "`share_cards` for a card image the plan draws"] {
     assert!(named.iter().any(|need| need == want), "{want} in {named:?}");
   }
   assert!(!named.iter().any(|need| need.contains("mocked")), "a mocked client calls for nothing: {named:?}");
   assert!(needs.iter().filter(|need| need.instead.is_some()).all(|need| ["grpc", "graphql", "http", "tera"].contains(&need.feature)));
+}
+
+/// A plan that holds a regular expression needs one of the two engines. Either one answers it.
+#[test]
+fn a_plan_with_a_regular_expression_needs_an_engine() {
+  let config = snapfire_fsr_host::config::Config::load(app_dir().join("app.toml")).unwrap();
+  let needs = snapfire_fsr_host::features::needs(&config, false, true).unwrap();
+  let need = needs.iter().find(|need| need.feature == "regex_hybrid").expect("a need for an engine");
+  assert_eq!(need.to_string(), "`regex_hybrid` or `regex_regress` for a regular expression the plan runs");
+  assert!(need.met_by(|feature| feature == "regex_regress"));
+  assert!(!need.met_by(|feature| feature == "tls"));
+  assert!(!snapfire_fsr_host::features::needs(&config, false, false).unwrap().iter().any(|need| need.feature == "regex_hybrid"));
+}
+
+#[test]
+fn regex_sets_the_backtracker_budget_and_refuses_what_it_does_not_take() {
+  let dir = app_dir();
+  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  std::fs::write(dir.join("app.toml"), format!("{toml}\n[regex]\nstep_factor = 8\nstep_ceiling = 1000\nstack_bytes = 4096\n")).unwrap();
+  assert!(Host::from(dir.join("app.toml")).is_ok());
+  assert_eq!(snapfire_fsr_ir::jsregex::limits(), snapfire_fsr_ir::jsregex::Limits { step_factor: 8, step_ceiling: 1000, stack_bytes: 4096 });
+  std::fs::write(dir.join("app.toml"), format!("{toml}\n[regex]\nsteps = 1\n")).unwrap();
+  let err = Host::from(dir.join("app.toml")).err().expect("refused").to_string();
+  assert!(err.contains("regex.steps is not a key"), "{err}");
+  std::fs::write(dir.join("app.toml"), format!("{toml}\n[regex]\nstep_factor = 0\n")).unwrap();
+  let err = Host::from(dir.join("app.toml")).err().expect("refused").to_string();
+  assert!(err.contains("regex.step_factor is 0"), "{err}");
 }
 
 /// A host built without a feature the configuration calls for refuses at boot, naming the feature and what calls for it. A client's transport is not asked of a host handed its services.

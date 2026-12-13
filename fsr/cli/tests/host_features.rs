@@ -23,7 +23,7 @@ fn project(tag: &str, cargo: Option<&str>) -> PathBuf {
 #[test]
 fn a_crate_whose_host_lacks_a_feature_the_configuration_calls_for_is_refused() {
   let root = project("lacks", Some(""));
-  let refused = snapfire_fsr_cli::features::check_with(&root.join("app"), false).err().map(|e| e.to_string()).unwrap_or_default();
+  let refused = snapfire_fsr_cli::features::check_with(&root.join("app"), false, false).err().map(|e| e.to_string()).unwrap_or_default();
   assert!(refused.contains("`tls` for [server.tls]") && refused.contains("Cargo.toml"), "{refused}");
   let _ = std::fs::remove_dir_all(&root);
 }
@@ -31,7 +31,7 @@ fn a_crate_whose_host_lacks_a_feature_the_configuration_calls_for_is_refused() {
 #[test]
 fn a_crate_whose_host_holds_the_feature_builds() {
   let root = project("holds", Some(", features = [\"tls\"]"));
-  let checked = snapfire_fsr_cli::features::check_with(&root.join("app"), false);
+  let checked = snapfire_fsr_cli::features::check_with(&root.join("app"), false, false);
   assert!(checked.is_ok(), "{:?}", checked.err().map(|e| e.to_string()));
   let _ = std::fs::remove_dir_all(&root);
 }
@@ -39,7 +39,19 @@ fn a_crate_whose_host_holds_the_feature_builds() {
 #[test]
 fn an_application_with_no_crate_is_checked_against_the_stock_host() {
   let root = project("stock", None);
-  let checked = snapfire_fsr_cli::features::check_with(&root.join("app"), true);
+  let checked = snapfire_fsr_cli::features::check_with(&root.join("app"), true, false);
   assert!(checked.as_ref().is_ok_and(|lines| lines.is_empty()), "{:?}", checked.err().map(|e| e.to_string()));
+  let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_plan_with_a_regular_expression_is_refused_by_a_host_without_an_engine() {
+  let root = project("no-engine", Some(", default-features = false, features = [\"tls\"]"));
+  let refused = snapfire_fsr_cli::features::check_with(&root.join("app"), false, true).err().map(|e| e.to_string()).unwrap_or_default();
+  assert!(refused.contains("`regex_hybrid` or `regex_regress` for a regular expression the plan runs"), "{refused}");
+  let _ = std::fs::remove_dir_all(&root);
+  let root = project("regress", Some(", default-features = false, features = [\"tls\", \"regex_regress\"]"));
+  let checked = snapfire_fsr_cli::features::check_with(&root.join("app"), false, true);
+  assert!(checked.is_ok(), "{:?}", checked.err().map(|e| e.to_string()));
   let _ = std::fs::remove_dir_all(&root);
 }

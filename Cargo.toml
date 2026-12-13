@@ -5,6 +5,7 @@ members = [
   "i18n",
   "i18n/datagen",
   "time",
+  "regex",
   "media",
   "sitemap",
   "tailwind",

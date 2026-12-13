@@ -597,11 +597,11 @@ impl HostBuilder {
     let attended = self.attended.take().or_else(crate::window::Attended::from_environment);
     let http2 = self.http2;
     let handed_services = self.services.is_some();
-    let needs = crate::features::needs(&self.artifact.config, false)?;
+    let needs = crate::features::needs(&self.artifact.config, false, false)?;
     // A template is checked once the evaluators are known, by `templates_answered`.
     let missing: Vec<&crate::features::Need> = needs
       .iter()
-      .filter(|need| !crate::features::built(need.feature))
+      .filter(|need| !need.met_by(crate::features::built))
       .filter(|need| match need.instead {
         Some(crate::features::Instead::Services) => !handed_services,
         Some(crate::features::Instead::Evaluator) => false,

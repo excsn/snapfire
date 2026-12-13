@@ -557,6 +557,32 @@ impl Config {
       }
     };
 
+    let regex: Option<RegexSection> = if store.path_exists("regex") || !store.key_paths_with_prefix(Some("regex")).is_empty() {
+      const KEYS: [&str; 3] = ["step_factor", "step_ceiling", "stack_bytes"];
+      for key in store.key_paths_with_prefix(Some("regex")) {
+        let name = key.strip_prefix("regex.").and_then(|rest| rest.split('.').next()).unwrap_or_default();
+        if !name.is_empty() && !KEYS.contains(&name) {
+          return Err(HostError::Config(at.clone(), format!("regex.{name} is not a key; [regex] takes step_factor, step_ceiling and stack_bytes")));
+        }
+      }
+      let mut json = serde_json::Map::new();
+      for key in KEYS {
+        if let Some(value) = store.get(&format!("regex.{key}")) {
+          json.insert(key.to_owned(), to_json(&value));
+        }
+      }
+      let section: RegexSection = serde_json::from_value(serde_json::Value::Object(json)).map_err(|e| HostError::Config(at.clone(), format!("regex: {e}")))?;
+      for (key, value) in [("step_factor", section.step_factor), ("step_ceiling", section.step_ceiling), ("stack_bytes", section.stack_bytes)] {
+        if value == Some(0) {
+          return Err(HostError::Config(at.clone(), format!("regex.{key} is 0, which ends every search before it starts")));
+        }
+      }
+      snapfire_fsr_ir::jsregex::set_limits(section.limits());
+      Some(section)
+    } else {
+      None
+    };
+
     let trace: Option<TraceSection> = if store.path_exists("trace") || !store.key_paths_with_prefix(Some("trace")).is_empty() {
       let mut json = serde_json::Map::new();
       for key in ["expose", "inline", "report"] {
@@ -1235,6 +1261,7 @@ impl Config {
       trace,
       crawl,
       time_zones,
+      regex,
       desktop,
       tools,
       pwa,
