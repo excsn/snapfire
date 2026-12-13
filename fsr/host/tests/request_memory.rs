@@ -138,6 +138,20 @@ async fn drive(host: &Host, kind: &Kind, from: usize, count: usize) {
   }
 }
 
+/// The heap's growth since `before`, given up to `SETTLE` to come under the limit. Some of what a request leaves is freed by background threads after it returns, later on a loaded machine: under fourteen busy cores the cached-page kind read 66 to 307 KiB straight after its requests and under the limit two seconds later.
+fn settled(before: isize) -> isize {
+  let started = std::time::Instant::now();
+  loop {
+    let grown = LIVE.load(Ordering::Relaxed) - before;
+    if grown <= GROWTH_LIMIT || started.elapsed() > SETTLE {
+      return grown;
+    }
+    std::thread::sleep(std::time::Duration::from_millis(20));
+  }
+}
+
+const SETTLE: std::time::Duration = std::time::Duration::from_secs(5);
+
 #[test]
 fn a_host_holds_no_more_after_thousands_of_requests_than_after_hundreds() {
   let dir = app_dir();
@@ -151,7 +165,7 @@ fn a_host_holds_no_more_after_thousands_of_requests_than_after_hundreds() {
     for kind in KINDS {
       let before = LIVE.load(Ordering::Relaxed);
       drive(&host, kind, WARM, COUNTED).await;
-      grown.push((kind.name, LIVE.load(Ordering::Relaxed) - before));
+      grown.push((kind.name, settled(before)));
     }
     grown
   });
