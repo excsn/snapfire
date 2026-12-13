@@ -80,7 +80,7 @@ export interface Payload {
 
 /** One row of a payload, by its tag. */
 export type Row =
-  | { tag: "V"; format: number; encoding: string }
+  | { tag: "V"; format: number; encoding: string; version: string | null }
   | { tag: "N"; tree: SfNode }
   | { tag: "G"; segments: Segment }
   | { tag: "H"; head: Head }
@@ -128,7 +128,7 @@ export function parseRow(line: string): Row {
   switch (tag) {
     case "V": {
       const v = JSON.parse(line.slice(2));
-      return { tag, format: v.fmt, encoding: v.enc };
+      return { tag, format: v.fmt, encoding: v.enc, version: typeof v.ver === "string" ? v.ver : null };
     }
     case "N":
       return { tag, tree: decodeNode(JSON.parse(line.slice(2))) };

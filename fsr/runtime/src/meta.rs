@@ -331,6 +331,8 @@ pub struct Head {
   /// has themes; the payload's eager `H` row carries both, null included, so
   /// a navigation sets or clears `<html data-sf-theme>` and `data-sf-scheme`.
   pub theme: Option<DocumentTheme>,
+  /// What the document loads, as one hash: a payload's `V` row carries it, so a browser holding a page another version rendered loads the next page whole.
+  pub version: Option<String>,
 }
 
 /// What a request decided for `<html data-sf-theme>` and `<html data-sf-scheme>`:
@@ -388,6 +390,7 @@ impl Head {
       head: Vec::new(),
       origin: None,
       theme: None,
+      version: None,
     }
   }
 
@@ -531,6 +534,7 @@ impl From<Node> for Head {
       head: Vec::new(),
       origin: None,
       theme: None,
+      version: None,
     }
   }
 }

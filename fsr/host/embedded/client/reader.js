@@ -60,7 +60,8 @@ export function parseRow(line) {
                 return {
                     tag,
                     format: v.fmt,
-                    encoding: v.enc
+                    encoding: v.enc,
+                    version: typeof v.ver === "string" ? v.ver : null
                 };
             }
         case "N":

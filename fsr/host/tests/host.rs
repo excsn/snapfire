@@ -326,6 +326,17 @@ async fn params_and_query_reach_a_lowered_loader() {
 }
 
 #[tokio::test]
+async fn a_payload_names_the_version_of_the_document_it_belongs_to() {
+  let (host, _) = host();
+  let html = host.render_to_string("/hello/norm", RenderMode::Html, SessionCell::default()).await.unwrap();
+  let payload = host.render_to_string("/hello/norm", RenderMode::Payload, SessionCell::default()).await.unwrap();
+  let meta = html.split("<meta name=\"sf-version\" content=\"").nth(1).and_then(|rest| rest.split('"').next()).unwrap_or_else(|| panic!("no version in {html}"));
+  assert_eq!(meta.len(), 16, "{meta}");
+  let v: serde_json::Value = serde_json::from_str(payload.lines().next().unwrap().strip_prefix("V ").unwrap()).unwrap();
+  assert_eq!(v["ver"], meta, "{payload}");
+}
+
+#[tokio::test]
 async fn a_body_over_the_limit_is_refused_before_anything_reads_it() {
   let (host, _) = host();
   let response = host

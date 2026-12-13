@@ -102,6 +102,7 @@ hyper-util = { version = "0.1", features = ["tokio", "server-auto"] }
 serde.workspace = true
 schemars = "1"
 sha2 = "0.11"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
 base64 = "0.23"
 serde_json.workspace = true
 thiserror = "2"

@@ -95,6 +95,7 @@ export type Row = {
     tag: "V";
     format: number;
     encoding: string;
+    version: string | null;
 } | {
     tag: "N";
     tree: SfNode;

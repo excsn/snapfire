@@ -1123,6 +1123,7 @@ Every page or payload response also carries the following.
 * On a mounted site's routes, the site's stylesheets and a `<script type="module">` for its entry in the head. The payload gets an `E` row naming the entry.
 * Each sheet the plan's `module-sheets` rows name for the request's layouts, page, fallbacks and error boundaries, when the bundle holds it, by its served URL. It is an owned `<link rel="stylesheet" data-sf-css>` in the head and an entry in the payload's `C` row. A component sheet no row names stays linked on every document.
 * The route pattern that served it: `<meta name="sf-route">` on a page and an `x-sf-route` header on a payload. The root `request` span records it as `route`.
+* The version of what the document loads, a hash of its stylesheets, import map, preloads and entry: `<meta name="sf-version">` on a page and `ver` in a payload's `V` row. It changes when a reload or a restart serves a document that loads anything else, and a browser holding the old document loads the next page whole.
 * On a path `[trace] report` lists, the request's trace id: `<meta name="sf-trace">` on a page and an `x-sf-trace` header on a payload.
 
 ### IslandBody and IslandStep

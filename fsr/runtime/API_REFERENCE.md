@@ -467,6 +467,7 @@ What one call produced. `#[non_exhaustive]`. `Debug` prints `tree`, `segments` a
 * `pub catalog: Option<String>`: the head's `catalog`.
 * `pub theme: Option<DocumentTheme>`: the head's `theme`.
 * `pub failed: Option<FailureKind>`: the kind the route's own page loader failed with. A layout or a slot failing leaves it `None`.
+* `pub version: Option<String>`: the head's `version`. `wire_stream` writes it as the `V` row's `ver`. `new` leaves it `None`.
 * `new(tree: Node, pending: Vec<PendingResolution>, segments: SegmentInfo, meta: Meta, contributions: Vec<Contribution>, store: Data, locale: Locale, entry: Option<String>, styles: Vec<String>, catalog: Option<String>, theme: Option<DocumentTheme>, failed: Option<FailureKind>) -> Self`: `rows` empty.
 
 ### PendingResolution
@@ -598,7 +599,7 @@ The parameter sets a route with a parameter is prerendered for.
 
 The shell's head slot: everything the host puts in the head, plus the defaults a segment's `Meta` overrides. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
 
-* `pub struct Head { pub title: String, pub template: Option<String>, pub description: Option<String>, pub rest: Node, pub entry: Option<String>, pub styles: Vec<String>, pub catalog: Option<String>, pub head: Vec<HeadEl>, pub origin: Option<String>, pub theme: Option<DocumentTheme> }`
+* `pub struct Head { pub title: String, pub template: Option<String>, pub description: Option<String>, pub rest: Node, pub entry: Option<String>, pub styles: Vec<String>, pub catalog: Option<String>, pub head: Vec<HeadEl>, pub origin: Option<String>, pub theme: Option<DocumentTheme>, pub version: Option<String> }`
 * `template`: how a segment's title is written. `{page}` is the segment's title and `{title}` the default, each filled once. Absent, a segment's title is written as given.
 * `entry`: a module the browser must load for this response's islands beyond the document's own entry. Carried as the `E` row.
 * `styles`: stylesheets this response needs beyond the document's own. Carried as the `C` row.

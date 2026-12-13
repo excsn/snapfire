@@ -227,7 +227,10 @@ impl PendingSet {
 pub fn wire_stream(assembly: Assembly) -> impl Stream<Item = String> + Send {
   let mut header = format!(
     "V {}\nN {}\n",
-    json!({ "fmt": FORMAT_VERSION, "enc": "json" }),
+    match &assembly.version {
+      Some(version) => json!({ "fmt": FORMAT_VERSION, "enc": "json", "ver": version }),
+      None => json!({ "fmt": FORMAT_VERSION, "enc": "json" }),
+    },
     node_to_row_json(&assembly.tree)
   );
   if let Some(theme) = &assembly.theme {

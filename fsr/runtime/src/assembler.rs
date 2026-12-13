@@ -320,12 +320,14 @@ pub struct Assembly {
   /// reached from the root along the `content` slots. A layout or a slot
   /// failing degrades its segment and leaves this `None`.
   pub failed: Option<FailureKind>,
+  /// The head's `version`, which the payload's `V` row carries.
+  pub version: Option<String>,
 }
 
 impl Assembly {
   #[allow(clippy::too_many_arguments)]
   pub fn new(tree: Node, pending: Vec<PendingResolution>, segments: SegmentInfo, meta: Meta, contributions: Vec<Contribution>, store: Data, locale: crate::ctx::Locale, entry: Option<String>, styles: Vec<String>, catalog: Option<String>, theme: Option<crate::meta::DocumentTheme>, failed: Option<FailureKind>) -> Self {
-    Self { tree, pending, segments, meta, rows: Vec::new(), contributions, store, locale, entry, styles, catalog, theme, failed }
+    Self { tree, pending, segments, meta, rows: Vec::new(), contributions, store, locale, entry, styles, catalog, theme, failed, version: None }
   }
 }
 
@@ -1352,6 +1354,7 @@ async fn assemble_in(
     catalog: head.catalog.clone(),
     theme: head.theme.clone(),
     failed,
+    version: head.version.clone(),
   })
 }
 

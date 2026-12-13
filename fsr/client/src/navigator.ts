@@ -655,6 +655,12 @@ function closeIntercept(path: string): boolean {
 let currentPath = "";
 /** The path the document is rooted at, which an intercept does not change: opening a drawer over the agent list puts `/settings` in the address bar while the page underneath is still `/agents`. */
 let documentPath = "";
+
+/** Whether a payload of `version` belongs to the version that rendered this document, the `sf-version` its head carries. A payload from another version may name modules and styles this document never mapped, so the page is loaded whole. Either side without a version is taken as the same. */
+function sameVersion(version: string | null): boolean {
+  const ours = typeof document === "undefined" ? null : document.head.querySelector('meta[name="sf-version"]')?.getAttribute("content") ?? null;
+  return version === null || ours === null || version === ours;
+}
 /** True while `current` is the sidecar the document shipped, which the fill script rewrites as streamed segments land; false once a payload has replaced it. */
 let documentSidecar = false;
 
@@ -768,6 +774,7 @@ async function eagerOf(rows: AsyncGenerator<string>): Promise<Eager | null> {
     const row = parseRow(line);
     switch (row.tag) {
       case "V":
+        if (!sameVersion(row.version)) return null;
         break;
       case "N":
         tree = row.tree;

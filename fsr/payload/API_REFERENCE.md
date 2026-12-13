@@ -258,7 +258,7 @@ The `p` field of a `c` row is the props map through `value_to_json`. Any form in
 
 | Line | Content | Written by |
 | --- | --- | --- |
-| `V` | `{"fmt": FORMAT_VERSION, "enc": "json"}` | `serialize_page` and the runtime stream writer |
+| `V` | `{"fmt": FORMAT_VERSION, "enc": "json"}`, and `"ver"` when the runtime stream writer has the document's version | `serialize_page` and the runtime stream writer |
 | `N` | the tree row | `serialize_page` and the runtime stream writer |
 | `G` | the segment sidecar for the navigator | `snapfire_fsr_runtime` |
 | `S` | a slot id, a space, then the row resolving it | `snapfire_fsr_runtime` |

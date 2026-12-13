@@ -386,6 +386,7 @@ A parsed response.
 
 * `format: number`: the `fmt` field of the `V` row.
 * `encoding: string`: the `enc` field of the `V` row.
+* `version: string | null`: the `ver` field of the `V` row, the version of the document the payload belongs to.
 * `tree: SfNode`: the `N` row.
 * `segments: Segment | null`: the `G` row.
 * `heads: Head[]`: the `H` rows in arrival order.
@@ -429,7 +430,7 @@ Each row is a tag character, a space, then its body, ended by a newline. The eag
 
 | Row | Body | Meaning |
 | --- | --- | --- |
-| `V` | `{"fmt":1,"enc":"json"}` | Format version and encoding |
+| `V` | `{"fmt":1,"enc":"json","ver":"<16 hex>"}` | Format version, encoding and the version of the document it belongs to |
 | `N` | one node row | The initial tree |
 | `G` | one segment object | The segment sidecar |
 | `H` | a `Head` object | What the route says about the document |

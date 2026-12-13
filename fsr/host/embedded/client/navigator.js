@@ -585,6 +585,10 @@ function closeIntercept(path) {
 }
 let currentPath = "";
 let documentPath = "";
+function sameVersion(version) {
+    const ours = typeof document === "undefined" ? null : document.head.querySelector('meta[name="sf-version"]')?.getAttribute("content") ?? null;
+    return version === null || ours === null || version === ours;
+}
 let documentSidecar = false;
 let pendingAnchor = null;
 let clickedAnchor = null;
@@ -682,6 +686,7 @@ async function eagerOf(rows) {
         const row = parseRow(line);
         switch(row.tag){
             case "V":
+                if (!sameVersion(row.version)) return null;
                 break;
             case "N":
                 tree = row.tree;

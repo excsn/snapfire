@@ -70,7 +70,13 @@ pub fn head(title: &str, styles: &[String], import_map: Option<&str>, preload: &
     head.push_str(&escape(entry));
     head.push_str("\"></script>");
   }
-  Head::new(title, Node::raw(head))
+  let version = format!("{:016x}", xxhash_rust::xxh3::xxh3_64(head.as_bytes()));
+  head.push_str("<meta name=\"sf-version\" content=\"");
+  head.push_str(&version);
+  head.push_str("\">");
+  let mut built = Head::new(title, Node::raw(head));
+  built.version = Some(version);
+  built
 }
 
 /// The request's trace token, which a page script reads to fetch the trace of
