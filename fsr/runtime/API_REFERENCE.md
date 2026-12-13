@@ -888,7 +888,20 @@ One module of the application's own Rust, reached from a body as `ctx.native.<na
 * `fn call_sync(&self, method: &str, args: ValueMap) -> Option<Result<Value, ServiceError>>`: a method the build read as `fn`, answered without a future. `None` for a method that is async or unknown. Defaults to `None`.
 * `fn name(&self) -> Option<&'static str>`: the name `fsr build` declares the module under, the struct's own in snake case or the one `#[native(name = "...")]` gives. Defaults to `None`.
 * `fn methods(&self) -> Option<&'static [&'static str]>`: every method a body may call, by the name it calls it under. `AppBuilder::build` refuses a plan calling a method not listed. Defaults to `None`, which leaves the method unchecked.
-* `#[native]` from `snapfire_fsr_macros` implements all four from an `impl` block. Only the methods the block declares `pub` are reachable.
+* `fn signature(&self, method: &str) -> Option<NativeSignature>`: how `method` is called. `AppBuilder::build` refuses a call that passes an argument the method does not take, leaves out one it requires or calls an async method with `native-sync`. Defaults to `None`, which leaves the call checked by name only.
+* `#[native]` from `snapfire_fsr_macros` implements all five from an `impl` block. Only the methods the block declares `pub` are reachable. An argument typed `Option<_>` is not required, the same test `fsr build` declares it optional by.
+
+### NativeSignature
+
+* `pub struct NativeSignature { pub params: &'static [NativeParam], pub is_async: bool }`. `Copy`, `PartialEq`, `Debug`.
+* `const fn new(params: &'static [NativeParam], is_async: bool) -> Self`
+
+### NativeParam
+
+One argument, by the name a body passes it under.
+
+* `pub struct NativeParam { pub name: &'static str, pub required: bool }`. `Copy`, `PartialEq`, `Debug`.
+* `const fn new(name: &'static str, required: bool) -> Self`
 
 ### Natives
 

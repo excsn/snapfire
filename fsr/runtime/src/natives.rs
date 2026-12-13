@@ -37,6 +37,40 @@ pub trait Native: Send + Sync {
   fn methods(&self) -> Option<&'static [&'static str]> {
     None
   }
+
+  /// How `method` is called: its arguments and whether it is async. `#[native]` answers it for every method. `None` leaves a call to it checked by name only.
+  fn signature(&self, method: &str) -> Option<NativeSignature> {
+    let _ = method;
+    None
+  }
+}
+
+/// One argument of a native method, by the name a body passes it under.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NativeParam {
+  pub name: &'static str,
+  /// Whether a call has to pass it: false for an `Option`.
+  pub required: bool,
+}
+
+impl NativeParam {
+  pub const fn new(name: &'static str, required: bool) -> Self {
+    Self { name, required }
+  }
+}
+
+/// What a body calling a native method has to agree with, which `build` checks every call in the plan against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NativeSignature {
+  pub params: &'static [NativeParam],
+  /// An `async fn`, which a call where nothing may suspend cannot reach.
+  pub is_async: bool,
+}
+
+impl NativeSignature {
+  pub const fn new(params: &'static [NativeParam], is_async: bool) -> Self {
+    Self { params, is_async }
+  }
 }
 
 /// `ctx.native`. Empty unless the host registered something and an unbound

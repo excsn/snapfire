@@ -59,6 +59,8 @@ pub enum BindError {
   UnknownNative { owner: String, module: String },
   #[error("`{owner}` calls `{method}` on native module `{module}`, which declares no such method")]
   UnknownNativeMethod { owner: String, module: String, method: String },
+  #[error("`{owner}` calls `{module}.{method}` in a way the linked method no longer takes: {reason}; rebuild against the crate the binary links")]
+  NativeCallMismatch { owner: String, module: String, method: String, reason: String },
   #[error("handler `{0}` is lowered by the plan file and bound in Rust; mark the Rust one as an override")]
   HandlerClaimed(String),
   #[error("handler `{0}` is marked an override but the plan lowers no such handler")]
@@ -1489,6 +1491,17 @@ impl AppBuilder {
   }
 }
 
+/// Why a call passing `args`, where nothing may suspend when `sync`, does not fit `signature`: an argument it does not take, one it requires left out, or an async method called synchronously.
+fn mismatch(signature: snapfire_fsr_runtime::NativeSignature, args: &[(String, Expr)], sync: bool) -> Option<String> {
+  if let Some((name, _)) = args.iter().find(|(name, _)| !signature.params.iter().any(|param| param.name == name.as_str())) {
+    return Some(format!("it passes `{name}`, which the method does not take"));
+  }
+  if let Some(param) = signature.params.iter().find(|param| param.required && !args.iter().any(|(name, _)| name.as_str() == param.name)) {
+    return Some(format!("it leaves out `{}`, which the method requires", param.name));
+  }
+  (sync && signature.is_async).then(|| "the method is async and the call is where nothing may wait".to_owned())
+}
+
 /// The first extension `body` calls that `extensions` does not hold.
 /// The first call in `body` that nothing registered answers.
 fn unanswered(owner: &str, body: &snapfire_fsr_ir::Body, extensions: &Extensions, natives: &snapfire_fsr_runtime::Natives) -> Option<BindError> {
@@ -1508,12 +1521,15 @@ fn unanswered_call(owner: &str, e: &Expr, extensions: &Extensions, natives: &sna
       let key = format!("{module}.{name}");
       (!extensions.contains(&key)).then(|| BindError::UnknownExtension { owner: owner.to_owned(), name: key })
     }
-    Expr::NativeCall { module, method, .. } => match natives.get(module) {
+    Expr::NativeCall { module, method, args, sync } => match natives.get(module) {
       None => Some(BindError::UnknownNative { owner: owner.to_owned(), module: module.clone() }),
-      Some(native) => native
-        .methods()
-        .filter(|declared| !declared.contains(&method.as_str()))
-        .map(|_| BindError::UnknownNativeMethod { owner: owner.to_owned(), module: module.clone(), method: method.clone() }),
+      Some(native) => {
+        if native.methods().is_some_and(|declared| !declared.contains(&method.as_str())) {
+          return Some(BindError::UnknownNativeMethod { owner: owner.to_owned(), module: module.clone(), method: method.clone() });
+        }
+        let signature = native.signature(method)?;
+        mismatch(signature, args, *sync).map(|reason| BindError::NativeCallMismatch { owner: owner.to_owned(), module: module.clone(), method: method.clone(), reason })
+      }
     },
     _ => None,
   }

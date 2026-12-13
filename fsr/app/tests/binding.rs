@@ -623,3 +623,52 @@ fn a_plan_calling_a_method_the_registered_module_lacks_refuses_to_start() {
 fn a_plan_calling_a_registered_native_method_starts() {
   App::from_manifest(NATIVES).unwrap().native_module(Arc::new(Text)).build().unwrap();
 }
+
+/// `text` with signatures, the way `#[native]` answers for a `fn set(&self, value: String, note: Option<String>)` and an `async fn flush(&self)`.
+struct Signed;
+
+impl snapfire_fsr_runtime::Native for Signed {
+  fn call(&self, _method: &str, _args: ValueMap) -> snapfire_fsr_runtime::BoxFuture<'static, Result<snapfire_fsr_core::Value, snapfire_fsr_runtime::ServiceError>> {
+    Box::pin(async { Ok(snapfire_fsr_core::Value::Null) })
+  }
+
+  fn name(&self) -> Option<&'static str> {
+    Some("text")
+  }
+
+  fn methods(&self) -> Option<&'static [&'static str]> {
+    Some(&["set", "flush"])
+  }
+
+  fn signature(&self, method: &str) -> Option<snapfire_fsr_runtime::NativeSignature> {
+    const SET: &[snapfire_fsr_runtime::NativeParam] = &[snapfire_fsr_runtime::NativeParam::new("value", true), snapfire_fsr_runtime::NativeParam::new("note", false)];
+    match method {
+      "set" => Some(snapfire_fsr_runtime::NativeSignature::new(SET, false)),
+      "flush" => Some(snapfire_fsr_runtime::NativeSignature::new(&[], true)),
+      _ => None,
+    }
+  }
+}
+
+fn calling(call: &str) -> Result<(), BindError> {
+  App::from_manifest(&format!("(plan 7)\n(action save lowered (body (ret {call})))\n")).unwrap().native_module(Arc::new(Signed)).build().map(|_| ())
+}
+
+#[test]
+fn a_native_call_that_fits_the_linked_method_s_signature_starts() {
+  calling(r#"(native-sync text set (value "x"))"#).unwrap();
+  calling(r#"(native-sync text set (value "x") (note "n"))"#).unwrap();
+  calling(r#"(native text set (value "x"))"#).unwrap();
+  calling("(native text flush)").unwrap();
+}
+
+#[test]
+fn a_native_call_that_no_longer_fits_the_linked_method_refuses_to_start_naming_what_differs() {
+  let refused = |call: &str| calling(call).unwrap_err().to_string();
+  let why = refused(r#"(native-sync text set (valu "x"))"#);
+  assert!(why.contains("`valu`") && why.contains("text.set") && why.contains("save"), "{why}");
+  let why = refused("(native-sync text set)");
+  assert!(why.contains("`value`") && why.contains("text.set"), "{why}");
+  let why = refused("(native-sync text flush)");
+  assert!(why.contains("text.flush") && why.contains("async"), "{why}");
+}

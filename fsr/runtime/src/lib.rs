@@ -36,7 +36,7 @@ pub use resolver::{Resolver, TableResolver};
 pub use response::{HttpResponse, REDIRECT_STATUSES, RESPONSE_TAG};
 pub use middleware::{drive_middleware, NextHandle, Passed, Target, REQUEST_TAG};
 pub use segments::{DefaultKeyer, SegmentInfo, SegmentKeyer};
-pub use natives::{FromNativeValue, IntoNativeValue, Native, NativeHandle, Natives, native_arg};
+pub use natives::{FromNativeValue, IntoNativeValue, Native, NativeHandle, NativeParam, NativeSignature, Natives, native_arg};
 pub use futures_util::future::BoxFuture;
 
 /// What a `#[native]` or `#[service]` type needs: each call's future owns a

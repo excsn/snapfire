@@ -20,6 +20,8 @@ struct Method {
   ident: syn::Ident,
   wire: String,
   args: Vec<(syn::Ident, String)>,
+  /// Whether each of `args` is required: false for an `Option`, the test `fsr build` declares the argument optional by.
+  required: Vec<bool>,
   is_async: bool,
   returns_unit: bool,
 }
@@ -54,6 +56,7 @@ pub fn native(attr: TokenStream, item: TokenStream) -> TokenStream {
       continue;
     }
     let mut args = Vec::new();
+    let mut required = Vec::new();
     let mut takes_self = false;
     for arg in &f.sig.inputs {
       match arg {
@@ -63,6 +66,7 @@ pub fn native(attr: TokenStream, item: TokenStream) -> TokenStream {
             return err(typed, "a native method's argument must be a plain name");
           };
           args.push((name.ident.clone(), camel(&name.ident.to_string())));
+          required.push(!matches!(&*typed.ty, syn::Type::Path(p) if p.path.segments.last().is_some_and(|s| s.ident == "Option")));
         }
       }
     }
@@ -76,6 +80,7 @@ pub fn native(attr: TokenStream, item: TokenStream) -> TokenStream {
       ident: f.sig.ident.clone(),
       wire: camel(&f.sig.ident.to_string()),
       args,
+      required,
       is_async: f.sig.asyncness.is_some(),
       returns_unit: matches!(f.sig.output, ReturnType::Default),
     });
@@ -121,6 +126,18 @@ pub fn native(attr: TokenStream, item: TokenStream) -> TokenStream {
   }
 
   let wires: Vec<&String> = methods.iter().map(|m| &m.wire).collect();
+  let signature_arms = methods.iter().map(|m| {
+    let wire = &m.wire;
+    let names = m.args.iter().map(|(_, key)| key);
+    let required = &m.required;
+    let is_async = m.is_async;
+    quote! {
+      #wire => {
+        const PARAMS: &[::snapfire_fsr_runtime::NativeParam] = &[#(::snapfire_fsr_runtime::NativeParam::new(#names, #required)),*];
+        ::std::option::Option::Some(::snapfire_fsr_runtime::NativeSignature::new(PARAMS, #is_async))
+      }
+    }
+  });
   let clone = quote_spanned! {ty.span()=> <#ty as ::std::clone::Clone>::clone(self) };
   let state = quote_spanned! {ty.span()=> const _: fn() = || { fn needs<T: ::snapfire_fsr_runtime::CallState>() {} needs::<#ty>(); }; };
   let expanded = quote! {
@@ -165,6 +182,13 @@ pub fn native(attr: TokenStream, item: TokenStream) -> TokenStream {
 
       fn methods(&self) -> ::std::option::Option<&'static [&'static str]> {
         ::std::option::Option::Some(&[#(#wires),*])
+      }
+
+      fn signature(&self, method: &str) -> ::std::option::Option<::snapfire_fsr_runtime::NativeSignature> {
+        match method {
+          #(#signature_arms)*
+          _ => ::std::option::Option::None,
+        }
       }
     }
   };

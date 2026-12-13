@@ -80,3 +80,25 @@ fn a_module_registered_under_a_name_it_does_not_declare_is_refused() {
   assert!(why.contains("`catalog`") && why.contains("`size_catalog`"), "{why}");
   Host::from(app().join("app.toml")).unwrap().native("catalog", Arc::new(SizeCatalog)).build().unwrap();
 }
+
+#[derive(Clone, Default)]
+pub struct Notes;
+
+#[native]
+impl Notes {
+  pub fn set_note(&self, note_text: String, pinned: Option<bool>) -> String {
+    format!("{note_text} {pinned:?}")
+  }
+
+  pub async fn flush(&self) {}
+}
+
+#[test]
+fn native_answers_each_method_s_arguments_by_wire_name_and_whether_it_is_async() {
+  let set = Notes.signature("setNote").expect("setNote is declared");
+  assert_eq!(set.params, &[snapfire_fsr_runtime::NativeParam::new("noteText", true), snapfire_fsr_runtime::NativeParam::new("pinned", false)]);
+  assert!(!set.is_async);
+  let flush = Notes.signature("flush").expect("flush is declared");
+  assert!(flush.params.is_empty() && flush.is_async);
+  assert_eq!(Notes.signature("set_note"), None);
+}
