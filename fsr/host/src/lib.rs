@@ -38,6 +38,7 @@ mod render;
 mod report;
 mod lifeline;
 mod held_port;
+mod contract;
 pub mod window;
 mod serve;
 mod taint;
@@ -122,6 +123,7 @@ pub use remote::ServiceSessionStore;
 pub use report::{Brief, CrawlReport, HostReport, SiteReport, TlsReport};
 pub use lifeline::{grant_line, LIFELINE};
 pub use held_port::{listener, tokio_listener, HANDOFF, LISTEN_FD};
+pub use contract::SHELL_BUILT_FILE;
 pub use serve::{HostService, shutdown_signal};
 pub use snapfire_fsr_core::ext::{self, Ambient, Catalogs, Fail, FailureKind, Reach};
 

@@ -49,7 +49,7 @@ The shell's middleware runs first on every path, with `request.site` naming the 
 
 ## What the shell and a site share
 
-Two typed things pass between them and neither is a runtime call. The shell's build writes `generated/shell.json`: every store key its loaders seed, typed as the browser reads it, the import map it serves and the exact version of each framework it vendors. A site names that file with `[site] shell` and its build writes `generated/shell.d.ts`, so a site reads the shell's store with the right type and imports React from the shell's URL rather than its own copy.
+Two typed things pass between them and neither is a runtime call. The shell's build writes `generated/shell.json`: every store key its loaders seed, typed as the browser reads it, the import map it serves and the exact version of each framework it vendors. A site names that file with `[site] shell` and its build writes `generated/shell.d.ts`, so a site reads the shell's store with the right type and imports React from the shell's URL rather than its own copy. The site's build also keeps a copy of the contract it read, `generated/shell.built.json`. When the shell mounts the site it checks that copy against its own contract and refuses the site if a store key it reads changed type or went away. It also refuses it if a framework moved to another version. The refusal names the key or the framework. Rebuilding the site against the current shell clears it.
 
 ```ts
 import { key } from "@snapfire/fsr/client/store";

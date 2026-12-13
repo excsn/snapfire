@@ -527,7 +527,7 @@ Crate-root constants: `PLAN_FILE = "generated/plan.sexp"`, `CONTRACTS_DIR = "gen
 * `pub fn is_terminal_app(app: &Path) -> bool`: whether the configuration beside `app` says `[app] runs = "terminal"`.
 * A terminal app lowers through `ComponentSet::for_terminal`, splits no page into an island and registers none. A component only a browser could render is `BuildError::BrowserOnlyInTerminal`.
 * With `options.site` set, the plan is `Manifest::namespaced`, every contract file is `Contract::namespaced`, the islands registry registers `<name>:<module>` and the generated call sites call `<name>:<action id>`. The generated TypeScript is written unprefixed.
-* With `site.shell` set, `generated/shell.d.ts` is written from the shell contract.
+* With `site.shell` set, `generated/shell.d.ts` is written from the shell contract and the contract itself is recorded at `snapfire_fsr_host::SHELL_BUILT_FILE`, `generated/shell.built.json`, which the shell checks at mount.
 * Without a site, `generated/shell.json` is written.
 * Before any route is lowered, every file under the source directories whose extension a plugin claims (`snapfire_compiler_wire::claimed`) is sent to that plugin in one describe batch.
 * Each description is handed to `ComponentSet::describe`.

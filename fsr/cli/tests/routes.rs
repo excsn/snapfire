@@ -871,6 +871,8 @@ fn a_shell_emits_its_contract_and_a_site_built_against_it_gets_the_declarations(
   options.site = Some(snapfire_fsr_cli::SiteOptions::new("billing".to_owned(), "/billing".to_owned()).shell(Some(shell.join("generated/shell.json"))));
   let built = build(&site, &options).unwrap();
   assert!(built.files.iter().all(|(n, _)| n != "generated/shell.json"), "a site emits no contract of its own");
+  let (_, recorded) = built.files.iter().find(|(n, _)| n == snapfire_fsr_host::SHELL_BUILT_FILE).expect("a site records the contract it was built against");
+  assert_eq!(serde_json::from_str::<serde_json::Value>(recorded).unwrap(), serde_json::from_str::<serde_json::Value>(contract).unwrap());
   let (_, declarations) = built.files.iter().find(|(n, _)| n == "generated/shell.d.ts").expect("a site gets the shell's declarations");
   assert!(declarations.contains("export interface ShellStore {\n  \"cart/count\": number;\n  \"session/who\": string;\n}"), "{declarations}");
   assert!(declarations.contains("export type ShellImport = \"@snapfire/fsr/client\" | \"react\";"), "{declarations}");

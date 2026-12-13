@@ -764,6 +764,7 @@ impl HostBuilder {
           format!("the artifact is the site `{}`", site.name),
         ));
       }
+      let contract_checked = crate::contract::fits(&config.app, &mount.artifact.config.app).map_err(|why| HostError::Mount(mount.name.clone(), why))?;
       if sites.iter().any(|s: &SiteTables| s.at == site.at)
         || taken
           .iter()
@@ -880,6 +881,7 @@ impl HostBuilder {
         hash: mount.hash.clone(),
         ignored,
         publishes,
+        contract_unchecked: !contract_checked,
       });
       let site_bundle = served_under(mount.artifact.config.bundle.as_ref(), config.dev());
       let (site_sheets, site_attributed) = route_sheets(&site_sheet_rows, mount.artifact.config.bundle.as_ref(), site_bundle);

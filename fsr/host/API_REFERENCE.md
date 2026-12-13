@@ -1180,6 +1180,7 @@ A site's artifact as a host mounts it.
 * `pub struct Mount { pub name: String, pub version: String, pub hash: String, pub allow_engine: bool, pub artifact: Artifact }`. `artifact.config.root`, `version` and `hash` reach the report.
 * `Mount::new(name: impl Into<String>, version: impl Into<String>, hash: impl Into<String>, allow_engine: bool, artifact: Artifact) -> Mount`.
 * At `build` a mount is refused with `HostError::Mount` when its configuration has no `[site]` or names another site, when its prefix is already served, when it carries engine-owned rows without `allow_engine` or when its bundle carries a server module.
+* A mount is also refused when the site no longer fits the shell contract it was built against. The site's build records that contract at `SHELL_BUILT_FILE`, `generated/shell.built.json` under its app. Every store key it records has to be in the shell's own `generated/shell.json` with the same type. Every framework it records has to be at the same version. The refusal names the key or the framework and both values. A site or a shell with no contract on disk mounts unchecked and its report row says so.
 * A mounted site's routes and intercepts are nested under the shell's `routes/layout.tsx#default`. When the shell has none, they are nested under the document. Their ids are renumbered.
 * Its sources, actions, components and handlers join the shell's tables. Its contract is merged.
 * Its clients register under `<name>:<client>` with their bearer keys.
@@ -1282,7 +1283,8 @@ What the host bound. `Display` prints the full report and `brief` prints what ne
 
 ### SiteReport
 
-* `pub struct SiteReport { pub name: String, pub at: String, pub artifact: PathBuf, pub version: String, pub hash: String, pub ignored: Vec<String>, pub publishes: Vec<(String, usize)> }`: one mounted site. `publishes` is each collection the site publishes with its number of entries.
+* `pub struct SiteReport { pub name: String, pub at: String, pub artifact: PathBuf, pub version: String, pub hash: String, pub ignored: Vec<String>, pub publishes: Vec<(String, usize)>, pub contract_unchecked: bool }`: one mounted site. `publishes` is each collection the site publishes with its number of entries.
+* `contract_unchecked`: the site mounted without its shell contract being checked, since it records none. The brief report lists it.
 * `ignored`: the site's configuration the shell did not take. It holds `static <route>` for a root outside the prefix or one the shell serves. It holds `session`, `auth`, `locales` and `cache` when the site set them.
 
 ### CrawlReport

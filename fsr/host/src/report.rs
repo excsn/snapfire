@@ -121,6 +121,8 @@ pub struct SiteReport {
   pub ignored: Vec<String>,
   /// Each collection the site publishes with how many entries it holds.
   pub publishes: Vec<(String, usize)>,
+  /// The site or the shell has no shell contract on disk, so the site mounted unchecked: one built by an fsr that records none.
+  pub contract_unchecked: bool,
 }
 
 /// The rows of a [`HostReport`] that need attention, [`HostReport::brief`].
@@ -151,6 +153,9 @@ impl std::fmt::Display for Brief<'_> {
     }
     for site in report.sites.iter().filter(|site| !site.ignored.is_empty()) {
       writeln!(f, "{:<9} {:<22} ignored [{}], the shell's", "sites", site.name, site.ignored.join(", "))?;
+    }
+    for site in report.sites.iter().filter(|site| site.contract_unchecked) {
+      writeln!(f, "{:<9} {:<22} mounted without checking the shell contract it was built against; it records none", "sites", site.name)?;
     }
     if let Some(dir) = report.prerender.as_ref().filter(|_| report.prerender_stale) {
       for pattern in report.app.prerenderable.iter().chain(&report.app.prerenderable_anonymous) {

@@ -1116,6 +1116,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
         let differ: Vec<String> = own.iter().filter(|(k, v)| shell_contract.imports.get(*k).is_some_and(|theirs| theirs != *v)).map(|(k, _)| k.clone()).collect();
         report.shell = Some((path.display().to_string(), shell_contract.store.len(), shell_contract.imports.len(), differ));
         files.push(("generated/shell.d.ts".to_owned(), shell_contract.declarations()));
+        files.push((snapfire_fsr_host::SHELL_BUILT_FILE.to_owned(), serde_json::to_string_pretty(shell_contract).expect("a shell contract serializes") + "\n"));
       }
     }
   }
