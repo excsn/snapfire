@@ -430,6 +430,9 @@ pub struct ShellSection {
   /// How often the row and the table are reread, such as `5s`; absent, only `SIGHUP` reloads the shell.
   #[serde(default)]
   pub poll: Option<String>,
+  /// Where a version the cache under `root` lacks is fetched from, read like `[sites] store`.
+  #[serde(default)]
+  pub store: Option<String>,
 }
 
 /// `[sites.<name>]`: `artifact`, `name@version` under the root or a path,

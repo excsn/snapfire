@@ -503,3 +503,21 @@ fn a_site_archive_is_refused_as_a_shell() {
   assert!(why.contains("not a shell"), "{why}");
   assert!(!site.join("shells/portal/1.0.0").exists());
 }
+
+#[test]
+fn a_shell_install_pins_the_hash_in_the_file_that_holds_the_shell_row() {
+  let (shell, site) = shell_and_site("shell-pin");
+  let row = "[shell]\nartifact = \"portal@1.0.0\"\nroot = \"shells\"\n";
+  let text = std::fs::read_to_string(site.join("app.toml")).unwrap().replace(row, "");
+  std::fs::create_dir_all(site.join("config")).unwrap();
+  std::fs::write(site.join("config/app.toml"), text).unwrap();
+  std::fs::remove_file(site.join("app.toml")).unwrap();
+  std::fs::write(site.join("config/local.toml"), row).unwrap();
+  let packed = sites::pack(&shell, "1.0.0", Some(&shell.parent().unwrap().to_path_buf())).unwrap();
+  let done = sites::install(&site, &packed.out, None, None, true, None).unwrap_or_else(|e| panic!("{e}"));
+  let pinned = done.pinned.expect("pinned");
+  assert_eq!(pinned.name, "shell");
+  let local = std::fs::read_to_string(site.join("config/local.toml")).unwrap();
+  assert!(local.contains(&format!("hash = \"{}\"", done.installed.hash)), "{local}");
+  assert!(!std::fs::read_to_string(site.join("config/app.toml")).unwrap().contains("hash"));
+}

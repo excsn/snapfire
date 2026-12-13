@@ -129,7 +129,16 @@ pub fn hash_dir(dir: &Path) -> Result<String, ArtifactError> {
 /// project root, or an HTTP store for a URL, carrying the header
 /// [`STORE_HEADER_ENV`] holds. `None` when the table names none.
 pub fn store_of(config: &Config) -> Result<Option<Box<dyn Store>>, SitesError> {
-  let Some(named) = config.sites.as_ref().and_then(|s| s.store.as_deref()) else {
+  store_named(config, config.sites.as_ref().and_then(|s| s.store.as_deref()))
+}
+
+/// The store `[shell] store` names, read the same way as `[sites] store`.
+pub fn shell_store_of(config: &Config) -> Result<Option<Box<dyn Store>>, SitesError> {
+  store_named(config, config.shell.as_ref().and_then(|s| s.store.as_deref()))
+}
+
+fn store_named(config: &Config, named: Option<&str>) -> Result<Option<Box<dyn Store>>, SitesError> {
+  let Some(named) = named else {
     return Ok(None);
   };
   if named.starts_with("http://") || named.starts_with("https://") {
@@ -378,7 +387,14 @@ fn shell_of(config: &Config) -> Result<PathBuf, SitesError> {
         (spec.to_owned(), row.version.clone(), row.hash.clone())
       }
     };
-    (config.root.join(root).join(name).join(version), table_hash)
+    let cache = Cache::new(config.root.join(root));
+    if !cache.holds(&name, &version) {
+      if let Some(store) = shell_store_of(config)? {
+        let installed = cache.install(store.as_ref(), &name, &name, &version, None).map_err(|e| refused(e.to_string()))?;
+        tracing::info!(target: "fsr::sites", "fetched the shell {name}@{version} from {} into {}", store.describe(), installed.path.display());
+      }
+    }
+    (cache.path(&name, &version), table_hash)
   };
   if !dir.is_dir() {
     return Err(refused(format!("{} is not a directory", dir.display())));

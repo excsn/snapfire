@@ -47,6 +47,7 @@ Resolves, hashes, installs, mounts and watches the `[sites]` table of a shell's 
   * [`watch_shell`](#watch_shell)
   * [`shell_table_of`](#shell_table_of)
   * [`shell_poll_of`](#shell_poll_of)
+  * [`shell_store_of`](#shell_store_of)
 * [8. Serving](#8-serving)
   * [`serve::project_root`](#serveproject_root)
   * [`serve::host_of`](#servehost_of)
@@ -295,11 +296,11 @@ Installed versions at `<root>/<name>/<version>`.
 
 ## 7. A Site's Own Process
 
-A site with a `[shell]` row runs in a process of its own under a shell published as an artifact. `[shell]` takes `artifact`, `hash` as the pin, `root`, `table` and `poll`. `artifact` is `name@version` under `root`, a path against the project root or a bare name whose version `table` names. `table` is a path or a URL, read like `[sites] table`.
+A site with a `[shell]` row runs in a process of its own under a shell published as an artifact. `[shell]` takes `artifact`, `hash` as the pin, `root`, `table`, `poll` and `store`. `artifact` is `name@version` under `root`, a path against the project root or a bare name whose version `table` names. `table` is a path or a URL, read like `[sites] table`.
 
 ### under_shell
 
-* `under_shell(site_root: &Path) -> Result<HostBuilder, SitesError>`: the shell the site's `[shell]` names with the site mounted under it. Refuses a directory that is missing, a manifest whose format this build does not read, an artifact of kind `Site` and content that does not match the pin. Building it checks the site against the shell's contract.
+* `under_shell(site_root: &Path) -> Result<HostBuilder, SitesError>`: the shell the site's `[shell]` names with the site mounted under it. A `name@version` the cache under `shell.root` lacks is fetched from `shell.store` first, verified as `Cache::install` verifies. Refuses a directory that is missing, a manifest whose format this build does not read, an artifact of kind `Site` and content that does not match the pin. Building it checks the site against the shell's contract.
 * The caller adds the site's natives and services to the builder.
 
 ### reload_shell
@@ -318,6 +319,10 @@ A site with a `[shell]` row runs in a process of its own under a shell published
 ### shell_poll_of
 
 * `shell_poll_of(config: &Config) -> Option<Duration>`: `shell.poll`, parsed.
+
+### shell_store_of
+
+* `shell_store_of(config: &Config) -> Result<Option<Box<dyn Store>>, SitesError>`: the store `shell.store` names, built like `store_of` builds `[sites] store`, the `STORE_HEADER_ENV` header included.
 
 ## 8. Serving
 

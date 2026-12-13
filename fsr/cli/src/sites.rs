@@ -463,9 +463,10 @@ pub fn install(shell: &Path, archive: &Path, name: Option<&str>, keep: Option<us
     Some(row) => row.artifact == spec,
     None => config.sites.as_ref().and_then(|section| section.mounts.get(&name)).is_some_and(|mount| mount.artifact.as_deref() == Some(spec.as_str())),
   };
-  let pinned = match pin_it && names_it && wants == snapfire_fsr_sites::artifact::ArtifactKind::Site {
-    true => pin(shell, Some(&name), layer)?.into_iter().next(),
-    false => None,
+  let pinned = match (pin_it && names_it, wants) {
+    (true, snapfire_fsr_sites::artifact::ArtifactKind::Site) => pin(shell, Some(&name), layer)?.into_iter().next(),
+    (true, snapfire_fsr_sites::artifact::ArtifactKind::Shell) => Some(pin_shell(&config, &installed, layer)?),
+    (false, _) => None,
   };
   Ok(Installation { installed, kind: wants, named: names_it, pinned })
 }
@@ -528,6 +529,26 @@ pub fn pin(shell: &Path, only: Option<&str>, layer: Option<&str>) -> Result<Vec<
     pinned.push(entry);
   }
   Ok(pinned)
+}
+
+/// Writes the hash of the shell `installed` placed into the `[shell]` row, in the last file on the ladder that declares `[shell]`, or into `config/<layer>.toml` when `layer` is given.
+fn pin_shell(config: &Config, installed: &snapfire_fsr_sites::Installed, layer: Option<&str>) -> Result<Pinned, BuildError> {
+  let row = config.shell.as_ref().ok_or_else(|| refuse(format!("{} has no [shell]", config.root.display())))?;
+  let file = match layer {
+    Some(layer) => layer_file(config, layer)?,
+    None => config
+      .sources
+      .iter()
+      .rev()
+      .find(|file| std::fs::read_to_string(file).ok().and_then(|text| text.parse::<toml::Table>().ok()).is_some_and(|table| table.contains_key("shell")))
+      .cloned()
+      .ok_or_else(|| refuse(format!("no configuration file under {} declares [shell]", config.root.display())))?,
+  };
+  let entry = Pinned { name: "shell".to_owned(), hash: installed.hash.clone(), was: row.hash.clone(), artifact: installed.path.clone(), file: file.clone() };
+  if entry.moved() {
+    set_key(&file, "shell", "hash", &installed.hash, layer.is_some())?;
+  }
+  Ok(entry)
 }
 
 /// `config/<layer>.toml` for a pin: a plain name on the ladder, never `app`,

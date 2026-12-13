@@ -711,11 +711,12 @@ One `[[auth.methods]]` entry.
 
 `[shell]`: the shell a site's own process runs under, as an artifact. `Config::shell` carries it. A site mounted in its shell's process and a shell have none.
 
-* `pub struct ShellSection { pub artifact: String, pub hash: Option<String>, pub root: Option<String>, pub table: Option<String>, pub poll: Option<String> }`, `#[non_exhaustive]`.
+* `pub struct ShellSection { pub artifact: String, pub hash: Option<String>, pub root: Option<String>, pub table: Option<String>, pub poll: Option<String>, pub store: Option<String> }`, `#[non_exhaustive]`.
 * `artifact`: `name@version` under `root`, a path against the project root or a bare name whose version `table` names.
 * `hash`: pins the content hash. A table row's hash pins it when this is absent.
 * `table`: a path against the project root or an `http(s)` URL, a TOML document of `[<name>] version, hash` like `[sites] table`.
 * `poll`: a duration. Absent, only `SIGHUP` moves the shell.
+* `store`: a directory of archives or an `http(s)` URL that a version the cache under `root` lacks is fetched from, verified before it is renamed into place, like `[sites] store`.
 * Any other key is refused at load.
 
 ### DirsSection

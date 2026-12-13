@@ -176,3 +176,16 @@ async fn a_shell_table_move_is_taken_on_the_shell_poll() {
   assert!(took, "{:?}", patterns(&host));
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn a_shell_the_cache_lacks_is_fetched_from_the_shell_store() {
+  let root = dir("store");
+  let shell_dir = shell(&root, "Portal");
+  let site_dir = site(&root, "[shell]\nartifact = \"portal@1.0.0\"\nroot = \"shells\"\nstore = \"store\"\n");
+  std::fs::create_dir_all(site_dir.join("store")).unwrap();
+  snapfire_fsr_sites::pack(&shell_dir, "1.0.0", &site_dir.join("store/portal-1.0.0.tar.gz")).unwrap();
+  let host = snapfire_fsr_sites::under_shell(&site_dir).unwrap_or_else(|e| panic!("{e}")).build().unwrap_or_else(|e| panic!("{e}"));
+  assert!(patterns(&host).contains(&"/billing/invoices".to_owned()));
+  assert!(site_dir.join("shells/portal/1.0.0/app/generated/plan.sexp").is_file());
+  std::fs::remove_dir_all(&root).unwrap();
+}
