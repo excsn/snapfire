@@ -15,7 +15,7 @@ let host = Host::from(".")?.build()?;
 let report = host.reload()?;
 ```
 
-That is enough for a host built from a configuration alone, which `fsr serve` is. A Rust binary that added services, a store, an evaluator or a mount by hand cannot be rebuilt by a reread, since the reread would drop them; it gives the builder a reloader, a builder for the application as it now stands with those added again. `reload_with` takes such a builder made on the spot.
+A Rust binary that added services, natives, a store or an evaluator reloads the same way. The host keeps everything the builder was given beyond the configuration and installs the same objects again on the rebuilt tables, in the order they were given. A binary that mounted a site by hand gives the builder a reloader, a builder for the application as it now stands. `reload_with` takes such a builder made on the spot.
 
 ## What is refused
 

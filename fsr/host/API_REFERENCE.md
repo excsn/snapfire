@@ -804,9 +804,9 @@ A built application as the host reads it.
   * `services_over` leaves it in place.
   * The report lists it as a `services` row of kind `rust` with the Rust type's path.
 * `session_store(self, store: Arc<dyn SessionStore>) -> Self`
-* `csrf(self, scheme: Arc<dyn CsrfScheme>) -> Self`: the CSRF scheme, in place of the one `session.csrf_scheme` names. A builder given one cannot be rebuilt by a sites reload.
-* `codec(self, codec: Arc<dyn CookieCodec>) -> Self`: the cookie codec, in place of `HmacCodec` over the configuration's keys. `key` and `previous_keys` then feed only a `derived` scheme. A builder given one cannot be rebuilt by a sites reload.
-* `keyring(self, ring: Arc<Keyring>) -> Self`: the ring the stock codec and a `derived` scheme sign with, in place of one built from `key` and `previous_keys`. A reload leaves it alone. A builder given one cannot be rebuilt by a sites reload.
+* `csrf(self, scheme: Arc<dyn CsrfScheme>) -> Self`: the CSRF scheme, in place of the one `session.csrf_scheme` names. A reload installs the same scheme again.
+* `codec(self, codec: Arc<dyn CookieCodec>) -> Self`: the cookie codec, in place of `HmacCodec` over the configuration's keys. `key` and `previous_keys` then feed only a `derived` scheme. A reload installs the same codec again.
+* `keyring(self, ring: Arc<Keyring>) -> Self`: the ring the stock codec and a `derived` scheme sign with, in place of one built from `key` and `previous_keys`. A reload leaves it alone and installs the same ring again.
 * `http2(self, on: bool) -> Self`: overrides `server.http2`.
 * `every_locale(self) -> Self`: the host formats from every locale's data, built in by `intl_compiled`, and leaves `generated/locale.data` unread.
 * `topics<F>(self, rule: F) -> Self where F: Fn(&str, &SessionCell, Option<&Identity>) -> bool + Send + Sync + 'static`: who may follow which topic on `/_sf/live` and `/_sf/socket`.
@@ -922,16 +922,14 @@ The running host: the tables a request reads and the sessions, which outlive a r
 
 * `reload(&self) -> Result<Arc<HostReport>, HostError>`: rebuilds the tables, checks them as `build` does and swaps them in. A request in flight finishes on the tables it started with. Calls `changed` on success.
   * With a `reloader`, the builder it returns is the rebuild.
-  * Without one, the artifact is read again through the loader `Host::from` kept and the `sites_mounter` runs over the builder.
+  * Without one, the artifact is read again through the loader `Host::from` kept. Everything the builder was given beyond the artifact is installed again in the order it was given, the same objects: services, natives, extensions, sources, actions, handlers, a session store, a scheme, a codec, a ring, an evaluator, an identity provider and a prerendered directory. Then the `sites_mounter` runs over the builder.
   * `HostError::Value("reload", ..)` when the host was built from an `Artifact` in memory.
-  * `HostError::Value("reload", ..)` when its builder was given services, a session store, a CSRF scheme, an evaluator, an identity provider or a prerendered directory.
-  * `HostError::Value("reload", ..)` when anything was registered on the app by hand.
   * `HostError::Value("reload", ..)` when a `Mount` was given by hand with no `sites_mounter`.
   * `HostError::Value("session", ..)` when the new `[session]` differs from the running one, keys aside.
   * A changed `key` or `previous_keys` is applied to the running ring with `Keyring::replace` when the host built the ring itself.
 * `reload_sites(&self) -> Result<Arc<HostReport>, HostError>`: rebuilds the tables with the sites read again and the shell exactly as it booted. Only the artifacts the `[sites]` table names are read.
   * Needs a `sites_mounter`. `HostError::Value("sites.reload", ..)` without one.
-  * `HostError::Value("sites.reload", ..)` when the builder was given any of the things that block `reload`.
+  * Everything the builder was given beyond the shell's artifact is installed again on the rebuilt shell, as for `reload`, so a shell with natives or services of its own reloads its sites.
 * `reload_with(&self, builder: HostBuilder) -> Result<Arc<HostReport>, HostError>`: `reload` over a builder the caller made.
 * `async fn reload_checked(&self)`, `async fn reload_sites_checked(&self)` and `async fn reload_with_checked(&self, builder: HostBuilder)`, each `-> Result<Arc<HostReport>, HostError>`: the same three with every probe run over the candidate before the swap.
   * The probes, in order: each warmable source loaded once, a document for every path the routes that read nothing of the request answer, each `paths` set of a pattern with a parameter, each mounted site's `[site] probe` list, then every `reload_check`.

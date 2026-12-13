@@ -108,6 +108,13 @@ impl IntoPlan for Plan {
   }
 }
 
+/// A plan already resolved, so a caller that holds one can hand the same plan over again.
+impl IntoPlan for Result<PlanNode, BindError> {
+  fn into_plan(self) -> Result<PlanNode, BindError> {
+    self
+  }
+}
+
 impl IntoPlan for PlanNode {
   fn into_plan(self) -> Result<PlanNode, BindError> {
     Ok(self)

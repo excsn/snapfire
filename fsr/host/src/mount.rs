@@ -516,18 +516,17 @@ impl Host {
   /// `[session]` is refused.
   ///
   /// With a reloader, the builder it returns is the rebuild. Without one the
-  /// artifact is read again through the loader `Host::from` kept and the
-  /// sites mounter runs over it, which is enough for a host built from a
-  /// configuration alone; a host given services, a store, a scheme, an
-  /// evaluator, an identity provider, a prerendered directory or a mount by
-  /// hand needs a reloader that adds those again.
+  /// artifact is read again through the loader `Host::from` kept, everything
+  /// the builder was given beyond it is installed again, the same objects in
+  /// the same order, and the sites mounter runs over it. A host given a mount
+  /// by hand needs a reloader.
   pub fn reload(&self) -> Result<Arc<HostReport>, HostError> {
     let builder = self.rebuilt()?;
     self.reload_with(builder)
   }
 
   /// The builder `reload` rebuilds from: the reloader's, else the artifact
-  /// read again through the loader with the sites mounted over it.
+  /// read again through the loader with what the builder was given installed again and the sites mounted over it.
   fn rebuilt(&self) -> Result<HostBuilder, HostError> {
     if let Some(reloader) = &self.reloader {
       return reloader();
@@ -536,17 +535,12 @@ impl Host {
     let loader = self.loader.as_ref().ok_or_else(|| {
       refuse("the host was built from an artifact in memory, so there is nothing to reread; `HostBuilder::reloader` names how to rebuild")
     })?;
-    if !self.rebuildable {
-      return Err(refuse(
-        "the host was built with more than a configuration, so rereading the artifact cannot rebuild it; `HostBuilder::reloader` names how",
-      ));
-    }
     if self.mounted && self.sites_mounter.is_none() {
       return Err(refuse(
         "the host was given a mount by hand, which rereading the artifact would drop; `HostBuilder::reloader` names how to rebuild",
       ));
     }
-    let mut builder = Host::from(loader.clone())?;
+    let mut builder = Host::from(loader.clone())?.replay(&self.carried);
     if let Some(mounter) = &self.sites_mounter {
       builder = mounter(builder)?;
     }
@@ -563,11 +557,10 @@ impl Host {
   /// tables are rebuilt whole and checked the way a boot checks them, a refused
   /// rebuild leaves the running tables serving and the swap is atomic.
   ///
-  /// Needs [`HostBuilder::sites_mounter`]. A host whose builder installed
-  /// services, a session store, a CSRF scheme, an evaluator, an identity
-  /// provider or a prerendered directory or registered anything on the app by
-  /// hand has none, since those cannot be rebuilt from the shell's artifact;
-  /// such a host reloads through a reloader instead.
+  /// Needs [`HostBuilder::sites_mounter`]. Whatever the builder was given beyond
+  /// the shell's artifact, services, natives, a session store, a scheme, an
+  /// evaluator and the rest, is installed again on the rebuilt shell: the same
+  /// objects in the same order.
   pub fn reload_sites(&self) -> Result<Arc<HostReport>, HostError> {
     let builder = self.sites_rebuilt()?;
     self.reload_with(builder)
@@ -581,12 +574,8 @@ impl Host {
       .sites_mounter
       .as_ref()
       .ok_or_else(|| refuse("no sites_mounter; `HostBuilder::sites_mounter` names how to mount them"))?;
-    let inputs = self.shell_inputs.as_ref().ok_or_else(|| {
-      refuse(
-        "the host was built with more than a configuration, so its shell cannot be rebuilt from memory; use reload",
-      )
-    })?;
-    let builder = Host::from_artifact((**inputs).clone())?;
+    let inputs = self.shell_inputs.as_ref().ok_or_else(|| refuse("the host holds no boot inputs to rebuild the shell from"))?;
+    let builder = Host::from_artifact((**inputs).clone())?.replay(&self.carried);
     mounter(builder)
   }
 

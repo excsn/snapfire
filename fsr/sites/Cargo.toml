@@ -41,6 +41,7 @@ ureq = { version = "3", optional = true }
 snapfire_fsr_test_internal = { path = "../test_internal" }
 snapfire_fsr_host = { workspace = true, features = ["intl_compiled"] }
 snapfire_fsr_plan.workspace = true
+snapfire_fsr_runtime.workspace = true
 bolero = "0.13"
 proptest = "1"
 

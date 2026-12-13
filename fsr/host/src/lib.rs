@@ -313,12 +313,10 @@ pub struct Host {
   /// again. Absent when the host was built from an artifact in memory.
   loader: Option<Loader>,
   /// What `reload_sites` rebuilds from: the shell's own artifact as it was
-  /// when the process booted, never reread. Held only with a `sites_mounter`
-  /// and when `rebuildable`.
+  /// when the process booted, never reread. Held only with a `sites_mounter`.
   shell_inputs: Option<Arc<Artifact>>,
-  /// Whether the builder carried nothing a rebuild from the artifact alone
-  /// cannot reproduce.
-  rebuildable: bool,
+  /// Everything the builder was given beyond its artifact, which a rebuild installs again.
+  carried: Vec<builder::Step>,
   /// Whether the builder was given a `Mount` by hand, which a reread of the
   /// shell's artifact would drop.
   mounted: bool,
@@ -651,7 +649,7 @@ impl Host {
       http2: None,
       every_locale: false,
       lowers,
-      hand_built: false,
+      carried: Vec::new(),
       pending: None,
     })
   }

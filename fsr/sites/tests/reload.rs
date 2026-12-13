@@ -141,3 +141,35 @@ fn a_host_with_no_mounter_refuses_a_sites_reload() {
   let e = host.reload_sites().unwrap_err().to_string();
   assert!(e.contains("sites_mounter"), "{e}");
 }
+
+/// Answers `set`, the native the shell's plan calls.
+struct Text;
+
+impl snapfire_fsr_runtime::Native for Text {
+  fn call(&self, _method: &str, _args: snapfire_fsr_core::ValueMap) -> snapfire_fsr_runtime::BoxFuture<'static, Result<snapfire_fsr_core::Value, snapfire_fsr_runtime::ServiceError>> {
+    Box::pin(async { Ok(snapfire_fsr_core::Value::Null) })
+  }
+
+  fn name(&self) -> Option<&'static str> {
+    Some("text")
+  }
+
+  fn methods(&self) -> Option<&'static [&'static str]> {
+    Some(&["set"])
+  }
+}
+
+#[test]
+fn a_sites_reload_keeps_the_rust_the_shell_installed() {
+  let root = dir("rust");
+  shell(&root, &format!("{}\n(action save lowered (body (ret (native text set))))", route("/")));
+  let artifact = root.join("sites/billing/1.0.0");
+  site(&artifact, &route("/"));
+  let config = Config::load(&root).unwrap();
+  let builder = Host::from_config(config).unwrap().native_module(std::sync::Arc::new(Text));
+  let host = snapfire_fsr_sites::mountable(snapfire_fsr_sites::mount_all(builder).unwrap()).build().unwrap();
+
+  site(&artifact, &format!("{}\n{}", route("/"), route("/invoices")));
+  host.reload_sites().unwrap_or_else(|e| panic!("{e}"));
+  assert!(patterns(&host).contains(&"/billing/invoices".to_owned()), "{:?}", patterns(&host));
+}

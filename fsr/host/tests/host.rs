@@ -3121,8 +3121,7 @@ async fn a_reload_swaps_the_tables_in_place_and_keeps_the_sessions() {
   );
 
   let (plain, _) = self::host();
-  let none = plain.reload().unwrap_err().to_string();
-  assert!(none.contains("more than a configuration") && none.contains("reloader"), "{none}");
+  plain.reload().unwrap_or_else(|e| panic!("a host given services reloads without a reloader: {e}"));
 }
 
 /// The route trims a trailing slash off the public path and the entry has to
@@ -6184,13 +6183,12 @@ mod reload_paths {
     assert!(patterns(&host).contains(&"/reread".to_owned()), "{:?}", patterns(&host));
   }
 
-  #[test]
-  fn a_host_given_services_and_no_reloader_refuses_to_reload_by_name() {
-    let dir = app_dir();
-    let transport = Arc::new(MockTransport::new());
-    let host = Host::from(dir.join("app.toml")).unwrap().services_over(transport).build().unwrap();
-    let e = host.reload().unwrap_err().to_string();
-    assert!(e.contains("more than a configuration") && e.contains("reloader"), "{e}");
+  #[tokio::test]
+  async fn a_host_given_services_and_no_reloader_reloads_onto_the_same_services() {
+    let (host, transport) = super::host();
+    host.reload().unwrap_or_else(|e| panic!("{e}"));
+    host.render_to_string("/", RenderMode::Html, SessionCell::default()).await.unwrap();
+    assert!(transport.calls().iter().any(|(name, _, _)| name.contains("list")), "the rebuilt tables call the transport the builder was given: {:?}", transport.calls());
   }
 
   #[test]

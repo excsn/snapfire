@@ -53,10 +53,8 @@ pub struct HostBuilder {
   pub(crate) every_locale: bool,
   /// Whether the plan holds a lowered body, the only code that formats with locale data.
   pub(crate) lowers: bool,
-  /// Whether a route, source, action, handler, evaluator, extension, native
-  /// module or `#[service]` was registered on the builder, which a rebuild
-  /// from the artifact alone would drop.
-  pub(crate) hand_built: bool,
+  /// Everything the builder was given beyond its artifact, in order, so a reload that rebuilds from the artifact installs the same Rust again.
+  pub(crate) carried: Vec<Step>,
   pub(crate) pending: Option<HostError>,
 }
 
@@ -68,26 +66,49 @@ impl std::fmt::Debug for HostBuilder {
   }
 }
 
+/// One thing a builder was given beyond its artifact, kept so a rebuild installs the same objects again.
+pub(crate) type Step = Arc<dyn Fn(HostBuilder) -> HostBuilder + Send + Sync>;
+
 impl HostBuilder {
   pub(crate) fn app_mut(&mut self, f: impl FnOnce(AppBuilder) -> AppBuilder) -> &mut Self {
     if let Some(app) = self.app.take() {
       self.app = Some(f(app));
     }
-    self.hand_built = true;
+    self
+  }
+
+  /// Applies `step` and keeps it for a rebuild.
+  fn carry(self, step: impl Fn(HostBuilder) -> HostBuilder + Send + Sync + 'static) -> Self {
+    let step: Step = Arc::new(step);
+    let mut built = step(self);
+    built.carried.push(step);
+    built
+  }
+
+  /// `self` with `steps` applied in order and kept.
+  pub(crate) fn replay(mut self, steps: &[Step]) -> Self {
+    for step in steps {
+      self = step(self);
+      self.carried.push(step.clone());
+    }
     self
   }
 
   /// Replaces every client transport with one, keeping the contract the
   /// configuration names. Tests use it; so does a host that reaches its
   /// services some other way.
-  pub fn services_over(mut self, transport: Arc<dyn Transport>) -> Self {
-    self.transport_override = Some(transport);
-    self
+  pub fn services_over(self, transport: Arc<dyn Transport>) -> Self {
+    self.carry(move |mut b| {
+      b.transport_override = Some(transport.clone());
+      b
+    })
   }
 
-  pub fn services(mut self, services: Arc<Services>) -> Self {
-    self.services = Some(services);
-    self
+  pub fn services(self, services: Arc<Services>) -> Self {
+    self.carry(move |mut b| {
+      b.services = Some(services.clone());
+      b
+    })
   }
 
   /// A service written in Rust, a `#[service]` block, served in process
@@ -95,49 +116,58 @@ impl HostBuilder {
   /// client goes through. Its contract joins the contracts directory's; a
   /// `fsr build` that read the block writes the same contract there and one
   /// that disagrees refuses to boot. `services_over` leaves it in place.
-  pub fn service<T>(mut self, service: Arc<T>) -> Self
+  pub fn service<T>(self, service: Arc<T>) -> Self
   where
     T: Transport + DeclaredService + 'static,
   {
-    self.hand_built = true;
-    self.rust_services.push(RustService {
-      name: T::NAME.to_owned(),
-      rust_type: std::any::type_name::<T>().to_owned(),
-      contract: T::contract(),
-      transport: service,
-    });
-    self
+    self.carry(move |mut b| {
+      b.rust_services.push(RustService {
+        name: T::NAME.to_owned(),
+        rust_type: std::any::type_name::<T>().to_owned(),
+        contract: T::contract(),
+        transport: service.clone(),
+      });
+      b
+    })
   }
 
   /// The CSRF scheme, in place of the one `session.csrf_scheme` names: one
   /// of the three `snapfire_fsr_session` ships or the application's own
   /// `CsrfScheme`.
-  pub fn csrf(mut self, scheme: Arc<dyn CsrfScheme>) -> Self {
-    self.csrf = Some(scheme);
-    self
+  pub fn csrf(self, scheme: Arc<dyn CsrfScheme>) -> Self {
+    self.carry(move |mut b| {
+      b.csrf = Some(scheme.clone());
+      b
+    })
   }
 
   /// The cookie codec, in place of `HmacCodec` over the configuration's keys:
   /// the application's own signing or encryption of the session id.
   /// `session.key` and `session.previous_keys` then feed only a `derived`
-  /// CSRF scheme. A builder given one is not rebuildable by a sites reload.
-  pub fn codec(mut self, codec: Arc<dyn CookieCodec>) -> Self {
-    self.codec = Some(codec);
-    self
+  /// CSRF scheme.
+  pub fn codec(self, codec: Arc<dyn CookieCodec>) -> Self {
+    self.carry(move |mut b| {
+      b.codec = Some(codec.clone());
+      b
+    })
   }
 
   /// The keyring the stock codec and a `derived` scheme sign with, held and
   /// rotated by the application, in place of one built from `session.key`
   /// and `session.previous_keys`; a reload leaves it alone. A builder given
-  /// one is not rebuildable by a sites reload.
-  pub fn keyring(mut self, ring: Arc<Keyring>) -> Self {
-    self.keyring = Some(ring);
-    self
+  /// one is kept across a reload.
+  pub fn keyring(self, ring: Arc<Keyring>) -> Self {
+    self.carry(move |mut b| {
+      b.keyring = Some(ring.clone());
+      b
+    })
   }
 
-  pub fn session_store(mut self, store: Arc<dyn SessionStore>) -> Self {
-    self.store = Some(store);
-    self
+  pub fn session_store(self, store: Arc<dyn SessionStore>) -> Self {
+    self.carry(move |mut b| {
+      b.store = Some(store.clone());
+      b
+    })
   }
 
   /// Who may follow which topic on `/_sf/live`, asked once per topic as a
@@ -195,23 +225,15 @@ impl HostBuilder {
     self
   }
 
-  #[cfg(feature = "auth")]
-  fn no_identity(&self) -> bool {
-    self.identity.is_none()
-  }
-
-  #[cfg(not(feature = "auth"))]
-  fn no_identity(&self) -> bool {
-    true
-  }
-
   /// The identity provider behind `/auth/login`, `/auth/callback` and
   /// `/auth/logout`, in place of the one `[auth]` names. The login page is
   /// `auth.login` when the section is written, `/login` otherwise.
   #[cfg(feature = "auth")]
-  pub fn identity(mut self, provider: Arc<dyn IdentityProvider>) -> Self {
-    self.identity = Some(provider);
-    self
+  pub fn identity(self, provider: Arc<dyn IdentityProvider>) -> Self {
+    self.carry(move |mut b| {
+      b.identity = Some(provider.clone());
+      b
+    })
   }
 
   /// The provider behind the `[[auth.methods]]` entry named `name` that says `provider = "rust"`:
@@ -242,94 +264,139 @@ impl HostBuilder {
   /// The Rust half of a native pair: `name` is `module.member`, the name its
   /// `native(..)` declaration under `ext/` gives and `reach` what that
   /// declaration says. A plan calling a name nothing registers refuses to build.
-  pub fn extension<F>(mut self, name: impl Into<String>, reach: Reach, f: F) -> Self
+  pub fn extension<F>(self, name: impl Into<String>, reach: Reach, f: F) -> Self
   where
     F: Fn(&Ambient, &[Value]) -> Result<Value, Fail> + Send + Sync + 'static,
   {
     let name = name.into();
-    self.app_mut(move |app| app.extension(name, reach, f));
-    self
+    let f = Arc::new(f);
+    self.carry(move |mut b| {
+      let (name, f) = (name.clone(), f.clone());
+      b.app_mut(move |app| app.extension(name, reach, move |ambient: &Ambient, args: &[Value]| f(ambient, args)));
+      b
+    })
   }
 
   /// The evaluator for the document module, replacing the stock shell.
   /// Where prerendered documents are read from, overriding `server.prerender`.
-  pub fn prerendered(mut self, dir: impl Into<PathBuf>) -> Self {
-    self.prerendered = Some(dir.into());
-    self
+  pub fn prerendered(self, dir: impl Into<PathBuf>) -> Self {
+    let dir = dir.into();
+    self.carry(move |mut b| {
+      b.prerendered = Some(dir.clone());
+      b
+    })
   }
 
-  pub fn shell(mut self, evaluator: Arc<dyn Evaluator>) -> Self {
-    self.shell = Some(evaluator);
-    self
+  pub fn shell(self, evaluator: Arc<dyn Evaluator>) -> Self {
+    self.carry(move |mut b| {
+      b.shell = Some(evaluator.clone());
+      b
+    })
   }
 
-  pub fn route(mut self, pattern: impl Into<String>, plan: impl IntoPlan) -> Self {
-    self.app_mut(|app| app.route(pattern, plan));
-    self
+  pub fn route(self, pattern: impl Into<String>, plan: impl IntoPlan) -> Self {
+    let (pattern, plan) = (pattern.into(), plan.into_plan());
+    self.carry(move |mut b| {
+      let (pattern, plan) = (pattern.clone(), plan.clone());
+      b.app_mut(move |app| app.route(pattern, plan));
+      b
+    })
   }
 
-  pub fn not_found(mut self, plan: impl IntoPlan) -> Self {
-    self.app_mut(|app| app.not_found(plan));
-    self
+  pub fn not_found(self, plan: impl IntoPlan) -> Self {
+    let plan = plan.into_plan();
+    self.carry(move |mut b| {
+      let plan = plan.clone();
+      b.app_mut(move |app| app.not_found(plan));
+      b
+    })
   }
 
-  pub fn middleware<F, Fut>(mut self, f: F) -> Self
+  pub fn middleware<F, Fut>(self, f: F) -> Self
   where
     F: Fn(RequestCtx, Value) -> Fut + Send + Sync + 'static,
     Fut: std::future::Future<Output = Result<Value, ActionError>> + Send + 'static,
   {
-    self.app_mut(|app| app.middleware(f));
-    self
+    let f = Arc::new(f);
+    self.carry(move |mut b| {
+      let f = f.clone();
+      b.app_mut(move |app| app.middleware(move |ctx: RequestCtx, input: Value| f(ctx, input)));
+      b
+    })
   }
 
-  pub fn middleware_override<F, Fut>(mut self, f: F) -> Self
+  pub fn middleware_override<F, Fut>(self, f: F) -> Self
   where
     F: Fn(RequestCtx, Value) -> Fut + Send + Sync + 'static,
     Fut: std::future::Future<Output = Result<Value, ActionError>> + Send + 'static,
   {
-    self.app_mut(|app| app.middleware_override(f));
-    self
+    let f = Arc::new(f);
+    self.carry(move |mut b| {
+      let f = f.clone();
+      b.app_mut(move |app| app.middleware_override(move |ctx: RequestCtx, input: Value| f(ctx, input)));
+      b
+    })
   }
 
-  pub fn handler<F, Fut>(mut self, method: impl Into<String>, pattern: impl Into<String>, f: F) -> Self
+  pub fn handler<F, Fut>(self, method: impl Into<String>, pattern: impl Into<String>, f: F) -> Self
   where
     F: Fn(RequestCtx, Value) -> Fut + Send + Sync + 'static,
     Fut: std::future::Future<Output = Result<Value, ActionError>> + Send + 'static,
   {
-    self.app_mut(|app| app.handler(method, pattern, f));
-    self
+    let (method, pattern, f) = (method.into(), pattern.into(), Arc::new(f));
+    self.carry(move |mut b| {
+      let (method, pattern, f) = (method.clone(), pattern.clone(), f.clone());
+      b.app_mut(move |app| app.handler(method, pattern, move |ctx: RequestCtx, input: Value| f(ctx, input)));
+      b
+    })
   }
 
-  pub fn handler_override<F, Fut>(mut self, method: impl Into<String>, pattern: impl Into<String>, f: F) -> Self
+  pub fn handler_override<F, Fut>(self, method: impl Into<String>, pattern: impl Into<String>, f: F) -> Self
   where
     F: Fn(RequestCtx, Value) -> Fut + Send + Sync + 'static,
     Fut: std::future::Future<Output = Result<Value, ActionError>> + Send + 'static,
   {
-    self.app_mut(|app| app.handler_override(method, pattern, f));
-    self
+    let (method, pattern, f) = (method.into(), pattern.into(), Arc::new(f));
+    self.carry(move |mut b| {
+      let (method, pattern, f) = (method.clone(), pattern.clone(), f.clone());
+      b.app_mut(move |app| app.handler_override(method, pattern, move |ctx: RequestCtx, input: Value| f(ctx, input)));
+      b
+    })
   }
 
-  pub fn route_override(mut self, pattern: impl Into<String>, plan: impl IntoPlan) -> Self {
-    self.app_mut(|app| app.route_override(pattern, plan));
-    self
+  pub fn route_override(self, pattern: impl Into<String>, plan: impl IntoPlan) -> Self {
+    let (pattern, plan) = (pattern.into(), plan.into_plan());
+    self.carry(move |mut b| {
+      let (pattern, plan) = (pattern.clone(), plan.clone());
+      b.app_mut(move |app| app.route_override(pattern, plan));
+      b
+    })
   }
 
-  pub fn source<F, Fut>(mut self, name: impl Into<String>, f: F) -> Self
+  pub fn source<F, Fut>(self, name: impl Into<String>, f: F) -> Self
   where
     F: Fn(RequestCtx) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = Result<Data, LoadError>> + Send + 'static,
   {
-    self.app_mut(|app| app.source(name, f));
-    self
+    let (name, f) = (name.into(), Arc::new(f));
+    self.carry(move |mut b| {
+      let (name, f) = (name.clone(), f.clone());
+      b.app_mut(move |app| app.source(name, move |ctx: RequestCtx| f(ctx)));
+      b
+    })
   }
 
-  pub fn source_override<F, Fut>(mut self, name: impl Into<String>, f: F) -> Self
+  pub fn source_override<F, Fut>(self, name: impl Into<String>, f: F) -> Self
   where
     F: Fn(RequestCtx) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = Result<Data, LoadError>> + Send + 'static,
   {
-    self.app_mut(|app| app.source_override(name, f));
-    self
+    let (name, f) = (name.into(), Arc::new(f));
+    self.carry(move |mut b| {
+      let (name, f) = (name.clone(), f.clone());
+      b.app_mut(move |app| app.source_override(name, move |ctx: RequestCtx| f(ctx)));
+      b
+    })
   }
 
   /// The trace collector this host serves `/__fsr/traces` from under
@@ -347,74 +414,106 @@ impl HostBuilder {
 
   /// Registers the application's own Rust under the name a body reaches it
   /// with, `ctx.native.<name>.<method>()`.
-  pub fn native(mut self, name: impl Into<String>, module: Arc<dyn snapfire_fsr_runtime::Native>) -> Self {
+  pub fn native(self, name: impl Into<String>, module: Arc<dyn snapfire_fsr_runtime::Native>) -> Self {
     let name = name.into();
-    self.app_mut(move |app| app.native(name, module));
-    self
+    self.carry(move |mut b| {
+      let (name, module) = (name.clone(), module.clone());
+      b.app_mut(move |app| app.native(name, module));
+      b
+    })
   }
 
   /// Registers a `#[native]` module under the name the build declares for it: the struct's own in snake case, or the one `#[native(name = "...")]` gives.
-  pub fn native_module(mut self, module: Arc<dyn snapfire_fsr_runtime::Native>) -> Self {
-    self.app_mut(move |app| app.native_module(module));
-    self
+  pub fn native_module(self, module: Arc<dyn snapfire_fsr_runtime::Native>) -> Self {
+    self.carry(move |mut b| {
+      let module = module.clone();
+      b.app_mut(move |app| app.native_module(module));
+      b
+    })
   }
 
   /// Lowered bodies compiled into the application, the `BODIES` of a `generated/bodies.rs`, for the shell or a mounted site.
-  pub fn bodies(mut self, bodies: &'static [crate::bodies::Native]) -> Self {
-    self.app_mut(move |app| app.bodies(bodies));
-    self
+  pub fn bodies(self, bodies: &'static [crate::bodies::Native]) -> Self {
+    self.carry(move |mut b| {
+      b.app_mut(move |app| app.bodies(bodies));
+      b
+    })
   }
 
-  pub fn source_impl(mut self, name: impl Into<String>, source: Arc<dyn DataSource>) -> Self {
-    self.app_mut(|app| app.source_impl(name, source));
-    self
+  pub fn source_impl(self, name: impl Into<String>, source: Arc<dyn DataSource>) -> Self {
+    let name = name.into();
+    self.carry(move |mut b| {
+      let (name, source) = (name.clone(), source.clone());
+      b.app_mut(move |app| app.source_impl(name, source));
+      b
+    })
   }
 
   /// Describes the segment whose data source is `name`, title and
   /// description, once its data has loaded; the innermost described segment
   /// on a plan wins.
-  pub fn meta(mut self, name: impl Into<String>, meta: Arc<dyn Metadata>) -> Self {
-    self.app_mut(|app| app.meta(name, meta));
-    self
+  pub fn meta(self, name: impl Into<String>, meta: Arc<dyn Metadata>) -> Self {
+    let name = name.into();
+    self.carry(move |mut b| {
+      let (name, meta) = (name.clone(), meta.clone());
+      b.app_mut(move |app| app.meta(name, meta));
+      b
+    })
   }
 
-  pub fn action<F, Fut>(mut self, id: impl Into<String>, f: F) -> Self
+  pub fn action<F, Fut>(self, id: impl Into<String>, f: F) -> Self
   where
     F: Fn(RequestCtx, Value) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = Result<Value, ActionError>> + Send + 'static,
   {
-    self.app_mut(|app| app.action(id, f));
-    self
+    let (id, f) = (id.into(), Arc::new(f));
+    self.carry(move |mut b| {
+      let (id, f) = (id.clone(), f.clone());
+      b.app_mut(move |app| app.action(id, move |ctx: RequestCtx, input: Value| f(ctx, input)));
+      b
+    })
   }
 
   /// One handler of an island a template renders. `module` is what the
   /// placement names and `name` is what its markup binds with
   /// `data-sf-on="click:<name>"`; the handler answers with the state the
   /// module is rendered from next.
-  pub fn island_handler<F, Fut>(mut self, module: impl Into<String>, name: impl Into<String>, f: F) -> Self
+  pub fn island_handler<F, Fut>(self, module: impl Into<String>, name: impl Into<String>, f: F) -> Self
   where
     F: Fn(RequestCtx, IslandEvent) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = Result<Value, ActionError>> + Send + 'static,
   {
-    self.app_mut(|app| app.island_handler(module, name, f));
-    self
+    let (module, name, f) = (module.into(), name.into(), Arc::new(f));
+    self.carry(move |mut b| {
+      let (module, name, f) = (module.clone(), name.clone(), f.clone());
+      b.app_mut(move |app| app.island_handler(module, name, move |ctx: RequestCtx, event: IslandEvent| f(ctx, event)));
+      b
+    })
   }
 
-  pub fn action_override<F, Fut>(mut self, id: impl Into<String>, f: F) -> Self
+  pub fn action_override<F, Fut>(self, id: impl Into<String>, f: F) -> Self
   where
     F: Fn(RequestCtx, Value) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = Result<Value, ActionError>> + Send + 'static,
   {
-    self.app_mut(|app| app.action_override(id, f));
-    self
+    let (id, f) = (id.into(), Arc::new(f));
+    self.carry(move |mut b| {
+      let (id, f) = (id.clone(), f.clone());
+      b.app_mut(move |app| app.action_override(id, move |ctx: RequestCtx, input: Value| f(ctx, input)));
+      b
+    })
   }
 
-  pub fn evaluator<P>(mut self, predicate: P, evaluator: Arc<dyn Evaluator>) -> Self
+  pub fn evaluator<P>(self, predicate: P, evaluator: Arc<dyn Evaluator>) -> Self
   where
     P: Fn(&ModuleId) -> bool + Send + Sync + 'static,
   {
-    self.app_mut(|app| app.evaluator(predicate, evaluator));
-    self
+    let predicate = Arc::new(predicate);
+    self.carry(move |mut b| {
+      let (predicate, evaluator) = (predicate.clone(), evaluator.clone());
+      b.app_mut(move |app| app.evaluator(move |module: &ModuleId| predicate(module), evaluator));
+      b
+    })
   }
 
   /// Mounts a site under the prefix its own `[site]` names: its routes join
@@ -477,20 +576,8 @@ impl HostBuilder {
     let chosen_codec = self.codec.take();
     let chosen_ring = self.keyring.take();
     let sites_mounter = self.sites_mounter.take();
-    // A sites reload rebuilds the shell from these three alone, so a builder
-    // carrying anything else they cannot reproduce keeps none of them and the
-    // call is refused by name rather than quietly dropping what it held.
-    let rebuildable = self.services.is_none()
-      && self.transport_override.is_none()
-      && self.store.is_none()
-      && self.shell.is_none()
-      && self.prerendered.is_none()
-      && self.no_identity()
-      && chosen_csrf.is_none()
-      && chosen_codec.is_none()
-      && chosen_ring.is_none()
-      && !self.hand_built;
-    let shell_inputs = (rebuildable && sites_mounter.is_some()).then(|| Arc::new(self.artifact.clone()));
+    let carried = std::mem::take(&mut self.carried);
+    let shell_inputs = sites_mounter.is_some().then(|| Arc::new(self.artifact.clone()));
     let loader = self.loader.take();
     let mounted = !self.mounts.is_empty();
     let store = self.store.take();
@@ -619,7 +706,7 @@ impl HostBuilder {
       reloader,
       loader,
       shell_inputs,
-      rebuildable,
+      carried,
       mounted,
       sites_mounter,
       #[cfg(feature = "sites_reload")]

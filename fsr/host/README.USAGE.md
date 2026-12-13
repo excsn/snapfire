@@ -1447,7 +1447,7 @@ let host = Host::from(".")?.reload_check(Arc::new(TeamsListed)).build()?;
 
 A check renders through the candidate, `render` anonymously or `render_as` signed in as a subject, reads its report and answers `Ok` or the reason. Middleware does not run under a candidate render, so a guarded page is probed as the page itself.
 
-A host given services, a session store, a CSRF scheme, an evaluator, an identity provider, a prerendered directory or a mount by hand cannot be rebuilt from the artifact, since a reread would drop them; it names a reloader, a builder for the application as it now stands with those added again:
+A reload rebuilds from the artifact and installs again everything the builder was given beyond it, the same objects in the same order: services, natives, sources, actions, a session store, a scheme, an evaluator and the rest. A host given a mount by hand names a reloader, a builder for the application as it now stands. So does one that wants to rebuild some other way:
 
 ```rust
 let host = Host::from(".")?
