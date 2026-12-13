@@ -39,6 +39,7 @@ The stock FSR host: `config/` and the build's artifacts served as a `tower::Serv
   * [TypecheckSection](#typechecksection)
   * [VendorSection](#vendorsection)
   * [BuildSection](#buildsection)
+  * [RegexSection](#regexsection)
   * [TimeZones](#timezones)
   * [TraceSection](#tracesection)
   * [CrawlSection](#crawlsection)
@@ -180,7 +181,7 @@ The configuration the host reads.
   * `root: PathBuf`, `app: PathBuf`, `runs: Runs`, `sources: Vec<PathBuf>`
   * `server: ServerConfig`, `document: DocumentConfig`, `session: SessionSection`, `cache: Option<CacheSection>`, `store: StoreSection`
   * `clients: BTreeMap<String, ClientConfig>`, `statics: Vec<StaticRoot>`, `routes: Vec<RouteDecl>`, `secrets: BTreeMap<String, SecretEntry>`
-  * `locales: Option<LocalesSection>`, `auth: Option<AuthSection>`, `typecheck: Option<TypecheckSection>`, `vendor: Option<VendorSection>`, `build: Option<BuildSection>`, `trace: Option<TraceSection>`, `crawl: Option<CrawlSection>`, `time_zones: Option<TimeZones>`, `desktop: Option<DesktopSection>`, `pwa: Option<PwaSection>`
+  * `locales: Option<LocalesSection>`, `auth: Option<AuthSection>`, `typecheck: Option<TypecheckSection>`, `vendor: Option<VendorSection>`, `build: Option<BuildSection>`, `trace: Option<TraceSection>`, `crawl: Option<CrawlSection>`, `time_zones: Option<TimeZones>`, `regex: Option<RegexSection>`, `desktop: Option<DesktopSection>`, `pwa: Option<PwaSection>`
   * `files: FilesSection`, `fetch: FetchSection`, `mdx: MdxSection`, `site: Option<SiteSection>`, `sites: Option<SitesSection>`, `dirs: DirsSection`, `images: ImagesSection`, `media: MediaSection`, `assets: AssetsSection`, `fonts: FontsSection`
   * `shell_vendor: Option<PathBuf>`, `favicon: Option<String>`, `public: BTreeMap<String, PublicValue>`, `bundle: Option<Bundle>`
   * `inferred: Vec<String>`, `ignored: Vec<String>`, `deployment: Option<Deployment>`, `undecrypted: Vec<String>`
@@ -572,6 +573,14 @@ One `[[auth.methods]]` entry.
 * `target` and `lib`: what every tsconfig the build writes carries. `config::DEFAULT_TARGET` (`es2022`) and the target's own library when absent.
 * Refused: a target older than `es2017`, a target other than `esnext` or `es` followed by a four-digit edition and an empty `lib` entry.
 
+### RegexSection
+
+`[regex]`: the budget of one search by the `regex_hybrid` engine's backtracker. `#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]`.
+
+* `step_factor: Option<u64>`, `step_ceiling: Option<u64>` and `stack_bytes: Option<u64>`: 64, 100,000,000 and 67,108,864 when absent.
+* `limits(&self) -> snapfire_fsr_ir::jsregex::Limits`: the budget, the defaults filling what is absent.
+* Loading sets the budget for the process. A key other than these three refuses the configuration. So does a value of 0.
+
 ### TimeZones
 
 `[time] zones`: the time zone source `Date`'s local time reads. `#[derive(Debug, Clone, Copy, PartialEq, Eq)]`: `Compiled`, `System`.
@@ -899,8 +908,9 @@ Which of the host's Cargo features an application calls for, read from its confi
 
 * `pub const STOCK: &[&str]`: the features of the `stock` feature, which `fsr serve` and `fsr-server` are built with.
 * `pub fn built(feature: &str) -> bool`: whether this build holds `feature`. A name the host does not define is `false`.
-* `pub fn needs(config: &Config, draws_cards: bool) -> Result<Vec<Need>, HostError>`: each feature `config` and the files under its app directory call for. `draws_cards` is whether the plan holds a card image. `Io` when the app directory does not read.
-* `pub struct Need { pub feature: &'static str, pub because: String, pub instead: Option<Instead> }`, `#[non_exhaustive]`. `because` is what calls for the feature as the configuration or tree spells it, such as `[server.tls]` or `clients/shop.proto`. `instead` is what a crate can do in code in place of the feature. `Display` writes `` `tls` for [server.tls] ``.
+* `pub fn needs(config: &Config, draws_cards: bool, uses_regex: bool) -> Result<Vec<Need>, HostError>`: each feature `config` and the files under its app directory call for. `draws_cards` is whether the plan holds a card image and `uses_regex` whether it holds a regular expression, which needs `regex_hybrid` or `regex_regress`. `Io` when the app directory does not read.
+* `pub struct Need { pub feature: &'static str, pub because: String, pub instead: Option<Instead>, pub or_features: &'static [&'static str] }`, `#[non_exhaustive]`. `or_features` are other features that answer the need as well as `feature`. `because` is what calls for the feature as the configuration or tree spells it, such as `[server.tls]` or `clients/shop.proto`. `instead` is what a crate can do in code in place of the feature. `Display` writes `` `tls` for [server.tls] `` and `` `regex_hybrid` or `regex_regress` for a regular expression the plan runs ``.
+* `met_by(&self, held: impl Fn(&str) -> bool) -> bool`: whether a binary holding the features `held` answers `feature` or one of `or_features`.
 * `pub enum Instead { Services, Evaluator }`, `#[non_exhaustive]`. A client's transport is not built for a builder handed `HostBuilder::services`. A template a registered `HostBuilder::evaluator` answers needs no `tera`. `describe(self) -> &'static str` says so in a sentence.
 * `pub fn refusal(missing: &[&Need]) -> String`: the message the host and `fsr build` give for features a binary lacks, one line each.
 * `HostBuilder::build` refuses with `Config` and that message when the build lacks a feature the configuration calls for. A client's need is skipped when the builder was handed its services. A template's is left to the check that runs once the evaluators are known.

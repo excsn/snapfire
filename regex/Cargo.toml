@@ -1,7 +1,7 @@
 [package]
 name = "snapfire_regex"
 version = "0.1.0"
-include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/LICENSE"]
+include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/README.USAGE.md", "/API_REFERENCE.md", "/LICENSE"]
 description = "JavaScript regular expressions for a server, on linear-time engines with a budgeted backtracker or on regress"
 keywords = ["snapfire", "regex", "javascript", "ecmascript", "redos"]
 categories = ["text-processing"]

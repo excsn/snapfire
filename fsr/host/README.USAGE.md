@@ -202,6 +202,11 @@ after = ["generate"]              # optional: Cargo projects fsr build and fsr d
 [time]                            # optional
 zones = "compiled"                # the default; "system" reads the host's zoneinfo, which takes the tz_system feature
 
+[regex]                           # optional: the budget of one search by the regex_hybrid backtracker, which runs patterns with backreferences
+step_factor = 64                  # the default; steps per instruction of the pattern per unit of the subject
+step_ceiling = 100000000          # the default; the most steps one search takes whatever the subject's length
+stack_bytes = 67108864            # the default, 64 MiB; the most bytes of backtracking frames one search holds
+
 [trace]                           # optional: without it no client reads a trace outside dev
 expose = ["/", "/{*rest}"]        # route patterns whose requests a page may read its own trace of; these two cover every path
 report = ["/{*rest}"]             # route patterns whose pages name their trace id in <meta name="sf-trace">, for a client report; it reads nothing back

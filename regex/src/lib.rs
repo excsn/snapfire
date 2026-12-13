@@ -4,7 +4,7 @@
 //!   linear-time engine for the other patterns without backreferences, and a backtracker with a
 //!   step and memory budget for patterns with them. No subject makes a search run past its budget.
 //! * `regress`: the `regress` crate for every pattern. It backtracks without a budget, so a pattern
-//!   with a nested unbounded quantifier is refused and the subject length is capped.
+//!   with a nested unbounded quantifier is refused.
 //!
 //! The two are exclusive. A build with neither compiles and refuses every pattern by name.
 

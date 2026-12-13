@@ -29,6 +29,8 @@ Serving with hyper or axum needs no feature.
 | `client_readable` | on | The readable build of the browser client, beside the minified one. Off, the binary is about 215 KiB smaller and `/static/js/fsr` always answers with the minified build |
 | `tz_compiled` | on | The IANA time zone database compiled into the binary, which `Date`'s local time reads. About 240 KiB. Every host answers the same, slim containers included |
 | `tz_system` | off | The host's own zoneinfo under `/usr/share/zoneinfo`, read when a zone is first used. With both on, `[time] zones` picks one. With neither, a local-time read fails naming both features |
+| `regex_hybrid` | on | Regular expressions on the `regex` crate or a linear-time DFA and PikeVM. A pattern with backreferences runs on a backtracker under the `[regex]` budget. Exclusive with `regex_regress` |
+| `regex_regress` | off | Regular expressions on regress, with no budget. A nested unbounded quantifier such as `(a+)+` is refused. Exclusive with `regex_hybrid`, so turn the default features off to choose it |
 | `intl_compiled` | off | Every locale's data built into the binary, about 19 MB. A host with it starts without `generated/locale.data` and formats from every locale's data. Off, a host formats only from the file `fsr build` cut for the application's locales and refuses to start without it |
 | `client_source_maps` | off | Source maps for the browser client, with its TypeScript inlined. Devtools then show the client's source. About 1.3 MB |
 | `actix` | off | `actix::handle` and `actix::serve`, for serving the host from actix |
@@ -43,9 +45,9 @@ Serving with hyper or axum needs no feature.
 | `graphql` | off | `clients/<name>.graphql` contracts |
 | `http` | off | OpenAPI contracts called over HTTP. A mocked client is served without it |
 | `sites_reload` | off | `POST /__fsr/sites/reload`, which reloads the mounted sites. The host does not guard this route |
-| `stock` | off | What the stock host carries, the one `fsr serve` and `fsr-server` run: `auth`, `oidc`, `passkey`, `tera`, `tls`, `grpc`, `graphql`, `http`, `share_cards`, `tz_compiled` and `tz_system` |
+| `stock` | off | What the stock host carries, the one `fsr serve` and `fsr-server` run: `auth`, `oidc`, `passkey`, `tera`, `tls`, `grpc`, `graphql`, `http`, `share_cards`, `tz_compiled`, `tz_system` and `regex_hybrid` |
 
-When a configuration needs a feature the binary was built without, the host refuses to boot and names the feature with what calls for it. That covers an `[auth]` section, an `oidc` or `passkey` method, `[server.tls]`, `[time] zones`, a `.tera` template, a plan that draws card images and a `.proto`, `.graphql` or HTTP client. A client is not asked for when the builder is handed its services, nor a template that an evaluator registered on the builder answers. `features::needs` is that rule. `fsr build` runs it against an application's own crate before anything boots.
+When a configuration needs a feature the binary was built without, the host refuses to boot and names the feature with what calls for it. That covers an `[auth]` section, an `oidc` or `passkey` method, `[server.tls]`, `[time] zones`, a `.tera` template, a plan that draws card images and a `.proto`, `.graphql` or HTTP client. A client is not asked for when the builder is handed its services, nor a template that an evaluator registered on the builder answers. `features::needs` is that rule. `fsr build` runs it against an application's own crate before anything boots. It also refuses a plan that holds a regular expression when the crate's host has neither `regex_hybrid` nor `regex_regress`.
 
 ## Quick start
 

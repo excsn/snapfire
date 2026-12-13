@@ -1459,7 +1459,7 @@ Every builtin, by variant:
 * `at(&self, subject: &str, from: usize) -> Result<Option<Found>, String>`: the first match at or after UTF-16 index `from`. With `y` it must start at `from`.
 * Backreferences, lookaround, named groups and the `u` and `v` flags are supported.
 * Without `u` or `v`, a subject holding a character past U+FFFF is matched as UTF-16 code units. A match that would split a surrogate pair is an error.
-* Two engines match. A pattern that means the same for the `regex` crate is rewritten for it and runs in time linear in the subject, so `\s*\s*$` over a 1 MiB field answers in microseconds. The rest is matched by `regress`, which backtracks with no step budget: backreferences, lookaround, property escapes, `v` set notation, a quantified atom that can match empty, a capture inside a quantified group, a case-insensitive letter outside ASCII without `u` and `\w` or `\b` under `i` with `u`. A subject matched as UTF-16 code units also goes to `regress`, as does a subject holding `\r`, U+2028 or U+2029 for a pattern with `^` or `$` under `m`, since `regex` ends a line at `\n` alone.
+* The engine is `snapfire_regex`'s, chosen by `regex_hybrid` or `regex_regress`. Under `regex_hybrid` a pattern runs on the `regex` crate when it means the same there, on a linear-time DFA and PikeVM when it has no backreferences and on a backtracker under `Limits` when it has them. Under `regex_regress` every pattern runs on `regress` with no budget.
 
 ### Found
 
@@ -1482,7 +1482,10 @@ One match as byte ranges into the subject.
 * `value(pattern: &str, flags: &str) -> Value`: a regular expression as a value.
 * `of(value: &Value) -> Option<(&str, &str)>`: the source and flags of a regular expression value.
 * `compiled(pattern: &str, flags: &str) -> Result<Arc<JsRegex>, String>`: the compiled expression, cached by source and flags. The error names what is refused.
-* `compiled` refuses a flag outside `dgimsuvy`, a pattern longer than `MAX_PATTERN` and an unbounded quantifier over a group with an alternative made only of repeating atoms, such as `(a+)+` or `(\s*\w+)*`.
+* `compiled` refuses a flag outside `dgimsuvy` and a pattern longer than `MAX_PATTERN`. Under `regex_regress` it also refuses an unbounded quantifier over a group with an alternative made only of repeating atoms, such as `(a+)+` or `(\s*\w+)*`. With neither feature it refuses every pattern.
+* A search past the step or memory budget under `regex_hybrid` is an error naming the budget.
+* `Limits { step_factor: u64, step_ceiling: u64, stack_bytes: usize }`: the backtracker's budget per search, 64, 100,000,000 and 64 MiB by default.
+* `set_limits(limits: Limits)` and `limits() -> Limits`: the budget for every later search in the process.
 * `utf16_index(s: &str, byte: usize) -> usize`: a UTF-8 byte offset as a UTF-16 index.
 * `expand(out: &mut String, replacement: &str, subject: &str, found: &Found)`: writes `replace`'s replacement string for one match.
 

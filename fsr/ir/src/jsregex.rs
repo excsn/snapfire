@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use snapfire_fsr_core::{Value, ValueMap};
 
-pub use snapfire_regex::{Found, Limits, MAX_INPUT, MAX_PATTERN, compiled, limits, set_limits, utf16_index};
+pub use snapfire_regex::{Found, Limits, MAX_INPUT, MAX_PATTERN, Regex as JsRegex, compiled, limits, set_limits, utf16_index};
 
 /// The field a lowered regular expression keeps its source under.
 pub const PATTERN: &str = snapfire_fsr_core::value::typed::REGEX;

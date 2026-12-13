@@ -24,6 +24,8 @@ snapfire_fsr_ir = "0"
 
 `tz_compiled` and `tz_system` choose where `Date`'s local time reads its zone rules.
 
+`regex_hybrid` and `regex_regress` choose the engine regular expressions run on, through `snapfire_regex`. They are exclusive. `regex_hybrid` runs a pattern in linear time when it has no backreferences and under a step and memory budget when it has them. `regex_regress` runs every pattern on regress with no budget. With neither, every pattern is refused by name.
+
 ## Quick start
 
 The loader `return { products: await services.shopping.listProducts({ tag: query.tag }) }`, written in Rust and run against a request:
