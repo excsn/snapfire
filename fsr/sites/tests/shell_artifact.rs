@@ -236,3 +236,47 @@ fn a_site_s_process_requiring_signatures_takes_only_a_shell_signed_by_a_trusted_
   snapfire_fsr_sites::under_shell(&site_dir).unwrap_or_else(|e| panic!("{e}")).build().unwrap_or_else(|e| panic!("{e}"));
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// `shell` with a bundle root at `/static/js/app` holding `files`, each a name and its text.
+fn bundled(root: &Path, files: &[(&str, &str)]) -> PathBuf {
+  let at = shell(root, "Portal");
+  let text = std::fs::read_to_string(at.join("app.toml")).unwrap();
+  std::fs::write(at.join("app.toml"), format!("{text}[[static]]\nroute = \"/static/js/app\"\ndir = \"bundle\"\n")).unwrap();
+  let bundle = at.join("app/bundle");
+  let _ = std::fs::remove_dir_all(&bundle);
+  std::fs::create_dir_all(&bundle).unwrap();
+  for (name, body) in files {
+    std::fs::write(bundle.join(name), body).unwrap();
+  }
+  at
+}
+
+async fn get(host: &snapfire_fsr_host::Host, path: &str) -> (u16, String) {
+  let response = host.handle(http::Request::get(path).body(bytes::Bytes::new()).unwrap()).await;
+  let status = response.status().as_u16();
+  let body = http_body_util::BodyExt::collect(response.into_body()).await.map(|b| String::from_utf8_lossy(&b.to_bytes()).into_owned()).unwrap_or_default();
+  (status, body)
+}
+
+#[tokio::test]
+async fn a_hashed_file_of_an_earlier_shell_version_the_cache_holds_is_still_served() {
+  let root = dir("earlier");
+  let site_dir = site(&root, "[shell]\nartifact = \"portal\"\nroot = \"shells\"\ntable = \"deploy.toml\"\n");
+  let shell_dir = bundled(&root, &[("main.0000aaaa.js", "one"), ("old.js", "one")]);
+  publish(&shell_dir, "1.0.0", &site_dir);
+  std::fs::write(site_dir.join("deploy.toml"), "[portal]\nversion = \"1.0.0\"\n").unwrap();
+  let host = snapfire_fsr_sites::under_shell(&site_dir).unwrap().build().unwrap();
+  assert_eq!(get(&host, "/static/js/app/main.0000aaaa.js").await, (200, "one".to_owned()));
+
+  bundled(&root, &[("main.1111bbbb.js", "two")]);
+  publish(&shell_dir, "1.1.0", &site_dir);
+  std::fs::write(site_dir.join("deploy.toml"), "[portal]\nversion = \"1.1.0\"\n").unwrap();
+  snapfire_fsr_sites::reload_shell(&host, &site_dir).await.unwrap_or_else(|e| panic!("{e}"));
+  assert_eq!(get(&host, "/static/js/app/main.1111bbbb.js").await, (200, "two".to_owned()));
+  assert_eq!(get(&host, "/static/js/app/main.0000aaaa.js").await, (200, "one".to_owned()), "a page 1.0.0 rendered still loads its modules");
+  assert_eq!(get(&host, "/static/js/app/old.js").await.0, 404, "only a hashed name is the same file in every version");
+
+  let fresh = snapfire_fsr_sites::under_shell(&site_dir).unwrap().build().unwrap();
+  assert_eq!(get(&fresh, "/static/js/app/main.0000aaaa.js").await, (200, "one".to_owned()), "a process started on 1.1.0 serves what 1.0.0 instances rendered");
+  std::fs::remove_dir_all(&root).unwrap();
+}

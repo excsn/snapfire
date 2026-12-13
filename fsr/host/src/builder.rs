@@ -51,6 +51,7 @@ pub struct HostBuilder {
   /// Overrides `server.http2` for a host built in Rust.
   pub(crate) http2: Option<bool>,
   pub(crate) every_locale: bool,
+  pub(crate) earlier: Vec<PathBuf>,
   /// Whether the plan holds a lowered body, the only code that formats with locale data.
   pub(crate) lowers: bool,
   /// Everything the builder was given beyond its artifact, in order, so a reload that rebuilds from the artifact installs the same Rust again.
@@ -222,6 +223,12 @@ impl HostBuilder {
   /// Formats from every locale's data, which the `intl_compiled` feature builds in. The application's `generated/locale.data` is left unread. For a program that stands in for a browser, as a test runner does.
   pub fn every_locale(mut self) -> Self {
     self.every_locale = true;
+    self
+  }
+
+  /// Earlier versions of this artifact on disk, each a directory holding its configuration: a file with a hashed name that a static root lacks is served from the same root in theirs, so a page an earlier version rendered still loads its modules. A reload starts from none.
+  pub fn earlier(mut self, dirs: impl IntoIterator<Item = PathBuf>) -> Self {
+    self.earlier = dirs.into_iter().collect();
     self
   }
 
@@ -806,14 +813,17 @@ impl HostBuilder {
         route: root.route.trim_end_matches('/').to_owned(),
         dir: config.resolve(&root.dir),
         fallback: root.fallback.clone(),
+        earlier: Vec::new(),
       })
       .collect();
+    add_earlier(&mut statics, &self.earlier, |_| true);
     if let Some(dir) = &config.shell_vendor {
       if !statics.iter().any(|s| s.route == "/static/js/vendor") {
         statics.push(StaticRootResolved {
           route: "/static/js/vendor".to_owned(),
           dir: dir.clone(),
           fallback: None,
+          earlier: Vec::new(),
         });
       }
     }
@@ -944,18 +954,22 @@ impl HostBuilder {
         .map_err(|e| HostError::Mount(mount.name.clone(), e.to_string()))?;
       }
       let mut ignored = Vec::new();
+      let mut added: Vec<StaticRootResolved> = Vec::new();
       for root in &mount.artifact.config.statics {
         let route = root.route.trim_end_matches('/').to_owned();
-        if route.starts_with(&site.at) && !statics.iter().any(|s| s.route == route) {
-          statics.push(StaticRootResolved {
+        if route.starts_with(&site.at) && !statics.iter().chain(&added).any(|s| s.route == route) {
+          added.push(StaticRootResolved {
             route,
             dir: mount.artifact.config.resolve(&root.dir),
             fallback: root.fallback.clone(),
+            earlier: Vec::new(),
           });
         } else {
           ignored.push(format!("static {route}"));
         }
       }
+      add_earlier(&mut added, &mount.earlier, |route| route.starts_with(&site.at));
+      statics.extend(added);
       for section in ["session", "auth", "locales", "cache"] {
         let set = match section {
           "session" => true,
@@ -1243,7 +1257,10 @@ impl HostBuilder {
     // order the file, the inference and the mounts named them in.
     statics.sort_by(|a, b| b.route.len().cmp(&a.route.len()));
     let public: ValueMap = public_values(&config);
-    let statics: Vec<StaticServed> = statics.into_iter().map(|s| StaticServed { route: s.route, serve: ServeDir::new(&s.dir), dir: s.dir, fallback: s.fallback }).collect();
+    let statics: Vec<StaticServed> = statics
+      .into_iter()
+      .map(|s| StaticServed { route: s.route, serve: ServeDir::new(&s.dir), dir: s.dir, fallback: s.fallback, earlier: s.earlier.iter().map(ServeDir::new).collect() })
+      .collect();
     let static_cache = match config.server.static_max_age {
       None => Some(HeaderValue::from_static("no-cache")),
       Some(0) => None,
@@ -1548,6 +1565,22 @@ impl PathSet {
 fn trace_paths(config: &Config, list: impl Fn(&crate::config::TraceSection) -> &Vec<String>) -> Result<PathSet, HostError> {
   let patterns = config.trace.as_ref().map(&list).map(Vec::as_slice).unwrap_or_default();
   PathSet::new(patterns).map_err(|e| HostError::Config(config.config_dir(), format!("trace: {e}")))
+}
+
+/// Adds to each of `statics` the same route's directory in every one of `earlier` whose configuration loads, for the routes `takes` accepts. A version whose configuration does not load adds nothing: its files were only ever a fallback.
+fn add_earlier(statics: &mut [StaticRootResolved], earlier: &[PathBuf], takes: impl Fn(&str) -> bool) {
+  for dir in earlier {
+    let Ok(config) = Loader::at(dir).config() else { continue };
+    for root in &config.statics {
+      let route = root.route.trim_end_matches('/');
+      if !takes(route) {
+        continue;
+      }
+      if let Some(current) = statics.iter_mut().find(|s| s.route == route) {
+        current.earlier.push(config.resolve(&root.dir));
+      }
+    }
+  }
 }
 
 pub(crate) fn placeholder_session_key(config: &Config) -> HostError {

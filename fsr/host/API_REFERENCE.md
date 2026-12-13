@@ -834,6 +834,7 @@ A built application as the host reads it.
 * `keyring(self, ring: Arc<Keyring>) -> Self`: the ring the stock codec and a `derived` scheme sign with, in place of one built from `key` and `previous_keys`. A reload leaves it alone and installs the same ring again.
 * `http2(self, on: bool) -> Self`: overrides `server.http2`.
 * `every_locale(self) -> Self`: the host formats from every locale's data, built in by `intl_compiled`, and leaves `generated/locale.data` unread.
+* `earlier(self, dirs: impl IntoIterator<Item = PathBuf>) -> Self`: earlier versions of this artifact on disk, each a directory holding its configuration. A file with a hashed name that a static root lacks is served from the same route in theirs. A name with no hash is never served from them. A reload starts from none.
 * `topics<F>(self, rule: F) -> Self where F: Fn(&str, &SessionCell, Option<&Identity>) -> bool + Send + Sync + 'static`: who may follow which topic on `/_sf/live` and `/_sf/socket`.
   * Asked once per topic when a stream opens, with the session the request's cookie names.
   * One refused topic refuses the whole stream with 403 naming it.
@@ -1201,8 +1202,9 @@ Every page or payload response also carries the following.
 
 A site's artifact as a host mounts it.
 
-* `pub struct Mount { pub name: String, pub version: String, pub hash: String, pub allow_engine: bool, pub artifact: Artifact }`. `artifact.config.root`, `version` and `hash` reach the report.
+* `pub struct Mount { pub name: String, pub version: String, pub hash: String, pub allow_engine: bool, pub artifact: Artifact, pub earlier: Vec<PathBuf> }`. `artifact.config.root`, `version` and `hash` reach the report.
 * `Mount::new(name: impl Into<String>, version: impl Into<String>, hash: impl Into<String>, allow_engine: bool, artifact: Artifact) -> Mount`.
+* `earlier(self, dirs: impl IntoIterator<Item = PathBuf>) -> Self`: earlier versions of the site on disk. A file with a hashed name that one of the site's static roots lacks is served from the same route in theirs, so a page an earlier version rendered still loads its modules. A name with no hash is never served from them.
 * At `build` a mount is refused with `HostError::Mount` when its configuration has no `[site]` or names another site, when its prefix is already served, when it carries engine-owned rows without `allow_engine` or when its bundle carries a server module.
 * A mount is also refused when the site no longer fits the shell contract it was built against. The site's build records that contract at `SHELL_BUILT_FILE`, `generated/shell.built.json` under its app. Every store key it records has to be in the shell's own `generated/shell.json` with the same type. Every framework it records has to be at the same version. The refusal names the key or the framework and both values. A site or a shell with no contract on disk mounts unchecked and its report row says so. `SHELL_FILE` is `generated/shell.json`. A packed site carries the first and a packed shell the second.
 * A mounted site's routes and intercepts are nested under the shell's `routes/layout.tsx#default`. When the shell has none, they are nested under the document. Their ids are renumbered.

@@ -77,6 +77,8 @@ pub struct Mount {
   /// The site as read from its directory, `artifact.config.root`, by
   /// `Loader::mount` on the shell's loader or a loader of the caller's own.
   pub artifact: Artifact,
+  /// Earlier versions of the site still on disk: a file with a hashed name that this version's static root lacks is served from theirs.
+  pub earlier: Vec<PathBuf>,
 }
 
 impl Mount {
@@ -93,7 +95,14 @@ impl Mount {
       hash: hash.into(),
       allow_engine,
       artifact,
+      earlier: Vec::new(),
     }
+  }
+
+  /// This mount with `dirs`, earlier versions of the site on disk, whose files with a hashed name stay served: a page an earlier version rendered still loads its modules.
+  pub fn earlier(mut self, dirs: impl IntoIterator<Item = PathBuf>) -> Self {
+    self.earlier = dirs.into_iter().collect();
+    self
   }
 }
 
@@ -202,12 +211,15 @@ pub(crate) struct StaticServed {
   pub(crate) serve: tower_http::services::ServeDir,
   pub(crate) dir: PathBuf,
   pub(crate) fallback: Option<String>,
+  /// The same root in earlier versions, asked for a hashed name this one lacks.
+  pub(crate) earlier: Vec<tower_http::services::ServeDir>,
 }
 
 pub(crate) struct StaticRootResolved {
   pub(crate) route: String,
   pub(crate) dir: PathBuf,
   pub(crate) fallback: Option<String>,
+  pub(crate) earlier: Vec<PathBuf>,
 }
 
 /// The clients of one configuration: their contracts merged in, one

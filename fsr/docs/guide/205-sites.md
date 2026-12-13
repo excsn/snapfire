@@ -250,6 +250,8 @@ A site team without the shell's checkout puts the `[shell]` row in `config/app.t
 
 Moving the shell is the same as moving a site. Install the new version, point the row at it and send `SIGHUP`. With `[shell] poll` set, the process notices the move without the signal. A bare `artifact = "portal"` with `[shell] table` takes its version from the table, a path or a URL, like `[sites] table`. The process builds the new shell with the site mounted, runs the site's probes and swaps the tables in place. A request in flight finishes on the old ones and the listener stays open. A shell that is refused leaves the running one serving and the log line names why.
 
+A browser can hold a page the previous version rendered when the swap lands. Every module and stylesheet URL carries a hash of its content. The process keeps serving a hashed file from any version its cache still holds, so that page's modules still load. A shell serving sites does the same for each site's earlier versions in `[sites] root`.
+
 ## Signing an artifact
 
 A publisher signs what it packs and the receiving side lists the keys it trusts. A shell trusts keys per site and a site's process trusts keys for its shell.

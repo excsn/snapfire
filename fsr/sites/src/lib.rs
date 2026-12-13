@@ -101,6 +101,14 @@ pub fn resolve(config: &Config) -> Result<Vec<Resolved>, SitesError> {
   Ok(out)
 }
 
+/// The other versions of the artifact cached at `dir`, `<root>/<name>/<version>`, oldest install first: the host serves their files with a hashed name, so a page one of them rendered still loads its modules.
+fn earlier_beside(dir: &Path) -> Vec<PathBuf> {
+  let (Some(package), Some(name), Some(version)) = (dir.parent(), dir.parent().and_then(Path::file_name), dir.file_name()) else { return Vec::new() };
+  let Some(root) = package.parent() else { return Vec::new() };
+  let cache = Cache::new(root);
+  cache.versions(&name.to_string_lossy()).into_iter().filter(|held| held.as_str() != version).map(|held| cache.path(&name.to_string_lossy(), &held)).collect()
+}
+
 /// The artifact name, version and table hash a row's `artifact` names: `name@version` pins it in the row, a bare name takes its version from the deploy table when there is one. `None` for a path.
 fn versioned(row: &str, spec: &str, table: Option<&std::collections::BTreeMap<String, TableRow>>, config: &Config) -> Result<Option<(String, String, Option<String>)>, SitesError> {
   if spec.contains('/') {
@@ -260,7 +268,8 @@ fn mount_resolved(builder: HostBuilder) -> Result<HostBuilder, SitesError> {
       Some(shell) => shell.mount(&site.artifact),
       None => Loader::at(&site.artifact),
     };
-    let mount = Mount::new(&site.name, &site.version, &site.hash, site.allow_engine, loader.load()?);
+    let earlier = if site.version == "path" { Vec::new() } else { earlier_beside(&site.artifact) };
+    let mount = Mount::new(&site.name, &site.version, &site.hash, site.allow_engine, loader.load()?).earlier(earlier);
     builder = builder.mount(mount);
   }
   Ok(builder)
@@ -359,7 +368,8 @@ pub fn under_shell(site_root: &Path) -> Result<HostBuilder, SitesError> {
   let site_config = Config::load(site_root)?;
   let shell_dir = shell_dir(&site_config)?;
   let loader = Loader::at(&shell_dir);
-  let builder = Host::from(loader.clone())?;
+  let cached = site_config.shell.as_ref().is_some_and(|shell| !shell.artifact.contains('/'));
+  let builder = Host::from(loader.clone())?.earlier(if cached { earlier_beside(&shell_dir) } else { Vec::new() });
   let site = site_config.site.as_ref().ok_or_else(|| SitesError::Artifact { name: "shell".to_owned(), message: format!("{} has a [shell] and no [site]; a shell runs under nothing", site_root.display()) })?;
   let hash = hash_dir(site_root).map_err(|e| SitesError::Artifact { name: site.name.clone(), message: e.to_string() })?;
   let mount = Mount::new(&site.name, "path", &hash, false, loader.mount(site_root).load()?);

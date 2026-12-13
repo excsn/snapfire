@@ -595,7 +595,7 @@ impl Host {
       Some(at) if path == "/favicon.ico" => at.as_str(),
       _ => path.as_str(),
     };
-    for crate::mount::StaticServed { route, serve: dir, dir: root, fallback } in &t.statics {
+    for crate::mount::StaticServed { route, serve: dir, dir: root, fallback, earlier } in &t.statics {
       if let Some(rest) = lookup.strip_prefix(route.as_str()) {
         if route.is_empty() && !names_file(root, rest) {
           continue;
@@ -621,13 +621,26 @@ impl Host {
           })
           .await;
           let mut served = output.as_deref().unwrap_or(rest);
-          let asked = match (asked, fallback) {
-            (Ok(response), Some(fallback)) if response.status() == StatusCode::NOT_FOUND && (req.method() == Method::GET || req.method() == Method::HEAD) && !names_asset(rest) => {
+          let reading = req.method() == Method::GET || req.method() == Method::HEAD;
+          let mut asked = match (asked, fallback) {
+            (Ok(response), Some(fallback)) if response.status() == StatusCode::NOT_FOUND && reading && !names_asset(rest) => {
               served = fallback;
               ask(&format!("/{fallback}")).await
             }
             (asked, _) => asked,
           };
+          if reading && is_hashed_name(rest) {
+            for older in earlier {
+              if !matches!(&asked, Ok(response) if response.status() == StatusCode::NOT_FOUND) {
+                break;
+              }
+              let mut inner = Request::builder().method(req.method().clone()).uri(rest);
+              for (name, value) in req.headers() {
+                inner = inner.header(name, value);
+              }
+              asked = older.clone().oneshot(inner.body(Bytes::new()).expect("a request rebuilt from a request")).await;
+            }
+          }
           return match asked {
             Ok(response) => {
               let mut response = response.map(|b| b.map_err(std::io::Error::other).boxed_unsync());

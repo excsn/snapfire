@@ -650,6 +650,7 @@ impl Host {
       mounts: Vec::new(),
       http2: None,
       every_locale: false,
+      earlier: Vec::new(),
       lowers,
       carried: Vec::new(),
       pending: None,
