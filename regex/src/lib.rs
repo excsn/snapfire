@@ -233,3 +233,13 @@ fn byte_offsets(subject: &str) -> Vec<Option<usize>> {
 }
 
 const SPLIT_PAIR: &str = "a match that splits a surrogate pair, which no Rust string can hold";
+
+#[cfg(all(test, not(any(feature = "hybrid", feature = "regress"))))]
+mod without_an_engine {
+  #[test]
+  fn every_pattern_is_refused_naming_both_features() {
+    let err = crate::compiled("a", "").unwrap_err();
+    assert!(err.contains("regex_hybrid") && err.contains("regex_regress"), "{err}");
+    assert_eq!(crate::ENGINE, "none");
+  }
+}

@@ -6,8 +6,8 @@ use snapfire_fsr_core::Value;
 
 pub fn register(extensions: &mut Extensions) {
   extensions.register("terminal.ms", Reach::Terminal, ms);
-  extensions.register("terminal.stripAnsi", Reach::Terminal, |_, args| Ok(Value::str(strip(text("terminal.stripAnsi", args, 0)?))));
-  extensions.register("terminal.stringWidth", Reach::Terminal, |_, args| Ok(Value::F64(width(text("terminal.stringWidth", args, 0)?) as f64)));
+  extensions.register("terminal.stripAnsi", Reach::Terminal, |_, args| Ok(Value::str(strip(text("terminal.stripAnsi", args, 0)?).map_err(Fail::internal)?)));
+  extensions.register("terminal.stringWidth", Reach::Terminal, |_, args| Ok(Value::F64(width(text("terminal.stringWidth", args, 0)?).map_err(Fail::internal)? as f64)));
   extensions.register("terminal.wrapAnsi", Reach::Terminal, wrap_ansi);
   extensions.register("terminal.terminalLink", Reach::Terminal, terminal_link);
   extensions.register("terminal.styleAnsi", Reach::Terminal, style_ansi);
@@ -158,7 +158,7 @@ fn wrap_ansi(_: &Ambient, args: &[Value]) -> Result<Value, Fail> {
   let what = "terminal.wrapAnsi";
   let flag = |key: &str, default: bool| -> Result<bool, Fail> { Ok(option(what, args, 2, key)?.map_or(default, crate::interp::truthy)) };
   let columns = number(what, args, 1)?.max(0.0) as usize;
-  Ok(Value::str(wrap(text(what, args, 0)?, columns, flag("hard", false)?, flag("trim", true)?, flag("wordWrap", true)?)))
+  Ok(Value::str(wrap(text(what, args, 0)?, columns, flag("hard", false)?, flag("trim", true)?, flag("wordWrap", true)?).map_err(Fail::internal)?))
 }
 
 
@@ -169,9 +169,9 @@ use unicode_width::UnicodeWidthStr;
 /// `ansi-regex` 6.1's pattern: CSI and OSC sequences, terminated by BEL, `ESC \` or ST.
 const ANSI: &str = r"[\u001B\u009B][[\]()#;?]*(?:(?:(?:(?:;[-a-zA-Z\d\/#&.:=?%@~_]+)*|[a-zA-Z\d]+(?:;[-a-zA-Z\d\/#&.:=?%@~_]*)*)?(?:\u0007|\u001B\|\u009C))|(?:(?:\d{1,4}(?:;\d{0,4})*)?[\dA-PR-TZcf-nq-uy=><~]))";
 
-/// `stripAnsi(s)`. A build without a regular expression engine leaves the escape codes in.
-pub fn strip(s: &str) -> String {
-  let Ok(found) = snapfire_regex::compiled(ANSI, "").and_then(|re| re.all(s)) else { return s.to_owned() };
+/// `stripAnsi(s)`. The error names what the regular expression engine refused, a build without one included.
+pub fn strip(s: &str) -> Result<String, String> {
+  let found = snapfire_regex::compiled(ANSI, "")?.all(s)?;
   let mut out = String::with_capacity(s.len());
   let mut at = 0;
   for m in found {
@@ -180,40 +180,42 @@ pub fn strip(s: &str) -> String {
     at = whole.end;
   }
   out.push_str(&s[at..]);
-  out
+  Ok(out)
 }
 
 /// `stringWidth(s)`: the columns `s` takes once its escape codes are gone, each grapheme cluster as wide as its widest form up to two; a control character or a cluster of marks alone takes none.
-pub fn width(s: &str) -> usize {
-  let plain = strip(s);
-  plain
-    .graphemes(true)
-    .map(|cluster| match cluster.chars().next() {
-      Some(c) if c.is_control() => 0,
-      _ => cluster.width().min(2),
-    })
-    .sum()
+pub fn width(s: &str) -> Result<usize, String> {
+  let plain = strip(s)?;
+  Ok(
+    plain
+      .graphemes(true)
+      .map(|cluster| match cluster.chars().next() {
+        Some(c) if c.is_control() => 0,
+        _ => cluster.width().min(2),
+      })
+      .sum(),
+  )
 }
 
 /// `wrapAnsi(s, columns, { hard, trim, wordWrap })` as `wrap-ansi` 9 lays out the rows. Escape codes stay where they stand; a style is not reopened on the next row as `wrap-ansi` does.
-pub fn wrap(s: &str, columns: usize, hard: bool, trim: bool, word_wrap: bool) -> String {
+pub fn wrap(s: &str, columns: usize, hard: bool, trim: bool, word_wrap: bool) -> Result<String, String> {
   let s: String = s.nfc().collect();
-  s.replace("\r\n", "\n").split('\n').map(|line| wrap_line(line, columns, hard, trim, word_wrap)).collect::<Vec<_>>().join("\n")
+  Ok(s.replace("\r\n", "\n").split('\n').map(|line| wrap_line(line, columns, hard, trim, word_wrap)).collect::<Result<Vec<_>, _>>()?.join("\n"))
 }
 
-fn wrap_line(line: &str, columns: usize, hard: bool, trim: bool, word_wrap: bool) -> String {
+fn wrap_line(line: &str, columns: usize, hard: bool, trim: bool, word_wrap: bool) -> Result<String, String> {
   if trim && line.trim_matches(is_js_space).is_empty() {
-    return String::new();
+    return Ok(String::new());
   }
   let words: Vec<&str> = line.split(' ').collect();
-  let lengths: Vec<usize> = words.iter().map(|w| width(w)).collect();
+  let lengths: Vec<usize> = words.iter().map(|w| width(w)).collect::<Result<_, _>>()?;
   let mut rows = vec![String::new()];
   for (index, word) in words.iter().enumerate() {
     if trim {
       let last = rows.last_mut().expect("a row");
       *last = last.trim_start_matches(is_js_space).to_owned();
     }
-    let mut row_length = width(rows.last().expect("a row"));
+    let mut row_length = width(rows.last().expect("a row"))?;
     if index != 0 {
       if row_length >= columns && (!word_wrap || !trim) {
         rows.push(String::new());
@@ -233,36 +235,36 @@ fn wrap_line(line: &str, columns: usize, hard: bool, trim: bool, word_wrap: bool
       if starting_next < starting_here {
         rows.push(String::new());
       }
-      wrap_word(&mut rows, word, columns);
+      wrap_word(&mut rows, word, columns)?;
       continue;
     }
     if row_length + length > columns && row_length > 0 && length > 0 {
       if !word_wrap && row_length < columns {
-        wrap_word(&mut rows, word, columns);
+        wrap_word(&mut rows, word, columns)?;
         continue;
       }
       rows.push(String::new());
     }
     if row_length + length > columns && !word_wrap {
-      wrap_word(&mut rows, word, columns);
+      wrap_word(&mut rows, word, columns)?;
       continue;
     }
     rows.last_mut().expect("a row").push_str(word);
   }
   if trim {
-    rows = rows.iter().map(|row| trim_spaces_right(row)).collect();
+    rows = rows.iter().map(|row| trim_spaces_right(row)).collect::<Result<_, _>>()?;
   }
-  rows.join("\n")
+  Ok(rows.join("\n"))
 }
 
 /// `wrap-ansi`'s `wrapWord`: `word` cut into the rows by code point, an escape sequence taking no column.
-fn wrap_word(rows: &mut Vec<String>, word: &str, columns: usize) {
+fn wrap_word(rows: &mut Vec<String>, word: &str, columns: usize) -> Result<(), String> {
   let characters: Vec<char> = word.chars().collect();
   let mut inside_escape = false;
   let mut inside_link = false;
-  let mut visible = width(rows.last().expect("a row"));
+  let mut visible = width(rows.last().expect("a row"))?;
   for (index, &character) in characters.iter().enumerate() {
-    let length = width(character.encode_utf8(&mut [0; 4]));
+    let length = width(character.encode_utf8(&mut [0; 4]))?;
     if visible + length <= columns {
       rows.last_mut().expect("a row").push(character);
     } else {
@@ -294,19 +296,20 @@ fn wrap_word(rows: &mut Vec<String>, word: &str, columns: usize) {
     let last = rows.pop().expect("a row");
     rows.last_mut().expect("a row").push_str(&last);
   }
+  Ok(())
 }
 
 /// The row without its trailing spaces, an escape sequence after them kept.
-fn trim_spaces_right(row: &str) -> String {
+fn trim_spaces_right(row: &str) -> Result<String, String> {
   let words: Vec<&str> = row.split(' ').collect();
   let mut last = words.len();
-  while last > 0 && width(words[last - 1]) == 0 {
+  while last > 0 && width(words[last - 1])? == 0 {
     last -= 1;
   }
   if last == words.len() {
-    return row.to_owned();
+    return Ok(row.to_owned());
   }
-  words[..last].join(" ") + &words[last..].concat()
+  Ok(words[..last].join(" ") + &words[last..].concat())
 }
 
 /// JavaScript's `trim` whitespace.
