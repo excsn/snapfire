@@ -14,9 +14,11 @@ pub mod artifact;
 pub mod install;
 pub mod layout;
 pub mod serve;
+pub mod table;
 
 pub use artifact::{pack, parts, unpack, ArtifactError, Entry, Listing, Manifest, FORMAT, OLDEST_READABLE};
 pub use layout::{layout, Layout, LayoutError, Placement, Row, Source};
+pub use table::{table_of, TableRow};
 pub use install::{ArchiveStore, Cache, InstallError, Installed, Store, TarStore};
 #[cfg(feature = "http")]
 pub use install::HttpStore;
@@ -57,18 +59,16 @@ pub fn resolve(config: &Config) -> Result<Vec<Resolved>, SitesError> {
   let Some(section) = &config.sites else {
     return Ok(Vec::new());
   };
+  let table = table_of(config)?;
   let mut out = Vec::new();
   for (name, mount) in &section.mounts {
     let Some(spec) = &mount.artifact else { continue };
-    let (artifact, version) = if spec.contains('@') && !spec.contains('/') {
-      let (artifact_name, version) = spec.split_once('@').expect("an @");
-      let root = section.root.as_deref().expect("the configuration checked the root");
-      (
-        config.root.join(root).join(artifact_name).join(version),
-        version.to_owned(),
-      )
-    } else {
-      (config.root.join(spec), "path".to_owned())
+    let (artifact, version, table_hash) = match versioned(name, spec, table.as_ref(), config)? {
+      Some((artifact_name, version, table_hash)) => {
+        let root = section.root.as_deref().expect("the configuration checked the root");
+        (config.root.join(root).join(&artifact_name).join(&version), version, table_hash)
+      }
+      None => (config.root.join(spec), "path".to_owned(), None),
     };
     if !artifact.is_dir() {
       return Err(SitesError::Artifact {
@@ -80,7 +80,7 @@ pub fn resolve(config: &Config) -> Result<Vec<Resolved>, SitesError> {
       name: name.clone(),
       message: e.to_string(),
     })?;
-    if let Some(pinned) = &mount.hash {
+    if let Some(pinned) = mount.hash.as_ref().or(table_hash.as_ref()) {
       if *pinned != hash {
         return Err(SitesError::Artifact {
           name: name.clone(),
@@ -97,6 +97,24 @@ pub fn resolve(config: &Config) -> Result<Vec<Resolved>, SitesError> {
     });
   }
   Ok(out)
+}
+
+/// The artifact name, version and table hash a row's `artifact` names: `name@version` pins it in the row, a bare name takes its version from the deploy table when there is one. `None` for a path.
+fn versioned(row: &str, spec: &str, table: Option<&std::collections::BTreeMap<String, TableRow>>, config: &Config) -> Result<Option<(String, String, Option<String>)>, SitesError> {
+  if spec.contains('/') {
+    return Ok(None);
+  }
+  if let Some((artifact, version)) = spec.split_once('@') {
+    return Ok(Some((artifact.to_owned(), version.to_owned(), None)));
+  }
+  let Some(table) = table else { return Ok(None) };
+  match table.get(spec) {
+    Some(entry) => Ok(Some((spec.to_owned(), entry.version.clone(), entry.hash.clone()))),
+    None => Err(SitesError::Artifact {
+      name: row.to_owned(),
+      message: format!("{} names no version for `{spec}`", config.sites.as_ref().and_then(|s| s.table.as_deref()).unwrap_or_default()),
+    }),
+  }
 }
 
 /// The content hash of the artifact at `dir`: xxh3 over the listing of every
@@ -148,11 +166,12 @@ pub fn fetch_missing(config: &Config, store: &dyn Store) -> Result<Vec<Installed
     return Ok(Vec::new());
   };
   let cache = Cache::new(config.root.join(root));
+  let table = table_of(config)?;
   let mut fetched = Vec::new();
   for (name, mount) in &section.mounts {
-    let Some((package, version)) = mount.artifact.as_deref().and_then(|spec| spec.split_once('@').filter(|_| !spec.contains('/'))) else {
-      continue;
-    };
+    let Some(spec) = mount.artifact.as_deref() else { continue };
+    let Some((package, version, _)) = versioned(name, spec, table.as_ref(), config)? else { continue };
+    let (package, version) = (package.as_str(), version.as_str());
     if cache.holds(package, version) {
       continue;
     }
@@ -250,11 +269,32 @@ fn table_shape(root: &Path) -> Option<String> {
   )
 }
 
+/// Moves `host` onto the sites the table names now. With `[sites] table` the
+/// table is a document apart from the shell's configuration, so this reads it
+/// and the artifacts and rebuilds the shell from what it booted with:
+/// `reload_sites_checked`. Without one the shell's configuration is the table
+/// and a move is a change to it, so the whole host is read again:
+/// `reload_checked`. `config` is the configuration the host booted from.
+pub async fn reload(host: &Host, config: &Config) -> Result<Arc<snapfire_fsr_host::HostReport>, HostError> {
+  if config.sites.as_ref().is_some_and(|s| s.table.is_some()) {
+    host.reload_sites_checked().await
+  } else {
+    host.reload_checked().await
+  }
+}
+
 /// Watches the table for `host`, read from `root`: `SIGHUP` reloads at
 /// once and with `sites.poll` set the table is reread on that interval and
-/// the host reloaded when a row moved. Runs until the runtime stops.
+/// the host reloaded when a row moved, through [`reload`]. Runs until the
+/// runtime stops.
 pub fn watch(host: Arc<Host>, root: PathBuf, poll: Option<Duration>) {
+  let Ok(booted) = Config::load(&root) else {
+    tracing::warn!(target: "fsr::sites", "the configuration at {} does not load, so nothing watches the sites table", root.display());
+    return;
+  };
+  let booted = Arc::new(booted);
   let sighup = host.clone();
+  let config = booted.clone();
   tokio::spawn(async move {
     #[cfg(unix)]
     {
@@ -262,7 +302,7 @@ pub fn watch(host: Arc<Host>, root: PathBuf, poll: Option<Duration>) {
         return;
       };
       while signal.recv().await.is_some() {
-        match sighup.reload_checked().await {
+        match reload(&sighup, &config).await {
           Ok(report) => tracing::info!(target: "fsr::sites", "reloaded on SIGHUP\n{report}"),
           Err(e) => tracing::warn!(target: "fsr::sites", error = %e, "reload on SIGHUP refused"),
         }
@@ -271,15 +311,20 @@ pub fn watch(host: Arc<Host>, root: PathBuf, poll: Option<Duration>) {
   });
   let Some(every) = poll else { return };
   tokio::spawn(async move {
-    let mut last = table_shape(&root);
+    let shape = |root: &Path| match table::text_of(&booted) {
+      Ok(Some(text)) => Some(text),
+      Ok(None) => table_shape(root),
+      Err(_) => None,
+    };
+    let mut last = shape(&root);
     loop {
       tokio::time::sleep(every).await;
-      let now = table_shape(&root);
+      let now = shape(&root);
       if now != last {
-        match host.reload_checked().await {
+        match reload(&host, &booted).await {
           Ok(report) => {
             tracing::info!(target: "fsr::sites", "the sites table moved; reloaded\n{report}");
-            last = table_shape(&root).or(now);
+            last = shape(&root).or(now);
           }
           Err(e) => tracing::warn!(target: "fsr::sites", error = %e, "the sites table moved; reload refused"),
         }

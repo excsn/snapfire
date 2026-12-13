@@ -404,6 +404,10 @@ pub struct SitesSection {
   /// A directory of `<name>-<version>.tar.gz` archives, against the project
   /// root, or an `http://` or `https://` URL serving the same names.
   pub store: Option<String>,
+  /// The deploy table, against the project root: the version, and optionally
+  /// the hash, of each site whose row names it bare. It lives apart from this
+  /// configuration, so moving a site rereads the table and never the shell.
+  pub table: Option<String>,
   pub mounts: BTreeMap<String, MountConfig>,
 }
 

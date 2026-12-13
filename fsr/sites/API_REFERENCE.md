@@ -254,8 +254,18 @@ Installed versions at `<root>/<name>/<version>`.
 
 ### watch
 
-* `watch(host: Arc<Host>, root: PathBuf, poll: Option<Duration>)`: spawns onto the current tokio runtime. Calls `Host::reload_checked` on every `SIGHUP` (unix).
-* With `poll`, also rereads the configuration at `root` every `poll` and calls `Host::reload_checked` when a row's name, path, version or hash changed.
+* `watch(host: Arc<Host>, root: PathBuf, poll: Option<Duration>)`: spawns onto the current tokio runtime. Loads the configuration at `root` once, as the host booted with it. Calls `reload` on every `SIGHUP` (unix).
+* With `poll`, also rereads the table every `poll` and calls `reload` when it moved: the `[sites] table` document when there is one, else the configuration at `root`, compared by each row's name, path, version and hash.
+
+### reload
+
+* `async fn reload(host: &Host, config: &Config) -> Result<Arc<HostReport>, HostError>`: with `[sites] table`, `Host::reload_sites_checked`, which reads the table and the artifacts and rebuilds the shell from what it booted with. Without one the configuration is the table, so `Host::reload_checked`, which reads the shell again too.
+
+### table_of
+
+* `table_of(config: &Config) -> Result<Option<BTreeMap<String, TableRow>>, SitesError>`: the deploy table `[sites] table` names, read from its path or fetched from its URL with the `http` feature and the header `STORE_HEADER_ENV` holds. `None` without one.
+* `pub struct TableRow { pub version: String, pub hash: Option<String> }`, `#[non_exhaustive]`: one site. The document is TOML, `[<name>]` with `version` and optionally `hash`.
+* `resolve` and `fetch_missing` give a bare `artifact` the row's version and pin it to the row's hash unless the mount sets its own. A bare `artifact` the table names no version for is `SitesError::Artifact`.
 * Logs under `fsr::sites`. A refused reload leaves the host unchanged.
 
 ### poll_of

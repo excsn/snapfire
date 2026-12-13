@@ -138,6 +138,25 @@ let builder = snapfire_fsr_sites::mountable_with(builder, store);
 
 A deploy is the artifact laid out under the root, the table's pointer moved and the host told. `watch` reloads on `SIGHUP` at once and, with `poll` set, rereads the table on that interval and reloads when a row's path, version or hash moved. Rereading an unchanged table does nothing, so a signal can be resent at any time and an instance that missed one converges on the next poll.
 
+The pointer is best kept out of the shell's configuration. `[sites] table` names a document of its own, a file or a URL. A row then names its artifact bare:
+
+```toml
+[sites]
+root = "sites"
+table = "deploy/table.toml"
+
+[sites.billing]
+artifact = "billing"
+```
+
+```toml
+[billing]
+version = "1.4.3"
+hash = "4c1d3e8a90f2b761"
+```
+
+Moving `version` in the table is the deploy. The reload then reads the table and the artifacts and rebuilds the shell from what it booted with. A site deploy never carries whatever state the shell's own files are in. Without a table the shell's configuration is the pointer. Moving a row there reloads the shell as well. `artifact = "billing@1.4.2"` in the row still pins the version and wins over the table, which is how an operator freezes one site during an incident.
+
 ```sh
 kill -HUP $(pgrep portal_react_ts)
 curl http://127.0.0.1:8100/__fsr/sites

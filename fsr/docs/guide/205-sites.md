@@ -141,6 +141,7 @@ A `[sites.<name>]` row names its artifact one of two ways and a version gets int
 | `artifact = "sites/billing"` | The site's working tree, read in place. Reported as version `path` and never pinned, since it changes on every build. | Developing the shell and its sites together in one repository. |
 | `artifact = "billing@1.4.2"`, installed | `<root>/billing/1.4.2`, placed by `fsr sites install` from an archive before the row moves. | An operator who ships each release by hand or from a job. |
 | `artifact = "billing@1.4.2"`, fetched | The same directory, filled by the shell from `[sites] store` when the cache lacks the version. | A release pipeline that publishes archives to a registry: moving the row is the deploy. |
+| `artifact = "billing"` with `[sites] table` | The version the deploy table names, installed or fetched as above. The table is a file or a URL apart from the shell's configuration. | A deployment where moving a version in the table is the deploy and must not reload the shell's own files. |
 
 In every shape the site runs inside the shell's process. The shell reads the site's plan, runs its loaders and actions and renders its pages under its own root layout. That is how they share one document, session and navigation. A site that needs a backend of its own gets one through `[clients]`, described above. Its pages still render in the shell.
 

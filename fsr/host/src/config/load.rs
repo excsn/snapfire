@@ -772,6 +772,13 @@ impl Config {
         let root = scalar("root")?;
         let poll = scalar("poll")?;
         let fetch_from = scalar("store")?;
+        let table = scalar("table")?;
+        if table.is_some() && root.is_none() {
+          return Err(HostError::Config(
+            at.clone(),
+            "sites.table names versions under sites.root, so it needs one".to_owned(),
+          ));
+        }
         if fetch_from.is_some() && root.is_none() {
           return Err(HostError::Config(
             at.clone(),
@@ -793,10 +800,10 @@ impl Config {
             k.strip_prefix("sites.")
               .map(|rest| rest.split('.').next().unwrap_or(rest).to_owned())
           })
-          .filter(|name| !["root", "poll", "store"].contains(&name.as_str()))
+          .filter(|name| !["root", "poll", "store", "table"].contains(&name.as_str()))
           .collect();
         if let Some(c5store::value::C5DataValue::Map(map)) = store.get("sites") {
-          names.extend(map.keys().filter(|k| !["root", "poll", "store"].contains(&k.as_str())).cloned());
+          names.extend(map.keys().filter(|k| !["root", "poll", "store", "table"].contains(&k.as_str())).cloned());
         }
         names.sort();
         names.dedup();
@@ -814,7 +821,7 @@ impl Config {
           }
           mounts.insert(name, mount);
         }
-        Some(SitesSection { root, poll, store: fetch_from, mounts })
+        Some(SitesSection { root, poll, store: fetch_from, table, mounts })
       } else {
         None
       };

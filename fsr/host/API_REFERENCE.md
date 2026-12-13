@@ -685,11 +685,12 @@ One `[[auth.methods]]` entry.
 
 `[sites]`: the sites a shell mounts.
 
-* `pub struct SitesSection { pub root: Option<String>, pub poll: Option<String>, pub store: Option<String>, pub mounts: BTreeMap<String, MountConfig> }`, `#[non_exhaustive]`.
+* `pub struct SitesSection { pub root: Option<String>, pub poll: Option<String>, pub store: Option<String>, pub table: Option<String>, pub mounts: BTreeMap<String, MountConfig> }`, `#[non_exhaustive]`.
 * `root`: where `name@version` artifacts resolve. Required by a mount spelled that way and by `store`.
 * `poll`: a duration. Absent, nothing polls.
 * `store`: a directory of archives or an `http(s)` URL that `snapfire_fsr_sites` fetches a missing version from.
-* `root`, `poll` and `store` cannot be mount names.
+* `table`: the deploy table, a path against the project root or an `http(s)` URL. A row whose `artifact` is a bare name takes its version from it, with its hash when the table gives one. Needs `root`.
+* `root`, `poll`, `store` and `table` cannot be mount names.
 
 ### MountConfig
 
@@ -697,7 +698,7 @@ One `[[auth.methods]]` entry.
 
 * `pub struct MountConfig { pub artifact: Option<String>, pub hash: Option<String>, pub allow_engine: bool }`, `#[non_exhaustive]`.
 * `MountConfig::new(artifact: Option<String>, hash: Option<String>, allow_engine: bool) -> Self`.
-* `artifact`: `name@version` under the root or a path against the project root.
+* `artifact`: `name@version` under the root, a path against the project root or a bare name whose version `[sites] table` names. A bare name with no table is a path.
 * `hash`: pins the content hash.
 * `allow_engine`: admits an artifact with engine-owned rows.
 * A row without `artifact` or with any other key is refused at load.
