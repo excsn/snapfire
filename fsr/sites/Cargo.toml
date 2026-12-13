@@ -42,6 +42,11 @@ snapfire_fsr_test_internal = { path = "../test_internal" }
 snapfire_fsr_host = { workspace = true, features = ["intl_compiled"] }
 snapfire_fsr_plan.workspace = true
 snapfire_fsr_runtime.workspace = true
+bytes = "1"
+http = "1"
+http-body-util = "0.1"
+serde_json.workspace = true
+tokio = { version = "1", features = ["rt", "macros"] }
 bolero = "0.13"
 proptest = "1"
 

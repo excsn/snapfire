@@ -1,7 +1,7 @@
 import type { RootProps } from "@generated/client";
 import { Link } from "@snapfire/fsr/components";
 
-export default function IndexPage({ teams, visits }: RootProps) {
+export default function IndexPage({ teams, visits, apps }: RootProps) {
   return (
     <div>
       <h1>Teams</h1>
@@ -15,6 +15,21 @@ export default function IndexPage({ teams, visits }: RootProps) {
           </li>
         ))}
       </ul>
+      {apps.length > 0 ? (
+        <section className="mt-6">
+          <h2>Apps</h2>
+          <ul className="grid gap-3">
+            {apps.map((app) => (
+              <li key={app.at} className="flex items-baseline gap-4">
+                <span>{app.name}</span>
+                <install manifest={app.manifest}>
+                  <Link href={app.at}>Open {app.name}</Link>
+                </install>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

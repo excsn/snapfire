@@ -553,6 +553,16 @@ impl Host {
       }
     }
 
+    if req.method() == Method::GET || req.method() == Method::HEAD {
+      if let Some(site) = t.site_for(&path).and_then(|site| site.pwa.as_ref().filter(|pwa| pwa.route == path)) {
+        return Response::builder()
+          .status(StatusCode::OK)
+          .header(header::CONTENT_TYPE, "application/manifest+json")
+          .header(header::CACHE_CONTROL, "no-cache")
+          .body(http_body_util::Full::new(site.manifest.clone()).map_err(|never| match never {}).boxed_unsync())
+          .expect("a pwa response");
+      }
+    }
     if let Some(pwa) = &t.pwa {
       if req.method() == Method::GET || req.method() == Method::HEAD {
         let answer = match path.as_str() {

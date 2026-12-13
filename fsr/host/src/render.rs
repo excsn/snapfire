@@ -306,6 +306,7 @@ impl Host {
       }
     }
     let entry = site.and_then(SiteTables::entry);
+    let site_manifest = site.and_then(|site| site.pwa.as_ref()).map(|pwa| pwa.route.clone());
     let mut styles: Vec<String> = site.map(SiteTables::styles).unwrap_or_default();
     segment_sheets(&t.sheets, plan, &mut styles);
     let catalog = t.catalogs.json(&visit.locale.tag);
@@ -325,7 +326,7 @@ impl Host {
       }
     }
     let localized = t.head_for(&visit.locale.tag);
-    if extra.is_empty() && styles.is_empty() && entry.is_none() && payload_catalog.is_none() && localized.is_none() && incoming.theme.is_none() {
+    if extra.is_empty() && styles.is_empty() && entry.is_none() && site_manifest.is_none() && payload_catalog.is_none() && localized.is_none() && incoming.theme.is_none() {
       return self
         .render_plan_with(
           t,
@@ -341,6 +342,9 @@ impl Host {
         .await;
     }
     let mut head = localized.unwrap_or_else(|| (*t.head).clone());
+    if let Some(route) = &site_manifest {
+      crate::pwa::link_manifest(&mut head.head, route);
+    }
     let mut parts = vec![t.head.rest.clone()];
     parts.extend(extra);
     head.rest = snapfire_fsr_core::Node::Seq(parts);

@@ -1189,6 +1189,7 @@ A site's artifact as a host mounts it.
 * Its static roots under its prefix are served. The rest are listed as ignored, with `session`, `auth`, `locales` and `cache` when set.
 * Its import map entries the shell lacks are added.
 * Its middleware and its `theme` body run after the shell's. See [Host::handle](#hosthandle).
+* With a `[pwa]` of its own it is an app of its own: `<at>/manifest.webmanifest` answers its manifest and its pages link it in place of the shell's. `name`, `short_name`, `start_url`, `scope` and `id` are the site's. `start_url` and `scope` default to `<at>/` and `id` to `start_url`. Colours, `display` and icons fall back to the shell's `[pwa]` and icons directory. The site's `worker` and `offline` are not read. `content.installable()` lists it for the shell's bodies as `{ name, at, manifest, id }`.
 * Its `theme-of` rows join the shell's. Its stylesheets and entry module join the head on its routes.
 
 ### Locales

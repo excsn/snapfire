@@ -25,6 +25,47 @@ pub(crate) fn manifest_id(section: &PwaSection) -> (String, bool) {
   }
 }
 
+/// A mounted site's manifest, an app of its own under `at` on the shell's origin. Its name, `start_url`, `scope` and `id` are the site's own: `start_url` and `scope` default to `<at>/` and `id` to `start_url`. Its colours, `display` and icons fall back to the shell's where the site sets none. The shell's worker stays the only one, so the site's `worker` and `offline` are not read.
+pub(crate) struct SitePwa {
+  pub(crate) route: String,
+  pub(crate) manifest: Bytes,
+  pub(crate) name: String,
+  pub(crate) id: String,
+}
+
+pub(crate) fn site(site_config: &Config, section: &PwaSection, at: &str, shell_config: &Config, shell: Option<&PwaSection>) -> Result<SitePwa, HostError> {
+  let route = format!("{at}{MANIFEST_ROUTE}");
+  if let Some(file) = &section.file {
+    let bytes = read(site_config, file)?;
+    let written: Option<serde_json::Value> = serde_json::from_slice(&bytes).ok();
+    let field = |key: &str| written.as_ref().and_then(|m| m.get(key)).and_then(serde_json::Value::as_str).map(str::to_owned);
+    let id = field("id").or(field("start_url")).unwrap_or_else(|| format!("{at}/"));
+    return Ok(SitePwa { route, manifest: bytes, name: field("name").or(field("short_name")).unwrap_or_default(), id });
+  }
+  let start_url = section.start_url.clone().unwrap_or_else(|| format!("{at}/"));
+  let id = section.id.clone().unwrap_or_else(|| start_url.clone());
+  let looks = |own: &Option<String>, theirs: fn(&PwaSection) -> &Option<String>| own.clone().or_else(|| shell.and_then(|s| theirs(s).clone()));
+  let mut out = serde_json::Map::new();
+  let mut put = |key: &str, value: Option<String>| {
+    if let Some(value) = value {
+      out.insert(key.to_owned(), serde_json::Value::String(value));
+    }
+  };
+  put("name", section.name.clone());
+  put("short_name", section.short_name.clone());
+  put("description", section.description.clone());
+  put("start_url", Some(start_url));
+  put("scope", Some(format!("{at}/")));
+  put("id", Some(id.clone()));
+  put("display", Some(looks(&section.display, |s| &s.display).unwrap_or_else(|| "standalone".to_owned())));
+  put("theme_color", looks(&section.theme_color, |s| &s.theme_color));
+  put("background_color", looks(&section.background_color, |s| &s.background_color));
+  let own = icons(site_config);
+  out.insert("icons".to_owned(), serde_json::Value::Array(if own.is_empty() { icons(shell_config) } else { own }));
+  let name = section.name.clone().or_else(|| section.short_name.clone()).unwrap_or_default();
+  Ok(SitePwa { route, manifest: Bytes::from(serde_json::Value::Object(out).to_string()), name, id })
+}
+
 /// What stops a browser installing from the manifest `section` serves, one line each with the fix. Measured in Edge 159 on 2026-12-12: a page's own install, `navigator.install()` and `<install>`, refuses a manifest with no `id`, with neither `name` nor `short_name` or with no icon of at least 144x144 (an SVG of `any` size counts). A service worker, `display` and `scope` do not stop it.
 pub(crate) fn installability(config: &Config, section: &PwaSection) -> Vec<String> {
   let served = match &section.file {
@@ -85,6 +126,12 @@ pub(crate) fn head_rows(rows: &mut Vec<HeadEl>, section: &PwaSection, worker: bo
   if section.prefer_related {
     rows.push(HeadEl::new("meta".to_owned(), vec![("name".to_owned(), "sf:prefer-related".to_owned())], None));
   }
+}
+
+/// Points the head's manifest link at `route`, adding one when the shell has none: a mounted site's pages link the site's own manifest.
+pub(crate) fn link_manifest(rows: &mut Vec<HeadEl>, route: &str) {
+  rows.retain(|row| !(row.tag == "link" && row.attrs.iter().any(|(k, v)| k == "rel" && v.split_whitespace().any(|r| r == "manifest"))));
+  rows.push(HeadEl::new("link".to_owned(), vec![("rel".to_owned(), "manifest".to_owned()), ("href".to_owned(), route.to_owned())], None));
 }
 
 /// The manifest and, outside development, the worker. `import_map` and `styles` are what the document names; the worker warms each local URL among them.

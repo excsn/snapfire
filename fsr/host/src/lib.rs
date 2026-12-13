@@ -506,6 +506,8 @@ struct SiteTables {
   entry: Option<String>,
   /// The site's own modules to preload, minus what the shell already covers.
   preload: Vec<String>,
+  /// The site's manifest when its `[pwa]` makes it an app of its own.
+  pwa: Option<pwa::SitePwa>,
 }
 
 impl Tables {

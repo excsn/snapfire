@@ -97,6 +97,38 @@ test("the landing page lists the latest posts", async () => {
 
 A mount that does not resolve is the error each `content.collection` call in the test answers with.
 
+## A site as an app of its own
+
+A site with a `[pwa]` section installs as an app of its own on the shell's origin. The host serves its manifest at `<at>/manifest.webmanifest`. The site's pages link that one instead of the shell's:
+
+```toml
+[pwa]
+name = "Acme billing"
+short_name = "Billing"
+```
+
+The name and the `id` are the site's: `start_url` and `scope` default to the site's prefix and the `id` to the `start_url`, so `/billing/`. Its colours, `display` and icons are the shell's wherever the site sets none. The shell's service worker serves every page, so a site's `worker` and `offline` are not read.
+
+A shell page offers to install each such site. `content.installable()` lists them as they are mounted now, each with its `manifest` URL and its `id`:
+
+```ts
+import { content } from "@snapfire/fsr/host";
+
+export async function load() {
+  return { apps: content.installable() };
+}
+```
+
+```tsx
+{apps.map((app) => (
+  <install key={app.at} manifest={app.manifest}>
+    <Link href={app.at}>Open {app.name}</Link>
+  </install>
+))}
+```
+
+The browser asks the visitor once whether this site may install apps, then shows the app's own dialog. A browser without the element shows the link.
+
 ## A site owns its own backends
 
 A site declares `[clients]` in its own configuration and puts the contract beside it in `app/clients/`, exactly as a standalone application does. Nothing about the mount changes that: at mount the host runs the same client build over the site's configuration as over the shell's, so a `grpc` client gets its own `GrpcTransport` against its own `base_url`, an OpenAPI client its own HTTP transport and a `transport = "mock"` client the JSON file beside it.

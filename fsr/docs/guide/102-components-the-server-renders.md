@@ -133,6 +133,7 @@ One bare specifier is not residue: `@snapfire/fsr/client`, the standard library'
 | `file.realPath` | `@snapfire/fsr/host/file` | every host body |
 | `file.makeTempDir` | `@snapfire/fsr/host/file` | every host body |
 | `content.collection` | `@snapfire/fsr/host/content` | every host body |
+| `content.installable` | `@snapfire/fsr/host/content` | every host body |
 | `system.env` | `@snapfire/fsr/terminal/system` | a terminal program |
 | `system.home` | `@snapfire/fsr/terminal/system` | a terminal program |
 | `system.platform` | `@snapfire/fsr/terminal/system` | a terminal program |

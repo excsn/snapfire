@@ -122,6 +122,9 @@ export const content = {
         return hostOnly("content.collection", [
             name
         ]);
+    },
+    installable () {
+        return hostOnly("content.installable", []);
     }
 };
 export const path = {

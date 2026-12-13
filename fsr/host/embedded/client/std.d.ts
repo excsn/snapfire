@@ -77,10 +77,19 @@ export interface CollectionEntry<Meta = Record<string, unknown>> {
     }[];
     excerpt: string | null;
 }
+/** A site mounted in this host that is an app of its own: its name, its prefix, its manifest's URL and its `id`. */
+export interface InstallableApp {
+    name: string;
+    at: string;
+    manifest: string;
+    id: string;
+}
 /** What the sites mounted in this host publish. Host only. */
 export declare const content: {
     /** The entries of the collection a mounted site publishes, named `<site>:<collection>`, as that site's build wrote them. It follows the site as it is mounted now. */
     collection<Meta = Record<string, unknown>>(name: string): CollectionEntry<Meta>[];
+    /** Each site mounted here whose `[pwa]` makes it an app of its own, for a page that offers to install them. It follows the sites as they are mounted now. */
+    installable(): InstallableApp[];
 };
 /** POSIX paths as text. `resolve` and `relative` read the working directory and run in a host only; the rest give the same answer on the server and in the browser. */
 export declare const path: {

@@ -208,6 +208,7 @@ pub const STANDARD: &[Member] = &[
   member("file", "realPath", Reach::Body),
   member("file", "makeTempDir", Reach::Body),
   member("content", "collection", Reach::Body),
+  member("content", "installable", Reach::Body),
   member("clipboard", "write", Reach::Process),
   member("clipboard", "read", Reach::Process),
   written_for("taint(value, why)", "server", "taint", Reach::Body),

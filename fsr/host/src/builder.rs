@@ -798,6 +798,7 @@ impl HostBuilder {
     let mut probes: Vec<(String, Probe)> = Vec::new();
     let mut site_reports = Vec::new();
     let mut published: std::collections::BTreeMap<String, Value> = std::collections::BTreeMap::new();
+    let mut installable: Vec<Value> = Vec::new();
     let mut statics: Vec<StaticRootResolved> = config
       .statics
       .iter()
@@ -852,6 +853,19 @@ impl HostBuilder {
         ));
       }
       let contract_checked = crate::contract::fits(&config.app, &mount.artifact.config.app).map_err(|why| HostError::Mount(mount.name.clone(), why))?;
+      let site_pwa = match &mount.artifact.config.pwa {
+        Some(section) => {
+          let made = crate::pwa::site(&mount.artifact.config, section, &site.at, &config, config.pwa.as_ref())?;
+          installable.push(Value::Map(
+            [("name", Value::str(&made.name)), ("at", Value::str(&site.at)), ("manifest", Value::str(&made.route)), ("id", Value::str(&made.id))]
+              .into_iter()
+              .map(|(k, v)| (k.to_owned(), v))
+              .collect(),
+          ));
+          Some(made)
+        }
+        None => None,
+      };
       if sites.iter().any(|s: &SiteTables| s.at == site.at)
         || taken
           .iter()
@@ -990,6 +1004,7 @@ impl HostBuilder {
           }
           false => Vec::new(),
         },
+        pwa: site_pwa,
       });
     }
     sites.sort_by(|a, b| b.at.len().cmp(&a.at.len()).then(a.at.cmp(&b.at)));
@@ -1068,6 +1083,7 @@ impl HostBuilder {
     app = app.config(public_values(&config));
     if !site_reports.is_empty() {
       app = app.extension("content.collection", Reach::Body, snapfire_fsr_ir::std::content::collections(Ok(published)));
+      app = app.extension("content.installable", Reach::Body, snapfire_fsr_ir::std::content::installable(Value::seq(installable)));
     }
     app = app.files(Arc::new(snapfire_fsr_core::ext::FileRoots::new(config.app.clone(), config.files.roots.iter().map(std::path::PathBuf::from).collect()).with_grants(self.file_grants.clone())));
     let catalog_rows = catalogs.rows();

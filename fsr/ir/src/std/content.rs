@@ -10,6 +10,13 @@ use snapfire_fsr_core::Value;
 
 pub fn register(extensions: &mut Extensions) {
   extensions.register("content.collection", Reach::Body, collections(Ok(BTreeMap::new())));
+  extensions.register("content.installable", Reach::Body, installable(Value::seq(Vec::new())));
+}
+
+/// `content.installable()` answering `apps`: each site mounted here that is an app of its own, `{ name, at, manifest, id }`. A host registers it over its mounts. The standard one holds none.
+pub fn installable(apps: Value) -> impl Fn(&Ambient, &[Value]) -> Result<Value, Fail> + Clone + Send + Sync + 'static {
+  let apps = Arc::new(apps);
+  move |_, _| Ok((*apps).clone())
 }
 
 /// `content.collection` over `held`, the collections by `<site>:<collection>`. When `held`

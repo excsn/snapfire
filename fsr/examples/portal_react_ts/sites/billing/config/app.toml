@@ -14,6 +14,10 @@ probe = ["/billing", "/billing/invoice/1", { path = "/billing/overdue", as = "pr
 [document]
 title = "Billing"
 
+[pwa]
+name = "Acme billing"
+short_name = "Billing"
+
 [session]
 ttl = "1h"
 
