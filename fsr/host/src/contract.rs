@@ -6,7 +6,7 @@ use std::path::Path;
 pub const SHELL_BUILT_FILE: &str = "generated/shell.built.json";
 
 /// Where a shell's build writes its own contract, inside its app directory.
-pub(crate) const SHELL_FILE: &str = "generated/shell.json";
+pub const SHELL_FILE: &str = "generated/shell.json";
 
 /// `Ok(true)` when the site at `site_app` was checked and fits the shell at `shell_app`, `Ok(false)` when either side has no contract on disk, so nothing could be checked. `Err` names the first difference: a store key the site reads that the shell no longer seeds or seeds with another type, or a framework at another version.
 pub(crate) fn fits(shell_app: &Path, site_app: &Path) -> Result<bool, String> {

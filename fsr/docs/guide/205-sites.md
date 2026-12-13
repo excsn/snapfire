@@ -220,6 +220,34 @@ Then move the row. The shell rereads the table on `SIGHUP` and on the poll, rebu
 
 `fsr sites list <shell dir> --host <url>` compares the table against each instance: every row of the table beside what each instance is actually serving, marked `ok`, `lags` or `absent`, exiting non-zero when any of them disagrees. It does the monitor's job described above as a command. It exists only when the host carries the feature and the application installed a sites mounter.
 
+## Running a site in its own process
+
+A site can also run in a process of its own, built and deployed by its own team, under the shell the shell's team publishes. The shell names its package in `[app] name` and packs like a site does:
+
+```sh
+fsr sites pack . --version 1.0.0 --out dist/
+```
+
+The archive holds the shell's plan, contracts, configuration and bundle, with its contract at `app/generated/shell.json`. It carries no secret the configuration takes from the environment.
+
+The site's process names the shell in a `[shell]` row, kept in the configuration layer of the deployment that runs it this way, so `fsr dev` and the mounted site never read it:
+
+```toml
+# config/standalone.toml, read with APP_ENV=standalone
+[shell]
+artifact = "portal@1.0.0"
+root = "deploy/shells"
+```
+
+```sh
+APP_ENV=standalone fsr sites install . portal-1.0.0.tar.gz
+APP_ENV=standalone C5_SESSION__KEY=... fsr serve app
+```
+
+`fsr sites install` puts a shell archive into `[shell] root` and refuses a site archive there, as a shell's cache refuses a shell archive. The process serves the shell's pages and the site's on the site's own `server.listen`. Before it serves, it checks the shell is a shell, matches its pin and still has every store key and framework the site was built against. The shell's secrets come from the site process's environment.
+
+Moving the shell is the same as moving a site. Install the new version, point the row at it and send `SIGHUP`. With `[shell] poll` set, the process notices the move without the signal. A bare `artifact = "portal"` with `[shell] table` takes its version from the table, a path or a URL, like `[sites] table`. The process builds the new shell with the site mounted, runs the site's probes and swaps the tables in place. A request in flight finishes on the old ones and the listener stays open. A shell that is refused leaves the running one serving and the log line names why.
+
 ## Checking a site before it swaps in
 
 Every boot check runs on a reload, but none of them runs a loader, so a release whose loader fails on every request passed the swap and failed per request. A reload a deploy drives now renders the candidate first. The shell does part of it unasked: every source it can warm is loaded and every route that reads nothing of the request is rendered, a pattern with a parameter once per set its `paths` export returns. A backend that is down, a timeout or a crash refuses the candidate; a page that answers `not_found` or `unauthorized` to an anonymous visitor is answering and passes.

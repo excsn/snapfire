@@ -126,13 +126,14 @@ fn serving(app: &Path, options: ServeOptions, grants: snapfire_fsr_host::ext::Fi
   } else {
     print!("{}", host.report().brief());
   }
-  let listen = options.address(host.listen());
+  let root = project_root(app);
+  let own = snapfire_fsr_sites::serve::own_listen(&root);
+  let listen = options.address(own.as_deref().unwrap_or(host.listen()));
   let tls = host.report().tls.is_some();
   let scheme = match tls {
     true => "https",
     false => "http",
   };
-  let root = project_root(app);
   let dev = Config::load(&root).ok().as_ref().is_some_and(Config::dev);
   let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| BuildError::Serve(format!("runtime: {e}")))?;
   runtime

@@ -105,7 +105,7 @@ use tower::ServiceExt;
 use tower_http::services::ServeDir;
 
 pub use config::{
-  AuthSection, BearerKey, MethodSection, ClientConfig, Config, DataCacheSection, Loader, MountConfig, SecretOptions, SiteSection,
+  AuthSection, BearerKey, MethodSection, ClientConfig, Config, DataCacheSection, Loader, MountConfig, SecretOptions, ShellSection, SiteSection,
   SitesSection,
 };
 pub use actions::{IslandBody, IslandStep, island_body, island_step};
@@ -123,7 +123,7 @@ pub use remote::ServiceSessionStore;
 pub use report::{Brief, CrawlReport, HostReport, PwaReport, SiteReport, TlsReport};
 pub use lifeline::{grant_line, LIFELINE};
 pub use held_port::{listener, tokio_listener, HANDOFF, LISTEN_FD};
-pub use contract::SHELL_BUILT_FILE;
+pub use contract::{SHELL_BUILT_FILE, SHELL_FILE};
 pub use serve::{HostService, shutdown_signal};
 pub use snapfire_fsr_core::ext::{self, Ambient, Catalogs, Fail, FailureKind, Reach};
 

@@ -467,3 +467,39 @@ fn building_a_shell_builds_each_site_it_mounts_by_path_after_it() {
   assert!(site.join("app/generated/plan.sexp").is_file(), "the site a fsr dev of the shell serves is built by a fsr build of it: {printed}");
   assert!(printed.contains("handbook"), "the site's build is reported under its name: {printed}");
 }
+
+/// A shell named `portal` at `base/portal` and a site at `base/billing` whose `[shell]` takes `portal@1.0.0` from `shells`.
+fn shell_and_site(tag: &str) -> (PathBuf, PathBuf) {
+  let base = root(tag);
+  let shell = base.join("portal");
+  std::fs::create_dir_all(shell.join("app/generated")).unwrap();
+  std::fs::write(shell.join("app.toml"), "[app]\ndir = \"app\"\nname = \"portal\"\n[document]\ntitle = \"p\"\n[session]\nkey = \"k\"\n").unwrap();
+  std::fs::write(shell.join("app/generated/plan.sexp"), "(plan 2)\n").unwrap();
+  let site = base.join("billing");
+  std::fs::create_dir_all(site.join("app/generated")).unwrap();
+  std::fs::write(site.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"b\"\n[session]\nkey = \"k\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n[shell]\nartifact = \"portal@1.0.0\"\nroot = \"shells\"\n").unwrap();
+  std::fs::write(site.join("app/generated/plan.sexp"), "(plan 2)\n").unwrap();
+  (shell, site)
+}
+
+#[test]
+fn a_site_with_a_shell_row_installs_the_shell_into_its_shell_root() {
+  let (shell, site) = shell_and_site("shell-install");
+  let packed = sites::pack(&shell, "1.0.0", Some(&shell.parent().unwrap().to_path_buf())).unwrap();
+  let done = sites::install(&site, &packed.out, None, None, true, None).unwrap_or_else(|e| panic!("{e}"));
+  assert_eq!(done.installed.path, site.join("shells/portal/1.0.0"));
+  assert!(site.join("shells/portal/1.0.0/app/generated/plan.sexp").is_file());
+}
+
+#[test]
+fn a_site_archive_is_refused_as_a_shell() {
+  let (shell, site) = shell_and_site("shell-kind");
+  let other = root("shell-kind-other");
+  std::fs::create_dir_all(other.join("app/generated")).unwrap();
+  std::fs::write(other.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"o\"\n[session]\nkey = \"k\"\n[site]\nname = \"portal\"\nat = \"/p\"\n").unwrap();
+  std::fs::write(other.join("app/generated/plan.sexp"), "(plan 2)\n").unwrap();
+  let packed = sites::pack(&other, "1.0.0", Some(&shell)).unwrap();
+  let why = sites::install(&site, &packed.out, None, None, true, None).err().map(|e| e.to_string()).unwrap_or_default();
+  assert!(why.contains("not a shell"), "{why}");
+  assert!(!site.join("shells/portal/1.0.0").exists());
+}

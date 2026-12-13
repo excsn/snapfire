@@ -310,13 +310,14 @@ pub fn watch(host: Arc<Host>, root: PathBuf, poll: Option<Duration>) {
     }
   });
   let Some(every) = poll else { return };
+  let shape = |booted: &Config, root: &Path| match table::text_of(booted) {
+    Ok(Some(text)) => Some(text),
+    Ok(None) => table_shape(root),
+    Err(_) => None,
+  };
+  let mut last = shape(&booted, &root);
   tokio::spawn(async move {
-    let shape = |root: &Path| match table::text_of(&booted) {
-      Ok(Some(text)) => Some(text),
-      Ok(None) => table_shape(root),
-      Err(_) => None,
-    };
-    let mut last = shape(&root);
+    let shape = |root: &Path| shape(&booted, root);
     loop {
       tokio::time::sleep(every).await;
       let now = shape(&root);
@@ -341,3 +342,104 @@ pub fn poll_of(config: &Config) -> Option<Duration> {
     .and_then(|s| s.poll.as_deref())
     .and_then(snapfire_fsr_core::parse_duration)
 }
+
+/// The host a site's own process serves: built from the shell artifact its `[shell]` names, with the site at `site_root` mounted under it. The shell is checked before anything is built: its manifest's format is one this build reads, it is a shell and not a site, its content matches the pin and, when the builder builds, the site still fits the shell contract it was built against. The caller adds the site's own natives and services to the builder and serves on the site's own `server.listen`.
+pub fn under_shell(site_root: &Path) -> Result<HostBuilder, SitesError> {
+  let site_config = Config::load(site_root)?;
+  let shell_dir = shell_of(&site_config)?;
+  let loader = Loader::at(&shell_dir);
+  let builder = Host::from(loader.clone())?;
+  let site = site_config.site.as_ref().ok_or_else(|| SitesError::Artifact { name: "shell".to_owned(), message: format!("{} has a [shell] and no [site]; a shell runs under nothing", site_root.display()) })?;
+  let hash = hash_dir(site_root).map_err(|e| SitesError::Artifact { name: site.name.clone(), message: e.to_string() })?;
+  let mount = Mount::new(&site.name, "path", &hash, false, loader.mount(site_root).load()?);
+  Ok(builder.mount(mount))
+}
+
+/// Moves the site's own process at `site_root` onto the shell its `[shell]` names now, in place: the new shell with the site mounted, everything the host's builder was given installed again and the probes run before the swap. A refused shell leaves the running one serving.
+pub async fn reload_shell(host: &Host, site_root: &Path) -> Result<Arc<snapfire_fsr_host::HostReport>, SitesError> {
+  let builder = under_shell(site_root)?;
+  Ok(host.reload_carrying(builder).await?)
+}
+
+/// Where the shell `config`'s `[shell]` names is, checked: a readable manifest of kind shell whose content matches the pin.
+fn shell_of(config: &Config) -> Result<PathBuf, SitesError> {
+  let refused = |message: String| SitesError::Artifact { name: "shell".to_owned(), message };
+  let shell = config.shell.as_ref().ok_or_else(|| refused(format!("{} names no [shell]", config.root.display())))?;
+  let spec = shell.artifact.as_str();
+  let (dir, table_hash) = if spec.contains('/') {
+    (config.root.join(spec), None)
+  } else {
+    let root = shell.root.as_deref().ok_or_else(|| refused(format!("`{spec}` names a version, which needs shell.root")))?;
+    let (name, version, table_hash) = match spec.split_once('@') {
+      Some((name, version)) => (name.to_owned(), version.to_owned(), None),
+      None => {
+        let table = table::shell_table_of(config)?.ok_or_else(|| refused(format!("`{spec}` names no version and shell.table names no table")))?;
+        let row = table.get(spec).ok_or_else(|| refused(format!("{} names no version for `{spec}`", shell.table.as_deref().unwrap_or_default())))?;
+        (spec.to_owned(), row.version.clone(), row.hash.clone())
+      }
+    };
+    (config.root.join(root).join(name).join(version), table_hash)
+  };
+  if !dir.is_dir() {
+    return Err(refused(format!("{} is not a directory", dir.display())));
+  }
+  match Manifest::read(&dir)? {
+    Some(manifest) if manifest.kind != artifact::ArtifactKind::Shell => return Err(refused(format!("{} is the site `{}`, not a shell", dir.display(), manifest.name))),
+    _ => {}
+  }
+  let hash = hash_dir(&dir).map_err(|e| refused(e.to_string()))?;
+  if let Some(pinned) = shell.hash.as_ref().or(table_hash.as_ref()) {
+    if *pinned != hash {
+      return Err(refused(format!("hash {hash} at {}, pinned {pinned}", dir.display())));
+    }
+  }
+  Ok(dir)
+}
+
+/// `shell.poll`, parsed: how often a site's own process rereads its `[shell]` row and the table it names.
+pub fn shell_poll_of(config: &Config) -> Option<Duration> {
+  config.shell.as_ref()?.poll.as_deref().and_then(snapfire_fsr_core::parse_duration)
+}
+
+/// Watches the shell a site's own process at `site_root` runs under: `SIGHUP` reloads it at once and with `poll` set the shell's table is reread on that interval and the shell swapped in when it moved, through [`reload_shell`]. Runs until the runtime stops.
+pub fn watch_shell(host: Arc<Host>, site_root: PathBuf, poll: Option<Duration>) {
+  let sighup = (host.clone(), site_root.clone());
+  tokio::spawn(async move {
+    #[cfg(unix)]
+    {
+      let Ok(mut signal) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup()) else {
+        return;
+      };
+      while signal.recv().await.is_some() {
+        match reload_shell(&sighup.0, &sighup.1).await {
+          Ok(report) => tracing::info!(target: "fsr::sites", "the shell reloaded on SIGHUP\n{report}"),
+          Err(e) => tracing::warn!(target: "fsr::sites", error = %e, "the shell reload on SIGHUP was refused"),
+        }
+      }
+    }
+  });
+  let Some(every) = poll else { return };
+  let shape = |root: &Path| {
+    let config = Config::load(root).ok()?;
+    let shell = config.shell.as_ref()?;
+    let table = table::shell_text_of(&config).ok().flatten();
+    Some(format!("{} {:?} {:?}", shell.artifact, shell.hash, table))
+  };
+  let mut last = shape(&site_root);
+  tokio::spawn(async move {
+    loop {
+      tokio::time::sleep(every).await;
+      let now = shape(&site_root);
+      if now != last {
+        match reload_shell(&host, &site_root).await {
+          Ok(report) => {
+            tracing::info!(target: "fsr::sites", "the shell moved; swapped in\n{report}");
+            last = now;
+          }
+          Err(e) => tracing::warn!(target: "fsr::sites", error = %e, "the shell moved; the swap was refused"),
+        }
+      }
+    }
+  });
+}
+

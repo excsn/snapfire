@@ -55,6 +55,21 @@ pub fn host_of(app: &Path, serve: bool, mounts: &[(String, PathBuf)]) -> Result<
 pub fn host_granting(app: &Path, serve: bool, mounts: &[(String, PathBuf)], grants: snapfire_fsr_host::ext::FileGrants) -> Result<(Host, Option<Traces>, Option<LoggingGuard>), ServeError> {
   let given = app.canonicalize().map_err(|e| ServeError(format!("{}: {e}", app.display())))?;
   let root = project_root(&given);
+  if Config::load(&root).is_ok_and(|config| config.shell.is_some()) {
+    let builder = crate::under_shell(&root).map_err(|e| ServeError(e.to_string()))?;
+    let (traces, logging) = match serve {
+      true => {
+        let (traces, logging, why) = snapfire_fsr_host::trace::observe_project(&root, builder.config().dev());
+        if let Some(why) = why {
+          eprintln!("logging: {why}; warnings and errors go to stderr");
+        }
+        (traces, logging)
+      }
+      false => (None, None),
+    };
+    let host = builder.traces(traces.clone()).file_grants(grants).build().map_err(|e| ServeError(e.to_string()))?;
+    return Ok((host, traces, logging));
+  }
   let builder = match mounts.is_empty() {
     true => Host::from(&root).map_err(|e| ServeError(e.to_string()))?,
     false => builder_with_mounts(&root, mounts)?,
@@ -83,10 +98,23 @@ pub fn host_granting(app: &Path, serve: bool, mounts: &[(String, PathBuf)], gran
 /// Serves `host` on `listen` until the process ends, the `[sites]` table read
 /// from `root` watched. `bound` is told the address the listener took.
 pub async fn listen(host: Arc<Host>, root: PathBuf, listen: &str, bound: impl FnOnce(&str) -> std::io::Result<()>) -> std::io::Result<()> {
-  let poll = Config::load(&root).ok().as_ref().and_then(crate::poll_of);
+  let config = Config::load(&root).ok();
+  let poll = config.as_ref().and_then(|config| match config.shell.is_some() {
+    true => crate::shell_poll_of(config),
+    false => crate::poll_of(config),
+  });
   let listener = snapfire_fsr_host::tokio_listener(listen)?;
   let at = listener.local_addr().map_or_else(|_| listen.to_owned(), |addr| addr.to_string());
   bound(&at)?;
-  crate::watch(host.clone(), root, poll);
+  match config.as_ref().is_some_and(|config| config.shell.is_some()) {
+    true => crate::watch_shell(host.clone(), root, poll),
+    false => crate::watch(host.clone(), root, poll),
+  }
   host.serve_listener(listener).await
+}
+
+/// The address a site's own process listens on: its own `server.listen`, not the shell's. `None` for any other application.
+pub fn own_listen(root: &Path) -> Option<String> {
+  let config = Config::load(root).ok()?;
+  config.shell.is_some().then(|| config.server.listen.clone())
 }

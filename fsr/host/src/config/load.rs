@@ -763,6 +763,11 @@ impl Config {
       None
     };
 
+    let shell: Option<ShellSection> = if store.path_exists("shell") || !store.key_paths_with_prefix(Some("shell")).is_empty() {
+      Some(store.get_into_struct("shell").map_err(|e| HostError::Config(at.clone(), format!("shell: {e}")))?)
+    } else {
+      None
+    };
     let sites: Option<SitesSection> =
       if store.path_exists("sites") || !store.key_paths_with_prefix(Some("sites")).is_empty() {
         let scalar = |key: &str| -> Result<Option<String>, HostError> {
@@ -1200,6 +1205,7 @@ impl Config {
     Ok(Self {
       root,
       app,
+      name: app_section.name,
       runs: app_section.runs,
       sources: Vec::new(),
       server,
@@ -1225,6 +1231,7 @@ impl Config {
       fetch,
       mdx,
       site,
+      shell,
       sites,
       dirs,
       images,

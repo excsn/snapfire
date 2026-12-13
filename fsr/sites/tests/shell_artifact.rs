@@ -1,0 +1,178 @@
+//! A shell published as an artifact the way sites are, and a site's own process that takes it.
+
+use std::path::{Path, PathBuf};
+
+use snapfire_fsr_sites::artifact::ArtifactKind;
+
+fn dir(name: &str) -> PathBuf {
+  let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-shell-artifact-{name}-{}-{nanos}", std::process::id()));
+  std::fs::create_dir_all(&dir).unwrap();
+  dir
+}
+
+fn route(pattern: &str) -> String {
+  let module = pattern.trim_matches('/').replace('/', "-");
+  let module = if module.is_empty() { "index".to_owned() } else { module };
+  format!("(route {pattern} (node 0 shell#document (slot content (node 1 routes/{module}/page.tsx#default))))")
+}
+
+/// A shell at `root/portal` whose document title is `title`.
+fn shell(root: &Path, title: &str) -> PathBuf {
+  let at = root.join("portal");
+  std::fs::create_dir_all(at.join("app/generated")).unwrap();
+  let manifest = snapfire_fsr_plan::Manifest::from_text(&format!("(plan 2)\n{}\n", route("/"))).unwrap();
+  std::fs::write(at.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
+  std::fs::write(at.join("app/generated/shell.json"), r#"{"version":1,"store":{},"frameworks":{}}"#).unwrap();
+  std::fs::write(at.join("app.toml"), format!("[app]\ndir = \"app\"\nname = \"portal\"\n[document]\ntitle = \"{title}\"\n[session]\nkey = \"k\"\n")).unwrap();
+  at
+}
+
+/// A site at `root/billing` mounted at `/billing`.
+fn site(root: &Path, shell_row: &str) -> PathBuf {
+  let at = root.join("billing");
+  std::fs::create_dir_all(at.join("app/generated")).unwrap();
+  let manifest = snapfire_fsr_plan::Manifest::from_text(&format!("(plan 2)\n{}\n{}\n", route("/"), route("/invoices"))).unwrap().namespaced("billing", "/billing", "shell#document");
+  std::fs::write(at.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
+  std::fs::write(at.join("app/generated/shell.built.json"), r#"{"version":1,"store":{},"frameworks":{}}"#).unwrap();
+  std::fs::write(at.join("app.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"billing\"\n[server]\nlisten = \"127.0.0.1:0\"\n[session]\nkey = \"k\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n{shell_row}")).unwrap();
+  at
+}
+
+#[test]
+fn a_shell_packs_as_an_artifact_of_kind_shell_and_a_site_as_kind_site() {
+  let root = dir("pack");
+  let shell_dir = shell(&root, "Portal");
+  let packed = snapfire_fsr_sites::pack(&shell_dir, "1.0.0", &root.join("portal-1.0.0.tar.gz")).unwrap_or_else(|e| panic!("{e}"));
+  assert_eq!((packed.kind, packed.name.as_str(), packed.at.as_str()), (ArtifactKind::Shell, "portal", "/"));
+  let site_dir = site(&root, "");
+  let packed = snapfire_fsr_sites::pack(&site_dir, "1.0.0", &root.join("billing-1.0.0.tar.gz")).unwrap();
+  assert_eq!((packed.kind, packed.name.as_str()), (ArtifactKind::Site, "billing"));
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// Packs the shell at `shell_dir` as `version` and unpacks it into the site's cache of shells.
+fn publish(shell_dir: &Path, version: &str, site_dir: &Path) {
+  let archive = shell_dir.parent().unwrap().join(format!("portal-{version}.tar.gz"));
+  snapfire_fsr_sites::pack(shell_dir, version, &archive).unwrap();
+  let into = site_dir.join("shells/portal").join(version);
+  std::fs::create_dir_all(into.parent().unwrap()).unwrap();
+  snapfire_fsr_sites::unpack(&archive, &into).unwrap();
+}
+
+fn patterns(host: &snapfire_fsr_host::Host) -> Vec<String> {
+  host.report().app.routes.iter().map(|r| r.0.clone()).collect()
+}
+
+#[test]
+fn a_site_s_own_process_serves_under_the_shell_its_shell_row_names() {
+  let root = dir("under");
+  let shell_dir = shell(&root, "Portal");
+  let site_dir = site(&root, "[shell]\nartifact = \"portal@1.0.0\"\nroot = \"shells\"\n");
+  publish(&shell_dir, "1.0.0", &site_dir);
+  let host = snapfire_fsr_sites::under_shell(&site_dir).unwrap_or_else(|e| panic!("{e}")).build().unwrap_or_else(|e| panic!("{e}"));
+  let routes = patterns(&host);
+  assert!(routes.contains(&"/".to_owned()) && routes.contains(&"/billing/invoices".to_owned()), "{routes:?}");
+  assert_eq!(host.report().sites[0].name, "billing");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[tokio::test]
+async fn a_table_move_swaps_the_shell_in_place_and_keeps_the_site() {
+  let root = dir("swap");
+  let shell_dir = shell(&root, "Portal");
+  let site_dir = site(&root, "[shell]\nartifact = \"portal\"\nroot = \"shells\"\ntable = \"deploy.toml\"\n");
+  publish(&shell_dir, "1.0.0", &site_dir);
+  std::fs::write(site_dir.join("deploy.toml"), "[portal]\nversion = \"1.0.0\"\n").unwrap();
+  let host = snapfire_fsr_sites::under_shell(&site_dir).unwrap().build().unwrap();
+  assert!(!patterns(&host).contains(&"/news".to_owned()));
+
+  let manifest = snapfire_fsr_plan::Manifest::from_text(&format!("(plan 2)\n{}\n{}\n", route("/"), route("/news"))).unwrap();
+  std::fs::write(shell_dir.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
+  publish(&shell_dir, "1.1.0", &site_dir);
+  std::fs::write(site_dir.join("deploy.toml"), "[portal]\nversion = \"1.1.0\"\n").unwrap();
+  snapfire_fsr_sites::reload_shell(&host, &site_dir).await.unwrap_or_else(|e| panic!("{e}"));
+  let routes = patterns(&host);
+  assert!(routes.contains(&"/news".to_owned()) && routes.contains(&"/billing/invoices".to_owned()), "{routes:?}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_site_artifact_named_as_the_shell_is_refused() {
+  let root = dir("kind");
+  let other = root.join("other");
+  std::fs::create_dir_all(&other).unwrap();
+  let not_a_shell = site(&other, "");
+  let site_dir = site(&root, "[shell]\nartifact = \"portal@1.0.0\"\nroot = \"shells\"\n");
+  let archive = root.join("billing-1.0.0.tar.gz");
+  snapfire_fsr_sites::pack(&not_a_shell, "1.0.0", &archive).unwrap();
+  let into = site_dir.join("shells/portal/1.0.0");
+  std::fs::create_dir_all(into.parent().unwrap()).unwrap();
+  snapfire_fsr_sites::unpack(&archive, &into).unwrap();
+  let why = snapfire_fsr_sites::under_shell(&site_dir).err().map(|e| e.to_string()).unwrap_or_default();
+  assert!(why.contains("shell") && why.contains("site"), "{why}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_shell_without_an_app_name_is_refused_with_the_key_to_set() {
+  let root = dir("unnamed");
+  let shell_dir = shell(&root, "Portal");
+  let text = std::fs::read_to_string(shell_dir.join("app.toml")).unwrap().replace("name = \"portal\"\n", "");
+  std::fs::write(shell_dir.join("app.toml"), text).unwrap();
+  let why = snapfire_fsr_sites::pack(&shell_dir, "1.0.0", &root.join("x.tar.gz")).err().map(|e| e.to_string()).unwrap_or_default();
+  assert!(why.contains("[app] name"), "{why}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_fetched_shell_refuses_a_site_built_against_another_store_type() {
+  let root = dir("contract");
+  let shell_dir = shell(&root, "Portal");
+  std::fs::write(shell_dir.join("app/generated/shell.json"), r#"{"version":1,"store":{"user":"number"},"frameworks":{}}"#).unwrap();
+  let site_dir = site(&root, "[shell]\nartifact = \"portal@1.0.0\"\nroot = \"shells\"\n");
+  std::fs::write(site_dir.join("app/generated/shell.built.json"), r#"{"version":1,"store":{"user":"string"},"frameworks":{}}"#).unwrap();
+  publish(&shell_dir, "1.0.0", &site_dir);
+  let why = snapfire_fsr_sites::under_shell(&site_dir).and_then(|b| b.build().map_err(Into::into)).err().map(|e| e.to_string()).unwrap_or_default();
+  assert!(why.contains("store key `user`"), "{why}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_packed_site_carries_the_contract_it_was_built_against() {
+  let root = dir("built");
+  let site_dir = site(&root, "");
+  let archive = root.join("billing-1.0.0.tar.gz");
+  snapfire_fsr_sites::pack(&site_dir, "1.0.0", &archive).unwrap();
+  let into = root.join("unpacked");
+  snapfire_fsr_sites::unpack(&archive, &into).unwrap();
+  assert!(into.join("app/generated/shell.built.json").is_file());
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[tokio::test]
+async fn a_shell_table_move_is_taken_on_the_shell_poll() {
+  let root = dir("poll");
+  let shell_dir = shell(&root, "Portal");
+  let site_dir = site(&root, "[shell]\nartifact = \"portal\"\nroot = \"shells\"\ntable = \"deploy.toml\"\npoll = \"50ms\"\n");
+  publish(&shell_dir, "1.0.0", &site_dir);
+  std::fs::write(site_dir.join("deploy.toml"), "[portal]\nversion = \"1.0.0\"\n").unwrap();
+  let host = std::sync::Arc::new(snapfire_fsr_sites::under_shell(&site_dir).unwrap().build().unwrap());
+  let config = snapfire_fsr_host::Config::load(&site_dir).unwrap();
+  snapfire_fsr_sites::watch_shell(host.clone(), site_dir.clone(), snapfire_fsr_sites::shell_poll_of(&config));
+
+  let manifest = snapfire_fsr_plan::Manifest::from_text(&format!("(plan 2)\n{}\n{}\n", route("/"), route("/news"))).unwrap();
+  std::fs::write(shell_dir.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
+  publish(&shell_dir, "1.1.0", &site_dir);
+  std::fs::write(site_dir.join("deploy.toml"), "[portal]\nversion = \"1.1.0\"\n").unwrap();
+  let mut took = false;
+  for _ in 0..60 {
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    if patterns(&host).contains(&"/news".to_owned()) {
+      took = true;
+      break;
+    }
+  }
+  assert!(took, "{:?}", patterns(&host));
+  std::fs::remove_dir_all(&root).unwrap();
+}

@@ -1337,7 +1337,11 @@ fn run_sites(command: SitesCommand) -> ExitCode {
           match &out.pinned {
             Some(pinned) if pinned.moved() => println!("pinned    [sites.{}] hash = \"{}\" in {}", pinned.name, pinned.hash, pinned.file.display()),
             Some(pinned) => println!("pinned    [sites.{}] already {}", pinned.name, pinned.hash),
-            None => println!("next      artifact = \"{}@{}\" in [sites.{}]", installed.name, installed.version, installed.name),
+            None if out.named => {}
+            None => match out.kind {
+              snapfire_fsr_sites::artifact::ArtifactKind::Shell => println!("next      artifact = \"{}@{}\" in [shell]", installed.name, installed.version),
+              snapfire_fsr_sites::artifact::ArtifactKind::Site => println!("next      artifact = \"{}@{}\" in [sites.{}]", installed.name, installed.version, installed.name),
+            },
           }
           ExitCode::SUCCESS
         }

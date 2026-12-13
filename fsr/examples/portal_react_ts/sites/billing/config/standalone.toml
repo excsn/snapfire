@@ -1,0 +1,4 @@
+# Read when billing runs as its own process, APP_ENV=standalone: the portal shell it serves under, installed by `fsr sites install` from the archive `fsr sites pack` wrote.
+[shell]
+artifact = "portal@1.0.0"
+root = "deploy/shells"

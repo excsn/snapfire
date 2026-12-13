@@ -90,3 +90,24 @@ fn a_bare_row_the_table_does_not_name_is_refused() {
   assert!(why.contains("billing") && why.contains("deploy.toml"), "{why}");
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[tokio::test]
+async fn a_table_moved_right_after_the_watch_starts_is_still_taken() {
+  let root = dir("early");
+  shell(&root, &route("/"), "billing");
+  site(&root.join("sites/billing/1.0.0"), &route("/"));
+  table(&root, "1.0.0");
+  let host = std::sync::Arc::new(host(&root));
+  snapfire_fsr_sites::watch(host.clone(), root.clone(), Some(std::time::Duration::from_millis(50)));
+  site(&root.join("sites/billing/1.1.0"), &format!("{}\n{}", route("/"), route("/invoices")));
+  table(&root, "1.1.0");
+  let mut took = false;
+  for _ in 0..60 {
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    if host.report().sites[0].version == "1.1.0" {
+      took = true;
+      break;
+    }
+  }
+  assert!(took, "{}", host.report().sites[0].version);
+}

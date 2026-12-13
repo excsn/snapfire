@@ -368,15 +368,13 @@ pub struct Hashed {
 /// so a build can see what it is about to ship.
 pub fn hash(site: &Path) -> Result<Hashed, BuildError> {
   let config = Config::load(site).map_err(|e| BuildError::Sites(e.to_string()))?;
-  let Some(section) = &config.site else {
-    return Err(BuildError::Sites(format!("{} has no [site], so it is not a site", site.display())));
-  };
+  let (_, name, at) = snapfire_fsr_sites::artifact::identity(site, &config).map_err(|e| BuildError::Sites(e.to_string()))?;
   let laid = snapfire_fsr_sites::layout(site, &config).map_err(|e| BuildError::Sites(e.to_string()))?;
   let rows = laid.rows().map_err(|e| BuildError::Sites(e.to_string()))?;
   let listing = snapfire_fsr_sites::Listing::of_rows(&rows).map_err(|e| BuildError::Sites(e.to_string()))?;
   Ok(Hashed {
-    name: section.name.clone(),
-    at: section.at.clone(),
+    name,
+    at,
     hash: listing.hash(),
     parts: laid.parts(),
     bytes: listing.bytes(),
@@ -419,6 +417,9 @@ pub fn pack(site: &Path, version: &str, out: Option<&Path>) -> Result<Packed, Bu
 #[non_exhaustive]
 pub struct Installation {
   pub installed: snapfire_fsr_sites::Installed,
+  pub kind: snapfire_fsr_sites::artifact::ArtifactKind,
+  /// Whether the `[sites.<name>]` row or the `[shell]` row already names this version.
+  pub named: bool,
   /// The mount that now names this version, when the table has one. An
   /// archive installed before it is linked has nothing to pin.
   pub pinned: Option<Pinned>,
@@ -430,12 +431,24 @@ pub struct Installation {
 /// as a step someone remembers.
 pub fn install(shell: &Path, archive: &Path, name: Option<&str>, keep: Option<usize>, pin_it: bool, layer: Option<&str>) -> Result<Installation, BuildError> {
   let config = Config::load(shell).map_err(|e| BuildError::Sites(e.to_string()))?;
-  let root = config
-    .sites
-    .as_ref()
-    .and_then(|s| s.root.as_deref())
-    .ok_or_else(|| BuildError::Sites(format!("{} has no [sites] root, so it has no cache to install into", shell.display())))?;
   let manifest = snapfire_fsr_sites::Manifest::read_archive(archive).map_err(|e| BuildError::Sites(e.to_string()))?;
+  let (root, wants) = match &config.shell {
+    Some(row) => (
+      row.root.as_deref().ok_or_else(|| BuildError::Sites(format!("{} has no shell.root, so it has no cache to install a shell into", shell.display())))?,
+      snapfire_fsr_sites::artifact::ArtifactKind::Shell,
+    ),
+    None => (
+      config.sites.as_ref().and_then(|s| s.root.as_deref()).ok_or_else(|| BuildError::Sites(format!("{} has no [sites] root, so it has no cache to install into", shell.display())))?,
+      snapfire_fsr_sites::artifact::ArtifactKind::Site,
+    ),
+  };
+  if manifest.kind != wants {
+    let (what, into) = match wants {
+      snapfire_fsr_sites::artifact::ArtifactKind::Shell => ("a site, not a shell", "shell.root"),
+      snapfire_fsr_sites::artifact::ArtifactKind::Site => ("a shell, not a site", "[sites] root"),
+    };
+    return Err(BuildError::Sites(format!("{} holds `{}` {}, which is {what}; {} installs into {into}", archive.display(), manifest.name, manifest.version, shell.display())));
+  }
   let name = name.unwrap_or(&manifest.name).to_owned();
   let store = snapfire_fsr_sites::ArchiveStore::new(archive.to_path_buf());
   let cache = snapfire_fsr_sites::Cache::new(config.root.join(root));
@@ -445,16 +458,16 @@ pub fn install(shell: &Path, archive: &Path, name: Option<&str>, keep: Option<us
   // Only the mount that names this very version: installing 1.1.0 while the
   // table still mounts 1.0.0 has installed a version nothing serves yet, and
   // moving the pointer is a separate decision.
-  let names_it = config
-    .sites
-    .as_ref()
-    .and_then(|section| section.mounts.get(&name))
-    .is_some_and(|mount| mount.artifact.as_deref() == Some(format!("{name}@{}", installed.version).as_str()));
-  let pinned = match pin_it && names_it {
+  let spec = format!("{name}@{}", installed.version);
+  let names_it = match &config.shell {
+    Some(row) => row.artifact == spec,
+    None => config.sites.as_ref().and_then(|section| section.mounts.get(&name)).is_some_and(|mount| mount.artifact.as_deref() == Some(spec.as_str())),
+  };
+  let pinned = match pin_it && names_it && wants == snapfire_fsr_sites::artifact::ArtifactKind::Site {
     true => pin(shell, Some(&name), layer)?.into_iter().next(),
     false => None,
   };
-  Ok(Installation { installed, pinned })
+  Ok(Installation { installed, kind: wants, named: names_it, pinned })
 }
 
 /// Writes `hash` into the shell's `[sites.<name>]` rows: the content hash of

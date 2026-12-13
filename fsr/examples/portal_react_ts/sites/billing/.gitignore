@@ -9,3 +9,5 @@ app/types/
 app/dist/
 # written by `fsr test`: compiled spec files and test-only vendor builds
 app/.fsr/
+# the shells `fsr sites install` unpacks for billing's own process
+deploy/

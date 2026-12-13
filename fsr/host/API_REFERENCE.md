@@ -241,14 +241,15 @@ The configuration the host reads.
 ### host_sections
 
 * `pub fn config::host_sections() -> &'static [&'static str]`: the top-level sections the host reads.
-* `app`, `server`, `document`, `session`, `cache`, `store`, `clients`, `static`, `route`, `locales`, `auth`, `typecheck`, `vendor`, `build`, `trace`, `crawl`, `desktop`, `pwa`, `files`, `mdx`, `site`, `sites`, `public`, `dirs`, `images`, `media`, `fonts` and `secrets`.
+* `app`, `server`, `document`, `session`, `cache`, `store`, `clients`, `static`, `route`, `locales`, `auth`, `typecheck`, `vendor`, `build`, `trace`, `crawl`, `desktop`, `pwa`, `files`, `mdx`, `site`, `shell`, `sites`, `public`, `dirs`, `images`, `media`, `fonts` and `secrets`.
 
 ### AppSection
 
 `[app]`.
 
-* `pub struct config::AppSection { pub dir: String, pub runs: Runs }`, `#[non_exhaustive]`.
+* `pub struct config::AppSection { pub dir: String, pub name: Option<String>, pub runs: Runs }`, `#[non_exhaustive]`.
 * `dir` (default `app`): the app directory, relative to the project root.
+* `name`: the package a shell publishes as with `fsr sites pack`. `Config::name` carries it. A site publishes under `[site] name`.
 * `runs: Runs` (default `web`). `Config::runs` carries it.
 * `pub enum config::Runs { Web, Terminal }`: `web` serves pages to a browser or a desktop window. `terminal` is a program whose root page `fsr` draws in the terminal. The host reads nothing of a `terminal` application.
 
@@ -706,6 +707,17 @@ One `[[auth.methods]]` entry.
 * `allow_engine`: admits an artifact with engine-owned rows.
 * A row without `artifact` or with any other key is refused at load.
 
+### ShellSection
+
+`[shell]`: the shell a site's own process runs under, as an artifact. `Config::shell` carries it. A site mounted in its shell's process and a shell have none.
+
+* `pub struct ShellSection { pub artifact: String, pub hash: Option<String>, pub root: Option<String>, pub table: Option<String>, pub poll: Option<String> }`, `#[non_exhaustive]`.
+* `artifact`: `name@version` under `root`, a path against the project root or a bare name whose version `table` names.
+* `hash`: pins the content hash. A table row's hash pins it when this is absent.
+* `table`: a path against the project root or an `http(s)` URL, a TOML document of `[<name>] version, hash` like `[sites] table`.
+* `poll`: a duration. Absent, only `SIGHUP` moves the shell.
+* Any other key is refused at load.
+
 ### DirsSection
 
 `[dirs]`: where each kind of asset lives under the app directory. The routes stay fixed whatever directory a key names.
@@ -936,6 +948,7 @@ The running host: the tables a request reads and the sessions, which outlive a r
   * Everything the builder was given beyond the shell's artifact is installed again on the rebuilt shell, as for `reload`, so a shell with natives or services of its own reloads its sites.
 * `reload_with(&self, builder: HostBuilder) -> Result<Arc<HostReport>, HostError>`: `reload` over a builder the caller made.
 * `async fn reload_checked(&self)`, `async fn reload_sites_checked(&self)` and `async fn reload_with_checked(&self, builder: HostBuilder)`, each `-> Result<Arc<HostReport>, HostError>`: the same three with every probe run over the candidate before the swap.
+* `async fn reload_carrying(&self, builder: HostBuilder) -> Result<Arc<HostReport>, HostError>`: `reload_with_checked` over `builder` with everything this host's builder was given beyond its artifact installed on it again. A site's own process takes a new shell this way.
   * The probes, in order: each warmable source loaded once, a document for every path the routes that read nothing of the request answer, each `paths` set of a pattern with a parameter, each mounted site's `[site] probe` list, then every `reload_check`.
   * The host's own probes refuse on any 5xx kind and on `request_timeout`. They pass any other 4xx kind.
   * A `[site] probe` entry or a `reload_check` refuses on any failure.
@@ -1182,7 +1195,7 @@ A site's artifact as a host mounts it.
 * `pub struct Mount { pub name: String, pub version: String, pub hash: String, pub allow_engine: bool, pub artifact: Artifact }`. `artifact.config.root`, `version` and `hash` reach the report.
 * `Mount::new(name: impl Into<String>, version: impl Into<String>, hash: impl Into<String>, allow_engine: bool, artifact: Artifact) -> Mount`.
 * At `build` a mount is refused with `HostError::Mount` when its configuration has no `[site]` or names another site, when its prefix is already served, when it carries engine-owned rows without `allow_engine` or when its bundle carries a server module.
-* A mount is also refused when the site no longer fits the shell contract it was built against. The site's build records that contract at `SHELL_BUILT_FILE`, `generated/shell.built.json` under its app. Every store key it records has to be in the shell's own `generated/shell.json` with the same type. Every framework it records has to be at the same version. The refusal names the key or the framework and both values. A site or a shell with no contract on disk mounts unchecked and its report row says so.
+* A mount is also refused when the site no longer fits the shell contract it was built against. The site's build records that contract at `SHELL_BUILT_FILE`, `generated/shell.built.json` under its app. Every store key it records has to be in the shell's own `generated/shell.json` with the same type. Every framework it records has to be at the same version. The refusal names the key or the framework and both values. A site or a shell with no contract on disk mounts unchecked and its report row says so. `SHELL_FILE` is `generated/shell.json`. A packed site carries the first and a packed shell the second.
 * A mounted site's routes and intercepts are nested under the shell's `routes/layout.tsx#default`. When the shell has none, they are nested under the document. Their ids are renumbered.
 * Its sources, actions, components and handlers join the shell's tables. Its contract is merged.
 * Its clients register under `<name>:<client>` with their bearer keys.

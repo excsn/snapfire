@@ -43,7 +43,7 @@ pub enum ArtifactError {
   Io(PathBuf, #[source] std::io::Error),
   #[error(transparent)]
   Config(#[from] snapfire_fsr_host::HostError),
-  #[error("{0} has no [site], so it is not a site artifact")]
+  #[error("{0} has neither [site] nor [app] name: a site publishes under `[site] name` and a shell under `[app] name`")]
   NotASite(PathBuf),
   #[error("{path}: {message}")]
   Manifest { path: PathBuf, message: String },
@@ -147,16 +147,39 @@ pub fn parts(root: &Path, config: &Config) -> Result<Vec<String>, ArtifactError>
   Ok(crate::layout::layout(root, config)?.parts())
 }
 
+/// What an artifact is: a site a shell mounts, or a shell a site's own process runs under.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ArtifactKind {
+  /// A manifest written before shells were packed names no kind and is a site.
+  #[default]
+  Site,
+  Shell,
+}
+
+/// What the application at `dir` publishes as: a site under its `[site] name` and `at`, or a shell under its `[app] name` at `/`.
+pub fn identity(dir: &Path, config: &Config) -> Result<(ArtifactKind, String, String), ArtifactError> {
+  match &config.site {
+    Some(site) => Ok((ArtifactKind::Site, site.name.clone(), site.at.clone())),
+    None => {
+      let name = config.name.clone().ok_or_else(|| ArtifactError::NotASite(dir.to_path_buf()))?;
+      Ok((ArtifactKind::Shell, name, "/".to_owned()))
+    }
+  }
+}
+
 /// What a packed artifact carries at its root and an install reads back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Manifest {
   pub format: u32,
-  /// The site's own name, `[site] name`, which is not the name the shell
-  /// mounts it under.
+  #[serde(default)]
+  pub kind: ArtifactKind,
+  /// A site's own name, `[site] name`, which is not the name the shell
+  /// mounts it under. A shell's is its `[app] name`.
   pub name: String,
   pub version: String,
-  /// The prefix the site was built for, `[site] at`.
+  /// The prefix the site was built for, `[site] at`. `/` for a shell.
   pub at: String,
   pub hash: String,
   pub files: Vec<Entry>,
@@ -178,16 +201,14 @@ impl Manifest {
     config: &Config,
     rows: &[crate::layout::Row],
   ) -> Result<Self, ArtifactError> {
-    let site = config
-      .site
-      .as_ref()
-      .ok_or_else(|| ArtifactError::NotASite(dir.to_path_buf()))?;
+    let (kind, name, at) = identity(dir, config)?;
     let listing = Listing::of_rows(rows)?;
     Ok(Self {
       format: FORMAT,
-      name: site.name.clone(),
+      kind,
+      name,
       version: version.to_owned(),
-      at: site.at.clone(),
+      at,
       hash: listing.hash(),
       files: listing.entries,
     })

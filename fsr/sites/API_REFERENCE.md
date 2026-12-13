@@ -17,7 +17,9 @@ Resolves, hashes, installs, mounts and watches the `[sites]` table of a shell's 
 * [3. Artifacts](#3-artifacts)
   * [`Listing`](#listing)
   * [`Entry`](#entry)
+  * [`ArtifactKind`](#artifactkind)
   * [`Manifest`](#manifest)
+  * [`identity`](#identity)
   * [`pack`](#pack)
   * [`unpack`](#unpack)
 * [4. Installing](#4-installing)
@@ -36,14 +38,23 @@ Resolves, hashes, installs, mounts and watches the `[sites]` table of a shell's 
   * [`mountable_with`](#mountable_with)
 * [6. Watching](#6-watching)
   * [`watch`](#watch)
+  * [`reload`](#reload)
+  * [`table_of`](#table_of)
   * [`poll_of`](#poll_of)
-* [7. Serving](#7-serving)
+* [7. A Site's Own Process](#7-a-sites-own-process)
+  * [`under_shell`](#under_shell)
+  * [`reload_shell`](#reload_shell)
+  * [`watch_shell`](#watch_shell)
+  * [`shell_table_of`](#shell_table_of)
+  * [`shell_poll_of`](#shell_poll_of)
+* [8. Serving](#8-serving)
   * [`serve::project_root`](#serveproject_root)
   * [`serve::host_of`](#servehost_of)
   * [`serve::builder_with_mounts`](#servebuilder_with_mounts)
   * [`serve::listen`](#servelisten)
+  * [`serve::own_listen`](#serveown_listen)
   * [`fsr-server`](#fsr-server)
-* [8. Error Handling](#8-error-handling)
+* [9. Error Handling](#9-error-handling)
   * [`SitesError`](#siteserror)
   * [`InstallError`](#installerror)
   * [`LayoutError`](#layouterror)
@@ -140,23 +151,33 @@ Every file an artifact ships, in path order.
 
 * `pub struct Entry { pub path: String, pub size: u64, pub sha256: String }`. `Debug`, `Clone`, `PartialEq`, `Eq`, `Serialize`, `Deserialize`, `#[non_exhaustive]`.
 
+### ArtifactKind
+
+* `pub enum ArtifactKind { Site, Shell }`, in `artifact`. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Default` (`Site`), `Serialize`, `Deserialize` as `"site"` and `"shell"`.
+* A manifest written without a `kind` is a `Site`.
+
 ### Manifest
 
 The `.snapfire-site.json` at an artifact's root. Constants in `artifact`, the two formats also at the crate root: `MANIFEST = ".snapfire-site.json"`, `FORMAT = 2` (the format written) and `OLDEST_READABLE = 2` (the oldest read). A manifest is read when its `format` is from `OLDEST_READABLE` to `FORMAT`, at install, when unpacking and when the cache already holds the version. A raise of `FORMAT` keeps `OLDEST_READABLE` where it was, so a host upgraded past it still installs every site an older fsr published.
 
-* `pub struct Manifest { pub format: u32, pub name: String, pub version: String, pub at: String, pub hash: String, pub files: Vec<Entry> }`. `Debug`, `Clone`, `PartialEq`, `Eq`, `Serialize`, `Deserialize`, `#[non_exhaustive]`.
-* `name` is the site's `[site] name` and `at` is its `[site] at`.
+* `pub struct Manifest { pub format: u32, pub kind: ArtifactKind, pub name: String, pub version: String, pub at: String, pub hash: String, pub files: Vec<Entry> }`. `Debug`, `Clone`, `PartialEq`, `Eq`, `Serialize`, `Deserialize`, `#[non_exhaustive]`.
+* A site's `name` is its `[site] name` and `at` its `[site] at`. A shell's `name` is its `[app] name` and `at` is `/`.
 * `Manifest::of(dir: &Path, version: &str) -> Result<Manifest, ArtifactError>`
-* `Manifest::of_rows(dir: &Path, version: &str, config: &Config, rows: &[Row]) -> Result<Manifest, ArtifactError>`: `NotASite` when `config` has no `[site]`.
+* `Manifest::of_rows(dir: &Path, version: &str, config: &Config, rows: &[Row]) -> Result<Manifest, ArtifactError>`: `NotASite` when `config` has neither `[site]` nor `[app] name`.
 * `Manifest::path(dir: &Path) -> PathBuf`
 * `Manifest::read(dir: &Path) -> Result<Option<Manifest>, ArtifactError>`: `None` when `dir` has no manifest.
 * `Manifest::read_archive(archive: &Path) -> Result<Manifest, ArtifactError>`: reads the manifest from a gzipped tar without unpacking it.
 * `write(&self, dir: &Path) -> Result<(), ArtifactError>`
 * `verify(&self, dir: &Path) -> Result<(), ArtifactError>`: every listed file is present with its listed digest, no unlisted file is present and the listing hashes to `hash`.
 
+### identity
+
+* `identity(dir: &Path, config: &Config) -> Result<(ArtifactKind, String, String), ArtifactError>`, in `artifact`: the kind, name and prefix the application at `dir` publishes as. `NotASite` when it has neither `[site]` nor `[app] name`.
+
 ### pack
 
 * `pack(dir: &Path, version: &str, out: &Path) -> Result<Manifest, ArtifactError>`: writes the artifact at `dir` to `out` as a gzipped tar laid out as a deploy tree, with its manifest at the archive root. Entries carry no timestamp and no owner. Packing the same tree twice gives the same bytes.
+* A site carries `app/generated/shell.built.json` and a shell `app/generated/shell.json` when its build wrote one, so the shell contract is checked wherever the two meet.
 
 ### unpack
 
@@ -255,7 +276,7 @@ Installed versions at `<root>/<name>/<version>`.
 ### watch
 
 * `watch(host: Arc<Host>, root: PathBuf, poll: Option<Duration>)`: spawns onto the current tokio runtime. Loads the configuration at `root` once, as the host booted with it. Calls `reload` on every `SIGHUP` (unix).
-* With `poll`, also rereads the table every `poll` and calls `reload` when it moved: the `[sites] table` document when there is one, else the configuration at `root`, compared by each row's name, path, version and hash.
+* With `poll`, also rereads the table every `poll` and calls `reload` when it moved: the `[sites] table` document when there is one, else the configuration at `root`, compared by each row's name, path, version and hash. The table as the call found it is the starting point.
 
 ### reload
 
@@ -272,7 +293,33 @@ Installed versions at `<root>/<name>/<version>`.
 
 * `poll_of(config: &Config) -> Option<Duration>`: `sites.poll`, parsed.
 
-## 7. Serving
+## 7. A Site's Own Process
+
+A site with a `[shell]` row runs in a process of its own under a shell published as an artifact. `[shell]` takes `artifact`, `hash` as the pin, `root`, `table` and `poll`. `artifact` is `name@version` under `root`, a path against the project root or a bare name whose version `table` names. `table` is a path or a URL, read like `[sites] table`.
+
+### under_shell
+
+* `under_shell(site_root: &Path) -> Result<HostBuilder, SitesError>`: the shell the site's `[shell]` names with the site mounted under it. Refuses a directory that is missing, a manifest whose format this build does not read, an artifact of kind `Site` and content that does not match the pin. Building it checks the site against the shell's contract.
+* The caller adds the site's natives and services to the builder.
+
+### reload_shell
+
+* `async fn reload_shell(host: &Host, site_root: &Path) -> Result<Arc<HostReport>, SitesError>`: builds `under_shell` again and swaps it in through `Host::reload_carrying`, so everything the host's builder was given beyond its artifact is installed again and the probes run first. A refused shell leaves the running one serving.
+
+### watch_shell
+
+* `watch_shell(host: Arc<Host>, site_root: PathBuf, poll: Option<Duration>)`: calls `reload_shell` on every `SIGHUP` (unix). With `poll`, rereads the `[shell]` row and its table every `poll` and calls `reload_shell` when either moved. The row and table as the call found them are the starting point.
+* Logs under `fsr::sites`.
+
+### shell_table_of
+
+* `shell_table_of(config: &Config) -> Result<Option<BTreeMap<String, TableRow>>, SitesError>`: the table `[shell] table` names. `None` without one.
+
+### shell_poll_of
+
+* `shell_poll_of(config: &Config) -> Option<Duration>`: `shell.poll`, parsed.
+
+## 8. Serving
 
 The stock host over an application with no crate of its own, in module `serve`. The crate root's `VERSION` is this crate's version.
 
@@ -282,7 +329,7 @@ The stock host over an application with no crate of its own, in module `serve`. 
 
 ### serve::host_of
 
-* `host_of(app: &Path, serve: bool, mounts: &[(String, PathBuf)]) -> Result<(Host, Option<Traces>, Option<LoggingGuard>), ServeError>`: the host over `app` with its `[sites]` table mounted.
+* `host_of(app: &Path, serve: bool, mounts: &[(String, PathBuf)]) -> Result<(Host, Option<Traces>, Option<LoggingGuard>), ServeError>`: the host over `app` with its `[sites]` table mounted. An application with a `[shell]` row is the host `under_shell` builds.
 * `host_granting(app: &Path, serve: bool, mounts: &[(String, PathBuf)], grants: FileGrants) -> Result<(Host, Option<Traces>, Option<LoggingGuard>), ServeError>`: `host_of` with `file` reaching what `grants` holds, the list a desktop window made before the host grants into.
 * Refuses a configuration whose `[app] dir` names another directory.
 * With `serve`, sets the process's logging from the project's `fibre_logging.yaml`, else warnings and errors to stderr.
@@ -294,7 +341,11 @@ The stock host over an application with no crate of its own, in module `serve`. 
 
 ### serve::listen
 
-* `async listen(host: Arc<Host>, root: PathBuf, listen: &str, bound: impl FnOnce(&str) -> io::Result<()>) -> io::Result<()>`: binds `listen`, passes the bound address to `bound`, watches the `[sites]` table under `root` and serves until the process ends.
+* `async listen(host: Arc<Host>, root: PathBuf, listen: &str, bound: impl FnOnce(&str) -> io::Result<()>) -> io::Result<()>`: binds `listen`, passes the bound address to `bound`, watches the `[sites]` table under `root` and serves until the process ends. A site with a `[shell]` watches its shell with `watch_shell` and `shell.poll` instead.
+
+### serve::own_listen
+
+* `own_listen(root: &Path) -> Option<String>`: a site with a `[shell]` row listens on its own `server.listen`, not its shell's. `None` for any other application.
 
 ### fsr-server
 
@@ -303,7 +354,7 @@ The stock host over an application with no crate of its own, in module `serve`. 
 * `--help` or `-h` prints the usage line.
 * Exits with code 2 when `server.dev` is on, on an unknown flag or a second app directory and when the host fails to build or serve.
 
-## 8. Error Handling
+## 9. Error Handling
 
 ### SitesError
 

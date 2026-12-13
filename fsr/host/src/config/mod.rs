@@ -34,6 +34,8 @@ use self::bundle::*;
 pub struct Config {
   pub root: PathBuf,
   pub app: PathBuf,
+  /// `[app] name`: the package a shell publishes as. A site publishes under `[site] name`.
+  pub name: Option<String>,
   /// `[app] runs`.
   pub runs: Runs,
   pub sources: Vec<PathBuf>,
@@ -85,6 +87,8 @@ pub struct Config {
   /// The application as a site: its name and the prefix its routes sit
   /// under, both fixed at build. Absent, the application is whole.
   pub site: Option<SiteSection>,
+  /// The shell a site's own process runs under, as an artifact; absent for a site mounted in its shell's process and for every shell.
+  pub shell: Option<ShellSection>,
   /// The sites this application mounts as their shell; absent means none.
   pub sites: Option<SitesSection>,
   /// `[dirs]`: where each kind of asset lives, defaults filled.
@@ -411,6 +415,23 @@ pub struct SitesSection {
   pub mounts: BTreeMap<String, MountConfig>,
 }
 
+/// `[shell]`: the shell a site's own process runs under, the way a `[sites.<name>]` row names a site. `artifact` is `name@version` under `root`, a path against the project root or a bare name whose version `table` names. `hash` pins the content.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct ShellSection {
+  pub artifact: String,
+  #[serde(default)]
+  pub hash: Option<String>,
+  #[serde(default)]
+  pub root: Option<String>,
+  #[serde(default)]
+  pub table: Option<String>,
+  /// How often the row and the table are reread, such as `5s`; absent, only `SIGHUP` reloads the shell.
+  #[serde(default)]
+  pub poll: Option<String>,
+}
+
 /// `[sites.<name>]`: `artifact`, `name@version` under the root or a path,
 /// with `hash` the content hash the mount is pinned to and `allow_engine`
 /// whether an artifact carrying engine-owned rows may be mounted.
@@ -484,12 +505,14 @@ pub struct AppSection {
   #[serde(default = "default_app_dir")]
   pub dir: String,
   #[serde(default)]
+  pub name: Option<String>,
+  #[serde(default)]
   pub runs: Runs,
 }
 
 impl Default for AppSection {
   fn default() -> Self {
-    Self { dir: default_app_dir(), runs: Runs::default() }
+    Self { dir: default_app_dir(), name: None, runs: Runs::default() }
   }
 }
 
@@ -1914,6 +1937,7 @@ const SECTIONS: &[&str] = &[
   "fetch",
   "mdx",
   "site",
+  "shell",
   "sites",
   "public",
   "dirs",
@@ -2070,9 +2094,10 @@ pub fn config_schema() -> serde_json::Value {
       "additionalProperties": false
     })),
     ("site", of::<SiteSection>(&mut generator)),
+    ("shell", of::<ShellSection>(&mut generator)),
     ("sites", serde_json::json!({
       "type": "object",
-      "properties": { "root": { "type": "string" }, "poll": { "type": "string" }, "store": { "type": "string" } },
+      "properties": { "root": { "type": "string" }, "poll": { "type": "string" }, "store": { "type": "string" }, "table": { "type": "string" } },
       "additionalProperties": of::<MountConfig>(&mut generator)
     })),
     ("public", public),

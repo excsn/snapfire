@@ -261,6 +261,13 @@ fn place_named(config: &Config, origin: &str, base: bool, placer: &mut Placer, l
     if config.resolve(tools).is_file() {
       placer.place(format!("{APP}/{tools}"), Source::Path(config.resolve(tools)), false, origin)?;
     }
+    let contract = match config.site {
+      Some(_) => snapfire_fsr_host::SHELL_BUILT_FILE,
+      None => snapfire_fsr_host::SHELL_FILE,
+    };
+    if config.resolve(contract).is_file() {
+      placer.place(format!("{APP}/{contract}"), Source::Path(config.resolve(contract)), false, origin)?;
+    }
   }
 
   if let Some(prerender) = &config.server.prerender {

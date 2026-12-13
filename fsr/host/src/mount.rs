@@ -624,6 +624,11 @@ impl Host {
     Ok(self.swap(tables))
   }
 
+  /// `reload_with_checked` over `builder` with everything this host's builder was given beyond its artifact installed again on it, the same objects in the same order. A site's own process takes a new shell this way: `builder` is the new shell with the site mounted, and the site's natives and services carry over.
+  pub async fn reload_carrying(&self, builder: HostBuilder) -> Result<Arc<HostReport>, HostError> {
+    self.reload_with_checked(builder.replay(&self.carried)).await
+  }
+
   /// `reload` with every probe run over the candidate first.
   pub async fn reload_checked(&self) -> Result<Arc<HostReport>, HostError> {
     let builder = self.rebuilt()?;
