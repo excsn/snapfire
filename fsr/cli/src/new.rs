@@ -205,6 +205,10 @@ pub fn create(root: &Path, options: NewOptions) -> Result<Created, BuildError> {
     None if options.shell => "\n[sites]\npoll = \"5s\"\n".to_owned(),
     None => String::new(),
   };
+  let app_section = match &site_scope {
+    Some(_) => String::new(),
+    None => crate::sites::name_from(&name).map(|package| format!("[app]\nname = \"{package}\"\n")).unwrap_or_default(),
+  };
 
   let mut created = Created::default();
 
@@ -228,6 +232,7 @@ pub fn create(root: &Path, options: NewOptions) -> Result<Created, BuildError> {
       .replace("{{port}}", port)
       .replace("{{cache}}", cache)
       .replace("{{site}}", &site_section)
+      .replace("{{app}}", &app_section)
       .replace("{{csp}}", if site_scope.is_some() { "" } else { CSP_REPORT_ONLY })
       .replace("{{htmx_import}}", if htmx { "import htmx from \"htmx.org\";\n" } else { "" })
       .replace("{{htmx_bind_import}}", if htmx { "import { bindHtmx } from \"@snapfire/fsr/client/htmx\";\n" } else { "" })
