@@ -19,7 +19,7 @@ fn shell(sites: &str) -> PathBuf {
   std::fs::write(root.join("app/generated/plan.sexp"), "(plan 2)").unwrap();
   std::fs::write(
     root.join("app.toml"),
-    format!("[app]\ndir = \"app\"\n[session]\nkey = \"k\"\n{sites}"),
+    format!("[app]\ndir = \"app\"\n{sites}"),
   )
   .unwrap();
   root
@@ -44,7 +44,7 @@ fn site(at: &Path, name: &str, prefix: &str) {
   std::fs::write(at.join("app/importmap.json"), r#"{"imports":{}}"#).unwrap();
   std::fs::write(
     at.join("app.toml"),
-    format!("[app]\ndir = \"app\"\n[session]\nkey = \"k\"\n[site]\nname = \"{name}\"\nat = \"{prefix}\"\n"),
+    format!("[app]\ndir = \"app\"\n[site]\nname = \"{name}\"\nat = \"{prefix}\"\n"),
   )
   .unwrap();
 }

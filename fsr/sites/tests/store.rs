@@ -24,7 +24,7 @@ fn shell(root: &Path, sites: &str) {
   std::fs::write(root.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
   std::fs::write(
     root.join("app.toml"),
-    format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[sites]\nroot = \"sites\"\n{sites}"),
+    format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[sites]\nroot = \"sites\"\n{sites}"),
   )
   .unwrap();
 }
@@ -39,7 +39,7 @@ fn packed(store: &Path, version: &str) {
   std::fs::write(at.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
   std::fs::write(
     at.join("app.toml"),
-    "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n",
+    "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n",
   )
   .unwrap();
   std::fs::create_dir_all(store).unwrap();
@@ -94,7 +94,7 @@ fn a_store_without_a_root_refuses_to_load() {
   std::fs::create_dir_all(root.join("app/generated")).unwrap();
   std::fs::write(
     root.join("app.toml"),
-    "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[sites]\nstore = \"archives\"\n",
+    "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[sites]\nstore = \"archives\"\n",
   )
   .unwrap();
   let e = Config::load(&root).unwrap_err().to_string();

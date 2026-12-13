@@ -24,7 +24,7 @@ fn shell(root: &Path, title: &str) -> PathBuf {
   let manifest = snapfire_fsr_plan::Manifest::from_text(&format!("(plan 2)\n{}\n", route("/"))).unwrap();
   std::fs::write(at.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
   std::fs::write(at.join("app/generated/shell.json"), r#"{"version":1,"store":{},"frameworks":{}}"#).unwrap();
-  std::fs::write(at.join("app.toml"), format!("[app]\ndir = \"app\"\nname = \"portal\"\n[document]\ntitle = \"{title}\"\n[session]\nkey = \"k\"\n")).unwrap();
+  std::fs::write(at.join("app.toml"), format!("[app]\ndir = \"app\"\nname = \"portal\"\n[document]\ntitle = \"{title}\"\n")).unwrap();
   at
 }
 
@@ -35,7 +35,7 @@ fn site(root: &Path, shell_row: &str) -> PathBuf {
   let manifest = snapfire_fsr_plan::Manifest::from_text(&format!("(plan 2)\n{}\n{}\n", route("/"), route("/invoices"))).unwrap().namespaced("billing", "/billing", "shell#document");
   std::fs::write(at.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
   std::fs::write(at.join("app/generated/shell.built.json"), r#"{"version":1,"store":{},"frameworks":{}}"#).unwrap();
-  std::fs::write(at.join("app.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"billing\"\n[server]\nlisten = \"127.0.0.1:0\"\n[session]\nkey = \"k\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n{shell_row}")).unwrap();
+  std::fs::write(at.join("app.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"billing\"\n[server]\nlisten = \"127.0.0.1:0\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n{shell_row}")).unwrap();
   at
 }
 
@@ -51,8 +51,9 @@ fn a_shell_packs_as_an_artifact_of_kind_shell_and_a_site_as_kind_site() {
   std::fs::remove_dir_all(&root).unwrap();
 }
 
-/// Packs the shell at `shell_dir` as `version` and unpacks it into the site's cache of shells.
+/// Packs the shell at `shell_dir` as `version` and unpacks it into the site's cache of shells. An unpacked shell runs as production, so the session key comes from the environment, as it does where a site's process is deployed; nextest runs each test in a process of its own.
 fn publish(shell_dir: &Path, version: &str, site_dir: &Path) {
+  unsafe { std::env::set_var("C5_SESSION__KEY", "a-test-session-key-from-the-environment-0123456789") };
   let archive = shell_dir.parent().unwrap().join(format!("portal-{version}.tar.gz"));
   snapfire_fsr_sites::pack(shell_dir, version, &archive).unwrap();
   let into = site_dir.join("shells/portal").join(version);
@@ -182,10 +183,36 @@ fn a_shell_the_cache_lacks_is_fetched_from_the_shell_store() {
   let root = dir("store");
   let shell_dir = shell(&root, "Portal");
   let site_dir = site(&root, "[shell]\nartifact = \"portal@1.0.0\"\nroot = \"shells\"\nstore = \"store\"\n");
+  unsafe { std::env::set_var("C5_SESSION__KEY", "a-test-session-key-from-the-environment-0123456789") };
   std::fs::create_dir_all(site_dir.join("store")).unwrap();
   snapfire_fsr_sites::pack(&shell_dir, "1.0.0", &site_dir.join("store/portal-1.0.0.tar.gz")).unwrap();
   let host = snapfire_fsr_sites::under_shell(&site_dir).unwrap_or_else(|e| panic!("{e}")).build().unwrap_or_else(|e| panic!("{e}"));
   assert!(patterns(&host).contains(&"/billing/invoices".to_owned()));
   assert!(site_dir.join("shells/portal/1.0.0/app/generated/plan.sexp").is_file());
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn packing_refuses_a_secret_written_in_plain_text() {
+  let root = dir("secret");
+  let shell_dir = shell(&root, "Portal");
+  std::fs::write(shell_dir.join("app.toml"), "[app]\ndir = \"app\"\nname = \"portal\"\n[document]\ntitle = \"p\"\n[session]\nkey = \"plain-signing-key\"\n[secrets.stripe]\nvalue = \"sk_live_plain\"\n").unwrap();
+  let why = snapfire_fsr_sites::pack(&shell_dir, "1.0.0", &root.join("x.tar.gz")).err().map(|e| e.to_string()).unwrap_or_default();
+  assert!(why.contains("session.key") && why.contains("secrets.stripe.value"), "{why}");
+  assert!(!why.contains("plain-signing-key") && !why.contains("sk_live_plain"), "{why}");
+  assert!(!root.join("x.tar.gz").exists());
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_development_key_and_an_encrypted_one_pack() {
+  let root = dir("devkey");
+  let shell_dir = shell(&root, "Portal");
+  std::fs::write(shell_dir.join("app.toml"), "[app]\ndir = \"app\"\nname = \"portal\"\n[document]\ntitle = \"p\"\n").unwrap();
+  std::fs::create_dir_all(shell_dir.join("config")).unwrap();
+  std::fs::rename(shell_dir.join("app.toml"), shell_dir.join("config/app.toml")).unwrap();
+  std::fs::write(shell_dir.join("config/development.toml"), "[session]\nkey = \"dev-only\"\n").unwrap();
+  std::fs::write(shell_dir.join("config/production.toml"), "[session.key]\n\".c5encval\" = [\"ecies_x25519\", \"group\", \"AAAA\"]\n").unwrap();
+  snapfire_fsr_sites::pack(&shell_dir, "1.0.0", &root.join("x.tar.gz")).unwrap_or_else(|e| panic!("{e}"));
   std::fs::remove_dir_all(&root).unwrap();
 }

@@ -47,6 +47,8 @@ pub enum ArtifactError {
   NotASite(PathBuf),
   #[error("{path}: {message}")]
   Manifest { path: PathBuf, message: String },
+  #[error("plain text in a key that holds a secret, which an artifact never ships: {0}. Set it from its C5_ variable where the artifact runs, or write it as a `.c5encval` value; `config/development.toml` may hold it plain")]
+  PlainSecrets(String),
   #[error("{0}: manifest format {1}, this build reads {OLDEST_READABLE} to {FORMAT}")]
   Format(PathBuf, u32),
   #[error("hash {found}, the manifest says {declared}")]
@@ -317,6 +319,26 @@ impl Manifest {
   }
 }
 
+fn plain_secrets(rows: &[crate::layout::Row]) -> Result<(), ArtifactError> {
+  let mut leaks = Vec::new();
+  for row in rows {
+    let shipped = Path::new(&row.path);
+    let in_config = shipped.parent().is_some_and(|dir| dir == Path::new("config"));
+    if !in_config || shipped.file_stem().is_some_and(|stem| stem == "development") {
+      continue;
+    }
+    let crate::layout::Source::Path(from) = &row.from else { continue };
+    let keys = snapfire_fsr_host::config::plain_secrets_in(from)?;
+    if !keys.is_empty() {
+      leaks.push(format!("{} has {}", row.path, keys.join(", ")));
+    }
+  }
+  match leaks.is_empty() {
+    true => Ok(()),
+    false => Err(ArtifactError::PlainSecrets(leaks.join("; "))),
+  }
+}
+
 /// Writes the artifact at `dir` as a gzipped tar at `out`, its manifest at the
 /// archive root and returns the manifest. Entries carry no timestamp and no
 /// owner, so packing the same tree twice produces the same bytes.
@@ -324,6 +346,7 @@ pub fn pack(dir: &Path, version: &str, out: &Path) -> Result<Manifest, ArtifactE
   let config = Config::load(dir)?;
   let rows = crate::layout::layout(dir, &config)?.rows()?;
   let manifest = Manifest::of_rows(dir, version, &config, &rows)?;
+  plain_secrets(&rows)?;
   if let Some(parent) = out.parent() {
     if !parent.as_os_str().is_empty() {
       std::fs::create_dir_all(parent).map_err(|e| ArtifactError::Io(parent.to_path_buf(), e))?;

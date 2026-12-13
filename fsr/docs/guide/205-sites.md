@@ -228,7 +228,7 @@ A site can also run in a process of its own, built and deployed by its own team,
 fsr sites pack . --version 1.0.0 --out dist/
 ```
 
-The archive holds the shell's plan, contracts, configuration and bundle, with its contract at `app/generated/shell.json`. It carries no secret the configuration takes from the environment.
+The archive holds the shell's plan, contracts, configuration and bundle, with its contract at `app/generated/shell.json`. Packing refuses a shell or a site whose configuration holds a secret in plain text and names the file and the key. `[session] key` and a `[secrets.<name>] value` are secrets. Such a value is set from its `C5_` variable where the artifact runs or written as a `.c5encval` value. Only `config/development.toml` may hold one plain.
 
 The site's process names the shell in a `[shell]` row, kept in the configuration layer of the deployment that runs it this way, so `fsr dev` and the mounted site never read it:
 

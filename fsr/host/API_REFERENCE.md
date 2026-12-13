@@ -234,6 +234,11 @@ The configuration the host reads.
 * One property per section in `host_sections()`, typed from the type the host reads it into. `additionalProperties: true` at the top level. Each table refuses a key its type does not declare.
 * A value the environment may set carries `x-runtime` with its `C5_` variable. The host never reads the schema.
 
+### plain_secrets
+
+* `pub fn config::plain_secrets(document: &serde_json::Value) -> Vec<String>`: the dotted path of every key in one configuration document that `config_schema` types `Secret` and that holds plain text, sorted. A `.c5encval` value and `SESSION_KEY_PLACEHOLDER` are not plain secrets. The values are never returned.
+* `pub fn config::plain_secrets_in(path: &Path) -> Result<Vec<String>, HostError>`: the same over a `.toml`, `.yaml` or `.yml` file. Any other file has none.
+
 ### env_name
 
 * `pub fn config::env_name(key: &str) -> String`: the `C5_` variable that sets `key`, each part uppercased and joined with `__`. `session.key` is `C5_SESSION__KEY`.

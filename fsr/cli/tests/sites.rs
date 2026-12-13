@@ -139,12 +139,12 @@ fn pinnable() -> PathBuf {
   let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-pin-{}-{n}-{nanos}", std::process::id()));
   std::fs::create_dir_all(root.join("app/generated")).unwrap();
-  std::fs::write(root.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[sites]\nroot = \"sites\"\n\n[sites.billing]\nartifact = \"billing@1.0.0\"\n").unwrap();
+  std::fs::write(root.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[sites]\nroot = \"sites\"\n\n[sites.billing]\nartifact = \"billing@1.0.0\"\n").unwrap();
   std::fs::write(root.join("app/generated/plan.sexp"), "(plan 2)\n").unwrap();
 
   let site = root.join("sites/billing/1.0.0");
   std::fs::create_dir_all(site.join("app/generated")).unwrap();
-  std::fs::write(site.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"b\"\n[session]\nkey = \"k\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n").unwrap();
+  std::fs::write(site.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"b\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n").unwrap();
   std::fs::write(site.join("app/generated/plan.sexp"), "(plan 2)\n").unwrap();
   root
 }
@@ -242,7 +242,7 @@ fn pinning_one_mount_leaves_the_others() {
   std::fs::write(shell.join("app.toml"), format!("{toml}\n[sites.other]\nartifact = \"other@2.0.0\"\n")).unwrap();
   let site = shell.join("sites/other/2.0.0");
   std::fs::create_dir_all(site.join("app/generated")).unwrap();
-  std::fs::write(site.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"o\"\n[session]\nkey = \"k\"\n[site]\nname = \"other\"\nat = \"/other\"\n").unwrap();
+  std::fs::write(site.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"o\"\n[site]\nname = \"other\"\nat = \"/other\"\n").unwrap();
   std::fs::write(site.join("app/generated/plan.sexp"), "(plan 2)\n").unwrap();
 
   let pinned = snapfire_fsr_cli::sites::pin(&shell, Some("billing"), None).expect("pins");
@@ -473,11 +473,11 @@ fn shell_and_site(tag: &str) -> (PathBuf, PathBuf) {
   let base = root(tag);
   let shell = base.join("portal");
   std::fs::create_dir_all(shell.join("app/generated")).unwrap();
-  std::fs::write(shell.join("app.toml"), "[app]\ndir = \"app\"\nname = \"portal\"\n[document]\ntitle = \"p\"\n[session]\nkey = \"k\"\n").unwrap();
+  std::fs::write(shell.join("app.toml"), "[app]\ndir = \"app\"\nname = \"portal\"\n[document]\ntitle = \"p\"\n").unwrap();
   std::fs::write(shell.join("app/generated/plan.sexp"), "(plan 2)\n").unwrap();
   let site = base.join("billing");
   std::fs::create_dir_all(site.join("app/generated")).unwrap();
-  std::fs::write(site.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"b\"\n[session]\nkey = \"k\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n[shell]\nartifact = \"portal@1.0.0\"\nroot = \"shells\"\n").unwrap();
+  std::fs::write(site.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"b\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n[shell]\nartifact = \"portal@1.0.0\"\nroot = \"shells\"\n").unwrap();
   std::fs::write(site.join("app/generated/plan.sexp"), "(plan 2)\n").unwrap();
   (shell, site)
 }
@@ -496,7 +496,7 @@ fn a_site_archive_is_refused_as_a_shell() {
   let (shell, site) = shell_and_site("shell-kind");
   let other = root("shell-kind-other");
   std::fs::create_dir_all(other.join("app/generated")).unwrap();
-  std::fs::write(other.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"o\"\n[session]\nkey = \"k\"\n[site]\nname = \"portal\"\nat = \"/p\"\n").unwrap();
+  std::fs::write(other.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"o\"\n[site]\nname = \"portal\"\nat = \"/p\"\n").unwrap();
   std::fs::write(other.join("app/generated/plan.sexp"), "(plan 2)\n").unwrap();
   let packed = sites::pack(&other, "1.0.0", Some(&shell)).unwrap();
   let why = sites::install(&site, &packed.out, None, None, true, None).err().map(|e| e.to_string()).unwrap_or_default();

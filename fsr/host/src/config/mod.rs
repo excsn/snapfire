@@ -2052,6 +2052,79 @@ pub fn host_sections() -> &'static [&'static str] {
 /// the deployment's environment may set instead of a file carries
 /// `x-runtime`, the `C5_` variable that sets it. An editor validates
 /// `app.toml` and its overlays against it; nothing in the host reads it.
+/// The dotted path of every key in `document`, one configuration file as JSON, that the schema types `Secret` and that holds plain text rather than a `.c5encval` value. `SESSION_KEY_PLACEHOLDER` is not a secret and is skipped. A packer refuses to ship any of them; the values themselves are never returned.
+pub fn plain_secrets(document: &serde_json::Value) -> Vec<String> {
+  let schema = config_schema();
+  let mut found = Vec::new();
+  if let Some(sections) = document.as_object() {
+    for (name, value) in sections {
+      if let Some(section) = schema.pointer(&format!("/properties/{name}")) {
+        secrets_under(&schema, section, value, name, &mut found);
+      }
+    }
+  }
+  found.sort();
+  found.dedup();
+  found
+}
+
+/// `plain_secrets` over the configuration file at `path`, TOML or YAML.
+pub fn plain_secrets_in(path: &Path) -> Result<Vec<String>, HostError> {
+  let failed = |message: String| HostError::Config(path.to_path_buf(), message);
+  let bytes = std::fs::read(path).map_err(|e| failed(e.to_string()))?;
+  let document = match path.extension().and_then(|e| e.to_str()) {
+    Some("toml") => {
+      let text = String::from_utf8(bytes).map_err(|e| failed(e.to_string()))?;
+      let table: toml::Table = text.parse().map_err(|e: toml::de::Error| failed(e.to_string()))?;
+      serde_json::to_value(table).map_err(|e| failed(e.to_string()))?
+    }
+    Some("yaml" | "yml") => {
+      let value = c5store::serialization::deserialize_yaml(c5store::providers::C5RawValue::Bytes(bytes)).map_err(|e| failed(e.to_string()))?;
+      bundle::to_json(&value)
+    }
+    _ => return Ok(Vec::new()),
+  };
+  Ok(plain_secrets(&document))
+}
+
+fn secrets_under(schema: &serde_json::Value, node: &serde_json::Value, value: &serde_json::Value, path: &str, found: &mut Vec<String>) {
+  if let Some(target) = node.get("$ref").and_then(serde_json::Value::as_str) {
+    if target == "#/$defs/Secret" {
+      if value.as_str().is_some_and(|text| text != SESSION_KEY_PLACEHOLDER) {
+        found.push(path.to_owned());
+      }
+      return;
+    }
+    if let Some(resolved) = target.strip_prefix('#').and_then(|pointer| schema.pointer(pointer)) {
+      secrets_under(schema, resolved, value, path, found);
+    }
+    return;
+  }
+  for combinator in ["anyOf", "oneOf", "allOf"] {
+    for branch in node.get(combinator).and_then(serde_json::Value::as_array).into_iter().flatten() {
+      secrets_under(schema, branch, value, path, found);
+    }
+  }
+  match value {
+    serde_json::Value::Object(fields) => {
+      for (key, field) in fields {
+        let under = node.pointer(&format!("/properties/{key}")).or_else(|| node.get("additionalProperties").filter(|a| a.is_object()));
+        if let Some(under) = under {
+          secrets_under(schema, under, field, &format!("{path}.{key}"), found);
+        }
+      }
+    }
+    serde_json::Value::Array(items) => {
+      if let Some(under) = node.get("items") {
+        for (i, item) in items.iter().enumerate() {
+          secrets_under(schema, under, item, &format!("{path}[{i}]"), found);
+        }
+      }
+    }
+    _ => {}
+  }
+}
+
 pub fn config_schema() -> serde_json::Value {
   use schemars::{JsonSchema, SchemaGenerator};
   let mut generator = SchemaGenerator::default();
