@@ -14,6 +14,7 @@ mod pike;
 mod set;
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use crate::{Found, SPLIT_PAIR, byte_offsets};
 use bt::{Aborted, Backtracker, NONE};
@@ -29,7 +30,9 @@ pub struct Hybrid {
   tier: Tier,
   unicode: bool,
   groups: u32,
-  names: Vec<(Box<str>, Vec<u32>)>,
+  names: Vec<(Arc<str>, Vec<u32>)>,
+  /// The names of `linear`'s groups, by group.
+  linear_names: Vec<(Arc<str>, usize)>,
 }
 
 enum Tier {
@@ -102,13 +105,14 @@ impl Hybrid {
     } else {
       Tier::Linear(Meta::new(prog, compile::compile_reverse(&parsed)?).expect("a pattern without backreferences"))
     };
-    let names = parsed.names.into_iter().map(|(n, g)| (n.into_boxed_str(), g)).collect();
-    Ok(Hybrid { linear, lines, tier, unicode: parsed.flags.unicode, groups: parsed.groups, names })
+    let names = parsed.names.into_iter().map(|(n, g)| (Arc::from(n), g)).collect();
+    let linear_names = linear.iter().flat_map(|re| re.capture_names().enumerate().filter_map(|(g, name)| name.map(|name| (Arc::from(name), g)))).collect();
+    Ok(Hybrid { linear, lines, tier, unicode: parsed.flags.unicode, groups: parsed.groups, names, linear_names })
   }
 
   /// Without `u` or `v` JavaScript matches UTF-16 code units, which differs from matching characters only when the subject holds one past U+FFFF.
   fn needs_units(&self, subject: &str) -> bool {
-    !self.unicode && subject.chars().any(|c| c > '\u{FFFF}')
+    !self.unicode && subject.bytes().any(|b| b >= 0xF0)
   }
 
   pub fn matches(&self, subject: &str, from: usize, limit: usize, sticky: bool) -> Result<Vec<Found>, String> {
@@ -210,14 +214,14 @@ impl Hybrid {
     let mut out = Vec::new();
     let mut at = start;
     let began = std::time::Instant::now();
+    let mut locations = linear.capture_locations();
     while at <= subject.len() && out.len() < limit {
       if out.len() % HANDOFF_EVERY == HANDOFF_EVERY - 1 && began.elapsed().as_nanos() as usize > HANDOFF_SCALE * (HANDOFF_NS_PER_BYTE * (at - start) + HANDOFF_NS_PER_MATCH * out.len() + HANDOFF_SLACK_NS) {
         #[cfg(test)]
         HANDOFFS.with(|n| n.set(n.get() + 1));
         return Ok((out, Some(cursor.utf16(at))));
       }
-      let Some(captures) = linear.captures_at(subject, at) else { break };
-      let whole = captures.get(0).expect("a match has its whole").range();
+      let Some(whole) = linear.captures_read_at(&mut locations, subject, at).map(|m| m.range()) else { break };
       if sticky {
         let range16 = cursor.utf16(whole.start)..cursor.utf16(whole.end);
         if range16.start != expected {
@@ -225,8 +229,8 @@ impl Hybrid {
         }
         expected = if range16.is_empty() { range16.end + 1 } else { range16.end };
       }
-      let groups = (0..captures.len()).map(|g| captures.get(g).map(|m| m.range())).collect();
-      let names = linear.capture_names().enumerate().filter_map(|(g, name)| name.map(|name| (name.into(), captures.get(g).map(|m| m.range())))).collect();
+      let groups = (0..locations.len()).map(|g| locations.get(g).map(|(a, b)| a..b)).collect();
+      let names = self.linear_names.iter().map(|(name, g)| (name.clone(), locations.get(*g).map(|(a, b)| a..b))).collect();
       out.push(Found { groups, names });
       at = match whole.is_empty() {
         true => subject[whole.end..].chars().next().map_or(subject.len() + 1, |c| whole.end + c.len_utf8()),

@@ -76,7 +76,7 @@ pub const ENGINE: &str = if cfg!(feature = "hybrid") {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
   pub(crate) groups: Vec<Option<Range<usize>>>,
-  pub(crate) names: Vec<(Box<str>, Option<Range<usize>>)>,
+  pub(crate) names: Vec<(Arc<str>, Option<Range<usize>>)>,
 }
 
 impl Found {
@@ -113,7 +113,7 @@ impl Found {
 
   /// The groups and names, for comparing two engines' answers.
   #[doc(hidden)]
-  pub fn parts(&self) -> (&[Option<Range<usize>>], &[(Box<str>, Option<Range<usize>>)]) {
+  pub fn parts(&self) -> (&[Option<Range<usize>>], &[(Arc<str>, Option<Range<usize>>)]) {
     (&self.groups, &self.names)
   }
 }

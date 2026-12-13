@@ -175,7 +175,7 @@ mod agree {
     prop::sample::subsequence(vec!['g', 'i', 'm', 's', 'u'], 0..5).prop_map(|f| f.into_iter().collect())
   }
 
-  type Answer = Result<Vec<(Vec<Option<std::ops::Range<usize>>>, Vec<(Box<str>, Option<std::ops::Range<usize>>)>)>, String>;
+  type Answer = Result<Vec<(Vec<Option<std::ops::Range<usize>>>, Vec<(std::sync::Arc<str>, Option<std::ops::Range<usize>>)>)>, String>;
 
   fn hybrid(h: &super::Hybrid, subject: &str) -> Answer {
     Ok(h.matches(subject, 0, usize::MAX, false)?.into_iter().map(|f| (f.groups, f.names)).collect())
