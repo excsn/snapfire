@@ -832,6 +832,10 @@ background_color = "#f4f1ea"
 offline = "/offline"
 ```
 
+The manifest's `id` is the app's identity to the browser. Left out, it is `start_url`, the id a browser computes for a manifest that names none. The host and `fsr build` then print a line saying so with the `[pwa] id = "/"` that pins it. Pin it before the first release: a `start_url` changed later would otherwise make every installed copy a different app.
+
+A browser installs only from a manifest with an `id`, a `name` or `short_name` and an icon of at least 144x144. An SVG of any size counts. `fsr dev`, `fsr check` and the boot report say which of these is missing. `fsr bundle` refuses to build the release until it is fixed, so an app is never shipped with a button that installs nothing.
+
 The host answers `/manifest.webmanifest` from those fields, with `start_url` defaulting to `/`, `display` to `standalone` and each PNG, WebP or SVG in the icons directory whose name carries its size (`android-chrome-192x192.png`) as an icon. Every page links it and carries the theme colour; a `site.webmanifest` the icons directory would otherwise link is left out. Outside development the head also names the worker, which the client registers:
 
 ```html

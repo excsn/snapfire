@@ -20,5 +20,6 @@ export type { NavigateOptions, NavigationOptions, PrefetchTiming } from "./navig
 export { adoptNodes, applyStyles, boot, childrenRegion, defineMounter, deferredIslands, discard, hydrationMismatch, islandChildren, loadedModule, loadEntry, loadModule, markerProps, markRendered, nestsIn, patchIsland, piecesOf, readPieces, registerDeferredIsland, registerIsland, registerModule, registeredIslands, rendersNested, scan, serverRendered, timingFired, unmarked } from "./boot.js";
 export { isServerIsland, morph, mountServer } from "./server.js";
 export { enablePwa, installable, online, promptInstall, updateReady } from "./pwa.js";
+export type { InstallTarget } from "./pwa.js";
 export type { Adapter, CommentPiece, DeferredIsland, ElementPiece, IslandEntry, IslandPiece, Mounter, MountTiming, Patcher, Pauser, Piece, Props, TextPiece, Unmounter } from "./boot.js";
 export * from "./standard.js";

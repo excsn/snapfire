@@ -118,7 +118,7 @@ Past 50,000 URLs the sitemap becomes an index, the pages going in `sitemap-1.xml
 
 ## Installing and reading offline
 
-A `[pwa]` section makes the application installable. The host writes `/manifest.webmanifest` from the fields and the sized icons in `icons/`, links it from every page and, outside development, serves a worker at `/sw.js` that the client registers:
+A `[pwa]` section makes the application installable. A page offers the install with `<install>`, the browser's own button, which needs no script. The host writes `/manifest.webmanifest` from the fields and the sized icons in `icons/`, links it from every page and, outside development, serves a worker at `/sw.js` that the client registers:
 
 ```toml
 [pwa]

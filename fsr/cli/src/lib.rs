@@ -388,6 +388,8 @@ pub struct Report {
   pub theme_warnings: Vec<String>,
   /// Each locale the code names that `[locales]` does not list, with the listed locales and the default the server formats it in.
   pub locales: Vec<(String, Vec<String>, String)>,
+  /// `[pwa]`'s manifest id, printed while it is derived from `start_url`.
+  pub pwa: Option<snapfire_fsr_host::PwaReport>,
   /// A vendored framework newer than the latest release its renderer was checked against: the
   /// package, its version and that release.
   pub unchecked: Vec<(String, String, String)>,
@@ -495,6 +497,12 @@ impl Report {
     }
     for warning in &self.theme_warnings {
       writeln!(f, "{:<9} {warning}", "warning")?;
+    }
+    if let Some(pwa) = self.pwa.as_ref().filter(|pwa| verbose || pwa.id_derived) {
+      writeln!(f, "{}", pwa.line())?;
+    }
+    for problem in self.pwa.iter().flat_map(|pwa| &pwa.problems) {
+      writeln!(f, "{:<9} {problem}", "pwa")?;
     }
     for (tag, listed, default) in &self.locales {
       writeln!(f, "{:<9} `{tag}` is named in the code and is not in [locales] ({}); the server formats it as {default} and a browser as {tag}", "warning", listed.join(", "))?;

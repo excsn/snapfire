@@ -172,6 +172,7 @@ pub fn run_with(app: &Path, options: &DoctorOptions) -> Result<Report, DoctorErr
     ("runtime", runtime(&config, options.runtime, &mut report.expected)),
     ("sections", sections(&config)),
     ("secrets", secrets(&config)),
+    ("pwa", pwa(&config)),
   ] {
     if findings.is_empty() {
       report.clean.push(check);
@@ -622,6 +623,12 @@ fn shadow(config: &Config, manifest: Option<&Manifest>) -> Vec<Finding> {
 /// provider is the only thing that ever puts one there. Without one the interceptor is still
 /// installed and still finds nothing, so the call goes out with no
 /// `Authorization` header at all.
+/// What stops a browser installing the app `[pwa]` describes, measured in Edge 159: `PwaReport::problems`.
+fn pwa(config: &Config) -> Vec<Finding> {
+  let Some(section) = &config.pwa else { return Vec::new() };
+  snapfire_fsr_host::PwaReport::of(config, section).problems.into_iter().map(|problem| Finding::new("pwa", problem, "a browser shows no install for this app until it is fixed")).collect()
+}
+
 fn bearer(config: &Config) -> Vec<Finding> {
   if config.auth.is_some() {
     return Vec::new();

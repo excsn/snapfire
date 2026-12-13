@@ -50,7 +50,7 @@ fn a_healthy_application_reports_nothing() {
   let dir = app("", &[]);
   let out = doctor::run(&dir).expect("runs");
   assert!(out.is_clean(), "{out}");
-  assert_eq!(out.clean.len(), 21, "{out}");
+  assert_eq!(out.clean.len(), 22, "{out}");
   assert!(out.to_string().contains("nothing to report"), "{out}");
 }
 
@@ -252,7 +252,7 @@ fn several_findings_are_all_reported_and_counted() {
   );
   let out = doctor::run(&dir).expect("runs");
   assert_eq!(out.findings.iter().map(|f| f.check).collect::<Vec<_>>(), vec!["canonical", "locales", "render"]);
-  assert!(out.to_string().contains("3 of 21 checks"), "{out}");
+  assert!(out.to_string().contains("3 of 22 checks"), "{out}");
   assert!(!out.is_clean());
 }
 
@@ -803,5 +803,21 @@ fn a_secret_a_client_sends_is_expected_from_the_deployments_environment() {
   let ci = doctor::run_with(&dir, &production()).expect("runs");
   assert!(ci.expected.contains(&"secrets.cms.value: no file sets it; this deployment needs C5_SECRETS__CMS__VALUE when it starts".to_owned()), "{ci}");
   std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_pwa_no_browser_would_install_is_reported_with_what_it_lacks() {
+  let small = app("[pwa]\nname = \"Trails\"\n", &[("app/icons/favicon-32x32.png", "x")]);
+  assert!(findings(&small).contains(&"pwa".to_owned()), "{}", report(&small));
+  assert!(report(&small).contains("144x144"), "{}", report(&small));
+
+  let large = app("[pwa]\nname = \"Trails\"\n", &[("app/icons/android-chrome-192x192.png", "x")]);
+  assert!(!findings(&large).contains(&"pwa".to_owned()), "{}", report(&large));
+  let any = app("[pwa]\nname = \"Trails\"\n", &[("app/icons/logo.svg", "<svg/>")]);
+  assert!(!findings(&any).contains(&"pwa".to_owned()), "an SVG of any size installs: {}", report(&any));
+
+  let own = app("[pwa]\nfile = \"pwa.json\"\n", &[("app/pwa.json", r#"{"start_url":"/","icons":[{"src":"/i.png","sizes":"192x192"}]}"#)]);
+  let said = report(&own);
+  assert!(findings(&own).contains(&"pwa".to_owned()) && said.contains("`id`") && said.contains("`name`"), "{said}");
 }
 

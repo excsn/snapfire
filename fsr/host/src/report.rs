@@ -55,6 +55,8 @@ pub struct HostReport {
   pub origin: Option<String>,
   /// `[crawl]`, when configured.
   pub crawl: Option<CrawlReport>,
+  /// `[pwa]`, when configured.
+  pub pwa: Option<PwaReport>,
   /// The identity provider and its login page, when one is mounted.
   pub auth: Option<(String, String)>,
   /// Client, custody key: which clients send a bearer token.
@@ -125,6 +127,34 @@ pub struct SiteReport {
   pub contract_unchecked: bool,
 }
 
+/// What `[pwa]` makes of the application's identity to the browser.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PwaReport {
+  /// The manifest's `id`.
+  pub id: String,
+  /// The id was taken from `start_url` because neither `[pwa] id` nor the application's own manifest names one. Changing `start_url` then changes the app's identity, and copies already installed stop matching it.
+  pub id_derived: bool,
+  /// What stops a browser installing the app, one line each with the fix. `fsr doctor` reports each and `fsr bundle` refuses.
+  pub problems: Vec<String>,
+}
+
+impl PwaReport {
+  /// The row for the manifest `section` serves.
+  pub fn of(config: &crate::config::Config, section: &crate::config::PwaSection) -> Self {
+    let (id, id_derived) = crate::pwa::identity(config, section);
+    Self { id, id_derived, problems: crate::pwa::installability(config, section) }
+  }
+
+  /// The report line: the id, and with a derived one the line that pins it.
+  pub fn line(&self) -> String {
+    match self.id_derived {
+      true => format!("{:<9} id {:<19} from start_url; set [pwa] id = \"{}\" to keep it if start_url changes", "pwa", self.id, self.id),
+      false => format!("{:<9} id {}", "pwa", self.id),
+    }
+  }
+}
+
 /// The rows of a [`HostReport`] that need attention, [`HostReport::brief`].
 pub struct Brief<'r>(&'r HostReport);
 
@@ -145,6 +175,12 @@ pub(crate) const STAND_IN: &str = "a stand-in until";
 impl std::fmt::Display for Brief<'_> {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     let report = self.0;
+    if let Some(pwa) = report.pwa.as_ref().filter(|pwa| pwa.id_derived) {
+      writeln!(f, "{}", pwa.line())?;
+    }
+    for problem in report.pwa.iter().flat_map(|pwa| &pwa.problems) {
+      writeln!(f, "{:<9} {problem}", "pwa")?;
+    }
     if let Some((provider, login)) = report.auth.as_ref().filter(|(provider, _)| provider.contains(STAND_IN)) {
       writeln!(f, "{:<9} {provider}, login page {login}", "auth")?;
     }
@@ -252,6 +288,9 @@ impl std::fmt::Display for HostReport {
         (0, n) => writeln!(f, "{label:<9} {pattern:<22} {module} {n} renders memoized")?,
         _ => writeln!(f, "{label:<9} {pattern:<22} {module}")?,
       }
+    }
+    if let Some(pwa) = &self.pwa {
+      writeln!(f, "{}", pwa.line())?;
     }
     if let Some(crawl) = &self.crawl {
       if let Some(path) = &crawl.robots {

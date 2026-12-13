@@ -2,12 +2,30 @@ import { key, set } from "./store.js";
 export const online = key("sf/online");
 export const updateReady = key("sf/update-ready");
 export const installable = key("sf/installable");
+function installApi() {
+    const nav = globalThis.navigator;
+    return typeof nav?.install === "function" ? nav.install.bind(nav) : undefined;
+}
+function prefersRelated() {
+    return typeof document !== "undefined" && document.querySelector('meta[name="sf:prefer-related"]') !== null;
+}
 let held = null;
-export async function promptInstall() {
+export async function promptInstall(target) {
+    const api = installApi();
+    if (held !== null && target === undefined && (prefersRelated() || api === undefined)) return showOffer();
+    if (api === undefined) return null;
+    try {
+        await (target === undefined ? api() : api(target));
+        return "accepted";
+    } catch (error) {
+        if (error?.name === "AbortError") return "dismissed";
+        throw error;
+    }
+}
+async function showOffer() {
     const offer = held;
-    if (offer === null) return null;
     held = null;
-    set(installable, false);
+    set(installable, installApi() !== undefined);
     await offer.prompt();
     return (await offer.userChoice).outcome;
 }
@@ -19,7 +37,7 @@ export function enablePwa() {
     set(online, nav?.onLine ?? true);
     globalThis.addEventListener?.("online", ()=>set(online, true));
     globalThis.addEventListener?.("offline", ()=>set(online, false));
-    set(installable, held !== null);
+    set(installable, held !== null || installApi() !== undefined);
     globalThis.addEventListener?.("beforeinstallprompt", (event)=>{
         event.preventDefault();
         held = event;
@@ -27,7 +45,7 @@ export function enablePwa() {
     });
     globalThis.addEventListener?.("appinstalled", ()=>{
         held = null;
-        set(installable, false);
+        set(installable, installApi() !== undefined);
     });
     const src = document.querySelector('meta[name="sf:worker"]')?.getAttribute("content");
     if (!src || nav === undefined || !("serviceWorker" in nav)) return;

@@ -1055,6 +1055,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   }
   let plan_text = packaged_plan(&mut manifest);
   report.plan = Some(plan_text.len());
+  report.pwa = snapfire_fsr_host::config::Config::load(serve::project_root(app)).ok().and_then(|config| config.pwa.as_ref().map(|section| snapfire_fsr_host::PwaReport::of(&config, section)));
   let data = match &options.site {
     None => {
       let cut = crate::intl::cut_of(app, &plan_text);

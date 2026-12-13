@@ -120,7 +120,7 @@ pub use probe::{Candidate, Probe, ReloadCheck};
 #[cfg(feature = "auth")]
 pub use service_provider::ServiceProvider;
 pub use remote::ServiceSessionStore;
-pub use report::{Brief, CrawlReport, HostReport, SiteReport, TlsReport};
+pub use report::{Brief, CrawlReport, HostReport, PwaReport, SiteReport, TlsReport};
 pub use lifeline::{grant_line, LIFELINE};
 pub use held_port::{listener, tokio_listener, HANDOFF, LISTEN_FD};
 pub use contract::SHELL_BUILT_FILE;

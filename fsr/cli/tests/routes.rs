@@ -407,7 +407,7 @@ fn a_tag_with_no_template_leaves_unchecked_only_the_attributes_some_template_red
   std::fs::remove_file(dir.join("elements/x-row.tsx")).unwrap();
   let none = declarations(&dir);
   assert!(none.contains("type Taken = never;\n"), "{none}");
-  assert!(none.contains("[custom: `${string}-${string}`]: Omit<Host, Taken> & Loose;\n    }"), "{none}");
+  assert!(none.contains("[custom: `${string}-${string}`]: Omit<Host, Taken> & Loose;\n      install: Host & { manifest?: string } & Loose;\n    }"), "{none}");
   std::fs::remove_dir_all(&dir).unwrap();
 }
 

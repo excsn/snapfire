@@ -38,6 +38,7 @@ How to build the package, register and hydrate islands, keep up with a streamed 
 * [Navigating and Refreshing From Code](#navigating-and-refreshing-from-code)
 * [Wiring Another Library to the Navigator](#wiring-another-library-to-the-navigator)
 * [Following the Server](#following-the-server)
+* [Installing the App](#installing-the-app)
 * [Showing Whether the Page Is Online](#showing-whether-the-page-is-online)
 * [Sending as Fast as Someone Types](#sending-as-fast-as-someone-types)
 * [Calling an Action](#calling-an-action)
@@ -957,6 +958,36 @@ live(["prices"], { onTopic: (topic) => console.log(`${topic} moved`) });
 ```
 
 Nothing happens where `EventSource` is absent, so the same component renders on the server without a guard.
+
+## Installing the App
+
+A page offers the install with `<install>`, the browser's own button. It needs no island and no script. A browser without the element shows what is inside it:
+
+```tsx
+export default function Index() {
+  return (
+    <install>
+      <a href="/help/install">Add Trails to this device from your browser's menu</a>
+    </install>
+  );
+}
+```
+
+`<install manifest="/billing/manifest.webmanifest">` installs another app, one of a shell's sites for instance. The browser asks the visitor whether this site may install apps, then shows the app's own dialog.
+
+An island that wants its own button or to know what the visitor chose calls `promptInstall` from a click. `installable` says whether anything here can install. The browser's install API is used where it has one and the offer Chrome holds elsewhere:
+
+```tsx
+import { installable, promptInstall } from "@snapfire/fsr/client";
+import { useStore } from "@snapfire/fsr/client/react";
+
+export default function InstallButton() {
+  const [can] = useStore(installable, false);
+  return can ? <button onClick={() => promptInstall()}>Install Trails</button> : null;
+}
+```
+
+It answers `"accepted"` or `"dismissed"`. It answers `null` when nothing can install. A broken manifest or a call outside a click rejects with the browser's error, so a mistake shows in the console. `promptInstall({ manifest, manifestId })` installs another app the same way.
 
 ## Showing Whether the Page Is Online
 

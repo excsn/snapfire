@@ -1567,6 +1567,9 @@ pub struct PwaSection {
   /// `/` when left out.
   #[serde(default)]
   pub start_url: Option<String>,
+  /// The manifest's `id`, the app's identity to the browser. Left out, the manifest carries `start_url`, the id a browser computes when a manifest names none, and the host reports it as derived.
+  #[serde(default)]
+  pub id: Option<String>,
   /// The application's own manifest, relative to the app directory.
   #[serde(default)]
   pub file: Option<String>,
@@ -1599,7 +1602,7 @@ pub struct RelatedApp {
 
 impl PwaSection {
   fn check(&self) -> Result<(), String> {
-    let fields = [&self.name, &self.short_name, &self.description, &self.theme_color, &self.background_color, &self.display, &self.start_url];
+    let fields = [&self.name, &self.short_name, &self.description, &self.theme_color, &self.background_color, &self.display, &self.start_url, &self.id];
     let written = fields.iter().any(|f| f.is_some()) || !self.related.is_empty() || self.prefer_related;
     match (&self.file, &self.name) {
       (Some(_), _) if written => return Err("names either `file` or the manifest's fields, not both".to_owned()),

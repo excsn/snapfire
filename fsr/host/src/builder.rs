@@ -1388,6 +1388,7 @@ impl HostBuilder {
           .cloned()
           .collect(),
       }),
+      pwa: config.pwa.as_ref().map(|section| crate::report::PwaReport::of(&config, section)),
       auth: auth_row,
       bearer: bearer_rows,
       extensions: extension_rows,

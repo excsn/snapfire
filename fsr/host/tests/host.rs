@@ -8432,6 +8432,42 @@ async fn a_pwa_section_serves_a_manifest_and_a_worker_that_precaches_the_build()
 }
 
 #[tokio::test]
+async fn a_manifest_without_an_id_carries_the_one_the_browser_computes_and_the_report_says_so() {
+  let host = tuned_host(&pwa_app(false, PWA));
+  let response = host.handle(Request::get("/manifest.webmanifest").body(Bytes::new()).unwrap()).await;
+  let manifest: serde_json::Value = serde_json::from_str(&body_of(response).await).unwrap();
+  assert_eq!(manifest["id"], "/", "the start_url, which a browser takes as the id when the manifest names none");
+  let pwa = host.report().pwa.clone().expect("a pwa row");
+  assert_eq!((pwa.id.as_str(), pwa.id_derived), ("/", true));
+  let brief = host.report().brief().to_string();
+  assert!(brief.contains("pwa") && brief.contains("from start_url") && brief.contains("[pwa] id = \"/\""), "{brief}");
+}
+
+#[tokio::test]
+async fn a_manifest_id_set_in_the_section_is_written_as_given_and_not_reported() {
+  let host = tuned_host(&pwa_app(false, &format!("{PWA}id = \"/trails\"\n")));
+  let response = host.handle(Request::get("/manifest.webmanifest").body(Bytes::new()).unwrap()).await;
+  let manifest: serde_json::Value = serde_json::from_str(&body_of(response).await).unwrap();
+  assert_eq!(manifest["id"], "/trails");
+  let pwa = host.report().pwa.clone().expect("a pwa row");
+  assert_eq!((pwa.id.as_str(), pwa.id_derived), ("/trails", false));
+  assert!(!host.report().brief().to_string().contains("from start_url"), "{}", host.report().brief());
+  assert!(host.report().to_string().contains("/trails"), "{}", host.report());
+}
+
+#[tokio::test]
+async fn a_pwa_no_browser_would_install_says_so_in_the_brief() {
+  let dir = pwa_app(false, PWA);
+  std::fs::remove_file(dir.join("icons/android-chrome-192x192.png")).unwrap();
+  std::fs::remove_file(dir.join("icons/android-chrome-512x512.png")).unwrap();
+  std::fs::write(dir.join("icons/favicon-32x32.png"), [0x89, 0x50, 0x4e, 0x47]).unwrap();
+  let host = tuned_host(&dir);
+  let problems = host.report().pwa.clone().expect("a pwa row").problems;
+  assert!(problems.iter().any(|p| p.contains("144x144")), "{problems:?}");
+  assert!(host.report().brief().to_string().contains("144x144"), "{}", host.report().brief());
+}
+
+#[tokio::test]
 async fn a_development_host_links_the_manifest_and_registers_no_worker() {
   let host = tuned_host(&pwa_app(true, PWA));
   let html = host.render_to_string("/", RenderMode::Html, SessionCell::default()).await.unwrap();
@@ -8454,7 +8490,7 @@ async fn a_pwa_section_serves_the_application_s_own_manifest_and_worker() {
 
 #[test]
 fn a_pwa_section_naming_a_manifest_file_and_its_fields_or_neither_is_refused() {
-  for (pwa, says) in [("file = \"m.json\"\nname = \"Trails\"\n", "either `file` or the manifest's fields"), ("theme_color = \"#000\"\n", "`name`")] {
+  for (pwa, says) in [("file = \"m.json\"\nname = \"Trails\"\n", "either `file` or the manifest's fields"), ("theme_color = \"#000\"\n", "`name`"), ("name = \"Trails\"\ntheme_colour = \"#000\"\n", "`theme_colour`")] {
     let dir = pwa_app(false, pwa);
     let err = Host::from(dir.join("app.toml")).err().expect("refused").to_string();
     assert!(err.contains("pwa") && err.contains(says), "{err}");

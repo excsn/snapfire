@@ -734,6 +734,7 @@ What the server writes and this package reads.
 | `<script type="application/json" data-sf-i18n="<tag>">` | the HTML serialiser | `adoptCatalog` |
 | `script[data-sf-script]` | the host, for a script row | `loadDeclaredScripts` |
 | `<meta name="sf:worker">` | the host under `[pwa]` outside development | `enablePwa` |
+| `<meta name="sf:prefer-related">` | the host under `[pwa] prefer_related` | `promptInstall` |
 | `<meta name="sf:images">` | the host, from the build's image manifest | `Picture` |
 
 ## 6. Navigation
@@ -885,6 +886,12 @@ Under `activity`:
 * `const updateReady: StoreKey<boolean>`: the key `sf/update-ready`.
 * Registers `<meta name="sf:worker" content="…">` with scope `/`. A registration failure warns `fsr: the service worker did not register`.
 * When a newer worker takes over a page an older one controlled, it sets `updateReady` and dispatches `sf:update-ready` on the document.
+* Holds the browser's `beforeinstallprompt` offer for `promptInstall`, calling `preventDefault` on it. `appinstalled` drops it.
+* `const installable: StoreKey<boolean>`: the key `sf/installable`. True while `promptInstall` can install: the browser has `navigator.install` or holds an offer.
+* `promptInstall(target?: InstallTarget): Promise<"accepted" | "dismissed" | null>`: installs this app or the one `target` names. Call it from a click.
+  * With `[pwa] prefer_related` and an offer held, it shows the offer, which names the store app. Else it calls `navigator.install(target)` where the browser has it. Else it shows the held offer. An offer is shown once. `null` when none of the three can act.
+  * A visitor who cancels answers `"dismissed"` (`AbortError`). Any other failure rejects with the browser's own error: `DataError` when the manifest does not load or its id differs from `target.manifestId`, `NotAllowedError` outside a click.
+* `interface InstallTarget { manifest: string; manifestId?: string }`: another app's manifest URL and, when that manifest names no `id`, its `start_url`, which is the id the browser computes.
 
 ### enableTelemetry
 

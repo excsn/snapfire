@@ -625,10 +625,11 @@ One `[[auth.methods]]` entry.
 
 `[pwa]`.
 
-* `pub struct config::PwaSection { pub name: Option<String>, pub short_name: Option<String>, pub description: Option<String>, pub theme_color: Option<String>, pub background_color: Option<String>, pub display: Option<String>, pub start_url: Option<String>, pub file: Option<String>, pub worker: Option<String>, pub offline: Option<String> }`.
-* Loading refuses `file` beside any manifest field and a section with neither `file` nor `name`.
+* `pub struct config::PwaSection { pub name: Option<String>, pub short_name: Option<String>, pub description: Option<String>, pub theme_color: Option<String>, pub background_color: Option<String>, pub display: Option<String>, pub start_url: Option<String>, pub id: Option<String>, pub file: Option<String>, pub worker: Option<String>, pub offline: Option<String>, pub related: Vec<RelatedApp>, pub prefer_related: bool }`.
+* Loading refuses `file` beside any manifest field, a section with neither `file` nor `name` and a key `[pwa]` does not take.
 * `/manifest.webmanifest` answers `application/manifest+json`: the file `file` names, else a manifest from the fields.
   * `start_url` defaults to `/` and `display` to `standalone`.
+  * `id` is `[pwa] id`, else `start_url`, which is the id a browser computes for a manifest that names none. Copies installed before an `id` was written keep matching. `HostReport::pwa` holds it as a `PwaReport { id, id_derived, problems }`, which `PwaReport::of(config, section)` builds. The brief report and `fsr build` print a derived one with the `[pwa] id = "..."` line that pins it, since changing `start_url` would change the app's identity.
   * Its `icons` are each PNG, WebP or SVG in the icons directory whose name carries `<w>x<h>`, smallest first. An SVG without a size is `any`.
 * `/sw.js` answers outside development only: the file `worker` names, else a worker the host writes at boot.
   * It precaches the bundle's hashed names as `sf-build-<version>` and keeps the previous build's set.
@@ -639,6 +640,8 @@ One `[[auth.methods]]` entry.
 * Every page carries `<link rel="manifest" href="/manifest.webmanifest">` in place of any inferred manifest link.
 * Every page carries `<meta name="theme-color">` from `theme_color`, unless a head row sets one.
 * Outside development every page carries `<meta name="sf:worker" content="/sw.js">`.
+* `PwaReport::problems` lists what stops a browser installing from the manifest served, the application's own file included: no `id`, neither `name` nor `short_name` or no icon of at least 144x144, where an SVG of `any` size counts. A service worker, `display` and `scope` do not stop it. These are Edge 159's rules, measured. The brief report and `fsr build` print each problem. `fsr doctor` reports each as a `pwa` finding, which makes `fsr bundle` refuse.
+* With `prefer_related` every page carries `<meta name="sf:prefer-related">`, so `promptInstall` shows the store app the browser offers before the install API.
 
 ### FilesSection
 

@@ -354,6 +354,7 @@ The checks, by `Finding::check`:
 | `sections` | a top-level section in `Config::ignored` one edit from one of `host_sections()` |
 | `sites` | a `name@version` mount pinning no hash, an artifact missing a part or its plan, a site plan older than its routes, an artifact under the root no mount names |
 | `csp` | a policy in the configuration that breaks the page outright |
+| `pwa` | a `[pwa]` manifest a browser will not install from: no `id`, neither `name` nor `short_name` or no icon of at least 144x144. `fsr bundle` refuses it like any finding |
 
 ### fsr lint
 

@@ -17,6 +17,58 @@ pub(crate) struct Pwa {
   pub(crate) worker: Option<Bytes>,
 }
 
+/// The manifest's `id`: the one `[pwa] id` sets, else `start_url` (`/` when left out), which is the id a browser computes for a manifest that names none, and `true` for derived.
+pub(crate) fn manifest_id(section: &PwaSection) -> (String, bool) {
+  match &section.id {
+    Some(id) => (id.clone(), false),
+    None => (section.start_url.clone().unwrap_or_else(|| "/".to_owned()), true),
+  }
+}
+
+/// What stops a browser installing from the manifest `section` serves, one line each with the fix. Measured in Edge 159 on 2026-12-12: a page's own install, `navigator.install()` and `<install>`, refuses a manifest with no `id`, with neither `name` nor `short_name` or with no icon of at least 144x144 (an SVG of `any` size counts). A service worker, `display` and `scope` do not stop it.
+pub(crate) fn installability(config: &Config, section: &PwaSection) -> Vec<String> {
+  let served = match &section.file {
+    Some(file) => std::fs::read(config.resolve(file)).ok().and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok()),
+    None => serde_json::from_str::<serde_json::Value>(&manifest(config, section)).ok(),
+  };
+  let Some(manifest) = served else { return vec!["the manifest does not read as JSON, so no browser installs from it".to_owned()] };
+  let text = |key: &str| manifest.get(key).and_then(serde_json::Value::as_str).filter(|s| !s.is_empty()).is_some();
+  let mut problems = Vec::new();
+  if !text("id") {
+    problems.push(format!("the manifest names no `id`, so a page's install button and `navigator.install()` refuse it; add \"id\": \"{}\"", manifest.get("start_url").and_then(serde_json::Value::as_str).unwrap_or("/")));
+  }
+  if !text("name") && !text("short_name") {
+    problems.push("the manifest names neither `name` nor `short_name`, which a browser needs to install it".to_owned());
+  }
+  let large = manifest.get("icons").and_then(serde_json::Value::as_array).is_some_and(|icons| {
+    icons.iter().filter_map(|icon| icon.get("sizes").and_then(serde_json::Value::as_str)).flat_map(str::split_whitespace).any(|size| {
+      size == "any" || size.split_once('x').and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))).is_some_and(|(w, h)| w >= 144 && h >= 144)
+    })
+  });
+  if !large {
+    problems.push(match &section.file {
+      Some(_) => "the manifest lists no icon of at least 144x144, which a browser needs to install it".to_owned(),
+      None => "the icons directory holds no icon of at least 144x144, which a browser needs to install the app; add android-chrome-192x192.png and android-chrome-512x512.png, or an SVG".to_owned(),
+    });
+  }
+  problems
+}
+
+/// The `id` of the manifest `section` serves: from the application's own file when it names one, read the same way, else [`manifest_id`].
+pub(crate) fn identity(config: &Config, section: &PwaSection) -> (String, bool) {
+  match &section.file {
+    Some(file) => {
+      let written: Option<serde_json::Value> = std::fs::read(config.resolve(file)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
+      let field = |key: &str| written.as_ref().and_then(|m| m.get(key)).and_then(serde_json::Value::as_str).map(str::to_owned);
+      match (field("id"), field("start_url")) {
+        (Some(id), _) => (id, false),
+        (None, start) => (start.unwrap_or_else(|| "/".to_owned()), true),
+      }
+    }
+    None => manifest_id(section),
+  }
+}
+
 /// The head rows `[pwa]` adds: the manifest link in place of any the icons directory gave, the theme colour when no row sets one and, with a worker, the meta the client registers it from.
 pub(crate) fn head_rows(rows: &mut Vec<HeadEl>, section: &PwaSection, worker: bool) {
   let attr = |row: &HeadEl, name: &str| row.attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
@@ -29,6 +81,9 @@ pub(crate) fn head_rows(rows: &mut Vec<HeadEl>, section: &PwaSection, worker: bo
   }
   if worker {
     rows.push(HeadEl::new("meta".to_owned(), vec![("name".to_owned(), "sf:worker".to_owned()), ("content".to_owned(), WORKER_ROUTE.to_owned())], None));
+  }
+  if section.prefer_related {
+    rows.push(HeadEl::new("meta".to_owned(), vec![("name".to_owned(), "sf:prefer-related".to_owned())], None));
   }
 }
 
@@ -62,6 +117,7 @@ fn manifest(config: &Config, section: &PwaSection) -> String {
   put("short_name", section.short_name.as_ref());
   put("description", section.description.as_ref());
   put("start_url", Some(&section.start_url.clone().unwrap_or_else(|| "/".to_owned())));
+  put("id", Some(&manifest_id(section).0));
   put("display", Some(&section.display.clone().unwrap_or_else(|| "standalone".to_owned())));
   put("theme_color", section.theme_color.as_ref());
   put("background_color", section.background_color.as_ref());

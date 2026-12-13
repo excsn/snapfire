@@ -458,6 +458,83 @@ test("an installed app drops the offer", async () => {
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+#[test]
+fn a_page_installs_through_the_install_api_where_the_browser_has_it() {
+  let spec = r#"import { enablePwa, get, installable, promptInstall } from "@snapfire/fsr/client";
+import { expect, test } from "@snapfire/fsr/client/testing";
+
+type Call = { manifest?: string; manifestId?: string } | undefined;
+const calls: Call[] = [];
+const failing = (name: string) => Object.assign(new Error(name), { name });
+let answer: () => Promise<unknown> = async () => ({});
+(navigator as unknown as { install: (options?: Call) => Promise<unknown> }).install = (options?: Call) => {
+  calls.push(options);
+  return answer();
+};
+
+const offer = () => {
+  const event = new Event("beforeinstallprompt", { cancelable: true }) as Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }>; shown: number };
+  event.shown = 0;
+  event.prompt = async () => {
+    event.shown += 1;
+  };
+  event.userChoice = Promise.resolve({ outcome: "accepted" });
+  return event;
+};
+
+test("the install api installs this app with no offer held", async () => {
+  enablePwa();
+  expect(get(installable)).toBe(true);
+  expect(await promptInstall()).toBe("accepted");
+  expect(calls.length).toBe(1);
+  expect(calls[0]).toBe(undefined);
+});
+
+test("a visitor who cancels answers dismissed and any other failure rejects", async () => {
+  enablePwa();
+  answer = async () => {
+    throw failing("AbortError");
+  };
+  expect(await promptInstall()).toBe("dismissed");
+  answer = async () => {
+    throw failing("DataError");
+  };
+  let thrown = "";
+  await promptInstall().catch((e: Error) => {
+    thrown = e.name;
+  });
+  expect(thrown).toBe("DataError");
+  answer = async () => ({});
+});
+
+test("another app is installed by its manifest", async () => {
+  enablePwa();
+  calls.length = 0;
+  expect(await promptInstall({ manifest: "/billing/manifest.webmanifest", manifestId: "/billing/" })).toBe("accepted");
+  expect(calls[0]).toEqual({ manifest: "/billing/manifest.webmanifest", manifestId: "/billing/" });
+});
+
+test("a held offer wins when the app prefers its store app", async () => {
+  const meta = document.createElement("meta");
+  meta.setAttribute("name", "sf:prefer-related");
+  document.head.appendChild(meta);
+  enablePwa();
+  calls.length = 0;
+  const held = offer();
+  globalThis.dispatchEvent(held);
+  expect(await promptInstall()).toBe("accepted");
+  expect(held.shown).toBe(1);
+  expect(calls.length).toBe(0);
+  meta.remove();
+});
+"#;
+  let dir = app(&[("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"), ("tests/install.spec.ts", spec)]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!(summary.failed, 0, "{summary}");
+  assert_eq!(summary.passed, 4, "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 fn mount_news(dir: &std::path::Path, collections: &str) {
   let root = dir.parent().unwrap();
   let config = root.join("config/app.toml");

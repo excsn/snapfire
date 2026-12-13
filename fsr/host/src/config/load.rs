@@ -630,8 +630,16 @@ impl Config {
     };
 
     let pwa: Option<PwaSection> = if store.path_exists("pwa") || !store.key_paths_with_prefix(Some("pwa")).is_empty() {
+      const KEYS: [&str; 13] = ["name", "short_name", "description", "theme_color", "background_color", "display", "start_url", "id", "file", "worker", "offline", "related", "prefer_related"];
+      let mut written: Vec<String> = store.key_paths_with_prefix(Some("pwa")).into_iter().filter_map(|k| k.strip_prefix("pwa.").map(|rest| rest.split('.').next().unwrap_or(rest).to_owned())).collect();
+      if let Some(c5store::value::C5DataValue::Map(map)) = store.get("pwa") {
+        written.extend(map.keys().cloned());
+      }
+      if let Some(unknown) = written.iter().find(|key| !KEYS.contains(&key.as_str())) {
+        return Err(HostError::Config(at.clone(), format!("pwa has no key `{unknown}`; it takes {}", KEYS.join(", "))));
+      }
       let mut json = serde_json::Map::new();
-      for key in ["name", "short_name", "description", "theme_color", "background_color", "display", "start_url", "file", "worker", "offline", "related", "prefer_related"] {
+      for key in KEYS {
         if let Some(value) = store.get(&format!("pwa.{key}")) {
           json.insert(key.to_owned(), to_json(&value));
         }
