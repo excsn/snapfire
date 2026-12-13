@@ -2,7 +2,7 @@
 <article>
   <h1>{{ notice.title }}</h1>
   <p><time>{{ notice.posted }}</time></p>
-  <p>{{ notice.body }}</p>
+  <p>{{ body }}</p>
 </article>
 {% else %}
 <p>No such notice.</p>

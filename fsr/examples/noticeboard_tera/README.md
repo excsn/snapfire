@@ -25,7 +25,8 @@ C5_SESSION__KEY=... dist/fsr-server
 | Path | What it is |
 | --- | --- |
 | `/` | the notices, from a loader reading a module constant |
-| `/notice/{id}` | one notice, or a line saying there is none |
+| `/?q=stair` | the notices that mention a word at the start of a word in any case: the loader escapes what was typed and builds ``new RegExp(`\\b${...}`, "i")``, which the host runs on the `regex` crate |
+| `/notice/{id}` | one notice, or a line saying there is none. Its loader writes amounts in thousands with `\B(?=(\d{3})+(?!\d))`, a lookahead the host runs in linear time. It curls the quotes around a phrase with `(["'])(.+?)\1`, a backreference the host runs on its backtracker under the `[regex]` budget |
 | `routes/layout.tera` | the frame, with a footer counting the notices its own loader returned |
 | `templates/nav.tera` | a partial the layout includes by path |
 | `images/board.png` | the photo the layout places with `fsr_picture`, found by the build under the images directory rather than by an import |

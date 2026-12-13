@@ -136,3 +136,27 @@ main > p a {
 .board code {
   font-size: 0.85em;
 }
+
+.search {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0 0 1.25rem;
+}
+
+.search input {
+  flex: 1;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+}
+
+.search button {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--card);
+  font: inherit;
+  cursor: pointer;
+}

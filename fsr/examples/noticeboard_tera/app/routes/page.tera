@@ -1,6 +1,14 @@
 <h1>Notices</h1>
+<form class="search" method="get" action="/">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search the notices" aria-label="Search the notices">
+  <button type="submit">Search</button>
+</form>
+{% if found | length == 0 %}
+<p>No notice mentions {{ q }}.</p>
+{% else %}
 <ul>
-{% for notice in notices %}
+{% for notice in found %}
   <li><a href="/notice/{{ notice.id }}">{{ notice.title }}</a> <time>{{ notice.posted }}</time></li>
 {% endfor %}
 </ul>
+{% endif %}
