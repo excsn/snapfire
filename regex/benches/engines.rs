@@ -52,9 +52,10 @@ fn text(len: usize) -> String {
 
 fn cells() -> Vec<Cell> {
   let mut v = Vec::new();
-  let big = [4096usize, 1 << 20];
+  // the largest subject a cell builds is two bytes past n, which keeps it inside `MAX_INPUT`
+  let big = [4096usize, snapfire_regex::MAX_INPUT - 2];
   for &n in &big {
-    let tag = |n: usize| if n >= 1 << 20 { format!("{}MiB", n >> 20) } else { format!("{}KiB", n >> 10) };
+    let tag = |n: usize| if n > 4096 { "1MiB".to_owned() } else { format!("{}KiB", n >> 10) };
     v.push(Cell { name: format!("P1 \\s*\\s*$ {}", tag(n)), pattern: r"\s*\s*$", flags: "", regex: Some(r"\s*\s*$"), subject: format!("{}x", " ".repeat(n)), mode: Mode::First });
     v.push(Cell {
       name: format!("P2 (.+?)-(.+?)$ {}", tag(n)),
@@ -140,6 +141,15 @@ fn engines(c: &mut Criterion) {
     match snapfire_regex::compiled(cell.pattern, cell.flags) {
       Ok(_) if snapfire_regex::ENGINE == "regress" && regress_hangs(&cell) => {}
       Ok(ours) => {
+        let once = match cell.mode {
+          Mode::First => ours.first(&cell.subject).map(|_| ()),
+          Mode::All => ours.all(&cell.subject).map(|_| ()),
+        };
+        if let Err(why) = once
+          && !why.contains("budget")
+        {
+          panic!("{}: {why}", cell.name);
+        }
         group.bench_function(snapfire_regex::ENGINE, |b| {
           b.iter(|| match cell.mode {
             Mode::First => black_box(ours.first(black_box(&cell.subject)).map(|f| f.is_some() as usize)),

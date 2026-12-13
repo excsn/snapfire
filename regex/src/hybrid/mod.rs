@@ -114,9 +114,19 @@ impl Hybrid {
   pub fn matches(&self, subject: &str, from: usize, limit: usize, sticky: bool) -> Result<Vec<Found>, String> {
     let lines_agree = !self.lines || !subject.contains(['\r', '\u{2028}', '\u{2029}']);
     let wide = self.needs_units(subject);
-    if let (Some(linear), false, true) = (&self.linear, wide, lines_agree) {
-      return self.on_linear(linear, subject, from, limit, sticky);
-    }
+    let (mut out, from) = match (&self.linear, wide, lines_agree) {
+      (Some(linear), false, true) => match self.on_linear(linear, subject, from, limit, sticky)? {
+        (found, None) => return Ok(found),
+        (found, Some(resume)) => (found, resume),
+      },
+      _ => (Vec::new(), from),
+    };
+    out.extend(self.on_tiers(subject, wide, from, limit - out.len(), sticky)?);
+    Ok(out)
+  }
+
+  /// Up to `limit` matches from the UTF-16 index `from` on the hybrid's own tiers.
+  fn on_tiers(&self, subject: &str, wide: bool, from: usize, limit: usize, sticky: bool) -> Result<Vec<Found>, String> {
     let units = if wide {
       Units::Wide(subject.encode_utf16().collect(), byte_offsets(subject))
     } else if subject.is_ascii() {
@@ -188,13 +198,22 @@ impl Hybrid {
     Ok(Found { groups, names })
   }
 
-  fn on_linear(&self, linear: &regex::Regex, subject: &str, from: usize, limit: usize, sticky: bool) -> Result<Vec<Found>, String> {
+  /// Up to `limit` matches on the `regex` crate, with the UTF-16 index to go on from when the walk
+  /// is handed to the hybrid's own tiers. A search for the next match can scan to the end of the
+  /// subject each time, as `.*[^A-Z]|[A-Z]` over a run of capitals does, which makes a walk over
+  /// every match quadratic; once the walk has taken far longer than its progress through the
+  /// subject, the PikeVM takes the rest, which stops rescanning. Both answer the same matches.
+  fn on_linear(&self, linear: &regex::Regex, subject: &str, from: usize, limit: usize, sticky: bool) -> Result<(Vec<Found>, Option<usize>), String> {
     let offsets = byte_offsets(subject);
-    let Some(&Some(start)) = offsets.get(from) else { return Ok(Vec::new()) };
+    let Some(&Some(start)) = offsets.get(from) else { return Ok((Vec::new(), None)) };
     let mut expected = from;
     let mut out = Vec::new();
     let mut at = start;
+    let began = std::time::Instant::now();
     while at <= subject.len() && out.len() < limit {
+      if out.len() % HANDOFF_EVERY == HANDOFF_EVERY - 1 && began.elapsed().as_nanos() as usize > HANDOFF_NS_PER_BYTE * (at - start + HANDOFF_SLACK) {
+        return Ok((out, Some(utf16_index(subject, at))));
+      }
       let Some(captures) = linear.captures_at(subject, at) else { break };
       let whole = captures.get(0).expect("a match has its whole").range();
       let range16 = utf16_index(subject, whole.start)..utf16_index(subject, whole.end);
@@ -210,9 +229,16 @@ impl Hybrid {
         false => whole.end,
       };
     }
-    Ok(out)
+    Ok((out, None))
   }
 }
+
+/// How many matches the `regex` crate walk takes between looks at the clock.
+const HANDOFF_EVERY: usize = 16;
+/// The time per byte of progress past which the walk goes to the PikeVM, far above any linear search.
+const HANDOFF_NS_PER_BYTE: usize = 200;
+/// Bytes of progress the walk is credited with from the start, so a short walk never hands off.
+const HANDOFF_SLACK: usize = 16 * 1024;
 
 #[cfg(test)]
 mod tests;

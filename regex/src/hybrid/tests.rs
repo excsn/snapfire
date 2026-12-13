@@ -35,6 +35,16 @@ fn a_nested_quantifier_compiles_and_answers_in_linear_time() {
 }
 
 #[test]
+fn every_match_of_a_pattern_that_scans_to_the_end_takes_time_linear_in_the_subject() {
+  let subject = "A".repeat(256 * 1024);
+  let started = std::time::Instant::now();
+  let all = compiled(".*[^A-Z]|[A-Z]", "g").unwrap().all(&subject).unwrap();
+  assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+  let tiers = Hybrid { linear: None, ..Hybrid::new(".*[^A-Z]|[A-Z]", "").unwrap() };
+  assert_eq!(all, tiers.matches(&subject, 0, usize::MAX, false).unwrap(), "the walk handed to the PikeVM finds what the PikeVM finds alone");
+}
+
+#[test]
 fn a_backreference_past_its_budget_fails_by_name_within_a_second() {
   let started = std::time::Instant::now();
   let err = compiled(r"(a*)\1b", "").unwrap().is_match(&"a".repeat(4096)).unwrap_err();
