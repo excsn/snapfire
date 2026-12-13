@@ -49,6 +49,8 @@ pub enum ArtifactError {
   Manifest { path: PathBuf, message: String },
   #[error("plain text in a key that holds a secret, which an artifact never ships: {0}. Set it from its C5_ variable where the artifact runs, or write it as a `.c5encval` value; `config/development.toml` may hold it plain")]
   PlainSecrets(String),
+  #[error("a `[[static]]` row names a directory that does not exist, so its route would answer 404 for every path: {0}. Build it, create it empty or remove the row")]
+  AbsentStatics(String),
   #[error("signing failed: {0}")]
   Signing(String),
   #[error("{0}: manifest format {1}, this build reads {OLDEST_READABLE} to {FORMAT}")]
@@ -355,6 +357,11 @@ pub fn pack(dir: &Path, version: &str, out: &Path) -> Result<Manifest, ArtifactE
 /// `pack`, with the manifest signed by `signer` when given.
 pub fn pack_signed(dir: &Path, version: &str, out: &Path, signer: Option<&crate::sign::Signer>) -> Result<Manifest, ArtifactError> {
   let config = Config::read(dir)?;
+  let absent = config.absent_statics();
+  if !absent.is_empty() {
+    let rows: Vec<String> = absent.iter().map(|(route, at)| format!("{route} from {}", at.display())).collect();
+    return Err(ArtifactError::AbsentStatics(rows.join(", ")));
+  }
   let rows = crate::layout::layout(dir, &config)?.rows()?;
   let mut manifest = Manifest::of_rows(dir, version, &config, &rows)?;
   if let Some(signer) = signer {

@@ -213,6 +213,7 @@ The configuration the host reads.
 * `config_dir(&self) -> PathBuf`: the directory of the first file loaded, the project root when none. `auth.users` resolves here.
 * `origin(&self) -> Result<Option<String>, HostError>`: `document.origin` checked to be a scheme and a host with nothing after it.
 * `trusted_origins(&self) -> Vec<String>`: `server.trusted_origins`, then each sign-in issuer that posts its callback back.
+* `absent_statics(&self) -> Vec<(String, PathBuf)>`: each `[[static]]` row whose directory does not exist, as its route and the path it names. An empty directory exists.
 * `session_ttl(&self) -> Result<Duration, HostError>`
 * `cache_ttl(&self) -> Result<Option<Duration>, HostError>`: `None` without a `[cache]` section. An unparsable lifetime is `HostError::Value("cache.ttl", ..)`.
 * `dev(&self) -> bool`: `server.dev` when written, else whether `deployment` is `development`. `Deployment::from_env()` when `deployment` is `None`.
@@ -477,6 +478,7 @@ The bundle's own facts, read from `dist/.snapfire-build.json`.
 `[[static]]`.
 
 * `pub struct config::StaticRoot { pub route: String, pub dir: String, pub fallback: Option<String> }`: `dir` is relative to the app directory.
+* A `dir` that does not exist is still mounted and every path under `route` answers 404. The boot report names it, `fsr doctor` reports it and `fsr sites pack` refuses it.
 * `fallback` (default unset): a file under `dir`. A GET or HEAD for a path under `route` that the root answers 404 for is answered with it, unless the path's last segment has an extension.
 * Loading fails when a root at `/` has a `fallback` or when `fallback` is empty, starts with `/` or has a `..` segment.
 * A trailing slash on `route` is ignored.
@@ -1269,7 +1271,7 @@ What the host bound. `Display` prints the full report and `brief` prints what ne
   * `app: snapfire_fsr::Report`
   * `http2: bool`, `tls: Option<TlsReport>`
   * `services: Vec<(String, String, String)>`, `session: Option<String>`, `cached: Vec<(String, String)>`, `writers: Vec<(String, String)>`, `shared: Vec<(String, Vec<String>, Vec<String>)>`
-  * `statics: Vec<(String, PathBuf)>`, `unanswered_routes: Vec<String>`, `client: Option<(&'static str, usize, usize, bool)>`
+  * `statics: Vec<(String, PathBuf)>`, `absent_statics: Vec<(String, PathBuf)>`, `unanswered_routes: Vec<String>`, `client: Option<(&'static str, usize, usize, bool)>`
   * `prerender: Option<PathBuf>`, `prerender_stale: bool`, `warmed: usize`, `rendered: usize`, `cache: Option<(u64, String)>`, `dev: bool`
   * `locales: Vec<String>`, `hosts: Vec<String>`, `origin: Option<String>`, `crawl: Option<CrawlReport>`
   * `auth: Option<(String, String)>`, `bearer: Vec<(String, String)>`, `extensions: Vec<String>`, `catalogs: Vec<(String, usize)>`
@@ -1281,6 +1283,7 @@ What the host bound. `Display` prints the full report and `brief` prints what ne
 * `cached`: `service.method` and its policy as text, `ttl 15s shared, stale 2m [tags]`. A `cached` row each.
 * `writers`: `service.method` and `[tags]` for each method that drops cached answers. A `writes` row each.
 * `shared`: every `@` tag with the methods cached under it and the methods that drop it, across the shell and every site. A `shared` row each, `cached by [a:cat.list], dropped by [b:ledger.pay]`.
+* `absent_statics`: the rows of `statics` whose directory does not exist. The host still mounts the route and answers 404 under it. `Display` and `brief` say so on a `static` row each.
 * `unanswered_routes`: the `[[route]]` patterns nothing registered. A `routes` row each.
 * `client`: the embedded client's prefix, module count, total size and whether the minified build is served. `None` when a static root claims the prefix. One `client` row after the `static` rows, naming the build as `minified` or `readable`.
 * `prerender`: the prerender directory when configured. `Display` lists each prerenderable pattern with it. It prints `not configured` without one. The anonymous class is marked `for anonymous visitors` and a pattern `Report::paths` names is marked `per paths`.

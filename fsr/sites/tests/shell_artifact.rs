@@ -280,3 +280,16 @@ async fn a_hashed_file_of_an_earlier_shell_version_the_cache_holds_is_still_serv
   assert_eq!(get(&fresh, "/static/js/app/main.0000aaaa.js").await, (200, "one".to_owned()), "a process started on 1.1.0 serves what 1.0.0 instances rendered");
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn packing_refuses_a_static_root_whose_directory_is_missing() {
+  let root = dir("static");
+  let shell_dir = shell(&root, "Portal");
+  std::fs::write(shell_dir.join("app.toml"), "[app]\ndir = \"app\"\nname = \"portal\"\n[document]\ntitle = \"p\"\n[[static]]\nroute = \"/static/docs\"\ndir = \"docs\"\n").unwrap();
+  let why = snapfire_fsr_sites::pack(&shell_dir, "1.0.0", &root.join("x.tar.gz")).err().map(|e| e.to_string()).unwrap_or_default();
+  assert!(why.contains("/static/docs") && why.contains("docs"), "{why}");
+  assert!(!root.join("x.tar.gz").exists());
+  std::fs::create_dir_all(shell_dir.join("app/docs")).unwrap();
+  snapfire_fsr_sites::pack(&shell_dir, "1.0.0", &root.join("x.tar.gz")).unwrap_or_else(|e| panic!("an empty directory packs: {e}"));
+  std::fs::remove_dir_all(&root).unwrap();
+}

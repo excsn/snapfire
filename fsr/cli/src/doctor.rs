@@ -567,19 +567,14 @@ fn reads_host(manifest: &Manifest) -> bool {
 
 /// A static root that is not there answers 404 for everything under its route.
 fn statics(config: &Config) -> Vec<Finding> {
-  let mut missing = Vec::new();
-  for root in &config.statics {
-    if !config.resolve(&root.dir).is_dir() {
-      missing.push(format!("`{}` serving {}", root.route, config.resolve(&root.dir).display()));
-    }
-  }
+  let missing: Vec<String> = config.absent_statics().into_iter().map(|(route, dir)| format!("`{route}` serving {}", dir.display())).collect();
   if missing.is_empty() {
     return Vec::new();
   }
   vec![Finding::new(
     "statics",
     format!("a static root has no directory: {}", missing.join(", ")),
-    "create the directory or correct `[[statics]] dir`; a missing root answers 404 for every path under its route",
+    "create the directory or correct `[[static]] dir`; a missing root answers 404 for every path under its route",
   )]
 }
 

@@ -186,6 +186,7 @@ The `.snapfire-site.json` at an artifact's root. Constants in `artifact`, the tw
 * `pack(dir: &Path, version: &str, out: &Path) -> Result<Manifest, ArtifactError>`: writes the artifact at `dir` to `out` as a gzipped tar laid out as a deploy tree, with its manifest at the archive root. Entries carry no timestamp and no owner. Packing the same tree twice gives the same bytes.
 * A site carries `app/generated/shell.built.json` and a shell `app/generated/shell.json` when its build wrote one, so the shell contract is checked wherever the two meet.
 * Refuses with `PlainSecrets`, before writing anything, when a configuration file it ships holds a secret in plain text (`config::plain_secrets_in`). `config/development.toml` is not checked.
+* Refuses with `AbsentStatics`, before writing anything, when a `[[static]]` row names a directory that does not exist (`Config::absent_statics`). An empty directory packs.
 
 ### unpack
 
@@ -441,6 +442,7 @@ The stock host over an application with no crate of its own, in module `serve`. 
 * `Config(HostError)`: transparent.
 * `NotASite(PathBuf)`: the configuration has neither `[site]` nor `[app] name`.
 * `PlainSecrets(String)`: `pack` found a secret in plain text. The message names each file and key, never a value.
+* `AbsentStatics(String)`: `pack` found a `[[static]]` row whose directory does not exist. The message names each route and path.
 * `Signing(String)`: `pack_signed` could not sign.
 * `Manifest { path: PathBuf, message: String }`
 * `Format(PathBuf, u32)`: a manifest format outside `OLDEST_READABLE` to `FORMAT`. The message names the range.

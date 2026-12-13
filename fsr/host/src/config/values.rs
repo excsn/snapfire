@@ -6,6 +6,11 @@ impl Config {
     self.app.join(relative)
   }
 
+  /// Every `[[static]]` row whose directory is not there, as its route and the path it names. The host still mounts such a route and answers 404 for every path under it. An empty directory is there.
+  pub fn absent_statics(&self) -> Vec<(String, PathBuf)> {
+    self.statics.iter().map(|root| (root.route.clone(), self.resolve(&root.dir))).filter(|(_, dir)| !dir.is_dir()).collect()
+  }
+
   /// The directory the first configuration file came from, which is where
   /// `auth.users` resolves; the project root when nothing was loaded.
   /// The origins beside this site's own a write may come from: `server.trusted_origins`, then each sign-in issuer that posts its callback back (`form_post`), Apple's.

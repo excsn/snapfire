@@ -24,6 +24,8 @@ pub struct HostReport {
   /// it and the methods that drop it, across the shell and every site.
   pub shared: Vec<(String, Vec<String>, Vec<String>)>,
   pub statics: Vec<(String, PathBuf)>,
+  /// The rows of `statics` whose directory is not there, so every path under the route answers 404.
+  pub absent_statics: Vec<(String, PathBuf)>,
   /// Patterns `[[route]]` declares that nothing registered on this host: the stock host registers no Rust route, so an application's declarations show here until its own binary answers them.
   pub unanswered_routes: Vec<String>,
   /// The prefix the embedded client answers, how many modules it holds, what
@@ -187,6 +189,9 @@ impl std::fmt::Display for Brief<'_> {
     for pattern in &report.unanswered_routes {
       writeln!(f, "{:<9} {pattern:<22} declared by [[route]], registered by nothing here", "routes")?;
     }
+    for (route, dir) in &report.absent_statics {
+      writeln!(f, "{:<9} {route:<22} {} does not exist, so every path under it answers 404", "static", dir.display())?;
+    }
     for site in report.sites.iter().filter(|site| !site.ignored.is_empty()) {
       writeln!(f, "{:<9} {:<22} ignored [{}], the shell's", "sites", site.name, site.ignored.join(", "))?;
     }
@@ -240,7 +245,10 @@ impl std::fmt::Display for HostReport {
     }
     for (i, (route, dir)) in self.statics.iter().enumerate() {
       let label = if i == 0 { "static" } else { "" };
-      writeln!(f, "{label:<9} {route:<22} {}", dir.display())?;
+      match self.absent_statics.iter().any(|(absent, _)| absent == route) {
+        true => writeln!(f, "{label:<9} {route:<22} {} does not exist, so every path under it answers 404", dir.display())?,
+        false => writeln!(f, "{label:<9} {route:<22} {}", dir.display())?,
+      }
     }
     if let Some((route, files, bytes, minified)) = self.client {
       let build = if minified { "minified" } else { "readable" };

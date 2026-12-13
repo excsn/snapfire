@@ -9603,3 +9603,18 @@ mod file_responses {
     assert!(!text.contains("gone.mp4"), "the path must not reach the client: {text}");
   }
 }
+
+#[test]
+fn a_static_root_whose_directory_is_missing_is_named_by_the_report() {
+  let dir = app_dir();
+  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  std::fs::create_dir_all(dir.join("present")).unwrap();
+  std::fs::write(dir.join("app.toml"), format!("{toml}\n[[static]]\nroute = \"/gone\"\ndir = \"nowhere\"\n\n[[static]]\nroute = \"/here\"\ndir = \"present\"\n")).unwrap();
+  let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+  let report = host.report();
+  let absent: Vec<&str> = report.absent_statics.iter().map(|(route, _)| route.as_str()).collect();
+  assert_eq!(absent, ["/gone"]);
+  let brief = report.brief().to_string();
+  assert!(brief.contains("/gone") && brief.contains("nowhere") && !brief.contains("/here"), "{brief}");
+  assert!(host.report().to_string().contains("does not exist"), "{}", host.report());
+}

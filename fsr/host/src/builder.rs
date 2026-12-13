@@ -1253,6 +1253,7 @@ impl HostBuilder {
     let csp = config.document.csp.as_ref().and_then(&compose);
     let csp_report_only = config.document.csp_report_only.as_ref().and_then(&compose);
     let static_rows: Vec<(String, PathBuf)> = statics.iter().map(|s| (if s.route.is_empty() { "/".to_owned() } else { s.route.clone() }, s.dir.clone())).collect();
+    let absent_statics: Vec<(String, PathBuf)> = static_rows.iter().filter(|(_, dir)| !dir.is_dir()).cloned().collect();
     // Longest route first, so the most specific root answers a path whatever
     // order the file, the inference and the mounts named them in.
     statics.sort_by(|a, b| b.route.len().cmp(&a.route.len()));
@@ -1398,6 +1399,7 @@ impl HostBuilder {
         .unwrap_or_default(),
       shared: app.services.data_cache().map(shared_tags).unwrap_or_default(),
       statics: static_rows,
+      absent_statics,
       client: serve_client.then(|| (client::ROUTE, client::FILES.len(), client::bytes(client_minified), client_minified)),
       prerender: prerendered.clone(),
       prerender_stale,
