@@ -59,3 +59,15 @@ fn an_app_is_sandboxed_when_the_system_gave_it_a_container() {
   unsafe { std::env::set_var("APP_SANDBOX_CONTAINER_ID", "com.example.tool") };
   assert!(sandboxed());
 }
+
+#[test]
+fn an_app_outside_the_sandbox_offers_to_connect_each_client_in_one_click() {
+  use snapfire_fsr_desktop::Client;
+  let setup = agent_setup("Shoteur Studio", Path::new("/Applications/Shoteur Studio.app/Contents/MacOS/shoteur_studio"), false);
+  assert_eq!(setup.connects, Client::ALL);
+  assert_eq!(setup.buttons(), ["Connect Claude Code", "Connect Claude Desktop", "Connect Codex", "Copy Claude Code Command", "Copy Server JSON"]);
+  assert!(setup.text.contains("Connect"), "{}", setup.text);
+  let sandboxed = agent_setup("Pymizer", Path::new("/Applications/Pymizer.app/Contents/MacOS/pymizer"), true);
+  assert!(sandboxed.connects.is_empty(), "a sandboxed app cannot write another app's settings");
+  assert_eq!(sandboxed.buttons(), ["Copy Claude Code Command", "Copy Server JSON"]);
+}

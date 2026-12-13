@@ -128,9 +128,13 @@ Which of a list of paths this process can read. The folders to ask the user for 
 * `shortcut(command: Command, platform: Platform) -> Option<&'static str>`, in muda's accelerator syntax. Windows' Quit has none.
 * `effect(command: Command) -> Effect`.
 * `pub enum Effect { Script(&'static str), Reload, Close, Agents }`. `Close` is handled as a close request. `Agents` shows the AI client setup panel on macOS.
-* `pub struct AgentSetup { pub claude_code: String, pub json: String, pub text: String }`.
-* `agent_setup(name: &str, exe: &Path, sandboxed: bool) -> AgentSetup`: the `claude mcp add --scope user` command for `exe`, quoted when the path needs it, the `mcpServers` entry other clients take and the panel's text, which shows neither. `sandboxed` adds what the tools can reach. The server is named after `name` in lowercase with dashes. The command is quoted with `shell_word`.
-* `AgentSetup::panel(&self, name: &str) -> CommandsPanel`: the panel `Effect::Agents` shows with `show_commands`. The Claude Code command is shown and copied by the first button, the server entry by the second.
+* `pub struct AgentSetup { pub claude_code: String, pub json: String, pub text: String, pub connects: Vec<Client> }`.
+* `agent_setup(name: &str, exe: &Path, sandboxed: bool) -> AgentSetup`: the `claude mcp add --scope user` command for `exe`, quoted when the path needs it. With it come the `mcpServers` entry other clients take, the panel's text and the clients the panel connects. The text shows neither the command nor the entry. `sandboxed` adds what the tools can reach and connects none, since a sandboxed app cannot write another app's settings. The server is named after `name` in lowercase with dashes. The command is quoted with `shell_word`.
+* `AgentSetup::panel(&self, name: &str) -> CommandsPanel`: the commands to copy. The Claude Code command is copied by the first, the server entry by the second.
+* `AgentSetup::buttons(&self) -> Vec<String>`: the labels `Effect::Agents` shows above Done: Connect Claude Code, Connect Claude Desktop and Connect Codex when `connects` holds them, then Copy Claude Code Command and Copy Server JSON.
+* `pub enum Client { ClaudeCode, ClaudeDesktop, Codex }`, with `Client::ALL` and `name(self) -> &'static str`.
+* `pub struct Places { pub home: PathBuf, pub path: Option<OsString> }`: the home folder and the `PATH` to find `claude` on. `Places::here()` is this user's.
+* `connect(client: Client, name: &str, exe: &Path, places: &Places) -> Result<String, String>`: sets `client` up to start `exe --mcp` and answers what to do next. Claude Code is set up with `claude mcp add --scope user`, found on `PATH`, in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin` or `/usr/local/bin`. Claude Desktop's `claude_desktop_config.json` and Codex's `~/.codex/config.toml` are written in place, keeping every other setting and Codex's comments. An entry that already starts a binary of the same file name is pointed at `exe` under its own name. A client never opened on this Mac, a missing `claude` and settings that cannot be read are refused, with nothing written.
 * `pub enum Platform { MacOs, Windows, Linux }`. `Platform::CURRENT` is the platform built for.
 
 ### CommandsPanel

@@ -30,7 +30,7 @@ mod scheme;
 mod scripting;
 mod window;
 
-pub use agents::{AgentSetup, agent_setup};
+pub use agents::{AgentSetup, Client, Places, agent_setup, connect};
 pub use panel::{CommandsPanel, Copyable, copy_text, sandboxed, shell_word, show_commands};
 pub use app::{Desktop, MachineSession, loader, machine_session, packaged_name};
 pub use bridge::{AppItem, AppMenu, BRIDGE_SCRIPT, Call, Method, bridge_call, check_menus, external_allowed, folder_to_show, menu_script, settle_script};

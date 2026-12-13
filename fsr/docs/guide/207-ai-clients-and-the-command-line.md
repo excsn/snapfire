@@ -108,7 +108,11 @@ claude mcp add --scope user pymizer -- /Applications/Pymizer.app/Contents/MacOS/
 
 During development point it at `target/debug/<name>` after `fsr build`, which writes the tools file the binary reads.
 
-A packaged app shows its users the same setup. On macOS, an app with tools has **Use with AI Agents…** under About in its application menu. It opens a panel with the Claude Code command in a monospaced box and buttons that copy it and the `mcpServers` entry for other clients. Both name the binary the app runs from. A sandboxed app's panel adds that the tools reach Downloads and the folders opened in its window.
+A packaged app shows its users the same setup. On macOS, an app with tools has **Use with AI Agents…** under About in its application menu. It opens a panel with the Claude Code command in a monospaced box and buttons that copy it and the `mcpServers` entry for other clients. Both name the binary the app runs from.
+
+Outside the App Sandbox the panel also has **Connect Claude Code**, **Connect Claude Desktop** and **Connect Codex**. Each writes the server into that client's own settings and says what to do next, such as restarting Claude Desktop. An entry that already starts the same binary is pointed at this copy of the app rather than added twice. From Rust the same is `connect(Client::ClaudeDesktop, name, &exe, &Places::here())`.
+
+A sandboxed app's panel has only the copy buttons, since the sandbox keeps it from writing another app's settings. It adds that the tools reach Downloads and the folders opened in its window.
 
 The panel is built from parts an app can use for its own setup instructions, such as installing a command line tool. From the page, `showCommands` shows a panel of commands to copy and `isSandboxed` says whether to add the sandbox note. `copyText` copies one text without a panel. From Rust, `snapfire_fsr_desktop` has the same as `show_commands`, `sandboxed` and `copy_text`, with `shell_word` to quote a path for a shell:
 
