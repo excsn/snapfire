@@ -515,10 +515,10 @@ mod linear_tests {
   #[test]
   fn the_patterns_regex_matches_differently_stay_on_the_backtracker() {
     for (pattern, flags) in [(r"(a)\1", ""), ("a(?=b)", ""), ("(?<=a)b", ""), (r"\p{L}", "u"), ("(a|)*", ""), ("((a)|b)+", ""), ("é", "i"), (r"\w", "iu"), ("[a&&b]", "v")] {
-      assert!(linear::translate(pattern, flags).is_none(), "{pattern} /{flags}");
+      assert!(linear::translate_lines(pattern, flags).is_none(), "{pattern} /{flags}");
     }
     for (pattern, flags) in [(r"\s*\s*$", ""), (r"(\w+\s?)*$", ""), ("(?<year>\\d{4})-(?<month>\\d{2})", ""), ("[a-f]+", "i"), ("k", "iu"), ("a.b", "s"), ("x{2,3}?", "")] {
-      assert!(linear::translate(pattern, flags).is_some(), "{pattern} /{flags}");
+      assert!(linear::translate_lines(pattern, flags).is_some(), "{pattern} /{flags}");
     }
   }
 
@@ -588,7 +588,7 @@ mod linear_agrees {
     #[test]
     fn every_pattern_the_linear_engine_takes_matches_as_the_backtracker_does(pattern in pattern(), flags in flags(), subjects in prop::collection::vec(subject(), 1..4)) {
       let Ok(re) = regress::Regex::with_flags(&pattern, flags.as_str()) else { return Ok(()) };
-      let Some(rewritten) = linear::translate(&pattern, &flags) else { return Ok(()) };
+      let Some((rewritten, _)) = linear::translate_lines(&pattern, &flags) else { return Ok(()) };
       let Ok(linear) = regex::Regex::new(&rewritten) else { return Ok(()) };
       let lines = linear::translate_lines(&pattern, &flags).is_some_and(|(_, lines)| lines);
       let unicode = flags.contains('u');

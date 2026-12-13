@@ -14,12 +14,7 @@ struct Flags {
   unicode: bool,
 }
 
-/// `pattern` under `flags` as `regex` syntax, when it means the same there.
-pub(super) fn translate(pattern: &str, flags: &str) -> Option<String> {
-  translate_lines(pattern, flags).map(|(rewritten, _)| rewritten)
-}
-
-/// `translate`, with whether the rewrite holds a line anchor: `^` or `$` under `m`. JavaScript ends a line at `\n`, `\r`, U+2028 and U+2029 and `regex` at `\n` alone, so such a rewrite means the same only over a subject holding none of the other three.
+/// `pattern` under `flags` as `regex` syntax, when it means the same there, with whether the rewrite holds a line anchor: `^` or `$` under `m`. JavaScript ends a line at `\n`, `\r`, U+2028 and U+2029 and `regex` at `\n` alone, so such a rewrite means the same only over a subject holding none of the other three.
 pub(super) fn translate_lines(pattern: &str, flags: &str) -> Option<(String, bool)> {
   if flags.contains('v') {
     return None;
