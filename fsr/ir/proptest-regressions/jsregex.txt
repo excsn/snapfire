@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 55601867cecb189904583c59968aca7b7b9e1d7356fb0fb01d98bd5ad84bad64 # shrinks to pattern = "(?<n>(?:\\w)*|.)", flags = "i", subjects = ["K"]
+cc 66fb21e5e36c3c9b2289124741c84396893b09a0e45dce7136a2ad9db5f7b31e # shrinks to pattern = "(?<n>a)|(?<n>a)", flags = "", subjects = [""]

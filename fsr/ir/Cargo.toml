@@ -29,6 +29,7 @@ itoa = "1"
 libc = "0.2"
 parking_lot = "0.13"
 regress = { version = "0.12", default-features = false, features = ["std", "utf16"] }
+regex = "1"
 snapfire_fsr_core.workspace = true
 snapfire_fsr_runtime.workspace = true
 snapfire_i18n = { path = "../../i18n", version = "0.2.1", default-features = false }

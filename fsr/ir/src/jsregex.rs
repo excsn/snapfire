@@ -1,4 +1,6 @@
-//! JavaScript regular expressions over `regress`, which parses and matches ECMAScript syntax. Callers see `JsRegex` and `Found`, never the engine's types, so the engine can be replaced here alone. The engine backtracks without a step budget, so the caps below are what bound a match: a pattern length, a subject length and a refusal of nested unbounded quantifiers.
+//! JavaScript regular expressions. `regress` parses every pattern as ECMAScript and matches the ones `linear` cannot rewrite. `linear` rewrites the rest for the `regex` crate, whose engine runs in time linear in the subject, so a pattern such as `\s*\s*$` over a long request field answers at once instead of backtracking for minutes. Callers see `JsRegex` and `Found`, never the engines' types. `regress` backtracks without a step budget, so for what it matches the caps below are the bound: a pattern length, a subject length and a refusal of nested unbounded quantifiers.
+
+mod linear;
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -43,6 +45,10 @@ pub fn of(value: &Value) -> Option<(&str, &str)> {
 #[derive(Debug)]
 pub struct JsRegex {
   re: regress::Regex,
+  /// The same pattern for the linear engine, when it means the same there.
+  linear: Option<regex::Regex>,
+  /// Whether `linear` holds a line anchor, which it reads right only over a subject with no `\r`, U+2028 or U+2029.
+  lines: bool,
   unicode: bool,
   sticky: bool,
 }
@@ -126,7 +132,22 @@ impl JsRegex {
       out.push(made?);
       Ok(out.len() < limit)
     };
-    if !self.needs_units(subject) {
+    let lines_agree = !self.lines || !subject.contains(['\r', '\u{2028}', '\u{2029}']);
+    if let (Some(linear), false, true) = (&self.linear, self.needs_units(subject), lines_agree) {
+      let mut at = start;
+      while at <= subject.len() {
+        let Some(captures) = linear.captures_at(subject, at) else { break };
+        let whole = captures.get(0).expect("a match has its whole").range();
+        let range16 = utf16_index(subject, whole.start)..utf16_index(subject, whole.end);
+        if !take(range16, Ok(found_linear(linear, &captures)))? {
+          break;
+        }
+        at = match whole.is_empty() {
+          true => subject[whole.end..].chars().next().map_or(subject.len() + 1, |c| whole.end + c.len_utf8()),
+          false => whole.end,
+        };
+      }
+    } else if !self.needs_units(subject) {
       for m in self.re.find_from(subject, start) {
         let range = m.range();
         let range16 = utf16_index(subject, range.start)..utf16_index(subject, range.end);
@@ -173,6 +194,12 @@ fn found(m: &regress::Match, map: impl Fn(Range<usize>) -> Result<Range<usize>, 
   Ok(Found { groups, names })
 }
 
+fn found_linear(re: &regex::Regex, captures: &regex::Captures) -> Found {
+  let groups = (0..captures.len()).map(|at| captures.get(at).map(|m| m.range())).collect();
+  let names = re.capture_names().enumerate().filter_map(|(at, name)| name.map(|name| (name.into(), captures.get(at).map(|m| m.range())))).collect();
+  Found { groups, names }
+}
+
 fn cache() -> &'static Mutex<HashMap<(String, String), Arc<JsRegex>>> {
   static CACHE: OnceLock<Mutex<HashMap<(String, String), Arc<JsRegex>>>> = OnceLock::new();
   CACHE.get_or_init(|| Mutex::new(HashMap::new()))
@@ -202,7 +229,11 @@ pub fn compiled(pattern: &str, flags: &str) -> Result<Arc<JsRegex>, String> {
   bounded_repetition(pattern, sets)?;
   let engine_flags: String = flags.chars().filter(|f| *f != 'y').collect();
   let re = regress::Regex::with_flags(pattern, engine_flags.as_str()).map_err(|e| format!("a pattern JavaScript would not compile: {e}"))?;
-  let compiled = Arc::new(JsRegex { re, unicode, sticky });
+  let (linear, lines) = match linear::translate_lines(pattern, &engine_flags).and_then(|(rewritten, lines)| Some((regex::Regex::new(&rewritten).ok()?, lines))) {
+    Some((linear, lines)) => (Some(linear), lines),
+    None => (None, false),
+  };
+  let compiled = Arc::new(JsRegex { re, linear, lines, unicode, sticky });
   let mut held = cache().lock();
   if held.len() >= CACHED {
     held.clear();
@@ -464,5 +495,112 @@ mod tests {
     assert!(compiled("a.b", "s").unwrap().is_match("a\nb").unwrap());
     assert!(!compiled("[]a", "").unwrap().is_match("a").unwrap(), "`[]` matches nothing");
     assert!(compiled("[[a]", "").unwrap().is_match("[").unwrap(), "`[` inside a class is itself");
+  }
+}
+
+#[cfg(test)]
+mod linear_tests {
+  use super::*;
+
+  #[test]
+  fn a_pattern_that_backtracks_polynomially_answers_a_megabyte_at_once() {
+    let spaces = format!("{}x", " ".repeat(MAX_INPUT - 1));
+    let started = std::time::Instant::now();
+    let found = compiled(r"\s*\s*$", "").unwrap().first(&spaces).unwrap().unwrap();
+    assert_eq!(found.whole(), spaces.len()..spaces.len());
+    assert!(!compiled(r"(.+?)-(.+?)$", "").unwrap().is_match(&"a".repeat(MAX_INPUT)).unwrap());
+    assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+  }
+
+  #[test]
+  fn the_patterns_regex_matches_differently_stay_on_the_backtracker() {
+    for (pattern, flags) in [(r"(a)\1", ""), ("a(?=b)", ""), ("(?<=a)b", ""), (r"\p{L}", "u"), ("(a|)*", ""), ("((a)|b)+", ""), ("é", "i"), (r"\w", "iu"), ("[a&&b]", "v")] {
+      assert!(linear::translate(pattern, flags).is_none(), "{pattern} /{flags}");
+    }
+    for (pattern, flags) in [(r"\s*\s*$", ""), (r"(\w+\s?)*$", ""), ("(?<year>\\d{4})-(?<month>\\d{2})", ""), ("[a-f]+", "i"), ("k", "iu"), ("a.b", "s"), ("x{2,3}?", "")] {
+      assert!(linear::translate(pattern, flags).is_some(), "{pattern} /{flags}");
+    }
+  }
+
+  #[test]
+  fn a_line_anchor_under_m_ends_a_line_where_javascript_does() {
+    let lines = format!("x\n{}x", " ".repeat(MAX_INPUT - 3));
+    let started = std::time::Instant::now();
+    assert!(!compiled(r"^\s*\s*$", "m").unwrap().is_match(&lines).unwrap());
+    assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+    let re = compiled("^b$", "m").unwrap();
+    for subject in ["a\nb", "a\rb", "a\u{2028}b", "a\u{2029}b\r\nc"] {
+      assert_eq!(re.first(subject).unwrap().map(|f| f.whole().start), subject.find('b'), "{subject:?}");
+    }
+  }
+
+  #[test]
+  fn an_empty_match_is_followed_by_one_starting_where_it_ended_as_in_javascript() {
+    let all: Vec<Range<usize>> = compiled("b*", "g").unwrap().all("abc").unwrap().iter().map(Found::whole).collect();
+    assert_eq!(all, [0..0, 1..2, 2..2, 3..3]);
+  }
+
+  #[test]
+  fn case_folds_as_javascript_folds_with_and_without_u() {
+    assert!(!compiled("s", "i").unwrap().is_match("ſ").unwrap(), "without u, ſ uppercases to ASCII and is not folded");
+    assert!(compiled("s", "iu").unwrap().is_match("ſ").unwrap(), "with u, simple case folding takes ſ to s");
+    assert!(compiled("[^a]", "i").unwrap().first("Ab").unwrap().unwrap().whole() == (1..2));
+  }
+}
+
+#[cfg(test)]
+mod linear_agrees {
+  use super::*;
+  use proptest::prelude::*;
+
+  fn atom() -> impl Strategy<Value = String> {
+    prop::sample::select(vec!["a", "b", "A", "k", "-", " ", "é", "ſ", ".", "[ab]", "[^a]", "[a-c]", "[A-Z]", "[^]", r"\d", r"\w", r"\s", r"\W", r"\b", r"\B", "^", "$", r"\x41", r"é", r"\-", r"\.", "{", "}", "]"]).prop_map(str::to_owned)
+  }
+
+  fn pattern() -> impl Strategy<Value = String> {
+    atom().prop_recursive(3, 24, 4, |inner| {
+      prop_oneof![
+        prop::collection::vec(inner.clone(), 1..4).prop_map(|parts| parts.concat()),
+        (inner.clone(), inner.clone()).prop_map(|(a, b)| format!("{a}|{b}")),
+        inner.clone().prop_map(|a| format!("({a})")),
+        inner.clone().prop_map(|a| format!("(?:{a})")),
+        inner.clone().prop_map(|a| format!("(?<n>{a})")),
+        (inner, prop::sample::select(vec!["*", "+", "?", "{1,2}", "{2}", "*?", "+?", "??", "{0,3}?"])).prop_map(|(a, q)| format!("(?:{a}){q}")),
+      ]
+    })
+  }
+
+  fn subject() -> impl Strategy<Value = String> {
+    prop::collection::vec(prop::sample::select(vec!['a', 'b', 'A', 'B', 'k', 'K', '\u{212A}', '-', ' ', '\n', '\r', '\u{2028}', 'é', 'É', 'ſ', 'S', 's', '1', '_']), 0..12).prop_map(|chars| chars.into_iter().collect())
+  }
+
+  fn flags() -> impl Strategy<Value = String> {
+    prop::sample::subsequence(vec!['g', 'i', 'm', 's', 'u'], 0..5).prop_map(|f| f.into_iter().collect())
+  }
+
+  fn matches(re: &JsRegex, subject: &str) -> Result<Vec<(Vec<Option<Range<usize>>>, Vec<(Box<str>, Option<Range<usize>>)>)>, String> {
+    Ok(re.all(subject)?.into_iter().map(|f| (f.groups, f.names)).collect())
+  }
+
+  proptest! {
+    #![proptest_config(ProptestConfig { cases: 4096, ..ProptestConfig::default() })]
+
+    #[test]
+    fn every_pattern_the_linear_engine_takes_matches_as_the_backtracker_does(pattern in pattern(), flags in flags(), subjects in prop::collection::vec(subject(), 1..4)) {
+      let Ok(re) = regress::Regex::with_flags(&pattern, flags.as_str()) else { return Ok(()) };
+      let Some(rewritten) = linear::translate(&pattern, &flags) else { return Ok(()) };
+      let Ok(linear) = regex::Regex::new(&rewritten) else { return Ok(()) };
+      let lines = linear::translate_lines(&pattern, &flags).is_some_and(|(_, lines)| lines);
+      let unicode = flags.contains('u');
+      let backtracking = JsRegex { re: re.clone(), linear: None, lines: false, unicode, sticky: false };
+      let rewritten_re = JsRegex { re, linear: Some(linear), lines, unicode, sticky: false };
+      for subject in subjects {
+        // regress folds ſ and U+212A KELVIN SIGN to ASCII under `i` without `u`, which JavaScript does not (QuickJS: `/\w/i.test("\u017F")` and `/k/i.test("\u212A")` are false), so it is no oracle there.
+        if flags.contains('i') && !unicode && subject.contains(['ſ', '\u{212A}']) {
+          continue;
+        }
+        prop_assert_eq!(matches(&rewritten_re, &subject), matches(&backtracking, &subject), "{} /{} as {} over {:?}", pattern, flags, rewritten, subject);
+      }
+    }
   }
 }

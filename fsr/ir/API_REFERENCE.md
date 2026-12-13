@@ -1459,6 +1459,7 @@ Every builtin, by variant:
 * `at(&self, subject: &str, from: usize) -> Result<Option<Found>, String>`: the first match at or after UTF-16 index `from`. With `y` it must start at `from`.
 * Backreferences, lookaround, named groups and the `u` and `v` flags are supported.
 * Without `u` or `v`, a subject holding a character past U+FFFF is matched as UTF-16 code units. A match that would split a surrogate pair is an error.
+* Two engines match. A pattern that means the same for the `regex` crate is rewritten for it and runs in time linear in the subject, so `\s*\s*$` over a 1 MiB field answers in microseconds. The rest is matched by `regress`, which backtracks with no step budget: backreferences, lookaround, property escapes, `v` set notation, a quantified atom that can match empty, a capture inside a quantified group, a case-insensitive letter outside ASCII without `u` and `\w` or `\b` under `i` with `u`. A subject matched as UTF-16 code units also goes to `regress`, as does a subject holding `\r`, U+2028 or U+2029 for a pattern with `^` or `$` under `m`, since `regex` ends a line at `\n` alone.
 
 ### Found
 
