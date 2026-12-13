@@ -81,15 +81,23 @@ pub fn cut(section: Option<&LocalesSection>, plan: &str) -> snapfire_fsr_ir::int
   }
 }
 
-/// Makes the locale data `fsr build` wrote for the application what this program formats from. A host built with `intl_compiled` formats from every locale's data when the application has no file. So does a host whose plan has no lowered body, `lowers` false, since only a lowered body formats: a host whose routes are bound in Rust and rendered by Tera needs no file.
+/// Makes the locale data `fsr build` wrote for the application what this program formats from. A site's build writes none, so a site run alone formats from the data of the shell its `[site] shell` names, cut as the shell cut it, as it would mounted. A host built with `intl_compiled` formats from every locale's data when the application has no file. So does a host whose plan has no lowered body, `lowers` false, since only a lowered body formats: a host whose routes are bound in Rust and rendered by Tera needs no file.
 pub fn install_data(config: &crate::Config, plan: &str, lowers: bool) -> Result<(), String> {
   use snapfire_fsr_ir::intl_data::IntlData;
-  let path = config.resolve(DATA_FILE);
-  let bytes = match std::fs::read(&path) {
-    Ok(bytes) => bytes,
-    Err(e) if e.kind() == std::io::ErrorKind::NotFound && (cfg!(feature = "intl_compiled") || !lowers) => return Ok(()),
-    Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(format!("no locale data at {}, which `fsr build` writes and this host formats numbers, dates and names from", path.display())),
-    Err(e) => return Err(format!("{}: {e}", path.display())),
+  let own = config.resolve(DATA_FILE);
+  let shells = config.site.as_ref().and_then(|site| site.shell.as_ref()).and_then(|json| config.root.join(json).parent().map(|generated| generated.join("locale.data")));
+  let (path, bytes) = match std::fs::read(&own) {
+    Ok(bytes) => (own, bytes),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => match shells.as_ref().map(|path| (path, std::fs::read(path))) {
+      Some((path, Ok(bytes))) => {
+        IntlData::from_static(Box::leak(bytes.into_boxed_slice())).map_err(|e| format!("{}: {e}; `fsr build` of the shell writes it again", path.display()))?.install();
+        return Ok(());
+      }
+      _ if cfg!(feature = "intl_compiled") || !lowers => return Ok(()),
+      Some((path, _)) => return Err(format!("no locale data at {} or at the shell's {}, which `fsr build` of the shell writes and this site formats numbers, dates and names from", own.display(), path.display())),
+      None => return Err(format!("no locale data at {}, which `fsr build` writes and this host formats numbers, dates and names from", own.display())),
+    },
+    Err(e) => return Err(format!("{}: {e}", own.display())),
   };
   let wanted = cut(config.locales.as_ref(), plan);
   let held = IntlData::cut_of(&bytes).map_err(|e| format!("{}: {e}; `fsr build` writes it again", path.display()))?;

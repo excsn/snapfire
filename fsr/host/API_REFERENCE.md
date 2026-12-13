@@ -1232,7 +1232,8 @@ A site's artifact as a host mounts it.
 * `pub const locale::DATA_FILE: &str = "generated/locale.data"`: where a build writes the locale data and the host reads it, relative to the application.
 * `pub const config::COLLECTIONS_FILE: &str = "generated/collections.json"`: where a site's build writes its collections as data and a mount reads them, relative to the application. The file is an object of collection names, each a list of entries in the payload's JSON.
 * `pub fn locale::cut(section: Option<&LocalesSection>, plan: &str) -> snapfire_fsr_ir::intl_data::Cut`: what an application's locale data is cut for. The locales are `supported` then `formats` as BCP 47 tags, `en` alone without a section. The word dictionaries are in when `plan` splits words or `dictionaries` is set.
-* `pub fn locale::install_data(config: &Config, plan: &str) -> Result<(), String>`: installs the data at `DATA_FILE` as what the program formats from. `Host::build` calls it.
+* `pub fn locale::install_data(config: &Config, plan: &str, lowers: bool) -> Result<(), String>`: installs the data at `DATA_FILE` as what the program formats from. `Host::build` calls it.
+  * A site's build writes no locale data. A site run alone formats from the `generated/locale.data` beside the `shell.json` its `[site] shell` names, as the shell cut it, the data it formats from when mounted.
   * A file that is not locale data, one another ICU4X release wrote and one cut for other locales, another default, another `unlisted` or without the word dictionaries the plan calls for are each refused.
   * No file is refused unless the host is built with `intl_compiled`.
 * `pub fn locale::load_catalogs(app: &Path, default: &str) -> Result<Catalogs, String>`: the catalogs under `<app>/locales/*.toml`, one file per locale named by its tag.
