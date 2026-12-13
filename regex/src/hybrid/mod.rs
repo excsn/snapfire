@@ -112,7 +112,7 @@ impl Hybrid {
 
   /// Without `u` or `v` JavaScript matches UTF-16 code units, which differs from matching characters only when the subject holds one past U+FFFF.
   fn needs_units(&self, subject: &str) -> bool {
-    !self.unicode && subject.bytes().any(|b| b >= 0xF0)
+    !self.unicode && !subject.is_ascii() && subject.bytes().any(|b| b >= 0xF0)
   }
 
   pub fn matches(&self, subject: &str, from: usize, limit: usize, sticky: bool) -> Result<Vec<Found>, String> {
