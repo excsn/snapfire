@@ -357,7 +357,7 @@ pub fn poll_of(config: &Config) -> Option<Duration> {
 /// The host a site's own process serves: built from the shell artifact its `[shell]` names, with the site at `site_root` mounted under it. The shell is checked before anything is built: its manifest's format is one this build reads, it is a shell and not a site, its content matches the pin and, when the builder builds, the site still fits the shell contract it was built against. The caller adds the site's own natives and services to the builder and serves on the site's own `server.listen`.
 pub fn under_shell(site_root: &Path) -> Result<HostBuilder, SitesError> {
   let site_config = Config::load(site_root)?;
-  let shell_dir = shell_of(&site_config)?;
+  let shell_dir = shell_dir(&site_config)?;
   let loader = Loader::at(&shell_dir);
   let builder = Host::from(loader.clone())?;
   let site = site_config.site.as_ref().ok_or_else(|| SitesError::Artifact { name: "shell".to_owned(), message: format!("{} has a [shell] and no [site]; a shell runs under nothing", site_root.display()) })?;
@@ -372,32 +372,38 @@ pub async fn reload_shell(host: &Host, site_root: &Path) -> Result<Arc<snapfire_
   Ok(host.reload_carrying(builder).await?)
 }
 
-/// Where the shell `config`'s `[shell]` names is, checked: a readable manifest of kind shell whose content matches the pin.
-fn shell_of(config: &Config) -> Result<PathBuf, SitesError> {
+/// Where the shell `config`'s `[shell]` names is, fetched from `[shell] store` into `[shell] root` when the cache lacks it, unchecked. The pin a table row carries comes with it. A site's build reads its shell contract from here; [`shell_dir`] checks what it finds.
+pub fn shell_place(config: &Config) -> Result<(PathBuf, Option<String>), SitesError> {
   let refused = |message: String| SitesError::Artifact { name: "shell".to_owned(), message };
   let shell = config.shell.as_ref().ok_or_else(|| refused(format!("{} names no [shell]", config.root.display())))?;
   let spec = shell.artifact.as_str();
-  let (dir, table_hash) = if spec.contains('/') {
-    (config.root.join(spec), None)
-  } else {
-    let root = shell.root.as_deref().ok_or_else(|| refused(format!("`{spec}` names a version, which needs shell.root")))?;
-    let (name, version, table_hash) = match spec.split_once('@') {
-      Some((name, version)) => (name.to_owned(), version.to_owned(), None),
-      None => {
-        let table = table::shell_table_of(config)?.ok_or_else(|| refused(format!("`{spec}` names no version and shell.table names no table")))?;
-        let row = table.get(spec).ok_or_else(|| refused(format!("{} names no version for `{spec}`", shell.table.as_deref().unwrap_or_default())))?;
-        (spec.to_owned(), row.version.clone(), row.hash.clone())
-      }
-    };
-    let cache = Cache::new(config.root.join(root));
-    if !cache.holds(&name, &version) {
-      if let Some(store) = shell_store_of(config)? {
-        let installed = cache.install(store.as_ref(), &name, &name, &version, None).map_err(|e| refused(e.to_string()))?;
-        tracing::info!(target: "fsr::sites", "fetched the shell {name}@{version} from {} into {}", store.describe(), installed.path.display());
-      }
+  if spec.contains('/') {
+    return Ok((config.root.join(spec), None));
+  }
+  let root = shell.root.as_deref().ok_or_else(|| refused(format!("`{spec}` names a version, which needs shell.root")))?;
+  let (name, version, table_hash) = match spec.split_once('@') {
+    Some((name, version)) => (name.to_owned(), version.to_owned(), None),
+    None => {
+      let table = table::shell_table_of(config)?.ok_or_else(|| refused(format!("`{spec}` names no version and shell.table names no table")))?;
+      let row = table.get(spec).ok_or_else(|| refused(format!("{} names no version for `{spec}`", shell.table.as_deref().unwrap_or_default())))?;
+      (spec.to_owned(), row.version.clone(), row.hash.clone())
     }
-    (cache.path(&name, &version), table_hash)
   };
+  let cache = Cache::new(config.root.join(root));
+  if !cache.holds(&name, &version) {
+    if let Some(store) = shell_store_of(config)? {
+      let installed = cache.install(store.as_ref(), &name, &name, &version, None).map_err(|e| refused(e.to_string()))?;
+      tracing::info!(target: "fsr::sites", "fetched the shell {name}@{version} from {} into {}", store.describe(), installed.path.display());
+    }
+  }
+  Ok((cache.path(&name, &version), table_hash))
+}
+
+/// Where the shell `config`'s `[shell]` names is, as [`shell_place`] finds it, checked: a readable manifest of kind shell whose content matches the pin and whose signatures `[shell] trust` and `require_signed` accept.
+pub fn shell_dir(config: &Config) -> Result<PathBuf, SitesError> {
+  let refused = |message: String| SitesError::Artifact { name: "shell".to_owned(), message };
+  let (dir, table_hash) = shell_place(config)?;
+  let shell = config.shell.as_ref().expect("shell_place answers only for a [shell]");
   if !dir.is_dir() {
     return Err(refused(format!("{} is not a directory", dir.display())));
   }

@@ -544,3 +544,42 @@ fn keygen_writes_a_key_once_and_a_signed_shell_installs_where_it_is_trusted() {
   sites::install(&site, &signed.out, None, None, true, None).unwrap_or_else(|e| panic!("{e}"));
   assert!(site.join("shells/portal/1.0.0").is_dir());
 }
+
+/// `shell_and_site` with the shell's contract written, the file a site's build compiles against.
+fn contracted(tag: &str) -> (PathBuf, PathBuf) {
+  let (shell, site) = shell_and_site(tag);
+  std::fs::write(shell.join("app/generated/shell.json"), r#"{"version":1,"store":{"user":"string"}}"#).unwrap();
+  (shell, site)
+}
+
+#[test]
+fn a_site_with_no_site_shell_builds_against_the_contract_in_the_shell_its_shell_row_names() {
+  let (shell, site) = contracted("shell-contract");
+  let packed = sites::pack(&shell, "1.0.0", Some(&shell.parent().unwrap().to_path_buf())).unwrap();
+  sites::install(&site, &packed.out, None, None, true, None).unwrap_or_else(|e| panic!("{e}"));
+  let found = snapfire_fsr_cli::site_beside(&site.join("app")).expect("billing is a site").shell;
+  assert_eq!(found.map(|p| p.canonicalize().unwrap()), Some(site.join("shells/portal/1.0.0/app/generated/shell.json").canonicalize().unwrap()));
+}
+
+#[test]
+fn a_site_s_build_fetches_its_shell_from_the_shell_store_when_the_cache_lacks_it() {
+  let (shell, site) = contracted("shell-contract-fetch");
+  let store = shell.parent().unwrap().join("store");
+  std::fs::create_dir_all(&store).unwrap();
+  sites::pack(&shell, "1.0.0", Some(&store)).unwrap();
+  let text = std::fs::read_to_string(site.join("app.toml")).unwrap();
+  std::fs::write(site.join("app.toml"), format!("{text}store = \"../store\"\n")).unwrap();
+  let found = snapfire_fsr_cli::site_beside(&site.join("app")).expect("billing is a site").shell;
+  assert_eq!(found.map(|p| p.canonicalize().unwrap()), Some(site.join("shells/portal/1.0.0/app/generated/shell.json").canonicalize().unwrap()));
+  assert!(site.join("shells/portal/1.0.0/app/generated/shell.json").is_file());
+}
+
+#[test]
+fn a_site_s_build_refuses_a_shell_that_fails_its_pin() {
+  let (shell, site) = contracted("shell-contract-pin");
+  let packed = sites::pack(&shell, "1.0.0", Some(&shell.parent().unwrap().to_path_buf())).unwrap();
+  sites::install(&site, &packed.out, None, None, true, None).unwrap_or_else(|e| panic!("{e}"));
+  std::fs::write(site.join("shells/portal/1.0.0/app/generated/plan.sexp"), "(plan 2) ; changed\n").unwrap();
+  let why = snapfire_fsr_cli::build(&site.join("app"), &snapfire_fsr_cli::Options::beside(&site.join("app"))).err().map(|e| e.to_string()).unwrap_or_default();
+  assert!(why.contains("pinned"), "{why}");
+}

@@ -45,6 +45,15 @@ const IGNORED: &[&str] = &["generated", "dist", "types", "tsconfig.json", "tscon
 /// script building them again would write over that and cost a second bundle per change.
 pub const OWNS_BUILD: &str = "FSR_DEV_OWNS_BUILD";
 
+/// The variable a host reads its session key from.
+const SESSION_KEY_VAR: &str = "C5_SESSION__KEY";
+
+/// The session key the dev loop gives a shell it serves that has none, made once per run so a restart keeps the browser signed in.
+fn dev_session_key() -> &'static str {
+  static KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+  KEY.get_or_init(snapfire_fsr_session::random_token)
+}
+
 /// Whether the build this process runs under is driven by `fsr dev`.
 pub fn owns_build() -> bool {
   std::env::var_os(OWNS_BUILD).is_some_and(|v| !v.is_empty())
@@ -488,9 +497,17 @@ impl Project {
       (None, _) => {
         let mut command = Command::new(std::env::current_exe().unwrap_or_else(|_| PathBuf::from("fsr")));
         command.args(self.serve_args());
+        if self.shell_wants_a_key() {
+          command.env(SESSION_KEY_VAR, dev_session_key());
+        }
         command
       }
     }
+  }
+
+  /// Whether the shell a site is served under is built for production and has no session key, as a shell artifact or a deploy tree is: its host refuses to start without one.
+  fn shell_wants_a_key(&self) -> bool {
+    self.mount.is_some() && Config::load(crate::serve::project_root(&self.shell().dir)).is_ok_and(|config| !config.dev() && config.session.key.is_none())
   }
 
   /// What to watch besides the applications: the Cargo project's sources or the configuration the stock host reads.
@@ -2915,6 +2932,38 @@ mod under_tests {
     assert!(e.contains("not a directory"), "{e}");
     let e = shell_under(&app, &DevOptions { under: Some(fresh("given-empty")), ..DevOptions::default() }).unwrap_err().to_string();
     assert!(e.contains("--under"), "{e}");
+  }
+
+  /// A site whose `[shell]` row names the shell scaffold packed at 1.0.0 and installed into `shells/`, with no `[site] shell`. Answers the site and the shell's package name.
+  fn under_artifact(tag: &str) -> (PathBuf, String) {
+    let (shell, site) = shell_and_site(tag);
+    let packed = crate::sites::pack(&shell, "1.0.0", Some(&shell.parent().unwrap().to_path_buf())).unwrap();
+    let config = site.join("config/app.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    let without: String = text.lines().filter(|line| !line.starts_with("shell = ")).map(|line| format!("{line}\n")).collect();
+    let name = crate::sites::name_from(&shell.file_name().unwrap().to_string_lossy()).unwrap();
+    std::fs::write(&config, format!("{without}\n[shell]\nartifact = \"{name}@1.0.0\"\nroot = \"shells\"\n")).unwrap();
+    crate::sites::install(&site, &packed.out, None, None, true, None).unwrap();
+    (site, name)
+  }
+
+  #[test]
+  fn a_site_whose_shell_row_names_an_artifact_is_served_under_the_one_its_build_resolved() {
+    let (site, name) = under_artifact("artifact");
+    let found = shell_under(&site.join("app"), &DevOptions::default()).unwrap().expect("the installed shell");
+    assert_eq!(found, site.join("shells").join(&name).join("1.0.0").canonicalize().unwrap());
+  }
+
+  #[test]
+  fn a_shell_built_for_production_is_served_with_a_session_key_of_the_dev_loop_s_own() {
+    let (site, _) = under_artifact("artifact-key");
+    let project = Project::open(&site.join("app"), DevOptions::default()).unwrap();
+    let command = project.server_command(None);
+    let key = command.get_envs().find(|(name, _)| *name == SESSION_KEY_VAR).and_then(|(_, value)| value).map(|value| value.to_string_lossy().into_owned());
+    assert!(key.is_some_and(|key| key.len() >= 32), "{:?}", command.get_envs().collect::<Vec<_>>());
+    let (shell, site) = shell_and_site("checkout-key");
+    let project = Project::open(&site.join("app"), DevOptions { under: Some(shell), ..DevOptions::default() }).unwrap();
+    assert!(project.server_command(None).get_envs().all(|(name, _)| name != SESSION_KEY_VAR), "a development shell makes its own");
   }
 
   #[test]

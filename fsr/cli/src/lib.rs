@@ -778,11 +778,28 @@ pub(crate) fn host_serves_client(app: &Path) -> bool {
 }
 
 /// The `[site]` section of the configuration beside `app`, when one names
-/// this app directory.
+/// this app directory. With no `[site] shell`, the shell contract is the one in
+/// the shell artifact `[shell]` names, fetched into its cache when missing.
 pub fn site_beside(app: &Path) -> Option<SiteOptions> {
   let config = config_beside(app)?;
   let root = config.root.clone();
-  config.site.map(|s| SiteOptions { name: s.name, at: s.at, shell: s.shell.as_ref().map(|rel| root.join(rel)) })
+  let pinned = || snapfire_fsr_sites::shell_place(&config).ok().map(|(dir, _)| dir.join(snapfire_fsr_sites::layout::APP).join(snapfire_fsr_host::SHELL_FILE));
+  let site = config.site.as_ref()?;
+  let shell = match &site.shell {
+    Some(rel) => Some(root.join(rel)),
+    None if config.shell.is_some() => pinned(),
+    None => None,
+  };
+  Some(SiteOptions { name: site.name.clone(), at: site.at.clone(), shell })
+}
+
+/// Checks the shell artifact a site's `[shell]` names when its build compiles against it, that is when `[site] shell` is absent: its pin and its signatures.
+pub(crate) fn check_pinned_shell(app: &Path) -> Result<(), BuildError> {
+  let Some(config) = config_beside(app) else { return Ok(()) };
+  if config.shell.is_none() || config.site.as_ref().is_none_or(|site| site.shell.is_some()) {
+    return Ok(());
+  }
+  snapfire_fsr_sites::shell_dir(&config).map(|_| ()).map_err(|e| BuildError::Configuration(e.to_string()))
 }
 
 /// The shell contract a shell's build emits as `generated/shell.json` and a

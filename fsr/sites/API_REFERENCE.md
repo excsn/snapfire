@@ -47,6 +47,8 @@ Resolves, hashes, installs, mounts and watches the `[sites]` table of a shell's 
   * [`poll_of`](#poll_of)
 * [8. A Site's Own Process](#8-a-sites-own-process)
   * [`under_shell`](#under_shell)
+  * [`shell_place`](#shell_place)
+  * [`shell_dir`](#shell_dir)
   * [`reload_shell`](#reload_shell)
   * [`watch_shell`](#watch_shell)
   * [`shell_table_of`](#shell_table_of)
@@ -333,6 +335,14 @@ A site with a `[shell]` row runs in a process of its own under a shell published
 
 * `under_shell(site_root: &Path) -> Result<HostBuilder, SitesError>`: the shell the site's `[shell]` names with the site mounted under it. A `name@version` the cache under `shell.root` lacks is fetched from `shell.store` first, verified as `Cache::install` verifies. Refuses a directory that is missing, a manifest whose format this build does not read, an artifact of kind `Site` and content that does not match the pin. Building it checks the site against the shell's contract.
 * The caller adds the site's natives and services to the builder.
+
+### shell_place
+
+* `shell_place(config: &Config) -> Result<(PathBuf, Option<String>), SitesError>`: where the shell `[shell]` names is, with the hash a table row pins. A `name@version` the cache lacks is fetched from `shell.store` first. Nothing is checked. A site's build reads its shell contract from here when `[site] shell` is absent.
+
+### shell_dir
+
+* `shell_dir(config: &Config) -> Result<PathBuf, SitesError>`: `shell_place`, checked as `under_shell` checks it: a manifest of kind `Shell` in a format this build reads, content matching the pin and signatures that `[shell] trust` and `require_signed` accept.
 
 ### reload_shell
 

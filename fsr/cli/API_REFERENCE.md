@@ -469,7 +469,7 @@ The checks, by `Finding::check`:
 * A `404` from either route is an error saying the host was built without the `sites_reload` feature or installed no sites mounter.
 * `fsr sites hash <site dir> [--files]`: `sites::hash(site: &Path) -> Result<Hashed, BuildError>`. Prints the site, the hash and what it ships. `--files` lists every file the hash covers.
 * `pub struct Hashed { pub name: String, pub at: String, pub hash: String, pub parts: Vec<String>, pub files: Vec<snapfire_fsr_sites::Entry>, pub bytes: u64 }`.
-* `fsr sites pack <site dir> --version <version> [-o, --out <path>] [--sign <key file>]`: `sites::pack(site: &Path, version: &str, out: Option<&Path>) -> Result<Packed, BuildError>`, and `sites::pack_signed(site, version, out, key: Option<&Path>)` with `--sign`. `--out` is the archive or a directory to write `<name>-<version>.tar.gz` into. A missing `--version` is refused. A directory with no `[site]` packs as a shell under its `[app] name`, and one with neither is refused.
+* `fsr sites pack <site dir> --version <version> [-o, --out <path>] [--sign <key file>]`: `sites::pack(site: &Path, version: &str, out: Option<&Path>) -> Result<Packed, BuildError>`. With `--sign` it is `sites::pack_signed(site, version, out, key: Option<&Path>)`. `--out` is the archive or a directory to write `<name>-<version>.tar.gz` into. A missing `--version` is refused. A directory with no `[site]` packs as a shell under its `[app] name`, and one with neither is refused.
 * `pub struct Packed { pub manifest: snapfire_fsr_sites::Manifest, pub out: PathBuf, pub bytes: u64, pub unpacked: u64 }`.
 * `fsr sites install <shell dir> <archive> [--as <name>] [--keep <n>] [--no-pin] [--layer <layer>]`: `sites::install(shell: &Path, archive: &Path, name: Option<&str>, keep: Option<usize>, pin_it: bool, layer: Option<&str>) -> Result<Installation, BuildError>`.
 * `install` checks the archive's signatures against the row's `trust` and `require_signed` before it unpacks anything, then unpacks into the cache and writes `hash` into the mount that names that exact version.
@@ -505,7 +505,7 @@ Crate-root constants: `PLAN_FILE = "generated/plan.sexp"`, `CONTRACTS_DIR = "gen
 * `pub struct SiteOptions { pub name: String, pub at: String, pub shell: Option<PathBuf> }`, `#[non_exhaustive]`: the `[site]` section as the build reads it.
 * `SiteOptions::new(name: String, at: String) -> SiteOptions`, with no `shell`. `SiteOptions::shell(self, shell: Option<PathBuf>) -> Self`.
 * `SiteOptions::prefix(&self) -> String`: `<name>:`. `SiteOptions::under(&self, path: &str) -> String`: `at` joined with `path`.
-* `site_beside(app: &Path) -> Option<SiteOptions>`: the `[site]` of the configuration beside `app`, when that configuration names that app directory.
+* `site_beside(app: &Path) -> Option<SiteOptions>`: the `[site]` of the configuration beside `app`, when that configuration names that app directory. With no `[site] shell` and a `[shell]` row, `shell` is the `app/generated/shell.json` of the shell version the row names, fetched from `[shell] store` when the cache lacks it. The build then refuses that shell when it fails its pin or its signature.
 * `bundle_base(site: Option<&SiteOptions>) -> String` and `vendor_base(site: Option<&SiteOptions>) -> String`: `BUNDLE_BASE` and `VENDOR_BASE` under the site's prefix.
 * `unprefixed(service: &str) -> &str`: a service name without its site prefix.
 

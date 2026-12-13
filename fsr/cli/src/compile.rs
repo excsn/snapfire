@@ -45,6 +45,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       }
     };
   }
+  crate::check_pinned_shell(app)?;
   let routes_dir = app.join("routes");
   if !routes_dir.is_dir() {
     return Err(BuildError::NoRoutes(app.to_path_buf()));
