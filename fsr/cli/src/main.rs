@@ -84,6 +84,8 @@ enum Command {
   #[cfg(feature = "web")]
   /// The sites a shell mounts.
   Sites(Sites),
+  /// A group key and configuration values sealed to it.
+  Secrets(Secrets),
   #[cfg(feature = "web")]
   /// The fonts an application serves.
   Fonts(Fonts),
@@ -430,6 +432,35 @@ struct Types {
   /// Rewrites the declarations a package already has.
   #[arg(long)]
   refresh: bool,
+}
+
+#[derive(Args)]
+struct Secrets {
+  #[command(subcommand)]
+  command: SecretsCommand,
+}
+
+#[derive(Subcommand)]
+enum SecretsCommand {
+  /// Writes a new group key, readable by its owner only, and its sealing key beside it as `<out>.pub`.
+  Keygen {
+    /// The key file to write. A process of the group reads it from `config/private_keys/<name>.txt` or from `C5_SECRETKEY_<NAME>`.
+    out: PathBuf,
+  },
+  /// Seals the value read from standard input to a group and writes it into a configuration file, or prints the TOML that sets it.
+  Seal {
+    /// The group's sealing key, the `.pub` file keygen wrote.
+    #[arg(long)]
+    to: PathBuf,
+    /// The name a host finds the group's key under: `config/private_keys/<name>.txt` or `C5_SECRETKEY_<NAME>`.
+    #[arg(long)]
+    key: String,
+    /// The configuration key to set, such as `session.key` or `secrets.cms.value`.
+    path: String,
+    /// The configuration file to write it into, replacing the key when the file has it.
+    #[arg(long)]
+    into: Option<PathBuf>,
+  },
 }
 
 #[cfg(feature = "web")]
@@ -891,6 +922,7 @@ fn main() -> ExitCode {
     },
     #[cfg(feature = "web")]
     Command::Sites(args) => run_sites(args.command),
+    Command::Secrets(args) => run_secrets(args.command),
     Command::Ir(args) => match args.command {
       IrCommand::View { app_dir, id, section } => match ir::view(&app_dir, &id, section.as_deref()) {
         Ok(row) => {
@@ -1213,6 +1245,45 @@ fn run_add(args: Add) -> ExitCode {
 }
 
 #[cfg(feature = "web")]
+fn run_secrets(command: SecretsCommand) -> ExitCode {
+  match command {
+    SecretsCommand::Keygen { out } => match snapfire_fsr_cli::secrets::keygen(&out) {
+      Ok(made) => {
+        println!("wrote     {}", out.display());
+        println!("wrote     {}", made.public.display());
+        println!("key       {}", made.fingerprint);
+        ExitCode::SUCCESS
+      }
+      Err(e) => failed(e),
+    },
+    SecretsCommand::Seal { to, key, path, into } => {
+      let mut value = Vec::new();
+      if let Err(e) = std::io::Read::read_to_end(&mut std::io::stdin(), &mut value) {
+        return failed(format!("standard input: {e}"));
+      }
+      while value.last().is_some_and(|byte| *byte == b'\n' || *byte == b'\r') {
+        value.pop();
+      }
+      if let Some(into) = into {
+        return match snapfire_fsr_cli::secrets::seal_into(&to, &key, &path, &value, &into) {
+          Ok(()) => {
+            println!("sealed    {path} in {} to {key}", into.display());
+            ExitCode::SUCCESS
+          }
+          Err(e) => failed(e),
+        };
+      }
+      match snapfire_fsr_cli::secrets::seal(&to, &key, &path, &value) {
+        Ok(toml) => {
+          print!("{toml}");
+          ExitCode::SUCCESS
+        }
+        Err(e) => failed(e),
+      }
+    }
+  }
+}
+
 fn run_sites(command: SitesCommand) -> ExitCode {
   match command {
     SitesCommand::List { shell_dir, remote } => {

@@ -57,7 +57,7 @@ pub fn unlisted(cut: &Cut, plan: &str) -> Vec<String> {
 
 /// What the application at `app` formats in, whose plan is `plan`: the cut its `[locales]` and the plan call for, out of the data built into this program. An application whose configuration does not load is cut as one with no `[locales]`.
 pub fn cut_of(app: &Path, plan: &str) -> Cut {
-  let config = Config::load(&crate::serve::project_root(app)).ok();
+  let config = Config::read(&crate::serve::project_root(app)).ok();
   snapfire_fsr_host::locale::cut(config.as_ref().and_then(|config| config.locales.as_ref()), plan).source(snapfire_fsr_ir::intl_data::compiled_source())
 }
 

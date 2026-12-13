@@ -760,7 +760,7 @@ fn mounted_prefixes(config: &Config) -> Vec<String> {
   let Ok(resolved) = snapfire_fsr_sites::resolve(config) else { return Vec::new() };
   resolved
     .iter()
-    .filter_map(|site| Config::load(&site.artifact).ok())
+    .filter_map(|site| Config::read(&site.artifact).ok())
     .filter_map(|config| config.site.as_ref().map(|site| site.at.trim_end_matches('/').to_owned()))
     .filter(|at| !at.is_empty())
     .collect()
@@ -1004,7 +1004,7 @@ fn sites(config: &Config) -> Vec<Finding> {
 /// One artifact: what its own configuration says it ships and whether its
 /// plan is older than the sources beside it.
 fn site_artifact(site: &snapfire_fsr_sites::Resolved) -> Vec<Finding> {
-  let Ok(config) = Config::load(&site.artifact) else { return Vec::new() };
+  let Ok(config) = Config::read(&site.artifact) else { return Vec::new() };
   let mut findings = Vec::new();
   let Ok(laid) = snapfire_fsr_sites::layout(&site.artifact, &config) else {
     return Vec::new();

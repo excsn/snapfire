@@ -229,7 +229,7 @@ pub fn published(config: &Config) -> Result<std::collections::BTreeMap<String, s
   let mut out = std::collections::BTreeMap::new();
   for site in resolve(config)? {
     let failed = |message: String| SitesError::Artifact { name: site.name.clone(), message };
-    let site_config = Config::load(&site.artifact)?;
+    let site_config = Config::read(&site.artifact)?;
     let path = site_config.resolve(snapfire_fsr_host::config::COLLECTIONS_FILE);
     let text = match std::fs::read_to_string(&path) {
       Ok(text) => text,
@@ -278,7 +278,7 @@ fn mount_resolved(builder: HostBuilder) -> Result<HostBuilder, SitesError> {
 /// What the table resolves to now, as one string, so a poll can tell whether
 /// anything moved without building tables.
 fn table_shape(root: &Path) -> Option<String> {
-  let config = Config::load(root).ok()?;
+  let config = Config::read(root).ok()?;
   let resolved = resolve(&config).ok()?;
   Some(
     resolved
@@ -308,7 +308,7 @@ pub async fn reload(host: &Host, config: &Config) -> Result<Arc<snapfire_fsr_hos
 /// the host reloaded when a row moved, through [`reload`]. Runs until the
 /// runtime stops.
 pub fn watch(host: Arc<Host>, root: PathBuf, poll: Option<Duration>) {
-  let Ok(booted) = Config::load(&root) else {
+  let Ok(booted) = Config::read(&root) else {
     tracing::warn!(target: "fsr::sites", "the configuration at {} does not load, so nothing watches the sites table", root.display());
     return;
   };
@@ -365,7 +365,7 @@ pub fn poll_of(config: &Config) -> Option<Duration> {
 
 /// The host a site's own process serves: built from the shell artifact its `[shell]` names, with the site at `site_root` mounted under it. The shell is checked before anything is built: its manifest's format is one this build reads, it is a shell and not a site, its content matches the pin and, when the builder builds, the site still fits the shell contract it was built against. The caller adds the site's own natives and services to the builder and serves on the site's own `server.listen`.
 pub fn under_shell(site_root: &Path) -> Result<HostBuilder, SitesError> {
-  let site_config = Config::load(site_root)?;
+  let site_config = Config::read(site_root)?;
   let shell_dir = shell_dir(&site_config)?;
   let loader = Loader::at(&shell_dir);
   let cached = site_config.shell.as_ref().is_some_and(|shell| !shell.artifact.contains('/'));
@@ -455,7 +455,7 @@ pub fn watch_shell(host: Arc<Host>, site_root: PathBuf, poll: Option<Duration>) 
   });
   let Some(every) = poll else { return };
   let shape = |root: &Path| {
-    let config = Config::load(root).ok()?;
+    let config = Config::read(root).ok()?;
     let shell = config.shell.as_ref()?;
     let table = table::shell_text_of(&config).ok().flatten();
     Some(format!("{} {:?} {:?}", shell.artifact, shell.hash, table))

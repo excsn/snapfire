@@ -84,7 +84,7 @@ pub fn list(shell: &Path) -> Result<Vec<Row>, BuildError> {
       None => (None, "-".to_owned(), "-".to_owned()),
     };
     let (at, note) = match (&resolved_path, &mount.artifact) {
-      (Some(path), _) => match Config::load(path) {
+      (Some(path), _) => match Config::read(path) {
         Ok(site) => match site.site {
           Some(s) => (Some(s.at), None),
           None => (None, Some("the artifact has no [site]".to_owned())),
@@ -198,7 +198,7 @@ pub fn unlink(shell: &Path, name: &str, keep_site: bool) -> Result<Unlinked, Bui
 
   let mut site_config = None;
   if !keep_site {
-    if let Ok(site) = Config::load(&artifact) {
+    if let Ok(site) = Config::read(&artifact) {
       if site.site.as_ref().is_some_and(|s| s.name == name) {
         let file = writable(&site)?;
         remove_section(&file, "site")?;
@@ -210,7 +210,7 @@ pub fn unlink(shell: &Path, name: &str, keep_site: bool) -> Result<Unlinked, Bui
 }
 
 fn load(path: &Path) -> Result<Config, BuildError> {
-  Config::load(path).map_err(|e| refuse(e.to_string()))
+  Config::read(path).map_err(|e| refuse(e.to_string()))
 }
 
 fn refuse(message: String) -> BuildError {
@@ -367,7 +367,7 @@ pub struct Hashed {
 /// The artifact hash of the site at `site`, with the parts and files it covers
 /// so a build can see what it is about to ship.
 pub fn hash(site: &Path) -> Result<Hashed, BuildError> {
-  let config = Config::load(site).map_err(|e| BuildError::Sites(e.to_string()))?;
+  let config = Config::read(site).map_err(|e| BuildError::Sites(e.to_string()))?;
   let (_, name, at) = snapfire_fsr_sites::artifact::identity(site, &config).map_err(|e| BuildError::Sites(e.to_string()))?;
   let laid = snapfire_fsr_sites::layout(site, &config).map_err(|e| BuildError::Sites(e.to_string()))?;
   let rows = laid.rows().map_err(|e| BuildError::Sites(e.to_string()))?;
@@ -451,7 +451,7 @@ pub struct Installation {
 /// that version are the same act, so the pin is written here rather than left
 /// as a step someone remembers.
 pub fn install(shell: &Path, archive: &Path, name: Option<&str>, keep: Option<usize>, pin_it: bool, layer: Option<&str>) -> Result<Installation, BuildError> {
-  let config = Config::load(shell).map_err(|e| BuildError::Sites(e.to_string()))?;
+  let config = Config::read(shell).map_err(|e| BuildError::Sites(e.to_string()))?;
   let manifest = snapfire_fsr_sites::Manifest::read_archive(archive).map_err(|e| BuildError::Sites(e.to_string()))?;
   let (root, wants) = match &config.shell {
     Some(row) => (
@@ -598,6 +598,11 @@ fn layer_file(config: &Config, layer: &str) -> Result<PathBuf, BuildError> {
 /// file is started and a missing header is appended; without, either is a
 /// refusal, since the table the header belongs to is written by hand.
 fn set_key(path: &Path, header: &str, key: &str, value: &str, create: bool) -> Result<(), BuildError> {
+  set_row(path, header, key, &format!("\"{value}\""), create)
+}
+
+/// `set_key` with `literal` written as it is: a TOML value, such as an inline table.
+pub(crate) fn set_row(path: &Path, header: &str, key: &str, literal: &str, create: bool) -> Result<(), BuildError> {
   let _held = edit_lock(path)?;
   let text = match std::fs::read_to_string(path) {
     Ok(text) => text,
@@ -622,7 +627,7 @@ fn set_key(path: &Path, header: &str, key: &str, value: &str, create: bool) -> R
     .position(|l| l.trim_start().starts_with('['))
     .map(|at| start + 1 + at)
     .unwrap_or(lines.len());
-  let row = format!("{key} = \"{value}\"");
+  let row = format!("{key} = {literal}");
   match lines[start + 1..end].iter().position(|l| l.trim_start().starts_with(&format!("{key} "))) {
     Some(at) => lines[start + 1 + at] = row,
     None => lines.insert(start + 1, row),
@@ -648,7 +653,7 @@ fn edit_lock(path: &Path) -> Result<snapfire_fsr_core::lock::Held, BuildError> {
 /// Every version of every site the shell's cache holds, against what its table
 /// mounts.
 pub fn cached(shell: &Path) -> Result<Vec<(String, Vec<String>)>, BuildError> {
-  let config = Config::load(shell).map_err(|e| BuildError::Sites(e.to_string()))?;
+  let config = Config::read(shell).map_err(|e| BuildError::Sites(e.to_string()))?;
   let Some(root) = config.sites.as_ref().and_then(|s| s.root.as_deref()) else { return Ok(Vec::new()) };
   let cache = snapfire_fsr_sites::Cache::new(config.root.join(root));
   let Ok(read) = std::fs::read_dir(&cache.root) else { return Ok(Vec::new()) };

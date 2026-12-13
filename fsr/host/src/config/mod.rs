@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use c5store::error::ConfigError;
-use c5store::secrets::{Base64SecretDecryptor, EciesX25519SecretDecryptor, SecretKeyStore};
+use c5store::secrets::{Base64SecretDecryptor, EciesX25519SecretDecryptor, SecretDecryptor, SecretDescryptorError, SecretKeyStore};
 use c5store::{C5Store, C5StoreOptions, create_c5store};
 pub use c5store::SecretOptions;
 use serde::Deserialize;
@@ -2371,6 +2371,28 @@ pub fn locate_with(path: &Path, deployment: &Deployment) -> Result<Located, Host
     });
   }
   Err(HostError::NoConfig(path.to_path_buf()))
+}
+
+/// The decryptor a `.c5encval` names for a value sealed with fibre_crypt: X25519 beside ML-KEM-768.
+pub const SEALED_DECRYPTOR: &str = "x25519_mlkem768";
+
+/// The context every `.c5encval` value is sealed under, so a value sealed for another purpose does not open here.
+pub const SEALED_CONTEXT: &[u8] = b"c5encval";
+
+/// Opens a `.c5encval` value sealed with fibre_crypt's `seal`. The key is the group's opening key: its text form, as a key file holds it, or its 96 seed bytes, as `C5_SECRETKEY_<NAME>` holds them in base64.
+pub struct SealedDecryptor;
+
+impl SecretDecryptor for SealedDecryptor {
+  fn decrypt(&self, encrypted_value: &Vec<u8>, key: &Vec<u8>) -> Result<Vec<u8>, SecretDescryptorError> {
+    use base64::Engine;
+    let sealed = base64::engine::general_purpose::STANDARD.decode(encrypted_value.trim_ascii()).map_err(|_| SecretDescryptorError::DecodeFailed)?;
+    let opener = match std::str::from_utf8(key).ok().map(str::trim).filter(|text| text.starts_with(fibre_crypt::seal::SECRET_PREFIX)) {
+      Some(text) => fibre_crypt::seal::OpeningKey::from_text(text),
+      None => fibre_crypt::seal::OpeningKey::from_bytes(key),
+    }
+    .map_err(|_| SecretDescryptorError::BadKeyPubPriv)?;
+    opener.open(SEALED_CONTEXT, &sealed).map(|opened| opened.to_vec()).map_err(|_| SecretDescryptorError::DecryptionFailed)
+  }
 }
 
 /// The directory of secret keys, beside the configuration files: `config/private_keys` in the stock layout.

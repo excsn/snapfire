@@ -244,13 +244,31 @@ APP_ENV=standalone fsr sites install . portal-1.0.0.tar.gz
 APP_ENV=standalone C5_SESSION__KEY=... fsr serve app
 ```
 
-`fsr sites install` puts a shell archive into `[shell] root` and refuses a site archive there, as a shell's cache refuses a shell archive. When the row names that version, install writes its `hash` into the file that holds the row. With `[shell] store` set, the process fetches a version its cache lacks itself, from a directory of archives or an HTTP URL, as `[sites] store` does for a shell. The process serves the shell's pages and the site's on the site's own `server.listen`. Before it serves, it checks the shell is a shell, matches its pin and still has every store key and framework the site was built against. The shell's secrets come from the site process's environment.
+`fsr sites install` puts a shell archive into `[shell] root` and refuses a site archive there, as a shell's cache refuses a shell archive. When the row names that version, install writes its `hash` into the file that holds the row. With `[shell] store` set, the process fetches a version its cache lacks itself, from a directory of archives or an HTTP URL, as `[sites] store` does for a shell. The process serves the shell's pages and the site's on the site's own `server.listen`. Before it serves, it checks the shell is a shell, matches its pin and still has every store key and framework the site was built against. The shell's secrets come from the site process's environment or are sealed into the shell's configuration for a group key every process of the deployment holds (see below).
 
 A site team without the shell's checkout puts the `[shell]` row in `config/app.toml` and leaves `[site] shell` out. The site's build then compiles against the `app/generated/shell.json` inside the shell version the row names, fetching that version from `[shell] store` when the cache lacks it. The build refuses a shell that fails its pin or its signature. `fsr dev` serves the site under that same installed shell, so it works offline once the build has run. Moving to another shell version is a rebuild, since the site's types and bundle have to match the contract of the shell they run under.
 
 Moving the shell is the same as moving a site. Install the new version, point the row at it and send `SIGHUP`. With `[shell] poll` set, the process notices the move without the signal. A bare `artifact = "portal"` with `[shell] table` takes its version from the table, a path or a URL, like `[sites] table`. The process builds the new shell with the site mounted, runs the site's probes and swaps the tables in place. A request in flight finishes on the old ones and the listener stays open. A shell that is refused leaves the running one serving and the log line names why.
 
 A browser can hold a page the previous version rendered when the swap lands. Every module and stylesheet URL carries a hash of its content. The process keeps serving a hashed file from any version its cache still holds, so that page's modules still load. Its next navigation is a full page load, since the payload's `V` row names a version the open document was not served with. A shell serving sites does the same for each site's earlier versions in `[sites] root`.
+
+## Sealing a shell's secrets
+
+A shell's session key and its clients' credentials travel inside its artifact when they are sealed to a group. The shell's team makes the group's key once and seals each value into the configuration. Building and packing need no key:
+
+```sh
+fsr secrets keygen deploy/group.key
+head -c 32 /dev/urandom | base64 | fsr secrets seal --to deploy/group.key.pub --key group session.key --into config/app.toml
+fsr sites pack . --version 1.2.0 --out dist/
+```
+
+Every process that runs the shell, its own and each site's, holds the group's key and nothing else, in `C5_SECRETKEY_<NAME>` or as `config/private_keys/<name>.txt`:
+
+```sh
+C5_SECRETKEY_GROUP="$(base64 < deploy/group.key | tr -d '\n')" fsr serve app
+```
+
+A value is sealed with X25519 beside ML-KEM-768, so an archive copied today stays closed to someone who breaks X25519 later. A process without the key refuses to start and names the key it could not open. One group per environment keeps a leaked key to that environment. A site overrides any one value from its own environment, such as `C5_SESSION__KEY`.
 
 ## Signing an artifact
 

@@ -145,7 +145,7 @@ export function fromNextMetadata(metadata: { [field: string]: any }): MetaOf {
 pub(crate) fn public_of(app: &Path) -> Vec<(String, infer::Ts)> {
   use snapfire_fsr_host::config::PublicValue;
   let root = serve::project_root(app);
-  let Ok(config) = snapfire_fsr_host::config::Config::load(&root) else { return Vec::new() };
+  let Ok(config) = snapfire_fsr_host::config::Config::read(&root) else { return Vec::new() };
   config
     .public
     .iter()

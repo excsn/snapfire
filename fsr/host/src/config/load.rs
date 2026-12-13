@@ -120,6 +120,7 @@ impl Loader {
     options.secret_key_store_configure_fn = Some(Box::new(|store: &mut SecretKeyStore| {
       store.set_decryptor("base64", Box::new(Base64SecretDecryptor {}));
       store.set_decryptor("ecies_x25519", Box::new(EciesX25519SecretDecryptor::default()));
+      store.set_decryptor(SEALED_DECRYPTOR, Box::new(SealedDecryptor));
     }));
     let keys = config_dir.join(PRIVATE_KEYS);
     options.secret_keys_path = keys.is_dir().then_some(keys);
@@ -135,6 +136,11 @@ impl Config {
   /// `Loader::at(path).config()`.
   pub fn load(path: impl AsRef<Path>) -> Result<Self, HostError> {
     Loader::at(path).config()
+  }
+
+  /// The configuration as a build, a pack or a command reading its settings takes it: a secret this process cannot decrypt is listed in `undecrypted` rather than refused, since none of them reads a secret's value. A host that serves loads with `load`, which refuses it.
+  pub fn read(path: impl AsRef<Path>) -> Result<Self, HostError> {
+    Loader::at(path).keep_undecrypted(true).config()
   }
 
   /// The sections out of a store the caller owns, rooted at `root`, with what

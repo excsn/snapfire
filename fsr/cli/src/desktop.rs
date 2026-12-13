@@ -21,7 +21,7 @@ pub fn address(listen: &str) -> Result<String, BuildError> {
 /// What the server `fsr dev --desktop` starts is told and what carries the window to it, when `[desktop] serve = "scheme"`: the window is then served over `app://` by that server, as a packaged app's is by its own host. The window's cookies outlive each server: they are kept under the app's `.fsr` directory and with `[desktop] cookies = "disk"` in the application's data directory.
 pub fn attended(app: &Path, verbose: bool) -> Result<Option<(Attended, Handler)>, BuildError> {
   let root = crate::serve::project_root(app);
-  let config = Config::load(&root).map_err(|e| BuildError::Dev(format!("dev: {e}")))?;
+  let config = Config::read(&root).map_err(|e| BuildError::Dev(format!("dev: {e}")))?;
   let Some(desktop) = config.desktop.as_ref().filter(|desktop| desktop.serve == snapfire_fsr_host::config::DesktopServe::Scheme) else { return Ok(None) };
   let cookies = match desktop.cookies {
     snapfire_fsr_host::config::DesktopCookies::Disk => cookie_file(&name(app)),
@@ -53,12 +53,12 @@ pub fn url(listen: &str, tls: bool) -> Result<String, BuildError> {
 /// The application's name: `[desktop] name`, else the project directory's.
 pub fn name(app: &Path) -> String {
   let root = crate::serve::project_root(app);
-  let configured = Config::load(&root).ok().and_then(|config| config.desktop).and_then(|desktop| desktop.name).filter(|name| !name.trim().is_empty());
+  let configured = Config::read(&root).ok().and_then(|config| config.desktop).and_then(|desktop| desktop.name).filter(|name| !name.trim().is_empty());
   configured.unwrap_or_else(|| root.file_name().map_or_else(|| "fsr".to_owned(), |name| name.to_string_lossy().into_owned()))
 }
 
 /// The window's size and minimum from `[desktop]`, else 1280 by 800.
 pub fn size(app: &Path) -> WindowSize {
   let root = crate::serve::project_root(app);
-  Config::load(&root).ok().and_then(|config| config.desktop).map_or_else(WindowSize::default, |desktop| WindowSize::from_section(&desktop))
+  Config::read(&root).ok().and_then(|config| config.desktop).map_or_else(WindowSize::default, |desktop| WindowSize::from_section(&desktop))
 }

@@ -68,7 +68,7 @@ pub fn run(app: &Path, options: ServeOptions) -> Result<(), BuildError> {
   #[cfg(feature = "desktop")]
   if options.desktop {
     let app = app.to_path_buf();
-    let section = Config::load(&project_root(&app)).ok().and_then(|config| config.desktop).unwrap_or_default();
+    let section = Config::read(&project_root(&app)).ok().and_then(|config| config.desktop).unwrap_or_default();
     if section.serve == snapfire_fsr_host::config::DesktopServe::Scheme {
       if options.listen.is_some() {
         return Err(BuildError::Serve("desktop: `[desktop] serve = \"scheme\"` listens on no address, so it takes no --listen".to_owned()));
@@ -104,7 +104,7 @@ fn scheming(app: &Path, options: ServeOptions, cookies: snapfire_fsr_host::confi
     println!("  cookies kept in {}", file.display());
   }
   let root = project_root(app);
-  let poll = Config::load(&root).ok().as_ref().and_then(snapfire_fsr_sites::poll_of);
+  let poll = Config::read(&root).ok().as_ref().and_then(snapfire_fsr_sites::poll_of);
   let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| BuildError::Serve(format!("runtime: {e}")))?;
   let handler = crate::desktop::scheme(host.clone(), runtime.handle().clone(), file, options.verbose);
   crate::desktop::run_sized(&name, Some(handler), Vec::new(), crate::desktop::size(app), host.file_grants(), move |_window| {
@@ -134,7 +134,7 @@ fn serving(app: &Path, options: ServeOptions, grants: snapfire_fsr_host::ext::Fi
     true => "https",
     false => "http",
   };
-  let dev = Config::load(&root).ok().as_ref().is_some_and(Config::dev);
+  let dev = Config::read(&root).ok().as_ref().is_some_and(Config::dev);
   let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| BuildError::Serve(format!("runtime: {e}")))?;
   runtime
     .block_on(snapfire_fsr_sites::serve::listen(host, root, &listen, |at| {

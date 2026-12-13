@@ -63,6 +63,7 @@ oxc_parser = "0.160"
 oxc_span = "0.160"
 clap = { version = "4", features = ["derive"] }
 fibre = "0.7"
+fibre_crypt = { version = "0.1", path = "../../../fibre/crypt", default-features = false, features = ["seal"] }
 syn = { version = "3", features = ["full"] }
 quote = "1"
 regex = "1"

@@ -28,7 +28,7 @@ pub struct Sections {
 impl Sections {
   pub fn of(app: &Path) -> Self {
     let root = crate::serve::project_root(app);
-    match Config::load(&root) {
+    match Config::read(&root) {
       Ok(config) => Self { dirs: config.dirs, images: config.images, fonts: config.fonts, media: config.media },
       Err(_) => Self { dirs: DirsSection::default(), images: ImagesSection::default(), fonts: FontsSection::default(), media: MediaSection::default() },
     }

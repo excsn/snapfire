@@ -21,6 +21,7 @@ pub mod published;
 pub mod serve;
 #[cfg(feature = "web")]
 pub mod server;
+pub mod secrets;
 pub mod sites;
 #[cfg(feature = "test")]
 pub mod spec;
@@ -767,7 +768,7 @@ pub(crate) fn collections_beside(app: &Path) -> impl Fn(&snapfire_fsr_ir::Ambien
 /// `None` here and refused by [`build_with`].
 pub(crate) fn config_beside(app: &Path) -> Option<snapfire_fsr_host::config::Config> {
   let root = serve::project_root(app);
-  let config = snapfire_fsr_host::config::Config::load(&root).ok()?;
+  let config = snapfire_fsr_host::config::Config::read(&root).ok()?;
   let given = app.canonicalize().ok()?;
   (config.app.canonicalize().ok()? == given).then_some(config)
 }

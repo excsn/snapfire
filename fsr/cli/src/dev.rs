@@ -144,7 +144,7 @@ impl App {
 
   /// A shell served from `root` as it stands, its app directory from its configuration.
   fn served(root: &Path) -> Result<Self, BuildError> {
-    let config = Config::load(root).map_err(|e| BuildError::Dev(format!("{}: {e}", root.display())))?;
+    let config = Config::read(root).map_err(|e| BuildError::Dev(format!("{}: {e}", root.display())))?;
     let dir = config.app.canonicalize().map_err(|e| BuildError::Io(config.app.clone(), e))?;
     Ok(Self { dir, layout: Layout::default(), snapfirec: PathBuf::from("snapfirec"), options: DevOptions::default(), production: false, served: true })
   }
@@ -252,7 +252,7 @@ impl App {
   /// What serves the port while a refused build has left no server to carry the refusal. `None` when the port cannot be read or bound.
   fn refusal_page(&self, message: &str) -> Option<RefusalPage> {
     let root = crate::serve::project_root(&self.dir);
-    let listen = Config::load(&root).ok()?.server.listen;
+    let listen = Config::read(&root).ok()?.server.listen;
     match RefusalPage::start(&listen, message) {
       Ok(page) => {
         println!("dev: showing the refusal on {listen}");
@@ -271,7 +271,7 @@ impl App {
 
   fn tell_with(&self, path: &str, body: &str, starting: bool) {
     let root = crate::serve::project_root(&self.dir);
-    let Ok(config) = Config::load(&root) else { return };
+    let Ok(config) = Config::read(&root) else { return };
     let listen = config.server.listen;
     let connected = if starting { connect(&listen) } else { std::net::TcpStream::connect(&listen) };
     let Ok(mut stream) = connected else { return };
@@ -291,7 +291,7 @@ impl App {
   /// start listening.
   fn reload(&self) -> Result<String, String> {
     let root = crate::serve::project_root(&self.dir);
-    let config = Config::load(&root).map_err(|e| e.to_string())?;
+    let config = Config::read(&root).map_err(|e| e.to_string())?;
     let listen = config.server.listen;
     let mut stream = connect(&listen).map_err(|e| e.to_string())?;
     let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
@@ -507,7 +507,7 @@ impl Project {
 
   /// Whether the shell a site is served under is built for production and has no session key, as a shell artifact or a deploy tree is: its host refuses to start without one.
   fn shell_wants_a_key(&self) -> bool {
-    self.mount.is_some() && Config::load(crate::serve::project_root(&self.shell().dir)).is_ok_and(|config| !config.dev() && config.session.key.is_none())
+    self.mount.is_some() && Config::read(crate::serve::project_root(&self.shell().dir)).is_ok_and(|config| !config.dev() && config.session.key.is_none())
   }
 
   /// What to watch besides the applications: the Cargo project's sources or the configuration the stock host reads.
@@ -591,7 +591,7 @@ fn shell_under(app: &Path, options: &DevOptions) -> Result<Option<PathBuf>, Buil
         return Ok(None);
       };
       let shell_root = root.canonicalize().unwrap_or(root);
-      if !Config::load(&shell_root).is_ok() {
+      if !Config::read(&shell_root).is_ok() {
         return Ok(None);
       }
       return Ok(Some(shell_root));
@@ -601,7 +601,7 @@ fn shell_under(app: &Path, options: &DevOptions) -> Result<Option<PathBuf>, Buil
     return Err(BuildError::Dev(format!("--under {}: not a directory; a shell's project or the deploy tree `fsr bundle` writes", given.display())));
   }
   let root = if given.join("config").is_dir() || given.join("app.toml").is_file() { given.clone() } else { crate::serve::project_root(&given) };
-  Config::load(&root).map_err(|e| BuildError::Dev(format!("--under {}: {e}", given.display())))?;
+  Config::read(&root).map_err(|e| BuildError::Dev(format!("--under {}: {e}", given.display())))?;
   Ok(Some(root.canonicalize().unwrap_or(root)))
 }
 
@@ -610,7 +610,7 @@ fn shell_under(app: &Path, options: &DevOptions) -> Result<Option<PathBuf>, Buil
 /// The sites `shell`'s `[sites]` table mounts from a working tree, `version = "path"`, by name with each one's app directory. A site mounted by version is already packed and is not listed.
 pub fn path_sites(shell: &Path) -> Vec<(String, PathBuf)> {
   let root = crate::serve::project_root(shell);
-  let Ok(config) = Config::load(&root) else { return Vec::new() };
+  let Ok(config) = Config::read(&root) else { return Vec::new() };
   let resolved = match snapfire_fsr_sites::resolve(&config) {
     Ok(resolved) => resolved,
     Err(e) => {
@@ -621,7 +621,7 @@ pub fn path_sites(shell: &Path) -> Vec<(String, PathBuf)> {
   resolved
     .into_iter()
     .filter(|site| site.version == "path")
-    .filter_map(|site| match Config::load(&site.artifact) {
+    .filter_map(|site| match Config::read(&site.artifact) {
       Ok(config) => Some((site.name, config.app)),
       Err(e) => {
         eprintln!("site {} not built: {e}", site.name);
@@ -1577,7 +1577,7 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
   let mut _looks: Option<snapfire_fsr_host::window::Looks> = None;
   #[cfg(feature = "desktop")]
   if let Some((window, _, attended)) = window {
-    let config = Config::load(&crate::serve::project_root(&project.shell().dir)).map_err(|e| BuildError::Dev(format!("dev: {e}")))?;
+    let config = Config::read(&crate::serve::project_root(&project.shell().dir)).map_err(|e| BuildError::Dev(format!("dev: {e}")))?;
     let mut stop = tx.clone();
     window.on_close(move || {
       let _ = stop.send(Msg::Stop);
@@ -1622,7 +1622,7 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
   let attended = false;
   #[cfg(unix)]
   if !attended {
-    if let Ok(config) = Config::load(&crate::serve::project_root(&project.shell().dir)) {
+    if let Ok(config) = Config::read(&crate::serve::project_root(&project.shell().dir)) {
       server.take_handoffs(&config.server.listen);
     }
   }

@@ -73,7 +73,7 @@ impl Typecheck {
   pub fn beside(app: &Path) -> Self {
     let mut options = Self { enabled: true, ..Self::default() };
     let root = crate::serve::project_root(app);
-    let Ok(config) = snapfire_fsr_host::config::Config::load(&root) else { return options };
+    let Ok(config) = snapfire_fsr_host::config::Config::read(&root) else { return options };
     if let Some(section) = &config.typecheck {
       options.enabled = section.enabled.unwrap_or(true);
       options.version = section.version.clone();
@@ -228,7 +228,7 @@ fn report(child: Child) -> Result<Checked, BuildError> {
 /// Records the checker's default TypeScript version in the configuration beside `app` when its `[typecheck]` names none. `None` when a version is named, the project has no TOML configuration or no checker answers.
 pub fn pin(app: &Path, checker: Option<&Path>) -> Result<Option<(PathBuf, String)>, BuildError> {
   let root = crate::serve::project_root(app);
-  let Ok(config) = snapfire_fsr_host::config::Config::load(&root) else { return Ok(None) };
+  let Ok(config) = snapfire_fsr_host::config::Config::read(&root) else { return Ok(None) };
   if config.typecheck.as_ref().is_some_and(|section| section.version.is_some()) {
     return Ok(None);
   }

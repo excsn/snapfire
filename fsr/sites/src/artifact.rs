@@ -90,7 +90,7 @@ pub struct Listing {
 impl Listing {
   /// The listing of the artifact at `dir`, read through its own configuration.
   pub fn of(dir: &Path) -> Result<Self, ArtifactError> {
-    let config = Config::load(dir)?;
+    let config = Config::read(dir)?;
     Self::of_config(dir, &config)
   }
 
@@ -195,7 +195,7 @@ pub struct Manifest {
 impl Manifest {
   /// The manifest for the artifact at `dir` released as `version`.
   pub fn of(dir: &Path, version: &str) -> Result<Self, ArtifactError> {
-    let config = Config::load(dir)?;
+    let config = Config::read(dir)?;
     let rows = crate::layout::layout(dir, &config)?.rows()?;
     Self::of_rows(dir, version, &config, &rows)
   }
@@ -354,7 +354,7 @@ pub fn pack(dir: &Path, version: &str, out: &Path) -> Result<Manifest, ArtifactE
 
 /// `pack`, with the manifest signed by `signer` when given.
 pub fn pack_signed(dir: &Path, version: &str, out: &Path, signer: Option<&crate::sign::Signer>) -> Result<Manifest, ArtifactError> {
-  let config = Config::load(dir)?;
+  let config = Config::read(dir)?;
   let rows = crate::layout::layout(dir, &config)?.rows()?;
   let mut manifest = Manifest::of_rows(dir, version, &config, &rows)?;
   if let Some(signer) = signer {

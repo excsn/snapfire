@@ -312,7 +312,7 @@ fn page_host(
   current: Arc<AtomicU32>,
 ) -> Result<Option<Arc<Host>>, BuildError> {
   let root = serve::project_root(app);
-  let config = match Config::load(&root) {
+  let config = match Config::read(&root) {
     Ok(config) => config,
     Err(HostError::NoConfig(_)) => return Ok(None),
     Err(e) => return Err(BuildError::Dev(format!("{}: {e}", root.display()))),

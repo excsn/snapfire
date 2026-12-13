@@ -584,7 +584,7 @@ pub struct Packaged {
 /// the Info.plist and the icon into `<out>/<name>.app`, signed.
 pub fn run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError> {
   let root = project_root(app);
-  let config = Config::load(&root).map_err(|e| BuildError::Bundle(e.to_string()))?;
+  let config = Config::read(&root).map_err(|e| BuildError::Bundle(e.to_string()))?;
   let out = options.out.clone().unwrap_or_else(|| root.join(OUT));
   std::fs::create_dir_all(&out).map_err(|e| BuildError::Io(out.clone(), e))?;
   let section = config.desktop.clone().unwrap_or_default();

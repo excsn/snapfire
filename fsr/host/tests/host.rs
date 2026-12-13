@@ -6140,6 +6140,47 @@ mod secrets {
     builder.build().unwrap();
   }
 
+  /// `app_dir` with `[session] key` sealed to a new group key under `name`, and the group's opening key.
+  fn sealed_dir(name: &str) -> (PathBuf, fibre_crypt::seal::OpeningKey) {
+    let group = fibre_crypt::seal::OpeningKey::generate().unwrap();
+    let sealed = group.sealing_key().seal(b"c5encval", b"sealed-key").unwrap();
+    let value = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, sealed);
+    let dir = app_dir();
+    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+    std::fs::write(dir.join("app.toml"), toml.replace("key = \"test-key\"", &format!(r#"key = {{ ".c5encval" = ["x25519_mlkem768", "{name}", "{value}"] }}"#))).unwrap();
+    (dir, group)
+  }
+
+  #[test]
+  fn a_value_sealed_to_a_group_key_opens_with_the_key_file_beside_it() {
+    let (dir, group) = sealed_dir("group");
+    std::fs::create_dir_all(dir.join("private_keys")).unwrap();
+    std::fs::write(dir.join("private_keys/group.txt"), group.to_text().as_bytes()).unwrap();
+    let builder = Host::from(dir.join("app.toml")).unwrap();
+    assert_eq!(builder.config().session.key.as_ref().map(snapfire_fsr_host::config::Secret::expose), Some("sealed-key"));
+  }
+
+  #[test]
+  fn a_value_sealed_to_a_group_key_opens_with_the_key_in_the_environment() {
+    let (dir, group) = sealed_dir("fleet");
+    let seeds = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, group.to_text().strip_prefix(fibre_crypt::seal::SECRET_PREFIX).unwrap()).unwrap();
+    unsafe { std::env::set_var("C5_SECRETKEY_FLEET", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, seeds)) };
+    let builder = Host::from(dir.join("app.toml")).unwrap();
+    assert_eq!(builder.config().session.key.as_ref().map(snapfire_fsr_host::config::Secret::expose), Some("sealed-key"));
+  }
+
+  #[test]
+  fn a_value_sealed_to_another_group_fails_the_load() {
+    let (dir, _) = sealed_dir("group");
+    std::fs::create_dir_all(dir.join("private_keys")).unwrap();
+    std::fs::write(dir.join("private_keys/group.txt"), fibre_crypt::seal::OpeningKey::generate().unwrap().to_text().as_bytes()).unwrap();
+    let err = match Host::from(dir.join("app.toml")) {
+      Ok(_) => panic!("loaded with the wrong key"),
+      Err(e) => e.to_string(),
+    };
+    assert!(err.contains("session.key") && err.contains("decrypt"), "{err}");
+  }
+
   #[test]
   fn a_value_with_no_key_to_decrypt_it_fails_the_load() {
     let dir = encrypted_dir();

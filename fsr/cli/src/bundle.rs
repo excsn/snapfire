@@ -46,7 +46,7 @@ pub fn run(app: &Path, out: &Path) -> Result<Bundled, BuildError> {
 /// it; `check` is false only for a caller that means to bundle anyway.
 pub fn run_checked(app: &Path, out: &Path, check: bool) -> Result<Bundled, BuildError> {
   let root = project_root(app);
-  let config = Config::load(&root).map_err(|e| BuildError::Bundle(e.to_string()))?;
+  let config = Config::read(&root).map_err(|e| BuildError::Bundle(e.to_string()))?;
 
   if check {
     let report = crate::doctor::run(&root).map_err(|e| BuildError::Bundle(e.to_string()))?;

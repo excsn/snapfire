@@ -159,7 +159,7 @@ How an artifact is read: the path, the deployment, extra files and how secrets d
 * `deployment(self, deployment: Deployment) -> Self`: the deployment to read, in place of the environment's.
 * `extra(self, path: impl AsRef<Path>) -> Self`: one more file after the overlays, as `Located::extra`.
 * `secrets<F>(self, f: F) -> Self where F: Fn(&mut SecretOptions) + Send + Sync + 'static`: adjusts c5store's `SecretOptions` after the defaults are set. `SecretOptions` is re-exported from `config`.
-  * The defaults register the `base64` and `ecies_x25519` decryptors.
+  * The defaults register the `base64`, `ecies_x25519` and `x25519_mlkem768` decryptors. `x25519_mlkem768` (`config::SEALED_DECRYPTOR`) is `config::SealedDecryptor`: it opens a value fibre_crypt sealed to a group's key under the context `c5encval` (`config::SEALED_CONTEXT`). Its key is the group's opening key, in its text form as a key file holds it or as its 96 seed bytes. `fsr secrets` writes both.
   * `secret_keys_path` is `private_keys` beside the configuration files when that directory exists (`config/private_keys` in the stock layout). The name is `config::PRIVATE_KEYS`.
   * `load_secret_keys_from_env` is on: `C5_SECRETKEY_<name>` holds a base64 key under the lowercased `<name>`.
 * `keep_undecrypted(self, keep: bool) -> Self`: a `session.key` or secret value this process cannot decrypt is listed in `Config::undecrypted` instead of refused. The host never loads this way.
@@ -193,6 +193,7 @@ The configuration the host reads.
 * `shell_vendor`: the shell's `app/vendor/`, when `[site] shell` names a `generated/shell.json` beside one. A host built from this configuration serves it at `/static/js/vendor`. A mount never reads it.
 * `favicon`: the static path `/favicon.ico` is answered from, `<icons route>/favicon.ico`, when the icons directory holds that file.
 * `Config::load(path: impl AsRef<Path>) -> Result<Config, HostError>`: `Loader::at(path).config()`.
+* `Config::read(path: impl AsRef<Path>) -> Result<Config, HostError>`: `Loader::at(path).keep_undecrypted(true).config()`, the configuration as a build, a pack or a command reading its settings takes it. A secret this process cannot decrypt is listed in `undecrypted`, since none of them reads a secret's value. A host that serves loads with `load`.
 * `Config::from_store_at<S: C5Store>(store: &S, root: impl AsRef<Path>) -> Result<Config, HostError>`: the configuration over a store the caller loaded, with `root` as the project root. Reads no configuration file.
 * `Config::from_store<S: C5Store>(store: &S, located: Located) -> Result<Config, HostError>`: `from_store_at` over `located.root`. `located.sources` is kept as `sources` and is the path its errors report.
   * Reads the sections in `host_sections()` and lists any other top-level key in `ignored`.
