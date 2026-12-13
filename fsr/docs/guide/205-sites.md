@@ -248,6 +248,29 @@ APP_ENV=standalone C5_SESSION__KEY=... fsr serve app
 
 Moving the shell is the same as moving a site. Install the new version, point the row at it and send `SIGHUP`. With `[shell] poll` set, the process notices the move without the signal. A bare `artifact = "portal"` with `[shell] table` takes its version from the table, a path or a URL, like `[sites] table`. The process builds the new shell with the site mounted, runs the site's probes and swaps the tables in place. A request in flight finishes on the old ones and the listener stays open. A shell that is refused leaves the running one serving and the log line names why.
 
+## Signing an artifact
+
+A publisher signs what it packs and the receiving side lists the keys it trusts. A shell trusts keys per site and a site's process trusts keys for its shell.
+
+```sh
+fsr sites keygen publisher.key
+fsr sites pack . --version 2.0.0 --sign publisher.key
+```
+
+`keygen` writes the private key readable by its owner only. It prints the public key, `ed25519-mldsa65:<base64>`, about 2,650 characters. A signature is an Ed25519 signature and an ML-DSA-65 signature (FIPS 204) together and is accepted only when both verify, so it stays sound if either algorithm is broken, by a quantum computer or otherwise. Keep the private key where the build signs, such as a CI secret. The signature covers the artifact's kind, name, version and content hash, so one signature covers every file and cannot vouch for another version.
+
+```toml
+[sites]
+root = "deploy/sites"
+require_signed = true
+
+[sites.billing]
+artifact = "billing@2.0.0"
+trust = ["ed25519-mldsa65:<the public key keygen printed>"]
+```
+
+A site's process puts `trust` and `require_signed` on its `[shell]` row. `fsr sites install` checks the archive before it unpacks anything. The host checks again whenever it resolves the artifact, at boot and on every reload or swap. With `require_signed` an unsigned artifact or one signed by a key not in `trust` is refused, naming the package, the version and the key. Without it an unsigned artifact is allowed. A signature that does not match its content is always refused. A refused reload leaves the running version serving.
+
 ## Checking a site before it swaps in
 
 Every boot check runs on a reload, but none of them runs a loader, so a release whose loader fails on every request passed the swap and failed per request. A reload a deploy drives now renders the candidate first. The shell does part of it unasked: every source it can warm is loaded and every route that reads nothing of the request is rendered, a pattern with a parameter once per set its `paths` export returns. A backend that is down, a timeout or a crash refuses the candidate; a page that answers `not_found` or `unauthorized` to an anonymous visitor is answering and passes.

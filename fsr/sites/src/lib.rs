@@ -14,9 +14,10 @@ pub mod artifact;
 pub mod install;
 pub mod layout;
 pub mod serve;
+pub mod sign;
 pub mod table;
 
-pub use artifact::{pack, parts, unpack, ArtifactError, Entry, Listing, Manifest, FORMAT, OLDEST_READABLE};
+pub use artifact::{pack, pack_signed, parts, unpack, ArtifactError, Entry, Listing, Manifest, FORMAT, OLDEST_READABLE};
 pub use layout::{layout, Layout, LayoutError, Placement, Row, Source};
 pub use table::{table_of, TableRow};
 pub use install::{ArchiveStore, Cache, InstallError, Installed, Store, TarStore};
@@ -88,6 +89,7 @@ pub fn resolve(config: &Config) -> Result<Vec<Resolved>, SitesError> {
         });
       }
     }
+    sign::check(&artifact, &hash, &mount.trust, section.require_signed).map_err(|message| SitesError::Artifact { name: name.clone(), message })?;
     out.push(Resolved {
       name: name.clone(),
       artifact,
@@ -409,6 +411,7 @@ fn shell_of(config: &Config) -> Result<PathBuf, SitesError> {
       return Err(refused(format!("hash {hash} at {}, pinned {pinned}", dir.display())));
     }
   }
+  sign::check(&dir, &hash, &shell.trust, shell.require_signed).map_err(refused)?;
   Ok(dir)
 }
 

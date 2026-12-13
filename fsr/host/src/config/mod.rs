@@ -412,6 +412,8 @@ pub struct SitesSection {
   /// the hash, of each site whose row names it bare. It lives apart from this
   /// configuration, so moving a site rereads the table and never the shell.
   pub table: Option<String>,
+  /// Refuse a site whose artifact carries no signature by a key its row trusts.
+  pub require_signed: bool,
   pub mounts: BTreeMap<String, MountConfig>,
 }
 
@@ -433,6 +435,12 @@ pub struct ShellSection {
   /// Where a version the cache under `root` lacks is fetched from, read like `[sites] store`.
   #[serde(default)]
   pub store: Option<String>,
+  /// The public keys, `ed25519-mldsa65:<base64>`, whose signature on the shell this process accepts.
+  #[serde(default)]
+  pub trust: Vec<String>,
+  /// Refuse a shell that carries no signature by a key in `trust`.
+  #[serde(default)]
+  pub require_signed: bool,
 }
 
 /// `[sites.<name>]`: `artifact`, `name@version` under the root or a path,
@@ -448,11 +456,14 @@ pub struct MountConfig {
   pub hash: Option<String>,
   #[serde(default)]
   pub allow_engine: bool,
+  /// The public keys, `ed25519-mldsa65:<base64>`, whose signature this row accepts.
+  #[serde(default)]
+  pub trust: Vec<String>,
 }
 
 impl MountConfig {
   pub fn new(artifact: Option<String>, hash: Option<String>, allow_engine: bool) -> Self {
-    Self { artifact, hash, allow_engine }
+    Self { artifact, hash, allow_engine, trust: Vec::new() }
   }
 }
 
@@ -2173,7 +2184,7 @@ pub fn config_schema() -> serde_json::Value {
     ("shell", of::<ShellSection>(&mut generator)),
     ("sites", serde_json::json!({
       "type": "object",
-      "properties": { "root": { "type": "string" }, "poll": { "type": "string" }, "store": { "type": "string" }, "table": { "type": "string" } },
+      "properties": { "root": { "type": "string" }, "poll": { "type": "string" }, "store": { "type": "string" }, "table": { "type": "string" }, "require_signed": { "type": "boolean" } },
       "additionalProperties": of::<MountConfig>(&mut generator)
     })),
     ("public", public),

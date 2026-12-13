@@ -496,6 +496,14 @@ enum SitesCommand {
     /// The archive to write or the directory to write `<name>-<version>.tar.gz` into.
     #[arg(short = 'o', long)]
     out: Option<String>,
+    /// A private key file `fsr sites keygen` wrote, to sign the artifact with.
+    #[arg(long)]
+    sign: Option<PathBuf>,
+  },
+  /// Writes a new signing key and prints its public key.
+  Keygen {
+    /// The private key file to write.
+    out: PathBuf,
   },
   /// Unpacks an archive into a shell's site directory.
   Install {
@@ -1292,14 +1300,25 @@ fn run_sites(command: SitesCommand) -> ExitCode {
       }
       Err(e) => failed(e),
     },
-    SitesCommand::Pack { site_dir, version, out } => {
+    SitesCommand::Keygen { out } => match sites::keygen(&out) {
+      Ok(public) => {
+        println!("wrote     {}", out.display());
+        println!("public    {public}");
+        ExitCode::SUCCESS
+      }
+      Err(e) => failed(e),
+    },
+    SitesCommand::Pack { site_dir, version, out, sign } => {
       let Some(version) = version else {
         return refused("fsr sites pack needs --version <version>, the release this artifact is");
       };
-      match sites::pack(&site_dir, &version, out.as_deref().map(Path::new)) {
+      match sites::pack_signed(&site_dir, &version, out.as_deref().map(Path::new), sign.as_deref()) {
         Ok(packed) => {
           println!("packed    {} {}", packed.manifest.name, packed.manifest.version);
           println!("hash      {}", packed.manifest.hash);
+          for signed in &packed.manifest.signatures {
+            println!("signed    {}", signed.key);
+          }
           println!(
             "wrote     {} ({} of {} in {} files)",
             packed.out.display(),

@@ -397,6 +397,12 @@ pub struct Packed {
 /// `<name>-<version>.tar.gz` beside the site; an `out` that is a directory
 /// holds that file.
 pub fn pack(site: &Path, version: &str, out: Option<&Path>) -> Result<Packed, BuildError> {
+  pack_signed(site, version, out, None)
+}
+
+/// `pack`, with the manifest signed by the private key in the file `key` when given.
+pub fn pack_signed(site: &Path, version: &str, out: Option<&Path>, key: Option<&Path>) -> Result<Packed, BuildError> {
+  let signer = key.map(snapfire_fsr_sites::sign::Signer::from_file).transpose().map_err(BuildError::Sites)?;
   let hashed = hash(site)?;
   let file = format!("{}-{version}.tar.gz", hashed.name);
   let out = match out {
@@ -404,9 +410,24 @@ pub fn pack(site: &Path, version: &str, out: Option<&Path>) -> Result<Packed, Bu
     Some(path) => path.to_path_buf(),
     None => site.join(file),
   };
-  let manifest = snapfire_fsr_sites::pack(site, version, &out).map_err(|e| BuildError::Sites(e.to_string()))?;
+  let manifest = snapfire_fsr_sites::pack_signed(site, version, &out, signer.as_ref()).map_err(|e| BuildError::Sites(e.to_string()))?;
   let bytes = std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0);
   Ok(Packed { manifest, out, bytes, unpacked: hashed.bytes })
+}
+
+/// Writes a new signing key to `out`, readable by its owner only, and answers its public key, the text a receiving side lists in `trust`. Refuses a file that exists.
+pub fn keygen(out: &Path) -> Result<String, BuildError> {
+  if out.exists() {
+    return Err(BuildError::Sites(format!("{} exists; a key is never overwritten", out.display())));
+  }
+  let (private, signer) = snapfire_fsr_sites::sign::Signer::generate().map_err(BuildError::Sites)?;
+  let mut options = std::fs::OpenOptions::new();
+  options.write(true).create_new(true);
+  #[cfg(unix)]
+  std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+  let mut file = options.open(out).map_err(|e| BuildError::Sites(format!("{}: {e}", out.display())))?;
+  std::io::Write::write_all(&mut file, format!("{private}\n").as_bytes()).map_err(|e| BuildError::Sites(format!("{}: {e}", out.display())))?;
+  Ok(signer.public_key().to_owned())
 }
 
 /// Installs the packed artifact at `archive` into the shell's cache, which is
@@ -450,6 +471,14 @@ pub fn install(shell: &Path, archive: &Path, name: Option<&str>, keep: Option<us
     return Err(BuildError::Sites(format!("{} holds `{}` {}, which is {what}; {} installs into {into}", archive.display(), manifest.name, manifest.version, shell.display())));
   }
   let name = name.unwrap_or(&manifest.name).to_owned();
+  let (trust, required) = match &config.shell {
+    Some(row) => (row.trust.clone(), row.require_signed),
+    None => {
+      let section = config.sites.as_ref();
+      (section.and_then(|s| s.mounts.get(&name)).map(|m| m.trust.clone()).unwrap_or_default(), section.is_some_and(|s| s.require_signed))
+    }
+  };
+  snapfire_fsr_sites::sign::check_manifest(&manifest, &manifest.hash, &trust, required).map_err(|why| BuildError::Sites(format!("{}: {why}", archive.display())))?;
   let store = snapfire_fsr_sites::ArchiveStore::new(archive.to_path_buf());
   let cache = snapfire_fsr_sites::Cache::new(config.root.join(root));
   let installed = cache

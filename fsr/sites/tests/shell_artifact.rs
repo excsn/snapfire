@@ -216,3 +216,23 @@ fn a_development_key_and_an_encrypted_one_pack() {
   snapfire_fsr_sites::pack(&shell_dir, "1.0.0", &root.join("x.tar.gz")).unwrap_or_else(|e| panic!("{e}"));
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn a_site_s_process_requiring_signatures_takes_only_a_shell_signed_by_a_trusted_key() {
+  let root = dir("signed");
+  let shell_dir = shell(&root, "Portal");
+  let signer = snapfire_fsr_sites::sign::Signer::generate().unwrap().1;
+  let site_dir = site(&root, &format!("[shell]\nartifact = \"portal@1.0.0\"\nroot = \"shells\"\nrequire_signed = true\ntrust = [\"{}\"]\n", signer.public_key()));
+  publish(&shell_dir, "1.0.0", &site_dir);
+  let why = snapfire_fsr_sites::under_shell(&site_dir).err().map(|e| e.to_string()).unwrap_or_default();
+  assert!(why.contains("portal 1.0.0 is unsigned"), "{why}");
+
+  std::fs::remove_dir_all(site_dir.join("shells")).unwrap();
+  let archive = root.join("portal-signed.tar.gz");
+  snapfire_fsr_sites::pack_signed(&shell_dir, "1.0.0", &archive, Some(&signer)).unwrap();
+  let into = site_dir.join("shells/portal/1.0.0");
+  std::fs::create_dir_all(into.parent().unwrap()).unwrap();
+  snapfire_fsr_sites::unpack(&archive, &into).unwrap();
+  snapfire_fsr_sites::under_shell(&site_dir).unwrap_or_else(|e| panic!("{e}")).build().unwrap_or_else(|e| panic!("{e}"));
+  std::fs::remove_dir_all(&root).unwrap();
+}

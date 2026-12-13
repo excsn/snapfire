@@ -694,29 +694,32 @@ One `[[auth.methods]]` entry.
 
 `[sites]`: the sites a shell mounts.
 
-* `pub struct SitesSection { pub root: Option<String>, pub poll: Option<String>, pub store: Option<String>, pub table: Option<String>, pub mounts: BTreeMap<String, MountConfig> }`, `#[non_exhaustive]`.
+* `pub struct SitesSection { pub root: Option<String>, pub poll: Option<String>, pub store: Option<String>, pub table: Option<String>, pub require_signed: bool, pub mounts: BTreeMap<String, MountConfig> }`, `#[non_exhaustive]`.
+* `require_signed` (default false): refuse a site whose artifact carries no signature by a key its row trusts.
 * `root`: where `name@version` artifacts resolve. Required by a mount spelled that way and by `store`.
 * `poll`: a duration. Absent, nothing polls.
 * `store`: a directory of archives or an `http(s)` URL that `snapfire_fsr_sites` fetches a missing version from.
 * `table`: the deploy table, a path against the project root or an `http(s)` URL. A row whose `artifact` is a bare name takes its version from it, with its hash when the table gives one. Needs `root`.
-* `root`, `poll`, `store` and `table` cannot be mount names.
+* `root`, `poll`, `store`, `table` and `require_signed` cannot be mount names.
 
 ### MountConfig
 
 `[sites.<name>]`.
 
-* `pub struct MountConfig { pub artifact: Option<String>, pub hash: Option<String>, pub allow_engine: bool }`, `#[non_exhaustive]`.
+* `pub struct MountConfig { pub artifact: Option<String>, pub hash: Option<String>, pub allow_engine: bool, pub trust: Vec<String> }`, `#[non_exhaustive]`.
 * `MountConfig::new(artifact: Option<String>, hash: Option<String>, allow_engine: bool) -> Self`.
 * `artifact`: `name@version` under the root, a path against the project root or a bare name whose version `[sites] table` names. A bare name with no table is a path.
 * `hash`: pins the content hash.
 * `allow_engine`: admits an artifact with engine-owned rows.
+* `trust`: the public keys, `ed25519-mldsa65:<base64>`, whose signature this row accepts.
 * A row without `artifact` or with any other key is refused at load.
 
 ### ShellSection
 
 `[shell]`: the shell a site's own process runs under, as an artifact. `Config::shell` carries it. A site mounted in its shell's process and a shell have none.
 
-* `pub struct ShellSection { pub artifact: String, pub hash: Option<String>, pub root: Option<String>, pub table: Option<String>, pub poll: Option<String>, pub store: Option<String> }`, `#[non_exhaustive]`.
+* `pub struct ShellSection { pub artifact: String, pub hash: Option<String>, pub root: Option<String>, pub table: Option<String>, pub poll: Option<String>, pub store: Option<String>, pub trust: Vec<String>, pub require_signed: bool }`, `#[non_exhaustive]`.
+* `trust` and `require_signed`: as on a `[sites.<name>]` row and `[sites]`, for the shell.
 * `artifact`: `name@version` under `root`, a path against the project root or a bare name whose version `table` names.
 * `hash`: pins the content hash. A table row's hash pins it when this is absent.
 * `table`: a path against the project root or an `http(s)` URL, a TOML document of `[<name>] version, hash` like `[sites] table`.

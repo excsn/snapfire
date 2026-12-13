@@ -521,3 +521,26 @@ fn a_shell_install_pins_the_hash_in_the_file_that_holds_the_shell_row() {
   assert!(local.contains(&format!("hash = \"{}\"", done.installed.hash)), "{local}");
   assert!(!std::fs::read_to_string(site.join("config/app.toml")).unwrap().contains("hash"));
 }
+
+#[test]
+fn keygen_writes_a_key_once_and_a_signed_shell_installs_where_it_is_trusted() {
+  let (shell, site) = shell_and_site("keygen");
+  let key = shell.parent().unwrap().join("publisher.key");
+  let public = sites::keygen(&key).unwrap();
+  assert!(public.starts_with("ed25519-mldsa65:"));
+  assert!(sites::keygen(&key).unwrap_err().to_string().contains("never overwritten"));
+  #[cfg(unix)]
+  assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&key).unwrap().permissions()) & 0o777, 0o600);
+
+  let text = std::fs::read_to_string(site.join("app.toml")).unwrap();
+  std::fs::write(site.join("app.toml"), format!("{text}require_signed = true\ntrust = [\"{public}\"]\n")).unwrap();
+  let unsigned = sites::pack(&shell, "1.0.0", Some(&shell.parent().unwrap().to_path_buf())).unwrap();
+  let why = sites::install(&site, &unsigned.out, None, None, true, None).err().map(|e| e.to_string()).unwrap_or_default();
+  assert!(why.contains("unsigned"), "{why}");
+  assert!(!site.join("shells/portal/1.0.0").exists());
+
+  let signed = sites::pack_signed(&shell, "1.0.0", Some(&shell.parent().unwrap().to_path_buf()), Some(&key)).unwrap();
+  assert_eq!(signed.manifest.signatures.len(), 1);
+  sites::install(&site, &signed.out, None, None, true, None).unwrap_or_else(|e| panic!("{e}"));
+  assert!(site.join("shells/portal/1.0.0").is_dir());
+}

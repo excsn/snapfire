@@ -26,6 +26,8 @@ server = ["http", "snapfire_fsr_host/stock", "tokio/rt-multi-thread", "tokio/net
 snapfire_fsr_core.workspace = true
 snapfire_fsr_host.workspace = true
 flate2 = "1.1.10"
+fibre_crypt = { version = "0.1", path = "../../../fibre/crypt" }
+zeroize = "1"
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"

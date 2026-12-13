@@ -22,7 +22,11 @@ Resolves, hashes, installs, mounts and watches the `[sites]` table of a shell's 
   * [`identity`](#identity)
   * [`pack`](#pack)
   * [`unpack`](#unpack)
-* [4. Installing](#4-installing)
+* [4. Signing](#4-signing)
+  * [`Signer`](#signer)
+  * [`Signature`](#signature)
+  * [`check`](#check)
+* [5. Installing](#5-installing)
   * [`Store`](#store)
   * [`TarStore`](#tarstore)
   * [`ArchiveStore`](#archivestore)
@@ -31,31 +35,31 @@ Resolves, hashes, installs, mounts and watches the `[sites]` table of a shell's 
   * [`Installed`](#installed)
   * [`store_of`](#store_of)
   * [`fetch_missing`](#fetch_missing)
-* [5. Mounting](#5-mounting)
+* [6. Mounting](#6-mounting)
   * [`mount_all`](#mount_all)
   * [`mount_all_with`](#mount_all_with)
   * [`mountable`](#mountable)
   * [`mountable_with`](#mountable_with)
-* [6. Watching](#6-watching)
+* [7. Watching](#7-watching)
   * [`watch`](#watch)
   * [`reload`](#reload)
   * [`table_of`](#table_of)
   * [`poll_of`](#poll_of)
-* [7. A Site's Own Process](#7-a-sites-own-process)
+* [8. A Site's Own Process](#8-a-sites-own-process)
   * [`under_shell`](#under_shell)
   * [`reload_shell`](#reload_shell)
   * [`watch_shell`](#watch_shell)
   * [`shell_table_of`](#shell_table_of)
   * [`shell_poll_of`](#shell_poll_of)
   * [`shell_store_of`](#shell_store_of)
-* [8. Serving](#8-serving)
+* [9. Serving](#9-serving)
   * [`serve::project_root`](#serveproject_root)
   * [`serve::host_of`](#servehost_of)
   * [`serve::builder_with_mounts`](#servebuilder_with_mounts)
   * [`serve::listen`](#servelisten)
   * [`serve::own_listen`](#serveown_listen)
   * [`fsr-server`](#fsr-server)
-* [9. Error Handling](#9-error-handling)
+* [10. Error Handling](#10-error-handling)
   * [`SitesError`](#siteserror)
   * [`InstallError`](#installerror)
   * [`LayoutError`](#layouterror)
@@ -186,7 +190,31 @@ The `.snapfire-site.json` at an artifact's root. Constants in `artifact`, the tw
 * `unpack(archive: &Path, into: &Path) -> Result<Manifest, ArtifactError>`: `into` must not exist. The manifest is returned unverified.
 * Refuses an absolute entry, an entry containing `..` and an entry that is not a regular file, before writing anything.
 
-## 4. Installing
+## 4. Signing
+
+In module `sign`, on fibre_crypt's hybrid signature: Ed25519 beside ML-DSA-65, accepted only when both verify. A public key's text form is `ed25519-mldsa65:<base64>` (`PUBLIC_PREFIX`) and a private key's `ed25519-mldsa65-secret:<base64>` (`SECRET_PREFIX`). Signatures are made under the context `snapfire-artifact`.
+
+### Signer
+
+* `pub struct Signer`: a publisher's private key.
+* `Signer::generate() -> Result<(String, Signer), String>`: a new key with its private text form.
+* `Signer::from_text(text: &str) -> Result<Signer, String>` and `Signer::from_file(path: &Path) -> Result<Signer, String>`.
+* `public_key(&self) -> &str`: the text a receiving side lists in `trust`.
+* `sign(&self, manifest: &Manifest) -> Result<Signature, String>`: over the manifest's kind, name, version and hash. Deterministic.
+
+### Signature
+
+* `pub struct Signature { pub key: String, pub signature: String }`, `#[non_exhaustive]`, `Serialize`, `Deserialize`. `Manifest::signatures` holds them. An unsigned manifest writes no `signatures` field.
+* `pack_signed(dir: &Path, version: &str, out: &Path, signer: Option<&Signer>) -> Result<Manifest, ArtifactError>`, at the crate root: `pack` with the manifest signed.
+
+### check
+
+* `check(dir: &Path, hash: &str, trust: &[String], required: bool) -> Result<Option<String>, String>`: the artifact at `dir`, whose content hashes to `hash`. Answers the key that vouched for it, or `None` for an unsigned artifact allowed through.
+* `check_manifest(manifest: &Manifest, hash: &str, trust: &[String], required: bool) -> Result<Option<String>, String>`: the same over a manifest already read.
+* Every signature has to match the content whatever the policy. With `trust` set, one has to be by a listed key. With `required`, an unsigned artifact is refused and so is a signed one when `trust` is empty.
+* `resolve` runs it for every mount with the row's `trust` and `[sites] require_signed`. `under_shell` runs it with `[shell] trust` and `require_signed`.
+
+## 5. Installing
 
 Feature `http` adds `HttpStore`. Constants in `install`: `STAGING = ".staging"` is the staging directory under a cache root. `LOCK = ".lock"` is the cache's lock file. At the crate root: `STORE_HEADER_ENV = "FSR_SITES_STORE_HEADER"`.
 
@@ -254,7 +282,7 @@ Installed versions at `<root>/<name>/<version>`.
 
 * `fetch_missing(config: &Config, store: &dyn Store) -> Result<Vec<Installed>, SitesError>`: installs every `name@version` row the cache under `sites.root` lacks, with no sweep. Skips path rows and held versions. Empty without a `sites.root`. Does not check a pinned hash. A failure is `Artifact` naming the row.
 
-## 5. Mounting
+## 6. Mounting
 
 ### mount_all
 
@@ -273,7 +301,7 @@ Installed versions at `<root>/<name>/<version>`.
 
 * `mountable_with(builder: HostBuilder, store: Arc<dyn Store>) -> HostBuilder`: `mountable` over `mount_all_with(store)`.
 
-## 6. Watching
+## 7. Watching
 
 ### watch
 
@@ -295,9 +323,9 @@ Installed versions at `<root>/<name>/<version>`.
 
 * `poll_of(config: &Config) -> Option<Duration>`: `sites.poll`, parsed.
 
-## 7. A Site's Own Process
+## 8. A Site's Own Process
 
-A site with a `[shell]` row runs in a process of its own under a shell published as an artifact. `[shell]` takes `artifact`, `hash` as the pin, `root`, `table`, `poll` and `store`. `artifact` is `name@version` under `root`, a path against the project root or a bare name whose version `table` names. `table` is a path or a URL, read like `[sites] table`.
+A site with a `[shell]` row runs in a process of its own under a shell published as an artifact. `[shell]` takes `artifact`, `hash` as the pin, `root`, `table`, `poll`, `store`, `trust` and `require_signed`. `artifact` is `name@version` under `root`, a path against the project root or a bare name whose version `table` names. `table` is a path or a URL, read like `[sites] table`.
 
 ### under_shell
 
@@ -325,7 +353,7 @@ A site with a `[shell]` row runs in a process of its own under a shell published
 
 * `shell_store_of(config: &Config) -> Result<Option<Box<dyn Store>>, SitesError>`: the store `shell.store` names, built like `store_of` builds `[sites] store`, the `STORE_HEADER_ENV` header included.
 
-## 8. Serving
+## 9. Serving
 
 The stock host over an application with no crate of its own, in module `serve`. The crate root's `VERSION` is this crate's version.
 
@@ -360,7 +388,7 @@ The stock host over an application with no crate of its own, in module `serve`. 
 * `--help` or `-h` prints the usage line.
 * Exits with code 2 when `server.dev` is on, on an unknown flag or a second app directory and when the host fails to build or serve.
 
-## 9. Error Handling
+## 10. Error Handling
 
 ### SitesError
 
@@ -401,6 +429,7 @@ The stock host over an application with no crate of its own, in module `serve`. 
 * `Config(HostError)`: transparent.
 * `NotASite(PathBuf)`: the configuration has neither `[site]` nor `[app] name`.
 * `PlainSecrets(String)`: `pack` found a secret in plain text. The message names each file and key, never a value.
+* `Signing(String)`: `pack_signed` could not sign.
 * `Manifest { path: PathBuf, message: String }`
 * `Format(PathBuf, u32)`: a manifest format outside `OLDEST_READABLE` to `FORMAT`. The message names the range.
 * `Archive(PathBuf, String)`

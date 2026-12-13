@@ -49,6 +49,8 @@ pub enum ArtifactError {
   Manifest { path: PathBuf, message: String },
   #[error("plain text in a key that holds a secret, which an artifact never ships: {0}. Set it from its C5_ variable where the artifact runs, or write it as a `.c5encval` value; `config/development.toml` may hold it plain")]
   PlainSecrets(String),
+  #[error("signing failed: {0}")]
+  Signing(String),
   #[error("{0}: manifest format {1}, this build reads {OLDEST_READABLE} to {FORMAT}")]
   Format(PathBuf, u32),
   #[error("hash {found}, the manifest says {declared}")]
@@ -185,6 +187,9 @@ pub struct Manifest {
   pub at: String,
   pub hash: String,
   pub files: Vec<Entry>,
+  /// Signatures over the kind, name, version and hash. The manifest is outside the hash, so signing changes no file the hash covers.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub signatures: Vec<crate::sign::Signature>,
 }
 
 impl Manifest {
@@ -213,6 +218,7 @@ impl Manifest {
       at,
       hash: listing.hash(),
       files: listing.entries,
+      signatures: Vec::new(),
     })
   }
 
@@ -343,9 +349,17 @@ fn plain_secrets(rows: &[crate::layout::Row]) -> Result<(), ArtifactError> {
 /// archive root and returns the manifest. Entries carry no timestamp and no
 /// owner, so packing the same tree twice produces the same bytes.
 pub fn pack(dir: &Path, version: &str, out: &Path) -> Result<Manifest, ArtifactError> {
+  pack_signed(dir, version, out, None)
+}
+
+/// `pack`, with the manifest signed by `signer` when given.
+pub fn pack_signed(dir: &Path, version: &str, out: &Path, signer: Option<&crate::sign::Signer>) -> Result<Manifest, ArtifactError> {
   let config = Config::load(dir)?;
   let rows = crate::layout::layout(dir, &config)?.rows()?;
-  let manifest = Manifest::of_rows(dir, version, &config, &rows)?;
+  let mut manifest = Manifest::of_rows(dir, version, &config, &rows)?;
+  if let Some(signer) = signer {
+    manifest.signatures.push(signer.sign(&manifest).map_err(ArtifactError::Signing)?);
+  }
   plain_secrets(&rows)?;
   if let Some(parent) = out.parent() {
     if !parent.as_os_str().is_empty() {
