@@ -79,7 +79,7 @@ use futures_util::StreamExt;
 use futures_util::stream::BoxStream;
 use http::{HeaderValue, Method, Request, Response, StatusCode, header};
 use http_body_util::{BodyExt, StreamBody};
-use snapfire_fsr::{App, AppBuilder, BindError, IntoPlan, Owner, Report};
+use snapfire_fsr::{App, AppBuilder, IntoPlan, Owner, Report};
 #[cfg(feature = "auth")]
 use snapfire_fsr_auth::{Auth, AuthError, DevProvider, IdentityProvider, Start, Step};
 use snapfire_fsr_core::{Data, ModuleId, Node, Params, PlanNode, Value, ValueMap};
@@ -110,6 +110,7 @@ pub use config::{
 pub use actions::{IslandBody, IslandStep, island_body, island_step};
 pub use auth::referer_path;
 pub use builder::HostBuilder;
+pub use snapfire_fsr::BindError;
 pub use edge::{middleware_request, percent_decoded};
 pub use locale::{Locales, LocalesSection, Resolution};
 pub use mount::{collection_key, collections_of, Artifact, Mount};

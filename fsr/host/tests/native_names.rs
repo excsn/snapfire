@@ -56,6 +56,12 @@ fn a_native_module_answers_the_name_the_build_declares() {
   assert_eq!(WordList.name(), Some("word_list"));
 }
 
+#[test]
+fn a_native_module_answers_the_methods_a_body_may_call() {
+  assert_eq!(SizeCatalog.methods(), Some(&["list"][..]));
+  assert_eq!(WordList.methods(), Some(&["count"][..]));
+}
+
 #[tokio::test]
 async fn a_module_registered_without_a_name_answers_under_the_one_it_declares() {
   let host = Host::from(app().join("app.toml")).unwrap().native_module(Arc::new(SizeCatalog)).native_module(Arc::new(WordList)).build().unwrap();

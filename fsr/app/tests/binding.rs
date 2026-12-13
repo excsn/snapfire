@@ -580,3 +580,46 @@ fn a_page_the_build_could_not_lower_is_reported_at_boot_with_its_cause() {
   assert!(printed.contains("client    src/ui/Stars.tsx:2:17  `.slice()`, which is not a builtin\n          the builtins are `map`, `filter`, ...\n"), "{printed}");
   assert_eq!(printed.matches("`.slice()`").count(), 1, "one cause is stated once: {printed}");
 }
+
+/// Answers `set` and nothing else, the way a `#[native]` block declaring one method does.
+struct Text;
+
+impl snapfire_fsr_runtime::Native for Text {
+  fn call(&self, _method: &str, _args: ValueMap) -> snapfire_fsr_runtime::BoxFuture<'static, Result<snapfire_fsr_core::Value, snapfire_fsr_runtime::ServiceError>> {
+    Box::pin(async { Ok(snapfire_fsr_core::Value::Null) })
+  }
+
+  fn name(&self) -> Option<&'static str> {
+    Some("text")
+  }
+
+  fn methods(&self) -> Option<&'static [&'static str]> {
+    Some(&["set"])
+  }
+}
+
+const NATIVES: &str = "(plan 7)
+(action save lowered (body (ret (native text set))))
+";
+
+const OTHER_METHOD: &str = "(plan 7)
+(action save lowered (body (ret (native text show))))
+";
+
+#[test]
+fn a_plan_calling_a_native_module_nothing_registered_refuses_to_start() {
+  let err = App::from_manifest(NATIVES).unwrap().build().unwrap_err();
+  assert_eq!(err, BindError::UnknownNative { owner: "save".into(), module: "text".into() });
+  assert!(err.to_string().contains("`text`") && err.to_string().contains("save"), "{err}");
+}
+
+#[test]
+fn a_plan_calling_a_method_the_registered_module_lacks_refuses_to_start() {
+  let err = App::from_manifest(OTHER_METHOD).unwrap().native_module(Arc::new(Text)).build().unwrap_err();
+  assert_eq!(err, BindError::UnknownNativeMethod { owner: "save".into(), module: "text".into(), method: "show".into() });
+}
+
+#[test]
+fn a_plan_calling_a_registered_native_method_starts() {
+  App::from_manifest(NATIVES).unwrap().native_module(Arc::new(Text)).build().unwrap();
+}

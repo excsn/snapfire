@@ -55,6 +55,10 @@ pub enum BindError {
   NativeName { registered: String, declared: String },
   #[error("a module passed to `native_module` declares no name; `#[native]` gives one, or register it with `native(name, module)`")]
   NativeUnnamed,
+  #[error("`{owner}` calls native module `{module}`, which nothing registers; register it with `native_module` (a test host registers a stand-in)")]
+  UnknownNative { owner: String, module: String },
+  #[error("`{owner}` calls `{method}` on native module `{module}`, which declares no such method")]
+  UnknownNativeMethod { owner: String, module: String, method: String },
   #[error("handler `{0}` is lowered by the plan file and bound in Rust; mark the Rust one as an override")]
   HandlerClaimed(String),
   #[error("handler `{0}` is marked an override but the plan lowers no such handler")]
@@ -1032,8 +1036,8 @@ impl AppBuilder {
     let declared: Vec<String> = self.routes.plans().flat_map(declared_sources).collect();
 
     let check = |owner: &str, body: &snapfire_fsr_ir::Body| -> Result<(), BindError> {
-      match unknown_extension(body, &self.extensions) {
-        Some(name) => Err(BindError::UnknownExtension { owner: owner.to_owned(), name }),
+      match unanswered(owner, body, &self.extensions, &self.natives) {
+        Some(refused) => Err(refused),
         None => Ok(()),
       }
     };
@@ -1053,20 +1057,17 @@ impl AppBuilder {
     for (module, component) in &self.lowered_components {
       let mut found = None;
       component.visit(&mut |e| {
-        if let (None, Expr::Ext { module, name, .. }) = (&found, e) {
-          let key = format!("{module}.{name}");
-          if !self.extensions.contains(&key) {
-            found = Some(key);
-          }
+        if found.is_none() {
+          found = unanswered_call(module, e, &self.extensions, &self.natives);
         }
       });
       for handler in &component.handlers {
         if found.is_none() {
-          found = unknown_extension(&handler.body, &self.extensions);
+          found = unanswered(module, &handler.body, &self.extensions, &self.natives);
         }
       }
-      if let Some(name) = found {
-        return Err(BindError::UnknownExtension { owner: module.clone(), name });
+      if let Some(refused) = found {
+        return Err(refused);
       }
     }
     let derives = derive_order(std::mem::take(&mut self.derives));
@@ -1489,17 +1490,33 @@ impl AppBuilder {
 }
 
 /// The first extension `body` calls that `extensions` does not hold.
-fn unknown_extension(body: &snapfire_fsr_ir::Body, extensions: &Extensions) -> Option<String> {
+/// The first call in `body` that nothing registered answers.
+fn unanswered(owner: &str, body: &snapfire_fsr_ir::Body, extensions: &Extensions, natives: &snapfire_fsr_runtime::Natives) -> Option<BindError> {
   let mut found = None;
   body_visit(body, &mut |e| {
-    if let (None, Expr::Ext { module, name, .. }) = (&found, e) {
-      let key = format!("{module}.{name}");
-      if !extensions.contains(&key) {
-        found = Some(key);
-      }
+    if found.is_none() {
+      found = unanswered_call(owner, e, extensions, natives);
     }
   });
   found
+}
+
+/// `e` when it calls an extension, a native module or a native method that nothing registered.
+fn unanswered_call(owner: &str, e: &Expr, extensions: &Extensions, natives: &snapfire_fsr_runtime::Natives) -> Option<BindError> {
+  match e {
+    Expr::Ext { module, name, .. } => {
+      let key = format!("{module}.{name}");
+      (!extensions.contains(&key)).then(|| BindError::UnknownExtension { owner: owner.to_owned(), name: key })
+    }
+    Expr::NativeCall { module, method, .. } => match natives.get(module) {
+      None => Some(BindError::UnknownNative { owner: owner.to_owned(), module: module.clone() }),
+      Some(native) => native
+        .methods()
+        .filter(|declared| !declared.contains(&method.as_str()))
+        .map(|_| BindError::UnknownNativeMethod { owner: owner.to_owned(), module: module.clone(), method: method.clone() }),
+    },
+    _ => None,
+  }
 }
 
 /// A lowered middleware body as a handler on an interpreter with the standard

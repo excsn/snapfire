@@ -886,7 +886,8 @@ One module of the application's own Rust, reached from a body as `ctx.native.<na
 * `fn call(&self, method: &str, args: ValueMap) -> BoxFuture<'static, Result<Value, ServiceError>>`
 * `fn call_sync(&self, method: &str, args: ValueMap) -> Option<Result<Value, ServiceError>>`: a method the build read as `fn`, answered without a future. `None` for a method that is async or unknown. Defaults to `None`.
 * `fn name(&self) -> Option<&'static str>`: the name `fsr build` declares the module under, the struct's own in snake case or the one `#[native(name = "...")]` gives. Defaults to `None`.
-* `#[native]` from `snapfire_fsr_macros` implements all three from an `impl` block. Only the methods the block declares `pub` are reachable.
+* `fn methods(&self) -> Option<&'static [&'static str]>`: every method a body may call, by the name it calls it under. `AppBuilder::build` refuses a plan calling a method not listed. Defaults to `None`, which leaves the method unchecked.
+* `#[native]` from `snapfire_fsr_macros` implements all four from an `impl` block. Only the methods the block declares `pub` are reachable.
 
 ### Natives
 

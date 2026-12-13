@@ -183,7 +183,7 @@ Building:
 
 * `pub fn build(self) -> Result<App, BindError>`
   * A module passed to `native_module` must declare a name (`NativeUnnamed`). A module registered with `native` under a name other than the one it declares is refused (`NativeName`).
-  * Every body is checked for unknown extensions before anything binds (`UnknownExtension`).
+  * Every body and component is checked before anything binds. An extension nothing registers is `UnknownExtension`. A native module nothing registers is `UnknownNative`. A method the registered module's `Native::methods` does not list is `UnknownNativeMethod`. A test host registers a stand-in for each native its plan calls.
   * Binds every lowered source, action and handler not overridden. The lowered components bind under the IR evaluator.
   * A handler row with no body must be answered in Rust (`UnboundHandler`).
   * Every override must name something, every named source and declared action must be answered and every pattern must be one the matcher accepts.
@@ -303,6 +303,8 @@ What was bound. `Debug`, `Clone`, `Default`, `PartialEq`, `Eq`, `Display`. `#[no
 * `UnknownExtension { owner: String, name: String }`: a body or component `owner` calls extension `name` and neither the standard library nor an `extension` call registers it.
 * `NativeName { registered: String, declared: String }`: a native module that declares `declared` was registered as `registered`. The page's types and the tools name it `declared`.
 * `NativeUnnamed`: a module passed to `native_module` declares no name.
+* `UnknownNative { owner: String, module: String }`: the body or component `owner` calls native module `module`, which nothing registers.
+* `UnknownNativeMethod { owner: String, module: String, method: String }`: `owner` calls `method`, which the registered module's `Native::methods` does not list.
 * `HandlerClaimed(String)`: a handler lowered by the file and bound in Rust without an override. The string is `METHOD pattern`.
 * `HandlerOverridesNothing(String)`: a handler override the file has nothing for.
 * `UnboundHandler(String)`: a handler row with no body that no Rust handler answers.

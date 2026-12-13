@@ -91,21 +91,17 @@ fn skipped(example: &Path, config: &str) -> Option<&'static str> {
   if config.lines().any(|l| l.starts_with("[sites")) {
     return Some("a shell needs its site artifacts placed beside the tree");
   }
-  let mut stack = vec![example.join("src")];
-  while let Some(dir) = stack.pop() {
-    for path in std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()) {
-      if path.is_dir() {
-        stack.push(path);
-      } else if std::fs::read_to_string(&path).is_ok_and(|text| text.contains(".extension(")) {
-        return Some("its extensions are registered by the binary");
-      }
-    }
-  }
   None
 }
 
 /// The host booted from the configuration under `root` and `/` rendered by it.
-fn boot_and_render(root: &Path) -> (Result<(), String>, Result<(), String>) {
+/// Whether the host refused for an extension or a native module the application's own binary registers, which the stock host cannot.
+fn needs_its_binary(e: &snapfire_fsr_host::HostError) -> bool {
+  matches!(e, snapfire_fsr_host::HostError::Bind(snapfire_fsr_host::BindError::UnknownExtension { .. } | snapfire_fsr_host::BindError::UnknownNative { .. }))
+}
+
+/// Boots the stock host over `root` and renders `/`. `Ok(None)` when the host refused for something only the application's binary registers.
+fn boot_and_render(root: &Path) -> (Result<Option<String>, String>, Result<(), String>) {
   let host = Config::load(root)
     .map_err(|e| e.to_string())
     .map(|mut config| {
@@ -115,9 +111,14 @@ fn boot_and_render(root: &Path) -> (Result<(), String>, Result<(), String>) {
       config
     })
     .and_then(|config| Host::from_config(config).map_err(|e| e.to_string()))
-    .and_then(|builder| builder.build().map_err(|e| e.to_string()));
+    .and_then(|builder| match builder.build() {
+      Ok(host) => Ok(Ok(host)),
+      Err(e) if needs_its_binary(&e) => Ok(Err(e.to_string())),
+      Err(e) => Err(e.to_string()),
+    });
   let host = match host {
-    Ok(host) => host,
+    Ok(Ok(host)) => host,
+    Ok(Err(why)) => return (Ok(Some(why)), Err("not booted".to_owned())),
     Err(e) => return (Err(e), Err("not booted".to_owned())),
   };
   let rendered = tokio::runtime::Runtime::new()
@@ -125,7 +126,7 @@ fn boot_and_render(root: &Path) -> (Result<(), String>, Result<(), String>) {
     .block_on(host.render_to_string("/", RenderMode::Html, SessionCell::default()))
     .map(|_| ())
     .map_err(|e| e.to_string());
-  (Ok(()), rendered)
+  (Ok(None), rendered)
 }
 
 #[test]
@@ -203,9 +204,16 @@ fn every_example_builds_tests_and_boots_from_a_checkout() {
     }
 
     let (source_boot, source_render) = boot_and_render(project);
-    if let Err(e) = &source_boot {
-      failed.push(format!("{name}: did not boot from its sources: {e}"));
-      continue;
+    match &source_boot {
+      Err(e) => {
+        failed.push(format!("{name}: did not boot from its sources: {e}"));
+        continue;
+      }
+      Ok(Some(why)) => {
+        println!("{name}: not booted, its binary registers what the stock host lacks: {why}");
+        continue;
+      }
+      Ok(None) => {}
     }
     let tree = project.join("tree");
     if let Err(e) = bundle::run_checked(&app, &tree, false) {
@@ -215,7 +223,8 @@ fn every_example_builds_tests_and_boots_from_a_checkout() {
     let (tree_boot, tree_render) = boot_and_render(&tree);
     match (&tree_boot, &source_render, &tree_render) {
       (Err(e), _, _) => failed.push(format!("{name}: booted from its sources, not from its tree: {e}")),
-      (Ok(()), Ok(()), Err(e)) => failed.push(format!("{name}: rendered / from its sources, not from its tree: {e}")),
+      (Ok(Some(why)), _, _) => failed.push(format!("{name}: booted from its sources, not from its tree: {why}")),
+      (Ok(None), Ok(()), Err(e)) => failed.push(format!("{name}: rendered / from its sources, not from its tree: {e}")),
       _ => {
         booted += 1;
         println!("{name}: booted from its tree, / {}", if source_render.is_ok() { "rendered" } else { "unrendered from either" });

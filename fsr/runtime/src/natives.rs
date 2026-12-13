@@ -32,6 +32,11 @@ pub trait Native: Send + Sync {
   fn name(&self) -> Option<&'static str> {
     None
   }
+
+  /// Every method a body may call, by the name it calls it under. `#[native]` answers the block's `pub` methods. `None` for a module written without `#[native]`, which `build` then checks by name only.
+  fn methods(&self) -> Option<&'static [&'static str]> {
+    None
+  }
 }
 
 /// `ctx.native`. Empty unless the host registered something and an unbound

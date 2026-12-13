@@ -120,6 +120,7 @@ pub fn native(attr: TokenStream, item: TokenStream) -> TokenStream {
     }
   }
 
+  let wires: Vec<&String> = methods.iter().map(|m| &m.wire).collect();
   let clone = quote_spanned! {ty.span()=> <#ty as ::std::clone::Clone>::clone(self) };
   let state = quote_spanned! {ty.span()=> const _: fn() = || { fn needs<T: ::snapfire_fsr_runtime::CallState>() {} needs::<#ty>(); }; };
   let expanded = quote! {
@@ -160,6 +161,10 @@ pub fn native(attr: TokenStream, item: TokenStream) -> TokenStream {
 
       fn name(&self) -> ::std::option::Option<&'static str> {
         ::std::option::Option::Some(#module_name)
+      }
+
+      fn methods(&self) -> ::std::option::Option<&'static [&'static str]> {
+        ::std::option::Option::Some(&[#(#wires),*])
       }
     }
   };

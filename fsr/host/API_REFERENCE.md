@@ -1702,7 +1702,7 @@ Module `conformance`: hostile requests sent to every route a host answers before
 * `NoConfig(PathBuf)`: no configuration was found under the path.
 * `Sitemap(String)`: `refresh_sitemap` could not build the sitemap. The one held is kept.
 * `Value(String, String)`: a setting and the value that did not parse. A refused reload uses it with the reason.
-* `Bind(BindError)`, transparent.
+* `Bind(BindError)`, transparent. `BindError` is re-exported as `snapfire_fsr_host::BindError`, so a caller matches a refusal such as `UnknownNative` by its variant.
 * `Import { document: String, error: ImportError }`
 * `Transport(String, String)`: the client name and why its transport could not be built.
 * `Service(String, String)`: a `service` whose contract disagrees with the contracts directory. The second field is the duplicate the merge refused.

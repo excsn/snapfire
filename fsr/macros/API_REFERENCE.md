@@ -24,6 +24,7 @@ The attributes and the derive that give a lowered TypeScript body Rust to call.
 
 * `#[native]` on `impl Type { ... }`: emits the block unchanged and implements `snapfire_fsr_runtime::Native` for `Type`.
 * `#[native(name = "catalog")]`: the module's name. Without it the name is `Type` in snake case, `SizeCatalog` as `size_catalog`. `Native::name` answers it and `fsr build` writes it into `generated/native.d.ts` and `generated/tools.json`.
+* `Native::methods` answers the `pub` methods by the name a body calls them under.
 * `Native::call(&self, method, args: ValueMap) -> BoxFuture<'static, Result<Value, ServiceError>>` and `Native::call_sync(...) -> Option<Result<Value, ServiceError>>` dispatch on the method's name camelCased, `fetch_count` as `fetchCount`.
 * Each `pub` method is callable; any other is not. Every method takes `&self`.
 * Each argument is read from `args` under its parameter's name camelCased, through `snapfire_fsr_runtime::FromNativeValue`. The return value is encoded through `IntoNativeValue`; `()` answers `Value::Null`.
