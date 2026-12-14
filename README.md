@@ -32,6 +32,7 @@ fsr dev app
 | Types checked against a pinned TypeScript that it fetches and verifies | [SnapFire Typecheck](typecheck/README.md), the `snapfiretc` executable |
 | ESLint's rules over TypeScript, Vue, Svelte, Markdown and Tera | [snapfire_lint](lint/README.md), which `fsr lint` runs |
 | Tailwind CSS v4 built in Rust | [snapfire_tailwind](tailwind/README.md) |
+| JavaScript regular expressions on a server, with JavaScript's meaning and a bound on what one search costs | [snapfire_regex](regex/README.md), which FSR's server runs |
 | Image sizes and EXIF orientation, font families, weights and fallback metrics | [snapfire_media](media/README.md) |
 | Sitemaps that enforce every protocol limit when you build them | [snapfire_sitemap](sitemap/README.md) |
 | Tera templates with live reload inside an Actix application | [SnapFire Web](web/README.md), the `snapfire` crate |

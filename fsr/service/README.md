@@ -13,6 +13,8 @@ Application code calls a backend by service, method and arguments. It never name
 * **Interceptors** add the signed-in subject, a bearer token or a request id to each call on its way out.
 * A **transport** carries the call: in-process, over HTTP, over gRPC, to GraphQL or to canned mock answers.
 
+HTTP, GraphQL and gRPC to an `https` backend all go over TLS through `fibre_tls`, which agrees the hybrid post-quantum key exchange X25519MLKEM768 with a server that supports it.
+
 A contract is plain data. You can import one from an OpenAPI document, a `.proto` file or a GraphQL schema, build one in Rust or get one from `fsr build`, which reads the TypeScript schemas under `schemas/`. Contracts from several sources merge into one.
 
 Most applications configure their backends in `fsr`'s configuration and never touch this crate. Depend on it directly to write a backend in Rust, add an interceptor or wire services into your own host.
@@ -30,7 +32,7 @@ snapfire_fsr_service = "0"
 | Feature | Adds |
 | --- | --- |
 | `http` | `HttpTransport`. `Route` and the OpenAPI `import` need no feature |
-| `grpc` | `import_proto` and `GrpcTransport` |
+| `grpc` | `import_proto` and `GrpcTransport`, with TLS through `fibre_tls` |
 | `graphql` | `import_graphql` and `GraphqlTransport` |
 
 Without `grpc` or `graphql` the importers still compile and return an error naming the feature to turn on.
@@ -87,6 +89,7 @@ A call with a missing or mistyped argument fails before it reaches the transport
 | Reach a backend over HTTP | `HttpTransport`, `Route`, feature `http` |
 | Import an OpenAPI document | `import` |
 | Import a `.proto` and call its server over gRPC | `import_proto`, `GrpcTransport`, feature `grpc` |
+| Trust a private CA or present a client certificate | `TransportOptions::root_certificate`, `TransportOptions::identity`, then `with_options` on the transport |
 | Import a GraphQL schema and its operations | `import_graphql`, `GraphqlTransport`, feature `graphql` |
 | Merge contracts from several sources | `Contract::merge` |
 | Run the whole application with no backend | `MockTransport` |

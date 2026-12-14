@@ -38,7 +38,7 @@ Serving with hyper or axum needs no feature.
 | `auth` | off | `[auth]` and the `/auth/` routes: the `file` and `service` sign-in methods, several methods on one login page, a second factor and token refresh. Sessions, CSRF and token custody need no feature |
 | `oidc` | off | `provider = "oidc"`, sign-in against an OpenID Connect issuer. Turns on `auth` |
 | `passkey` | off | `provider = "passkey"`, WebAuthn passkeys. Turns on `auth` |
-| `tls` | off | `[server.tls]`: the listener terminates TLS itself and re-reads the certificate on a signal |
+| `tls` | off | `[server.tls]`: the listener terminates TLS itself through `fibre_tls` and re-reads the certificate on a signal. A client that offers the post-quantum hybrid X25519MLKEM768 agrees it |
 | `share_cards` | off | Card images such as `opengraph-image.tsx`, drawn on request and at prerender |
 | `tera` | off | `.tera` routes and layouts, rendered by the Tera evaluator |
 | `grpc` | off | `clients/<name>.proto` contracts, called over gRPC |
@@ -75,7 +75,7 @@ The host reads `config/app.toml` first. Then it reads one overlay file each for 
 | Start from a project root, its `config/` or one file | `Host::from`, `Host::from_cwd` |
 | Override a setting per deployment | `config/<RELEASE_ENV>.toml`, `config/<APP_ENV>.toml`, `config/<APP_REGION>.toml` or a variable such as `C5_SERVER__LISTEN` |
 | Load a configuration file the overlays do not cover | `Loader::at(root).extra(path)`, then `Host::from(loader)` |
-| Keep `session.key` or a bearer key out of the file in the clear | A `.c5encval` value with its key under `config/private_keys` or in `C5_SECRETKEY_<name>`. `Loader::secrets` changes how it decrypts |
+| Keep `session.key` or a bearer key out of the file in the clear | A `.c5encval` value with its key under `config/private_keys` or in `C5_SECRETKEY_<name>`. `fsr secrets seal` writes one sealed to a group key with X25519 beside ML-KEM-768, so a packed shell carries it closed. `Loader::secrets` changes how it decrypts |
 | Reload the application after a deploy | `Host::reload`. It rereads through the loader `Host::from` kept or calls the builder's `reloader` |
 | Rotate the session key without signing everyone out | `session.previous_keys` and a reload. From Rust, `HostBuilder::keyring` and `Keyring::rotate` |
 | Sign or encrypt the session cookie your own way | `HostBuilder::codec` with a `CookieCodec` |

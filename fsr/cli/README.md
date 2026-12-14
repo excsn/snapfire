@@ -34,7 +34,7 @@ The default features cover a web application. Add `--features desktop` for a nat
 | `grpc` | with `stock` | `clients/<name>.proto` contracts, imported at build and called over gRPC |
 | `graphql` | with `stock` | `clients/<name>.graphql` contracts |
 | `http` | with `stock` | OpenAPI contracts called over HTTP by the stock host |
-| `tls` | with `stock` | TLS in the stock host |
+| `tls` | with `stock` | TLS in the stock host, agreeing the post-quantum hybrid X25519MLKEM768 with a client that offers it |
 | `client-source-maps` | off | The browser client's source maps, with its TypeScript, served beside it so devtools show the client's source; about 1.3 MB |
 | `desktop` | off | Experimental. It turns `web` on. `fsr dev --desktop` and `fsr serve --desktop`: the application in a native window over the system webview, through `snapfire_fsr_desktop`. `fsr package`: a signed macOS app |
 | `terminal` | off | Experimental. `fsr dev --terminal`: the root page run in the terminal with Ink's elements and `useInput`, through `snapfire_fsr_terminal` and crossterm. Needs no `web`, so `--no-default-features --features terminal` is an `fsr` without Tera or MDX |
@@ -61,7 +61,8 @@ The default features cover a web application. Add `--features desktop` for a nat
 | `fsr bundle <app>` | Write the deploy tree, checked first |
 | `fsr package <app>` | Write a signed macOS app with the deploy tree inside, with the `desktop` feature |
 | `fsr census <app>...` | Count what the build refuses or leaves to the browser, by cause |
-| `fsr sites <cmd>` | Mount sites in a shell: `link`, `unlink`, `list`, `pack`, `install`, `pin`, `hash` and `reload` |
+| `fsr sites <cmd>` | Mount sites in a shell and ship their versions: `link`, `unlink`, `list`, `pack`, `install`, `pin`, `hash`, `keygen` and `reload` |
+| `fsr secrets <cmd>` | Make a group key with `keygen` and `seal` a configuration value to it, so a packed shell carries its secrets closed |
 | `fsr ir view <app> <id>` | Print what the server runs for one loader, action, handler or component |
 
 ## Common tasks
@@ -74,5 +75,8 @@ The default features cover a web application. Add `--features desktop` for a nat
 | Check a deployment's configuration before release | `fsr doctor app --runtime`, with `--env`, `--app-env` and `--region` for the ladder |
 | Give bodies typed `services` | a document under `app/clients/`: `.openapi.json`, `.proto` or `.graphql` |
 | Let one team's site mount under another's shell | `fsr new site --site --at /docs --into shell` or `fsr sites link shell site` |
+| Run a site in its own process under a published shell | `fsr sites pack shell --version 1.0.0`, then a `[shell]` row in the site and `fsr sites install` |
+| Sign what a team ships and trust only its key | `fsr sites keygen publisher.key`, `fsr sites pack --sign publisher.key` and `trust` on the row |
+| Ship a shell's session key and credentials inside its artifact | `fsr secrets keygen`, then `fsr secrets seal --to <key>.pub --into config/app.toml` |
 | Find why a component renders only in the browser | `fsr build app --verbose`, then `fsr ir view` |
 | Run the build from Rust | `build` and `write`, then read the `Report` |
