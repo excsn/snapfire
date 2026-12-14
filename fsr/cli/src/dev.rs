@@ -59,8 +59,10 @@ pub fn owns_build() -> bool {
   std::env::var_os(OWNS_BUILD).is_some_and(|v| !v.is_empty())
 }
 
-/// Batches in a row, each arriving while a build ran, in which one path changed before the loop
-/// takes it for a writer the build sets off and stops rebuilding on it.
+/// Batches in a row, each arriving while a build that ran a writer ran, in which one path changed
+/// before the loop takes it for that writer and stops rebuilding on it. A writer is a `[build]`
+/// program or the project's crate and the server it restarts; the build's own outputs land in
+/// [`IGNORED`] directories.
 const LOOP_LIMIT: u32 = 3;
 
 #[non_exhaustive]
@@ -1643,6 +1645,7 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
   let mut tracked: Vec<Tracked> = project.apps.iter().map(Tracked::new).collect();
   let mut seen = Seen::default();
   let mut loops = Loops::default();
+  let mut wrote = false;
   let mut want = Change::everything(project.apps.len());
   let mut declared: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
   let mut declared_watched: HashSet<PathBuf> = HashSet::new();
@@ -1660,6 +1663,7 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
         refusals.push(e.to_string());
         failed = true;
       }
+      wrote = !project.programs.before.is_empty() || !project.programs.after.is_empty() || (restart && project.cargo.is_some());
       let mut built = None;
       if !failed && restart {
         match project.cargo_build().and_then(|cargo| project.ask_linked(&cargo).map(|asked| (cargo, asked))) {
@@ -1776,9 +1780,9 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
     if !want.any() {
       continue;
     }
-    let looping = loops.looping(&want.counted, batch.queued);
+    let looping = loops.looping(&want.counted, batch.queued && wrote);
     if !looping.is_empty() {
-      eprintln!("dev: {} changed in each of the last {LOOP_LIMIT} builds, which each wrote it again; it rebuilds again once it changes while nothing is building", describe(&root, &looping));
+      eprintln!("dev: {} changed during each of the last {LOOP_LIMIT} builds, which ran [build] programs or the project's crate that may write it; it rebuilds again once it changes while nothing is building", describe(&root, &looping));
       let rest: Vec<PathBuf> = changed.iter().filter(|path| !looping.contains(path)).cloned().collect();
       want = project.classify(&rest, &inputs);
       if !want.any() {
@@ -1952,14 +1956,14 @@ fn report_types(checked: Option<&Checked>, verbose: bool) {
   }
 }
 
-/// How many batches in a row, each arriving while a build ran, changed each path. A path a build
-/// writes differently every time keeps counting up; an edit is another path or arrives while the
-/// loop waits, which starts its count over.
+/// How many batches in a row, each arriving while a build that ran a writer ran, changed each path.
+/// A path a writer rewrites differently every time keeps counting up; an edit is another path or
+/// arrives while the loop waits or behind a build that ran no writer, which starts its count over.
 #[derive(Default)]
 struct Loops(HashMap<PathBuf, u32>);
 
 impl Loops {
-  /// Counts `changed`, a batch the loop took `queued` behind a build or not, and answers the paths
+  /// Counts `changed`, a batch the loop took `queued` behind a build that ran a writer or not, and answers the paths
   /// that have now changed in [`LOOP_LIMIT`] such batches in a row.
   fn looping(&mut self, changed: &[PathBuf], queued: bool) -> Vec<PathBuf> {
     if !queued {
