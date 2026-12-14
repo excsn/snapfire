@@ -11,7 +11,7 @@ license = { workspace = true }
 async-trait = "0.1"
 fibre = "0.7"
 parking_lot = "0.13"
-plaza = "^0.7"
+plaza = "^0.8"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 serde = { version = "1", features = ["derive"] }
 snapfire_fsr_core = { path = "../../core" }
@@ -22,7 +22,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync"] }
 
 [dev-dependencies]
 bytes = "1"
-plaza = "^0.7"
+plaza = "^0.8"
 futures = "0.3"
 http = "1"
 http-body-util = "0.1"

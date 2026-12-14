@@ -450,7 +450,7 @@ pub(super) fn functions_only(e: &js::Expression) -> bool {
   !obj.properties.is_empty()
     && obj.properties.iter().all(|prop| match prop {
       js::ObjectPropertyKind::ObjectProperty(p) => matches!(crate::syntax::prop_of(p), crate::syntax::Prop::KeyValue(kv) if matches!(crate::meaning::bare(&kv.value), js::Expression::ArrowFunctionExpression(_) | js::Expression::FunctionExpression(_))),
-      js::ObjectPropertyKind::SpreadProperty(_) => false,
+      js::ObjectPropertyKind::MethodProperty(_) | js::ObjectPropertyKind::SpreadProperty(_) => false,
     })
 }
 

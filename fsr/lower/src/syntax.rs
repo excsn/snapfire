@@ -140,31 +140,44 @@ pub(crate) enum Prop<'a> {
   /// `{ key: value }`, and a method the module's methods pass rewrote to one.
   KeyValue(&'a js::ObjectProperty<'a>),
   /// `{ get key() {} }`.
-  Getter(&'a js::ObjectProperty<'a>),
+  Getter(&'a js::ObjectMethodProperty<'a>),
   /// `{ set key(v) {} }`.
-  Setter(&'a js::ObjectProperty<'a>),
+  Setter(&'a js::ObjectMethodProperty<'a>),
   /// `{ key() {} }` in an expression parsed after the module.
-  Method(&'a js::ObjectProperty<'a>),
+  Method(&'a js::ObjectMethodProperty<'a>),
 }
 
 impl<'a> Prop<'a> {
   pub(crate) fn span(self) -> Span {
     match self {
       Prop::Shorthand(id) => id.span,
-      Prop::KeyValue(p) | Prop::Getter(p) | Prop::Setter(p) | Prop::Method(p) => p.span,
+      Prop::KeyValue(p) => p.span,
+      Prop::Getter(m) | Prop::Setter(m) | Prop::Method(m) => m.span,
     }
   }
 }
 
 pub(crate) fn prop_of<'a>(p: &'a js::ObjectProperty<'a>) -> Prop<'a> {
-  match p.kind {
-    js::PropertyKind::Get => Prop::Getter(p),
-    js::PropertyKind::Set => Prop::Setter(p),
-    js::PropertyKind::Init if p.method => Prop::Method(p),
-    js::PropertyKind::Init => match (&p.value, p.shorthand) {
-      (js::Expression::Identifier(id), true) => Prop::Shorthand(id),
-      _ => Prop::KeyValue(p),
-    },
+  match (&p.value, p.shorthand) {
+    (js::Expression::Identifier(id), true) => Prop::Shorthand(id),
+    _ => Prop::KeyValue(p),
+  }
+}
+
+pub(crate) fn method_prop_of<'a>(m: &'a js::ObjectMethodProperty<'a>) -> Prop<'a> {
+  match m.kind {
+    js::ObjectMethodKind::Get => Prop::Getter(m),
+    js::ObjectMethodKind::Set => Prop::Setter(m),
+    js::ObjectMethodKind::Method => Prop::Method(m),
+  }
+}
+
+/// An object literal entry as a [`Prop`]; `None` for a spread.
+pub(crate) fn entry_prop<'a>(entry: &'a js::ObjectPropertyKind<'a>) -> Option<Prop<'a>> {
+  match entry {
+    js::ObjectPropertyKind::ObjectProperty(p) => Some(prop_of(p)),
+    js::ObjectPropertyKind::MethodProperty(m) => Some(method_prop_of(m)),
+    js::ObjectPropertyKind::SpreadProperty(_) => None,
   }
 }
 
@@ -225,7 +238,7 @@ pub(crate) enum Elem<'a> {
 
 /// The elements of an array pattern in order, a hole as `None`, the rest last.
 pub(crate) fn pat_elems<'a>(array: &'a js::ArrayPattern<'a>) -> Vec<Option<Elem<'a>>> {
-  let mut out: Vec<Option<Elem<'a>>> = array.elements.iter().map(|e| e.as_ref().map(Elem::Pat)).collect();
+  let mut out: Vec<Option<Elem<'a>>> = array.elements.iter().map(|e| e.as_binding_pattern().map(Elem::Pat)).collect();
   if let Some(rest) = &array.rest {
     out.push(Some(Elem::Rest(rest)));
   }
@@ -382,13 +395,6 @@ pub(crate) fn is_spread(a: &js::Argument) -> bool {
 }
 
 /// The function a method property holds: `key() {}`, or `key: function () {}` once rewritten.
-pub(crate) fn method_function<'a>(p: &'a js::ObjectProperty<'a>) -> Option<&'a js::Function<'a>> {
-  match &p.value {
-    js::Expression::FunctionExpression(f) => Some(f),
-    _ => None,
-  }
-}
-
 /// The binding pattern a destructuring assignment's target writes, `{ a, b: [c] }` of `({ a, b: [c] } = v)`; `None` for a target that writes a member.
 pub(crate) fn target_pattern<'a>(b: Build<'a>, target: &js::AssignmentTargetPattern<'_>) -> Option<js::BindingPattern<'a>> {
   let ast = b.ast();
@@ -422,9 +428,9 @@ pub(crate) fn target_pattern<'a>(b: Build<'a>, target: &js::AssignmentTargetPatt
     js::AssignmentTargetPattern::ArrayAssignmentTarget(a) => {
       let mut elements = Vec::new();
       for element in &a.elements {
-        elements.push(match element {
-          Some(element) => Some(maybe_default(b, element)?),
-          None => None,
+        elements.push(match element.as_assignment_target_maybe_default() {
+          Some(element) => js::ArrayPatternElement::from(maybe_default(b, element)?),
+          None => js::ArrayPatternElement::new_elision(element.span(), &ast),
         });
       }
       let rest = match &a.rest {
@@ -499,7 +505,7 @@ pub(crate) fn split_targets<'a>(b: Build<'a>, scope: &crate::scope::Scope, assig
   let value = match pattern {
     js::AssignmentTargetPattern::ArrayAssignmentTarget(array) => {
       for (at, element) in array.elements.iter().enumerate() {
-        let Some(element) = element else { continue };
+        let Some(element) = element.as_assignment_target_maybe_default() else { continue };
         out.push(write(element, &|| js::Expression::new_computed_member_expression(span, held(), b.number(at as f64, span), false, &ast))?);
       }
       if let Some(rest) = &array.rest {

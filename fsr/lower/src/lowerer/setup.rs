@@ -652,7 +652,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
   pub(crate) fn note_methods(&mut self, decl: &js::VariableDeclarator) {
     let (js::BindingPattern::BindingIdentifier(name), Some(js::Expression::ObjectExpression(object))) = (&decl.id, decl.init.as_ref().map(crate::meaning::bare)) else { return };
     let fields: Vec<String> = object.properties.iter().filter_map(|prop| match prop {
-      js::ObjectPropertyKind::ObjectProperty(prop) => match crate::syntax::prop_of(prop) {
+      object_entry @ (js::ObjectPropertyKind::ObjectProperty(_) | js::ObjectPropertyKind::MethodProperty(_)) => match crate::syntax::entry_prop(object_entry).expect("an entry other than a spread") {
         crate::syntax::Prop::KeyValue(kv) if matches!(crate::meaning::bare(&kv.value), js::Expression::ArrowFunctionExpression(_) | js::Expression::FunctionExpression(_)) => prop_name(&kv.key, kv.key.is_computed()),
         crate::syntax::Prop::Method(method) => prop_name(&method.key, method.key.is_computed()),
         _ => None,

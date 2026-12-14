@@ -145,7 +145,7 @@ pub(crate) fn pat_names(pat: &BindingPattern, out: &mut Vec<String>) {
   match pat {
     BindingPattern::BindingIdentifier(i) => out.push(i.name.to_string()),
     BindingPattern::ArrayPattern(a) => {
-      a.elements.iter().flatten().for_each(|p| pat_names(p, out));
+      a.elements.iter().filter_map(|e| e.as_binding_pattern()).for_each(|p| pat_names(p, out));
       if let Some(rest) = &a.rest {
         pat_names(&rest.argument, out);
       }

@@ -217,6 +217,11 @@ impl<'a> Lift<'_, '_, 'a> {
               }
               parts.push(&mut p.value);
             }
+            js::ObjectPropertyKind::MethodProperty(m) => {
+              if let Some(key) = m.key.as_expression_mut() {
+                parts.push(key);
+              }
+            }
             js::ObjectPropertyKind::SpreadProperty(spread) => parts.push(&mut spread.argument),
           }
         }

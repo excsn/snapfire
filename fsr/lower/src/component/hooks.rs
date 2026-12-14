@@ -207,7 +207,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
           match (hook, &decl.id) {
             ("useState" | "useStore", js::BindingPattern::ArrayPattern(arr)) => {
               let mut names = arr.elements.iter().map(|e| match e {
-                Some(js::BindingPattern::BindingIdentifier(id)) => Some(id.name.to_string()),
+                js::ArrayPatternElement::BindingIdentifier(id) => Some(id.name.to_string()),
                 _ => None,
               });
               let (Some(Some(state)), setter) = (names.next(), names.next().flatten()) else { continue };
@@ -349,8 +349,8 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
       js::Expression::ObjectExpression(obj) => {
         let mut parts = Vec::with_capacity(obj.properties.len());
         for prop in &obj.properties {
-          let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return Err(self.lowerer.residue(obj.span, "a spread in what a custom hook returns")) };
-          match crate::syntax::prop_of(prop) {
+          let Some(prop) = crate::syntax::entry_prop(prop) else { return Err(self.lowerer.residue(obj.span, "a spread in what a custom hook returns")) };
+          match prop {
             crate::syntax::Prop::Shorthand(id) => {
               let ident = self.lowerer.build().read(id);
               let p = match handler(self, &ident) {
@@ -463,7 +463,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
         }
         for (i, elem) in arr.elements.iter().enumerate() {
           let part = if i < parts.len() { parts[i].take() } else { None };
-          if let Some(pattern) = elem {
+          if let Some(pattern) = elem.as_binding_pattern() {
             part_into(self, pattern, part)?;
           }
         }

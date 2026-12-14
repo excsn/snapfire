@@ -24,7 +24,7 @@ futures-util = "0.3"
 indexmap.workspace = true
 linkme = "0.3"
 parking_lot = "0.13"
-fibre_http = { version = "0.6.1", optional = true }
+fibre_http = { version = "0.7", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 thiserror = "2"

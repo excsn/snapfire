@@ -94,7 +94,7 @@ impl<'a> Node<'a> for js::Program<'a> {
 /// key and value. A shorthand, a method, a getter or a setter is none.
 pub(crate) fn key_value<'b, 'a>(prop: &'b js::ObjectPropertyKind<'a>) -> Option<(&'b str, &'b Expression<'a>)> {
   let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return None };
-  if prop.kind != js::PropertyKind::Init || prop.method || prop.shorthand {
+  if prop.shorthand {
     return None;
   }
   match &prop.key {

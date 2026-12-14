@@ -57,7 +57,7 @@ pub(crate) fn bound_names<'a>(pat: &'a js::BindingPattern<'a>, out: &mut impl Fn
   match pat {
     js::BindingPattern::BindingIdentifier(id) => out(id.name.as_str(), id.span),
     js::BindingPattern::ArrayPattern(arr) => {
-      arr.elements.iter().flatten().for_each(|p| bound_names(p, out));
+      arr.elements.iter().filter_map(|e| e.as_binding_pattern()).for_each(|p| bound_names(p, out));
       if let Some(rest) = &arr.rest {
         bound_names(&rest.argument, out);
       }
@@ -170,7 +170,7 @@ pub(crate) fn parse_into<'a>(arena: &'a Allocator, file: &str, source: &str, tsx
       return Err(parse_error(error));
     }
     create_element::desugar(arena, &scope, &mut program);
-    methods::desugar(&mut program);
+    methods::desugar(arena, &mut program);
     crate::for_in::desugar(arena, &scope, &mut program);
     intl_calls::desugar(arena, &scope, &mut program);
     if let Some((name, again, first)) = bound_twice(&program) {
@@ -281,7 +281,7 @@ pub(crate) fn pattern_names<'p>(pat: &'p js::BindingPattern<'p>, out: &mut Vec<&
   match pat {
     js::BindingPattern::BindingIdentifier(id) => out.push(id),
     js::BindingPattern::ArrayPattern(array) => {
-      array.elements.iter().flatten().for_each(|p| pattern_names(p, out));
+      array.elements.iter().filter_map(|e| e.as_binding_pattern()).for_each(|p| pattern_names(p, out));
       if let Some(rest) = &array.rest {
         pattern_names(&rest.argument, out);
       }

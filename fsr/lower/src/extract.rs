@@ -61,7 +61,7 @@ fn bound(pat: &js::BindingPattern, out: &mut Vec<String>) {
   match pat {
     js::BindingPattern::BindingIdentifier(id) => out.push(id.name.to_string()),
     js::BindingPattern::ArrayPattern(array) => {
-      array.elements.iter().flatten().for_each(|p| bound(p, out));
+      array.elements.iter().filter_map(|e| e.as_binding_pattern()).for_each(|p| bound(p, out));
       if let Some(rest) = &array.rest {
         bound(&rest.argument, out);
       }

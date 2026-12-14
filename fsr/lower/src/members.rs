@@ -98,7 +98,7 @@ pub(crate) fn fresh_accumulator<'a>(b: syntax::Build<'a>, arrow: &js::ArrowFunct
         return None;
       }
     }
-    props.push(js::ObjectPropertyKind::new_object_property(assign.span, js::PropertyKind::Init, key, b.copy(&assign.right), false, false, &ast));
+    props.push(js::ObjectPropertyKind::new_object_property(assign.span, key, b.copy(&assign.right), false, &ast));
   }
   let object = js::Expression::new_object_expression(arrow.span, b.vec(props), &ast);
   let mut made = b.copy(arrow);

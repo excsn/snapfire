@@ -22,8 +22,8 @@ pub(super) fn island_alias_of(parsed: &Parsed, meanings: &crate::meaning::Meanin
   if let Some(options) = call.arguments.get(1) {
     let js::Expression::ObjectExpression(obj) = crate::syntax::arg_expr(options) else { return Err((options.span(), "`island(...)` options must be an object literal".to_owned())) };
     for prop in &obj.properties {
-      let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return Err((options.span(), "a spread in `island(...)` options".to_owned())) };
-      let crate::syntax::Prop::KeyValue(kv) = crate::syntax::prop_of(prop) else { return Err((options.span(), "`island(...)` options are `when` and `mode`".to_owned())) };
+      let Some(prop) = crate::syntax::entry_prop(prop) else { return Err((options.span(), "a spread in `island(...)` options".to_owned())) };
+      let crate::syntax::Prop::KeyValue(kv) = prop else { return Err((options.span(), "`island(...)` options are `when` and `mode`".to_owned())) };
       let value = match &kv.value {
         js::Expression::StringLiteral(s) => Some(crate::lossy(s.value)),
         _ => None,

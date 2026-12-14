@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use oxc_allocator::Allocator;
-use oxc_ast::ast::{self as js, BindingPattern, Declaration, Expression, ImportDeclarationSpecifier, JSXAttributeItem, JSXAttributeName, JSXAttributeValue, JSXElementName, JSXMemberExpressionObject, ModuleExportName, ObjectPropertyKind, PropertyKey, PropertyKind, Statement};
+use oxc_ast::ast::{self as js, BindingPattern, Declaration, Expression, ImportDeclarationSpecifier, JSXAttributeItem, JSXAttributeName, JSXAttributeValue, JSXElementName, JSXMemberExpressionObject, ModuleExportName, ObjectPropertyKind, PropertyKey, Statement};
 use oxc_ast_visit::{walk, Visit};
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::scope::ScopeFlags;
@@ -291,14 +291,9 @@ impl<'a> Visit<'a> for Renders<'_> {
     }
   }
 
-  fn visit_object_property(&mut self, n: &js::ObjectProperty<'a>) {
-    match (&n.value, n.method || n.kind != PropertyKind::Init) {
-      (Expression::FunctionExpression(f), true) => {
-        self.visit_property_key(&n.key);
-        walk::walk_function(self, f, ScopeFlags::Function);
-      }
-      _ => walk::walk_object_property(self, n),
-    }
+  fn visit_object_method_property(&mut self, n: &js::ObjectMethodProperty<'a>) {
+    self.visit_property_key(&n.key);
+    walk::walk_function(self, &n.value, ScopeFlags::Function);
   }
 
   fn visit_call_expression(&mut self, n: &js::CallExpression<'a>) {
@@ -383,6 +378,8 @@ fn rendered(parsed: &crate::syntax::Parsed, text: &str, e: &Expression) -> Optio
             .map(|p| match p {
               ObjectPropertyKind::ObjectProperty(prop) if prop.key.is_computed() => "[computed]".to_owned(),
               ObjectPropertyKind::ObjectProperty(prop) => prop_key(&prop.key),
+              ObjectPropertyKind::MethodProperty(method) if method.key.is_computed() => "[computed]".to_owned(),
+              ObjectPropertyKind::MethodProperty(method) => prop_key(&method.key),
               ObjectPropertyKind::SpreadProperty(_) => "...".to_owned(),
             })
             .collect(),

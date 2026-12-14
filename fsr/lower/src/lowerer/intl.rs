@@ -113,8 +113,8 @@ impl<'a> Lowerer<'a> {
     if let Some(given) = made.get(1) {
       let js::Expression::ObjectExpression(obj) = crate::syntax::arg_expr(given) else { return Err(self.residue(crate::syntax::arg_expr(given).span(), format!("`Intl.{formatter}` options that are not an object literal"))) };
       for prop in &obj.properties {
-        let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return Err(self.residue(obj.span, format!("a spread in `Intl.{formatter}` options"))) };
-        let crate::syntax::Prop::KeyValue(kv) = crate::syntax::prop_of(prop) else { return Err(self.residue(obj.span, format!("an `Intl.{formatter}` option written other than `key: value`"))) };
+        let Some(prop) = crate::syntax::entry_prop(prop) else { return Err(self.residue(obj.span, format!("a spread in `Intl.{formatter}` options"))) };
+        let crate::syntax::Prop::KeyValue(kv) = prop else { return Err(self.residue(obj.span, format!("an `Intl.{formatter}` option written other than `key: value`"))) };
         let key = prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| self.residue(kv.key.span(), format!("a computed `Intl.{formatter}` option")))?;
         options.push((key, &kv.value));
       }

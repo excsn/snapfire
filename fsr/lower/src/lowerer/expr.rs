@@ -92,7 +92,7 @@ impl<'a> Lowerer<'a> {
         for prop in &obj.properties {
           entries.push(match prop {
             js::ObjectPropertyKind::SpreadProperty(s) => Entry::Spread(self.expr(&s.argument)?),
-            js::ObjectPropertyKind::ObjectProperty(p) => match crate::syntax::prop_of(p) {
+            object_entry @ (js::ObjectPropertyKind::ObjectProperty(_) | js::ObjectPropertyKind::MethodProperty(_)) => match crate::syntax::entry_prop(object_entry).expect("an entry other than a spread") {
               crate::syntax::Prop::Shorthand(id) => Entry::Field(id.name.to_string(), self.ident(id)?),
               crate::syntax::Prop::KeyValue(kv) => match kv.key.as_expression() {
                 Some(key) if kv.key.is_computed() => Entry::Computed(self.as_text(key)?, self.expr(&kv.value)?),

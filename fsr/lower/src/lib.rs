@@ -370,11 +370,11 @@ pub fn mdx_component_map(file: &str, source: &str) -> Result<Vec<(String, Mapped
   for prop in &object.properties {
     match prop {
       js::ObjectPropertyKind::SpreadProperty(_) => {}
-      js::ObjectPropertyKind::ObjectProperty(p) if p.kind == js::PropertyKind::Init && !p.method && p.shorthand => {
+      js::ObjectPropertyKind::ObjectProperty(p) if p.shorthand => {
         let js::Expression::Identifier(id) = &p.value else { return Err(unreadable(p.span, "an entry in `useMDXComponents` other than `key: Component`")) };
         out.push((id.name.to_string(), MappedValue::Name(id.name.to_string())));
       }
-      js::ObjectPropertyKind::ObjectProperty(p) if p.kind == js::PropertyKind::Init && !p.method => {
+      js::ObjectPropertyKind::ObjectProperty(p) => {
         let Some(key) = prop_name(&p.key, p.key.is_computed()) else { return Err(unreadable(p.key.span(), "a computed key in `useMDXComponents`")) };
         let value = match &p.value {
           js::Expression::Identifier(id) => MappedValue::Name(id.name.to_string()),
@@ -382,7 +382,7 @@ pub fn mdx_component_map(file: &str, source: &str) -> Result<Vec<(String, Mapped
         };
         out.push((key, value));
       }
-      js::ObjectPropertyKind::ObjectProperty(other) => return Err(unreadable(other.span, "an entry in `useMDXComponents` other than `key: Component`")),
+      js::ObjectPropertyKind::MethodProperty(other) => return Err(unreadable(other.span, "an entry in `useMDXComponents` other than `key: Component`")),
     }
   }
   Ok(out)

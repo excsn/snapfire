@@ -578,7 +578,7 @@ impl<'a> Lowerer<'a> {
               return Err(self.residue(crate::syntax::arg_expr(shape).span(), "`Array.from` over something other than `{ length: n }`"));
             };
             let length = obj.properties.iter().find_map(|p| match p {
-              js::ObjectPropertyKind::ObjectProperty(p) => match crate::syntax::prop_of(p) {
+              object_entry @ (js::ObjectPropertyKind::ObjectProperty(_) | js::ObjectPropertyKind::MethodProperty(_)) => match crate::syntax::entry_prop(object_entry).expect("an entry other than a spread") {
                 crate::syntax::Prop::KeyValue(kv) if prop_name(&kv.key, kv.key.is_computed()).as_deref() == Some("length") => Some(&kv.value),
                 _ => None,
               },

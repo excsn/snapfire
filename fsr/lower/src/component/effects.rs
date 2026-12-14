@@ -10,8 +10,8 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     if let Some(options) = call.arguments.first() {
       let js::Expression::ObjectExpression(object) = crate::syntax::arg_expr(options) else { return Err(self.lowerer.residue(span, "`useAnimation` options that are not an object written out")) };
       for prop in &object.properties {
-        let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return Err(self.lowerer.residue(span, "a spread in `useAnimation`'s options")) };
-        let crate::syntax::Prop::KeyValue(kv) = crate::syntax::prop_of(prop) else { return Err(self.lowerer.residue(span, "a `useAnimation` option that is not `key: value`")) };
+        let Some(prop) = crate::syntax::entry_prop(prop) else { return Err(self.lowerer.residue(span, "a spread in `useAnimation`'s options")) };
+        let crate::syntax::Prop::KeyValue(kv) = prop else { return Err(self.lowerer.residue(span, "a `useAnimation` option that is not `key: value`")) };
         let (js::PropertyKey::StaticIdentifier(key), false) = (&kv.key, kv.key.is_computed()) else { return Err(self.lowerer.residue(span, "a `useAnimation` option named by an expression")) };
         match key.name.as_str() {
           "interval" => {
@@ -423,8 +423,8 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
       Some(js::Expression::ObjectExpression(object)) => {
         let mut active = None;
         for prop in &object.properties {
-          let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return Err(self.lowerer.residue(call.span, "a spread in `useInput`'s options")) };
-          let crate::syntax::Prop::KeyValue(kv) = crate::syntax::prop_of(prop) else { return Err(self.lowerer.residue(call.span, "a `useInput` option that is not `key: value`")) };
+          let Some(prop) = crate::syntax::entry_prop(prop) else { return Err(self.lowerer.residue(call.span, "a spread in `useInput`'s options")) };
+          let crate::syntax::Prop::KeyValue(kv) = prop else { return Err(self.lowerer.residue(call.span, "a `useInput` option that is not `key: value`")) };
           match prop_name(&kv.key, kv.key.is_computed()).as_deref() {
             Some("isActive") => active = Some(self.lowerer.expr(&kv.value)?),
             other => return Err(self.lowerer.residue(call.span, format!("`{}` in `useInput`'s options", other.unwrap_or("a computed key")))),

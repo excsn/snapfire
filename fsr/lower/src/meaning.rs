@@ -654,7 +654,7 @@ pub fn awaited_imports(stmt: &js::Statement) -> Vec<ImportBinding> {
         if let Some(sources) = promise_all(call) {
           if let js::BindingPattern::ArrayPattern(array) = &decl.id {
             for (element, source) in array.elements.iter().zip(sources) {
-              if let Some(pat) = element {
+              if let Some(pat) = element.as_binding_pattern() {
                 bind(pat, &source, &mut out);
               }
             }

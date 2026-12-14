@@ -22,7 +22,7 @@ base64 = "0.23"
 form_urlencoded = "1"
 futures-util = "0.3"
 parking_lot = "0.13"
-fibre_http = { version = "0.6", features = ["json"] }
+fibre_http = { version = "0.7", features = ["json"] }
 ring = "0.17"
 serde.workspace = true
 serde_json.workspace = true

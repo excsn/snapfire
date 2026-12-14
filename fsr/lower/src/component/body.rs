@@ -415,7 +415,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     let mut out = Vec::new();
     for prop in &object.properties {
       let (key, local) = match prop {
-        js::ObjectPropertyKind::ObjectProperty(p) => match crate::syntax::prop_of(p) {
+        object_entry @ (js::ObjectPropertyKind::ObjectProperty(_) | js::ObjectPropertyKind::MethodProperty(_)) => match crate::syntax::entry_prop(object_entry).expect("an entry other than a spread") {
           crate::syntax::Prop::KeyValue(kv) => match (prop_name(&kv.key, kv.key.is_computed()), &kv.value) {
             (Some(key), js::Expression::Identifier(local)) => (key, local.name.to_string()),
             _ => return Err(self.lowerer.residue(prop.span(), "a `components` entry that is not a component's name")),
@@ -866,7 +866,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
           },
         };
         let mut names = arr.elements.iter().map(|e| match e {
-          Some(js::BindingPattern::BindingIdentifier(id)) => Some(id.name.to_string()),
+          js::ArrayPatternElement::BindingIdentifier(id) => Some(id.name.to_string()),
           _ => None,
         });
         let state = names.next().flatten();
@@ -919,7 +919,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     };
     let mut stmt = None;
     for (at, (elem, part)) in arr.elements.iter().zip(parts).enumerate() {
-      let Some(js::BindingPattern::BindingIdentifier(id)) = elem else { continue };
+      let js::ArrayPatternElement::BindingIdentifier(id) = elem else { continue };
       let name = id.name.to_string();
       let state = hook == "useActionState" && at == 0;
       match part {
@@ -955,7 +955,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
       Some(init) => Expr::Apply { f: Box::new(self.lowerer.expr(init)?), args: vec![initial] },
     };
     let mut names = arr.elements.iter().map(|e| match e {
-      Some(js::BindingPattern::BindingIdentifier(id)) => Some(id.name.to_string()),
+      js::ArrayPatternElement::BindingIdentifier(id) => Some(id.name.to_string()),
       _ => None,
     });
     let state = names.next().flatten();
@@ -1052,7 +1052,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
       None => Expr::Lit(Lit::Null),
     };
     let mut names = arr.elements.iter().map(|e| match e {
-      Some(js::BindingPattern::BindingIdentifier(id)) => Some(id.name.to_string()),
+      js::ArrayPatternElement::BindingIdentifier(id) => Some(id.name.to_string()),
       _ => None,
     });
     let held = names.next().flatten();

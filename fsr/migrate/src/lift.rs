@@ -1218,7 +1218,7 @@ fn awaited_all<'e, 'a>(pattern: &BindingPattern, init: Option<&'e Expression<'a>
   let js::Argument::ArrayExpression(reads) = arg else { return None };
   let mut out = Vec::new();
   for (at, name) in names.elements.iter().enumerate() {
-    let Some(name) = name else { continue };
+    let Some(name) = name.as_binding_pattern() else { continue };
     let BindingPattern::BindingIdentifier(name) = name else { return None };
     let read = match reads.elements.get(at)? {
       ArrayExpressionElement::SpreadElement(_) | ArrayExpressionElement::Elision(_) => return None,

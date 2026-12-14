@@ -79,7 +79,7 @@ pub(crate) fn style<'p>(cx: &mut impl Placer<'p>, attr: &Attr<'_>) -> Lowered<Ex
         entries.push(Entry::Spread(cx.lowerer().expr(&spread.argument)?));
         continue;
       }
-      js::ObjectPropertyKind::ObjectProperty(p) => match crate::syntax::prop_of(p) {
+      object_entry @ (js::ObjectPropertyKind::ObjectProperty(_) | js::ObjectPropertyKind::MethodProperty(_)) => match crate::syntax::entry_prop(object_entry).expect("an entry other than a spread") {
         crate::syntax::Prop::KeyValue(kv) => {
           let Some(key) = prop_name(&kv.key, kv.key.is_computed()) else { return Err(refuse(cx, At::Span(kv.key.span()), "a computed style property")) };
           (key, cx.lowerer().expr(&kv.value)?)

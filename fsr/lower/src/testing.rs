@@ -890,9 +890,9 @@ impl<'a> TestLowerer<'a> {
       return Err(self.lowerer.residue(crate::syntax::arg_expr(first).span(), format!("a `{export}(...)` takes an object literal `{{ data }}`")));
     };
     for prop in &obj.properties {
-      let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { continue };
-      match crate::syntax::prop_of(prop) {
-        crate::syntax::Prop::Shorthand(id) if id.name.as_str() == "data" => return self.lowerer.expr(&prop.value),
+      let Some(found) = crate::syntax::entry_prop(prop) else { continue };
+      match found {
+        crate::syntax::Prop::Shorthand(id) if id.name.as_str() == "data" => return self.lowerer.expr(&prop.as_property().expect("a key-value or shorthand entry").value),
         crate::syntax::Prop::KeyValue(kv) if prop_name(&kv.key, kv.key.is_computed()).as_deref() == Some("data") => return self.lowerer.expr(&kv.value),
         _ => {}
       }
@@ -1101,7 +1101,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
         for prop in &obj.properties {
           match prop {
             js::ObjectPropertyKind::SpreadProperty(spread) => entries.push(Entry::Spread(self.lowerer.expr(&spread.argument)?)),
-            js::ObjectPropertyKind::ObjectProperty(p) => match crate::syntax::prop_of(p) {
+            object_entry @ (js::ObjectPropertyKind::ObjectProperty(_) | js::ObjectPropertyKind::MethodProperty(_)) => match crate::syntax::entry_prop(object_entry).expect("an entry other than a spread") {
               crate::syntax::Prop::KeyValue(kv) => {
                 let key = prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| self.lowerer.residue(kv.key.span(), "a computed key beside a matcher"))?;
                 entries.push(Entry::Field(key, self.expected(&kv.value)?));
@@ -1248,7 +1248,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
             };
             for method in &methods.properties {
               let (method_name, body) = match method {
-                js::ObjectPropertyKind::ObjectProperty(p) => match crate::syntax::prop_of(p) {
+                object_entry @ (js::ObjectPropertyKind::ObjectProperty(_) | js::ObjectPropertyKind::MethodProperty(_)) => match crate::syntax::entry_prop(object_entry).expect("an entry other than a spread") {
                   crate::syntax::Prop::Shorthand(id) => (id.name.to_string(), None),
                   _ => {
                     let (k, v) = self.key_value(method)?;
@@ -1293,10 +1293,10 @@ let m = m_expr.as_member_expression().expect("matched as a member");
   }
 
   fn key_value<'p>(&self, prop: &'p js::ObjectPropertyKind<'p>) -> Lowered<(String, &'p js::Expression<'p>)> {
-    let js::ObjectPropertyKind::ObjectProperty(p) = prop else {
+    let Some(p) = crate::syntax::entry_prop(prop) else {
       return Err(self.parsed.residue(prop.span(), "a spread in a mock"));
     };
-    match crate::syntax::prop_of(p) {
+    match p {
       crate::syntax::Prop::KeyValue(kv) => {
         let key = prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| self.parsed.residue(kv.key.span(), "a computed key in a mock"))?;
         Ok((key, &kv.value))
@@ -1329,7 +1329,7 @@ fn holds_helper(expr: &js::Expression) -> bool {
     js::Expression::CallExpression(call) => callee_path(call).is_some_and(|p| p.first().map(String::as_str) == Some("expect") && p.len() >= 2),
     js::Expression::ObjectExpression(obj) => obj.properties.iter().any(|p| match p {
       js::ObjectPropertyKind::ObjectProperty(p) => matches!(crate::syntax::prop_of(p), crate::syntax::Prop::KeyValue(kv) if holds_helper(&kv.value)),
-      js::ObjectPropertyKind::SpreadProperty(_) => false,
+      js::ObjectPropertyKind::MethodProperty(_) | js::ObjectPropertyKind::SpreadProperty(_) => false,
     }),
     js::Expression::ArrayExpression(arr) => arr.elements.iter().any(|e| match e {
       js::ArrayExpressionElement::Elision(_) => false,

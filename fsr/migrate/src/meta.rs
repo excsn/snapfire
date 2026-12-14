@@ -235,8 +235,8 @@ fn awaited<'b, 'a>(stmt: &'b Statement<'a>) -> Option<Vec<(&'b BindingPattern<'a
   let [decl] = var.declarations.as_slice() else { return None };
   let Some(Expression::AwaitExpression(a)) = &decl.init else { return None };
   if let (BindingPattern::ArrayPattern(pats), Some(values)) = (&decl.id, promise_all(&a.argument)) {
-    if pats.rest.is_none() && pats.elements.len() == values.len() && pats.elements.iter().all(Option::is_some) {
-      return Some(pats.elements.iter().flatten().zip(values).collect());
+    if pats.rest.is_none() && pats.elements.len() == values.len() && pats.elements.iter().all(|e| !e.is_elision()) {
+      return Some(pats.elements.iter().filter_map(|e| e.as_binding_pattern()).zip(values).collect());
     }
   }
   Some(vec![(&decl.id, &a.argument)])

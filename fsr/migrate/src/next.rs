@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use oxc_allocator::{Allocator, CloneIn};
-use oxc_ast::ast::{self as js, ArrayExpressionElement, BindingPattern, Declaration, ExportDefaultDeclarationKind, Expression, ImportDeclarationSpecifier, JSXAttributeItem, JSXAttributeName, JSXAttributeValue, ObjectPropertyKind, PropertyKey, PropertyKind, Statement, UnaryOperator};
+use oxc_ast::ast::{self as js, ArrayExpressionElement, BindingPattern, Declaration, ExportDefaultDeclarationKind, Expression, ImportDeclarationSpecifier, JSXAttributeItem, JSXAttributeName, JSXAttributeValue, ObjectPropertyKind, PropertyKey, Statement, UnaryOperator};
 use oxc_ast_visit::{walk, Visit};
 use oxc_span::GetSpan;
 
@@ -320,11 +320,15 @@ impl Pass for Metadata {
         let mut fields = Vec::new();
         let mut written = false;
         for prop in &object.properties {
-          let ObjectPropertyKind::ObjectProperty(kv) = prop else {
-            report.note(&path, line, "a spread in `metadata` was not carried over");
-            continue;
+          let kv = match prop {
+            ObjectPropertyKind::ObjectProperty(kv) => kv,
+            ObjectPropertyKind::MethodProperty(_) => continue,
+            ObjectPropertyKind::SpreadProperty(_) => {
+              report.note(&path, line, "a spread in `metadata` was not carried over");
+              continue;
+            }
           };
-          if kv.kind != PropertyKind::Init || kv.method || kv.shorthand || kv.key.is_computed() {
+          if kv.shorthand || kv.key.is_computed() {
             continue;
           }
           let key = match &kv.key {
@@ -407,9 +411,9 @@ fn constant(e: &Expression) -> bool {
     }),
     Expression::ObjectExpression(o) => o.properties.iter().all(|p| match p {
       ObjectPropertyKind::ObjectProperty(p) => {
-        p.kind == PropertyKind::Init && !p.method && !p.shorthand && !p.key.is_computed() && matches!(p.key, PropertyKey::StaticIdentifier(_) | PropertyKey::StaticStringLiteral(_) | PropertyKey::StringLiteral(_) | PropertyKey::StaticNumericLiteral(_) | PropertyKey::NumericLiteral(_)) && constant(&p.value)
+        !p.shorthand && !p.key.is_computed() && matches!(p.key, PropertyKey::StaticIdentifier(_) | PropertyKey::StaticStringLiteral(_) | PropertyKey::StringLiteral(_) | PropertyKey::StaticNumericLiteral(_) | PropertyKey::NumericLiteral(_)) && constant(&p.value)
       }
-      ObjectPropertyKind::SpreadProperty(_) => false,
+      ObjectPropertyKind::MethodProperty(_) | ObjectPropertyKind::SpreadProperty(_) => false,
     }),
     _ => false,
   }

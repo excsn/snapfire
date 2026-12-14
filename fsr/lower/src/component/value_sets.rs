@@ -25,7 +25,7 @@ pub(super) fn value_setters(stmts: &[js::Statement]) -> Vec<(String, String)> {
       if hook != "useState" {
         continue;
       }
-      if let [Some(js::BindingPattern::BindingIdentifier(state)), Some(js::BindingPattern::BindingIdentifier(setter))] = bound.elements.as_slice() {
+      if let [js::ArrayPatternElement::BindingIdentifier(state), js::ArrayPatternElement::BindingIdentifier(setter)] = bound.elements.as_slice() {
         setters.push((setter.name.to_string(), state.name.to_string()));
       }
     }

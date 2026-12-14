@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 use oxc_allocator::{Allocator, CloneIn};
-use oxc_ast::ast::{self as js, ArrayExpressionElement, BindingPattern, Declaration, ExportDefaultDeclarationKind, Expression, ImportDeclarationSpecifier, JSXAttributeItem, ObjectPropertyKind, PropertyKey, PropertyKind, Statement};
+use oxc_ast::ast::{self as js, ArrayExpressionElement, BindingPattern, Declaration, ExportDefaultDeclarationKind, Expression, ImportDeclarationSpecifier, JSXAttributeItem, ObjectPropertyKind, PropertyKey, Statement};
 use oxc_ast_visit::{walk, Visit};
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::scope::ScopeFlags;
@@ -549,7 +549,7 @@ fn rewrite_data_function(path: &str, text: &str, parsed: &Parsed, item: &Stateme
     };
     let field = |key: &str| {
       object.properties.iter().find_map(|p| match p {
-        ObjectPropertyKind::ObjectProperty(prop) if prop.kind == PropertyKind::Init && !prop.method && !prop.shorthand && !prop.key.is_computed() && prop_name(&prop.key).as_deref() == Some(key) => Some(&prop.value),
+        ObjectPropertyKind::ObjectProperty(prop) if !prop.shorthand && !prop.key.is_computed() && prop_name(&prop.key).as_deref() == Some(key) => Some(&prop.value),
         _ => None,
       })
     };
@@ -688,7 +688,7 @@ fn paths_text(text: &str, parsed: &Parsed, paths: &Expression) -> String {
         break;
       };
       let params = o.properties.iter().find_map(|p| match p {
-        ObjectPropertyKind::ObjectProperty(prop) if prop.kind == PropertyKind::Init && !prop.method && !prop.shorthand && !prop.key.is_computed() && prop_name(&prop.key).as_deref() == Some("params") => Some(&text[parsed.range(prop.value.span())]),
+        ObjectPropertyKind::ObjectProperty(prop) if !prop.shorthand && !prop.key.is_computed() && prop_name(&prop.key).as_deref() == Some("params") => Some(&text[parsed.range(prop.value.span())]),
         _ => None,
       });
       match params {

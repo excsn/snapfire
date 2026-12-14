@@ -11,7 +11,7 @@ impl<'a> Lowerer<'a> {
       };
       for prop in &obj.properties {
         match prop {
-          js::ObjectPropertyKind::ObjectProperty(p) => match crate::syntax::prop_of(p) {
+          object_entry @ (js::ObjectPropertyKind::ObjectProperty(_) | js::ObjectPropertyKind::MethodProperty(_)) => match crate::syntax::entry_prop(object_entry).expect("an entry other than a spread") {
             crate::syntax::Prop::Shorthand(id) => args.push((id.name.to_string(), self.ident(id)?)),
             crate::syntax::Prop::KeyValue(kv) => {
               let key = prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| self.residue(kv.key.span(), "a computed argument name"))?;

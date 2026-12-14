@@ -304,9 +304,10 @@ fn declared_props(expr: &js::Expression, text: &dyn Fn(oxc_span::Span) -> String
       let js::Expression::ObjectExpression(defaults) = unwrap_types(crate::syntax::arg_expr(call.arguments.get(1)?)) else { return Some(declared) };
       let mut keys = Vec::new();
       for prop in &defaults.properties {
-        let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return None };
-        let key = match crate::syntax::prop_of(prop) {
-          crate::syntax::Prop::KeyValue(kv) | crate::syntax::Prop::Method(kv) if !kv.key.is_computed() => &kv.key,
+        let Some(prop) = crate::syntax::entry_prop(prop) else { return None };
+        let key = match prop {
+          crate::syntax::Prop::KeyValue(kv) if !kv.key.is_computed() => &kv.key,
+          crate::syntax::Prop::Method(m) if !m.key.is_computed() => &m.key,
           crate::syntax::Prop::Shorthand(id) => {
             keys.push(serde_json::to_string(id.name.as_str()).expect("a string serializes"));
             continue;
@@ -464,8 +465,8 @@ pub(crate) fn option_props(parsed: &crate::Parsed) -> Vec<String> {
       _ => continue,
     };
     for prop in &object.properties {
-      let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { continue };
-      let crate::syntax::Prop::KeyValue(kv) = crate::syntax::prop_of(prop) else { continue };
+      let Some(prop) = crate::syntax::entry_prop(prop) else { continue };
+      let crate::syntax::Prop::KeyValue(kv) = prop else { continue };
       if prop_name_of_key(&kv.key).as_deref() != Some("props") {
         continue;
       }
@@ -475,7 +476,7 @@ pub(crate) fn option_props(parsed: &crate::Parsed) -> Vec<String> {
           _ => None,
         })),
         js::Expression::ObjectExpression(declared) => names.extend(declared.properties.iter().filter_map(|p| match p {
-          js::ObjectPropertyKind::ObjectProperty(p) => match crate::syntax::prop_of(p) {
+          object_entry @ (js::ObjectPropertyKind::ObjectProperty(_) | js::ObjectPropertyKind::MethodProperty(_)) => match crate::syntax::entry_prop(object_entry).expect("an entry other than a spread") {
             crate::syntax::Prop::KeyValue(kv) => prop_name_of_key(&kv.key),
             crate::syntax::Prop::Shorthand(id) => Some(id.name.to_string()),
             _ => None,
@@ -696,8 +697,8 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
     };
     let mut options: Vec<(String, crate::syntax::Prop<'p>)> = Vec::new();
     for prop in &object.properties {
-      let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return Err(self.lowerer.residue(object.span, "a spread in the options object")) };
-      let prop = crate::syntax::prop_of(prop);
+      let Some(prop) = crate::syntax::entry_prop(prop) else { return Err(self.lowerer.residue(object.span, "a spread in the options object")) };
+      let prop = prop;
       let key = match prop {
         crate::syntax::Prop::KeyValue(kv) => prop_name_of_key(&kv.key),
         crate::syntax::Prop::Method(m) => prop_name_of_key(&m.key),
@@ -726,13 +727,13 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
         other => other,
       }));
       for entry in &returned.properties {
-        let js::ObjectPropertyKind::ObjectProperty(entry) = entry else { return Err(self.lowerer.residue(returned.span, "a spread in what `data` returns")) };
-        let name: String = match crate::syntax::prop_of(entry) {
+        let Some(found) = crate::syntax::entry_prop(entry) else { return Err(self.lowerer.residue(returned.span, "a spread in what `data` returns")) };
+        let name: String = match found {
           crate::syntax::Prop::KeyValue(kv) => prop_name_of_key(&kv.key).ok_or_else(|| self.lowerer.residue(kv.key.span(), "a computed `data` key"))?,
           crate::syntax::Prop::Shorthand(id) => id.name.to_string(),
           other => return Err(self.lowerer.residue(other.span(), "a `data` entry the build does not read")),
         };
-        let expr = self.lowerer.expr(&entry.value)?;
+        let expr = self.lowerer.expr(&entry.as_property().expect("a key-value or shorthand entry").value)?;
         if self.component_writes.contains(&name) {
           let read = Expr::ReadCell(Box::new(Expr::Var(name.clone())));
           self.lets.push(Stmt::Let { name: name.clone(), expr: Expr::Cell(Box::new(expr)) });
@@ -802,7 +803,7 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
     }
     if let Some(prop) = option("created") {
       let function = match prop {
-        crate::syntax::Prop::Method(method) => crate::syntax::method_function(method).expect("a method holds a function"),
+        crate::syntax::Prop::Method(method) => &*method.value,
         crate::syntax::Prop::KeyValue(kv) => match unwrap_types(&kv.value) {
           js::Expression::FunctionExpression(f) => &**f,
           _ => return Err(self.lowerer.residue(prop.span(), "a `created` option that is not a function")),
@@ -876,12 +877,12 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
       }
       js::Expression::ObjectExpression(object) => {
         for entry in &object.properties {
-          let js::ObjectPropertyKind::ObjectProperty(entry) = entry else { return Err(self.lowerer.residue(object.span, "a spread in `props`")) };
-          let crate::syntax::Prop::KeyValue(declared) = crate::syntax::prop_of(entry) else { return Err(self.lowerer.residue(entry.span(), "a prop declared other than `name: type`")) };
+          let Some(entry) = crate::syntax::entry_prop(entry) else { return Err(self.lowerer.residue(object.span, "a spread in `props`")) };
+          let crate::syntax::Prop::KeyValue(declared) = entry else { return Err(self.lowerer.residue(entry.span(), "a prop declared other than `name: type`")) };
           let name = prop_name_of_key(&declared.key).ok_or_else(|| self.lowerer.residue(declared.key.span(), "a computed prop name"))?;
           if let js::Expression::ObjectExpression(spec) = unwrap_types(&declared.value) {
             let default = spec.properties.iter().find_map(|p| match p {
-              js::ObjectPropertyKind::ObjectProperty(p) => match crate::syntax::prop_of(p) {
+              object_entry @ (js::ObjectPropertyKind::ObjectProperty(_) | js::ObjectPropertyKind::MethodProperty(_)) => match crate::syntax::entry_prop(object_entry).expect("an entry other than a spread") {
                 crate::syntax::Prop::KeyValue(kv) if prop_name_of_key(&kv.key).as_deref() == Some("default") => Some(&kv.value),
                 _ => None,
               },
@@ -917,7 +918,7 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
   /// The object a `data`-style option returns: `data() { return { … } }`, `data: () => ({ … })` or `data: function () { return { … } }`.
   fn returned_object(&self, prop: crate::syntax::Prop<'p>, option: &str) -> Lowered<&'p js::ObjectExpression<'p>> {
     let body = match prop {
-      crate::syntax::Prop::Method(m) => crate::syntax::method_function(m).and_then(|f| f.body.as_ref()).map(|b| FunctionBody::Block(&b.statements)),
+      crate::syntax::Prop::Method(m) => m.value.body.as_ref().map(|b| FunctionBody::Block(&b.statements)),
       crate::syntax::Prop::KeyValue(kv) => match unwrap_types(&kv.value) {
         js::Expression::ArrowFunctionExpression(arrow) => Some(arrow_body(arrow)),
         js::Expression::FunctionExpression(f) => f.body.as_ref().map(|b| FunctionBody::Block(&b.statements)),
@@ -942,9 +943,9 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
     let js::Expression::ObjectExpression(object) = unwrap_types(&kv.value) else { return Err(self.lowerer.residue(kv.value.span(), format!("a `{option}` option that is not an object"))) };
     let mut out = Vec::new();
     for entry in &object.properties {
-      let js::ObjectPropertyKind::ObjectProperty(entry) = entry else { return Err(self.lowerer.residue(object.span, format!("a spread in `{option}`"))) };
-      match crate::syntax::prop_of(entry) {
-        crate::syntax::Prop::Method(m) => out.push((prop_name_of_key(&m.key).ok_or_else(|| self.lowerer.residue(m.span, "a computed name"))?, OptionValue::Method(crate::syntax::method_function(m).expect("a method holds a function")))),
+      let Some(entry) = crate::syntax::entry_prop(entry) else { return Err(self.lowerer.residue(object.span, format!("a spread in `{option}`"))) };
+      match entry {
+        crate::syntax::Prop::Method(m) => out.push((prop_name_of_key(&m.key).ok_or_else(|| self.lowerer.residue(m.span, "a computed name"))?, OptionValue::Method(&m.value))),
         crate::syntax::Prop::KeyValue(kv) => out.push((prop_name_of_key(&kv.key).ok_or_else(|| self.lowerer.residue(kv.key.span(), "a computed name"))?, OptionValue::Expr(unwrap_types(&kv.value)))),
         other => return Err(self.lowerer.residue(other.span(), format!("a `{option}` entry the build does not read"))),
       }
@@ -1210,7 +1211,7 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
             let expr = match options {
               Some(js::Expression::ObjectExpression(obj)) => {
                 let default = obj.properties.iter().find_map(|p| match p {
-                  js::ObjectPropertyKind::ObjectProperty(p) => match crate::syntax::prop_of(p) {
+                  object_entry @ (js::ObjectPropertyKind::ObjectProperty(_) | js::ObjectPropertyKind::MethodProperty(_)) => match crate::syntax::entry_prop(object_entry).expect("an entry other than a spread") {
                     crate::syntax::Prop::KeyValue(kv) if prop_name_of_key(&kv.key).as_deref() == Some("default") => Some(&kv.value),
                     _ => None,
                   },

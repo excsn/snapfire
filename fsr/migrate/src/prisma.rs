@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use oxc_allocator::{Allocator, CloneIn};
-use oxc_ast::ast::{self as js, ArrayExpressionElement, BindingPattern, Expression, ObjectPropertyKind, PropertyKind, Statement};
+use oxc_ast::ast::{self as js, ArrayExpressionElement, BindingPattern, Expression, ObjectPropertyKind, Statement};
 use oxc_ast_visit::{walk, Visit};
 use oxc_span::{GetSpan, Span};
 
@@ -247,8 +247,8 @@ fn request_values(args: &Expression, model: &Model, models: &[Model], text: &str
 fn literal(e: &Expression) -> bool {
   match e {
     Expression::ObjectExpression(o) => o.properties.iter().all(|p| match p {
-      ObjectPropertyKind::ObjectProperty(p) => p.kind == PropertyKind::Init && !p.method && !p.shorthand && literal(&p.value),
-      ObjectPropertyKind::SpreadProperty(_) => false,
+      ObjectPropertyKind::ObjectProperty(p) => !p.shorthand && literal(&p.value),
+      ObjectPropertyKind::MethodProperty(_) | ObjectPropertyKind::SpreadProperty(_) => false,
     }),
     Expression::ArrayExpression(a) => a.elements.iter().all(|e| match e {
       ArrayExpressionElement::Elision(_) => true,

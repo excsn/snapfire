@@ -451,13 +451,13 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
     };
     let mut placed: Vec<placements::Attr<'_>> = Vec::new();
     for prop in &object.properties {
-      let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return Err(self.residue_at(at, "a spread in `picture()` options".to_owned())) };
-      let name = match crate::syntax::prop_of(prop) {
+      let Some(found) = crate::syntax::entry_prop(prop) else { return Err(self.residue_at(at, "a spread in `picture()` options".to_owned())) };
+      let name = match found {
         crate::syntax::Prop::KeyValue(kv) => crate::prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| self.residue_at(at, "a computed key in `picture()` options".to_owned()))?,
         crate::syntax::Prop::Shorthand(id) => id.name.to_string(),
         _ => return Err(self.residue_at(at, "a `picture()` option that is not `key: value`".to_owned())),
       };
-      placed.push(placements::Attr { name, value: placements::Value::Script(&prop.value), at });
+      placed.push(placements::Attr { name, value: placements::Value::Script(&prop.as_property().expect("a key-value or shorthand entry").value), at });
     }
     placements::picture_data(self, &placed, at).map(Some)
   }
@@ -1151,8 +1151,9 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
     let mut parsed = self.lowerer.parsed.parse_expr_at(code, line, column).map_err(|message| self.at(line, column, format!("`{}`: {message}", code.trim())))?;
     self.to_top_level(&mut parsed);
     if let js::Expression::ObjectExpression(object) = unwrap_types(&parsed) {
-      let [js::ObjectPropertyKind::ObjectProperty(only)] = object.properties.as_slice() else { return Ok(None) };
-      return match crate::syntax::prop_of(only) {
+      let [only] = object.properties.as_slice() else { return Ok(None) };
+      let Some(only) = crate::syntax::entry_prop(only) else { return Ok(None) };
+      return match only {
         crate::syntax::Prop::KeyValue(kv) if crate::prop_name(&kv.key, kv.key.is_computed()).as_deref() == Some("length") => Ok(Some(self.lowerer.expr(&kv.value)?)),
         _ => Ok(None),
       };
@@ -1713,13 +1714,13 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
     let js::Expression::ObjectExpression(object) = options else { return Err(self.at(at.0, at.1, "`link()` options that are not an object literal")) };
     let mut placed: Vec<placements::Attr<'_>> = Vec::new();
     for prop in &object.properties {
-      let js::ObjectPropertyKind::ObjectProperty(prop) = prop else { return Err(self.at(at.0, at.1, "a spread in `link()` options")) };
-      let name = match crate::syntax::prop_of(prop) {
+      let Some(found) = crate::syntax::entry_prop(prop) else { return Err(self.at(at.0, at.1, "a spread in `link()` options")) };
+      let name = match found {
         crate::syntax::Prop::KeyValue(kv) => crate::prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| self.at(at.0, at.1, "a computed key in `link()` options"))?,
         crate::syntax::Prop::Shorthand(id) => id.name.to_string(),
         _ => return Err(self.at(at.0, at.1, "a `link()` option that is not `key: value`")),
       };
-      placed.push(placements::Attr { name, value: placements::Value::Script(&prop.value), at: At::Line(at.0, at.1) });
+      placed.push(placements::Attr { name, value: placements::Value::Script(&prop.as_property().expect("a key-value or shorthand entry").value), at: At::Line(at.0, at.1) });
     }
     let mut extra: Vec<Entry> = Vec::new();
     for attr in attrs {

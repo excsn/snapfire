@@ -200,10 +200,12 @@ pub fn read_session_defaults(file: &str, source: &str) -> Result<SessionDefaults
       let mut out = SessionDefaults::new();
       let mut lowerer = Lowerer::new(&parsed, &empty);
       for prop in &obj.properties {
-        let js::ObjectPropertyKind::ObjectProperty(p) = prop else {
-          return Err(parsed.residue(prop.span(), "a spread in `defaults`").into());
+        let p = match prop {
+          js::ObjectPropertyKind::ObjectProperty(p) => p,
+          js::ObjectPropertyKind::MethodProperty(m) => return Err(parsed.residue(m.span, "`defaults` entries are `key: literal`").into()),
+          js::ObjectPropertyKind::SpreadProperty(_) => return Err(parsed.residue(prop.span(), "a spread in `defaults`").into()),
         };
-        if p.kind != js::PropertyKind::Init || p.shorthand || p.method {
+        if p.shorthand {
           return Err(parsed.residue(p.span, "`defaults` entries are `key: literal`").into());
         }
         let key = match &p.key {

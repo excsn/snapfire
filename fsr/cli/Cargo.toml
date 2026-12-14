@@ -56,18 +56,18 @@ terminal = ["dep:crossterm", "dep:snapfire_fsr_terminal", "snapfire_fsr_service/
 desktop = ["web", "dep:snapfire_fsr_desktop"]
 
 [dependencies]
-oxc_allocator = "0.160"
-oxc_ast = "0.160"
-oxc_ast_visit = "0.160"
-oxc_parser = "0.160"
-oxc_span = "0.160"
+oxc_allocator = "0.162"
+oxc_ast = "0.162"
+oxc_ast_visit = "0.162"
+oxc_parser = "0.162"
+oxc_span = "0.162"
 clap = { version = "4", features = ["derive"] }
 fibre = "0.7"
 fibre_crypt = { version = "0.1", path = "../../../fibre/crypt", default-features = false, features = ["seal"] }
 syn = { version = "3", features = ["full"] }
 quote = "1"
 regex = "1"
-fibre_http = "0.6"
+fibre_http = "0.7"
 http = "1"
 flate2 = "1.1.10"
 ctrlc = { version = "3", features = ["termination"] }

@@ -66,7 +66,7 @@ fn enum_object<'a>(parsed: &'a Parsed<'a>, declared: &js::TSEnumDeclaration<'a>)
       EnumValue::Number(n) => {
         next = Some(n + 1.0);
         let shown = if n.fract() == 0.0 && n.abs() < 1e15 { format!("{}", *n as i64) } else { n.to_string() };
-        props.push(js::ObjectPropertyKind::new_object_property(span, js::PropertyKind::Init, key(&shown), text(&member_name), false, false, &ast));
+        props.push(js::ObjectPropertyKind::new_object_property(span, key(&shown), text(&member_name), false, &ast));
         b.number(*n, span)
       }
       EnumValue::Text(value) => {
@@ -74,7 +74,7 @@ fn enum_object<'a>(parsed: &'a Parsed<'a>, declared: &js::TSEnumDeclaration<'a>)
         text(value)
       }
     };
-    props.push(js::ObjectPropertyKind::new_object_property(span, js::PropertyKind::Init, key(&member_name), written, false, false, &ast));
+    props.push(js::ObjectPropertyKind::new_object_property(span, key(&member_name), written, false, &ast));
     known.push((member_name, value));
   }
   Some(b.alloc(js::Expression::new_object_expression(span, b.vec(props), &ast)))
