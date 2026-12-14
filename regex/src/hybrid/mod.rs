@@ -13,10 +13,9 @@ mod parse;
 mod pike;
 mod set;
 
-use std::ops::Range;
 use std::sync::Arc;
 
-use crate::{Found, SPLIT_PAIR, byte_offsets};
+use crate::{Collect, Found, SPLIT_PAIR, byte_offsets};
 use bt::{Aborted, Backtracker, NONE};
 use compile::Unit;
 use meta::Meta;
@@ -30,9 +29,13 @@ pub struct Hybrid {
   tier: Tier,
   unicode: bool,
   groups: u32,
-  names: Vec<(Arc<str>, Vec<u32>)>,
-  /// The names of `linear`'s groups, by group.
-  linear_names: Vec<(Arc<str>, usize)>,
+  names: Arc<[Arc<str>]>,
+  /// The groups each of `names` may be, in order; a match's is the first that took part.
+  name_groups: Vec<Vec<u32>>,
+  /// The names of `linear`'s groups.
+  linear_names: Arc<[Arc<str>]>,
+  /// The group each of `linear_names` is.
+  linear_name_groups: Vec<usize>,
 }
 
 enum Tier {
@@ -105,9 +108,9 @@ impl Hybrid {
     } else {
       Tier::Linear(Meta::new(prog, compile::compile_reverse(&parsed)?).expect("a pattern without backreferences"))
     };
-    let names = parsed.names.into_iter().map(|(n, g)| (Arc::from(n), g)).collect();
-    let linear_names = linear.iter().flat_map(|re| re.capture_names().enumerate().filter_map(|(g, name)| name.map(|name| (Arc::from(name), g)))).collect();
-    Ok(Hybrid { linear, lines, tier, unicode: parsed.flags.unicode, groups: parsed.groups, names, linear_names })
+    let (names, name_groups): (Vec<Arc<str>>, _) = parsed.names.into_iter().map(|(n, g)| (Arc::from(n), g)).unzip();
+    let (linear_names, linear_name_groups): (Vec<Arc<str>>, _) = linear.iter().flat_map(|re| re.capture_names().enumerate().filter_map(|(g, name)| name.map(|name| (Arc::from(name), g)))).unzip();
+    Ok(Hybrid { linear, lines, tier, unicode: parsed.flags.unicode, groups: parsed.groups, names: names.into(), name_groups, linear_names: linear_names.into(), linear_name_groups })
   }
 
   /// Without `u` or `v` JavaScript matches UTF-16 code units, which differs from matching characters only when the subject holds one past U+FFFF.
@@ -161,7 +164,7 @@ impl Hybrid {
   }
 
   fn on_units<U: Unit>(&self, s: &[U], bytes: Option<&[u8]>, units: &Units, from: usize, limit: usize, sticky: bool) -> Result<Vec<Found>, String> {
-    let mut out = Vec::new();
+    let mut out = Collect::new(self.groups as usize, self.names.clone());
     let mut at = units.unit_at(from);
     let mut exec: Box<dyn FnMut(usize) -> Result<Option<Vec<usize>>, String> + '_> = match &self.tier {
       Tier::Linear(meta) => {
@@ -184,22 +187,24 @@ impl Hybrid {
       if sticky && start != at {
         break;
       }
-      out.push(self.found(&caps, units)?);
+      self.found(&mut out, &caps, units)?;
       at = if start == end { end + 1 } else { end };
     }
-    Ok(out)
+    Ok(out.finish())
   }
 
-  fn found(&self, caps: &[usize], units: &Units) -> Result<Found, String> {
-    let range = |g: usize| -> Result<Option<Range<usize>>, String> {
-      match (caps.get(g * 2), caps.get(g * 2 + 1)) {
-        (Some(&a), Some(&b)) if a != NONE => Ok(Some(units.byte(a)?..units.byte(b)?)),
-        _ => Ok(None),
-      }
-    };
-    let groups = (0..self.groups as usize).map(range).collect::<Result<Vec<_>, _>>()?;
-    let names = self.names.iter().map(|(name, gs)| (name.clone(), gs.iter().find_map(|&g| groups[g as usize].clone()))).collect();
-    Ok(Found { groups, names })
+  fn found(&self, out: &mut Collect, caps: &[usize], units: &Units) -> Result<(), String> {
+    for g in 0..self.groups as usize {
+      out.group(match (caps.get(g * 2), caps.get(g * 2 + 1)) {
+        (Some(&a), Some(&b)) if a != NONE => Some(units.byte(a)?..units.byte(b)?),
+        _ => None,
+      });
+    }
+    for gs in &self.name_groups {
+      let range = gs.iter().find_map(|&g| out.current()[g as usize].clone());
+      out.named(range);
+    }
+    Ok(())
   }
 
   /// Up to `limit` matches on the `regex` crate, with the UTF-16 index to go on from when the walk
@@ -211,7 +216,7 @@ impl Hybrid {
     let mut cursor = Utf16Cursor::new(subject);
     let Some(start) = cursor.byte(from) else { return Ok((Vec::new(), None)) };
     let mut expected = from;
-    let mut out = Vec::new();
+    let mut out = Collect::new(linear.captures_len(), self.linear_names.clone());
     let mut at = start;
     let began = std::time::Instant::now();
     let mut locations = linear.capture_locations();
@@ -219,7 +224,7 @@ impl Hybrid {
       if out.len() % HANDOFF_EVERY == HANDOFF_EVERY - 1 && began.elapsed().as_nanos() as usize > HANDOFF_SCALE * (HANDOFF_NS_PER_BYTE * (at - start) + HANDOFF_NS_PER_MATCH * out.len() + HANDOFF_SLACK_NS) {
         #[cfg(test)]
         HANDOFFS.with(|n| n.set(n.get() + 1));
-        return Ok((out, Some(cursor.utf16(at))));
+        return Ok((out.finish(), Some(cursor.utf16(at))));
       }
       let Some(whole) = linear.captures_read_at(&mut locations, subject, at).map(|m| m.range()) else { break };
       if sticky {
@@ -229,15 +234,18 @@ impl Hybrid {
         }
         expected = if range16.is_empty() { range16.end + 1 } else { range16.end };
       }
-      let groups = (0..locations.len()).map(|g| locations.get(g).map(|(a, b)| a..b)).collect();
-      let names = self.linear_names.iter().map(|(name, g)| (name.clone(), locations.get(*g).map(|(a, b)| a..b))).collect();
-      out.push(Found { groups, names });
+      for g in 0..locations.len() {
+        out.group(locations.get(g).map(|(a, b)| a..b));
+      }
+      for &g in &self.linear_name_groups {
+        out.named(locations.get(g).map(|(a, b)| a..b));
+      }
       at = match whole.is_empty() {
         true => subject[whole.end..].chars().next().map_or(subject.len() + 1, |c| whole.end + c.len_utf8()),
         false => whole.end,
       };
     }
-    Ok((out, None))
+    Ok((out.finish(), None))
   }
 }
 

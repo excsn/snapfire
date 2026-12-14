@@ -73,20 +73,73 @@ pub const ENGINE: &str = if cfg!(feature = "hybrid") {
 };
 
 /// One match as byte ranges into the subject: the whole match, then each group, `None` for a group that did not take part.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Found {
-  pub(crate) groups: Vec<Option<Range<usize>>>,
-  pub(crate) names: Vec<(Arc<str>, Option<Range<usize>>)>,
+  walk: Arc<Walk>,
+  index: usize,
+}
+
+/// Every match of one search, its groups in one list and its named groups in another.
+struct Walk {
+  groups: Vec<Option<Range<usize>>>,
+  per: usize,
+  names: Arc<[Arc<str>]>,
+  named: Vec<Option<Range<usize>>>,
+}
+
+/// Gathers the matches of one search, each pushed as its groups and then its named groups.
+pub(crate) struct Collect {
+  walk: Walk,
+}
+
+impl Collect {
+  pub(crate) fn new(per: usize, names: Arc<[Arc<str>]>) -> Self {
+    Collect { walk: Walk { groups: Vec::new(), per, names, named: Vec::new() } }
+  }
+
+  pub(crate) fn group(&mut self, range: Option<Range<usize>>) {
+    self.walk.groups.push(range);
+  }
+
+  pub(crate) fn named(&mut self, range: Option<Range<usize>>) {
+    self.walk.named.push(range);
+  }
+
+  /// The groups of the match being pushed, once all of them are.
+  #[cfg(feature = "hybrid")]
+  pub(crate) fn current(&self) -> &[Option<Range<usize>>] {
+    &self.walk.groups[self.walk.groups.len() - self.walk.per..]
+  }
+
+  pub(crate) fn len(&self) -> usize {
+    self.walk.groups.len() / self.walk.per
+  }
+
+  pub(crate) fn finish(self) -> Vec<Found> {
+    let count = self.len();
+    let walk = Arc::new(self.walk);
+    (0..count).map(|index| Found { walk: walk.clone(), index }).collect()
+  }
 }
 
 impl Found {
+  fn groups(&self) -> &[Option<Range<usize>>] {
+    let per = self.walk.per;
+    &self.walk.groups[self.index * per..(self.index + 1) * per]
+  }
+
+  fn names(&self) -> impl Iterator<Item = (&Arc<str>, Option<Range<usize>>)> + '_ {
+    let count = self.walk.names.len();
+    self.walk.names.iter().zip(self.walk.named[self.index * count..(self.index + 1) * count].iter().cloned())
+  }
+
   pub fn whole(&self) -> Range<usize> {
-    self.groups[0].clone().expect("a match has its whole")
+    self.groups()[0].clone().expect("a match has its whole")
   }
 
   /// The number of groups counting the whole match.
   pub fn len(&self) -> usize {
-    self.groups.len()
+    self.walk.per
   }
 
   pub fn is_empty(&self) -> bool {
@@ -94,27 +147,44 @@ impl Found {
   }
 
   pub fn group(&self, index: usize) -> Option<Range<usize>> {
-    self.groups.get(index).cloned().flatten()
+    self.groups().get(index).cloned().flatten()
   }
 
   pub fn named(&self, name: &str) -> Option<Range<usize>> {
-    self.names.iter().find(|(n, _)| &**n == name).and_then(|(_, r)| r.clone())
+    self.names().find(|(n, _)| &***n == name).and_then(|(_, r)| r)
   }
 
   /// Whether the pattern names any group, which decides whether `$<` in a replacement is a reference.
   pub fn has_names(&self) -> bool {
-    !self.names.is_empty()
+    !self.walk.names.is_empty()
   }
 
   /// The whole match and each group as text, `None` for a group that did not take part.
   pub fn texts<'a, 's: 'a>(&'a self, subject: &'s str) -> impl Iterator<Item = Option<&'s str>> + 'a {
-    self.groups.iter().map(move |g| g.clone().map(|r| &subject[r]))
+    self.groups().iter().map(move |g| g.clone().map(|r| &subject[r]))
   }
 
   /// The groups and names, for comparing two engines' answers.
   #[doc(hidden)]
-  pub fn parts(&self) -> (&[Option<Range<usize>>], &[(Arc<str>, Option<Range<usize>>)]) {
-    (&self.groups, &self.names)
+  pub fn parts(&self) -> (&[Option<Range<usize>>], NamedRanges) {
+    (self.groups(), self.names().map(|(n, r)| (n.clone(), r)).collect())
+  }
+}
+
+type NamedRanges = Vec<(Arc<str>, Option<Range<usize>>)>;
+
+impl PartialEq for Found {
+  fn eq(&self, other: &Self) -> bool {
+    self.parts() == other.parts()
+  }
+}
+
+impl Eq for Found {}
+
+impl std::fmt::Debug for Found {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    let (groups, names) = self.parts();
+    f.debug_struct("Found").field("groups", &groups).field("names", &names).finish()
   }
 }
 

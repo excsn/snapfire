@@ -3,7 +3,9 @@
 
 use std::ops::Range;
 
-use crate::{Found, SPLIT_PAIR, byte_offsets, utf16_index};
+use std::sync::Arc;
+
+use crate::{Collect, Found, SPLIT_PAIR, byte_offsets, utf16_index};
 
 #[derive(Debug)]
 pub struct Regress {
@@ -28,20 +30,21 @@ impl Regress {
     let offsets = byte_offsets(subject);
     let Some(&Some(start)) = offsets.get(from) else { return Ok(Vec::new()) };
     let mut expected = from;
-    let mut out = Vec::new();
-    let mut take = |range16: Range<usize>, made: Result<Found, String>| -> Result<bool, String> {
+    let mut out: Option<Collect> = None;
+    let mut take = |range16: Range<usize>, m: &regress::Match, map: &dyn Fn(Range<usize>) -> Result<Range<usize>, String>| -> Result<bool, String> {
       if sticky && range16.start != expected {
         return Ok(false);
       }
       expected = if range16.is_empty() { range16.end + 1 } else { range16.end };
-      out.push(made?);
+      let out = out.get_or_insert_with(|| Collect::new(1 + m.captures.len(), m.named_groups().map(|(name, _)| Arc::from(name)).collect::<Vec<Arc<str>>>().into()));
+      found(out, m, map)?;
       Ok(out.len() < limit)
     };
     if !self.needs_units(subject) {
       for m in self.re.find_from(subject, start) {
         let range = m.range();
         let range16 = utf16_index(subject, range.start)..utf16_index(subject, range.end);
-        if !take(range16, found(&m, |r| Ok(r)))? {
+        if !take(range16, &m, &|r| Ok(r))? {
           break;
         }
       }
@@ -49,19 +52,23 @@ impl Regress {
       let units: Vec<u16> = subject.encode_utf16().collect();
       let byte = |at: usize| offsets[at].ok_or_else(|| SPLIT_PAIR.to_owned());
       for m in self.re.find_from_ucs2(&units, from) {
-        if !take(m.range(), found(&m, |r| Ok(byte(r.start)?..byte(r.end)?)))? {
+        if !take(m.range(), &m, &|r| Ok(byte(r.start)?..byte(r.end)?))? {
           break;
         }
       }
     }
-    Ok(out)
+    Ok(out.map_or_else(Vec::new, Collect::finish))
   }
 }
 
-fn found(m: &regress::Match, map: impl Fn(Range<usize>) -> Result<Range<usize>, String>) -> Result<Found, String> {
-  let groups = std::iter::once(Some(m.range())).chain(m.captures.iter().cloned()).map(|g| g.map(&map).transpose()).collect::<Result<_, _>>()?;
-  let names = m.named_groups().map(|(name, r)| Ok((name.into(), r.map(&map).transpose()?))).collect::<Result<_, String>>()?;
-  Ok(Found { groups, names })
+fn found(out: &mut Collect, m: &regress::Match, map: &dyn Fn(Range<usize>) -> Result<Range<usize>, String>) -> Result<(), String> {
+  for g in std::iter::once(Some(m.range())).chain(m.captures.iter().cloned()) {
+    out.group(g.map(map).transpose()?);
+  }
+  for (_, r) in m.named_groups() {
+    out.named(r.map(map).transpose()?);
+  }
+  Ok(())
 }
 
 /// How an atom repeats: `Fixed` must match once each time its alternative does, `Varying` matches a number of times the subject decides, `Empty` may match nothing.

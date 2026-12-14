@@ -178,7 +178,11 @@ mod agree {
   type Answer = Result<Vec<(Vec<Option<std::ops::Range<usize>>>, Vec<(std::sync::Arc<str>, Option<std::ops::Range<usize>>)>)>, String>;
 
   fn hybrid(h: &super::Hybrid, subject: &str) -> Answer {
-    Ok(h.matches(subject, 0, usize::MAX, false)?.into_iter().map(|f| (f.groups, f.names)).collect())
+    Ok(h.matches(subject, 0, usize::MAX, false)?.into_iter().map(|f| {
+      let (groups, names) = f.parts();
+      (groups.to_vec(), names)
+    })
+    .collect())
   }
 
   fn regress(re: &regress::Regex, subject: &str, unicode: bool) -> Option<Answer> {
