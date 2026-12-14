@@ -18,7 +18,7 @@ default = []
 # `POST /__fsr/sites/reload` on the stock host, off unless the application asks.
 reload_route = ["snapfire_fsr_host/sites_reload"]
 # `HttpStore`, a store fetched over HTTP.
-http = ["dep:ureq"]
+http = ["dep:fibre_http"]
 # The `fsr-server` binary: the stock host for an application with no crate of its own, in production.
 server = ["http", "snapfire_fsr_host/stock", "tokio/rt-multi-thread", "tokio/net"]
 
@@ -37,7 +37,7 @@ toml = "1"
 tokio = { version = "1", features = ["rt", "time", "signal", "macros", "net"] }
 tracing = "0.1"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
-ureq = { version = "3", optional = true }
+fibre_http = { version = "0.7", features = ["gzip"], optional = true }
 
 [dev-dependencies]
 snapfire_fsr_test_internal = { path = "../test_internal" }

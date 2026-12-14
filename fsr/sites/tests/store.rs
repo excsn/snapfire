@@ -184,6 +184,24 @@ mod http {
     let e = fetch_missing(&config, &store).unwrap_err().to_string();
     assert!(e.contains("holds no billing at 9.9.9"), "{e}");
   }
+
+  #[test]
+  fn a_table_at_a_url_is_read_with_the_store_header_and_a_missing_one_is_refused() {
+    let root = dir("httptable");
+    std::fs::create_dir_all(root.join("served")).unwrap();
+    std::fs::write(root.join("served/deploy.toml"), "[billing]\nversion = \"1.0.0\"\n").unwrap();
+    let base = serve(root.join("served"));
+    // SAFETY: each nextest test is its own process and nothing else reads the environment while this test sets it.
+    unsafe { std::env::set_var(snapfire_fsr_sites::STORE_HEADER_ENV, "x-token: t") };
+
+    shell(&root, &format!("table = \"{base}/deploy.toml\"\n"));
+    let table = snapfire_fsr_sites::table_of(&Config::load(&root).unwrap()).unwrap().unwrap();
+    assert_eq!(table["billing"].version, "1.0.0");
+
+    shell(&root, &format!("table = \"{base}/missing.toml\"\n"));
+    let e = snapfire_fsr_sites::table_of(&Config::load(&root).unwrap()).unwrap_err().to_string();
+    assert!(e.contains("404"), "{e}");
+  }
 }
 
 #[test]

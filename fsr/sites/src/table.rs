@@ -47,13 +47,13 @@ fn read(config: &Config, named: &str) -> Result<String, SitesError> {
   if named.starts_with("http://") || named.starts_with("https://") {
     #[cfg(feature = "http")]
     {
-      let mut request = ureq::get(named);
+      let mut request = fibre_http::SyncClient::new().get(named);
       if let Ok(header) = std::env::var(crate::STORE_HEADER_ENV) {
         let (name, value) = header.split_once(':').ok_or_else(|| refused(format!("{} must be `Name: Value`", crate::STORE_HEADER_ENV)))?;
         request = request.header(name.trim(), value.trim());
       }
-      let response = request.call().map_err(|e| refused(format!("{named}: {e}")))?;
-      return response.into_body().read_to_string().map_err(|e| refused(format!("{named}: {e}")));
+      let response = request.send().and_then(|response| response.error_for_status()).map_err(|e| refused(format!("{named}: {e}")))?;
+      return response.text().map_err(|e| refused(format!("{named}: {e}")));
     }
     #[cfg(not(feature = "http"))]
     return Err(refused(format!("`{named}` is a URL and this host was built without the `http` feature of snapfire_fsr_sites")));
