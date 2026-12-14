@@ -1,7 +1,7 @@
 //! The bounded backtracker, for patterns with backreferences. A search ends with an error once it
 //! takes more steps than its budget or holds more backtracking frames than its limit allows.
 
-use super::compile::{Inst, Prog, Unit, accepts, assertion_holds, same_text, step};
+use super::compile::{Inst, Prog, Unit, accepts, assertion_holds, in_set, is_line_terminator, same_text};
 use crate::Limits;
 
 pub const NONE: usize = usize::MAX;
@@ -32,6 +32,10 @@ pub struct Backtracker {
   /// The ASCII characters a match can begin with, and whether it can begin with any other.
   first_map: [u64; 2],
   first_wide: bool,
+  /// The groups whose `Commit` writes without a frame: entered once in the main program, with no
+  /// backreference to them between their `Enter` and `Commit` or in a lookaround body, so nothing
+  /// reads their capture before the next `Commit` overwrites it.
+  plain_groups: Vec<bool>,
   /// For a greedy forward `Star1` at a pc: the ASCII characters its continuation can begin with
   /// and whether it can begin with any other, so backing off skips positions it cannot resume at.
   cont: Vec<Option<([u64; 2], bool)>>,
@@ -41,6 +45,9 @@ pub struct Backtracker {
 enum Frame {
   Try(u32, usize, bool),
   Restore(u32, usize),
+  /// A group's capture and entry slots before `Enter` wrote its entry, for a group whose `Commit`
+  /// writes without frames.
+  Group(u32, usize, usize, usize),
   /// A greedy single-character loop at `pc` last tried its continuation at `at`; the next try is
   /// one position back toward `lo`. `start` and `left` are where the loop began and its loop bit.
   StarBack { pc: u32, at: usize, lo: usize, start: usize, left: bool },
@@ -82,7 +89,8 @@ impl Backtracker {
         _ => None,
       })
       .collect();
-    let mut bt = Backtracker { prog, ascii, first: None, first_pcs: Vec::new(), first_map: [0; 2], first_wide: true, cont };
+    let plain_groups = plain_groups(&prog);
+    let mut bt = Backtracker { prog, ascii, first: None, first_pcs: Vec::new(), first_map: [0; 2], first_wide: true, plain_groups, cont };
     if let Some(pcs) = first_consuming(&bt.prog, bt.prog.start) {
       let prog = &bt.prog;
       let mut bytes: Vec<u8> = Vec::new();
@@ -125,6 +133,7 @@ impl Backtracker {
       look_caps: std::collections::HashMap::new(),
       steps: 0,
       end: 0,
+      entry_pc: if matches!(self.prog.insts[self.prog.start as usize], Inst::Enter(0)) { self.prog.start + 1 } else { self.prog.start },
     }
   }
 }
@@ -145,6 +154,8 @@ pub struct Search<'s, U: Unit> {
   look_cache: Vec<Vec<u8>>,
   look_caps: std::collections::HashMap<(u32, usize), Vec<(u32, usize)>>,
   steps: u64,
+  /// Where a run of the main program begins: past its `Enter(0)`, which writes nothing.
+  entry_pc: u32,
   /// Where the last `Match` reached was, which ends group 0.
   end: usize,
 }
@@ -157,37 +168,81 @@ impl<'s, U: Unit> Search<'s, U> {
   /// Drops the frames above `base` once a match is found, keeping or undoing their captures.
   fn settle(&mut self, base: usize, restore: bool) {
     while self.stack.len() > base {
-      if let Some(Frame::Restore(k, v)) = self.stack.pop()
-        && restore
-      {
-        self.slots[k as usize] = v;
+      match self.stack.pop() {
+        Some(Frame::Restore(k, v)) if restore => self.slots[k as usize] = v,
+        Some(Frame::Group(g, a, b, e)) if restore => self.restore_group(g, a, b, e),
+        _ => {}
       }
     }
   }
 
-  /// The consuming instruction at `pc` against the subject at `pos`, by the ASCII bitmap for a set.
+  /// Whether the consuming instruction at `pc` takes the unit `c`, by the ASCII bitmap for a set.
+  #[inline(always)]
+  fn takes(&self, pc: usize, c: u32) -> bool {
+    match &self.bt.prog.insts[pc] {
+      Inst::Char(x) => c == *x,
+      Inst::Any(dotall) => *dotall || !is_line_terminator(c),
+      Inst::Set(k) => {
+        if c < 128 {
+          let m = &self.bt.ascii[*k as usize];
+          m[(c / 64) as usize] & (1 << (c % 64)) != 0
+        } else {
+          in_set(&self.bt.prog.sets[*k as usize], c)
+        }
+      }
+      _ => unreachable!("a step on an instruction that consumes nothing"),
+    }
+  }
+
+  /// The consuming instruction at `pc` against the subject at `pos`.
   #[inline(always)]
   fn consume(&self, pc: usize, pos: usize) -> Option<usize> {
-    let bt = self.bt;
-    let prog = &bt.prog;
-    if let Inst::Set(k) = &prog.insts[pc] {
-      let (c, next) = if prog.back[pc] {
-        if pos == 0 {
-          return None;
-        }
-        (self.s[pos - 1].code(), pos - 1)
-      } else {
-        if pos >= self.s.len() {
-          return None;
-        }
-        (self.s[pos].code(), pos + 1)
-      };
-      if c < 128 {
-        let m = &self.bt.ascii[*k as usize];
-        return (m[(c / 64) as usize] & (1 << (c % 64)) != 0).then_some(next);
+    let (c, next) = if self.bt.prog.back[pc] {
+      if pos == 0 {
+        return None;
       }
+      (self.s[pos - 1].code(), pos - 1)
+    } else {
+      if pos >= self.s.len() {
+        return None;
+      }
+      (self.s[pos].code(), pos + 1)
+    };
+    self.takes(pc, c).then_some(next)
+  }
+
+  /// How far forward from `pos` the consuming instruction at `pc` keeps matching.
+  #[inline(always)]
+  fn run_forward(&self, pc: usize, pos: usize) -> usize {
+    let s = self.s;
+    let mut at = pos;
+    match &self.bt.prog.insts[pc] {
+      Inst::Char(x) => {
+        while at < s.len() && s[at].code() == *x {
+          at += 1;
+        }
+      }
+      Inst::Any(true) => at = s.len(),
+      Inst::Any(false) => {
+        while at < s.len() && !is_line_terminator(s[at].code()) {
+          at += 1;
+        }
+      }
+      Inst::Set(k) => {
+        let m = &self.bt.ascii[*k as usize];
+        let set = &self.bt.prog.sets[*k as usize];
+        while at < s.len() {
+          let c = s[at].code();
+          let ok = if c < 128 { m[(c / 64) as usize] & (1 << (c % 64)) != 0 } else { in_set(set, c) };
+          if !ok {
+            break;
+          }
+          at += 1;
+        }
+      }
+      _ => unreachable!("a loop over an instruction that consumes nothing"),
     }
-    step(prog, pc, self.s, pos)
+    at
   }
 
   /// The next position at or after `from` where a match can start, by the start predicate.
@@ -228,6 +283,13 @@ impl<'s, U: Unit> Search<'s, U> {
     })
   }
 
+  fn restore_group(&mut self, g: u32, a: usize, b: usize, e: usize) {
+    let k = self.entry(g);
+    self.slots[g as usize * 2] = a;
+    self.slots[g as usize * 2 + 1] = b;
+    self.slots[k] = e;
+  }
+
   fn set(&mut self, k: usize, v: usize) {
     self.stack.push(Frame::Restore(k as u32, self.slots[k]));
     self.slots[k] = v;
@@ -242,20 +304,19 @@ impl<'s, U: Unit> Search<'s, U> {
     let s = self.s;
     self.stack.push(Frame::Try(pc, pos, left));
     while self.stack.len() > base {
-      if self.aborted.is_some() {
-        return false;
-      }
-      if self.steps > self.cap_at {
-        self.aborted = Some(Aborted::Steps);
-        return false;
-      }
-      if self.stack.len() > self.max_frames {
-        self.aborted = Some(Aborted::Stack);
+      if self.steps > self.cap_at || self.stack.len() > self.max_frames || self.aborted.is_some() {
+        if self.aborted.is_none() {
+          self.aborted = Some(if self.steps > self.cap_at { Aborted::Steps } else { Aborted::Stack });
+        }
         return false;
       }
       let (mut pc, mut pos, mut left) = match self.stack.pop().expect("above base") {
         Frame::Restore(k, v) => {
           self.slots[k as usize] = v;
+          continue;
+        }
+        Frame::Group(g, a, b, e) => {
+          self.restore_group(g, a, b, e);
           continue;
         }
         Frame::Try(pc, pos, left) => (pc, pos, left),
@@ -294,6 +355,10 @@ impl<'s, U: Unit> Search<'s, U> {
             let mut at = pos;
             let mut count = 0;
             let most = if greedy { usize::MAX } else { min };
+            if greedy && !prog.back[i + 1] {
+              at = self.run_forward(i + 1, pos);
+              count = at - pos;
+            }
             while count < most {
               match self.consume(i + 1, at) {
                 Some(next) => {
@@ -334,6 +399,20 @@ impl<'s, U: Unit> Search<'s, U> {
           }
           Inst::Jmp(a) => pc = *a,
           Inst::Enter(0) | Inst::Commit(0) => pc += 1,
+          Inst::Enter(g) if bt.plain_groups[*g as usize] => {
+            let g = *g;
+            let k = self.entry(g);
+            self.stack.push(Frame::Group(g, self.slots[g as usize * 2], self.slots[g as usize * 2 + 1], self.slots[k]));
+            self.slots[k] = pos;
+            pc += 1;
+          }
+          Inst::Commit(g) if bt.plain_groups[*g as usize] => {
+            let e = self.slots[self.entry(*g)];
+            let g = *g as usize;
+            self.slots[g * 2] = e.min(pos);
+            self.slots[g * 2 + 1] = e.max(pos);
+            pc += 1;
+          }
           Inst::Enter(g) => {
             let k = self.entry(*g);
             self.set(k, pos);
@@ -471,7 +550,7 @@ impl<'s, U: Unit> Search<'s, U> {
     while start <= self.s.len() {
       let Some(next) = (if sticky { Some(start) } else { self.next_start(start) }) else { break };
       start = next;
-      if self.run(self.bt.prog.start, start, true, 0) {
+      if self.run(self.entry_pc, start, true, 0) {
         let mut caps = self.slots[..self.bt.prog.groups as usize * 2].to_vec();
         caps[0] = start;
         caps[1] = self.end;
@@ -520,4 +599,30 @@ fn first_consuming(prog: &Prog, from: u32) -> Option<Vec<u32>> {
     }
   }
   Some(out)
+}
+
+/// Which groups `Commit` may write without a frame; see `Backtracker::plain_groups`.
+fn plain_groups(prog: &Prog) -> Vec<bool> {
+  let end = super::compile::main_end(prog);
+  let mut enters = vec![Vec::new(); prog.groups as usize];
+  let mut commits = vec![Vec::new(); prog.groups as usize];
+  for (pc, inst) in prog.insts.iter().enumerate() {
+    match inst {
+      Inst::Enter(g) => enters[*g as usize].push(pc),
+      Inst::Commit(g) => commits[*g as usize].push(pc),
+      _ => {}
+    }
+  }
+  (0..prog.groups as usize)
+    .map(|g| {
+      let (&[enter], &[commit]) = (enters[g].as_slice(), commits[g].as_slice()) else { return false };
+      enter < end
+        && commit < end
+        && prog.insts.iter().enumerate().all(|(pc, inst)| match inst {
+          Inst::Backref(k) if prog.backrefs[*k as usize].groups.contains(&(g as u32)) => pc >= end || pc < enter || pc > commit,
+          _ => true,
+        })
+        && !prog.insts[end..].iter().any(|inst| matches!(inst, Inst::Backref(k) if prog.backrefs[*k as usize].groups.contains(&(g as u32))))
+    })
+    .collect()
 }

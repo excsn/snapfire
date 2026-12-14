@@ -79,7 +79,10 @@ impl Prog {
   /// The group a backreference reads with these captures, the first of its groups that took part.
   #[inline]
   pub fn backref_group(&self, k: u32, slots: &[usize]) -> Option<u32> {
-    self.backrefs[k as usize].groups.iter().copied().find(|&g| slots[g as usize * 2] != usize::MAX)
+    match self.backrefs[k as usize].groups.as_slice() {
+      &[g] => (slots[g as usize * 2] != usize::MAX).then_some(g),
+      groups => groups.iter().copied().find(|&g| slots[g as usize * 2] != usize::MAX),
+    }
   }
 }
 
