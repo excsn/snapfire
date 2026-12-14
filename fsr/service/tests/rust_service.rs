@@ -348,7 +348,7 @@ fn every_service_linked_into_the_binary_is_in_one_contract() {
 
 #[test]
 fn a_binary_asked_for_its_contract_writes_it_before_main_and_exits() {
-  let out = std::env::temp_dir().join(format!("fsr-linked-contract-{}.json", std::process::id()));
+  let out = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-linked-contract-{}.json", std::process::id()));
   let _ = std::fs::remove_file(&out);
   let status = std::process::Command::new(std::env::current_exe().unwrap())
     .arg("--exact")

@@ -213,7 +213,7 @@ fn a_result_reaches_the_page_through_the_bridge_it_installed() {
 
 #[test]
 fn show_in_folder_opens_a_folder_itself_and_a_file_by_its_folder() {
-  let dir = std::env::temp_dir().join(format!("fsr-show-{}", std::process::id()));
+  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-show-{}", std::process::id()));
   std::fs::create_dir_all(&dir).unwrap();
   let file = dir.join("atlas.png");
   std::fs::write(&file, b"png").unwrap();

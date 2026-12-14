@@ -5,8 +5,8 @@ use std::process::Command;
 
 use snapfire_fsr_test_internal::scratch_root;
 
-/// Reads the system's temporary directory outside any test: an application's `system.tempDir`, a build lock shared between runs and a scratch tree the build removes.
-const ALLOWED: &[(&str, usize)] = &[("test_internal/src/lib.rs", 1), ("test_internal/tests/temp_dirs.rs", 3), ("ir/src/std/system.rs", 1), ("cli/src/sites.rs", 1), ("cli/src/types.rs", 1)];
+/// Reads the system's temporary directory outside any test or under one fixed name: an application's `system.tempDir`, a build lock shared between runs, a scratch tree the build removes, `fsr dev`'s handoff socket, the ticker example's window picture and the Cargo target directories the linked tests share between runs.
+const ALLOWED: &[(&str, usize)] = &[("test_internal/src/lib.rs", 1), ("test_internal/tests/temp_dirs.rs", 3), ("ir/src/std/system.rs", 1), ("cli/src/sites.rs", 1), ("cli/src/types.rs", 1), ("cli/src/dev.rs", 1), ("examples/ticker_desktop_ts/src/lib.rs", 1), ("cli/tests/linked.rs", 1), ("cli/tests/dev_linked.rs", 1), ("cli/tests/dev_coalesce.rs", 1)];
 
 fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
   let Ok(entries) = std::fs::read_dir(dir) else { return };
