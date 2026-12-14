@@ -5,6 +5,8 @@
 
 use std::collections::HashMap;
 use std::str::FromStr;
+use std::sync::Arc;
+use std::task::{Context, Poll};
 
 use bytes::{Buf, BufMut};
 use futures_util::future::BoxFuture;
@@ -14,7 +16,7 @@ use prost_reflect::{DescriptorPool, DynamicMessage, FieldDescriptor, Kind, MapKe
 use snapfire_fsr_core::{Value, ValueMap};
 use snapfire_fsr_runtime::{FailureKind, ServiceError};
 use tonic::codec::{Codec, DecodeBuf, Decoder, EncodeBuf, Encoder};
-use tonic::transport::{Certificate, Channel, ClientTlsConfig, Endpoint, Identity as TlsIdentity};
+use tonic::transport::{Channel, Endpoint};
 use tonic::{Code, Request, Status};
 
 use crate::call::Call;
@@ -24,6 +26,7 @@ use crate::transport::Transport;
 
 pub struct GrpcTransport {
   endpoint: Endpoint,
+  connector: Connector,
   /// Opened on the first call, since a channel needs the runtime it will run on.
   channel: Mutex<Option<Channel>>,
   pool: DescriptorPool,
@@ -33,12 +36,74 @@ pub struct GrpcTransport {
   metadata: Vec<(String, String)>,
 }
 
-/// `der` as a PEM block labelled `label`, the form tonic reads certificates in.
-fn pem(label: &str, der: &[u8]) -> String {
-  use base64::Engine as _;
-  let body = base64::engine::general_purpose::STANDARD.encode(der);
-  let lines: Vec<&str> = body.as_bytes().chunks(64).map(|c| std::str::from_utf8(c).expect("base64 is ASCII")).collect();
-  format!("-----BEGIN {label}-----\n{}\n-----END {label}-----\n", lines.join("\n"))
+/// Opens a TCP connection to a URL's host and port, through TLS when its scheme is `https`.
+#[derive(Clone)]
+struct Connector {
+  tls: Option<tokio_rustls::TlsConnector>,
+}
+
+trait Io: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin {}
+
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin> Io for T {}
+
+impl tower_service::Service<http::Uri> for Connector {
+  type Response = hyper_util::rt::TokioIo<Box<dyn Io>>;
+  type Error = std::io::Error;
+  type Future = BoxFuture<'static, Result<Self::Response, Self::Error>>;
+
+  fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+    Poll::Ready(Ok(()))
+  }
+
+  fn call(&mut self, uri: http::Uri) -> Self::Future {
+    let tls = self.tls.clone();
+    Box::pin(async move {
+      let invalid = |message: String| std::io::Error::new(std::io::ErrorKind::InvalidInput, message);
+      let host = uri.host().ok_or_else(|| invalid(format!("{uri} names no host")))?.trim_start_matches('[').trim_end_matches(']').to_owned();
+      let https = uri.scheme_str() == Some("https");
+      let port = uri.port_u16().unwrap_or(if https { 443 } else { 80 });
+      let tcp = tokio::net::TcpStream::connect((host.as_str(), port)).await?;
+      tcp.set_nodelay(true)?;
+      let io: Box<dyn Io> = match (https, tls) {
+        (false, _) => Box::new(tcp),
+        (true, Some(tls)) => {
+          let name = rustls::pki_types::ServerName::try_from(host).map_err(|e| invalid(e.to_string()))?;
+          Box::new(tls.connect(name, tcp).await?)
+        }
+        (true, None) => return Err(invalid(format!("{uri} is https and the transport has no TLS"))),
+      };
+      Ok(hyper_util::rt::TokioIo::new(io))
+    })
+  }
+}
+
+/// A TLS client over fibre_tls's provider, trusting the bundled roots and `options.roots`, presenting `options.identity` when there is one and asking for HTTP/2.
+fn tls_config(options: &TransportOptions) -> Result<rustls::ClientConfig, TransportError> {
+  use rustls::pki_types::pem::PemObject;
+  use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+
+  let mut roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+  for der in &options.roots {
+    roots.add(CertificateDer::from(der.clone())).map_err(|e| TransportError::RootCertificate(e.to_string()))?;
+  }
+  let builder = rustls::ClientConfig::builder_with_provider(fibre_tls::crypto_provider())
+    .with_safe_default_protocol_versions()
+    .expect("fibre_tls's provider supports TLS 1.2 and 1.3")
+    .with_root_certificates(roots);
+  let mut config = match &options.identity {
+    None => builder.with_no_client_auth(),
+    Some((chain, key)) => {
+      let refused = |message: String| TransportError::Identity(message);
+      let chain = CertificateDer::pem_slice_iter(chain).collect::<Result<Vec<_>, _>>().map_err(|e| refused(e.to_string()))?;
+      if chain.is_empty() {
+        return Err(refused("no certificate in the identity's chain".to_owned()));
+      }
+      let key = PrivateKeyDer::from_pem_slice(key).map_err(|e| refused(e.to_string()))?;
+      builder.with_client_auth_cert(chain, key).map_err(|e| refused(e.to_string()))?
+    }
+  };
+  config.alpn_protocols = vec![b"h2".to_vec()];
+  Ok(config)
 }
 
 impl GrpcTransport {
@@ -52,23 +117,11 @@ impl GrpcTransport {
   pub fn with_options(base: &str, imported: &ImportedProto, options: &TransportOptions) -> Result<Self, TransportError> {
     options.refuse("grpc", &["root_certificate", "identity", "keep_alive"])?;
     let mut endpoint = Endpoint::from_shared(base.to_owned()).map_err(|e| TransportError::Url { url: base.to_owned(), reason: e.to_string() })?;
-    if base.starts_with("https:") || !options.roots.is_empty() || options.identity.is_some() {
-      let mut tls = ClientTlsConfig::new().with_webpki_roots();
-      let mut store = rustls::RootCertStore::empty();
-      for der in &options.roots {
-        store.add(rustls::pki_types::CertificateDer::from(der.clone())).map_err(|e| TransportError::RootCertificate(e.to_string()))?;
-        tls = tls.ca_certificate(Certificate::from_pem(pem("CERTIFICATE", der)));
-      }
-      endpoint = endpoint.clone().tls_config(tls.clone()).map_err(|e| TransportError::RootCertificate(e.to_string()))?;
-      if let Some((chain, key)) = &options.identity {
-        tls = tls.identity(TlsIdentity::from_pem(chain, key));
-        endpoint = endpoint.tls_config(tls).map_err(|e| TransportError::Identity(e.to_string()))?;
-      }
-    }
+    let tls = if base.starts_with("https:") || !options.roots.is_empty() || options.identity.is_some() { Some(tokio_rustls::TlsConnector::from(Arc::new(tls_config(options)?))) } else { None };
     if let Some((interval, pong)) = options.keep_alive {
       endpoint = endpoint.http2_keep_alive_interval(interval).keep_alive_timeout(pong);
     }
-    Ok(Self { endpoint, channel: Mutex::new(None), pool: imported.pool.clone(), methods: imported.methods.iter().cloned().collect(), metadata: Vec::new() })
+    Ok(Self { endpoint, connector: Connector { tls }, channel: Mutex::new(None), pool: imported.pool.clone(), methods: imported.methods.iter().cloned().collect(), metadata: Vec::new() })
   }
 
   /// Metadata every call carries.
@@ -83,7 +136,7 @@ impl GrpcTransport {
     if let Some(channel) = slot.as_ref() {
       return Ok(channel.clone());
     }
-    let channel = self.endpoint.connect_lazy();
+    let channel = self.endpoint.connect_with_connector_lazy(self.connector.clone());
     *slot = Some(channel.clone());
     Ok(channel)
   }

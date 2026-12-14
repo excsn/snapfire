@@ -121,4 +121,103 @@ mod grpc {
     let options = TransportOptions::new().keep_alive(Duration::from_secs(10), Duration::from_secs(5));
     assert!(GrpcTransport::with_options("http://api.invalid:50051", &imported(), &options).is_ok());
   }
+
+  mod handshake {
+    use std::sync::Arc;
+
+    use rustls::client::danger::HandshakeSignatureValid;
+    use rustls::crypto::CryptoProvider;
+    use rustls::pki_types::pem::PemObject;
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, UnixTime};
+    use rustls::server::danger::{ClientCertVerified, ClientCertVerifier};
+    use rustls::{DigitallySignedStruct, DistinguishedName, NamedGroup, SignatureScheme};
+    use snapfire_fsr_service::{Call, Transport};
+
+    use super::*;
+
+    fn fixture(name: &str) -> Vec<u8> {
+      std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tls").join(name)).unwrap()
+    }
+
+    fn certificates(name: &str) -> Vec<CertificateDer<'static>> {
+      CertificateDer::pem_slice_iter(&fixture(name)).collect::<Result<_, _>>().unwrap()
+    }
+
+    /// Takes any client certificate, so the server can report the one it was shown.
+    #[derive(Debug)]
+    struct AnyClient(Arc<CryptoProvider>);
+
+    impl ClientCertVerifier for AnyClient {
+      fn root_hint_subjects(&self) -> &[DistinguishedName] {
+        &[]
+      }
+
+      fn verify_client_cert(&self, _: &CertificateDer<'_>, _: &[CertificateDer<'_>], _: UnixTime) -> Result<ClientCertVerified, rustls::Error> {
+        Ok(ClientCertVerified::assertion())
+      }
+
+      fn verify_tls12_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls12_signature(message, cert, dss, &self.0.signature_verification_algorithms)
+      }
+
+      fn verify_tls13_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls13_signature(message, cert, dss, &self.0.signature_verification_algorithms)
+      }
+
+      fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.0.signature_verification_algorithms.supported_schemes()
+      }
+    }
+
+    /// What the server saw of one handshake: the key exchange group, the ALPN protocol and the client's certificate.
+    type Seen = (Option<NamedGroup>, Option<Vec<u8>>, Option<Vec<u8>>);
+
+    /// Accepts one TLS connection as `localhost` with the `a` certificate and reports the handshake.
+    async fn server() -> (u16, tokio::sync::oneshot::Receiver<Seen>) {
+      let provider = fibre_tls::crypto_provider();
+      let key = PrivateKeyDer::from_pem_slice(&fixture("a-key.pem")).unwrap();
+      let mut config = rustls::ServerConfig::builder_with_provider(provider.clone())
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_client_cert_verifier(Arc::new(AnyClient(provider)))
+        .with_single_cert(certificates("a-cert.pem"), key)
+        .unwrap();
+      config.alpn_protocols = vec![b"h2".to_vec()];
+      let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+      let port = listener.local_addr().unwrap().port();
+      let (seen, heard) = tokio::sync::oneshot::channel();
+      tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let stream = tokio_rustls::TlsAcceptor::from(Arc::new(config)).accept(stream).await.unwrap();
+        let session = stream.get_ref().1;
+        let group = session.negotiated_key_exchange_group().map(|group| group.name());
+        let client = session.peer_certificates().and_then(|chain| chain.first()).map(|cert| cert.to_vec());
+        let _ = seen.send((group, session.alpn_protocol().map(<[u8]>::to_vec), client));
+        let answer = hyper::service::service_fn(|_| async {
+          const MESSAGE: &[u8] = &[0, 0, 0, 0, 5, 0x0a, 3, b't', b'l', b's'];
+          let mut trailers = ::http::HeaderMap::new();
+          trailers.insert("grpc-status", ::http::HeaderValue::from_static("0"));
+          let frames = futures::stream::iter([Ok::<_, std::convert::Infallible>(hyper::body::Frame::data(bytes::Bytes::from_static(MESSAGE))), Ok(hyper::body::Frame::trailers(trailers))]);
+          ::http::Response::builder().header("content-type", "application/grpc").body(http_body_util::StreamBody::new(frames))
+        });
+        let _ = hyper::server::conn::http2::Builder::new(hyper_util::rt::TokioExecutor::new()).serve_connection(hyper_util::rt::TokioIo::new(stream), answer).await;
+      });
+      (port, heard)
+    }
+
+    #[tokio::test]
+    async fn a_call_over_tls_trusts_its_root_presents_its_identity_and_agrees_the_post_quantum_hybrid() {
+      let (port, heard) = server().await;
+      let root = certificates("a-ca.pem").remove(0).to_vec();
+      let options = TransportOptions::new().root_certificate(root).identity(fixture("b-cert.pem"), fixture("b-key.pem"));
+      let transport = GrpcTransport::with_options(&format!("https://localhost:{port}"), &imported(), &options).unwrap();
+      let answered = tokio::time::timeout(Duration::from_secs(5), transport.call(Call::new("p", "get", Default::default()))).await.expect("the call never finished").unwrap();
+      let snapfire_fsr_core::Value::Map(answered) = answered else { panic!("a record: {answered:?}") };
+      assert_eq!(answered.get("s"), Some(&snapfire_fsr_core::Value::str("tls")));
+      let (group, alpn, client) = tokio::time::timeout(Duration::from_secs(5), heard).await.expect("the client never finished a handshake").unwrap();
+      assert_eq!(group, Some(NamedGroup::X25519MLKEM768));
+      assert_eq!(alpn.as_deref(), Some(&b"h2"[..]));
+      assert_eq!(client, Some(certificates("b-cert.pem").remove(0).to_vec()), "the client presented its identity");
+    }
+  }
 }
