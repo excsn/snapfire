@@ -55,6 +55,7 @@ fn expr(e: &Expression) -> String {
             Expression::Identifier(id) if id.name == "colors" => entries.push("Entry::Spread(E::Colors)".to_owned()),
             other => entries.push(format!("Entry::Spread({})", expr(other))),
           },
+          ObjectPropertyKind::MethodProperty(_) => panic!("a method in the theme"),
         }
       }
       format!("E::Obj(vec![{}])", entries.join(", "))

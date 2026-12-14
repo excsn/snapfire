@@ -194,7 +194,10 @@ impl Rule for PreferNumberProperties {
                 let is_method_shorthand =
                     matches!(name, "isNaN" | "isFinite" | "parseFloat" | "parseInt");
                 if is_method_shorthand
-                    && !matches!(ctx.nodes().parent_kind(node.id()), AstKind::ObjectProperty(_))
+                    && !matches!(
+                        ctx.nodes().parent_kind(node.id()),
+                        AstKind::ObjectProperty(_) | AstKind::ObjectMethodProperty(_)
+                    )
                 {
                     continue;
                 }

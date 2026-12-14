@@ -1166,7 +1166,7 @@ fn is_stable_value<'a, 'b>(
                 return false;
             };
 
-            let Some(Some(second_arg)) = array_pat.elements.get(1) else {
+            let Some(second_arg) = array_pat.elements.get(1).and_then(|el| el.as_binding_pattern()) else {
                 return false;
             };
 
@@ -1435,7 +1435,7 @@ impl<'a> VisitJs<'a> for ExhaustiveDepsVisitor<'a, '_> {
                         return;
                     };
 
-                    let Some(Some(second_arg)) = array_pat.elements.get(1) else {
+                    let Some(second_arg) = array_pat.elements.get(1).and_then(|el| el.as_binding_pattern()) else {
                         return;
                     };
 

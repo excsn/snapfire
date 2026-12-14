@@ -103,7 +103,7 @@ fn get_param_references_count(binding_pat: &BindingPattern, ctx: &LintContext) -
         BindingPattern::ArrayPattern(array_pat) => {
             let mut count = 0;
 
-            for element in (&array_pat.elements).into_iter().flatten() {
+            for element in array_pat.elements.iter().filter_map(|el| el.as_binding_pattern()) {
                 count += get_param_references_count(element, ctx);
             }
 

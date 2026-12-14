@@ -231,7 +231,7 @@ fn is_assignment_condition_met(
         AstKind::ForInStatement(for_in) => for_in.left.span() == parent_node_span,
         AstKind::ForOfStatement(for_of) => for_of.left.span() == parent_node_span,
         AstKind::ArrayAssignmentTarget(array_target) => {
-            array_target.elements.iter().any(|el| match el.as_ref() {
+            array_target.elements.iter().any(|el| match el.as_assignment_target_maybe_default() {
                 Some(AssignmentTargetMaybeDefault::StaticMemberExpression(expr)) if is_static => {
                     expr.span == parent_node_span
                 }

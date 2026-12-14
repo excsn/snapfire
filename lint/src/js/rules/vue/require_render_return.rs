@@ -1,6 +1,9 @@
 // Ported from oxlint (crates/oxc_linter/src/rules/vue/require_render_return.rs) at oxc crates_v0.155.0, MIT License, Copyright (c) 2024-present VoidZero Inc. & Contributors.
 
-use oxc_ast::AstKind;
+use oxc_ast::{
+    AstKind,
+    ast::{ObjectMethodProperty, ObjectProperty},
+};
 use oxc_diagnostics::OxcDiagnostic;
 use crate::js::declare_rule;
 use oxc_span::{GetSpan, Span};
@@ -94,10 +97,12 @@ impl Rule for RequireRenderReturn {
 fn render_property_key_span(node: &AstNode<'_>, ctx: &LintContext<'_>) -> Option<Span> {
     let nodes = ctx.nodes();
     let parent = nodes.parent_node(node.id());
-    let AstKind::ObjectProperty(prop) = parent.kind() else {
+    let (AstKind::ObjectProperty(ObjectProperty { key, .. })
+    | AstKind::ObjectMethodProperty(ObjectMethodProperty { key, .. })) = parent.kind()
+    else {
         return None;
     };
-    if !prop.key.is_specific_static_name("render") {
+    if !key.is_specific_static_name("render") {
         return None;
     }
 
@@ -109,7 +114,7 @@ fn render_property_key_span(node: &AstNode<'_>, ctx: &LintContext<'_>) -> Option
         return None;
     }
 
-    Some(prop.key.span())
+    Some(key.span())
 }
 
 #[test]

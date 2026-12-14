@@ -3,7 +3,7 @@
 use oxc_allocator::ArenaVec;
 use oxc_ast::{
     AstKind,
-    ast::{Expression, ObjectProperty, ObjectPropertyKind, PropertyKind, WithClause},
+    ast::{Expression, ObjectProperty, ObjectPropertyKind, WithClause},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use crate::js::declare_rule;
@@ -93,10 +93,8 @@ impl Rule for RequireModuleAttributes {
 
                 let empty_with_prop = obj_expr.properties.iter().find_map(|prop| {
                     let obj_prop = prop.as_property()?;
-                    if !obj_prop.method
-                        && !obj_prop.shorthand
+                    if !obj_prop.shorthand
                         && !obj_prop.key.is_computed()
-                        && obj_prop.kind == PropertyKind::Init
                         && obj_prop.key.is_specific_static_name("with")
                         && is_empty_object_expression(obj_prop.value.get_inner_expression())
                     {

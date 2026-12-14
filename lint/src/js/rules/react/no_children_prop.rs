@@ -2,7 +2,7 @@
 
 use oxc_ast::{
     AstKind,
-    ast::{Argument, JSXAttributeName, ObjectPropertyKind},
+    ast::{Argument, JSXAttributeName},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use crate::js::declare_rule;
@@ -77,10 +77,10 @@ impl Rule for NoChildrenProp {
                 if is_create_element_call(call_expr)
                     && let Some(Argument::ObjectExpression(obj_expr)) = call_expr.arguments.get(1)
                     && let Some(span) = obj_expr.properties.iter().find_map(|prop| {
-                        if let ObjectPropertyKind::ObjectProperty(prop) = prop
-                            && prop.key.is_specific_static_name("children")
+                        if let Some(key) = prop.key()
+                            && key.is_specific_static_name("children")
                         {
-                            return Some(prop.key.span());
+                            return Some(key.span());
                         }
 
                         None

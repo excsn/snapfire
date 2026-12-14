@@ -22,25 +22,25 @@ fast-glob = "1.1"
 globset = "0.4"
 ignore = "0.4"
 indexmap = "2"
-itertools = "0.15"
+itertools = "0.16"
 javascript-globals = "2"
 lazy-regex = "3.6"
 markdown = "1"
 memchr = "2.8"
-oxc_allocator = "0.160"
-oxc_ast = "0.160"
-oxc_ast_visit = "0.160"
-oxc_cfg = "0.160"
-oxc_codegen = { version = "0.160", default-features = false }
-oxc_diagnostics = "0.160"
-oxc_ecmascript = { version = "0.160", features = ["side_effects"] }
+oxc_allocator = "0.162"
+oxc_ast = "0.162"
+oxc_ast_visit = "0.162"
+oxc_cfg = "0.162"
+oxc_codegen = { version = "0.162", default-features = false }
+oxc_diagnostics = "0.162"
+oxc_ecmascript = { version = "0.162", features = ["side_effects"] }
 oxc_index = "5"
-oxc_parser = "0.160"
-oxc_regular_expression = "0.160"
-oxc_semantic = { version = "0.160", features = ["cfg", "linter"] }
-oxc_span = "0.160"
-oxc_str = { version = "0.160", features = ["serialize"] }
-oxc_syntax = "0.160"
+oxc_parser = "0.162"
+oxc_regular_expression = "0.162"
+oxc_semantic = { version = "0.162", features = ["cfg", "linter"] }
+oxc_span = "0.162"
+oxc_str = { version = "0.162", features = ["serialize"] }
+oxc_syntax = "0.162"
 parking_lot = "0.13"
 phf = { version = "0.14", features = ["macros"] }
 rustc-hash = "2"

@@ -100,19 +100,22 @@ impl Rule for NoExposeAfterAwait {
 }
 
 fn check_setup_in_object<'a>(obj_expr: &ObjectExpression<'a>, ctx: &LintContext<'a>) {
-    let Some(setup_prop) = obj_expr.properties.iter().find_map(|prop| {
-        let ObjectPropertyKind::ObjectProperty(obj_prop) = prop else {
-            return None;
-        };
-        obj_prop.key.static_name().is_some_and(|name| name == "setup").then_some(obj_prop)
-    }) else {
+    let Some(setup_prop) = obj_expr.find_property("setup") else {
         return;
     };
 
-    let (params, function) = match &setup_prop.value {
-        Expression::FunctionExpression(func) => (&func.params, FunctionKind::Function(func)),
-        Expression::ArrowFunctionExpression(arrow) => (&arrow.params, FunctionKind::Arrow(arrow)),
-        _ => return,
+    let (params, function) = match setup_prop {
+        ObjectPropertyKind::ObjectProperty(prop) => match &prop.value {
+            Expression::FunctionExpression(func) => (&func.params, FunctionKind::Function(func)),
+            Expression::ArrowFunctionExpression(arrow) => {
+                (&arrow.params, FunctionKind::Arrow(arrow))
+            }
+            _ => return,
+        },
+        ObjectPropertyKind::MethodProperty(prop) => {
+            (&prop.value.params, FunctionKind::Function(&prop.value))
+        }
+        ObjectPropertyKind::SpreadProperty(_) => return,
     };
 
     let Some(second_param) = params.items.get(1) else {

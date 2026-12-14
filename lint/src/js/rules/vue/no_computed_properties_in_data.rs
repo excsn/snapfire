@@ -110,9 +110,10 @@ fn enclosing_data_options<'a>(
     })?;
 
     let prop_node = nodes.parent_node(function_node.id());
-    let AstKind::ObjectProperty(prop) = prop_node.kind() else { return None };
-    if !prop.key.is_specific_static_name("data") {
-        return None;
+    match prop_node.kind() {
+        AstKind::ObjectProperty(prop) if prop.key.is_specific_static_name("data") => {}
+        AstKind::ObjectMethodProperty(prop) if prop.key.is_specific_static_name("data") => {}
+        _ => return None,
     }
 
     let options_node = nodes.parent_node(prop_node.id());
@@ -142,11 +143,12 @@ fn collect_computed_names<'a>(options: &ObjectExpression<'a>) -> FxHashSet<&'a s
         .properties
         .iter()
         .filter_map(|entry| match entry {
-            ObjectPropertyKind::ObjectProperty(prop) if !prop.key.is_computed() => Some(prop),
+            ObjectPropertyKind::ObjectProperty(prop) if !prop.key.is_computed() => Some(&prop.key),
+            ObjectPropertyKind::MethodProperty(prop) if !prop.key.is_computed() => Some(&prop.key),
             _ => None,
         })
         // Numeric keys are not valid identifiers to reference via `this`.
-        .filter_map(|prop| match prop.key.static_name()? {
+        .filter_map(|key| match key.static_name()? {
             StaticPropertyName::Borrowed(name) => name.as_str(),
             StaticPropertyName::Owned(_) => None,
         })

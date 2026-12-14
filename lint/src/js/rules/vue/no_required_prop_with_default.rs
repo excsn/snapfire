@@ -211,9 +211,7 @@ fn collect_hash_from_object_expr<'a>(
         .properties
         .iter()
         .filter_map(|item| {
-            if let ObjectPropertyKind::ObjectProperty(obj_prop) = item
-                && let Some(key) = obj_prop.key.static_name()
-            {
+            if let Some(key) = item.key().and_then(PropertyKey::static_name) {
                 Some(key)
             } else {
                 None
@@ -353,13 +351,14 @@ fn handle_prop_object<'a>(
             }
 
             for property in &inner_prop_value_expr.properties {
-                if let ObjectPropertyKind::ObjectProperty(item_obj) = property
-                    && let Some(item_key) = item_obj.key.static_name()
-                {
+                if let Some(item_key) = property.key().and_then(PropertyKey::static_name) {
                     if item_key == "default" {
                         has_default_key = true;
                     }
                     if item_key == "required" {
+                        let ObjectPropertyKind::ObjectProperty(item_obj) = property else {
+                            continue;
+                        };
                         let Expression::BooleanLiteral(inner_value) = &item_obj.value else {
                             continue;
                         };

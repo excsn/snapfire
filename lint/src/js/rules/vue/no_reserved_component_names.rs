@@ -4,7 +4,7 @@ use serde::Deserialize;
 
 use oxc_ast::{
     AstKind, StaticPropertyName,
-    ast::{CallExpression, Expression, ObjectExpression, ObjectPropertyKind, TemplateLiteral},
+    ast::{CallExpression, Expression, ObjectExpression, TemplateLiteral},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use crate::js::declare_rule;
@@ -133,12 +133,11 @@ impl NoReservedComponentNames {
             return;
         };
         for entry in &components_obj.properties {
-            let ObjectPropertyKind::ObjectProperty(prop) = entry else { continue };
-            let Some(name) = prop.key.static_name().and_then(StaticPropertyName::into_cow_str)
-            else {
+            let Some(key) = entry.key() else { continue };
+            let Some(name) = key.static_name().and_then(StaticPropertyName::into_cow_str) else {
                 continue;
             };
-            self.report_if_reserved(&name, prop.key.span(), ctx);
+            self.report_if_reserved(&name, key.span(), ctx);
         }
     }
 

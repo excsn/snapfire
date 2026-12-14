@@ -157,15 +157,24 @@ impl<'a> VisitJs<'a> for ThrowFinder<'a, '_> {
                                 };
                                 ident.name == "cause"
                             }
+                            ObjectPropertyKind::MethodProperty(method) => {
+                                matches!(&method.key, PropertyKey::StaticIdentifier(ident) if ident.name == "cause")
+                            }
                             ObjectPropertyKind::SpreadProperty(_) => true,
                         });
 
                         if let Some(cause_prop) = cause_prop {
                             // if the identifier name is not the catch parameter, replace it
+                            if let ObjectPropertyKind::MethodProperty(method) = cause_prop {
+                                return fixer
+                                    .replace(method.span(), cause_prop_text)
+                                    .extend(preserve_catch_param())
+                                    .with_message(REPLACE_CAUSE_PROPERTY);
+                            }
                             if let ObjectPropertyKind::ObjectProperty(prop) = cause_prop
                                 && !is_catch_parameter(&prop.value, self.catch_param, self.ctx)
                             {
-                                if prop.shorthand || prop.method || prop.kind.is_accessor() {
+                                if prop.shorthand {
                                     return fixer
                                         .replace(prop.span(), cause_prop_text)
                                         .extend(preserve_catch_param())
@@ -244,6 +253,11 @@ fn has_cause_property(
                 };
                 if ident.name == "cause" {
                     return is_catch_parameter(&prop.value, catch_param, ctx);
+                }
+            }
+            ObjectPropertyKind::MethodProperty(method) => {
+                if matches!(&method.key, PropertyKey::StaticIdentifier(ident) if ident.name == "cause") {
+                    return false;
                 }
             }
             ObjectPropertyKind::SpreadProperty(_) => return true,

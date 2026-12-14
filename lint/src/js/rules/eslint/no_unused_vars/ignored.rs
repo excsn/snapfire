@@ -285,7 +285,7 @@ impl NoUnusedVars {
                 })
             }
             BindingPattern::ArrayPattern(arr) => {
-                for el in arr.elements.iter().flatten() {
+                for el in arr.elements.iter().filter_map(|el| el.as_binding_pattern()) {
                     let status = self.search_binding_pattern(target, el);
                     match el.get_binding_identifier() {
                         // el is a simple pattern for the symbol we're looking
@@ -376,7 +376,7 @@ impl NoUnusedVars {
         arr: &ArrayAssignmentTarget<'a>,
     ) -> FoundStatus {
         // check each element in the array spread assignment
-        for el in arr.elements.iter().flatten() {
+        for el in arr.elements.iter().filter_map(|el| el.as_assignment_target_maybe_default()) {
             let status = self.search_assignment_maybe_default(target, el);
 
             // if we found the target symbol and it's not nested in some

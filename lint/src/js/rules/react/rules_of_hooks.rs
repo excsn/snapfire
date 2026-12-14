@@ -960,9 +960,10 @@ fn get_declaration_identifier<'a>(
                 }
                 // { useHook: () => {} }
                 // { useHook() {} }
-                AstKind::ObjectProperty(prop) => {
-                    prop.key.name().and_then(StaticPropertyName::into_cow_str)
-                }
+                AstKind::ObjectProperty(oxc_ast::ast::ObjectProperty { key, .. })
+                | AstKind::ObjectMethodProperty(oxc_ast::ast::ObjectMethodProperty {
+                    key, ..
+                }) => key.name().and_then(StaticPropertyName::into_cow_str),
                 _ => None,
             }
         }

@@ -235,6 +235,8 @@ pub enum ImportImportName {
     Name(NameSpan),
     NamespaceObject,
     Default(Span),
+    /// `import source x from "mod"`, with the span of the local binding `x`
+    Source(Span),
 }
 
 impl ImportImportName {
@@ -249,6 +251,7 @@ impl<'a> From<&oxc_syntax::module_record::ImportImportName<'a>> for ImportImport
             }
             oxc_syntax::module_record::ImportImportName::NamespaceObject => Self::NamespaceObject,
             oxc_syntax::module_record::ImportImportName::Default(span) => Self::Default(*span),
+            oxc_syntax::module_record::ImportImportName::Source(span) => Self::Source(*span),
         }
     }
 }
@@ -336,6 +339,8 @@ pub enum ExportImportName {
     /// the ExportDeclaration does not have a ModuleSpecifier
     #[default]
     Null,
+    /// a re-export of an `import source x from "mod"` binding, with the span of `x`
+    Source(Span),
 }
 
 impl<'a> From<&oxc_syntax::module_record::ExportImportName<'a>> for ExportImportName {
@@ -347,6 +352,7 @@ impl<'a> From<&oxc_syntax::module_record::ExportImportName<'a>> for ExportImport
             oxc_syntax::module_record::ExportImportName::All => Self::All,
             oxc_syntax::module_record::ExportImportName::AllButDefault => Self::AllButDefault,
             oxc_syntax::module_record::ExportImportName::Null => Self::Null,
+            oxc_syntax::module_record::ExportImportName::Source(span) => Self::Source(*span),
         }
     }
 }

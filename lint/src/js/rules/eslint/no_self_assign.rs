@@ -167,7 +167,7 @@ impl NoSelfAssign {
                 let end = std::cmp::min(array_pattern.elements.len(), array_expr.elements.len());
                 let mut i = 0;
                 while i < end {
-                    let left = array_pattern.elements[i].as_ref();
+                    let left = array_pattern.elements[i].as_assignment_target_maybe_default();
                     let right = &array_expr.elements[i];
 
                     if let Some(left) = left
@@ -293,10 +293,7 @@ impl NoSelfAssign {
                     return;
                 };
 
-                let ObjectProperty { method: false, value: expr, span, key, .. } = &**obj_prop
-                else {
-                    return;
-                };
+                let ObjectProperty { value: expr, span, key, .. } = &**obj_prop;
                 if key.static_name().is_some_and(|name| name == id1.binding.name)
                     && let Expression::Identifier(id2) = expr.without_parentheses()
                     && id1.binding.name == id2.name
@@ -314,9 +311,7 @@ impl NoSelfAssign {
                 let ObjectPropertyKind::ObjectProperty(obj_prop) = right else {
                     return;
                 };
-                let ObjectProperty { method: false, value: expr, key, .. } = &**obj_prop else {
-                    return;
-                };
+                let ObjectProperty { value: expr, key, .. } = &**obj_prop;
 
                 let property_name = property.name.static_name();
                 let key_name = key.static_name();

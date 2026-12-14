@@ -1,7 +1,9 @@
 // Ported from oxlint (crates/oxc_linter/src/rules/unicorn/no_unreadable_array_destructuring.rs) at oxc crates_v0.155.0, MIT License, Copyright (c) 2024-present VoidZero Inc. & Contributors.
 
-use oxc_allocator::ArenaVec;
-use oxc_ast::AstKind;
+use oxc_ast::{
+    AstKind,
+    ast::{ArrayAssignmentTargetElement, ArrayPatternElement},
+};
 use oxc_diagnostics::OxcDiagnostic;
 use crate::js::declare_rule;
 use oxc_span::Span;
@@ -52,15 +54,12 @@ declare_rule!(
     fix = RuleFixMeta::FixPending,
 );
 
-fn is_unreadable_array_destructuring<T, U>(
-    elements: &ArenaVec<'_, Option<T>>,
-    rest: Option<&U>,
-) -> bool {
-    if elements.len() >= 3 && elements.windows(2).any(|window| window.iter().all(Option::is_none)) {
+fn is_unreadable_array_destructuring<T>(elements: &[T], is_hole: impl Fn(&T) -> bool, has_rest: bool) -> bool {
+    if elements.len() >= 3 && elements.windows(2).any(|window| window.iter().all(&is_hole)) {
         return true;
     }
 
-    if elements.len() == 2 && elements.iter().all(std::option::Option::is_none) && rest.is_some() {
+    if elements.len() == 2 && elements.iter().all(&is_hole) && has_rest {
         return true;
     }
 
@@ -73,7 +72,8 @@ impl Rule for NoUnreadableArrayDestructuring {
             AstKind::ArrayPattern(array_pattern)
                 if is_unreadable_array_destructuring(
                     &array_pattern.elements,
-                    array_pattern.rest.as_ref(),
+                    ArrayPatternElement::is_elision,
+                    array_pattern.rest.is_some(),
                 ) =>
             {
                 ctx.diagnostic(no_unreadable_array_destructuring_diagnostic(array_pattern.span));
@@ -81,7 +81,8 @@ impl Rule for NoUnreadableArrayDestructuring {
             AstKind::ArrayAssignmentTarget(array_pattern)
                 if is_unreadable_array_destructuring(
                     &array_pattern.elements,
-                    array_pattern.rest.as_ref(),
+                    ArrayAssignmentTargetElement::is_elision,
+                    array_pattern.rest.is_some(),
                 ) =>
             {
                 ctx.diagnostic(no_unreadable_array_destructuring_diagnostic(array_pattern.span));

@@ -113,7 +113,7 @@ impl<'s, 'a> Symbol<'s, 'a> {
                 }
                 1 => {
                     let own_span =
-                        arr.elements.iter().filter_map(|el| el.as_ref()).find(|el| self == *el);
+                        arr.elements.iter().filter_map(|el| el.as_binding_pattern()).find(|el| self == *el);
                     if let Some(rest) = arr.rest.as_ref() {
                         if rest.span.contains_inclusive(self.span()) {
                             // spreads are after all elements, otherwise it
@@ -132,7 +132,7 @@ impl<'s, 'a> Symbol<'s, 'a> {
                         arr.elements
                             .iter()
                             .enumerate()
-                            .filter_map(|(idx, el)| el.as_ref().map(|el| (idx, el)))
+                            .filter_map(|(idx, el)| el.as_binding_pattern().map(|el| (idx, el)))
                             .find_map(|(idx, el)| {
                                 if self == el {
                                     Some((el.span(), arr.rest.is_none() && idx == last_position))

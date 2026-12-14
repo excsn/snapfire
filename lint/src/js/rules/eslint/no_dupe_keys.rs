@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use oxc_ast::{
     AstKind, StaticPropertyName,
-    ast::{ObjectProperty, ObjectPropertyKind, PropertyKey, PropertyKind},
+    ast::{ObjectMethodKind, ObjectProperty, ObjectPropertyKind, PropertyKey},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use crate::js::declare_rule;
@@ -84,22 +84,25 @@ impl Rule for NoDupeKeys {
         }
         let mut map = FxHashMap::with_capacity_and_hasher(len, FxBuildHasher);
         for prop in &obj_expr.properties {
-            let ObjectPropertyKind::ObjectProperty(prop) = prop else {
+            // A plain property and a method are both `init` to ESLint.
+            let (key, kind) = match prop {
+                ObjectPropertyKind::ObjectProperty(prop) => (&prop.key, ObjectMethodKind::Method),
+                ObjectPropertyKind::MethodProperty(method) => (&method.key, method.kind),
+                ObjectPropertyKind::SpreadProperty(_) => continue,
+            };
+            let Some(name) = key.static_name() else {
                 continue;
             };
-            let Some(name) = prop.key.static_name() else {
-                continue;
-            };
-            if is_proto_setter_property(prop, &name) {
+            if let ObjectPropertyKind::ObjectProperty(prop) = prop
+                && is_proto_setter_property(prop, &name)
+            {
                 continue;
             }
-            if let Some((prev_kind, prev_span)) = map.insert(name, (prop.kind, prop.key.span()))
-                && (prev_kind == PropertyKind::Init
-                    || prop.kind == PropertyKind::Init
-                    || prev_kind == prop.kind)
+            if let Some((prev_kind, prev_span)) = map.insert(name, (kind, key.span()))
+                && (!prev_kind.is_accessor() || !kind.is_accessor() || prev_kind == kind)
             {
-                let name = prop_key_name(&prop.key, ctx);
-                ctx.diagnostic(no_dupe_keys_diagnostic(prev_span, prop.key.span(), &name));
+                let name = prop_key_name(key, ctx);
+                ctx.diagnostic(no_dupe_keys_diagnostic(prev_span, key.span(), &name));
             }
         }
     }
@@ -107,10 +110,8 @@ impl Rule for NoDupeKeys {
 
 fn is_proto_setter_property(prop: &ObjectProperty<'_>, name: &StaticPropertyName<'_>) -> bool {
     name == "__proto__"
-        && prop.kind == PropertyKind::Init
         && !prop.key.is_computed()
         && !prop.shorthand
-        && !prop.method
 }
 
 /// Display spelling for the diagnostic.

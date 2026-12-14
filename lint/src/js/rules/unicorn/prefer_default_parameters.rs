@@ -4,7 +4,7 @@ use oxc_ast::{
     AstKind,
     ast::{
         AssignmentOperator, AssignmentTarget, BindingPattern, Expression, FormalParameter,
-        LogicalOperator, MethodDefinitionKind, PropertyKind, Statement, UnaryOperator,
+        LogicalOperator, MethodDefinitionKind, ObjectMethodKind, Statement, UnaryOperator,
     },
 };
 use oxc_diagnostics::OxcDiagnostic;
@@ -379,7 +379,7 @@ fn find_enclosing_function<'a>(
 fn is_setter_function(ctx: &LintContext, function_id: NodeId) -> bool {
     match ctx.nodes().parent_kind(function_id) {
         AstKind::MethodDefinition(method) => method.kind == MethodDefinitionKind::Set,
-        AstKind::ObjectProperty(property) => property.kind == PropertyKind::Set,
+        AstKind::ObjectMethodProperty(property) => property.kind == ObjectMethodKind::Set,
         _ => false,
     }
 }

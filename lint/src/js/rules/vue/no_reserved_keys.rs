@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use oxc_ast::{
     AstKind, StaticPropertyName,
     ast::{
-        CallExpression, Expression, ObjectExpression, ObjectPropertyKind, Statement, TSSignature,
+        CallExpression, Expression, ObjectExpression, PropertyKey, Statement, TSSignature,
     },
 };
 use oxc_diagnostics::OxcDiagnostic;
@@ -200,6 +200,30 @@ impl Rule for NoReservedKeys {
                     _ => {}
                 }
             }
+            AstKind::ObjectMethodProperty(prop) => {
+                let Some(group) = prop.key.static_name().and_then(StaticPropertyName::into_cow_str)
+                else {
+                    return;
+                };
+                if !self.is_target_group(&group) {
+                    return;
+                }
+
+                let Some(parent) = ctx.nodes().ancestors(node.id()).next() else { return };
+                if !is_vue_component_options_object(parent, ctx) {
+                    return;
+                }
+
+                let Some(body) = &prop.value.body else { return };
+                for stmt in &body.statements {
+                    if let Statement::ReturnStatement(ret) = stmt
+                        && let Some(arg) = &ret.argument
+                        && let Expression::ObjectExpression(obj) = arg.get_inner_expression()
+                    {
+                        self.check_keys(&group, obj, ctx);
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -223,12 +247,11 @@ impl NoReservedKeys {
 
     fn check_keys<'a>(&self, group: &str, obj: &ObjectExpression<'a>, ctx: &LintContext<'a>) {
         for prop_kind in &obj.properties {
-            let ObjectPropertyKind::ObjectProperty(p) = prop_kind else { continue };
-            let Some(name) = p.key.static_name() else {
+            let Some(name) = prop_kind.key().and_then(PropertyKey::static_name) else {
                 continue;
             };
             let name = name.as_js_str();
-            let span = p.key.span();
+            let span = prop_kind.key().map_or_else(|| prop_kind.span(), oxc_span::GetSpan::span);
             if let Some(n) = name.as_str()
                 && self.is_reserved(n)
             {
@@ -263,14 +286,18 @@ impl NoReservedKeys {
                 }
                 Expression::ObjectExpression(obj) => {
                     for prop_kind in &obj.properties {
-                        let ObjectPropertyKind::ObjectProperty(p) = prop_kind else { continue };
-                        let Some(name) =
-                            p.key.static_name().and_then(StaticPropertyName::into_cow_str)
+                        let Some(name) = prop_kind
+                            .key()
+                            .and_then(PropertyKey::static_name)
+                            .and_then(StaticPropertyName::into_cow_str)
                         else {
                             continue;
                         };
                         if self.is_reserved(&name) {
-                            ctx.diagnostic(reserved_key_diagnostic(&name, p.key.span()));
+                            let span = prop_kind
+                                .key()
+                                .map_or_else(|| prop_kind.span(), oxc_span::GetSpan::span);
+                            ctx.diagnostic(reserved_key_diagnostic(&name, span));
                         }
                     }
                 }

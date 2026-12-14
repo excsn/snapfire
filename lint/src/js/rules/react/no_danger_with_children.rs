@@ -310,6 +310,9 @@ fn does_object_var_have_prop_name(
         ObjectPropertyKind::ObjectProperty(obj_prop) => {
             obj_prop.key.static_name().is_some_and(|key| key == prop_name)
         }
+        ObjectPropertyKind::MethodProperty(method) => {
+            method.key.static_name().is_some_and(|key| key == prop_name)
+        }
         ObjectPropertyKind::SpreadProperty(spread_prop) => {
             let Some(ident) = spread_prop.argument.get_identifier_reference() else {
                 return false;

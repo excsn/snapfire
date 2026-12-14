@@ -7,7 +7,7 @@ use oxc_ast::{
     AstKind,
     ast::{
         ArrayExpression, ArrayExpressionElement, CallExpression, Expression, ObjectExpression,
-        ObjectPropertyKind, PropertyKey, TSSignature,
+        PropertyKey, TSSignature,
     },
 };
 use oxc_diagnostics::OxcDiagnostic;
@@ -173,8 +173,8 @@ impl PropNameCasing {
 
     fn check_object_props<'a>(&self, obj: &ObjectExpression<'a>, ctx: &LintContext<'a>) {
         for prop in &obj.properties {
-            let ObjectPropertyKind::ObjectProperty(prop) = prop else { continue };
-            let Some((name, span)) = property_key_static_name(&prop.key) else { continue };
+            let Some(key) = prop.key() else { continue };
+            let Some((name, span)) = property_key_static_name(key) else { continue };
             self.report_if_invalid(name, span, ctx);
         }
     }

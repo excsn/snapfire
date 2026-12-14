@@ -4,7 +4,7 @@ use oxc_ast::{
     AstKind, FunctionKind,
     ast::{
         ArrowFunctionExpression, AwaitExpression, CallExpression, ExportDefaultDeclarationKind,
-        Expression, Function, ObjectExpression,
+        Expression, Function, ObjectExpression, ObjectPropertyKind,
     },
 };
 use oxc_ast_visit::{VisitJs, walk_js};
@@ -16,7 +16,7 @@ use rustc_hash::FxHashMap;
 
 use crate::js::module_record::{ImportEntry, ImportImportName};
 use crate::js::{
-    AstNode, context::LintContext, frameworks::FrameworkOptions, rule::Rule, utils::find_property,
+    AstNode, context::LintContext, frameworks::FrameworkOptions, rule::Rule,
 };
 
 fn no_lifecycle_after_await_diagnostic(span: Span, hook_name: &str) -> OxcDiagnostic {
@@ -122,14 +122,18 @@ impl Rule for NoLifecycleAfterAwait {
 }
 
 fn check_setup_in_object<'a>(obj_expr: &ObjectExpression<'a>, ctx: &LintContext<'a>) {
-    let Some(setup_prop) = find_property(obj_expr, "setup") else {
+    let Some(setup_prop) = obj_expr.find_property("setup") else {
         return;
     };
 
-    let function = match &setup_prop.value {
-        Expression::FunctionExpression(func) => FunctionKind::Function(func),
-        Expression::ArrowFunctionExpression(arrow) => FunctionKind::Arrow(arrow),
-        _ => return,
+    let function = match setup_prop {
+        ObjectPropertyKind::ObjectProperty(prop) => match &prop.value {
+            Expression::FunctionExpression(func) => FunctionKind::Function(func),
+            Expression::ArrowFunctionExpression(arrow) => FunctionKind::Arrow(arrow),
+            _ => return,
+        },
+        ObjectPropertyKind::MethodProperty(prop) => FunctionKind::Function(&prop.value),
+        ObjectPropertyKind::SpreadProperty(_) => return,
     };
 
     let module_record = ctx.module_record();

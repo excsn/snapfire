@@ -106,6 +106,13 @@ impl Rule for PreferStringRaw {
                     return;
                 }
             }
+            AstKind::ObjectMethodProperty(prop) => {
+                if let PropertyKey::StaticStringLiteral(key) = &prop.key
+                    && string_literal.span == key.span
+                {
+                    return;
+                }
+            }
             AstKind::TSPropertySignature(prop) => {
                 if let PropertyKey::StaticStringLiteral(key) | PropertyKey::StringLiteral(key) = &prop.key
                     && string_literal.span == key.span
