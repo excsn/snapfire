@@ -42,7 +42,7 @@ client_readable = []
 # `sourceMappingURL` comment.
 client_source_maps = []
 actix = ["dep:actix-web", "dep:actix-ws"]
-tls = ["dep:rustls", "dep:rustls-pki-types", "dep:tokio-rustls"]
+tls = ["dep:rustls", "dep:rustls-pki-types", "dep:tokio-rustls", "dep:fibre_tls"]
 ws = ["dep:tokio-tungstenite"]
 # What a desktop window needs of the host it serves over its own scheme: the request handler, the cookie jar and the sockets and streams carried over the window's bridge.
 window = []
@@ -123,6 +123,7 @@ actix-web = { version = "4", optional = true, default-features = false, features
 actix-ws = { version = "0.4", optional = true }
 rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"], optional = true }
 rustls-pki-types = { version = "1", optional = true }
+fibre_tls = { version = "0.1", optional = true }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"], optional = true }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"], optional = true }
 multer = "3"

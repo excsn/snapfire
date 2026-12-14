@@ -3918,8 +3918,7 @@ mod tls {
     for cert in rustls_pki_types::CertificateDer::pem_slice_iter(&fixture(&format!("{pair}-ca.pem"))) {
       roots.add(cert.unwrap()).unwrap();
     }
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let mut config = rustls::ClientConfig::builder_with_provider(provider)
+    let mut config = rustls::ClientConfig::builder_with_provider(fibre_tls::crypto_provider())
       .with_safe_default_protocol_versions()
       .unwrap()
       .with_root_certificates(roots)
@@ -3983,6 +3982,16 @@ mod tls {
     assert_eq!(alpn, b"h2", "the handshake chose HTTP/2");
     assert_eq!(presented, first_der("a"), "the certificate the configuration named");
     assert!(body.contains("hi tls via alpn"), "{body}");
+  }
+
+  #[tokio::test]
+  async fn the_listener_agrees_the_post_quantum_hybrid_with_a_client_that_offers_it() {
+    let addr = listening(served(&app_with_tls("a", "hup"))).await;
+    let stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let name = rustls_pki_types::ServerName::try_from("localhost").unwrap();
+    let stream = client("a").connect(name, stream).await.unwrap();
+    let group = stream.get_ref().1.negotiated_key_exchange_group().map(|group| group.name());
+    assert_eq!(group, Some(rustls::NamedGroup::X25519MLKEM768));
   }
 
   #[tokio::test]
