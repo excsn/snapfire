@@ -32,6 +32,9 @@ pub struct Backtracker {
   /// The ASCII characters a match can begin with, and whether it can begin with any other.
   first_map: [u64; 2],
   first_wide: bool,
+  /// For a greedy forward `Star1` at a pc: the ASCII characters its continuation can begin with
+  /// and whether it can begin with any other, so backing off skips positions it cannot resume at.
+  cont: Vec<Option<([u64; 2], bool)>>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -61,8 +64,26 @@ impl Backtracker {
         m
       })
       .collect();
-    let mut bt = Backtracker { prog, ascii, first: None, first_pcs: Vec::new(), first_map: [0; 2], first_wide: true };
-    if let Some(pcs) = first_consuming(&bt.prog) {
+    let cont = (0..prog.insts.len())
+      .map(|pc| match prog.insts[pc] {
+        Inst::Star1 { greedy: true, .. } if !prog.back[pc] => {
+          let pcs = first_consuming(&prog, pc as u32 + 2)?;
+          if pcs.iter().any(|&p| prog.back[p as usize]) {
+            return None;
+          }
+          let mut map = [0u64; 2];
+          for b in 0u32..128 {
+            if pcs.iter().any(|&p| accepts(&prog, p as usize, b)) {
+              map[(b / 64) as usize] |= 1 << (b % 64);
+            }
+          }
+          Some((map, pcs.iter().any(|&p| !matches!(prog.insts[p as usize], Inst::Char(c) if c < 128))))
+        }
+        _ => None,
+      })
+      .collect();
+    let mut bt = Backtracker { prog, ascii, first: None, first_pcs: Vec::new(), first_map: [0; 2], first_wide: true, cont };
+    if let Some(pcs) = first_consuming(&bt.prog, bt.prog.start) {
       let prog = &bt.prog;
       let mut bytes: Vec<u8> = Vec::new();
       let all_chars = pcs.iter().all(|&pc| match prog.insts[pc as usize] {
@@ -103,6 +124,7 @@ impl Backtracker {
       look_cache: vec![Vec::new(); self.prog.looks.len()],
       look_caps: std::collections::HashMap::new(),
       steps: 0,
+      end: 0,
     }
   }
 }
@@ -123,6 +145,8 @@ pub struct Search<'s, U: Unit> {
   look_cache: Vec<Vec<u8>>,
   look_caps: std::collections::HashMap<(u32, usize), Vec<(u32, usize)>>,
   steps: u64,
+  /// Where the last `Match` reached was, which ends group 0.
+  end: usize,
 }
 
 impl<'s, U: Unit> Search<'s, U> {
@@ -193,6 +217,17 @@ impl<'s, U: Unit> Search<'s, U> {
     }
   }
 
+  /// The last position below `at` and at or above `lo` where a continuation with these first
+  /// characters can begin.
+  #[inline(always)]
+  fn back_off(&self, cont: &([u64; 2], bool), at: usize, lo: usize) -> Option<usize> {
+    let (map, wide) = cont;
+    (lo..at).rev().find(|&p| {
+      let c = self.s[p].code();
+      if c < 128 { map[(c / 64) as usize] & (1 << (c % 64)) != 0 } else { *wide }
+    })
+  }
+
   fn set(&mut self, k: usize, v: usize) {
     self.stack.push(Frame::Restore(k as u32, self.slots[k]));
     self.slots[k] = v;
@@ -228,7 +263,14 @@ impl<'s, U: Unit> Search<'s, U> {
           if at == lo {
             continue;
           }
-          let next = if prog.back[pc as usize] { at + 1 } else { at - 1 };
+          let next = match &bt.cont[pc as usize] {
+            Some(cont) => match self.back_off(cont, at, lo) {
+              Some(p) => p,
+              None => continue,
+            },
+            None if prog.back[pc as usize] => at + 1,
+            None => at - 1,
+          };
           if next != lo {
             self.stack.push(Frame::StarBack { pc, at: next, lo, start, left });
           }
@@ -291,6 +333,7 @@ impl<'s, U: Unit> Search<'s, U> {
             pc = *a;
           }
           Inst::Jmp(a) => pc = *a,
+          Inst::Enter(0) | Inst::Commit(0) => pc += 1,
           Inst::Enter(g) => {
             let k = self.entry(*g);
             self.set(k, pos);
@@ -353,7 +396,10 @@ impl<'s, U: Unit> Search<'s, U> {
             }
             pc += 1;
           }
-          Inst::Match => return true,
+          Inst::Match => {
+            self.end = pos;
+            return true;
+          }
         }
       }
     }
@@ -426,7 +472,9 @@ impl<'s, U: Unit> Search<'s, U> {
       let Some(next) = (if sticky { Some(start) } else { self.next_start(start) }) else { break };
       start = next;
       if self.run(self.bt.prog.start, start, true, 0) {
-        let caps = self.slots[..self.bt.prog.groups as usize * 2].to_vec();
+        let mut caps = self.slots[..self.bt.prog.groups as usize * 2].to_vec();
+        caps[0] = start;
+        caps[1] = self.end;
         self.settle(0, false);
         return Ok(Some(caps));
       }
@@ -443,12 +491,12 @@ impl<'s, U: Unit> Search<'s, U> {
   }
 }
 
-/// The consuming instructions a match can begin with, following everything that consumes nothing
-/// and ignoring what assertions and lookarounds would refuse; None when a match can be empty or
-/// begin with a backreference.
-fn first_consuming(prog: &Prog) -> Option<Vec<u32>> {
+/// The consuming instructions a run from `from` can begin with, following everything that consumes
+/// nothing and ignoring what assertions and lookarounds would refuse; None when the run can reach
+/// `Match` without consuming or begin with a backreference.
+fn first_consuming(prog: &Prog, from: u32) -> Option<Vec<u32>> {
   let mut seen = vec![false; prog.insts.len()];
-  let mut stack = vec![prog.start];
+  let mut stack = vec![from];
   let mut out = Vec::new();
   while let Some(pc) = stack.pop() {
     if std::mem::replace(&mut seen[pc as usize], true) {

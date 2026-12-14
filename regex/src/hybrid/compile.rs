@@ -433,6 +433,9 @@ pub fn step<U: Unit>(prog: &Prog, pc: usize, s: &[U], pos: usize) -> Option<usiz
 #[inline]
 pub fn same_text<U: Unit>(s: &[U], a: usize, b: usize, len: usize, info: &BackrefInfo) -> bool {
   if !info.icase {
+    if len <= 16 {
+      return (0..len).all(|k| s[a + k] == s[b + k]);
+    }
     return s[a..a + len] == s[b..b + len];
   }
   (0..len).all(|k| fold::same(s[a + k].code(), s[b + k].code(), info.unicode))
