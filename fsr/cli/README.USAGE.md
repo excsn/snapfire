@@ -2514,7 +2514,11 @@ fn main() {
     // read each chapter, write a module under FSR_APP
   }
 }
-``` A `before` program that writes a file the app compiles makes the next change the watcher sees, so an edit that changes its output rebuilds twice and then stops, as the second run writes the same bytes. Write the output only when it differs and an edit that leaves it alone rebuilds once.
+```
+
+A `before` program that writes a file the app compiles makes the next change the watcher sees, so an edit that changes its output rebuilds twice and then stops, as the second run writes the same bytes. Write the output only when it differs and an edit that leaves it alone rebuilds once.
+
+A program that writes different bytes on every run, such as a timestamp, would rebuild for ever. When one path changes during each of three builds in a row that ran `[build]` programs or the project's crate, `fsr dev` stops rebuilding on it and names it. It builds that path again once it changes while nothing is building. A project with neither builds every change, however fast the saves come.
 
 An app under `fsr dev` that exits 0 stops `fsr dev` with an error saying so, since a server listens until it is stopped; one that fails is started again by the next change. The handbook example is a site with no server: it has no `src/main.rs` and `fsr dev app` serves it through the stock host. Its `before` is `contents/`, which writes `app/src/chapters.ts` from each doc page's title and order. Its `after` is `generate/`, which prerenders every route into `site/`.
 

@@ -46,10 +46,11 @@ A chapter marked **everyone** is one both need. Nothing in the app developer cha
 - [202. Services and transports](202-services-and-transports.md), HTTP, gRPC, interceptors and why application code never sees a token. Platform developers.
 - [203. Sessions and identity](203-sessions-and-identity.md), the signed cookie, the store, who the request is and where a login goes. Platform developers.
 - [204. Reloading in place](204-reloading-in-place.md), the tables a request reads, what a reload swaps and what it refuses and why `fsr dev` reloads in place instead of restarting. Platform developers.
-- [205. Sites](205-sites.md), a team's application built as a site, the shell that mounts it under a path, what passes between shell and site, one sitemap across them and how a deploy switches a site to a new version. Everyone.
+- [205. Sites](205-sites.md), a team's application built as a site, the shell that mounts it under a path, what passes between shell and site, one sitemap across them and the two ways to run a site. Everyone.
 - [206. What a request did](206-what-a-request-did.md), the trace behind a slow or wrong page: the seven spans the framework opens, reading them with no collector wired, what they cost when nobody is watching and how to get them out. Everyone.
 - [207. AI clients, scripts and the command line](207-ai-clients-and-the-command-line.md), `#[tool]` on a native method, the tools file the build writes, MCP over stdio and over HTTP with a token, path arguments the sandbox refuses, the same tools from a terminal, AppleScript and Shortcuts and what a client is told. Everyone.
 - [208. What a request can reach](208-what-a-request-can-reach.md), what runs on the server, the readers that take a client's bytes, the bugs that have nothing to reach and what stays with the application. Everyone.
+- [209. Deploying and running sites](209-deploying-and-running-sites.md), what a version is, installing or fetching it into the cache, a site in its own process under a packed shell, sealed secrets, signed artifacts, the checks a candidate passes before it swaps in and guarding the administrative routes. Platform developers.
 
 **Tooling:**
 
@@ -96,6 +97,8 @@ And two appendices:
 **A Rust developer extending the platform:** read 000, 002 and 003 for the contract you are extending, then the 200s in order, then the parts bin.
 
 **A team that owns one part of a larger product:** read 205, then the 100s; the shell is someone else's and your site runs alone until it is mounted.
+
+**A platform team running a shell and its sites:** read 205, then 209 for shipping versions, running a site in its own process and the checks before a swap. Chapter 303 covers the deploy tree a version is.
 
 **Someone evaluating fsr for a team:** read 000, 001 and 002. Those three cover the claims the rest of the guide depends on.
 

@@ -30,6 +30,7 @@ How to declare a contract, build the service registry, bind it to a request and 
   * [Metadata Becomes Headers](#metadata-becomes-headers)
   * [Statuses Become Failure Kinds](#statuses-become-failure-kinds)
 * [Importing a Proto and Calling over gRPC](#importing-a-proto-and-calling-over-grpc)
+  * [Connecting over TLS](#connecting-over-tls)
   * [What a Proto Becomes](#what-a-proto-becomes)
   * [Codes Become Failure Kinds](#codes-become-failure-kinds)
 * [Importing a GraphQL Document and Posting Its Operations](#importing-a-graphql-document-and-posting-its-operations)
@@ -654,6 +655,21 @@ let services = Services::builder()
 ```
 
 `import_proto_source` takes the source text instead of a path, for a proto held in memory; it can import only the Google well-known types.
+
+### Connecting over TLS
+
+An `https` base connects over TLS. `with_options` adds a private root and a client certificate:
+
+```rust
+use snapfire_fsr_service::{GrpcTransport, TransportOptions};
+
+let options = TransportOptions::new()
+  .root_certificate(std::fs::read("certs/internal-ca.der")?)
+  .identity(std::fs::read("certs/client.pem")?, std::fs::read("certs/client-key.pem")?);
+let transport = GrpcTransport::with_options("https://inventory.internal:8443", &imported, &options)?;
+```
+
+The handshake goes through `fibre_tls` and asks for `h2`. A server that supports the hybrid post-quantum key exchange X25519MLKEM768 agrees it. An `http` base stays plain TCP even with a root or an identity set.
 
 ### What a Proto Becomes
 

@@ -1442,6 +1442,7 @@ What a document gains from the manifest:
 * `async fn serve_until(self: Arc<Self>, listener: tokio::net::TcpListener, shutdown: impl Future<Output = ()>) -> std::io::Result<()>`: serves until `shutdown` resolves, then calls `begin_drain`.
   * Each connection is served by `hyper::server::conn::http1`. With `http2` on it is `hyper_util::server::conn::auto`.
   * With `[server.tls]` each connection is TLS first, with the version chosen by ALPN. A failed handshake is logged and dropped.
+  * The TLS provider is `fibre_tls::crypto_provider()`: TLS 1.2 and 1.3, with X25519MLKEM768, X25519 and ring's other key exchange groups. A client that offers X25519MLKEM768 agrees it.
   * After the connections close it waits for `after` work, within `server.shutdown_grace`.
 * `pub async fn shutdown_signal()`: resolves on SIGTERM or SIGINT. Where there are no signals it resolves on Ctrl-C.
 * `begin_drain(&self)`: turns `server.ready` to 503 `shutting down` for the rest of the process and ends the open `/_sf/live` and `/__fsr/events` streams. `server.health` keeps answering 200.
@@ -1580,12 +1581,18 @@ AppleScript and Shortcuts, in `tools::script`:
   * `handler(self) -> Handler`: the handler of the window. Its `Pushes` pass the page's messages on in order and hand the host's scripts to `emit`.
   * A request waits up to `reach`, 10 seconds, for a host that is not listening yet. After that a navigation is answered with a page that asks again each second and anything else with 503.
   * When the host goes away the page is told with `window.__sfDesktop.dropped`, which closes what it had open with code 1012. Messages the page posts meanwhile are kept and reach the next host.
+  * `looks(self) -> Looks`: answers the looks the host asks for, for a window whose page the host serves over HTTP. `Looks` is `#[must_use]` and stops when dropped.
+* `pub async fn look(script: Option<&str>) -> Result<Look, String>`: a picture of the window, with what `script` answers in its page. A host attended by a window in another process asks that window. Otherwise the window `capture_here` registered answers. Waits up to 10 seconds. Never called on the window's own thread.
+* `pub struct Look { pub picture: Vec<u8>, pub width: f64, pub height: f64, pub page: String }`, `Debug`, `Clone`, `PartialEq`: a PNG of the page at the window's size, the size in points and the script's answer, empty without one.
+* `pub fn capture_here(capture: impl Fn(Option<String>, Reply) + Send + Sync + 'static) -> Captured`: registers how the window in this process is pictured. `capture` is called on the asking thread and hands its answer to the `Reply` once. `Captured` is `#[must_use]` and unregisters when dropped.
+* `pub type Reply = Box<dyn FnOnce(Result<Look, String>) + Send>`.
 
-An attended host answers three paths, each only for a request that carries its token in `x-fsr-window`. Any other request for them is a path the host does not have.
+An attended host answers four paths, each only for a request that carries its token in `x-fsr-window`. Any other request for them is a path the host does not have.
 
 * `POST /__fsr/window/request`: one request of the window, as a line of JSON with its method, path and headers followed by its body. The answer is the response in the same form.
 * `POST /__fsr/window/bridge`: one message the page posted.
 * `GET /__fsr/window/scripts`: the scripts for the page, a line each, for as long as the window reads them.
+* `POST /__fsr/window/looked`: the picture the window took for a `look`. 204, else 400 for a body that does not parse or names no waiting look.
 
 The host keeps the window's cookies in `Attended::cookies`, so they outlive the host. `serve`, `HostService` and the actix binding all answer these paths.
 

@@ -113,7 +113,7 @@ impl GrpcTransport {
     Self::with_options(base, imported, &TransportOptions::new()).map_err(|e| e.to_string())
   }
 
-  /// Connects as `options` say. An `https` base, a root certificate or an identity turns on TLS over the bundled roots. A proxy or a connection limit is refused: a gRPC channel multiplexes one connection and tonic has no HTTP proxy.
+  /// Connects as `options` say. An `https` base connects over TLS. A proxy or a connection limit is refused: a gRPC channel multiplexes one connection and tonic has no HTTP proxy.
   pub fn with_options(base: &str, imported: &ImportedProto, options: &TransportOptions) -> Result<Self, TransportError> {
     options.refuse("grpc", &["root_certificate", "identity", "keep_alive"])?;
     let mut endpoint = Endpoint::from_shared(base.to_owned()).map_err(|e| TransportError::Url { url: base.to_owned(), reason: e.to_string() })?;

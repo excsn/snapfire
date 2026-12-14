@@ -257,6 +257,7 @@ One archive, answered for whatever version is asked.
 * `header(self, name: impl Into<String>, value: impl Into<String>) -> HttpStore`
 * `url(&self, package: &str, version: &str) -> String`
 * `fetch` returns `Absent` on a 404 and `Fetch` on any other failure.
+* Fetched with `fibre_http::SyncClient`, over TLS through `fibre_tls` for an `https` base. A gzip-encoded response is decoded.
 
 ### Cache
 
@@ -319,7 +320,7 @@ Installed versions at `<root>/<name>/<version>`.
 
 ### table_of
 
-* `table_of(config: &Config) -> Result<Option<BTreeMap<String, TableRow>>, SitesError>`: the deploy table `[sites] table` names, read from its path or fetched from its URL with the `http` feature and the header `STORE_HEADER_ENV` holds. `None` without one.
+* `table_of(config: &Config) -> Result<Option<BTreeMap<String, TableRow>>, SitesError>`: the deploy table `[sites] table` names, read from its path or fetched from its URL with the `http` feature and the header `STORE_HEADER_ENV` holds. A URL answering 4xx or 5xx is `Artifact` naming `table`. `None` without one.
 * `pub struct TableRow { pub version: String, pub hash: Option<String> }`, `#[non_exhaustive]`: one site. The document is TOML, `[<name>]` with `version` and optionally `hash`.
 * `resolve` and `fetch_missing` give a bare `artifact` the row's version and pin it to the row's hash unless the mount sets its own. A bare `artifact` the table names no version for is `SitesError::Artifact`.
 * Logs under `fsr::sites`. A refused reload leaves the host unchanged.

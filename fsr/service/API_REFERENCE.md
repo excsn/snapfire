@@ -638,7 +638,7 @@ How one method reaches a gRPC server. `Debug`, `Clone`, `PartialEq`, `Eq`. `#[no
 A transport to a gRPC server.
 
 * `pub fn new(base: &str, imported: &ImportedProto) -> Result<Self, String>`: `base` is `http://host:port` or `https://...`. The channel opens lazily on the first call.
-* `pub fn with_options(base: &str, imported: &ImportedProto, options: &TransportOptions) -> Result<Self, TransportError>`: as `new`, connecting as `options` say. TLS over the bundled roots is on for an `https` base or when a root certificate or an identity is set.
+* `pub fn with_options(base: &str, imported: &ImportedProto, options: &TransportOptions) -> Result<Self, TransportError>`: as `new`, connecting as `options` say. An `https` base connects over TLS through `fibre_tls::crypto_provider()`, asking for `h2`, trusting the bundled roots and each root certificate and presenting the identity when one is set. A root certificate or an identity that does not parse is an error here, whatever the base.
 * `pub fn metadata(self, name: impl Into<String>, value: impl Into<String>) -> Self`: metadata every call carries, before the call's own.
 * The arguments become the request message field by field. Call metadata with string values becomes request metadata. A key or value that is not valid gRPC metadata is skipped.
 * The response becomes a map with every field present. An unset message or presence-tracking field is `Null`, an enum is its value name and `Timestamp` and `Duration` are strings.

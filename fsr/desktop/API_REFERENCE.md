@@ -97,6 +97,7 @@ Which of a list of paths this process can read. The folders to ask the user for 
 * `files` and every file macOS opens with the app wait in an `Opened` for the page to take.
 * Returns the work's result when the work ends. It also returns when the window closes and the stop the work registered has run. With no stop registered, a closed window returns `Ok(())` at once.
 * The window opens at `WindowSize::opening` of the state kept in `WINDOW_FILE` on the system's primary monitor, titled `name`. It cannot be made smaller than the size's minimum. It takes `window_title` of each document title the webview reports. Back and forward swipe gestures are on.
+* While open, the window answers `snapfire_fsr_host::window::look` with a picture taken on its own thread.
 * `window_title(name: &str, page: &str) -> String`: `<name> - <page>`, else `name` when `page` is blank or equal to it.
 
 ### Window
@@ -240,7 +241,7 @@ A window in one process over a host in another, which is how `fsr dev --desktop`
 
 * `pub struct Attended { pub token: String, pub cookies: Option<PathBuf>, pub log: bool }`: what the host is told. `Attended::new(cookies, log)`, `environment(&self) -> String` and `relay(&self, listen) -> Relay`.
 * `ATTENDED`: `"FSR_HOST_WINDOW"`, the environment variable the host reads it from.
-* `pub struct Relay { pub listen: String, pub token: String, pub reach: Duration }`: the window's half. `handler(self) -> Handler` gives the handler to open the window with.
+* `pub struct Relay { pub listen: String, pub token: String, pub reach: Duration }`: the window's half. `handler(self) -> Handler` gives the handler to open the window with. `looks(self) -> Looks` answers only the host's looks, for a window that loads its page from the host over HTTP.
 * The host's reference has the paths the two halves speak over.
 
 ### CookieJar

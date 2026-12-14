@@ -56,5 +56,5 @@ These follow from what runs on the server:
 - **FSR's own readers** in the table above. They are Rust. A logic bug in one is still a bug.
 - **Authorization.** Nothing catches a loader or an action that skips a check.
 - **The browser.** Islands are JavaScript. A vendored library's advisory still applies there. The content security policy is built in. An application `fsr new` makes starts on a report-only policy. Chapter [305](305-third-party-scripts.md) covers the policy.
-- **TLS.** The host's `tls` feature and FSR's outbound clients use rustls over ring. The OIDC client is reqwest with `rustls-tls` and the service crate's HTTP and gRPC transports use rustls too. ring includes C and assembly for its cryptography.
+- **TLS.** The host's `tls` feature and FSR's outbound clients use rustls through `fibre_tls`: ring's provider with ML-KEM-768 from libcrux beside X25519, so a peer that offers the hybrid X25519MLKEM768 agrees it. The OIDC client, the sites store and the service crate's HTTP and GraphQL transports go through `fibre_http`. The gRPC transport opens its own TLS connection through `fibre_tls`. ring includes C and assembly for its cryptography.
 - **Outbound calls.** TLS and decompression on a backend response belong to the client that made the call.

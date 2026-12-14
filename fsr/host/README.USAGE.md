@@ -463,6 +463,8 @@ certbot renew --deploy-hook 'kill -HUP $(cat /run/app.pid)'
 
 The host re-reads both files and swaps what the next handshake presents. Connections already up keep the certificate they started on and a file that will not read leaves the running certificate in place with the reason logged, so a bad renewal never takes the listener down. `reload = "usr1"`, `"usr2"` or `"none"` when SIGHUP is spoken for; `none` means a new certificate needs a restart, which is also the case on Windows, where there are no signals. `Host::reload_tls` is the same swap for a caller that has its own trigger.
 
+The handshake goes through `fibre_tls`, which agrees the hybrid post-quantum key exchange X25519MLKEM768 with a client that offers it. An older client gets a classical group.
+
 Without the `tls` feature a configured `[server.tls]` is a startup error rather than a plaintext listener. Certificates themselves stay outside: there is no ACME client here and issuing and renewing are the deployment's, the way nginx has always had it.
 
 ## Pushing to an Open Page

@@ -1130,7 +1130,7 @@ The locale data a build writes for the host.
 * `vendor::read_import_map(app: &Path, layout: &Layout) -> Result<serde_json::Map<String, Value>, BuildError>` and `vendor::write_import_map(app: &Path, layout: &Layout, map: &serde_json::Map<String, Value>) -> Result<(), BuildError>`: the `imports` table, whole. Other keys survive.
 * `vendor::import_map_packages(app: &Path, layout: &Layout) -> Result<Vec<String>, BuildError>`: the bare keys as package names. `react/jsx-runtime` is `react` and `@a/b/c` is `@a/b`.
 * `vendor::package_of(specifier: &str) -> String`.
-* `vendor::client() -> Result<reqwest::blocking::Client, BuildError>` and `vendor::get(client: &Client, url: &str) -> Result<Option<Vec<u8>>, BuildError>`.
+* `vendor::client() -> Result<fibre_http::SyncClient, BuildError>` and `vendor::get(client: &fibre_http::SyncClient, url: &str) -> Result<Option<Vec<u8>>, BuildError>`.
 * `vendor::ESM_HOST`: `"https://esm.sh"`. `vendor::VENDOR_MANIFEST`: `".fsr-vendor.json"`.
 
 ### published
