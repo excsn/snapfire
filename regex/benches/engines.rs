@@ -166,7 +166,8 @@ fn engines(c: &mut Criterion) {
       group.bench_function("regex", |b| {
         b.iter(|| match cell.mode {
           Mode::First => black_box(re.captures(black_box(&cell.subject)).is_some() as usize),
-          Mode::All => black_box(re.captures_iter(black_box(&cell.subject)).count()),
+          // `count` on the iterator finds only where each match ends, so each match is read
+          Mode::All => black_box(re.captures_iter(black_box(&cell.subject)).map(|c| black_box(c).len()).fold(0, usize::wrapping_add)),
         })
       });
     }
