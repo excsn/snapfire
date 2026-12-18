@@ -37,8 +37,11 @@ use crate::plugins::Plugins;
 const SETTLE: Duration = Duration::from_millis(120);
 const POLL: Duration = Duration::from_secs(1);
 
+/// The config the held compiler reads, written by each build.
+const BUILD_CONFIG: &str = "tsconfig.build.json";
+
 /// Written by the build or the bundle, never a reason to run either.
-const IGNORED: &[&str] = &["generated", "dist", "types", "tsconfig.json", "tsconfig.build.json", crate::typecheck::BROWSER_CONFIG];
+const IGNORED: &[&str] = &["generated", "dist", "types", "tsconfig.json", BUILD_CONFIG, crate::typecheck::BROWSER_CONFIG];
 
 /// Set in the environment of every cargo command `fsr dev` runs. A build script that calls
 /// [`emit`] skips it while this is set: the loop has already built every application and a
@@ -183,7 +186,7 @@ impl App {
     let import_map = self.served_import_map();
     command.arg("--root").arg(&self.dir).args([
       "--config",
-      "tsconfig.build.json",
+      BUILD_CONFIG,
       "--source-map",
       "--public-path",
       &self.options.public_path,
@@ -1912,13 +1915,17 @@ fn executable_of(message: &str) -> Option<PathBuf> {
 
 /// The sources whose rewritten copy under the overlay differs from the last build's, each named by
 /// the path the compiler knows it as. A build can rewrite a module no edit touched, so the overlay
-/// is what says which ones the compiler has to read again.
+/// is what says which ones the compiler has to read again. The compiler's own config joins them when
+/// it changed: its `include` is the compiler's selection, and the held compiler starts over only for
+/// a batch that names its config or a file outside that selection.
 fn rewritten(app: &Path, before: Option<&[(String, String)]>, after: &[(String, String)]) -> Vec<PathBuf> {
+  let config = |files: &[(String, String)]| files.iter().find(|(rel, _)| rel == BUILD_CONFIG).map(|(_, body)| body.clone());
+  let reselected = before.is_some_and(|before| config(before) != config(after));
   let after = overlay(after);
   let before = before.map(overlay).unwrap_or_default();
   let gone = before.keys().filter(|rel| !after.contains_key(*rel));
   let differs = after.iter().filter(|(rel, body)| before.get(*rel) != Some(body)).map(|(rel, _)| rel);
-  differs.chain(gone).map(|rel| app.join(rel)).collect()
+  differs.chain(gone).map(|rel| app.join(rel)).chain(reselected.then(|| app.join(BUILD_CONFIG))).collect()
 }
 
 fn overlay(files: &[(String, String)]) -> HashMap<&str, &str> {
@@ -2602,6 +2609,19 @@ mod tests {
     let dependency = r#"{"reason":"compiler-artifact","package_id":"registry+https://x#serde@1.0.0","executable":"/p/target/debug/build/serde"}"#;
     assert_eq!(executable_of(dependency), None);
     assert_eq!(executable_of(r#"{"reason":"build-script-executed","package_id":"path+file:///p#www@0.1.0"}"#), None);
+  }
+
+  #[test]
+  fn a_regenerated_compiler_config_joins_the_batch_so_a_newly_imported_module_is_compiled() {
+    let app = Path::new("/p/app");
+    let config = |include: &str| ("tsconfig.build.json".to_owned(), format!(r#"{{"include":[{include}]}}"#));
+    let before = vec![config(r#""src/a.ts""#), overlay_file("src/a.ts", "one")];
+    let after = vec![config(r#""src/a.ts","src/b.ts""#), overlay_file("src/a.ts", "import './b.js'")];
+    let mut changed = rewritten(app, Some(&before), &after);
+    changed.sort();
+    assert_eq!(changed, vec![app.join("src/a.ts"), app.join("tsconfig.build.json")]);
+    let unchanged = vec![config(r#""src/a.ts""#), overlay_file("src/a.ts", "two")];
+    assert_eq!(rewritten(app, Some(&before), &unchanged), vec![app.join("src/a.ts")], "the same selection is no reason to start over");
   }
 
   #[test]
