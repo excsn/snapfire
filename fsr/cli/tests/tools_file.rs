@@ -138,3 +138,11 @@ impl Packer {
   assert_eq!(schema["properties"]["job"]["properties"]["sprites"], json!({"type":"array","items":{"type":"string","format":"path"}}));
   assert_eq!(schema["properties"]["job"]["properties"]["name"], json!({"type":"string"}));
 }
+
+#[test]
+fn a_method_with_a_raw_name_is_a_tool_named_without_the_raw_mark() {
+  let raw = "pub struct Looks;\n\n#[native]\nimpl Looks {\n  /// Matches two looks.\n  #[tool(destructive)]\n  pub async fn r#match(&self, name: String) -> bool {\n    todo!()\n  }\n}\n";
+  let tools = tools(&src("raw", raw));
+  assert_eq!(tools[0]["name"], "looks_match");
+  assert_eq!(tools[0]["method"], "match");
+}

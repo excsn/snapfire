@@ -217,7 +217,7 @@ fn read_file(
         doc: doc_of(&f.attrs),
         input_schema,
         output_schema,
-        rust_name: f.sig.ident.to_string(),
+        rust_name: f.sig.ident.to_string().trim_start_matches("r#").to_owned(),
       });
     }
     out.modules.push(NativeModule { name, rust_type, methods });
