@@ -37,7 +37,7 @@ One issuer as an `IdentityProvider`.
 * The query holds `response_type=code`, `client_id`, `redirect_uri`, `scope` space separated, `state`, `nonce`, `code_challenge`, `code_challenge_method=S256` and `response_mode` when configured.
 * `state`, `nonce` and the PKCE verifier are each 32 random bytes in base64url. `code_challenge` is the base64url SHA-256 of the verifier.
 * The step's state holds `state`, `nonce` and `verifier`.
-* `Intent::Enrol` is `AuthError::Invalid`.
+* `Intent::Enrol` runs the same flow. Its `Complete` carries the issuer's subject. `Auth` keeps the enrolment only when a resolver maps that subject to the identity signed in.
 
 `fn advance(&self, params: ValueMap, state: ValueMap) -> BoxFuture<'_, Result<Next, AuthError>>`
 
@@ -140,4 +140,4 @@ Why `verify` refused a token. `Debug`, `Clone`, `PartialEq`, `Eq`, `Display`.
 `OidcProvider` returns `snapfire_fsr_auth::AuthError`.
 
 * `Denied`: an `error` callback, a token answer of `invalid_grant` or `access_denied` and an expired ID token.
-* `Invalid`: everything else. That covers a discovery document or key set that does not fetch, a state mismatch, an ID token that fails `verify` or a check and an `Intent::Enrol` start.
+* `Invalid`: everything else. That covers a discovery document or key set that does not fetch, a state mismatch and an ID token that fails `verify` or a check.

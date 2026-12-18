@@ -239,10 +239,21 @@ async fn refresh_trades_the_refresh_token_and_a_revoked_one_renews_nothing() {
 }
 
 #[tokio::test]
-async fn enrolling_is_refused_since_linking_needs_an_auth_service() {
+async fn enrolling_runs_the_code_flow_and_completes_with_the_issuers_subject() {
   let issuer = Issuer::start().await;
-  let identity = snapfire_fsr_runtime::Identity::new("u-1".to_owned(), ValueMap::default());
-  assert!(matches!(issuer.provider().begin(Start::enrol("/", identity)).await, Err(AuthError::Invalid(why)) if why.contains("auth service")));
+  let provider = issuer.provider();
+  let identity = snapfire_fsr_runtime::Identity::new("someone-signed-in".to_owned(), ValueMap::default());
+  let Next::Redirect { to, state } = provider.begin(Start::enrol("/", identity)).await.unwrap() else { panic!("a redirect") };
+  let sent = query(&to);
+  assert_eq!(sent["code_challenge_method"], "S256");
+  {
+    let mut knobs = issuer.knobs.lock();
+    knobs.challenge = sent.get("code_challenge").cloned();
+    knobs.nonce = sent.get("nonce").cloned();
+  }
+  let code = "good";
+  let Next::Complete(outcome) = provider.advance(map(&[("code", code), ("state", &sent["state"])]), state).await.unwrap() else { panic!("complete") };
+  assert_eq!(outcome.identity.subject, "u-1", "the issuer's subject, which the resolver links or Auth refuses");
 }
 
 #[test]

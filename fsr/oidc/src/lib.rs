@@ -17,7 +17,7 @@ use parking_lot::Mutex;
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::Deserialize;
 use serde_json::{Map, Value as Json};
-use snapfire_fsr_auth::{AuthError, AuthOutcome, IdentityProvider, Intent, Next, Start};
+use snapfire_fsr_auth::{AuthError, AuthOutcome, IdentityProvider, Next, Start};
 use snapfire_fsr_core::{Value, ValueMap};
 use snapfire_fsr_runtime::{unix_now, Identity};
 
@@ -171,9 +171,9 @@ struct Keys {
 
 /// An issuer as an `IdentityProvider`. `begin` redirects to its authorization endpoint with a
 /// fresh `state`, `nonce` and PKCE challenge; `advance` takes the callback, exchanges the code and
-/// verifies the ID token; `refresh` trades the refresh token. An enrolment is refused: linking an
-/// issuer's account to someone already signed in needs a store of who is who, which an auth
-/// service holds and the host does not.
+/// verifies the ID token; `refresh` trades the refresh token. An enrolment runs the same flow and
+/// completes with the issuer's subject. `Auth` keeps it only when its resolver maps that subject to
+/// the identity signed in.
 pub struct OidcProvider {
   config: OidcConfig,
   http: fibre_http::AsyncClient,
@@ -351,11 +351,8 @@ fn tokens_of(answer: &TokenAnswer) -> ValueMap {
 }
 
 impl IdentityProvider for OidcProvider {
-  fn begin(&self, start: Start) -> BoxFuture<'_, Result<Next, AuthError>> {
+  fn begin(&self, _start: Start) -> BoxFuture<'_, Result<Next, AuthError>> {
     Box::pin(async move {
-      if start.intent == Intent::Enrol {
-        return Err(invalid("linking an issuer's account to a signed-in identity needs an auth service, which holds who is who"));
-      }
       let doc = self.discovery().await?;
       let (state, nonce, verifier) = (random(32), random(32), random(32));
       let challenge = URL_SAFE_NO_PAD.encode(ring::digest::digest(&ring::digest::SHA256, verifier.as_bytes()));
