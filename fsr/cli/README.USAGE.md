@@ -610,7 +610,7 @@ if (request.path.startsWith("/account") && !identity?.subject) return Response.r
 
 ## Importing a Service
 
-Put the document under `clients/` named after the service. Every operation becomes a method on `services.<name>` with typed arguments and return.
+Put the document under `clients/` named after the service. Every operation becomes a method on `services.<name>` with typed arguments and return. The names `schemas` and `rust` are taken by contract files the build writes for itself, so a document named either stops the build with `ReservedClient`.
 
 ```
 app/clients/shopping.openapi.json      services.shopping.listProducts, getProduct, placeOrder
@@ -2529,7 +2529,7 @@ An app under `fsr dev` that exits 0 stops `fsr dev` with an error saying so, sin
 
 ## Error Handling
 
-`BuildError` is what `build`, `write`, `vendor::add` and `types::fetch` return. `Lower` wraps the recogniser's error, which is the residue case; `Import` names a document that did not import; `DuplicateType` names a type declared twice; `Contract` is a contract that does not hold together; `UnknownInput` is an action naming a type no schema declares; `Segment` names a directory whose name is not a route segment; `Spec` is an `fsr add` argument without a version; `Http` names the URL and what went wrong; `Manifest` a vendor, types or import map file that did not parse; `Dependency` a bundle importing a package it does not carry; `NoRoutes` and `Io` are what they say.
+`BuildError` is what `build`, `write`, `vendor::add` and `types::fetch` return. `Lower` wraps the recogniser's error, which is the residue case; `Import` names a document that did not import; `DuplicateType` names a type declared twice; `Contract` is a contract that does not hold together; `UnknownInput` is an action naming a type no schema declares; `ReservedClient` is a client document named `schemas` or `rust`; `Segment` names a directory whose name is not a route segment; `Spec` is an `fsr add` argument without a version; `Http` names the URL and what went wrong; `Manifest` a vendor, types or import map file that did not parse; `Dependency` a bundle importing a package it does not carry; `NoRoutes` and `Io` are what they say.
 
 ```rust
 use snapfire_fsr_cli::BuildError;

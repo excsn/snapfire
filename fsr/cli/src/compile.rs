@@ -68,6 +68,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   for document in sorted_files(&app.join("clients"), ".openapi.json")? {
     let file = document.file_name().unwrap_or_default().to_string_lossy().to_string();
     let name = file.trim_end_matches(".openapi.json").to_owned();
+    refuse_reserved_client(&file, &name)?;
     let text = std::fs::read_to_string(&document).map_err(|e| BuildError::Io(document.clone(), e))?;
     let imported = snapfire_fsr_service::import(&text, &name)
       .map_err(|error| BuildError::Import { document: format!("clients/{file}"), error })?;
@@ -80,6 +81,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   for document in sorted_files(&app.join("clients"), ".proto")? {
     let file = document.file_name().unwrap_or_default().to_string_lossy().to_string();
     let name = file.trim_end_matches(".proto").to_owned();
+    refuse_reserved_client(&file, &name)?;
     let imported = snapfire_fsr_service::import_proto(&document, &name)
       .map_err(|error| BuildError::Import { document: format!("clients/{file}"), error })?;
     for service in imported.contract.services.keys() {
@@ -91,6 +93,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   for document in sorted_files(&app.join("clients"), ".graphql")? {
     let file = document.file_name().unwrap_or_default().to_string_lossy().to_string();
     let name = file.trim_end_matches(".graphql").to_owned();
+    refuse_reserved_client(&file, &name)?;
     let text = std::fs::read_to_string(&document).map_err(|e| BuildError::Io(document.clone(), e))?;
     let imported = snapfire_fsr_service::import_graphql(&text, &name)
       .map_err(|error| BuildError::Import { document: format!("clients/{file}"), error })?;
@@ -1298,6 +1301,19 @@ fn packaged_plan(manifest: &mut Manifest) -> String {
   let text = manifest.to_sexpr();
   manifest.components = lowered;
   text
+}
+
+/// A client document whose contract file would be one the build writes for the application's own types or services.
+fn refuse_reserved_client(file: &str, name: &str) -> Result<(), BuildError> {
+  let file_name = format!("{name}.json");
+  let holds = if file_name == SCHEMAS_CONTRACT {
+    "the types under schemas/ and the input types actions write"
+  } else if file_name == RUST_CONTRACT {
+    "the contract of the #[service] blocks"
+  } else {
+    return Ok(());
+  };
+  Err(BuildError::ReservedClient { document: format!("clients/{file}"), file: file_name, holds: holds.to_owned() })
 }
 
 /// The file under `CONTRACTS_DIR` holding the types of `schemas/` and every input type an action or a handler writes in its own module.

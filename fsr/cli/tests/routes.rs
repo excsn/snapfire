@@ -1841,3 +1841,23 @@ fn a_site_is_told_the_classes_its_shells_stylesheets_define() {
   std::fs::remove_dir_all(&shell).unwrap();
   std::fs::remove_dir_all(&site).unwrap();
 }
+
+#[test]
+fn a_client_document_cannot_take_the_name_of_a_contract_file_the_build_writes_for_itself() {
+  let openapi = r##"{"openapi":"3.0.0","info":{"title":"x","version":"1"},"paths":{"/list":{"get":{"operationId":"list","responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"type":"array","items":{"type":"string"}}}}}}}}}}"##;
+  for name in ["schemas", "rust"] {
+    let document = format!("clients/{name}.openapi.json");
+    let dir = app(&[("routes/page.tsx", PAGE), (document.as_str(), openapi), ("schemas/inputs.ts", "export interface Add {\n  n: number;\n}\n")]);
+    match build(&dir, &Options::default()) {
+      Ok(built) => {
+        let written: Vec<&String> = built.files.iter().map(|(rel, _)| rel).filter(|rel| rel.starts_with("generated/contracts/")).collect();
+        panic!("{document} built; the contract files are {written:?}");
+      }
+      Err(e) => {
+        let message = e.to_string();
+        assert!(message.contains(&document) && message.contains(&format!("{name}.json")), "{message}");
+      }
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+  }
+}

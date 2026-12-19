@@ -1338,6 +1338,7 @@ Contracts and lowering:
 * `DuplicateType { name: String, first: String, second: String }`
 * `Contract(ContractError)`: from `Contract::validate`.
 * `UnknownInput { action: String, name: String }`: an action input type no schema declares.
+* `ReservedClient { document: String, file: String, holds: String }`: a client document under `clients/` named `schemas` or `rust`, whose contract would overwrite the file the build writes for the types under `schemas/` or for the `#[service]` blocks.
 * `UnknownHandlerInput { handler: String, name: String }`: a handler input type no schema declares.
 * `Lower(LowerError)`: transparent, from `snapfire_fsr_lower`.
 * `DerivedTwice { key: String, first: String, second: String }` and `DeriveCycle { keys: Vec<String> }`.

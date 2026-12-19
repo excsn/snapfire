@@ -179,6 +179,8 @@ pub enum BuildError {
   Contract(#[from] ContractError),
   #[error("action `{action}` names input type `{name}`, which no schema under schemas/ declares")]
   UnknownInput { action: String, name: String },
+  #[error("{document} would write its contract to generated/contracts/{file}, which holds {holds}; rename the document")]
+  ReservedClient { document: String, file: String, holds: String },
   #[error("{0}: holds both `page.tsx` and `route.ts`; a directory is a page or a handler")]
   PageAndRoute(PathBuf),
   #[error("{0}: holds `actions.ts` but no `page.tsx`; an action is named for the page beside it")]
