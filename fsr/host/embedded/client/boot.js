@@ -570,22 +570,37 @@ const missing = new Set();
 const entries = new Set();
 let loading = 0;
 let armed = false;
+let contentLoaded = false;
+function entriesRan() {
+    return contentLoaded || document.readyState === "complete";
+}
 function report() {
-    if (loading > 0) return;
+    if (loading > 0 || !entriesRan()) return;
     for (const moduleId of missing){
-        if (!islands.has(moduleId)) console.warn(`sf: no island registered for ${moduleId}`);
+        if (!islands.has(moduleId) && !deferred.has(moduleId)) console.warn(`sf: no island registered for ${moduleId}`);
     }
     missing.clear();
 }
 function arm() {
     if (armed) return;
     armed = true;
+    if (entriesRan()) {
+        queueMicrotask(()=>{
+            armed = false;
+            report();
+        });
+        return;
+    }
     const run = ()=>{
+        if (!armed) return;
         armed = false;
+        contentLoaded = true;
         report();
     };
-    if (document.readyState === "complete") queueMicrotask(run);
-    else document.addEventListener("DOMContentLoaded", run, {
+    document.addEventListener("DOMContentLoaded", run, {
+        once: true
+    });
+    window.addEventListener("load", run, {
         once: true
     });
 }

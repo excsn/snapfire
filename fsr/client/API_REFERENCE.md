@@ -593,7 +593,7 @@ One node of an island's children as the server wrote it.
 * Modules load in parallel. Islands mount in the order they were scheduled, which is document order within a scan.
 * Props come from `script[data-sf-props="<marker id>"]`, searched under `root` and then the whole document. A missing or empty script gives `{}`.
 * A marker inside `<sf-s data-sf-mode="server">` mounts through `mountServer`.
-* A marker whose module id no registry knows is left as rendered. Each id still unregistered once the document settles warns `sf: no island registered for <id>`, never while an entry named by `loadEntry` is loading.
+* A marker whose module id no registry knows is left as rendered. Each id still unregistered once `DOMContentLoaded` has fired, which is after every entry module the document names has run, warns `sf: no island registered for <id>`. It never warns while an entry named by `loadEntry` or an island's adapter is loading.
 
 ### loadEntry
 

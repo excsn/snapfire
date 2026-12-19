@@ -731,25 +731,42 @@ const missing = new Set<string>();
 const entries = new Set<string>();
 let loading = 0;
 let armed = false;
+/** Whether `DOMContentLoaded` or `load` has fired since this module ran. */
+let contentLoaded = false;
 
+/** Whether every entry module the document names has run. Module scripts are deferred, so they all execute before `DOMContentLoaded`, which has not fired while the state is `loading` or `interactive`. */
+function entriesRan(): boolean {
+  return contentLoaded || document.readyState === "complete";
+}
+
+/** Warns of each miss no registry knows, once no import that could register it is in flight and every entry module in the document has run. */
 function report(): void {
-  if (loading > 0) return;
+  if (loading > 0 || !entriesRan()) return;
   for (const moduleId of missing) {
-    if (!islands.has(moduleId)) console.warn(`sf: no island registered for ${moduleId}`);
+    if (!islands.has(moduleId) && !deferred.has(moduleId)) console.warn(`sf: no island registered for ${moduleId}`);
   }
   missing.clear();
 }
 
-/** Settles the misses once every entry module in the document has run. Module scripts are deferred, so they all execute before `DOMContentLoaded`, which has not fired while the state is `loading` or `interactive`. */
+/** Settles the misses once every entry module in the document has run. */
 function arm(): void {
   if (armed) return;
   armed = true;
+  if (entriesRan()) {
+    queueMicrotask(() => {
+      armed = false;
+      report();
+    });
+    return;
+  }
   const run = () => {
+    if (!armed) return;
     armed = false;
+    contentLoaded = true;
     report();
   };
-  if (document.readyState === "complete") queueMicrotask(run);
-  else document.addEventListener("DOMContentLoaded", run, { once: true });
+  document.addEventListener("DOMContentLoaded", run, { once: true });
+  window.addEventListener("load", run, { once: true });
 }
 
 /** Imports an entry module once and rescans, so the islands it registers mount. Call it before the scan that will miss them, so a miss is not reported while its registration is in flight. */
