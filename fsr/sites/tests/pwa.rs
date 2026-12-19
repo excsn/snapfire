@@ -77,3 +77,22 @@ async fn a_site_with_pwa_is_an_app_of_its_own_under_its_prefix() {
   assert!(data.contains("/billing/manifest.webmanifest") && data.contains("Billing"), "content.installable lists the site: {data}");
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[tokio::test]
+async fn a_sites_reported_pwa_id_is_the_one_its_mounted_manifest_carries() {
+  for (extra, id) in [("", "/billing/"), ("start_url = \"/billing/home\"\n", "/billing/home"), ("id = \"billing\"\n", "billing")] {
+    let root = dir("reported");
+    shell(&root);
+    let at = root.join("sites/billing/1.0.0");
+    site(&at);
+    let toml = std::fs::read_to_string(at.join("app.toml")).unwrap();
+    std::fs::write(at.join("app.toml"), format!("{toml}{extra}")).unwrap();
+    let config = Config::load(&at).unwrap();
+    let reported = snapfire_fsr_host::PwaReport::of(&config, config.pwa.as_ref().unwrap());
+    let (_, body) = get(&host(&root), "/billing/manifest.webmanifest").await;
+    let manifest: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(manifest["id"], id, "{body}");
+    assert_eq!(reported.id, id, "the site's build reports the id the shell serves");
+    assert_eq!(reported.id_derived, extra.is_empty() || extra.starts_with("start_url"));
+  }
+}

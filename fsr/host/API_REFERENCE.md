@@ -647,7 +647,7 @@ One `[[auth.methods]]` entry.
 * Loading refuses `file` beside any manifest field, a section with neither `file` nor `name` and a key `[pwa]` does not take.
 * `/manifest.webmanifest` answers `application/manifest+json`: the file `file` names, else a manifest from the fields.
   * `start_url` defaults to `/` and `display` to `standalone`.
-  * `id` is `[pwa] id`, else `start_url`, which is the id a browser computes for a manifest that names none. Copies installed before an `id` was written keep matching. `HostReport::pwa` holds it as a `PwaReport { id, id_derived, problems }`, which `PwaReport::of(config, section)` builds. The brief report and `fsr build` print a derived one with the `[pwa] id = "..."` line that pins it, since changing `start_url` would change the app's identity.
+  * `id` is `[pwa] id`, else `start_url`, which is the id a browser computes for a manifest that names none. Copies installed before an `id` was written keep matching. `HostReport::pwa` holds it as a `PwaReport { id, id_derived, problems }`, which `PwaReport::of(config, section)` builds. For a site it is the id the site's manifest carries mounted, where `start_url` defaults to `<[site] at>/`. The brief report and `fsr build` print a derived one with the `[pwa] id = "..."` line that pins it, since changing `start_url` would change the app's identity.
   * Its `icons` are each PNG, WebP or SVG in the icons directory whose name carries `<w>x<h>`, smallest first. An SVG without a size is `any`.
 * `/sw.js` answers outside development only: the file `worker` names, else a worker the host writes at boot.
   * It precaches the bundle's hashed names as `sf-build-<version>` and keeps the previous build's set.

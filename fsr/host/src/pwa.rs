@@ -18,10 +18,10 @@ pub(crate) struct Pwa {
 }
 
 /// The manifest's `id`: the one `[pwa] id` sets, else `start_url` (`/` when left out), which is the id a browser computes for a manifest that names none, and `true` for derived.
-pub(crate) fn manifest_id(section: &PwaSection) -> (String, bool) {
+pub(crate) fn manifest_id(section: &PwaSection, start: &str) -> (String, bool) {
   match &section.id {
     Some(id) => (id.clone(), false),
-    None => (section.start_url.clone().unwrap_or_else(|| "/".to_owned()), true),
+    None => (section.start_url.clone().unwrap_or_else(|| start.to_owned()), true),
   }
 }
 
@@ -95,18 +95,19 @@ pub(crate) fn installability(config: &Config, section: &PwaSection) -> Vec<Strin
   problems
 }
 
-/// The `id` of the manifest `section` serves: from the application's own file when it names one, read the same way, else [`manifest_id`].
+/// The `id` of the manifest `section` serves: from the application's own file when it names one, read the same way, else [`manifest_id`]. A site's is the one it carries mounted at its `[site] at`, as [`site`] writes it.
 pub(crate) fn identity(config: &Config, section: &PwaSection) -> (String, bool) {
+  let start = config.site.as_ref().map_or_else(|| "/".to_owned(), |site| format!("{}/", site.at));
   match &section.file {
     Some(file) => {
       let written: Option<serde_json::Value> = std::fs::read(config.resolve(file)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
       let field = |key: &str| written.as_ref().and_then(|m| m.get(key)).and_then(serde_json::Value::as_str).map(str::to_owned);
       match (field("id"), field("start_url")) {
         (Some(id), _) => (id, false),
-        (None, start) => (start.unwrap_or_else(|| "/".to_owned()), true),
+        (None, start_url) => (start_url.unwrap_or(start), true),
       }
     }
-    None => manifest_id(section),
+    None => manifest_id(section, &start),
   }
 }
 
@@ -164,7 +165,7 @@ fn manifest(config: &Config, section: &PwaSection) -> String {
   put("short_name", section.short_name.as_ref());
   put("description", section.description.as_ref());
   put("start_url", Some(&section.start_url.clone().unwrap_or_else(|| "/".to_owned())));
-  put("id", Some(&manifest_id(section).0));
+  put("id", Some(&manifest_id(section, "/").0));
   put("display", Some(&section.display.clone().unwrap_or_else(|| "standalone".to_owned())));
   put("theme_color", section.theme_color.as_ref());
   put("background_color", section.background_color.as_ref());
