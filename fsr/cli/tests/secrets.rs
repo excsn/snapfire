@@ -51,7 +51,7 @@ fn a_sealed_value_without_its_key_names_the_key_it_could_not_open() {
   std::fs::create_dir_all(app.join("config")).unwrap();
   std::fs::write(app.join("config/app.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n{toml}")).unwrap();
   let why = snapfire_fsr_host::config::Config::load(&app).err().map(|e| e.to_string()).unwrap_or_default();
-  assert!(why.contains("`session.key` is sealed for the key `group`") && why.contains("C5_SECRETKEY_GROUP") && why.contains("config/private_keys/group.txt"), "{why}");
+  assert!(why.contains("`session.key` does not decrypt: it is sealed for the key `group`") && why.contains("C5_SECRETKEY_GROUP") && why.contains("config/private_keys/group.txt"), "{why}");
 }
 
 #[test]

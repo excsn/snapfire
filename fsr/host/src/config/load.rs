@@ -136,7 +136,7 @@ impl Loader {
 fn undecrypted_message(path: &str, sources: &[PathBuf]) -> String {
   match sealed_for(path, sources) {
     Some(key) => format!(
-      "`{path}` is sealed for the key `{key}`, which did not decrypt it: this process needs that key as C5_SECRETKEY_{} or as config/{PRIVATE_KEYS}/{key}.txt",
+      "`{path}` does not decrypt: it is sealed for the key `{key}`, which this process needs as C5_SECRETKEY_{} or as config/{PRIVATE_KEYS}/{key}.txt",
       key.to_uppercase()
     ),
     None => format!("`{path}` is written but has no value: a secret that does not decrypt loads empty"),
