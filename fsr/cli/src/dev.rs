@@ -570,7 +570,12 @@ impl Project {
 
 fn ignored(rel: &Path) -> bool {
   let first = rel.components().next().map(|c| c.as_os_str().to_string_lossy().into_owned()).unwrap_or_default();
-  IGNORED.contains(&first.as_str()) || first == crate::FSR_DIR || first.starts_with(".fsr-") || first == "tests" || rel.to_string_lossy().ends_with(".test.ts")
+  IGNORED.contains(&first.as_str()) || first == crate::FSR_DIR || first.starts_with(".fsr-")
+}
+
+/// A test source: under `tests/` or a `.test.ts` anywhere. The typecheck reads it and the bundle does not.
+fn test_source(rel: &Path) -> bool {
+  rel.components().next().is_some_and(|first| first.as_os_str() == "tests") || rel.to_string_lossy().ends_with(".test.ts")
 }
 
 /// The shell a site runs under, when it runs under one: `--under` as given, a
@@ -1111,17 +1116,25 @@ impl<'a> Tracked<'a> {
   }
 
   /// Generates and bundles, `sources` naming what changed and none of them meaning everything.
-  /// `Ok(true)` when the generated files differ from the last build's.
-  fn rebuild(&mut self, sources: Vec<PathBuf>) -> Result<bool, BuildError> {
+  /// Test sources alone are typechecked and not bundled, unless the build rewrote something.
+  fn rebuild(&mut self, sources: Vec<PathBuf>) -> Result<Rebuilt, BuildError> {
     let catalogs = self.app.dir.join("locales");
     let recatalogued = sources.iter().any(|source| source.starts_with(&catalogs));
-    self.pending.extend(sources);
+    let (tests, compiled): (Vec<PathBuf>, Vec<PathBuf>) = sources.into_iter().partition(|source| source.strip_prefix(&self.app.dir).is_ok_and(test_source));
+    let tests_alone = compiled.is_empty() && !tests.is_empty();
+    self.pending.extend(compiled);
     let adopted: Vec<String> = self.adopted.iter().cloned().collect();
     let mut built = self.app.generate(&adopted, &mut self.plugins)?;
     if self.files.as_ref() != Some(&built.files) {
       print_report(&built.report, self.app.options.verbose);
     }
     self.pending.extend(rewritten(&self.app.dir, self.files.as_deref(), &built.files));
+    if tests_alone && self.pending.is_empty() && self.files.as_ref() == Some(&built.files) {
+      let checked = typecheck::run(&self.app.dir, &self.app.options.typecheck)?;
+      report_types(checked.as_ref(), self.app.options.verbose);
+      self.types = type_errors(checked.as_ref());
+      return Ok(Rebuilt::Checked);
+    }
     let batch: Vec<PathBuf> = self.pending.iter().cloned().collect();
     let checked = {
       let mut reconcile = reconciler(&self.app.dir, &built, Some(&mut self.adopted));
@@ -1145,8 +1158,16 @@ impl<'a> Tracked<'a> {
     if let Some(built) = self.last.as_ref() {
       report_derived(crate::assets::derive(&self.app.dir, &self.app.dir.join("dist"), built)?, self.app.options.verbose);
     }
-    Ok(changed)
+    Ok(Rebuilt::Bundled { changed })
   }
+}
+
+/// What one [`Tracked::rebuild`] did.
+enum Rebuilt {
+  /// Typechecked only: test sources alone changed and the build rewrote nothing.
+  Checked,
+  /// Bundled, `changed` when the host has to reload for what the build wrote.
+  Bundled { changed: bool },
 }
 
 /// What the host reads from the bundle's facts file: the document's stylesheets and the import map entries it adds.
@@ -1657,7 +1678,7 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
   loop {
     if want.any() {
       let mut restart = want.project || want.restart || server.child.is_none();
-      let rebuilds = want.project || want.apps.iter().any(Option::is_some);
+      let mut bundled = false;
       let mut reload = false;
       let mut failed = false;
       let mut refusals: Vec<String> = Vec::new();
@@ -1700,7 +1721,11 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
           continue;
         }
         match state.rebuild(sources) {
-          Ok(changed) => reload |= changed,
+          Ok(Rebuilt::Checked) => {}
+          Ok(Rebuilt::Bundled { changed }) => {
+            bundled = true;
+            reload |= changed;
+          }
           Err(e) => {
             eprintln!("{e}");
             refusals.push(e.to_string());
@@ -1745,7 +1770,7 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
             failed = true;
           }
         }
-      } else if !failed && !reload && rebuilds {
+      } else if !failed && !reload && bundled {
         project.shell().notify_changed();
       }
       if !failed {
@@ -2440,8 +2465,19 @@ mod tests {
   #[test]
   fn generated_output_is_never_a_reason_to_rebuild() {
     let p = project(Path::new("/p/app"));
-    let change = p.classify(&[PathBuf::from("/p/app/generated/plan.json"), PathBuf::from("/p/app/dist/src/main.js"), PathBuf::from("/p/app/types/react/index.d.ts"), PathBuf::from("/p/app/tsconfig.json"), PathBuf::from("/p/app/.fsr-dev"), PathBuf::from("/p/app/tests/cart/loader.test.ts"), PathBuf::from("/p/app/routes/cart/loader.test.ts")], &[]);
+    let change = p.classify(&[PathBuf::from("/p/app/generated/plan.json"), PathBuf::from("/p/app/dist/src/main.js"), PathBuf::from("/p/app/types/react/index.d.ts"), PathBuf::from("/p/app/tsconfig.json"), PathBuf::from("/p/app/.fsr-dev")], &[]);
     assert!(!change.any());
+  }
+
+  #[test]
+  fn a_test_source_is_its_application_s_change_since_the_typecheck_reads_it() {
+    let p = project(Path::new("/p/app"));
+    let tests = vec![PathBuf::from("/p/app/tests/cart/loader.test.ts"), PathBuf::from("/p/app/routes/cart/loader.test.ts")];
+    let change = p.classify(&tests, &[]);
+    assert_eq!(change.apps, vec![Some(tests)]);
+    assert!(!change.project);
+    assert!(test_source(Path::new("tests/cart/loader.test.ts")) && test_source(Path::new("tests/fixtures/cart.json")) && test_source(Path::new("routes/cart/loader.test.ts")));
+    assert!(!test_source(Path::new("routes/cart/page.tsx")) && !test_source(Path::new("src/tests.ts")));
   }
 
   #[test]

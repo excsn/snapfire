@@ -46,7 +46,7 @@ An application with a Rust project is built in two steps: `fsr build app` writes
 | a loader, an action, a schema or a client document | regenerates, rebundles, reloads the running server in place |
 | Rust under `src/`, `build.rs`, `Cargo.toml` or `config/` | rebuilds, restarts |
 | `config/` beside an app with no Cargo project | reloads the stock host in place, restarts when refused |
-| a test | nothing; `fsr test` is its own command |
+| a test, under `tests/` or a `.test.ts` | typechecks again, so the overlay shows or clears its type errors; `fsr test` runs it |
 
 On a site, the loop serves the site under its shell: the shell `[site] shell` points into or the one `--under <shell>` names is served as it stands with the site mounted from its tree. The site alone is built and watched. `--alone` runs the site by itself. Chapter 205 has the shape.
 
