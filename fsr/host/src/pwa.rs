@@ -17,7 +17,7 @@ pub(crate) struct Pwa {
   pub(crate) worker: Option<Bytes>,
 }
 
-/// The manifest's `id`: the one `[pwa] id` sets, else `start_url` (`/` when left out), which is the id a browser computes for a manifest that names none, and `true` for derived.
+/// The manifest's `id`: the one `[pwa] id` sets, else `start_url` (`start` when left out), which is the id a browser computes for a manifest that names none. The flag is `true` for a derived one.
 pub(crate) fn manifest_id(section: &PwaSection, start: &str) -> (String, bool) {
   match &section.id {
     Some(id) => (id.clone(), false),
@@ -95,9 +95,14 @@ pub(crate) fn installability(config: &Config, section: &PwaSection) -> Vec<Strin
   problems
 }
 
-/// The `id` of the manifest `section` serves: from the application's own file when it names one, read the same way, else [`manifest_id`]. A site's is the one it carries mounted at its `[site] at`, as [`site`] writes it.
+/// `start_url` and `scope` when `[pwa]` names neither. An application's is `/`. A site's is `<at>/`, since its pages sit under its `[site] at` whether it runs alone or mounted.
+fn default_start(config: &Config) -> String {
+  config.site.as_ref().map_or_else(|| "/".to_owned(), |site| format!("{}/", site.at))
+}
+
+/// The `id` of the manifest `section` serves: from the application's own file when it names one, read the same way, else [`manifest_id`]. For a site with neither `id` nor `start_url` it is `<at>/`, alone and mounted.
 pub(crate) fn identity(config: &Config, section: &PwaSection) -> (String, bool) {
-  let start = config.site.as_ref().map_or_else(|| "/".to_owned(), |site| format!("{}/", site.at));
+  let start = default_start(config);
   match &section.file {
     Some(file) => {
       let written: Option<serde_json::Value> = std::fs::read(config.resolve(file)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
@@ -164,8 +169,12 @@ fn manifest(config: &Config, section: &PwaSection) -> String {
   put("name", section.name.as_ref());
   put("short_name", section.short_name.as_ref());
   put("description", section.description.as_ref());
-  put("start_url", Some(&section.start_url.clone().unwrap_or_else(|| "/".to_owned())));
-  put("id", Some(&manifest_id(section, "/").0));
+  let start = default_start(config);
+  put("start_url", Some(&section.start_url.clone().unwrap_or_else(|| start.clone())));
+  if config.site.is_some() {
+    put("scope", Some(&start));
+  }
+  put("id", Some(&manifest_id(section, &start).0));
   put("display", Some(&section.display.clone().unwrap_or_else(|| "standalone".to_owned())));
   put("theme_color", section.theme_color.as_ref());
   put("background_color", section.background_color.as_ref());

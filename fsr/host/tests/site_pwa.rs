@@ -1,0 +1,59 @@
+//! A site with `[pwa]` running alone serves its pages under its `[site] at`, so the manifest it serves names that path and the build report names the same id.
+
+use std::path::{Path, PathBuf};
+
+use bytes::Bytes;
+use http::Request;
+use snapfire_fsr_host::config::Config;
+use snapfire_fsr_host::{Host, PwaReport};
+
+fn dir(name: &str) -> PathBuf {
+  let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-site-pwa-alone-{name}-{}-{nanos}", std::process::id()));
+  std::fs::create_dir_all(&dir).unwrap();
+  dir
+}
+
+fn site(root: &Path, pwa: &str) {
+  std::fs::create_dir_all(root.join("app/generated")).unwrap();
+  std::fs::create_dir_all(root.join("app/icons")).unwrap();
+  std::fs::write(root.join("app/icons/android-chrome-192x192.png"), [0x89, 0x50, 0x4e, 0x47]).unwrap();
+  let plan = "(plan 2)\n(route / (node 0 shell#document (slot content (node 1 routes/index/page.tsx#default))))\n";
+  let manifest = snapfire_fsr_plan::Manifest::from_text(plan).unwrap().namespaced("billing", "/billing", "shell#document");
+  std::fs::write(root.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
+  std::fs::write(root.join("app.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n[pwa]\nname = \"Billing\"\n{pwa}")).unwrap();
+}
+
+async fn get(host: &Host, path: &str) -> (u16, String) {
+  let response = host.handle(Request::get(path).body(Bytes::new()).unwrap()).await;
+  let status = response.status().as_u16();
+  let body = http_body_util::BodyExt::collect(response.into_body()).await.map(|b| String::from_utf8_lossy(&b.to_bytes()).into_owned()).unwrap_or_default();
+  (status, body)
+}
+
+#[tokio::test]
+async fn a_site_running_alone_serves_a_manifest_under_its_at_and_reports_its_id() {
+  for (pwa, start_url, id, derived) in [("", "/billing/", "/billing/", true), ("start_url = \"/billing/home\"\n", "/billing/home", "/billing/home", true), ("id = \"billing\"\n", "/billing/", "billing", false)] {
+    let root = dir("alone");
+    site(&root, pwa);
+    let config = Config::load(&root).unwrap();
+    let reported = PwaReport::of(&config, config.pwa.as_ref().unwrap());
+    let host = Host::from_config(config).unwrap().build().unwrap();
+
+    let (status, page) = get(&host, "/billing").await;
+    assert_eq!(status, 200, "the site's pages are served under its at: {page}");
+    let (status, _) = get(&host, "/").await;
+    assert_ne!(status, 200, "nothing of the site is served at the root");
+
+    let (status, body) = get(&host, "/manifest.webmanifest").await;
+    assert_eq!(status, 200, "{body}");
+    let manifest: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(manifest["start_url"], start_url, "{body}");
+    assert_eq!(manifest["scope"], "/billing/", "{body}");
+    assert_eq!(manifest["id"], id, "{body}");
+    assert_eq!(reported.id, id, "the build reports the id the site serves");
+    assert_eq!(reported.id_derived, derived);
+    assert!(reported.problems.is_empty(), "{:?}", reported.problems);
+    std::fs::remove_dir_all(&root).unwrap();
+  }
+}
