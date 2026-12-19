@@ -1343,7 +1343,11 @@ fn agree(actual: &Value, expected: &Value, strict: bool) -> bool {
   }
   match (actual, expected) {
     (Value::Seq(x), Value::Seq(y)) => x.len() == y.len() && x.iter().zip(y.iter()).all(|(p, q)| agree(p, q, strict)),
-    (Value::Map(x), Value::Map(y)) => x.len() == y.len() && y.iter().all(|(k, v)| x.get(k).is_some_and(|w| agree(w, v, strict))),
+    (Value::Map(x), Value::Map(y)) => {
+      let present = |map: &ValueMap| map.iter().filter(|(_, v)| strict || !matches!(v, Value::Undefined)).map(|(k, _)| k.clone()).collect::<Vec<_>>();
+      let (here, wanted) = (present(x), present(y));
+      here.len() == wanted.len() && wanted.iter().all(|k| x.get(k).zip(y.get(k)).is_some_and(|(w, v)| agree(w, v, strict)))
+    }
     (Value::Variant { tag: t, payload: p }, Value::Variant { tag: u, payload: q }) => {
       t == u
         && match (p, q) {

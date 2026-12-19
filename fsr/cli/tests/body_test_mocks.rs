@@ -162,3 +162,19 @@ fn a_spec_any_object_matches_an_array_and_a_function_and_not_null() {
   let summary = run_file("tests/any.spec.ts", spec).unwrap();
   assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
 }
+
+#[test]
+fn to_equal_reads_a_property_holding_undefined_as_absent_and_to_strict_equal_does_not() {
+  let spec = format!(
+    "{HEAD}test(\"undefined properties\", async () => {{\n  const c = ctx({{ services: {{ shop: {{ getProduct: {{ id: \"1\", name: \"coat\" }} }} }} }});\n  await look(c);\n  const args = c.trace.calls[0].args;\n  const seen = {{ id: args.id, colour: args.colour }};\n  expect(seen).toEqual({{ id: \"1\" }});\n  expect({{ id: \"1\" }}).toEqual(seen);\n  expect({{ inner: seen }}).toEqual({{ inner: {{ id: \"1\" }} }});\n  expect([seen]).toEqual([{{ id: \"1\" }}]);\n  expect(seen).not.toStrictEqual({{ id: \"1\" }});\n  expect({{ id: \"1\" }}).not.toStrictEqual(seen);\n  expect(seen).not.toEqual({{ id: \"1\", colour: \"red\" }});\n  expect(seen).not.toEqual({{ id: \"2\" }});\n}});\n"
+  );
+  let summary = run(&spec).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+}
+
+#[test]
+fn a_spec_to_equal_reads_a_property_holding_undefined_as_absent_and_to_strict_equal_does_not() {
+  let spec = "import { expect, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"undefined properties\", () => {\n  const seen = { id: \"1\", colour: undefined };\n  expect(seen).toEqual({ id: \"1\" });\n  expect({ id: \"1\" }).toEqual(seen);\n  expect({ inner: seen }).toEqual({ inner: { id: \"1\" } });\n  expect(seen).not.toStrictEqual({ id: \"1\" });\n  expect({ id: \"1\" }).not.toStrictEqual(seen);\n  expect(seen).not.toEqual({ id: \"1\", colour: \"red\" });\n});\n";
+  let summary = run_file("tests/equal.spec.ts", spec).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+}
