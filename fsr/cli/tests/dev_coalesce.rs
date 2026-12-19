@@ -68,7 +68,7 @@ fn answer(port: u16) -> Option<String> {
   Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn await_mark(port: u16, mark: &str, within: Duration) {
+fn await_mark(port: u16, mark: &str, within: Duration, log: &Path) {
   let until = Instant::now() + within;
   let mut last = None;
   while Instant::now() < until {
@@ -78,7 +78,19 @@ fn await_mark(port: u16, mark: &str, within: Duration) {
     }
     std::thread::sleep(Duration::from_millis(100));
   }
-  panic!("the host never answered {mark:?}: {last:?}");
+  panic!("the host never answered {mark:?}: {last:?}\n{}", std::fs::read_to_string(log).unwrap_or_default());
+}
+
+/// Waits until `needle` occurs `count` times in the dev log.
+fn await_log(log: &Path, needle: &str, count: usize, within: Duration) {
+  let until = Instant::now() + within;
+  while Instant::now() < until {
+    if std::fs::read_to_string(log).is_ok_and(|text| text.matches(needle).count() >= count) {
+      return;
+    }
+    std::thread::sleep(Duration::from_millis(50));
+  }
+  panic!("the dev log never held {needle:?} {count} times:\n{}", std::fs::read_to_string(log).unwrap_or_default());
 }
 
 #[test]
@@ -88,6 +100,8 @@ fn an_edit_made_while_cargo_builds_is_built_before_the_one_restart() {
   let (root, starts) = project(&scratch, port);
   let snapfire = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/debug");
   let path = format!("{}:{}", snapfire.display(), std::env::var("PATH").unwrap_or_default());
+  let log = scratch.join("dev.log");
+  let out = std::fs::File::create(&log).unwrap();
   let _dev = Dev(
     Command::new(env!("CARGO_BIN_EXE_fsr"))
       .arg("dev")
@@ -95,16 +109,16 @@ fn an_edit_made_while_cargo_builds_is_built_before_the_one_restart() {
       .arg(root.join("app"))
       .env("PATH", path)
       .env("CARGO_TARGET_DIR", std::env::temp_dir().join("fsr-cli-dev-coalesce-target"))
-      .stdout(Stdio::null())
-      .stderr(Stdio::null())
+      .stdout(Stdio::from(out.try_clone().unwrap()))
+      .stderr(Stdio::from(out))
       .spawn()
       .unwrap(),
   );
-  await_mark(port, "one", Duration::from_secs(300));
+  await_mark(port, "one", Duration::from_secs(300), &log);
   std::fs::write(root.join("src/main.rs"), main(port, &starts, "two")).unwrap();
-  std::thread::sleep(Duration::from_secs(1));
+  await_log(&log, "Compiling coalesce", 2, Duration::from_secs(120));
   std::fs::write(root.join("src/main.rs"), main(port, &starts, "three")).unwrap();
-  await_mark(port, "three", Duration::from_secs(120));
+  await_mark(port, "three", Duration::from_secs(300), &log);
   std::thread::sleep(Duration::from_secs(5));
   assert_eq!(std::fs::read_to_string(&starts).unwrap(), "start one\nstart three\n");
 }
