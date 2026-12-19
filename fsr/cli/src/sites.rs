@@ -394,8 +394,8 @@ pub struct Packed {
 }
 
 /// Packs the site at `site` as `version` into `out`, defaulting to
-/// `<name>-<version>.tar.gz` beside the site; an `out` that is a directory
-/// holds that file.
+/// `<name>-<version>.tar.gz` beside the site; an `out` that is a directory,
+/// or that ends in a path separator, holds that file.
 pub fn pack(site: &Path, version: &str, out: Option<&Path>) -> Result<Packed, BuildError> {
   pack_signed(site, version, out, None)
 }
@@ -406,7 +406,7 @@ pub fn pack_signed(site: &Path, version: &str, out: Option<&Path>, key: Option<&
   let hashed = hash(site)?;
   let file = format!("{}-{version}.tar.gz", hashed.name);
   let out = match out {
-    Some(path) if path.is_dir() => path.join(file),
+    Some(path) if path.is_dir() || path.as_os_str().to_string_lossy().ends_with(std::path::is_separator) => path.join(file),
     Some(path) => path.to_path_buf(),
     None => site.join(file),
   };

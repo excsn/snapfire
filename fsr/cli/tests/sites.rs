@@ -427,6 +427,23 @@ fn a_pack_into_a_directory_writes_the_named_archive_there() {
 }
 
 #[test]
+fn a_pack_into_a_directory_named_with_a_trailing_slash_creates_it() {
+  let base = root("pack-new-dir");
+  let site = base.join("docs");
+  let site_options = snapfire_fsr_cli::new::SiteScaffold::new("/docs".to_owned()).name(None).into(None);
+  create(&site, NewOptions::default().fetch(false).site(Some(site_options))).unwrap();
+  let out = base.join("dist");
+  let packed = sites::pack(&site, "1.0.0", Some(&PathBuf::from(format!("{}/", out.display())))).unwrap();
+  assert_eq!(packed.out, out.join("docs-1.0.0.tar.gz"));
+  assert!(packed.out.is_file());
+  let named = base.join("release/docs.tar.gz");
+  let packed = sites::pack(&site, "1.0.0", Some(&named)).unwrap();
+  assert_eq!(packed.out, named, "a path without a trailing slash names the archive");
+  assert!(named.is_file());
+  let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
 fn a_sites_add_of_a_framework_its_shell_serves_drops_the_sites_own_copy() {
   use snapfire_fsr_cli::vendor::{add, read_import_map, Spec, VendorManifest};
   let (shell, site) = pair("drop");
