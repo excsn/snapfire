@@ -373,11 +373,12 @@ pub fn crate_binary(messages: &str, manifest: &Path) -> Result<CrateBinary, Buil
   }
 }
 
-/// Builds the crate at `root` in release, answering its binary. With `link` the binary is built by `cargo rustc` with
-/// each as a linker argument, which relinks the binary alone and leaves its dependencies as they were built.
-fn build_crate(root: &Path, link: &[String]) -> Result<CrateBinary, BuildError> {
+/// Builds the crate at `root` in release for macOS `minimum` and later, answering its binary. With `link` the binary is
+/// built by `cargo rustc` with each as a linker argument, which relinks the binary alone.
+fn build_crate(root: &Path, link: &[String], minimum: &str) -> Result<CrateBinary, BuildError> {
   let manifest = root.join("Cargo.toml").canonicalize().map_err(|e| BuildError::Io(root.join("Cargo.toml"), e))?;
   let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+  cargo.env("MACOSX_DEPLOYMENT_TARGET", minimum);
   match link.is_empty() {
     true => cargo.arg("build"),
     false => cargo.args(["rustc", "--bins"]),
@@ -614,7 +615,7 @@ pub fn run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError> 
   };
   let (binary, executable, crate_version) = match crate::server::has_crate(&root) {
     true => {
-      let built = build_crate(&root, &link)?;
+      let built = build_crate(&root, &link, &spec.minimum_macos)?;
       (built.executable, built.name, Some(built.version))
     }
     false => (desktop_binary()?, "fsr-desktop".to_owned(), None),
