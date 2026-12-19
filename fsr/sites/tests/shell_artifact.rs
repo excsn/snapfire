@@ -293,3 +293,24 @@ fn packing_refuses_a_static_root_whose_directory_is_missing() {
   snapfire_fsr_sites::pack(&shell_dir, "1.0.0", &root.join("x.tar.gz")).unwrap_or_else(|e| panic!("an empty directory packs: {e}"));
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn a_site_s_own_process_opens_the_shells_sealed_values_with_the_key_in_its_own_configuration() {
+  let root = dir("keys");
+  let shell_dir = shell(&root, "Portal");
+  let toml = std::fs::read_to_string(shell_dir.join("app.toml")).unwrap();
+  std::fs::write(shell_dir.join("app.toml"), format!("{toml}[secrets.cms]\nvalue = {{ \".c5encval\" = [\"base64\", \"group\", \"ZnJvbS10aGUtZ3JvdXA=\"] }}\n")).unwrap();
+  let site_dir = site(&root, "[shell]\nartifact = \"portal@1.0.0\"\nroot = \"shells\"\n");
+  publish(&shell_dir, "1.0.0", &site_dir);
+
+  let why = snapfire_fsr_sites::under_shell(&site_dir).err().map(|e| e.to_string()).unwrap_or_default();
+  assert!(why.contains("`secrets.cms.value`") && why.contains("`group`") && why.contains("C5_SECRETKEY_GROUP"), "names the key it could not open: {why}");
+
+  let keys = snapfire_fsr_host::config::Config::read(&site_dir).unwrap().config_dir().join(snapfire_fsr_host::config::PRIVATE_KEYS);
+  std::fs::create_dir_all(&keys).unwrap();
+  std::fs::write(keys.join("group.txt"), "the-group-key").unwrap();
+  let builder = snapfire_fsr_sites::under_shell(&site_dir).unwrap_or_else(|e| panic!("{e}"));
+  let opened = builder.config().secrets.get("cms").and_then(|entry| entry.value.as_ref()).map(|value| value.expose().to_owned());
+  assert_eq!(opened.as_deref(), Some("from-the-group"));
+  std::fs::remove_dir_all(&root).unwrap();
+}

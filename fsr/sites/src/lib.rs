@@ -363,11 +363,15 @@ pub fn poll_of(config: &Config) -> Option<Duration> {
     .and_then(snapfire_fsr_core::parse_duration)
 }
 
-/// The host a site's own process serves: built from the shell artifact its `[shell]` names, with the site at `site_root` mounted under it. The shell is checked before anything is built: its manifest's format is one this build reads, it is a shell and not a site, its content matches the pin and, when the builder builds, the site still fits the shell contract it was built against. The caller adds the site's own natives and services to the builder and serves on the site's own `server.listen`.
+/// The host a site's own process serves: built from the shell artifact its `[shell]` names, with the site at `site_root` mounted under it. Sealed values open with the keys in the site's own `config/private_keys` when it exists. The shell is checked before anything is built: its manifest's format is one this build reads, it is a shell and not a site, its content matches the pin and, when the builder builds, the site still fits the shell contract it was built against. The caller adds the site's own natives and services to the builder and serves on the site's own `server.listen`.
 pub fn under_shell(site_root: &Path) -> Result<HostBuilder, SitesError> {
   let site_config = Config::read(site_root)?;
   let shell_dir = shell_dir(&site_config)?;
-  let loader = Loader::at(&shell_dir);
+  let keys = site_config.config_dir().join(snapfire_fsr_host::config::PRIVATE_KEYS);
+  let loader = match keys.is_dir() {
+    true => Loader::at(&shell_dir).secrets(move |options| options.secret_keys_path = Some(keys.clone())),
+    false => Loader::at(&shell_dir),
+  };
   let cached = site_config.shell.as_ref().is_some_and(|shell| !shell.artifact.contains('/'));
   let builder = Host::from(loader.clone())?.earlier(if cached { earlier_beside(&shell_dir) } else { Vec::new() });
   let site = site_config.site.as_ref().ok_or_else(|| SitesError::Artifact { name: "shell".to_owned(), message: format!("{} has a [shell] and no [site]; a shell runs under nothing", site_root.display()) })?;

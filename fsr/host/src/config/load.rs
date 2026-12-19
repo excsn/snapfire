@@ -132,6 +132,33 @@ impl Loader {
   }
 }
 
+/// Why the secret at `path` loads empty, naming the key its `.c5encval` names in the last of `sources` that writes one.
+fn undecrypted_message(path: &str, sources: &[PathBuf]) -> String {
+  match sealed_for(path, sources) {
+    Some(key) => format!(
+      "`{path}` is sealed for the key `{key}`, which did not decrypt it: this process needs that key as C5_SECRETKEY_{} or as config/{PRIVATE_KEYS}/{key}.txt",
+      key.to_uppercase()
+    ),
+    None => format!("`{path}` is written but has no value: a secret that does not decrypt loads empty"),
+  }
+}
+
+/// The key name a TOML source's `.c5encval` at `path` names: `[decryptor, key, ciphertext]`.
+fn sealed_for(path: &str, sources: &[PathBuf]) -> Option<String> {
+  sources.iter().rev().find_map(|source| {
+    let table = std::fs::read_to_string(source).ok().filter(|_| source.extension().is_some_and(|e| e == "toml"))?.parse::<toml::Table>().ok()?;
+    let mut value = path.split('.').try_fold(None::<&toml::Value>, |at, part| match at {
+      None => table.get(part).map(Some),
+      Some(toml::Value::Table(inner)) => inner.get(part).map(Some),
+      Some(_) => None,
+    })??;
+    if let toml::Value::Table(inner) = value {
+      value = inner.get(".c5encval")?;
+    }
+    value.as_array()?.get(1)?.as_str().map(str::to_owned)
+  })
+}
+
 impl Config {
   /// `Loader::at(path).config()`.
   pub fn load(path: impl AsRef<Path>) -> Result<Self, HostError> {
@@ -279,10 +306,7 @@ impl Config {
     if session.key.is_none() && store.path_exists("session.key") && keep_undecrypted {
       undecrypted.push("session.key".to_owned());
     } else if session.key.is_none() && store.path_exists("session.key") {
-      return Err(HostError::Config(
-        at.clone(),
-        "`session.key` is written but has no value: a secret that does not decrypt loads empty".to_owned(),
-      ));
+      return Err(HostError::Config(at.clone(), undecrypted_message("session.key", sources)));
     }
     let mut secrets: BTreeMap<String, SecretEntry> = section(store, "secrets", &at)?;
     // A table holding nothing yet, `[secrets.cms]` alone, is not in the store.
@@ -302,7 +326,7 @@ impl Config {
       if keep_undecrypted {
         undecrypted.push(format!("secrets.{name}.value"));
       } else {
-        return Err(HostError::Config(at.clone(), format!("`secrets.{name}.value` is written but has no value: a secret that does not decrypt loads empty")));
+        return Err(HostError::Config(at.clone(), undecrypted_message(&format!("secrets.{name}.value"), sources)));
       }
     }
     if !matches!(session.csrf.as_str(), "origin" | "identified" | "always") {

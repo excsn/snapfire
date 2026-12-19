@@ -42,6 +42,19 @@ fn a_sealed_value_written_into_a_configuration_opens_with_the_group_key() {
 }
 
 #[test]
+fn a_sealed_value_without_its_key_names_the_key_it_could_not_open() {
+  let dir = root("unopened");
+  secrets::keygen(&dir.join("group.key")).unwrap();
+  let toml = secrets::seal(&dir.join("group.key.pub"), "group", "session.key", b"from-the-group").unwrap();
+  let app = dir.join("app");
+  std::fs::create_dir_all(app.join("app")).unwrap();
+  std::fs::create_dir_all(app.join("config")).unwrap();
+  std::fs::write(app.join("config/app.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n{toml}")).unwrap();
+  let why = snapfire_fsr_host::config::Config::load(&app).err().map(|e| e.to_string()).unwrap_or_default();
+  assert!(why.contains("`session.key` is sealed for the key `group`") && why.contains("C5_SECRETKEY_GROUP") && why.contains("config/private_keys/group.txt"), "{why}");
+}
+
+#[test]
 fn a_path_with_no_table_or_a_public_key_that_is_not_one_is_refused() {
   let dir = root("refused");
   secrets::keygen(&dir.join("group.key")).unwrap();

@@ -93,7 +93,7 @@ head -c 32 /dev/urandom | base64 | fsr secrets seal --to deploy/group.key.pub --
 fsr sites pack . --version 1.2.0 --out dist/
 ```
 
-Every process that runs the shell, its own and each site's, holds the group's key and nothing else, in `C5_SECRETKEY_<NAME>` or as `config/private_keys/<name>.txt`:
+Every process that runs the shell, its own and each site's, holds the group's key and nothing else, in `C5_SECRETKEY_<NAME>` or as `config/private_keys/<name>.txt`. A site's process reads that file from the site's own `config/`:
 
 ```sh
 C5_SECRETKEY_GROUP="$(base64 < deploy/group.key | tr -d '\n')" fsr serve app

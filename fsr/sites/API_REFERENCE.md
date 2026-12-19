@@ -337,7 +337,7 @@ A site with a `[shell]` row is an Isolated Site: it runs in a process of its own
 
 ### under_shell
 
-* `under_shell(site_root: &Path) -> Result<HostBuilder, SitesError>`: the shell the site's `[shell]` names with the site mounted under it. A `name@version` the cache under `shell.root` lacks is fetched from `shell.store` first, verified as `Cache::install` verifies. Refuses a directory that is missing, a manifest whose format this build does not read, an artifact of kind `Site` and content that does not match the pin. Building it checks the site against the shell's contract.
+* `under_shell(site_root: &Path) -> Result<HostBuilder, SitesError>`: the shell the site's `[shell]` names with the site mounted under it. A `name@version` the cache under `shell.root` lacks is fetched from `shell.store` first, verified as `Cache::install` verifies. Refuses a directory that is missing, a manifest whose format this build does not read, an artifact of kind `Site` and content that does not match the pin. Building it checks the site against the shell's contract. The shell's sealed values open with the keys in the site's own `config/private_keys` when that directory exists, else with the shell's, and with `C5_SECRETKEY_<NAME>` either way.
 * The caller adds the site's natives and services to the builder.
 
 ### shell_place
