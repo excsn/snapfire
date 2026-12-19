@@ -134,10 +134,13 @@ export interface CollectionEntry<Meta = Record<string, unknown>> {
   excerpt: string | null;
 }
 
-/** A site mounted in this host that is an app of its own: its name, its prefix, its manifest's URL and its `id`. */
+/** A site mounted in this host that is an app of its own: its name, its prefix, the root page a link to it opens, its manifest's URL and its `id`. */
 export interface InstallableApp {
   name: string;
+  /** The prefix as `[site] at` writes it, `/billing`. */
   at: string;
+  /** The site's root page, `/billing/`, which a link to the app names. */
+  root: string;
   manifest: string;
   id: string;
 }

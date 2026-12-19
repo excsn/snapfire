@@ -23,7 +23,7 @@ export default function IndexPage({ teams, visits, apps }: RootProps) {
               <li key={app.at} className="flex items-baseline gap-4">
                 <span>{app.name}</span>
                 <install manifest={app.manifest}>
-                  <Link href={app.at}>Open {app.name}</Link>
+                  <Link href={app.root}>Open {app.name}</Link>
                 </install>
               </li>
             ))}

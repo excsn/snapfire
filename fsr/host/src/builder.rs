@@ -867,7 +867,7 @@ impl HostBuilder {
         Some(section) => {
           let made = crate::pwa::site(&mount.artifact.config, section, &site.at, &config, config.pwa.as_ref())?;
           installable.push(Value::Map(
-            [("name", Value::str(&made.name)), ("at", Value::str(&site.at)), ("manifest", Value::str(&made.route)), ("id", Value::str(&made.id))]
+            [("name", Value::str(&made.name)), ("at", Value::str(&site.at)), ("root", Value::str(site.under("/"))), ("manifest", Value::str(&made.route)), ("id", Value::str(&made.id))]
               .into_iter()
               .map(|(k, v)| (k.to_owned(), v))
               .collect(),
