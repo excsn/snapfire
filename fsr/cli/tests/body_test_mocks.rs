@@ -71,3 +71,17 @@ test(\"a value answer reads a file fixture\", async () => {{\n  const c = ctx({{
   let summary = run(&spec).unwrap();
   assert_eq!((summary.passed, summary.failed), (6, 0), "{summary}");
 }
+
+/// DEFECTS 1.277
+#[test]
+fn undefined_null_and_defined_match_as_in_javascript() {
+  let spec = format!(
+    "{HEAD}test(\"a field the call does not carry\", async () => {{\n  const c = ctx({{ services: {{ shop: {{ getProduct: {{ id: \"1\", name: \"coat\" }} }} }} }});\n  await look(c);\n  const args = c.trace.calls[0].args;\n  expect(args.colour).toBeUndefined();\n  expect(args.colour).not.toBeDefined();\n  expect(args.colour).not.toBeNull();\n  expect(args.id).toBeDefined();\n  expect(args.id).not.toBeUndefined();\n}});\n\n\
+test(\"a null value\", async () => {{\n  const none = null;\n  expect(none).toBeNull();\n  expect(none).toBeDefined();\n  expect(none).not.toBeUndefined();\n}});\n\n\
+test(\"a present field is not undefined\", async () => {{\n  const c = ctx({{ services: {{ shop: {{ getProduct: {{ id: \"1\", name: \"coat\" }} }} }} }});\n  await look(c);\n  expect(c.trace.calls[0].args.id).toBeUndefined();\n}});\n"
+  );
+  let summary = run(&spec).unwrap();
+  assert_eq!((summary.passed, summary.failed), (2, 1), "{summary}");
+  let shown = summary.to_string();
+  assert!(shown.contains("Expected: undefined") && shown.contains("Received: \"1\""), "{shown}");
+}

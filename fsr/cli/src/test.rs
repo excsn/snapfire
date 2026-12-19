@@ -1088,8 +1088,9 @@ async fn value_match(run: &Run<'_>, matcher: &Matcher, actual: &Value, not: bool
     }
     Matcher::Truthy => (truthy(actual), report("a truthy value".to_owned())),
     Matcher::Falsy => (!truthy(actual), report("a falsy value".to_owned())),
-    Matcher::Null | Matcher::Undefined => (matches!(actual, Value::Null), report("null".to_owned())),
-    Matcher::Defined => (!matches!(actual, Value::Null), report("a defined value".to_owned())),
+    Matcher::Null => (matches!(actual, Value::Null), report("null".to_owned())),
+    Matcher::Undefined => (matches!(actual, Value::Undefined), report("undefined".to_owned())),
+    Matcher::Defined => (!matches!(actual, Value::Undefined), report("a defined value".to_owned())),
     Matcher::NaN => (number(actual).is_some_and(f64::is_nan), report("NaN".to_owned())),
     Matcher::GreaterThan(e) => {
       let expected = run.value(e).await?;
