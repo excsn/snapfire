@@ -52,7 +52,7 @@ fn the_app_name_is_the_configured_one_else_the_project_directory() {
 fn every_menu_shortcut_on_every_platform_parses() {
   use desktop::{Command, Platform};
   for platform in [Platform::MacOs, Platform::Windows, Platform::Linux] {
-    for command in Command::ALL {
+    for &command in Command::ALL {
       if let Some(keys) = desktop::shortcut(command, platform) {
         assert!(keys.parse::<muda::accelerator::Accelerator>().is_ok(), "{platform:?} {command:?}: `{keys}` does not parse");
       }

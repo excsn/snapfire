@@ -7,6 +7,7 @@ use crate::{AppItem, AppMenu, Error, Shown};
 
 /// A menu item the window answers itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Command {
   Back,
   Forward,
@@ -19,10 +20,11 @@ pub enum Command {
 }
 
 impl Command {
-  pub const ALL: [Command; 6] = [Command::Back, Command::Forward, Command::Reload, Command::Quit, Command::Agents, Command::Help];
+  pub const ALL: &[Command] = &[Command::Back, Command::Forward, Command::Reload, Command::Quit, Command::Agents, Command::Help];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Platform {
   MacOs,
   Windows,
@@ -41,6 +43,7 @@ impl Platform {
 
 /// What answering a command does to the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Effect {
   Script(&'static str),
   Reload,
@@ -98,6 +101,7 @@ fn label(command: Command, platform: Platform, name: &str) -> String {
 /// A standard menu item, placed by the page wherever it wants it. The window
 /// answers each one itself as a system item or one of the window's commands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Standard {
   About,
   /// The AI client setup panel. It is left out of an app with no tools.
@@ -126,7 +130,7 @@ pub enum Standard {
 }
 
 impl Standard {
-  pub const ALL: [Standard; 22] = [
+  pub const ALL: &[Standard] = &[
     Standard::About,
     Standard::Agents,
     Standard::Quit,
@@ -180,7 +184,7 @@ impl Standard {
   }
 
   pub fn named(name: &str) -> Option<Standard> {
-    Standard::ALL.into_iter().find(|standard| standard.name() == name)
+    Standard::ALL.iter().copied().find(|standard| standard.name() == name)
   }
 
   /// The window's own command behind it, for the items that are not system items.
@@ -200,6 +204,7 @@ impl Standard {
 /// What macOS treats a menu as: Help gets the system's search field and
 /// Window lists the open windows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MenuRole {
   Help,
   Window,

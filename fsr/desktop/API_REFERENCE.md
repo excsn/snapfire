@@ -124,17 +124,17 @@ Which of a list of paths this process can read. The folders to ask the user for 
 
 * `menus(platform: Platform, name: &str, tools: bool) -> Vec<AppMenu>`: the default bar. On macOS the application's menu comes first with About, then Use with AI Agents… when `tools`, then Quit. Elsewhere File comes first with Quit. Edit and History follow.
 * `bar(platform: Platform, name: &str, tools: bool, page: &[AppMenu]) -> Vec<AppMenu>`: the bar the window shows: `page` in its order. `menus` when `page` is empty. `Standard::Agents` is dropped without `tools`, in submenus too.
-* `pub enum Standard { About, Agents, Quit, Undo, Redo, Cut, Copy, Paste, SelectAll, Back, Forward, Reload, Minimize, Zoom, Fullscreen, Hide, HideOthers, ShowAll, BringAllToFront, CloseWindow, Services, Help }`: an item the window answers itself. `Standard::ALL` lists the 22.
+* `pub enum Standard { About, Agents, Quit, Undo, Redo, Cut, Copy, Paste, SelectAll, Back, Forward, Reload, Minimize, Zoom, Fullscreen, Hide, HideOthers, ShowAll, BringAllToFront, CloseWindow, Services, Help }`, `#[non_exhaustive]`: an item the window answers itself. `Standard::ALL: &[Standard]` lists every one.
 * `Standard::name(self) -> &'static str`: the `role` a page names it by: `about`, `agents`, `quit`, `undo`, `redo`, `cut`, `copy`, `paste`, `selectAll`, `back`, `forward`, `reload`, `minimize`, `zoom`, `fullscreen`, `hide`, `hideOthers`, `showAll`, `bringAllToFront`, `closeWindow`, `services` or `help`.
 * `Standard::named(name: &str) -> Option<Standard>`.
 * `Standard::command(self) -> Option<Command>`: the window's own command behind `Agents`, `Quit`, `Back`, `Forward`, `Reload` and `Help`. `None` for the system items.
 * `About` opens the system's About panel with the name and version from `Info.plist` and the `Credits.html` or `Credits.rtf` in `Contents/Resources`.
-* `pub enum MenuRole { Help, Window }`, with `name(self) -> &'static str` (`help`, `window`) and `named(name: &str) -> Option<MenuRole>`. macOS gives the `Help` menu its search field and lists the open windows in the `Window` menu.
-* `pub enum Command { Back, Forward, Reload, Quit, Agents, Help }`. `Command::ALL` lists the six.
+* `pub enum MenuRole { Help, Window }`, `#[non_exhaustive]`, with `name(self) -> &'static str` (`help`, `window`) and `named(name: &str) -> Option<MenuRole>`. macOS gives the `Help` menu its search field and lists the open windows in the `Window` menu.
+* `pub enum Command { Back, Forward, Reload, Quit, Agents, Help }`, `#[non_exhaustive]`. `Command::ALL: &[Command]` lists every one.
 * `shortcut(command: Command, platform: Platform) -> Option<&'static str>`, in muda's accelerator syntax. Windows' Quit and every platform's Agents have none. Help is `Cmd+Shift+Slash` on macOS and `F1` elsewhere.
 * Labels: Quit is `Quit <name>` on macOS, `Exit` on Windows and `Quit` on Linux. Agents is `Use with AI Agents…`. Help is `<name> Help`.
 * `effect(command: Command) -> Effect`.
-* `pub enum Effect { Script(&'static str), Reload, Close, Agents, Help }`. `Close` is handled as a close request. `Agents` shows the AI client setup panel on macOS. `Help` opens the system's help viewer on the book `CFBundleHelpBookName` names, on macOS only.
+* `pub enum Effect { Script(&'static str), Reload, Close, Agents, Help }`, `#[non_exhaustive]`. `Close` is handled as a close request. `Agents` shows the AI client setup panel on macOS. `Help` opens the system's help viewer on the book `CFBundleHelpBookName` names, on macOS only.
 * `pub struct AgentSetup { pub claude_code: String, pub json: String, pub text: String, pub connects: Vec<Client> }`.
 * `agent_setup(name: &str, exe: &Path, sandboxed: bool) -> AgentSetup`: the `claude mcp add --scope user` command for `exe`, quoted when the path needs it. With it come the `mcpServers` entry other clients take, the panel's text and the clients the panel connects. The text shows neither the command nor the entry. `sandboxed` adds what the tools can reach and connects none, since a sandboxed app cannot write another app's settings. The server is named after `name` in lowercase with dashes. The command is quoted with `shell_word`.
 * `AgentSetup::panel(&self, name: &str) -> CommandsPanel`: the commands to copy. The Claude Code command is copied by the first, the server entry by the second.
@@ -142,7 +142,7 @@ Which of a list of paths this process can read. The folders to ask the user for 
 * `pub enum Client { ClaudeCode, ClaudeDesktop, Codex }`, with `Client::ALL` and `name(self) -> &'static str`.
 * `pub struct Places { pub home: PathBuf, pub path: Option<OsString> }`: the home folder and the `PATH` to find `claude` on. `Places::here()` is this user's.
 * `connect(client: Client, name: &str, exe: &Path, places: &Places) -> Result<String, String>`: sets `client` up to start `exe --mcp` and answers what to do next. Claude Code is set up with `claude mcp add --scope user`, found on `PATH`, in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin` or `/usr/local/bin`. Claude Desktop's `claude_desktop_config.json` and Codex's `~/.codex/config.toml` are written in place, keeping every other setting and Codex's comments. An entry that already starts a binary of the same file name is pointed at `exe` under its own name. A client never opened on this Mac, a missing `claude` and settings that cannot be read are refused, with nothing written.
-* `pub enum Platform { MacOs, Windows, Linux }`. `Platform::CURRENT` is the platform built for.
+* `pub enum Platform { MacOs, Windows, Linux }`, `#[non_exhaustive]`. `Platform::CURRENT` is the platform built for.
 
 ### CommandsPanel
 
