@@ -65,9 +65,9 @@ The other direction is the site's own contract: its clients, its cache tags, its
 A shell's landing page often lists what a site publishes, the latest posts of a news site say. A site's build writes each of its `[mdx.collections]` to `generated/collections.json` as data: the entries `generated/content.ts` lists, with every `meta` and `toc` worked out. The host reads that file when it mounts the site. A loader in the shell reads a collection by the site's name and the collection's:
 
 ```ts
-import { content } from "@snapfire/fsr/host";
+import { content, type Ctx } from "@snapfire/fsr/host";
 
-export async function load() {
+export async function load(_ctx: Ctx<"/">) {
   const posts = content.collection<{ title: string; date: string }>("news:posts");
   return { latest: posts.slice(0, 3).map((post) => ({ slug: post.slug, title: post.meta.title })) };
 }
