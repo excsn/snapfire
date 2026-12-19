@@ -70,7 +70,7 @@ A module with no `load` is `LowerError::MissingExport`.
 
 ## Lowering Actions
 
-`lower_actions` lowers every exported `action(...)` in file order. The type argument, when present, is recorded as the input type name for the contract.
+`lower_actions` lowers every exported `action(...)` in file order. The type argument, when present, is recorded as the input type name for the contract. An object type written inline is recorded as `input_type` instead, for the build to name in the contract. So is a type alias or an interface the module declares.
 
 ```rust
 let actions = lower_actions("actions.ts", r#"

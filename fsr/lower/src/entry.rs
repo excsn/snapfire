@@ -149,12 +149,13 @@ pub(crate) fn lower_actions_in(parsed: &Parsed, defaults: &SessionDefaults, reso
       }
       _ => continue,
     };
+    let (input, input_type) = read_input(parsed, input)?;
     let mut lowerer = Lowerer::new(parsed, defaults).resolved(resolved);
     lowerer.extends = true;
     lowerer.redirects = true;
     let body = with_heap(|| { let mut lowerer = Lowerer::new(parsed, defaults).resolved(resolved); lowerer.extends = true; lowerer.redirects = true; lower_function(&mut lowerer, first, body.clone()).map_err(|r| -> Unresolved { (r.into(), lowerer.unbound.take()) }) }, |body: &mut Body| body.insert(0, heap_marker()))?;
     let _ = &mut lowerer;
-    out.push(LoweredAction { export: name.to_owned(), input, body });
+    out.push(LoweredAction { export: name.to_owned(), input, input_type, body });
   }
   Ok(out)
 }
@@ -174,11 +175,12 @@ pub(crate) fn lower_handlers_in(parsed: &Parsed, defaults: &SessionDefaults, res
       Exported::Value(value) => return Err((parsed.residue(value.span(), format!("`{name}` must be a function or an `action(...)`")).into(), None)),
       Exported::Other(span) => return Err((parsed.residue(span, format!("`{name}` must be a function or an `action(...)`")).into(), None)),
     };
+    let (input, input_type) = read_input(parsed, input)?;
     let mut lowerer = Lowerer::new(parsed, defaults).resolved(resolved);
     lowerer.extends = true;
     lowerer.redirects = true;
     let body = lower_function(&mut lowerer, first, body).map_err(|r| (r.into(), lowerer.unbound.take()))?;
-    out.push(LoweredHandler { method: name.to_owned(), input, body });
+    out.push(LoweredHandler { method: name.to_owned(), input, input_type, body });
   }
   Ok(out)
 }
@@ -258,8 +260,17 @@ pub(crate) fn classify_in<'a>(parsed: &'a Parsed<'a>, init: &'a js::Expression<'
 
 /// The input type of an `action(...)`: the call's type argument, else what
 /// the function's first parameter names through `ActionCtx<T>`.
-pub(crate) fn action_input(call: &js::CallExpression, first: Option<Param<'_>>) -> Option<String> {
-  call.type_arguments.as_ref().and_then(|t| t.params.first()).and_then(type_ref_name).or_else(|| first.and_then(action_ctx_input))
+pub(crate) fn action_input<'a>(call: &'a js::CallExpression<'a>, first: Option<Param<'a>>) -> Option<&'a js::TSType<'a>> {
+  call.type_arguments.as_ref().and_then(|t| t.params.first()).or_else(|| first.and_then(action_ctx_input))
+}
+
+/// The input an action's type names: a contract name or a type written in the module that the build names in the contract.
+fn read_input(parsed: &Parsed, ty: Option<&js::TSType>) -> Result<(Option<String>, Option<snapfire_fsr_service::TypeDef>), Unresolved> {
+  match ty.map(|ty| crate::schema::action_input(parsed, ty)).transpose().map_err(|r| (r.into(), None))?.flatten() {
+    None => Ok((None, None)),
+    Some(crate::schema::ActionInput::Named(name)) => Ok((Some(name), None)),
+    Some(crate::schema::ActionInput::Declared(def)) => Ok((None, Some(def))),
+  }
 }
 
 /// Binds the context parameter and lowers a function body: a block as it
@@ -276,20 +287,9 @@ pub(crate) fn is_bitwise(op: js::BinaryOperator) -> bool {
   matches!(op, js::BinaryOperator::BitwiseAnd | js::BinaryOperator::BitwiseOR | js::BinaryOperator::BitwiseXOR | js::BinaryOperator::ShiftLeft | js::BinaryOperator::ShiftRight | js::BinaryOperator::ShiftRightZeroFill)
 }
 
-/// The name a type reference writes, `T` for `T` or `T<U>`.
-pub(crate) fn type_ref_name(ty: &js::TSType) -> Option<String> {
-  match ty {
-    js::TSType::TSTypeReference(r) => match &r.type_name {
-      js::TSTypeName::IdentifierReference(id) => Some(id.name.to_string()),
-      _ => None,
-    },
-    _ => None,
-  }
-}
-
 /// The input type an action's parameter names: `ActionCtx<AddToCart>` on
 /// `ctx` or on the destructuring of it.
-pub(crate) fn action_ctx_input(param: Param<'_>) -> Option<String> {
+pub(crate) fn action_ctx_input<'a>(param: Param<'a>) -> Option<&'a js::TSType<'a>> {
   if param.rest || param.default.is_some() || !matches!(param.pattern, js::BindingPattern::BindingIdentifier(_) | js::BindingPattern::ObjectPattern(_)) {
     return None;
   }
@@ -299,5 +299,5 @@ pub(crate) fn action_ctx_input(param: Param<'_>) -> Option<String> {
     js::TSTypeName::IdentifierReference(id) if id.name.as_str() == "ActionCtx" => {}
     _ => return None,
   }
-  r.type_arguments.as_ref().and_then(|p| p.params.first()).and_then(type_ref_name)
+  r.type_arguments.as_ref().and_then(|p| p.params.first())
 }

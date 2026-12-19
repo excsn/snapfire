@@ -154,7 +154,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     }
   }
   contract.merge(schemas.clone(), "schemas/")?;
-  contracts.push((format!("{CONTRACTS_DIR}/schemas.json"), schemas));
+  contracts.push((format!("{CONTRACTS_DIR}/{SCHEMAS_CONTRACT}"), schemas));
   contract.validate()?;
 
   let elements = element_templates(app)?;
@@ -297,14 +297,10 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
         let module = format!("{slot_rel}/actions.ts");
         for lowered in lowered!(set.lower_actions(&module)) {
           let action_id = format!("{slot_id}.{}", lowered.export);
-          if let Some(name) = &lowered.input {
-            if !contract.types.contains_key(name) {
-              return Err(BuildError::UnknownInput { action: action_id, name: name.clone() });
-            }
-          }
+          let input = input_name(&mut contract, &mut contracts, &action_id, &module, lowered.input, lowered.input_type, |name| BuildError::UnknownInput { action: action_id.clone(), name })?;
           let mut entry = ActionEntry::lowered(action_id.clone(), module.clone(), lowered.body);
           entry.export = Some(lowered.export);
-          entry.input = lowered.input;
+          entry.input = input;
           actions.push(entry);
           report.actions.push((action_id, module.clone()));
         }
@@ -387,14 +383,10 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       let module = format!("{rel}/actions.ts");
       for lowered in lowered!(set.lower_actions(&module)) {
         let id = format!("{}.{}", route.id, lowered.export);
-        if let Some(name) = &lowered.input {
-          if !contract.types.contains_key(name) {
-            return Err(BuildError::UnknownInput { action: id, name: name.clone() });
-          }
-        }
+        let input = input_name(&mut contract, &mut contracts, &id, &module, lowered.input, lowered.input_type, |name| BuildError::UnknownInput { action: id.clone(), name })?;
         let mut entry = ActionEntry::lowered(id.clone(), module.clone(), lowered.body);
         entry.export = Some(lowered.export);
-        entry.input = lowered.input;
+        entry.input = input;
         actions.push(entry);
         report.actions.push((id, module.clone()));
       }
@@ -463,13 +455,9 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     let module = format!("{rel}/route.ts");
     for lowered in lowered!(set.lower_handlers(&module)) {
       let id = format!("{}.{}", route.id, lowered.method);
-      if let Some(name) = &lowered.input {
-        if !contract.types.contains_key(name) {
-          return Err(BuildError::UnknownHandlerInput { handler: id, name: name.clone() });
-        }
-      }
+      let input = input_name(&mut contract, &mut contracts, &id, &module, lowered.input, lowered.input_type, |name| BuildError::UnknownHandlerInput { handler: id.clone(), name })?;
       let mut entry = HandlerEntry::lowered(id, lowered.method.clone(), route.pattern.clone(), module.clone(), lowered.body);
-      entry.input = lowered.input;
+      entry.input = input;
       report.handlers.push((format!("{} {}", lowered.method, route.pattern), module.clone()));
       handlers.push(entry);
     }
@@ -1310,4 +1298,41 @@ fn packaged_plan(manifest: &mut Manifest) -> String {
   let text = manifest.to_sexpr();
   manifest.components = lowered;
   text
+}
+
+/// The file under `CONTRACTS_DIR` holding the types of `schemas/` and every input type an action or a handler writes in its own module.
+const SCHEMAS_CONTRACT: &str = "schemas.json";
+
+/// The contract name of an action's or a handler's input. A name the module gives must be one the contract defines. A type the module writes itself is defined as `<id in PascalCase>Input` in the contract and in the schemas file the host reads.
+fn input_name(contract: &mut Contract, contracts: &mut [(String, Contract)], id: &str, module: &str, named: Option<String>, written: Option<snapfire_fsr_service::TypeDef>, unknown: impl FnOnce(String) -> BuildError) -> Result<Option<String>, BuildError> {
+  if let Some(name) = named {
+    return if contract.types.contains_key(&name) { Ok(Some(name)) } else { Err(unknown(name)) };
+  }
+  let Some(def) = written else { return Ok(None) };
+  let name = written_input_name(id);
+  if contract.types.contains_key(&name) {
+    return Err(BuildError::DuplicateType { name, first: "the contract".to_owned(), second: format!("the input of `{id}` in {module}") });
+  }
+  let one = Contract::new().define(name.clone(), def);
+  contract.merge(one.clone(), module)?;
+  contract.validate()?;
+  let schemas = format!("{CONTRACTS_DIR}/{SCHEMAS_CONTRACT}");
+  if let Some((_, held)) = contracts.iter_mut().find(|(rel, _)| *rel == schemas) {
+    held.merge(one, module)?;
+  }
+  Ok(Some(name))
+}
+
+/// `pay.refund` as `PayRefundInput`: each run of letters and digits with its first letter raised.
+fn written_input_name(id: &str) -> String {
+  let mut out = String::new();
+  for piece in id.split(|c: char| !c.is_ascii_alphanumeric()).filter(|p| !p.is_empty()) {
+    let mut chars = piece.chars();
+    if let Some(first) = chars.next() {
+      out.push(first.to_ascii_uppercase());
+      out.extend(chars);
+    }
+  }
+  out.push_str("Input");
+  out
 }

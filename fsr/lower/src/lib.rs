@@ -244,22 +244,26 @@ fn normalize_path(path: &std::path::Path) -> String {
 
 /// A lowered action: the exported name, the body and the input type when
 /// there is one, read from the parameter's `ActionCtx<T>` annotation or from
-/// the older `action<T>(...)` spelling.
+/// the older `action<T>(...)` spelling. `input` is a name the contract
+/// defines. `input_type` is a type the module writes itself, inline or as a
+/// type alias or an interface there, which the build names in the contract.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct LoweredAction {
   pub export: String,
   pub input: Option<String>,
+  pub input_type: Option<snapfire_fsr_service::TypeDef>,
   pub body: Body,
 }
 
 /// A lowered route handler: the HTTP method it answers, the body and the
-/// input type when the export is an `action<T>`.
+/// input type when the export is an `action<T>`, as `LoweredAction` holds it.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct LoweredHandler {
   pub method: String,
   pub input: Option<String>,
+  pub input_type: Option<snapfire_fsr_service::TypeDef>,
   pub body: Body,
 }
 
@@ -463,7 +467,7 @@ pub(crate) enum Exported<'a> {
   /// An arrow whose body is one expression.
   Expr(Option<Param<'a>>, &'a js::Expression<'a>),
   /// `action(<function>)`, the function an arrow with either body or a function expression.
-  Action { input: Option<String>, first: Option<Param<'a>>, body: FunctionBody<'a> },
+  Action { input: Option<&'a js::TSType<'a>>, first: Option<Param<'a>>, body: FunctionBody<'a> },
   /// `action(<something that is not a function>)`, which no lowering accepts.
   BadAction(Span),
   /// An export the build tried to read and could not classify, as against one

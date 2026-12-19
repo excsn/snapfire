@@ -50,22 +50,7 @@ pub fn read_schema(file: &str, source: &str) -> Result<Vec<SchemaType>, LowerErr
         if interface.type_parameters.is_some() {
           return Err(parsed.residue(interface.span, "a generic schema interface").into());
         }
-        let mut fields = Vec::new();
-        for member in &interface.body.body {
-          let js::TSSignature::TSPropertySignature(prop) = member else {
-            return Err(parsed.residue(member.span(), "a method or index signature in a schema").into());
-          };
-          let (js::PropertyKey::StaticIdentifier(key), false) = (&prop.key, prop.key.is_computed()) else {
-            return Err(parsed.residue(prop.key.span(), "a computed property name in a schema").into());
-          };
-          let ann = prop.type_annotation.as_ref().ok_or_else(|| parsed.residue(prop.span, "a schema field without a type"))?;
-          let mut ty = ts_type(&parsed, &ann.type_annotation)?;
-          if prop.optional && !matches!(ty, Type::Optional(_)) {
-            ty = Type::optional(ty);
-          }
-          fields.push(Field::new(key.name.to_string(), ty));
-        }
-        out.push(SchemaType { name: interface.id.name.to_string(), def: TypeDef::record(fields) });
+        out.push(SchemaType { name: interface.id.name.to_string(), def: TypeDef::record(fields(&parsed, &interface.body.body)?) });
       }
       js::Declaration::TSTypeAliasDeclaration(alias) => {
         let js::TSType::TSUnionType(union) = &alias.type_annotation else {
@@ -87,6 +72,120 @@ pub fn read_schema(file: &str, source: &str) -> Result<Vec<SchemaType>, LowerErr
     }
   }
   Ok(out)
+}
+
+/// The fields of an interface body or an object type literal.
+fn fields(parsed: &Parsed, members: &[js::TSSignature]) -> Result<Vec<Field>, Residue> {
+  let mut out = Vec::new();
+  for member in members {
+    let js::TSSignature::TSPropertySignature(prop) = member else {
+      return Err(parsed.residue(member.span(), "a method or index signature in a schema"));
+    };
+    let (js::PropertyKey::StaticIdentifier(key), false) = (&prop.key, prop.key.is_computed()) else {
+      return Err(parsed.residue(prop.key.span(), "a computed property name in a schema"));
+    };
+    let ann = prop.type_annotation.as_ref().ok_or_else(|| parsed.residue(prop.span, "a schema field without a type"))?;
+    let mut ty = ts_type(parsed, &ann.type_annotation)?;
+    if prop.optional && !matches!(ty, Type::Optional(_)) {
+      ty = Type::optional(ty);
+    }
+    out.push(Field::new(key.name.to_string(), ty));
+  }
+  Ok(out)
+}
+
+/// The type an action or a route handler checks its input against.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum ActionInput {
+  /// A name the contract defines: an interface under `schemas/` or a client's type.
+  Named(String),
+  /// A type written in the module itself: inline or as a type alias or an interface declared there.
+  Declared(TypeDef),
+}
+
+/// A type alias or an interface the module declares at its top level, exported or not.
+enum LocalType<'p, 'a> {
+  Alias(&'p js::TSTypeAliasDeclaration<'a>),
+  Interface(&'p js::TSInterfaceDeclaration<'a>),
+}
+
+fn local_type<'p, 'a>(parsed: &'p Parsed<'a>, name: &str) -> Option<LocalType<'p, 'a>> {
+  parsed.module().body.iter().find_map(|stmt| {
+    let local = match stmt {
+      js::Statement::TSTypeAliasDeclaration(alias) => LocalType::Alias(alias),
+      js::Statement::TSInterfaceDeclaration(interface) => LocalType::Interface(interface),
+      js::Statement::ExportDeclaration(export) => match &export.declaration {
+        js::Declaration::TSTypeAliasDeclaration(alias) => LocalType::Alias(alias),
+        js::Declaration::TSInterfaceDeclaration(interface) => LocalType::Interface(interface),
+        _ => return None,
+      },
+      _ => return None,
+    };
+    let declared = match &local {
+      LocalType::Alias(alias) => alias.id.name.as_str(),
+      LocalType::Interface(interface) => interface.id.name.as_str(),
+    };
+    (declared == name).then_some(local)
+  })
+}
+
+/// How deep a chain of type aliases in one module is followed.
+const ALIAS_DEPTH: usize = 16;
+
+/// The input type an action's type argument or `ActionCtx<T>` writes. A name the module does not declare is the contract's. An object type written inline is read here as a schema interface is. So is a type alias or an interface the module declares. `None` for a qualified name and for `void`, `undefined`, `unknown` or `any`, which leave the input unchecked.
+pub(crate) fn action_input(parsed: &Parsed, ty: &js::TSType) -> Result<Option<ActionInput>, Residue> {
+  action_input_at(parsed, ty, 0)
+}
+
+fn action_input_at(parsed: &Parsed, ty: &js::TSType, depth: usize) -> Result<Option<ActionInput>, Residue> {
+  if depth > ALIAS_DEPTH {
+    return Err(parsed.residue(ty.span(), "an action input reached through too many type aliases"));
+  }
+  let declared = match ty {
+    js::TSType::TSParenthesizedType(p) => return action_input_at(parsed, &p.type_annotation, depth),
+    js::TSType::TSTypeLiteral(lit) => TypeDef::record(fields(parsed, &lit.members)?),
+    js::TSType::TSTypeReference(r) => {
+      let js::TSTypeName::IdentifierReference(id) = &r.type_name else { return Ok(None) };
+      match local_type(parsed, id.name.as_str()) {
+        None => return Ok(Some(ActionInput::Named(id.name.to_string()))),
+        Some(_) if r.type_arguments.is_some() => return Err(parsed.residue(r.span, format!("a generic action input `{}`", id.name))),
+        Some(LocalType::Alias(alias)) => {
+          if alias.type_parameters.is_some() {
+            return Err(parsed.residue(alias.span, "a generic type alias as an action input"));
+          }
+          return action_input_at(parsed, &alias.type_annotation, depth + 1);
+        }
+        Some(LocalType::Interface(interface)) => {
+          if !interface.extends.is_empty() {
+            return Err(parsed.residue(interface.span, "`extends` on an action input interface"));
+          }
+          if interface.type_parameters.is_some() {
+            return Err(parsed.residue(interface.span, "a generic action input interface"));
+          }
+          TypeDef::record(fields(parsed, &interface.body.body)?)
+        }
+      }
+    }
+    js::TSType::TSVoidKeyword(_) | js::TSType::TSUndefinedKeyword(_) | js::TSType::TSUnknownKeyword(_) | js::TSType::TSAnyKeyword(_) => return Ok(None),
+    other => return Err(parsed.residue(other.span(), "an action input that is not an object type; write `{ ... }`, an interface or a type alias of one")),
+  };
+  if let TypeDef::Record { fields, .. } = &declared {
+    for field in fields {
+      if let Some(name) = local_name_in(parsed, &field.ty) {
+        return Err(Residue { hint: Some("a type an action input's field names is the contract's, so it is declared under `schemas/`".to_owned()), ..parsed.residue(ty.span(), format!("field `{}` of an action input names `{name}`, which this module declares", field.name)) });
+      }
+    }
+  }
+  Ok(Some(ActionInput::Declared(declared)))
+}
+
+/// A name `ty` references that the module declares as a type of its own.
+fn local_name_in(parsed: &Parsed, ty: &Type) -> Option<String> {
+  match ty {
+    Type::Optional(inner) | Type::List(inner) | Type::Map(inner) => local_name_in(parsed, inner),
+    Type::Named(name) => local_type(parsed, name).is_some().then(|| name.clone()),
+    _ => None,
+  }
 }
 
 /// Whether `t` is `null` or `undefined`.

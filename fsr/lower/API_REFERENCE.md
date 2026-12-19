@@ -190,13 +190,15 @@ Turns the TypeScript an FSR application runs on the server into the IR trees `sn
 
 ### LoweredAction
 
-* `pub struct LoweredAction { pub export: String, pub input: Option<String>, pub body: Body }`. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
-* `input` is the type named by the parameter's `ActionCtx<T>` annotation or by `action<T>(...)`, when `T` is a plain type reference. Otherwise `None`.
+* `pub struct LoweredAction { pub export: String, pub input: Option<String>, pub input_type: Option<TypeDef>, pub body: Body }`. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
+* `input` is the type named by the parameter's `ActionCtx<T>` annotation or by `action<T>(...)`, when `T` names a type the module does not declare.
+* `input_type` is `T` read as a schema interface is, when `T` is an object type written inline or names a type alias or an interface the module declares. A field naming another type the module declares is refused.
+* Both are `None` when there is no `T` or `T` is `void`, `undefined`, `unknown` or `any`. Any other `T` is refused.
 
 ### LoweredHandler
 
-* `pub struct LoweredHandler { pub method: String, pub input: Option<String>, pub body: Body }`. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
-* `method` is one of `HANDLER_METHODS`. `input` is `T` when the export is an `action<T>`.
+* `pub struct LoweredHandler { pub method: String, pub input: Option<String>, pub input_type: Option<TypeDef>, pub body: Body }`. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
+* `method` is one of `HANDLER_METHODS`. `input` and `input_type` are read from `T` as `LoweredAction` reads them when the export is an `action<T>`.
 
 ### mdx_component_map
 
@@ -1306,9 +1308,10 @@ A described `.svelte` module lowers to a `Component` with `owner` `Owner::Svelte
 
 ### Mock
 
-* `pub struct Mock { pub session: Vec<(String, Expr)>, pub services: Vec<(String, String, Expr)>, pub mock_fns: Vec<(String, String, String)>, pub input: Option<Expr>, pub params: Vec<(String, Expr)>, pub query: Vec<(String, Expr)>, pub identity: Option<Expr>, pub locale: Option<Expr>, pub locales: Option<Expr>, pub path: Option<Expr>, pub host: Option<Expr>, pub origin: Option<Expr>, pub config: Vec<(String, Expr)> }`. `Debug`, `Clone`, `PartialEq`, `Default`, `#[non_exhaustive]`.
+* `pub struct Mock { pub session: Vec<(String, Expr)>, pub services: Vec<(String, String, Expr)>, pub values: Vec<(String, String, Expr)>, pub mock_fns: Vec<(String, String, String)>, pub input: Option<Expr>, pub params: Vec<(String, Expr)>, pub query: Vec<(String, Expr)>, pub identity: Option<Expr>, pub locale: Option<Expr>, pub locales: Option<Expr>, pub path: Option<Expr>, pub host: Option<Expr>, pub origin: Option<Expr>, pub config: Vec<(String, Expr)> }`. `Debug`, `Clone`, `PartialEq`, `Default`, `#[non_exhaustive]`.
 * The `ctx({ ... })` literal, each part an expression the runner evaluates.
-* `services` is `(service, method, lambda)`. A value that is not a function is a lambda of no parameters.
+* `services` is `(service, method, lambda)` for a method an arrow function answers. The runner calls it with the test's bindings as they stand at the call.
+* `values` is `(service, method, value)` for a method a value answers. The runner evaluates it when the `ctx(...)` is.
 * `mock_fns` is `(service, method, name)` for a method a mock function or a `let` answers.
 
 ### Answer
