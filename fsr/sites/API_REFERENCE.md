@@ -290,6 +290,8 @@ Installed versions at `<root>/<name>/<version>`.
 
 ## 6. Mounting
 
+A mounted site is a Unified Site: it runs inside the shell's process.
+
 ### mount_all
 
 * `mount_all(builder: HostBuilder) -> Result<HostBuilder, SitesError>`: runs `fetch_missing` against `store_of` when the configuration names a store, then `resolve`. Mounts each site with `Loader::mount` on the builder's loader (`Loader::at` when it has none), `load` and `HostBuilder::mount`.
@@ -331,7 +333,7 @@ Installed versions at `<root>/<name>/<version>`.
 
 ## 8. A Site's Own Process
 
-A site with a `[shell]` row runs in a process of its own under a shell published as an artifact. `[shell]` takes `artifact`, `hash` as the pin, `root`, `table`, `poll`, `store`, `trust` and `require_signed`. `artifact` is `name@version` under `root`, a path against the project root or a bare name whose version `table` names. `table` is a path or a URL, read like `[sites] table`.
+A site with a `[shell]` row is an Isolated Site: it runs in a process of its own under a shell published as an artifact. `[shell]` takes `artifact`, `hash` as the pin, `root`, `table`, `poll`, `store`, `trust` and `require_signed`. `artifact` is `name@version` under `root`, a path against the project root or a bare name whose version `table` names. `table` is a path or a URL, read like `[sites] table`.
 
 ### under_shell
 

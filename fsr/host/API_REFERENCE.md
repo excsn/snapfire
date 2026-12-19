@@ -728,7 +728,7 @@ One `[[auth.methods]]` entry.
 
 ### ShellSection
 
-`[shell]`: the shell a site's own process runs under, as an artifact. `Config::shell` carries it. A site mounted in its shell's process and a shell have none.
+`[shell]`: the shell an Isolated Site's process runs under, as an artifact. `Config::shell` carries it. A shell has none and neither does a Unified Site, which is mounted in its shell's process.
 
 * `pub struct ShellSection { pub artifact: String, pub hash: Option<String>, pub root: Option<String>, pub table: Option<String>, pub poll: Option<String>, pub store: Option<String>, pub trust: Vec<String>, pub require_signed: bool }`, `#[non_exhaustive]`.
 * `trust` and `require_signed`: as on a `[sites.<name>]` row and `[sites]`, for the shell.

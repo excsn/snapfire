@@ -23,7 +23,7 @@ A site runs alone with `fsr dev`, or with `fsr build` and then `cargo run`, unde
 
 Its frameworks still come from the shell. The site's import map names React at the shell's URL, so when the `generated/shell.json` that `[site] shell` names sits in the shell's `app/` beside a `vendor/` directory, the host serves that directory at `/static/js/vendor` and the report lists it under `inferred`. That root is only for the site running alone. A mount never reads it and a deploy tree never carries it, so the site's artifact and its hash are the same either way.
 
-Running alone is for development and tests. A deploy tree has no shell beside it, so a site deployed by itself has no framework to import. A site is deployed mounted in a shell or in a process of its own under a packed shell, as [Two ways to run a site](#two-ways-to-run-a-site) says.
+Running alone is for development and tests. A deploy tree has no shell beside it, so a site deployed by itself has no framework to import. A site is deployed as a Unified Site mounted in a shell or as an Isolated Site in a process of its own under a packed shell, as [Two ways to run a site](#two-ways-to-run-a-site) says.
 
 Running under the real shell is one command too. `fsr dev app` on a site finds the shell through `[site] shell` when that contract sits in a shell tree with a configuration. It serves the shell as it stands with the site mounted from its working tree in place of whatever the shell's table says; `--under <shell>` names a shell elsewhere, its project directory or the deploy tree its `fsr bundle` wrote. The site team sees their routes inside the real header with the real sign-in, rebuilt on every save. The shell's files are never written to. `--alone` is the standalone shape above. A shell handed over as a deploy tree carries its development overlay, its mock files and its users file, so its sign-in and its mocked clients work from the copy; a shell whose development clients are real services needs its own `local.toml`, which the site team does not have, so that client fails on its first request rather than at boot.
 
@@ -175,7 +175,12 @@ A page's `lastmod` is the date it names in its head with `modified(...)`, the sa
 
 ## Two ways to run a site
 
-A shell runs the sites it mounts inside its own process. That is the shape every section above describes. A site can also run in a process of its own, built and deployed by its own team, under a shell it fetches as a packed artifact. The site's code is the same either way. What differs is configuration and deployment: `[sites]` rows in the shell for the first, a `[shell]` row in the site for the second. [Deploying and running sites](209-deploying-and-running-sites.md) covers both, from packing a version to swapping it in.
+A site runs one of two ways.
+
+- A **Unified Site** runs inside the shell's process. The shell names it in a `[sites.<name>]` row. That is the shape every section above describes.
+- An **Isolated Site** runs in a process of its own, built and deployed by its own team, under a shell it fetches as a packed artifact. The site names that shell in a `[shell]` row.
+
+Only the process is isolated. Visitors see an Isolated Site inside the shell's layout, session and navigation, the same as a Unified Site. The site's code is the same either way. What differs is configuration and deployment. [Deploying and running sites](209-deploying-and-running-sites.md) covers both, from packing a version to swapping it in.
 
 ## The lab
 

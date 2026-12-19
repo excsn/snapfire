@@ -50,7 +50,7 @@ A chapter marked **everyone** is one both need. Nothing in the app developer cha
 - [206. What a request did](206-what-a-request-did.md), the trace behind a slow or wrong page: the seven spans the framework opens, reading them with no collector wired, what they cost when nobody is watching and how to get them out. Everyone.
 - [207. AI clients, scripts and the command line](207-ai-clients-and-the-command-line.md), `#[tool]` on a native method, the tools file the build writes, MCP over stdio and over HTTP with a token, path arguments the sandbox refuses, the same tools from a terminal, AppleScript and Shortcuts and what a client is told. Everyone.
 - [208. What a request can reach](208-what-a-request-can-reach.md), what runs on the server, the readers that take a client's bytes, the bugs that have nothing to reach and what stays with the application. Everyone.
-- [209. Deploying and running sites](209-deploying-and-running-sites.md), what a version is, installing or fetching it into the cache, a site in its own process under a packed shell, sealed secrets, signed artifacts, the checks a candidate passes before it swaps in and guarding the administrative routes. Platform developers.
+- [209. Deploying and running sites](209-deploying-and-running-sites.md), what a version is, installing or fetching it into the cache, an Isolated Site in its own process under a packed shell, sealed secrets, signed artifacts, the checks a candidate passes before it swaps in and guarding the administrative routes. Platform developers.
 
 **Tooling:**
 
@@ -98,7 +98,7 @@ And two appendices:
 
 **A team that owns one part of a larger product:** read 205, then the 100s; the shell is someone else's and your site runs alone until it is mounted.
 
-**A platform team running a shell and its sites:** read 205, then 209 for shipping versions, running a site in its own process and the checks before a swap. Chapter 303 covers the deploy tree a version is.
+**A platform team running a shell and its sites:** read 205, then 209 for shipping versions, running an Isolated Site in its own process and the checks before a swap. Chapter 303 covers the deploy tree a version is.
 
 **Someone evaluating fsr for a team:** read 000, 001 and 002. Those three cover the claims the rest of the guide depends on.
 

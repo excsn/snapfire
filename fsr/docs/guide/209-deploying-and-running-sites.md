@@ -23,7 +23,7 @@ A `[sites.<name>]` row names its artifact one of two ways and a version gets int
 | `artifact = "billing@1.4.2"`, fetched | The same directory, filled by the shell from `[sites] store` when the cache lacks the version. | A release pipeline that publishes archives to a registry: moving the row is the deploy. |
 | `artifact = "billing"` with `[sites] table` | The version the deploy table names, installed or fetched as above. The table is a file or a URL apart from the shell's configuration. | A deployment where moving a version in the table is the deploy and must not reload the shell's own files. |
 
-In every shape the site runs inside the shell's process. The shell reads the site's plan, runs its loaders and actions and renders its pages under its own root layout. That is how they share one document, session and navigation. A site that needs a backend of its own gets one through `[clients]`, as [Sites](205-sites.md#a-site-owns-its-own-backends) describes. Its pages still render in the shell.
+In every shape the site is a Unified Site: it runs inside the shell's process. The shell reads the site's plan, runs its loaders and actions and renders its pages under its own root layout. That is how they share one document, session and navigation. A site that needs a backend of its own gets one through `[clients]`, as [Sites](205-sites.md#a-site-owns-its-own-backends) describes. Its pages still render in the shell.
 
 ## Deploying a site version
 
@@ -53,7 +53,7 @@ Then move the row. The shell rereads the table on `SIGHUP` and on the poll, rebu
 
 ## Running a site in its own process
 
-A site can also run in a process of its own, built and deployed by its own team, under the shell the shell's team publishes. The shell names its package in `[app] name` and packs like a site does:
+A site can also run as an Isolated Site: in a process of its own, built and deployed by its own team, under the shell the shell's team publishes. The shell names its package in `[app] name` and packs like a site does:
 
 ```sh
 fsr sites pack . --version 1.0.0 --out dist/

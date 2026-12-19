@@ -17,7 +17,7 @@ fsr dev app
 
 * **Server rendering without JavaScript.** Rust renders your TypeScript components directly. A page that needs no JavaScript never starts a JavaScript engine.
 
-* **Many teams, one site.** Teams build and version their own sites and mount them into one shell or run them in their own process under it. Navigation, session and application state are shared. A new version swaps in without a restart, after it passes its checks. See [Sites](docs/guide/205-sites.md) and [Deploying and running sites](docs/guide/209-deploying-and-running-sites.md).
+* **Many teams, one site.** Teams build and version their own sites and mount them into one shell as Unified Sites or run them in their own process under it as Isolated Sites. Navigation, session and application state are shared. A new version swaps in without a restart, after it passes its checks. See [Sites](docs/guide/205-sites.md) and [Deploying and running sites](docs/guide/209-deploying-and-running-sites.md).
 
 * **Typed backend services.** OpenAPI and protobuf contracts generate typed service clients. HTTP, gRPC and mock transports sit behind the same interface.
 

@@ -17,9 +17,9 @@ poll = "30s"
 artifact = "billing@1.4.2"
 ```
 
-This crate resolves each row to a directory and hashes it. A row that pins a `hash` is refused when the directory hashes differently. A version the cache lacks can be fetched from a store first. Then every site is mounted on the host. To deploy a new version, change the row and send `SIGHUP`. With `poll` set, the host also notices on its own.
+This crate resolves each row to a directory and hashes it. A row that pins a `hash` is refused when the directory hashes differently. A version the cache lacks can be fetched from a store first. Then every site is mounted on the host and runs inside the shell's process as a Unified Site. To deploy a new version, change the row and send `SIGHUP`. With `poll` set, the host also notices on its own.
 
-A site can also run in a process of its own under a shell its team publishes as an artifact. The site's configuration names that shell in a `[shell]` row and the process serves the shell's pages and the site's on the site's own port. Moving the row swaps the shell in place, the same way.
+A site can also run as an Isolated Site, in a process of its own under a shell its team publishes as an artifact. The site's configuration names that shell in a `[shell]` row and the process serves the shell's pages and the site's on the site's own port. Moving the row swaps the shell in place, the same way.
 
 What crosses between teams is checked before it serves:
 
@@ -61,7 +61,7 @@ host.serve("127.0.0.1:8100").await?;
 
 | Task | Call |
 | --- | --- |
-| Mount every site the configuration names | `mount_all` over a `HostBuilder` |
+| Mount every site the configuration names as a Unified Site | `mount_all` over a `HostBuilder` |
 | See where each row resolves and what it hashes to | `resolve` |
 | Hash an artifact the way the table pins it | `hash_dir` |
 | Lay a project out as a deploy tree | `layout`, `parts` |
@@ -70,7 +70,7 @@ host.serve("127.0.0.1:8100").await?;
 | Fetch from a registry of your own | a `Store` passed to `mount_all_with` or `mountable_with` |
 | Keep the deploy pointer apart from the shell's configuration | `[sites] table`, `table_of` |
 | Sign an artifact and check it against trusted keys | `sign::Signer`, `pack_signed`, `sign::check`, `trust` and `require_signed` on a row |
-| Run a site in its own process under a packed shell | `[shell]`, `under_shell`, `watch_shell`, `shell_store_of` |
+| Run an Isolated Site in its own process under a packed shell | `[shell]`, `under_shell`, `watch_shell`, `shell_store_of` |
 | Reread the table on `SIGHUP` or a poll and reload the host | `watch`, `poll_of`; `watch_shell` and `shell_poll_of` for a site's process |
 | Run the stock host the way `fsr serve` does | `serve::host_of`, `serve::listen` |
 | Serve an application with no crate of its own in production | the `fsr-server` binary, which `fsr bundle` copies into the deploy tree |
