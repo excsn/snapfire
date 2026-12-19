@@ -1138,7 +1138,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     ("generated/head.ts".to_owned(), HEAD_HELPERS.to_owned()),
     ("generated/config.ts".to_owned(), config_module(&config)),
     ("generated/config.schema.json".to_owned(), serde_json::to_string_pretty(&snapfire_fsr_host::config::config_schema()).expect("a schema serializes") + "\n"),
-    ("generated/host.ts".to_owned(), ctx_module(&routes.iter().chain(handler_routes.iter()).cloned().collect::<Vec<_>>(), session_import.as_deref(), &config, &report.themes)),
+    ("generated/host.ts".to_owned(), ctx_module(&routes.iter().chain(handler_routes.iter()).cloned().collect::<Vec<_>>(), session_import.as_deref(), &config, &report.themes, terminal)),
     ("generated/islands.ts".to_owned(), registry),
     ("generated/client.ts".to_owned(), client),
     ("generated/testing.ts".to_owned(), testing_module()),
