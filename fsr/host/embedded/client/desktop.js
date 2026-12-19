@@ -82,6 +82,16 @@ export async function setMenus(menus) {
 export async function defaultMenus() {
     return await call("defaultMenus", {});
 }
+export function replaceRole(menus, role, item) {
+    const swap = (items)=>items.map((each)=>"role" in each && each.role === role ? item : "items" in each ? {
+                ...each,
+                items: swap(each.items)
+            } : each);
+    return menus.map((menu)=>({
+            ...menu,
+            items: swap(menu.items)
+        }));
+}
 export function onMenu(listener) {
     const held = globalThis.__sfDesktop;
     if (!held || !held.onMenu) return ()=>{};
@@ -148,8 +158,9 @@ export function onHelpLinks(links) {
 }
 export function installHelpMenu(links, options = {}) {
     if (!isDesktop()) return ()=>{};
+    const about = options.about;
     void defaultMenus().then((bar)=>setMenus([
-            ...bar,
+            ...about ? replaceRole(bar, "about", about) : bar,
             helpMenu(links, options)
         ]));
     return onHelpLinks(links);

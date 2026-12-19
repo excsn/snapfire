@@ -115,6 +115,8 @@ export declare function onOpenFiles(listener: (paths: string[]) => void): () => 
 export declare function setMenus(menus: Menu[]): Promise<void>;
 /** The default bar, the application's menu, Edit and History, in the form `setMenus` takes, to build on. */
 export declare function defaultMenus(): Promise<Menu[]>;
+/** `menus` with every standard `role` item swapped for `item`, such as the app's own About in place of the system's. Submenus included. */
+export declare function replaceRole(menus: Menu[], role: StandardRole, item: MenuItem): Menu[];
 /**
  * Hands `listener` the id of each of the page's menu items the user chooses.
  * Returns the function that stops listening. Outside a desktop window it never calls `listener`.
@@ -152,8 +154,10 @@ export declare function openLink(url: string): void;
 export declare function onHelpLinks(links: HelpLinks): () => void;
 /**
  * Sets the menu bar to the default bar with the Help menu last and opens each support link when it is chosen.
+ * `about` takes the place of the system's About, for an app with an About of its own.
  * An app that sets its own bar uses `helpMenu` and `onHelpLinks` instead. Returns the function that stops listening.
  */
 export declare function installHelpMenu(links: HelpLinks, options?: {
     book?: boolean;
+    about?: MenuItem;
 }): () => void;

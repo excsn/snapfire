@@ -220,6 +220,13 @@ export async function defaultMenus(): Promise<Menu[]> {
   return (await call("defaultMenus", {})) as Menu[];
 }
 
+/** `menus` with every standard `role` item swapped for `item`, such as the app's own About in place of the system's. Submenus included. */
+export function replaceRole(menus: Menu[], role: StandardRole, item: MenuItem): Menu[] {
+  const swap = (items: MenuItem[]): MenuItem[] =>
+    items.map((each) => ("role" in each && each.role === role ? item : "items" in each ? { ...each, items: swap(each.items) } : each));
+  return menus.map((menu) => ({ ...menu, items: swap(menu.items) }));
+}
+
 /**
  * Hands `listener` the id of each of the page's menu items the user chooses.
  * Returns the function that stops listening. Outside a desktop window it never calls `listener`.
@@ -280,10 +287,12 @@ export function onHelpLinks(links: HelpLinks): () => void {
 
 /**
  * Sets the menu bar to the default bar with the Help menu last and opens each support link when it is chosen.
+ * `about` takes the place of the system's About, for an app with an About of its own.
  * An app that sets its own bar uses `helpMenu` and `onHelpLinks` instead. Returns the function that stops listening.
  */
-export function installHelpMenu(links: HelpLinks, options: { book?: boolean } = {}): () => void {
+export function installHelpMenu(links: HelpLinks, options: { book?: boolean; about?: MenuItem } = {}): () => void {
   if (!isDesktop()) return () => {};
-  void defaultMenus().then((bar) => setMenus([...bar, helpMenu(links, options)]));
+  const about = options.about;
+  void defaultMenus().then((bar) => setMenus([...(about ? replaceRole(bar, "about", about) : bar), helpMenu(links, options)]));
   return onHelpLinks(links);
 }
