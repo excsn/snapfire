@@ -201,3 +201,7 @@ required-features = ["web"]
 [[test]]
 name = "terminal_file_writes"
 required-features = ["terminal"]
+
+[[test]]
+name = "terminal_host_import"
+required-features = ["terminal"]

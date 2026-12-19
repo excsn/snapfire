@@ -848,7 +848,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       }
     }
   }
-  for file in &browser_files {
+  for file in browser_files.iter().filter(|_| !terminal) {
     if let Some(line) = set.host_import(file) {
       return Err(BuildError::HostInBrowser { file: file.clone(), line });
     }
