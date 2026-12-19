@@ -102,3 +102,15 @@ test(\"only declared stubs\", async () => {{\n  const c = ctx({{ services: {{ sh
   assert!(shown.contains("`shop.listProducts`"), "{shown}");
   assert!(shown.contains("`stock.count`"), "{shown}");
 }
+
+#[test]
+fn anything_matches_neither_undefined_nor_null() {
+  let spec = format!(
+    "{HEAD}test(\"anything against an absent field, null and a value\", async () => {{\n  const c = ctx({{ services: {{ shop: {{ getProduct: {{ id: \"1\", name: \"coat\" }} }} }} }});\n  await look(c);\n  const args = c.trace.calls[0].args;\n  const none = null;\n  expect(args.colour).not.toEqual(expect.anything());\n  expect(none).not.toEqual(expect.anything());\n  expect(args.id).toEqual(expect.anything());\n  expect(args).toEqual({{ id: expect.anything() }});\n  expect(args.colour).not.toEqual(expect.any(String));\n  expect(none).not.toEqual(expect.any(Object));\n}});\n\n\
+test(\"anything does not stand for an absent field\", async () => {{\n  const c = ctx({{ services: {{ shop: {{ getProduct: {{ id: \"1\", name: \"coat\" }} }} }} }});\n  await look(c);\n  expect(c.trace.calls[0].args.colour).toEqual(expect.anything());\n}});\n"
+  );
+  let summary = run(&spec).unwrap();
+  let shown = summary.to_string();
+  assert!(shown.contains("anything against an absent field, null and a value ... ok"), "{shown}");
+  assert!(shown.contains("anything does not stand for an absent field ... FAILED"), "{shown}");
+}

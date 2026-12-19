@@ -1290,7 +1290,7 @@ fn helper_of(value: &Value) -> Option<(String, &ValueMap)> {
 /// `objectContaining` and the rest.
 fn helper_matches(helper: &str, fields: &ValueMap, actual: &Value) -> bool {
   match helper {
-    "anything" => !matches!(actual, Value::Null),
+    "anything" => !matches!(actual, Value::Null | Value::Undefined),
     "any" => match fields.get("of").and_then(text).as_deref() {
       Some("String") => matches!(actual, Value::Str(_)),
       Some("Number") => matches!(actual, Value::Int(_) | Value::UInt(_) | Value::F32(_) | Value::F64(_)),
