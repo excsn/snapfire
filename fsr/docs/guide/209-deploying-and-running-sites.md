@@ -134,7 +134,7 @@ A route that reads the request cannot be rendered without a request. So the site
 [site]
 name = "billing"
 at = "/billing"
-probe = ["/billing", "/billing/invoice/1", { path = "/billing/overdue", as = "probe" }]
+probe = ["/billing/", "/billing/invoice/1", { path = "/billing/overdue", as = "probe" }]
 ```
 
 A string is a path rendered anonymously. A table adds `as`, a subject the shell signs a throwaway session in as, with no claims and no password, so a guarded page is probed as a signed-in visitor. A probe someone named must answer the page it asked for: any failure refuses the reload and the refusal names the site and the path. Middleware does not run under a probe, so the guard that would redirect an anonymous visitor to the login page is not what is being tested; the page is.

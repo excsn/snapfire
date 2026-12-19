@@ -820,7 +820,7 @@ fn a_site_build_prefixes_every_id_and_puts_every_pattern_under_its_prefix() {
   options.site = Some(snapfire_fsr_cli::SiteOptions::new("billing".to_owned(), "/billing".to_owned()).shell(None));
   let built = build(&dir, &options).unwrap();
   let manifest = &built.manifest;
-  assert!(manifest.routes.iter().any(|r| r.pattern == "/billing"), "{manifest:?}");
+  assert!(manifest.routes.iter().any(|r| r.pattern == "/billing/"), "{manifest:?}");
   assert!(manifest.handlers.iter().any(|h| h.pattern == "/billing/api/ping" && h.id == "billing:api.ping.GET"), "{manifest:?}");
   assert!(manifest.sources.iter().any(|s| s.id == "billing:$root"), "{manifest:?}");
   assert!(manifest.actions.iter().any(|a| a.id == "billing:$root.add"), "{manifest:?}");

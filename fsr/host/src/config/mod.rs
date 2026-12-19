@@ -503,14 +503,9 @@ impl SiteSection {
     format!("{}:", self.name)
   }
 
-  /// `at` joined with a path: `/` is `at` itself.
+  /// `at` joined with a path: `/` is `<at>/`, the site's root.
   pub fn under(&self, path: &str) -> String {
-    let at = self.at.trim_end_matches('/');
-    if path == "/" {
-      at.to_owned()
-    } else {
-      format!("{at}{path}")
-    }
+    format!("{}{path}", self.at.trim_end_matches('/'))
   }
 }
 

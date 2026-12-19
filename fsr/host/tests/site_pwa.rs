@@ -40,7 +40,7 @@ async fn a_site_running_alone_serves_a_manifest_under_its_at_and_reports_its_id(
     let reported = PwaReport::of(&config, config.pwa.as_ref().unwrap());
     let host = Host::from_config(config).unwrap().build().unwrap();
 
-    let (status, page) = get(&host, "/billing").await;
+    let (status, page) = get(&host, "/billing/").await;
     assert_eq!(status, 200, "the site's pages are served under its at: {page}");
     let (status, _) = get(&host, "/").await;
     assert_ne!(status, 200, "nothing of the site is served at the root");
@@ -81,7 +81,7 @@ async fn a_site_running_alone_serves_its_manifest_and_worker_under_its_at() {
   std::fs::write(root.join("app.toml"), format!("[server]\ndev = false\n{toml}")).unwrap();
   let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
 
-  let (_, page) = get(&host, "/billing").await;
+  let (_, page) = get(&host, "/billing/").await;
   assert!(page.contains(r#"<link rel="manifest" href="/billing/manifest.webmanifest">"#), "{page}");
   assert!(page.contains(r#"<meta name="sf:worker" content="/billing/sw.js">"#), "{page}");
   assert!(!page.contains(r#""/manifest.webmanifest""#) && !page.contains(r#""/sw.js""#), "{page}");

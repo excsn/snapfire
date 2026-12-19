@@ -1494,6 +1494,7 @@ impl HostBuilder {
         catalogs,
         #[cfg(feature = "auth")]
         auth,
+        site_roots: config.site.iter().map(|site| site.at.clone()).chain(sites.iter().map(|site| site.at.clone())).collect(),
         sites,
         crawl,
         probes,

@@ -67,7 +67,7 @@ async fn a_site_with_pwa_is_an_app_of_its_own_under_its_prefix() {
   let shell_manifest: serde_json::Value = serde_json::from_str(&shell_manifest).unwrap();
   assert_eq!(shell_manifest["name"], "Portal");
 
-  let (_, page) = get(&host, "/billing").await;
+  let (_, page) = get(&host, "/billing/").await;
   assert!(page.contains(r#"<link rel="manifest" href="/billing/manifest.webmanifest">"#), "{page}");
   assert!(!page.contains(r#"href="/manifest.webmanifest""#), "{page}");
   let (_, home) = get(&host, "/").await;

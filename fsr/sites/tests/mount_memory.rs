@@ -116,7 +116,7 @@ fn host_peak(lines: usize) -> (usize, usize) {
     let config = Config::load(&root).unwrap();
     snapfire_fsr_sites::mountable(snapfire_fsr_sites::mount_all(Host::from_config(config).unwrap()).unwrap()).build().unwrap()
   });
-  assert!(host.report().app.routes.iter().any(|r| r.0 == "/billing"));
+  assert!(host.report().app.routes.iter().any(|r| r.0 == "/billing/"));
   drop(host);
   std::fs::remove_dir_all(&root).unwrap();
   (held, peak)

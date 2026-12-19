@@ -137,7 +137,7 @@ Rewriting:
 
 ### under
 
-* `pub fn under(at: &str, pattern: &str) -> String`: `at` with any trailing `/` removed, joined with `pattern`. `under("/billing", "/")` is `/billing` and `under("/billing/", "/x")` is `/billing/x`.
+* `pub fn under(at: &str, pattern: &str) -> String`: `at` with any trailing `/` removed, joined with `pattern`. `under("/billing", "/")` is `/billing/`, the site's root. `under("/billing/", "/x")` is `/billing/x`.
 
 ### renumber
 

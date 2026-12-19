@@ -469,6 +469,8 @@ struct Tables {
   auth: Option<Mounted>,
   /// The mounted sites, longest prefix first.
   sites: Vec<SiteTables>,
+  /// The `at` of each site this host serves, its own when it is one and every mounted one, which redirects to its root `<at>/`.
+  site_roots: Vec<String>,
   /// `[crawl]` against this host, when configured.
   crawl: Option<crawl::Crawl>,
   /// Every mounted site's `[site] probe` list, by site name.

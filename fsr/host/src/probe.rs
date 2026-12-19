@@ -14,7 +14,7 @@ use crate::render::status_of;
 use crate::{fill_pattern, Host, HostError, Incoming, RenderMode, Tables};
 
 /// One path a site asks a shell to render before a candidate holding the
-/// site swaps in: `"/billing"` anonymously or `{ path = "/billing/overdue",
+/// site swaps in: `"/billing/"` anonymously or `{ path = "/billing/overdue",
 /// as = "probe" }` signed in as that subject with no claims.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]

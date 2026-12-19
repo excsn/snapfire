@@ -3242,7 +3242,7 @@ async fn a_site_serves_standalone_under_its_prefix_with_its_ids_prefixed() {
   );
 
   let html = host
-    .render_to_string("/shop", RenderMode::Html, SessionCell::default())
+    .render_to_string("/shop/", RenderMode::Html, SessionCell::default())
     .await
     .unwrap();
   assert!(
@@ -3405,7 +3405,7 @@ async fn a_mounted_site_serves_under_the_shells_root_layout_with_its_own_middlew
     "{report}"
   );
 
-  let response = host.handle(Request::get("/shop").body(Bytes::new()).unwrap()).await;
+  let response = host.handle(Request::get("/shop/").body(Bytes::new()).unwrap()).await;
   assert_eq!(response.status(), StatusCode::OK);
   assert_eq!(
     response.headers().get("x-shell").unwrap(),
@@ -3513,7 +3513,7 @@ async fn a_mounted_sites_middleware_reads_the_constants_its_plan_declares() {
   write_manifest(&site, &plan);
   let host = shell_with(&site);
 
-  let response = host.handle(Request::get("/shop").body(Bytes::new()).unwrap()).await;
+  let response = host.handle(Request::get("/shop/").body(Bytes::new()).unwrap()).await;
   assert_eq!(response.status(), StatusCode::OK, "{}", body_of(response).await);
   assert_eq!(response.headers().get("x-site").unwrap(), "moved");
 }
@@ -4481,7 +4481,7 @@ async fn a_payload_into_a_site_carries_its_stylesheets_and_one_out_of_it_carries
   let host = shell_with(&site);
 
   let payload = host
-    .render_to_string("/shop", RenderMode::Payload, SessionCell::default())
+    .render_to_string("/shop/", RenderMode::Payload, SessionCell::default())
     .await
     .unwrap();
   let row = payload
@@ -8181,9 +8181,9 @@ async fn a_mounted_site_s_minified_bundle_is_served_by_a_shell_outside_developme
   let mount = snapfire_fsr_host::Mount::new("shop", "dev", "deadbeef", false, snapfire_fsr_host::Loader::at(&site).load().unwrap());
   let host = Host::from(shell.join("app.toml")).unwrap().services_over(transport).mount(mount).build().unwrap();
 
-  let html = body_of(host.handle(Request::get("/shop").body(Bytes::new()).unwrap()).await).await;
+  let html = body_of(host.handle(Request::get("/shop/").body(Bytes::new()).unwrap()).await).await;
   assert!(html.contains(r#"<script type="module" src="/shop/static/js/app/src/main.min.js"></script>"#), "{html}");
-  let payload = body_of(host.handle(Request::get("/shop?__payload").body(Bytes::new()).unwrap()).await).await;
+  let payload = body_of(host.handle(Request::get("/shop/?__payload").body(Bytes::new()).unwrap()).await).await;
   assert!(payload.contains("E \"/shop/static/js/app/src/main.min.js\""), "{payload}");
 }
 

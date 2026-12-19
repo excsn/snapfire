@@ -449,6 +449,17 @@ impl Host {
         return response;
       }
     }
+    if t.site_roots.contains(&path) {
+      let location = match req.uri().query() {
+        Some(query) => format!("{path}/?{query}"),
+        None => format!("{path}/"),
+      };
+      return Response::builder()
+        .status(StatusCode::PERMANENT_REDIRECT)
+        .header(header::LOCATION, location)
+        .body(Body::default())
+        .expect("a redirect");
+    }
     if path == "/__fsr/sites" && req.method() == Method::GET {
       let sites: Vec<serde_json::Value> = t
         .report

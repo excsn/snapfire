@@ -65,7 +65,7 @@ fn a_sites_reload_takes_the_site_from_disk_and_leaves_the_shell_as_it_booted() {
   let artifact = root.join("sites/billing/1.0.0");
   site(&artifact, &route("/"));
   let host = host(&root);
-  assert!(patterns(&host).contains(&"/billing".to_owned()));
+  assert!(patterns(&host).contains(&"/billing/".to_owned()));
   assert_eq!(host.report().sites.len(), 1);
 
   // Both trees move under the running process. Only the site's may be read.
@@ -97,7 +97,7 @@ fn a_sites_reload_that_is_refused_leaves_the_running_tables_serving() {
   let e = host.reload_sites().unwrap_err().to_string();
   assert!(!e.is_empty());
   assert!(
-    patterns(&host).contains(&"/billing".to_owned()),
+    patterns(&host).contains(&"/billing/".to_owned()),
     "the old tables still serve"
   );
   assert_eq!(host.report().sites.len(), 1);

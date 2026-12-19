@@ -654,14 +654,9 @@ pub fn renumber(node: &mut Node, next: &mut u32) {
   }
 }
 
-/// `at` joined with a pattern: `/` under `/billing` is `/billing`, `/x` is `/billing/x`.
+/// `at` joined with a pattern: `/` under `/billing` is `/billing/`, the site's root. `/x` under it is `/billing/x`.
 pub fn under(at: &str, pattern: &str) -> String {
-  let at = at.trim_end_matches('/');
-  if pattern == "/" {
-    at.to_owned()
-  } else {
-    format!("{at}{pattern}")
-  }
+  format!("{}{pattern}", at.trim_end_matches('/'))
 }
 
 impl Manifest {
@@ -740,7 +735,7 @@ mod namespace_tests {
     .unwrap();
     let named = manifest.namespaced("billing", "/billing", "shell#document");
     let route = &named.routes[0];
-    assert_eq!(route.pattern, "/billing");
+    assert_eq!(route.pattern, "/billing/");
     assert_eq!(route.plan.module, "shell#document");
     let layout = &route.plan.children[0].node;
     assert_eq!(layout.module, "billing:routes/layout.tsx#default");
@@ -761,7 +756,7 @@ mod namespace_tests {
       assert!(text.contains(expected), "missing {expected} in {text}");
     }
     assert!(!text.contains("(call ledger"), "{text}");
-    assert_eq!(under("/billing", "/"), "/billing");
+    assert_eq!(under("/billing", "/"), "/billing/");
     assert_eq!(under("/billing/", "/x/{id}"), "/billing/x/{id}");
   }
 }

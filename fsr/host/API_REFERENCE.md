@@ -1196,7 +1196,7 @@ Every page or payload response also carries the following.
 ### Probe
 
 * `pub enum Probe { Path(String), As { path: String, subject: String } }`: one entry of `[site] probe`. `Deserialize`, untagged.
-* `"/billing"` is a `Path`. `{ path = "/billing/overdue", as = "probe" }` is rendered by a visitor signed in as that subject with no claims.
+* `"/billing/"` is a `Path`. `{ path = "/billing/overdue", as = "probe" }` is rendered by a visitor signed in as that subject with no claims.
 * `path(&self) -> &str`
 * `subject(&self) -> Option<&str>`
 
@@ -1222,6 +1222,7 @@ A site's artifact as a host mounts it.
 * `earlier(self, dirs: impl IntoIterator<Item = PathBuf>) -> Self`: earlier versions of the site on disk. A file with a hashed name that one of the site's static roots lacks is served from the same route in theirs, so a page an earlier version rendered still loads its modules. A name with no hash is never served from them.
 * At `build` a mount is refused with `HostError::Mount` when its configuration has no `[site]` or names another site, when its prefix is already served, when it carries engine-owned rows without `allow_engine` or when its bundle carries a server module.
 * A mount is also refused when the site no longer fits the shell contract it was built against. The site's build records that contract at `SHELL_BUILT_FILE`, `generated/shell.built.json` under its app. Every store key it records has to be in the shell's own `generated/shell.json` with the same type. Every framework it records has to be at the same version. The refusal names the key or the framework and both values. A site or a shell with no contract on disk mounts unchecked and its report row says so. `SHELL_FILE` is `generated/shell.json`. A packed site carries the first and a packed shell the second.
+* A site's root page is `<at>/`, mounted or running alone. `<at>` answers `308 Permanent Redirect` to `<at>/` with the query kept. Its deeper routes are `<at>/<path>` as written.
 * A mounted site's routes and intercepts are nested under the shell's `routes/layout.tsx#default`. When the shell has none, they are nested under the document. Their ids are renumbered.
 * Its sources, actions, components and handlers join the shell's tables. Its contract is merged.
 * Its clients register under `<name>:<client>` with their bearer keys.

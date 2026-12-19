@@ -62,7 +62,7 @@ fn a_shell_fetches_a_version_its_cache_lacks_from_the_store_it_names() {
   let host = host(&root).unwrap();
   assert!(root.join("sites/billing/1.0.0/config").is_dir(), "installed under the root");
   assert_eq!(host.report().sites[0].version, "1.0.0");
-  assert!(host.report().app.routes.iter().any(|r| r.0 == "/billing"));
+  assert!(host.report().app.routes.iter().any(|r| r.0 == "/billing/"));
 
   std::fs::remove_dir_all(root.join("archives")).unwrap();
   host.reload_sites().unwrap();
@@ -170,7 +170,7 @@ mod http {
     let fetched = fetch_missing(&config, &store).unwrap();
     assert_eq!(fetched[0].version, "1.0.0");
     let host = snapfire_fsr_sites::mount_all_with(Host::from_config(config).unwrap(), &store).unwrap().build().unwrap();
-    assert!(host.report().app.routes.iter().any(|r| r.0 == "/billing"));
+    assert!(host.report().app.routes.iter().any(|r| r.0 == "/billing/"));
   }
 
   #[test]
