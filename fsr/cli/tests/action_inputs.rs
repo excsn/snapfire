@@ -145,3 +145,39 @@ fn a_local_type_a_field_names_is_checked_at_its_path() {
   assert!(err.message.contains("qty"), "{}", err.message);
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+const INLINE_NESTED: &str = "export const pay = action<{ lines: { sku: string; qty: number; dims?: { kg: number } }[]; ship?: { city: string } }>(async ({ input }) => {\n  return input.lines[0].qty;\n});\n";
+
+fn shipment(qty: Value, dims: Option<Value>, city: Option<Value>) -> Value {
+  let mut line = vec![("sku", Value::str("a-1")), ("qty", qty)];
+  if let Some(kg) = dims {
+    line.push(("dims", payment(&[("kg", kg)])));
+  }
+  let mut fields = vec![("lines", Value::seq(vec![payment(&line)]))];
+  if let Some(city) = city {
+    fields.push(("ship", payment(&[("city", city)])));
+  }
+  payment(&fields)
+}
+
+#[test]
+fn an_object_type_written_inline_in_a_field_is_checked_at_its_path() {
+  let root = project(INLINE_NESTED);
+  let host = boot(&root);
+  let runtime = tokio::runtime::Runtime::new().unwrap();
+  let call = |input: Value| runtime.block_on(host.call_action("pay.pay", SessionCell::default(), input));
+  let answered = call(shipment(Value::F64(2.0), Some(Value::F64(1.5)), Some(Value::str("Oslo"))));
+  assert_eq!(answered.as_ref().ok(), Some(&Value::F64(2.0)), "{answered:?}");
+  assert_eq!(call(shipment(Value::F64(2.0), None, None)).ok(), Some(Value::F64(2.0)), "the optional fields may be absent");
+  for (case, input, path) in [
+    ("a wrong type in an inline array element", shipment(Value::str("two"), None, None), "qty"),
+    ("a wrong type in an inline object nested in another", shipment(Value::F64(2.0), Some(Value::str("heavy")), None), "kg"),
+    ("a wrong type under an optional inline field", shipment(Value::F64(2.0), None, Some(Value::F64(7.0))), "city"),
+    ("a missing field in an inline array element", payment(&[("lines", Value::seq(vec![payment(&[("sku", Value::str("a-1"))])]))]), "qty"),
+  ] {
+    let err = call(input).err().unwrap_or_else(|| panic!("the action took {case}"));
+    assert_eq!(err.kind, FailureKind::Invalid, "{case}: {}", err.message);
+    assert!(err.message.contains(path), "{case} names `{path}`: {}", err.message);
+  }
+  std::fs::remove_dir_all(&root).unwrap();
+}

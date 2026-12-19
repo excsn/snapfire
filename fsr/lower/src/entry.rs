@@ -149,7 +149,7 @@ pub(crate) fn lower_actions_in(parsed: &Parsed, defaults: &SessionDefaults, reso
       }
       _ => continue,
     };
-    let (input, input_type) = read_input(parsed, input)?;
+    let (input, input_type) = read_input(parsed, input, name)?;
     let mut lowerer = Lowerer::new(parsed, defaults).resolved(resolved);
     lowerer.extends = true;
     lowerer.redirects = true;
@@ -175,7 +175,7 @@ pub(crate) fn lower_handlers_in(parsed: &Parsed, defaults: &SessionDefaults, res
       Exported::Value(value) => return Err((parsed.residue(value.span(), format!("`{name}` must be a function or an `action(...)`")).into(), None)),
       Exported::Other(span) => return Err((parsed.residue(span, format!("`{name}` must be a function or an `action(...)`")).into(), None)),
     };
-    let (input, input_type) = read_input(parsed, input)?;
+    let (input, input_type) = read_input(parsed, input, name)?;
     let mut lowerer = Lowerer::new(parsed, defaults).resolved(resolved);
     lowerer.extends = true;
     lowerer.redirects = true;
@@ -265,8 +265,8 @@ pub(crate) fn action_input<'a>(call: &'a js::CallExpression<'a>, first: Option<P
 }
 
 /// The input an action's type names: a contract name or a type written in the module that the build names in the contract.
-fn read_input(parsed: &Parsed, ty: Option<&js::TSType>) -> Result<(Option<String>, Option<crate::schema::InputType>), Unresolved> {
-  match ty.map(|ty| crate::schema::action_input(parsed, ty)).transpose().map_err(|r| (r.into(), None))?.flatten() {
+fn read_input(parsed: &Parsed, ty: Option<&js::TSType>, export: &str) -> Result<(Option<String>, Option<crate::schema::InputType>), Unresolved> {
+  match ty.map(|ty| crate::schema::action_input(parsed, ty, export)).transpose().map_err(|r| (r.into(), None))?.flatten() {
     None => Ok((None, None)),
     Some(crate::schema::ActionInput::Named(name)) => Ok((Some(name), None)),
     Some(crate::schema::ActionInput::Declared(written)) => Ok((None, Some(written))),

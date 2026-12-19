@@ -141,17 +141,18 @@ fn local_type<'p, 'a>(parsed: &'p Parsed<'a>, name: &str) -> Option<LocalType<'p
 const ALIAS_DEPTH: usize = 16;
 
 /// The input type an action's type argument or `ActionCtx<T>` writes. A name the module does not declare is the contract's. An object type written inline is read here as a schema interface is. So is a type alias or an interface the module declares. `None` for a qualified name and for `void`, `undefined`, `unknown` or `any`, which leave the input unchecked.
-pub(crate) fn action_input(parsed: &Parsed, ty: &js::TSType) -> Result<Option<ActionInput>, Residue> {
-  action_input_at(parsed, ty, 0)
+pub(crate) fn action_input(parsed: &Parsed, ty: &js::TSType, export: &str) -> Result<Option<ActionInput>, Residue> {
+  action_input_at(parsed, ty, &format!("{}Input", pascal(export)), 0)
 }
 
-fn action_input_at(parsed: &Parsed, ty: &js::TSType, depth: usize) -> Result<Option<ActionInput>, Residue> {
+fn action_input_at(parsed: &Parsed, ty: &js::TSType, owner: &str, depth: usize) -> Result<Option<ActionInput>, Residue> {
   if depth > ALIAS_DEPTH {
     return Err(parsed.residue(ty.span(), "an action input reached through too many type aliases"));
   }
-  let declared = match ty {
-    js::TSType::TSParenthesizedType(p) => return action_input_at(parsed, &p.type_annotation, depth),
-    js::TSType::TSTypeLiteral(lit) => TypeDef::record(fields(parsed, &lit.members)?),
+  let mut locals = Vec::new();
+  let def = match ty {
+    js::TSType::TSParenthesizedType(p) => return action_input_at(parsed, &p.type_annotation, owner, depth),
+    js::TSType::TSTypeLiteral(lit) => TypeDef::record(input_fields(parsed, &lit.members, owner, &mut locals, depth)?),
     js::TSType::TSTypeReference(r) => {
       let js::TSTypeName::IdentifierReference(id) = &r.type_name else { return Ok(None) };
       match local_type(parsed, id.name.as_str()) {
@@ -161,7 +162,7 @@ fn action_input_at(parsed: &Parsed, ty: &js::TSType, depth: usize) -> Result<Opt
           if alias.type_parameters.is_some() {
             return Err(parsed.residue(alias.span, "a generic type alias as an action input"));
           }
-          return action_input_at(parsed, &alias.type_annotation, depth + 1);
+          return action_input_at(parsed, &alias.type_annotation, owner, depth + 1);
         }
         Some(LocalType::Interface(interface)) => {
           if !interface.extends.is_empty() {
@@ -170,28 +171,68 @@ fn action_input_at(parsed: &Parsed, ty: &js::TSType, depth: usize) -> Result<Opt
           if interface.type_parameters.is_some() {
             return Err(parsed.residue(interface.span, "a generic action input interface"));
           }
-          TypeDef::record(fields(parsed, &interface.body.body)?)
+          TypeDef::record(input_fields(parsed, &interface.body.body, owner, &mut locals, depth)?)
         }
       }
     }
     js::TSType::TSVoidKeyword(_) | js::TSType::TSUndefinedKeyword(_) | js::TSType::TSUnknownKeyword(_) | js::TSType::TSAnyKeyword(_) => return Ok(None),
     other => return Err(parsed.residue(other.span(), "an action input that is not an object type; write `{ ... }`, an interface or a type alias of one")),
   };
-  let mut locals = Vec::new();
-  let def = localise_def(parsed, declared, &mut locals, depth)?;
   Ok(Some(ActionInput::Declared(InputType { def, locals })))
 }
 
-/// `def` with every type it names that the module declares read into `locals`.
-fn localise_def(parsed: &Parsed, def: TypeDef, locals: &mut Vec<SchemaType>, depth: usize) -> Result<TypeDef, Residue> {
-  Ok(match def {
-    TypeDef::Record { mut fields, open } => {
-      for field in &mut fields {
-        field.ty = localise(parsed, std::mem::replace(&mut field.ty, Type::Null), locals, depth)?;
-      }
-      TypeDef::Record { fields, open }
+/// `field` with its first letter raised.
+fn pascal(field: &str) -> String {
+  let mut chars = field.chars();
+  chars.next().map(|first| first.to_ascii_uppercase().to_string() + chars.as_str()).unwrap_or_default()
+}
+
+/// The fields of an action input record named `owner`, read as `fields` reads a schema's. An object type written inline in a field is read into `locals` as `<owner><Field>`. A type the module declares that a field names is read into `locals` under its own name.
+fn input_fields(parsed: &Parsed, members: &[js::TSSignature], owner: &str, locals: &mut Vec<SchemaType>, depth: usize) -> Result<Vec<Field>, Residue> {
+  let mut out = Vec::new();
+  for member in members {
+    let js::TSSignature::TSPropertySignature(prop) = member else {
+      return Err(parsed.residue(member.span(), "a method or index signature in an action input"));
+    };
+    let (js::PropertyKey::StaticIdentifier(key), false) = (&prop.key, prop.key.is_computed()) else {
+      return Err(parsed.residue(prop.key.span(), "a computed property name in an action input"));
+    };
+    let ann = prop.type_annotation.as_ref().ok_or_else(|| parsed.residue(prop.span, "an action input field without a type"))?;
+    let mut ty = input_field_type(parsed, &ann.type_annotation, &format!("{owner}{}", pascal(&key.name)), None, locals, depth)?;
+    if prop.optional && !matches!(ty, Type::Optional(_)) {
+      ty = Type::optional(ty);
     }
-    union => union,
+    out.push(Field::new(key.name.to_string(), ty));
+  }
+  Ok(out)
+}
+
+/// The type of an action input field. An object type written inline, under any lists, maps or `| null`, is read into `locals` as `name`. `expanding` is the type alias whose body this is, which may give its name to that object type.
+fn input_field_type(parsed: &Parsed, ty: &js::TSType, name: &str, expanding: Option<&str>, locals: &mut Vec<SchemaType>, depth: usize) -> Result<Type, Residue> {
+  let inner = |ty: &js::TSType, locals: &mut Vec<SchemaType>| input_field_type(parsed, ty, name, expanding, locals, depth);
+  Ok(match ty {
+    js::TSType::TSParenthesizedType(p) => inner(&p.type_annotation, locals)?,
+    js::TSType::TSArrayType(a) => Type::list(inner(&a.element_type, locals)?),
+    js::TSType::TSTypeReference(r) if matches!(&r.type_name, js::TSTypeName::IdentifierReference(id) if id.name.as_str() == "Array") && r.type_arguments.as_ref().is_some_and(|a| a.params.len() == 1) => {
+      Type::list(inner(&r.type_arguments.as_ref().expect("one argument").params[0], locals)?)
+    }
+    js::TSType::TSTypeReference(r) if matches!(&r.type_name, js::TSTypeName::IdentifierReference(id) if id.name.as_str() == "Record") && r.type_arguments.as_ref().is_some_and(|a| a.params.len() == 2 && matches!(a.params[0], js::TSType::TSStringKeyword(_))) => {
+      Type::map(inner(&r.type_arguments.as_ref().expect("two arguments").params[1], locals)?)
+    }
+    js::TSType::TSUnionType(union) if union.types.iter().any(nullish) && union.types.iter().filter(|arm| !nullish(arm)).count() == 1 => {
+      let arm = union.types.iter().find(|arm| !nullish(arm)).expect("one arm");
+      Type::optional(inner(arm, locals)?)
+    }
+    js::TSType::TSTypeLiteral(lit) => {
+      if locals.iter().any(|t| t.name == name) || (local_type(parsed, name).is_some() && expanding != Some(name)) {
+        return Err(parsed.residue(lit.span, format!("the object type written here is named `{name}`, which the module declares already; declare it under another name and name it here")));
+      }
+      let at = locals.len();
+      locals.push(SchemaType { name: name.to_owned(), def: TypeDef::record(Vec::new()) });
+      locals[at].def = TypeDef::record(input_fields(parsed, &lit.members, name, locals, depth)?);
+      Type::Named(name.to_owned())
+    }
+    other => localise(parsed, ts_type(parsed, other)?, locals, depth)?,
   })
 }
 
@@ -214,7 +255,8 @@ fn local_named(parsed: &Parsed, name: String, local: LocalType, locals: &mut Vec
   if depth > ALIAS_DEPTH {
     return Err(parsed.residue(parsed.module().span, format!("`{name}` is reached through too many type aliases")));
   }
-  let read = match local {
+  let at = locals.len();
+  match local {
     LocalType::Interface(interface) => {
       if !interface.extends.is_empty() {
         return Err(parsed.residue(interface.span, "`extends` on an interface an action input names"));
@@ -222,14 +264,18 @@ fn local_named(parsed: &Parsed, name: String, local: LocalType, locals: &mut Vec
       if interface.type_parameters.is_some() {
         return Err(parsed.residue(interface.span, "a generic interface an action input names"));
       }
-      TypeDef::record(fields(parsed, &interface.body.body)?)
+      locals.push(SchemaType { name: name.clone(), def: TypeDef::record(Vec::new()) });
+      locals[at].def = TypeDef::record(input_fields(parsed, &interface.body.body, &name, locals, depth + 1)?);
     }
     LocalType::Alias(alias) => {
       if alias.type_parameters.is_some() {
         return Err(parsed.residue(alias.span, "a generic type alias an action input names"));
       }
       match &alias.type_annotation {
-        js::TSType::TSTypeLiteral(lit) => TypeDef::record(fields(parsed, &lit.members)?),
+        js::TSType::TSTypeLiteral(lit) => {
+          locals.push(SchemaType { name: name.clone(), def: TypeDef::record(Vec::new()) });
+          locals[at].def = TypeDef::record(input_fields(parsed, &lit.members, &name, locals, depth + 1)?);
+        }
         js::TSType::TSUnionType(union) if union.types.iter().all(|arm| matches!(arm, js::TSType::TSLiteralType(lit) if matches!(lit.literal, js::TSLiteral::StringLiteral(_)))) => {
           let variants = union.types.iter().filter_map(|arm| match arm {
             js::TSType::TSLiteralType(lit) => match &lit.literal {
@@ -238,18 +284,12 @@ fn local_named(parsed: &Parsed, name: String, local: LocalType, locals: &mut Vec
             },
             _ => None,
           });
-          TypeDef::Union { variants: variants.collect() }
+          locals.push(SchemaType { name: name.clone(), def: TypeDef::Union { variants: variants.collect() } });
         }
-        other => {
-          let ty = ts_type(parsed, other)?;
-          return localise(parsed, ty, locals, depth + 1);
-        }
+        other => return input_field_type(parsed, other, &name, Some(&name), locals, depth + 1),
       }
     }
-  };
-  let at = locals.len();
-  locals.push(SchemaType { name: name.clone(), def: TypeDef::record(Vec::new()) });
-  locals[at].def = localise_def(parsed, read, locals, depth + 1)?;
+  }
   Ok(Type::Named(name))
 }
 

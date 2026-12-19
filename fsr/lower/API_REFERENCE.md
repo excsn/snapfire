@@ -278,6 +278,7 @@ Where a module written from a file in another language came from.
 
 * `pub struct InputType { pub def: TypeDef, pub locals: Vec<SchemaType> }`. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
 * `def` is an action input the module writes itself. `locals` holds each type the module declares that a field of `def` reaches, through lists, maps, optional fields and other local types, under its declared name.
+* `locals` also holds each object type written inline in a field, nested ones included, named `<owner><Field>`: the name of the type holding it and the field with its first letter raised. A field of the input itself has `<Export>Input` as its owner, so `lines` of `pay` is `PayInputLines`. A name the module already declares is refused.
 * A type alias of a list, a map or a contract name is replaced by what it stands for and is not in `locals`.
 
 ## 3. Component Sets
