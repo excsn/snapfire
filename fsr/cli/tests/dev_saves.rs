@@ -62,10 +62,11 @@ fn slow_snapfirec(scratch: &Scratch, path: &str) -> PathBuf {
   dir
 }
 
-/// Waits up to five seconds for `fsr dev` to have started `builds` builds after the first.
+/// Waits for `fsr dev` to have started `builds` builds after the first, failing after a minute.
 fn await_build(log: &Path, builds: usize) {
-  let until = Instant::now() + Duration::from_secs(5);
-  while std::fs::read_to_string(log).unwrap_or_default().matches("dev: changed").count() < builds && Instant::now() < until {
+  let until = Instant::now() + Duration::from_secs(60);
+  while std::fs::read_to_string(log).unwrap_or_default().matches("dev: changed").count() < builds {
+    assert!(Instant::now() < until, "fsr dev never started build {builds}:\n{}", std::fs::read_to_string(log).unwrap_or_default());
     std::thread::sleep(Duration::from_millis(5));
   }
 }
@@ -105,7 +106,7 @@ fn every_save_of_one_file_is_built_when_each_lands_during_the_previous_build() {
     save(&root, version);
   }
 
-  let until = Instant::now() + Duration::from_secs(10);
+  let until = Instant::now() + Duration::from_secs(60);
   let mut last = None;
   while Instant::now() < until {
     last = body(port);
