@@ -98,7 +98,7 @@ Passkeys in a JSON file `{ "credentials": [...] }`.
 
 * `pub fn new(path: impl Into<PathBuf>) -> Self`
 * The file is read on every call. A missing file holds no credentials.
-* `save` writes the whole file to `path` with its extension set to `json.writing`, then renames it over `path`, under a lock held in this process.
+* `save` creates the directory of `path` when it is missing. It writes the whole file to `path` with its extension set to `json.writing`, then renames it over `path`, under a lock held in this process.
 * Two processes writing one file lose each other's writes.
 
 ## 3. The Ceremony's Checks

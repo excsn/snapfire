@@ -264,3 +264,17 @@ fn a_file_store_keeps_passkeys_across_instances() {
   assert_eq!(saved["credentials"][0]["sign_count"], 1, "the counter moved on disk");
   std::fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn a_file_store_creates_its_directory_on_first_save() {
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-passkeys-dir-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&root);
+  let path = root.join("data").join("passkeys").join("passkeys.json");
+  let mut authenticator = Authenticator::new();
+  let provider = passkeys(Arc::new(FilePasskeys::new(&path)));
+  let (_, data, state) = present(block_on(provider.begin(Start::enrol("/", ada()))).unwrap());
+  assert!(matches!(block_on(provider.advance(authenticator.create(&data), state)), Ok(Next::Complete(_))), "the first enrolment saves");
+  let saved: Json = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+  assert_eq!(saved["credentials"].as_array().map(Vec::len), Some(1));
+  std::fs::remove_dir_all(&root).unwrap();
+}

@@ -116,6 +116,9 @@ impl PasskeyStore for FilePasskeys {
       upsert(&mut file.credentials, credential);
       let text = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
       let fresh = self.path.with_extension("json.writing");
+      if let Some(dir) = self.path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+      }
       std::fs::write(&fresh, text).map_err(|e| format!("{}: {e}", fresh.display()))?;
       std::fs::rename(&fresh, &self.path).map_err(|e| format!("{}: {e}", self.path.display()))
     })();
