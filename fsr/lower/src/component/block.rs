@@ -395,7 +395,7 @@ pub(super) fn block_to_expr_inner(lowerer: &mut Lowerer<'_>, stmts: &[&js::State
     }
     js::Statement::ExpressionStatement(stmt) if matches!(&stmt.expression, js::Expression::CallExpression(_)) && {
       let depth = lowerer.scope.len();
-      let probed = lowerer.expr(&stmt.expression).map(|e| writes_store(&e) || (lowerer.reaches(Reach::Terminal) && effectful(&e))).unwrap_or(false);
+      let probed = lowerer.expr(&stmt.expression).map(|e| writes_store(&e) || (lowerer.reaches(Reach::Terminal) && effectful(lowerer, &e))).unwrap_or(false);
       lowerer.scope.truncate(depth);
       probed
     } => {
@@ -434,13 +434,18 @@ pub(super) fn writes_a_cell(lowerer: &Lowerer<'_>, expr: &js::Expression) -> boo
   }
 }
 
-/// Whether evaluating `expr` does something besides answer: it emits, issues an act, writes a cell or the store, writes the session or calls an extension that reaches the process or runs later.
-pub(super) fn effectful(expr: &Expr) -> bool {
+/// Whether evaluating `expr` does something besides answer: it emits, issues an act, writes a cell or the store, writes the session or calls an extension that reaches the process or runs later. In a terminal page a call to a `body` extension such as `file.write` counts too, since it reaches the machine the page runs on.
+pub(super) fn effectful(lowerer: &Lowerer<'_>, expr: &Expr) -> bool {
+  let terminal = lowerer.reaches(Reach::Terminal);
   let mut found = false;
   expr.visit(&mut |e| {
     found |= match e {
       Expr::Builtin { name: Builtin::Emit | Builtin::SetState, .. } | Expr::WriteCell(..) | Expr::WriteStore(..) => true,
-      Expr::Ext { module, name, .. } => matches!(snapfire_fsr_ir::standard_reach(module, name), Some(Reach::Process | Reach::Later)),
+      Expr::Ext { module, name, .. } => match snapfire_fsr_ir::standard_reach(module, name) {
+        Some(Reach::Process | Reach::Later) => true,
+        Some(Reach::Body) => terminal,
+        _ => false,
+      },
       Expr::Block(body) => acts(body),
       _ => false,
     };

@@ -197,3 +197,7 @@ required-features = ["test"]
 [[test]]
 name = "sites"
 required-features = ["web"]
+
+[[test]]
+name = "terminal_file_writes"
+required-features = ["terminal"]

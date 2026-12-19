@@ -1125,7 +1125,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
               return self.store_call(store_call, call, walk);
             }
             let lowered = self.lowerer.expr(e)?;
-            if effectful(&lowered) || calls_a_value(&lowered) || writes_back(&lowered) || (self.lowerer.reaches(Reach::Later) && !self.lowerer.cells.is_empty() && touches_cells(&lowered)) {
+            if effectful(&self.lowerer, &lowered) || calls_a_value(&lowered) || writes_back(&lowered) || (self.lowerer.reaches(Reach::Later) && !self.lowerer.cells.is_empty() && touches_cells(&lowered)) {
               walk.effect(Stmt::Expr(lowered));
               return Ok(());
             }
@@ -1154,7 +1154,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
             }
             let unbound = self.lowerer.unbound.clone();
             match self.lowerer.expr(e) {
-              Ok(lowered) if effectful(&lowered) || writes_back(&lowered) || calls_a_value(&lowered) => {
+              Ok(lowered) if effectful(&self.lowerer, &lowered) || writes_back(&lowered) || calls_a_value(&lowered) => {
                 walk.effect(Stmt::Expr(lowered));
                 return Ok(());
               }
@@ -1209,7 +1209,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
       js::Expression::ChainExpression(_) => {
         let unbound = self.lowerer.unbound.clone();
         match self.lowerer.expr(e) {
-          Ok(lowered) if effectful(&lowered) || writes_back(&lowered) || calls_a_value(&lowered) => {
+          Ok(lowered) if effectful(&self.lowerer, &lowered) || writes_back(&lowered) || calls_a_value(&lowered) => {
             walk.effect(Stmt::Expr(lowered));
             Ok(())
           }
