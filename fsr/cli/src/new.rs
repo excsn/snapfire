@@ -217,7 +217,7 @@ pub fn create(root: &Path, options: NewOptions) -> Result<Created, BuildError> {
   // A site runs alone beside a shell during development, so it takes another
   // port. Its `[cache]` is the shell's once mounted.
   let (scope, home, port, cache) = match &site_scope {
-    Some((site_name, at)) => (site_name.clone(), at.clone(), "3001", ""),
+    Some((site_name, at)) => (site_name.clone(), format!("{at}/"), "3001", ""),
     None => ("shell".to_owned(), "/".to_owned(), "3000", CACHE),
   };
   for (path, contents) in TEMPLATE {

@@ -143,10 +143,10 @@ fn a_site_scaffold_keeps_its_styles_and_links_inside_its_prefix() {
     assert!(rule.starts_with('{') || rule.contains(".docs"), "an unscoped rule: {rule}");
   }
   let layout = std::fs::read_to_string(root.join("app/routes/layout.tsx")).unwrap();
-  assert!(layout.contains("className=\"docs\"") && layout.contains("href=\"/docs\""), "{layout}");
+  assert!(layout.contains("className=\"docs\"") && layout.contains("href=\"/docs/\""), "{layout}");
   for page in ["not-found.tsx", "error.tsx"] {
     let text = std::fs::read_to_string(root.join("app/routes").join(page)).unwrap();
-    assert!(text.contains("href=\"/docs\"") && !text.contains("href=\"/\""), "{page}: {text}");
+    assert!(text.contains("href=\"/docs/\"") && !text.contains("href=\"/\""), "{page}: {text}");
   }
   let toml = std::fs::read_to_string(root.join("config/app.toml")).unwrap();
   assert!(toml.contains("127.0.0.1:3001") && !toml.contains("[cache]"), "{toml}");
