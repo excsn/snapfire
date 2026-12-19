@@ -304,7 +304,7 @@ The two forms are not interchangeable. A prop is a slot only because `slots/<nam
 
 ## Writing Actions
 
-`actions.ts` exports constants built with `action`. The type argument names the input type. The file sits beside a `page.tsx` or in a slot, since an action is named for its page's route id; one anywhere else under `routes/` stops the build.
+`actions.ts` exports constants built with `action`. The input type is given by the type argument or by `ActionCtx<T>` on the body's parameter. The file sits beside a `page.tsx` or in a slot, since an action is named for its page's route id; one anywhere else under `routes/` stops the build.
 
 ```ts
 import { action, fail } from "@snapfire/fsr/host";
@@ -318,7 +318,7 @@ export const addToCart = action<AddToCart>(async ({ input, session }) => {
 });
 ```
 
-The input type must be declared under `schemas/`; the host checks a submitted value against it before the body runs.
+The input type is an interface under `schemas/` or a type written in `actions.ts` itself: inline as `action<{ id: string }>` or as a type alias or an interface declared in that file. The host checks a submitted value against it before the body runs. A type written in the file is named in the contract after the action, so `cart.addToCart` takes `CartAddToCartInput`. A type the file declares that a field names, such as `Line` in `lines: Line[]`, is named after the route as `CartLine`. A name declared nowhere in the file or under `schemas/` stops the build with `UnknownInput`.
 
 A plain form can post an action too: `<form method="post" action="/_sf/action/cart.addToCart">` with a hidden `_csrf` input holding the `csrf_token` prop a page or layout receives. The host verifies the token, hands the fields to the action as strings and answers 303 back to the page that posted. The token exists once the session is signed in or for every session with `csrf = "always"` under `[session]`, which a form anonymous visitors post needs.
 
