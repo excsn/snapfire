@@ -38,8 +38,10 @@ pub enum Target {
 #[non_exhaustive]
 pub struct Mock {
   pub session: Vec<(String, Expr)>,
-  /// `(service, method, lambda)`; a value that is not a function is a lambda of no parameters.
+  /// `(service, method, lambda)`: a method an arrow function answers, reading the test's bindings when it is called.
   pub services: Vec<(String, String, Expr)>,
+  /// `(service, method, value)`: a method a value answers, evaluated when the `ctx(...)` is.
+  pub values: Vec<(String, String, Expr)>,
   /// `(service, method, name)`: a method a mock function answers, by the name the test gave it.
   pub mock_fns: Vec<(String, String, String)>,
   pub input: Option<Expr>,
@@ -1266,11 +1268,10 @@ let m = m_expr.as_member_expression().expect("matched as a member");
                 mock.mock_fns.push((name.clone(), method_name, fn_name));
                 continue;
               }
-              let lambda = match body.expect("a body when no mock function is named") {
-                js::Expression::ArrowFunctionExpression(arrow) => self.lowerer.lambda(arrow)?,
-                other => Expr::Lambda { params: Vec::new(), body: Box::new(self.lowerer.expr(other)?) },
-              };
-              mock.services.push((name.clone(), method_name, lambda));
+              match body.expect("a body when no mock function is named") {
+                js::Expression::ArrowFunctionExpression(arrow) => mock.services.push((name.clone(), method_name, self.lowerer.lambda(arrow)?)),
+                other => mock.values.push((name.clone(), method_name, self.lowerer.expr(other)?)),
+              }
             }
           }
         }

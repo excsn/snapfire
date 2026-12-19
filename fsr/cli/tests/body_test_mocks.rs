@@ -114,3 +114,18 @@ test(\"anything does not stand for an absent field\", async () => {{\n  const c 
   assert!(shown.contains("anything against an absent field, null and a value ... ok"), "{shown}");
   assert!(shown.contains("anything does not stand for an absent field ... FAILED"), "{shown}");
 }
+
+#[test]
+fn a_function_stub_reads_a_let_as_it_stands_when_called_and_a_value_stub_as_it_stood_at_ctx() {
+  let spec = format!(
+    "{HEAD}let name: string;\nlet c: ReturnType<typeof ctx>;\nconst getProduct = fn();\n\n\
+beforeEach(() => {{\n  name = \"coat\";\n  getProduct.mockImplementation(() => ({{ id: \"1\", name }}));\n}});\n\n\
+test(\"a function stub reads the let reassigned after ctx\", async () => {{\n  const d = ctx({{ services: {{ shop: {{ getProduct: () => ({{ id: \"1\", name }}) }} }} }});\n  name = \"hat\";\n  const data = await load(d);\n  expect(data.name).toEqual(\"hat\");\n}});\n\n\
+test(\"a value stub keeps the let as it stood at ctx\", async () => {{\n  const d = ctx({{ services: {{ shop: {{ getProduct: {{ id: \"1\", name }} }} }} }});\n  name = \"hat\";\n  const data = await load(d);\n  expect(data.name).toEqual(\"coat\");\n}});\n\n\
+test(\"a mock function's implementation reads the let reassigned after it was given\", async () => {{\n  const d = ctx({{ services: {{ shop: {{ getProduct }} }} }});\n  name = \"scarf\";\n  const data = await load(d);\n  expect(data.name).toEqual(\"scarf\");\n}});\n\n\
+describe(\"a ctx a hook built\", () => {{\n  beforeEach(() => {{\n    c = ctx({{ services: {{ shop: {{ getProduct: () => ({{ id: \"1\", name }}) }} }} }});\n  }});\n\n  test(\"its function stub reads the let the test reassigned\", async () => {{\n    name = \"glove\";\n    const data = await load(c);\n    expect(data.name).toEqual(\"glove\");\n  }});\n}});\n"
+  );
+  let spec = spec.replace("import { ctx, expect, fn, test }", "import { beforeEach, ctx, describe, expect, fn, test }");
+  let summary = run(&spec).unwrap();
+  assert_eq!((summary.passed, summary.failed), (4, 0), "{summary}");
+}

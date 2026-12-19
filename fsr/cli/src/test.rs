@@ -325,22 +325,14 @@ impl Targets {
 #[derive(Debug, Clone)]
 enum Resolved {
   Returns(Value),
-  Calls(Stub),
+  Calls(Expr),
   Fails(Value),
 }
 
-/// A lambda a stub answers with and the names the test had bound where it was written, which its body may read.
-#[derive(Debug, Clone)]
-struct Stub {
-  lambda: Expr,
-  scope: Vec<(String, Value)>,
-}
-
-impl Stub {
-  async fn answer(&self, interpreter: &Interpreter, args: Value) -> Result<Value, Fail> {
-    let call = Expr::ApplyOf(Box::new(self.lambda.clone()), Box::new(Expr::Folded(Value::seq(vec![args]))));
-    interpreter.evaluate(&call, self.scope.clone()).await
-  }
+/// `lambda` applied to a call's arguments over `scope`, the test's bindings as they stand when the run that made the call started.
+async fn apply_stub(interpreter: &Interpreter, lambda: &Expr, scope: Vec<(String, Value)>, args: Value) -> Result<Value, Fail> {
+  let call = Expr::ApplyOf(Box::new(lambda.clone()), Box::new(Expr::Folded(Value::seq(vec![args]))));
+  interpreter.evaluate(&call, scope).await
 }
 
 /// A mock function: what it answers and what it has been called with.
@@ -356,7 +348,8 @@ struct MockFn {
 type Fns = Arc<Mutex<HashMap<String, MockFn>>>;
 
 enum Method {
-  Lambda(Stub),
+  Lambda(Expr),
+  Value(Value),
   Fn(String),
 }
 
@@ -366,6 +359,8 @@ struct LambdaTransport {
   calls: Mutex<Vec<Value>>,
   interpreter: Interpreter,
   fns: Fns,
+  /// The test's bindings, set as each run against this ctx starts.
+  scope: Mutex<Vec<(String, Value)>>,
 }
 
 impl Transport for LambdaTransport {
@@ -386,13 +381,18 @@ impl Transport for LambdaTransport {
         let error = ServiceError::new(FailureKind::Unavailable, &service, &method, format!("the test mocks no `{path}`"));
         Box::pin(async move { Err(error) })
       }
-      Some(Method::Lambda(stub)) => {
-        let stub = stub.clone();
-        Box::pin(async move { stub.answer(&interpreter, args).await.map_err(|fail| ServiceError::new(fail.kind, &service, &method, format!("the mock failed: {}", fail.message))) })
+      Some(Method::Value(value)) => {
+        let value = value.clone();
+        Box::pin(async move { Ok(value) })
+      }
+      Some(Method::Lambda(lambda)) => {
+        let (lambda, scope) = (lambda.clone(), self.scope.lock().clone());
+        Box::pin(async move { apply_stub(&interpreter, &lambda, scope, args).await.map_err(|fail| ServiceError::new(fail.kind, &service, &method, format!("the mock failed: {}", fail.message))) })
       }
       Some(Method::Fn(name)) => {
         let fns = self.fns.clone();
         let name = name.clone();
+        let scope = self.scope.lock().clone();
         let answer = {
           let mut table = fns.lock();
           table.get_mut(&name).map(|mock| {
@@ -407,7 +407,7 @@ impl Transport for LambdaTransport {
           let result = match answer {
             None => Ok(Value::Null),
             Some(Resolved::Returns(value)) => Ok(value),
-            Some(Resolved::Calls(stub)) => stub.answer(&interpreter, args).await.map_err(|fail| ServiceError::new(fail.kind, &service, &method, format!("the mock failed: {}", fail.message))),
+            Some(Resolved::Calls(lambda)) => apply_stub(&interpreter, &lambda, scope, args).await.map_err(|fail| ServiceError::new(fail.kind, &service, &method, format!("the mock failed: {}", fail.message))),
             Some(Resolved::Fails(value)) => Err(failure_of(&value, &service, &method)),
           };
           if let Some(mock) = fns.lock().get_mut(&name) {
@@ -506,7 +506,7 @@ impl<'a> Run<'a> {
   async fn resolve(&self, answer: &Answer) -> Result<Resolved, String> {
     Ok(match answer {
       Answer::Returns(expr) => Resolved::Returns(self.value(expr).await?),
-      Answer::Calls(lambda) => Resolved::Calls(Stub { lambda: lambda.clone(), scope: self.scope.clone() }),
+      Answer::Calls(lambda) => Resolved::Calls(lambda.clone()),
       Answer::Fails(expr) => Resolved::Fails(self.value(expr).await?),
     })
   }
@@ -534,19 +534,24 @@ impl<'a> Run<'a> {
       },
       None => None,
     };
-    for (service, method) in mock.services.iter().map(|(s, m, _)| (s, m)).chain(mock.mock_fns.iter().map(|(s, m, _)| (s, m))) {
+    let stubbed = mock.services.iter().chain(&mock.values).map(|(s, m, _)| (s, m)).chain(mock.mock_fns.iter().map(|(s, m, _)| (s, m)));
+    for (service, method) in stubbed {
       if !self.declares(service, method) {
         return Err(format!("services: the test mocks `{service}.{method}`, which the contract does not declare"));
       }
     }
     let mut methods = HashMap::new();
     for (service, method, lambda) in &mock.services {
-      methods.insert(format!("{service}.{method}"), Method::Lambda(Stub { lambda: lambda.clone(), scope: self.scope.clone() }));
+      methods.insert(format!("{service}.{method}"), Method::Lambda(lambda.clone()));
+    }
+    for (service, method, value) in &mock.values {
+      let value = self.eval(value).await.map_err(|f| format!("services.{service}.{method}: {}", f.message))?;
+      methods.insert(format!("{service}.{method}"), Method::Value(value));
     }
     for (service, method, fn_name) in &mock.mock_fns {
       methods.insert(format!("{service}.{method}"), Method::Fn(fn_name.clone()));
     }
-    let transport = Arc::new(LambdaTransport { methods, calls: Mutex::new(Vec::new()), interpreter: self.interpreter.clone(), fns: self.fns.clone() });
+    let transport = Arc::new(LambdaTransport { methods, calls: Mutex::new(Vec::new()), interpreter: self.interpreter.clone(), fns: self.fns.clone(), scope: Mutex::new(self.scope.clone()) });
     let services = Services::builder().contract((**self.contract).clone()).default_transport(transport.clone()).build();
     let handle = services.bind(identity.clone(), Arc::new(snapfire_fsr_service::NoCredentials));
     let params = self.params(&mock.params, "params").await?;
@@ -654,6 +659,7 @@ impl<'a> Run<'a> {
   async fn run(&mut self, body: &Body, ctx_name: &str, input: Option<Value>) -> Result<Result<Value, Fail>, String> {
     let mock = self.mocks.get_mut(ctx_name).ok_or_else(|| format!("`{ctx_name}` is not a ctx"))?;
     let input = input.or_else(|| mock.input.clone());
+    *mock.transport.scope.lock() = self.scope.clone();
     let outcome = self.interpreter.run(body, &mock.ctx, input).await;
     for work in mock.ctx.after.take() {
       work.await;
