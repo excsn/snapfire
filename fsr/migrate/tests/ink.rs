@@ -259,3 +259,59 @@ fn a_render_whose_props_come_from_what_renders_another_page_is_noted_and_no_page
   assert!(out.text("app/routes/picker/page.tsx").is_none() && out.text("app/routes/picker/page.loader.ts").is_none());
   assert!(report.notes.iter().any(|n| n.to_string() == "source/cli.tsx:10: `render` is called here too; `Picker` would be the page at `/picker`, but what gives it its props renders another page, so it is left to write"), "{:?}", report.notes);
 }
+
+#[test]
+fn a_top_level_statement_before_render_is_written_once_in_the_loader() {
+  let t = tree(&[
+    ("package.json", PACKAGE),
+    ("source/cli.tsx", "#!/usr/bin/env node\nimport React from \"react\";\nimport { render } from \"ink\";\nimport os from \"node:os\";\nimport path from \"node:path\";\nimport App from \"./app.js\";\n\nconst dir = process.env.NOTES_DIR ?? path.join(os.homedir(), \"notes\");\n\nrender(<App dir={dir} />);\n"),
+    ("source/app.tsx", "export default function App({ dir }: { dir: string }) {\n  return null;\n}\n"),
+  ]);
+  let (out, report) = migrate(&t);
+  assert_eq!(
+    out.text("app/routes/page.loader.ts").unwrap(),
+    "import type { Ctx } from \"@snapfire/fsr/host\";\nimport { path } from \"@snapfire/fsr/host\";\nimport { system } from \"@snapfire/fsr/terminal\";\n\nexport async function load({ params }: Ctx<\"/\">) {\n  const dir = system.env(\"NOTES_DIR\") ?? path.join(system.home(), \"notes\");\n  return { dir };\n}\n",
+    "{:?}",
+    report.notes
+  );
+}
+
+#[test]
+fn a_top_level_function_a_statement_before_render_reads_is_written_once_in_the_loader() {
+  let t = tree(&[
+    ("package.json", PACKAGE),
+    ("source/cli.tsx", "import React from 'react';\nimport {render} from 'ink';\nimport App from './app.js';\n\nfunction pick(): number {\n  return 3;\n}\n\nconst limit = pick();\n\nrender(<App limit={limit} />);\n\nfunction later(): number {\n  return limit;\n}\n"),
+    ("source/app.tsx", "export default function App({ limit }: { limit: number }) {\n  return null;\n}\n"),
+  ]);
+  let (out, report) = migrate(&t);
+  let loader = out.text("app/routes/page.loader.ts").unwrap();
+  assert_eq!(loader.matches("function pick()").count(), 1, "{loader}\n{:?}", report.notes);
+  assert_eq!(loader.matches("const limit = pick();").count(), 1, "{loader}");
+  assert!(loader.contains("  const limit = pick();\n  return { limit };\n}\n"), "{loader}");
+  assert!(!loader.contains("function later"), "{loader}");
+}
+
+#[test]
+fn a_top_level_declaration_after_render_that_the_loader_reads_is_carried_above_load() {
+  let t = tree(&[
+    ("package.json", PACKAGE),
+    ("source/cli.tsx", "import React from 'react';\nimport {render} from 'ink';\nimport App from './app.js';\n\nconst limit = pick();\n\nrender(<App limit={limit} />);\n\nfunction pick(): number {\n  return 3;\n}\n"),
+    ("source/app.tsx", "export default function App({ limit }: { limit: number }) {\n  return null;\n}\n"),
+  ]);
+  let (out, report) = migrate(&t);
+  let loader = out.text("app/routes/page.loader.ts").unwrap();
+  assert!(loader.contains("\nfunction pick(): number {\n  return 3;\n}\n\nexport async function load("), "{loader}\n{:?}", report.notes);
+  assert_eq!(loader.matches("const limit = pick();").count(), 1, "{loader}");
+}
+
+#[test]
+fn a_top_level_constant_before_render_that_a_carried_function_reads_is_carried_with_it() {
+  let t = tree(&[
+    ("package.json", PACKAGE),
+    ("source/cli.tsx", "import React from 'react';\nimport {render} from 'ink';\nimport App from './app.js';\n\nconst base = 3;\n\nrender(<App limit={twice()} />);\n\nfunction twice(): number {\n  return base * 2;\n}\n"),
+    ("source/app.tsx", "export default function App({ limit }: { limit: number }) {\n  return null;\n}\n"),
+  ]);
+  let (out, report) = migrate(&t);
+  let loader = out.text("app/routes/page.loader.ts").unwrap();
+  assert!(loader.contains("\nconst base = 3;\n\nfunction twice(): number {\n  return base * 2;\n}\n\nexport async function load({ params }: Ctx<\"/\">) {\n  return { limit: twice() };\n}\n"), "{loader}\n{:?}", report.notes);
+}

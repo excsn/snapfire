@@ -689,9 +689,10 @@ fn loader_for(tree: &Tree, moves: &BTreeMap<String, String>, aliases: &Aliases, 
   let Some(text) = tree.text(&entry.path) else { return Ok(None) };
   let allocator = Allocator::default();
   let Ok(parsed) = parse(&allocator, &entry.path, text) else { return Ok(None) };
-  let (before, params, mut names) = enclosing(&parsed, entry.call);
+  let (mut before, params, mut names) = enclosing(&parsed, entry.call);
   names.extend(value_names.iter().cloned());
-  let carried = carried_declarations(&parsed, entry.call, &mut names);
+  let carried = carried_declarations(&parsed, entry.call, &before, &mut names);
+  before.retain(|range| !carried.contains(range));
   // Another `render` among these statements is where the entry chose that page: a redirect to it.
   let mut redirects: Vec<(std::ops::Range<usize>, String)> = Vec::new();
   for other in others {
@@ -766,8 +767,8 @@ fn loader_for(tree: &Tree, moves: &BTreeMap<String, String>, aliases: &Aliases, 
 /// The statements a loader would be written from hold another page's `render`, which no loader can.
 struct HoldsRender;
 
-/// The top-level declarations of the entry that `names` read, a function, a class or a `const` or `let`, and each one those read in turn, in source order, as byte ranges of its text; what they read is added to `names`. The declaration holding the `render` call at `call` stays behind.
-fn carried_declarations(parsed: &crate::syntax::Parsed, call: Span, names: &mut Vec<String>) -> Vec<std::ops::Range<usize>> {
+/// The top-level declarations of the entry that `names` read, a function, a class or a `const` or `let`, and each one those read in turn, in source order, as byte ranges of its text; what they read is added to `names`. The declaration holding the `render` call at `call` stays behind. A declaration among `body`, the statements the loader's body is written from, stays in the body unless a declaration carried from outside it reads it, since the module cannot read a name the body declares.
+fn carried_declarations(parsed: &crate::syntax::Parsed, call: Span, body: &[std::ops::Range<usize>], names: &mut Vec<String>) -> Vec<std::ops::Range<usize>> {
   let mut declared: Vec<(Span, Vec<String>, Vec<String>)> = Vec::new();
   for item in parsed.body() {
     let decl = match item {
@@ -791,16 +792,22 @@ fn carried_declarations(parsed: &crate::syntax::Parsed, call: Span, names: &mut 
     reads.visit_declaration(decl);
     declared.push((item.span(), bound, reads.0));
   }
+  let in_body: Vec<bool> = declared.iter().map(|(span, ..)| body.contains(&parsed.range(*span))).collect();
+  let mut module_reads: Vec<String> = Vec::new();
   let mut taken = vec![false; declared.len()];
   loop {
     let mut grew = false;
     for (i, (_, bound, reads)) in declared.iter().enumerate() {
-      if !taken[i] && bound.iter().any(|name| names.contains(name)) {
+      let read_by = if in_body[i] { &module_reads } else { &*names };
+      if !taken[i] && bound.iter().any(|name| read_by.contains(name)) {
         taken[i] = true;
         grew = true;
         for read in reads {
           if !names.contains(read) {
             names.push(read.clone());
+          }
+          if !module_reads.contains(read) {
+            module_reads.push(read.clone());
           }
         }
       }
