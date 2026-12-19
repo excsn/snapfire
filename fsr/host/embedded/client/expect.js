@@ -777,7 +777,7 @@ function anyOf(type) {
         if (type === BigInt) return typeof other === "bigint";
         if (type === Symbol) return typeof other === "symbol";
         if (type === Function) return typeof other === "function";
-        if (type === Object) return typeof other === "object" && other !== null;
+        if (type === Object) return other instanceof Object;
         return typeof type === "function" && other instanceof type;
     });
 }

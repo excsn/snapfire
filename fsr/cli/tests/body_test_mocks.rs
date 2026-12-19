@@ -146,3 +146,19 @@ test(\"only declared stubs\", async () => {\n  await load(\"/\", { ctx: ctx({ se
   assert!(shown.contains("the test mocks `shop.listProducts`, which the contract does not declare"), "{shown}");
   assert!(shown.contains("the test mocks `stock.count`, which the contract does not declare"), "{shown}");
 }
+
+#[test]
+fn any_object_matches_an_array_and_an_object_and_not_null() {
+  let spec = format!(
+    "{HEAD}test(\"any(Object)\", async () => {{\n  const list = [1n, 2n];\n  const record = {{ id: \"1\" }};\n  const none = null;\n  expect(list).toEqual(expect.any(Object));\n  expect(record).toEqual(expect.any(Object));\n  expect({{ list }}).toEqual({{ list: expect.any(Object) }});\n  expect(none).not.toEqual(expect.any(Object));\n  expect(\"text\").not.toEqual(expect.any(Object));\n}});\n"
+  );
+  let summary = run(&spec).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+}
+
+#[test]
+fn a_spec_any_object_matches_an_array_and_a_function_and_not_null() {
+  let spec = "import { expect, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"any(Object)\", () => {\n  expect([1, 2]).toEqual(expect.any(Object));\n  expect({ id: \"1\" }).toEqual(expect.any(Object));\n  expect(() => 1).toEqual(expect.any(Object));\n  expect(null).not.toEqual(expect.any(Object));\n  expect(\"text\").not.toEqual(expect.any(Object));\n});\n";
+  let summary = run_file("tests/any.spec.ts", spec).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+}
