@@ -12,10 +12,16 @@ export interface Submenu {
     label: string;
     items: MenuItem[];
 }
-export type MenuItem = MenuAction | MenuSeparator | Submenu;
-/** A menu the page adds to the menu bar, between the application's menu and Edit. */
+/** A standard item the window answers itself. `agents` is the AI client setup panel, left out of an app with no tools. `help` opens the help book `[desktop] help` packages. */
+export type StandardRole = "about" | "agents" | "quit" | "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll" | "back" | "forward" | "reload" | "minimize" | "zoom" | "fullscreen" | "hide" | "hideOthers" | "showAll" | "bringAllToFront" | "closeWindow" | "services" | "help";
+export interface MenuStandard {
+    role: StandardRole;
+}
+export type MenuItem = MenuAction | MenuSeparator | Submenu | MenuStandard;
+/** One menu of the bar. `role` "help" marks the Help menu, which gets the system's search field. `role` "window" marks the Window menu. */
 export interface Menu {
     title: string;
+    role?: "help" | "window";
     items: MenuItem[];
 }
 /** A filter in the open dialog: its label and the extensions it shows, without the dot. */
@@ -102,11 +108,13 @@ export declare function showInFolder(path: string): Promise<void>;
  */
 export declare function onOpenFiles(listener: (paths: string[]) => void): () => void;
 /**
- * Puts the page's own menus in the menu bar, in place of those it set before; an empty list removes them.
- * The window refuses a shortcut it cannot read and an id used by two items.
+ * Sets the whole menu bar to `menus`, in that order. An empty list puts back the default bar.
+ * The window refuses a shortcut it cannot read, an id used by two items and a role it does not know.
  * Call it again to change a label, an enabled state or a list such as recent files.
  */
 export declare function setMenus(menus: Menu[]): Promise<void>;
+/** The default bar, the application's menu, Edit and History, in the form `setMenus` takes, to build on. */
+export declare function defaultMenus(): Promise<Menu[]>;
 /**
  * Hands `listener` the id of each of the page's menu items the user chooses.
  * Returns the function that stops listening. Outside a desktop window it never calls `listener`.

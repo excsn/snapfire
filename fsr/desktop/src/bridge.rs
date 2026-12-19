@@ -19,11 +19,12 @@ pub fn menu_script(id: &str) -> String {
   format!("window.__sfDesktop&&window.__sfDesktop.menu({id})")
 }
 
-/// A menu the page adds to the menu bar, between the application's menu and
-/// Edit.
+/// One menu of the bar, in the bar's order. `role` tells macOS which menu is
+/// Help and which is Window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppMenu {
   pub title: String,
+  pub role: Option<crate::MenuRole>,
   pub items: Vec<AppItem>,
 }
 
@@ -35,11 +36,16 @@ pub enum AppItem {
   Action { id: String, label: String, shortcut: Option<String>, enabled: bool },
   Separator,
   Submenu { label: String, items: Vec<AppItem> },
+  /// A standard item, such as About, Quit, Copy or Minimize, which the window answers itself.
+  Standard(crate::Standard),
 }
 
 fn item_of(value: &serde_json::Value) -> Result<AppItem, String> {
   if value.get("separator").and_then(serde_json::Value::as_bool) == Some(true) {
     return Ok(AppItem::Separator);
+  }
+  if let Some(role) = text_of(value, "role") {
+    return crate::Standard::named(&role).map(AppItem::Standard).ok_or_else(|| format!("desktop.setMenus: no standard item is called {role:?}"));
   }
   let label = text_of(value, "label").ok_or("desktop.setMenus: an item needs a label")?;
   if let Some(items) = value.get("items").and_then(serde_json::Value::as_array) {
@@ -56,8 +62,12 @@ fn menus_of(args: &serde_json::Value) -> Result<Vec<AppMenu>, String> {
     .iter()
     .map(|menu| {
       let title = text_of(menu, "title").ok_or("desktop.setMenus: a menu needs a title")?;
+      let role = match text_of(menu, "role") {
+        Some(role) => Some(crate::MenuRole::named(&role).ok_or_else(|| format!("desktop.setMenus: no menu role is called {role:?}"))?),
+        None => None,
+      };
       let items = menu.get("items").and_then(serde_json::Value::as_array).map_or(Ok(Vec::new()), |items| items.iter().map(item_of).collect())?;
-      Ok(AppMenu { title, items })
+      Ok(AppMenu { title, role, items })
     })
     .collect()
 }
@@ -79,7 +89,7 @@ pub fn check_menus(menus: &[AppMenu]) -> Result<(), String> {
             return Err(format!("desktop.setMenus: the shortcut {keys:?} of {id:?} cannot be read: {e}"));
           }
         }
-        AppItem::Separator => {}
+        AppItem::Separator | AppItem::Standard(_) => {}
         AppItem::Submenu { items, .. } => walk(items, ids)?,
       }
     }
@@ -90,6 +100,36 @@ pub fn check_menus(menus: &[AppMenu]) -> Result<(), String> {
     walk(&menu.items, &mut ids)?;
   }
   Ok(())
+}
+
+/// `menus` in the form the page sends to `setMenus`.
+pub fn menus_json(menus: &[AppMenu]) -> serde_json::Value {
+  fn item_json(entry: &AppItem) -> serde_json::Value {
+    match entry {
+      AppItem::Action { id, label, shortcut, enabled } => {
+        let mut value = serde_json::json!({ "id": id, "label": label, "enabled": enabled });
+        if let Some(keys) = shortcut {
+          value["shortcut"] = serde_json::Value::from(keys.as_str());
+        }
+        value
+      }
+      AppItem::Separator => serde_json::json!({ "separator": true }),
+      AppItem::Submenu { label, items } => serde_json::json!({ "label": label, "items": items.iter().map(item_json).collect::<Vec<_>>() }),
+      AppItem::Standard(standard) => serde_json::json!({ "role": standard.name() }),
+    }
+  }
+  serde_json::Value::Array(
+    menus
+      .iter()
+      .map(|menu| {
+        let mut value = serde_json::json!({ "title": menu.title, "items": menu.items.iter().map(item_json).collect::<Vec<_>>() });
+        if let Some(role) = menu.role {
+          value["role"] = serde_json::Value::from(role.name());
+        }
+        value
+      })
+      .collect(),
+  )
 }
 
 /// What the page asks the process for.
@@ -112,8 +152,10 @@ pub enum Method {
   ShowInFolder { path: String },
   /// The files the system opened with the application that no page has taken yet.
   TakeOpenedFiles,
-  /// The page's own menus, in place of those it set before.
+  /// The whole menu bar, in the page's order. No menus puts back the default bar.
   SetMenus { menus: Vec<AppMenu> },
+  /// The default bar, in the form `setMenus` takes, for the page to build on.
+  DefaultMenus,
   /// Keeps each of `paths`, a file or a folder this process can read now, readable by later launches. `create` writes an
   /// empty file first where nothing is, for a path the save dialog just returned.
   Remember { paths: Vec<String>, create: bool },
@@ -198,6 +240,7 @@ pub fn bridge_call(body: &str) -> Result<Call, (Option<u64>, String)> {
     },
     Some("takeOpenedFiles") => Method::TakeOpenedFiles,
     Some("setMenus") => Method::SetMenus { menus: menus_of(&args).map_err(|why| (Some(id), why))? },
+    Some("defaultMenus") => Method::DefaultMenus,
     Some("remember") => match texts_of(&args, "paths") {
       Some(paths) => Method::Remember { paths, create: args.get("create").and_then(serde_json::Value::as_bool).unwrap_or(false) },
       None => return Err((Some(id), "desktop.remember needs paths, a list of strings".to_owned())),
@@ -323,9 +366,10 @@ fn answered(method: Method, opened: &mut Opened, folders: Option<&crate::Folders
     Method::TakeOpenedFiles => Ok(serde_json::Value::from(opened.take())),
     Method::SetMenus { menus: wanted } => {
       check_menus(&wanted)?;
-      menus.set_app(&wanted).map_err(|e| e.0)?;
+      menus.set_bar(&wanted).map_err(|e| e.0)?;
       Ok(serde_json::Value::Null)
     }
+    Method::DefaultMenus => Ok(menus_json(&menus.default_bar())),
     Method::Remember { paths, create } => {
       let kept = kept()?;
       for path in paths.iter().map(Path::new) {

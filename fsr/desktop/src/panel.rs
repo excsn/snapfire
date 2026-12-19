@@ -118,3 +118,13 @@ pub fn copy_text(text: &str) -> Result<(), crate::Error> {
 pub fn copy_text(_text: &str) -> Result<(), crate::Error> {
   Err(crate::Error("desktop: copyText is macOS's for now".to_owned()))
 }
+
+/// Opens the system's help viewer on the app's help book, the one `CFBundleHelpBookName` names. Runs on the main
+/// thread. On another thread or off macOS it does nothing.
+pub fn show_help() {
+  #[cfg(target_os = "macos")]
+  if let Some(main) = objc2::MainThreadMarker::new() {
+    let app = objc2_app_kit::NSApplication::sharedApplication(main);
+    unsafe { app.showHelp(None) };
+  }
+}

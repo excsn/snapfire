@@ -3,7 +3,7 @@
 use parking_lot::Mutex;
 use tao::event_loop::EventLoopProxy;
 
-use crate::{Error, Shown};
+use crate::{AppItem, AppMenu, Error, Shown};
 
 /// A menu item the window answers itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,10 +14,12 @@ pub enum Command {
   Quit,
   /// Shows how an AI client starts the app's `#[tool]` tools.
   Agents,
+  /// Opens the app's help book, which `[desktop] help` packages.
+  Help,
 }
 
 impl Command {
-  pub const ALL: [Command; 5] = [Command::Back, Command::Forward, Command::Reload, Command::Quit, Command::Agents];
+  pub const ALL: [Command; 6] = [Command::Back, Command::Forward, Command::Reload, Command::Quit, Command::Agents, Command::Help];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,6 +47,8 @@ pub enum Effect {
   Close,
   /// The panel with the AI client setup.
   Agents,
+  /// The system's help viewer on the app's help book.
+  Help,
 }
 
 /// Quit closes the window as its close button does, so the work's stop runs.
@@ -55,6 +59,7 @@ pub fn effect(command: Command) -> Effect {
     Command::Reload => Effect::Reload,
     Command::Quit => Effect::Close,
     Command::Agents => Effect::Agents,
+    Command::Help => Effect::Help,
   }
 }
 
@@ -72,6 +77,8 @@ pub fn shortcut(command: Command, platform: Platform) -> Option<&'static str> {
     (Platform::Windows, Command::Quit) => None,
     (Platform::Linux, Command::Quit) => Some("Ctrl+Q"),
     (_, Command::Agents) => None,
+    (Platform::MacOs, Command::Help) => Some("Cmd+Shift+Slash"),
+    (_, Command::Help) => Some("F1"),
   }
 }
 
@@ -84,96 +91,202 @@ fn label(command: Command, platform: Platform, name: &str) -> String {
     (Command::Quit, Platform::Windows) => "Exit".to_owned(),
     (Command::Quit, Platform::Linux) => "Quit".to_owned(),
     (Command::Agents, _) => "Use with AI Agents…".to_owned(),
+    (Command::Help, _) => format!("{name} Help"),
   }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MenuSpec {
-  pub title: String,
-  pub entries: Vec<Entry>,
-}
-
+/// A standard menu item, placed by the page wherever it wants it. The window
+/// answers each one itself as a system item or one of the window's commands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Entry {
-  Command(Command),
-  /// The system's About panel, which shows the app's name, version and the
-  /// `Credits.html` or `Credits.rtf` in its `Contents/Resources`.
+pub enum Standard {
   About,
+  /// The AI client setup panel. It is left out of an app with no tools.
+  Agents,
+  Quit,
   Undo,
   Redo,
   Cut,
   Copy,
   Paste,
   SelectAll,
-  Separator,
+  Back,
+  Forward,
+  Reload,
+  Minimize,
+  Zoom,
+  Fullscreen,
+  Hide,
+  HideOthers,
+  ShowAll,
+  BringAllToFront,
+  CloseWindow,
+  Services,
+  /// The app's help book.
+  Help,
 }
 
-/// The menu bar on `platform`: the application's own menu first on macOS,
-/// with About above Quit, File first elsewhere, then Edit and History. An
-/// app with `tools` offers their AI client setup under About on macOS.
-pub fn menus(platform: Platform, name: &str, tools: bool) -> Vec<MenuSpec> {
+impl Standard {
+  pub const ALL: [Standard; 22] = [
+    Standard::About,
+    Standard::Agents,
+    Standard::Quit,
+    Standard::Undo,
+    Standard::Redo,
+    Standard::Cut,
+    Standard::Copy,
+    Standard::Paste,
+    Standard::SelectAll,
+    Standard::Back,
+    Standard::Forward,
+    Standard::Reload,
+    Standard::Minimize,
+    Standard::Zoom,
+    Standard::Fullscreen,
+    Standard::Hide,
+    Standard::HideOthers,
+    Standard::ShowAll,
+    Standard::BringAllToFront,
+    Standard::CloseWindow,
+    Standard::Services,
+    Standard::Help,
+  ];
+
+  /// The `role` the page names it by.
+  pub fn name(self) -> &'static str {
+    match self {
+      Standard::About => "about",
+      Standard::Agents => "agents",
+      Standard::Quit => "quit",
+      Standard::Undo => "undo",
+      Standard::Redo => "redo",
+      Standard::Cut => "cut",
+      Standard::Copy => "copy",
+      Standard::Paste => "paste",
+      Standard::SelectAll => "selectAll",
+      Standard::Back => "back",
+      Standard::Forward => "forward",
+      Standard::Reload => "reload",
+      Standard::Minimize => "minimize",
+      Standard::Zoom => "zoom",
+      Standard::Fullscreen => "fullscreen",
+      Standard::Hide => "hide",
+      Standard::HideOthers => "hideOthers",
+      Standard::ShowAll => "showAll",
+      Standard::BringAllToFront => "bringAllToFront",
+      Standard::CloseWindow => "closeWindow",
+      Standard::Services => "services",
+      Standard::Help => "help",
+    }
+  }
+
+  pub fn named(name: &str) -> Option<Standard> {
+    Standard::ALL.into_iter().find(|standard| standard.name() == name)
+  }
+
+  /// The window's own command behind it, for the items that are not system items.
+  pub fn command(self) -> Option<Command> {
+    match self {
+      Standard::Agents => Some(Command::Agents),
+      Standard::Quit => Some(Command::Quit),
+      Standard::Back => Some(Command::Back),
+      Standard::Forward => Some(Command::Forward),
+      Standard::Reload => Some(Command::Reload),
+      Standard::Help => Some(Command::Help),
+      _ => None,
+    }
+  }
+}
+
+/// What macOS treats a menu as: Help gets the system's search field and
+/// Window lists the open windows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuRole {
+  Help,
+  Window,
+}
+
+impl MenuRole {
+  pub fn name(self) -> &'static str {
+    match self {
+      MenuRole::Help => "help",
+      MenuRole::Window => "window",
+    }
+  }
+
+  pub fn named(name: &str) -> Option<MenuRole> {
+    [MenuRole::Help, MenuRole::Window].into_iter().find(|role| role.name() == name)
+  }
+}
+
+/// The bar the window shows until the page sets its own: the application's
+/// own menu first on macOS, with About above Quit, File first elsewhere, then
+/// Edit and History. An app with `tools` offers their AI client setup under
+/// About on macOS. A page reads it with `defaultMenus` to build on it.
+pub fn menus(platform: Platform, name: &str, tools: bool) -> Vec<AppMenu> {
+  use AppItem::{Separator, Standard as S};
   let first = match platform {
     Platform::MacOs => {
-      let mut entries = vec![Entry::About];
+      let mut items = vec![S(Standard::About)];
       if tools {
-        entries.push(Entry::Command(Command::Agents));
+        items.push(S(Standard::Agents));
       }
-      entries.extend([Entry::Separator, Entry::Command(Command::Quit)]);
-      MenuSpec { title: name.to_owned(), entries }
+      items.extend([Separator, S(Standard::Quit)]);
+      AppMenu { title: name.to_owned(), role: None, items }
     }
-    Platform::Windows | Platform::Linux => MenuSpec { title: "File".to_owned(), entries: vec![Entry::Command(Command::Quit)] },
+    Platform::Windows | Platform::Linux => AppMenu { title: "File".to_owned(), role: None, items: vec![S(Standard::Quit)] },
   };
   vec![
     first,
-    MenuSpec { title: "Edit".to_owned(), entries: vec![Entry::Undo, Entry::Redo, Entry::Separator, Entry::Cut, Entry::Copy, Entry::Paste, Entry::SelectAll] },
-    MenuSpec { title: "History".to_owned(), entries: vec![Entry::Command(Command::Back), Entry::Command(Command::Forward), Entry::Separator, Entry::Command(Command::Reload)] },
+    AppMenu {
+      title: "Edit".to_owned(),
+      role: None,
+      items: vec![S(Standard::Undo), S(Standard::Redo), Separator, S(Standard::Cut), S(Standard::Copy), S(Standard::Paste), S(Standard::SelectAll)],
+    },
+    AppMenu { title: "History".to_owned(), role: None, items: vec![S(Standard::Back), S(Standard::Forward), Separator, S(Standard::Reload)] },
   ]
+}
+
+/// The bar the window shows for the page's `page` menus: exactly those in
+/// their order. A page that set none gets the default. The AI client setup
+/// is left out of an app without `tools`.
+pub fn bar(platform: Platform, name: &str, tools: bool, page: &[AppMenu]) -> Vec<AppMenu> {
+  if page.is_empty() {
+    return menus(platform, name, tools);
+  }
+  fn keep(items: &[AppItem], tools: bool) -> Vec<AppItem> {
+    items
+      .iter()
+      .filter(|item| tools || **item != AppItem::Standard(Standard::Agents))
+      .map(|item| match item {
+        AppItem::Submenu { label, items } => AppItem::Submenu { label: label.clone(), items: keep(items, tools) },
+        other => other.clone(),
+      })
+      .collect()
+  }
+  page.iter().map(|menu| AppMenu { title: menu.title.clone(), role: menu.role, items: keep(&menu.items, tools) }).collect()
 }
 
 pub(crate) struct Menus {
   bar: muda::Menu,
+  name: String,
+  tools: bool,
+  shown: Vec<muda::Submenu>,
   commands: Vec<(muda::MenuId, Command)>,
-  /// The page's own menus as they sit in the bar. `app_items` holds the
-  /// page's id for each of their items.
-  app: Vec<muda::Submenu>,
+  /// The page's id for each of its own items.
   app_items: Vec<(muda::MenuId, String)>,
 }
 
 impl Menus {
   pub(crate) fn install(name: &str, tools: bool, proxy: EventLoopProxy<Shown>, window: &tao::window::Window) -> Result<Self, Error> {
-    use muda::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
-    let failed = |e: muda::Error| Error(format!("desktop: menu: {e}"));
-    let platform = Platform::CURRENT;
-    let bar = Menu::new();
-    let mut commands = Vec::new();
-    for spec in menus(platform, name, tools) {
-      let submenu = Submenu::new(&spec.title, true);
-      for entry in spec.entries {
-        let added = match entry {
-          Entry::Command(command) => {
-            let item = MenuItem::new(label(command, platform, name), true, shortcut(command, platform).and_then(|keys| keys.parse().ok()));
-            commands.push((item.id().clone(), command));
-            submenu.append(&item)
-          }
-          Entry::About => submenu.append(&PredefinedMenuItem::about(Some(&format!("About {name}")), None)),
-          Entry::Undo => submenu.append(&PredefinedMenuItem::undo(None)),
-          Entry::Redo => submenu.append(&PredefinedMenuItem::redo(None)),
-          Entry::Cut => submenu.append(&PredefinedMenuItem::cut(None)),
-          Entry::Copy => submenu.append(&PredefinedMenuItem::copy(None)),
-          Entry::Paste => submenu.append(&PredefinedMenuItem::paste(None)),
-          Entry::SelectAll => submenu.append(&PredefinedMenuItem::select_all(None)),
-          Entry::Separator => submenu.append(&PredefinedMenuItem::separator()),
-        };
-        added.map_err(failed)?;
-      }
-      bar.append(&submenu).map_err(failed)?;
-    }
-    attach(&bar, window)?;
+    use muda::{Menu, MenuEvent};
+    let mut menus = Self { bar: Menu::new(), name: name.to_owned(), tools, shown: Vec::new(), commands: Vec::new(), app_items: Vec::new() };
+    menus.set_bar(&[])?;
+    attach(&menus.bar, window)?;
     let proxy = Mutex::new(proxy);
     MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
       let _ = proxy.lock().send_event(Shown::Menu(event.id));
     })));
-    Ok(Self { bar, commands, app: Vec::new(), app_items: Vec::new() })
+    Ok(menus)
   }
 
   pub(crate) fn command(&self, id: &muda::MenuId) -> Option<Command> {
@@ -185,42 +298,88 @@ impl Menus {
     self.app_items.iter().find(|(held, _)| held == id).map(|(_, page)| page.as_str())
   }
 
-  /// Puts the page's menus in the bar after the first menu, the
-  /// application's own on macOS and File elsewhere, in place of those it set
-  /// before.
-  pub(crate) fn set_app(&mut self, menus: &[crate::AppMenu]) -> Result<(), Error> {
-    use muda::{MenuItem, PredefinedMenuItem, Submenu};
+  /// The bar this window shows when the page sets none.
+  pub(crate) fn default_bar(&self) -> Vec<AppMenu> {
+    menus(Platform::CURRENT, &self.name, self.tools)
+  }
+
+  /// Replaces the whole bar with `bar(page)`.
+  pub(crate) fn set_bar(&mut self, page: &[AppMenu]) -> Result<(), Error> {
+    use muda::Submenu;
     let failed = |e: muda::Error| Error(format!("desktop: menu: {e}"));
-    for old in self.app.drain(..) {
+    let platform = Platform::CURRENT;
+    for old in self.shown.drain(..) {
       self.bar.remove(&old).map_err(failed)?;
     }
+    self.commands.clear();
     self.app_items.clear();
-    fn fill(submenu: &Submenu, items: &[crate::AppItem], ids: &mut Vec<(muda::MenuId, String)>) -> Result<(), muda::Error> {
-      for item in items {
-        match item {
-          crate::AppItem::Action { id, label, shortcut, enabled } => {
-            let made = MenuItem::new(label, *enabled, shortcut.as_deref().and_then(|keys| keys.parse().ok()));
-            ids.push((made.id().clone(), id.clone()));
-            submenu.append(&made)?;
-          }
-          crate::AppItem::Separator => submenu.append(&PredefinedMenuItem::separator())?,
-          crate::AppItem::Submenu { label, items } => {
-            let nested = Submenu::new(label, true);
-            fill(&nested, items, ids)?;
-            submenu.append(&nested)?;
-          }
-        }
-      }
-      Ok(())
-    }
-    for (offset, menu) in menus.iter().enumerate() {
+    for menu in bar(platform, &self.name, self.tools, page) {
       let submenu = Submenu::new(&menu.title, true);
-      fill(&submenu, &menu.items, &mut self.app_items).map_err(failed)?;
-      self.bar.insert(&submenu, 1 + offset).map_err(failed)?;
-      self.app.push(submenu);
+      fill(&submenu, &menu.items, platform, &self.name, &mut self.commands, &mut self.app_items).map_err(failed)?;
+      self.bar.append(&submenu).map_err(failed)?;
+      #[cfg(target_os = "macos")]
+      match menu.role {
+        Some(MenuRole::Help) => submenu.set_as_help_menu_for_nsapp(),
+        Some(MenuRole::Window) => submenu.set_as_windows_menu_for_nsapp(),
+        None => {}
+      }
+      self.shown.push(submenu);
     }
     Ok(())
   }
+}
+
+fn fill(submenu: &muda::Submenu, items: &[AppItem], platform: Platform, name: &str, commands: &mut Vec<(muda::MenuId, Command)>, ids: &mut Vec<(muda::MenuId, String)>) -> Result<(), muda::Error> {
+  use muda::{MenuItem, PredefinedMenuItem, Submenu};
+  for item in items {
+    match item {
+      AppItem::Action { id, label, shortcut, enabled } => {
+        let made = MenuItem::new(label, *enabled, shortcut.as_deref().and_then(|keys| keys.parse().ok()));
+        ids.push((made.id().clone(), id.clone()));
+        submenu.append(&made)?;
+      }
+      AppItem::Separator => submenu.append(&PredefinedMenuItem::separator())?,
+      AppItem::Submenu { label, items } => {
+        let nested = Submenu::new(label, true);
+        fill(&nested, items, platform, name, commands, ids)?;
+        submenu.append(&nested)?;
+      }
+      AppItem::Standard(standard) => {
+        if let Some(command) = standard.command() {
+          let made = MenuItem::new(label(command, platform, name), true, shortcut(command, platform).and_then(|keys| keys.parse().ok()));
+          commands.push((made.id().clone(), command));
+          submenu.append(&made)?;
+        } else if let Some(made) = system_item(*standard, name) {
+          submenu.append(&made)?;
+        }
+      }
+    }
+  }
+  Ok(())
+}
+
+/// The system's own item for `standard`, none for the window's commands.
+fn system_item(standard: Standard, name: &str) -> Option<muda::PredefinedMenuItem> {
+  use muda::PredefinedMenuItem as P;
+  Some(match standard {
+    Standard::About => P::about(Some(&format!("About {name}")), None),
+    Standard::Undo => P::undo(None),
+    Standard::Redo => P::redo(None),
+    Standard::Cut => P::cut(None),
+    Standard::Copy => P::copy(None),
+    Standard::Paste => P::paste(None),
+    Standard::SelectAll => P::select_all(None),
+    Standard::Minimize => P::minimize(None),
+    Standard::Zoom => P::maximize(Some("Zoom")),
+    Standard::Fullscreen => P::fullscreen(None),
+    Standard::Hide => P::hide(Some(&format!("Hide {name}"))),
+    Standard::HideOthers => P::hide_others(None),
+    Standard::ShowAll => P::show_all(None),
+    Standard::BringAllToFront => P::bring_all_to_front(None),
+    Standard::CloseWindow => P::close_window(None),
+    Standard::Services => P::services(None),
+    Standard::Agents | Standard::Quit | Standard::Back | Standard::Forward | Standard::Reload | Standard::Help => return None,
+  })
 }
 
 #[cfg(target_os = "macos")]

@@ -79,6 +79,9 @@ export async function setMenus(menus) {
         menus
     });
 }
+export async function defaultMenus() {
+    return await call("defaultMenus", {});
+}
 export function onMenu(listener) {
     const held = globalThis.__sfDesktop;
     if (!held || !held.onMenu) return ()=>{};

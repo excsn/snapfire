@@ -80,11 +80,11 @@ fn macos_leads_with_the_app_menu_and_windows_and_linux_with_file() {
 
 #[test]
 fn the_macos_app_menu_opens_with_about_and_the_others_have_none() {
-  use desktop::{Command, Entry, Platform};
-  let first = |platform| desktop::menus(platform, "Uploads", false).remove(0).entries;
-  assert_eq!(first(Platform::MacOs), [Entry::About, Entry::Separator, Entry::Command(Command::Quit)]);
-  assert_eq!(first(Platform::Windows), [Entry::Command(Command::Quit)]);
-  assert_eq!(first(Platform::Linux), [Entry::Command(Command::Quit)]);
+  use desktop::{AppItem, Platform, Standard};
+  let first = |platform| desktop::menus(platform, "Uploads", false).remove(0).items;
+  assert_eq!(first(Platform::MacOs), [AppItem::Standard(Standard::About), AppItem::Separator, AppItem::Standard(Standard::Quit)]);
+  assert_eq!(first(Platform::Windows), [AppItem::Standard(Standard::Quit)]);
+  assert_eq!(first(Platform::Linux), [AppItem::Standard(Standard::Quit)]);
 }
 
 #[test]

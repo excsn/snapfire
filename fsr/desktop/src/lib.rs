@@ -33,10 +33,10 @@ mod window;
 pub use agents::{AgentSetup, Client, Places, agent_setup, connect};
 pub use panel::{CommandsPanel, Copyable, copy_text, sandboxed, shell_word, show_commands};
 pub use app::{Desktop, MachineSession, loader, machine_session, packaged_name};
-pub use bridge::{AppItem, AppMenu, BRIDGE_SCRIPT, Call, Method, bridge_call, check_menus, external_allowed, folder_to_show, menu_script, settle_script};
+pub use bridge::{AppItem, AppMenu, BRIDGE_SCRIPT, Call, Method, bridge_call, check_menus, external_allowed, folder_to_show, menu_script, menus_json, settle_script};
 pub use access::{Access, folders_to_ask, sort_paths};
 pub use folders::{FOLDERS_FILE, Folders};
-pub use menus::{Command, Effect, Entry, MenuSpec, Platform, effect, menus, shortcut};
+pub use menus::{Command, Effect, MenuRole, Platform, Standard, bar, effect, menus, shortcut};
 pub use opened::{OPENED_SCRIPT, Opened, launch_files};
 pub use snapfire_fsr_host::window::{PUSH_SCRIPT, PushLimits, Pushes};
 pub use window::{Length, Screen, WINDOW_FILE, WindowSize, WindowState};
@@ -260,6 +260,7 @@ where
           *flow = ControlFlow::Exit;
         }
         Some(Effect::Agents) => agents::show(name),
+        Some(Effect::Help) => panel::show_help(),
         None => {
           if let Some(page) = menus.app_item(&id) {
             let _ = webview.evaluate_script(&menu_script(page));

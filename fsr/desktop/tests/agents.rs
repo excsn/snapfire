@@ -1,13 +1,13 @@
 use std::path::Path;
 
-use snapfire_fsr_desktop::{Command, CommandsPanel, Copyable, Effect, Entry, Platform, agent_setup, effect, menus, sandboxed, shell_word};
+use snapfire_fsr_desktop::{AppItem, Command, CommandsPanel, Copyable, Effect, Platform, Standard, agent_setup, effect, menus, sandboxed, shell_word};
 
 #[test]
 fn an_app_with_tools_offers_its_ai_agent_setup_in_the_application_menu() {
-  let first = |tools| menus(Platform::MacOs, "Pymizer", tools).remove(0).entries;
-  assert_eq!(first(true), [Entry::About, Entry::Command(Command::Agents), Entry::Separator, Entry::Command(Command::Quit)]);
-  assert_eq!(first(false), [Entry::About, Entry::Separator, Entry::Command(Command::Quit)]);
-  assert!(!menus(Platform::Windows, "Pymizer", true).iter().flat_map(|m| &m.entries).any(|e| *e == Entry::Command(Command::Agents)), "the panel is macOS's");
+  let first = |tools| menus(Platform::MacOs, "Pymizer", tools).remove(0).items;
+  assert_eq!(first(true), [AppItem::Standard(Standard::About), AppItem::Standard(Standard::Agents), AppItem::Separator, AppItem::Standard(Standard::Quit)]);
+  assert_eq!(first(false), [AppItem::Standard(Standard::About), AppItem::Separator, AppItem::Standard(Standard::Quit)]);
+  assert!(!menus(Platform::Windows, "Pymizer", true).iter().flat_map(|m| &m.items).any(|e| *e == AppItem::Standard(Standard::Agents)), "the panel is macOS's");
   assert_eq!(effect(Command::Agents), Effect::Agents);
 }
 
