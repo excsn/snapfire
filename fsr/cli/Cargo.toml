@@ -195,6 +195,10 @@ name = "runner"
 required-features = ["test"]
 
 [[test]]
+name = "body_test_mocks"
+required-features = ["test"]
+
+[[test]]
 name = "sites"
 required-features = ["web"]
 

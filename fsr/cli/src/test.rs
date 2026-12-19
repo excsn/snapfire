@@ -325,8 +325,22 @@ impl Targets {
 #[derive(Debug, Clone)]
 enum Resolved {
   Returns(Value),
-  Calls(Expr),
+  Calls(Stub),
   Fails(Value),
+}
+
+/// A lambda a stub answers with and the names the test had bound where it was written, which its body may read.
+#[derive(Debug, Clone)]
+struct Stub {
+  lambda: Expr,
+  scope: Vec<(String, Value)>,
+}
+
+impl Stub {
+  async fn answer(&self, interpreter: &Interpreter, args: Value) -> Result<Value, Fail> {
+    let call = Expr::ApplyOf(Box::new(self.lambda.clone()), Box::new(Expr::Folded(Value::seq(vec![args]))));
+    interpreter.evaluate(&call, self.scope.clone()).await
+  }
 }
 
 /// A mock function: what it answers and what it has been called with.
@@ -342,7 +356,7 @@ struct MockFn {
 type Fns = Arc<Mutex<HashMap<String, MockFn>>>;
 
 enum Method {
-  Lambda(Expr),
+  Lambda(Stub),
   Fn(String),
 }
 
@@ -372,9 +386,9 @@ impl Transport for LambdaTransport {
         let error = ServiceError::new(FailureKind::Unavailable, &service, &method, format!("the test mocks no `{path}`"));
         Box::pin(async move { Err(error) })
       }
-      Some(Method::Lambda(lambda)) => {
-        let lambda = lambda.clone();
-        Box::pin(async move { interpreter.apply(&lambda, vec![args]).await.map_err(|fail| ServiceError::new(fail.kind, &service, &method, format!("the mock failed: {}", fail.message))) })
+      Some(Method::Lambda(stub)) => {
+        let stub = stub.clone();
+        Box::pin(async move { stub.answer(&interpreter, args).await.map_err(|fail| ServiceError::new(fail.kind, &service, &method, format!("the mock failed: {}", fail.message))) })
       }
       Some(Method::Fn(name)) => {
         let fns = self.fns.clone();
@@ -393,7 +407,7 @@ impl Transport for LambdaTransport {
           let result = match answer {
             None => Ok(Value::Null),
             Some(Resolved::Returns(value)) => Ok(value),
-            Some(Resolved::Calls(lambda)) => interpreter.apply(&lambda, vec![args]).await.map_err(|fail| ServiceError::new(fail.kind, &service, &method, format!("the mock failed: {}", fail.message))),
+            Some(Resolved::Calls(stub)) => stub.answer(&interpreter, args).await.map_err(|fail| ServiceError::new(fail.kind, &service, &method, format!("the mock failed: {}", fail.message))),
             Some(Resolved::Fails(value)) => Err(failure_of(&value, &service, &method)),
           };
           if let Some(mock) = fns.lock().get_mut(&name) {
@@ -492,7 +506,7 @@ impl<'a> Run<'a> {
   async fn resolve(&self, answer: &Answer) -> Result<Resolved, String> {
     Ok(match answer {
       Answer::Returns(expr) => Resolved::Returns(self.value(expr).await?),
-      Answer::Calls(lambda) => Resolved::Calls(lambda.clone()),
+      Answer::Calls(lambda) => Resolved::Calls(Stub { lambda: lambda.clone(), scope: self.scope.clone() }),
       Answer::Fails(expr) => Resolved::Fails(self.value(expr).await?),
     })
   }
@@ -522,7 +536,7 @@ impl<'a> Run<'a> {
     };
     let mut methods = HashMap::new();
     for (service, method, lambda) in &mock.services {
-      methods.insert(format!("{service}.{method}"), Method::Lambda(lambda.clone()));
+      methods.insert(format!("{service}.{method}"), Method::Lambda(Stub { lambda: lambda.clone(), scope: self.scope.clone() }));
     }
     for (service, method, fn_name) in &mock.mock_fns {
       methods.insert(format!("{service}.{method}"), Method::Fn(fn_name.clone()));

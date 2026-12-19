@@ -1,0 +1,73 @@
+use std::path::PathBuf;
+
+use snapfire_fsr_cli::test::Summary;
+use snapfire_fsr_cli::{test, Options};
+
+static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+const SHOP: &str = r##"{
+  "openapi": "3.0.0",
+  "info": { "title": "shop", "version": "1" },
+  "paths": {
+    "/products/{id}": {
+      "get": {
+        "operationId": "getProduct",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "ok", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Product" } } } } }
+      }
+    }
+  },
+  "components": { "schemas": { "Product": { "type": "object", "required": ["id", "name"], "properties": { "id": { "type": "string" }, "name": { "type": "string" } } } } }
+}
+"##;
+
+const LOADER: &str = "export async function load({ services }: Ctx) {\n  const product = await services.shop.getProduct({ id: \"1\" });\n  return { name: product.name };\n}\n";
+
+const ACTIONS: &str = "import { action } from \"@snapfire/fsr/host\";\n\nexport const look = action(async ({ services }) => {\n  await services.shop.getProduct({ id: \"1\" });\n  return null;\n});\n";
+
+fn app(spec: &str) -> PathBuf {
+  let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-body-mocks-{}-{n}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&root);
+  let dir = root.join("app");
+  let files = [
+    ("importmap.json", r#"{"imports":{"@snapfire/fsr/client":"/static/js/fsr/index.js"}}"#),
+    ("clients/shop.openapi.json", SHOP),
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("routes/page.loader.ts", LOADER),
+    ("routes/actions.ts", ACTIONS),
+    ("tests/page.test.ts", spec),
+  ];
+  std::fs::create_dir_all(root.join("config")).unwrap();
+  std::fs::write(root.join("config/app.toml"), "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"body-mocks-key\"\nttl = \"1h\"\n\n[clients.shop]\nbase_url = \"http://127.0.0.1:9\"\n").unwrap();
+  for (name, source) in files {
+    let path = dir.join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, source).unwrap();
+  }
+  dir
+}
+
+fn run(spec: &str) -> Result<Summary, String> {
+  let dir = app(spec);
+  let outcome = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).map_err(|e| e.to_string());
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+  outcome
+}
+
+const HEAD: &str = "import { load } from \"@routes/page.loader\";\nimport { look } from \"@routes/actions\";\nimport { ctx, expect, fn, test } from \"@snapfire/fsr/testing\";\n\n";
+
+/// DEFECTS 1.276
+#[test]
+fn a_stub_answer_reads_the_names_the_test_binds() {
+  let spec = format!(
+    "{HEAD}const product = {{ id: \"1\", name: \"coat\" }};\n\n\
+test(\"a value answer reads a const of the test\", async () => {{\n  const name = \"hat\";\n  const c = ctx({{ services: {{ shop: {{ getProduct: {{ ...product, name }} }} }} }});\n  const data = await load(c);\n  expect(data.name).toEqual(\"hat\");\n}});\n\n\
+test(\"a function answer reads a const of the test\", async () => {{\n  const name = \"scarf\";\n  const c = ctx({{ services: {{ shop: {{ getProduct: (args) => ({{ id: args.id, name }}) }} }} }});\n  const data = await load(c);\n  expect(data.name).toEqual(\"scarf\");\n}});\n\n\
+test.each([[\"boot\"], [\"sock\"]])(\"a value answer reads the row's %s\", async (name) => {{\n  const c = ctx({{ services: {{ shop: {{ getProduct: {{ ...product, name }} }} }} }});\n  const data = await load(c);\n  expect(data.name).toEqual(name);\n}});\n\n\
+test(\"a mock function's implementation reads a const of the test\", async () => {{\n  const name = \"glove\";\n  const getProduct = fn();\n  getProduct.mockImplementation(() => ({{ ...product, name }}));\n  const c = ctx({{ services: {{ shop: {{ getProduct }} }} }});\n  const data = await load(c);\n  expect(data.name).toEqual(\"glove\");\n}});\n\n\
+test(\"a value answer reads a file fixture\", async () => {{\n  const c = ctx({{ services: {{ shop: {{ getProduct: product }} }} }});\n  const data = await load(c);\n  expect(data.name).toEqual(\"coat\");\n}});\n"
+  );
+  let summary = run(&spec).unwrap();
+  assert_eq!((summary.passed, summary.failed), (6, 0), "{summary}");
+}
