@@ -120,6 +120,14 @@ impl Host {
     mode: RenderMode,
     incoming: Incoming,
   ) -> Result<Rendered, HostError> {
+    let rooted;
+    let visit = match t.site_root_of(&visit.path) {
+      Some(root) => {
+        rooted = Resolution { path: root, ..visit.clone() };
+        &rooted
+      }
+      None => visit,
+    };
     let (plan, params) = self
       .plan_for(t, &visit.path)
       .ok_or_else(|| HostError::NotFound(visit.path.clone()))?;

@@ -449,10 +449,10 @@ impl Host {
         return response;
       }
     }
-    if t.site_roots.contains(&path) {
+    if let Some(root) = t.site_root_of(&path) {
       let location = match req.uri().query() {
-        Some(query) => format!("{path}/?{query}"),
-        None => format!("{path}/"),
+        Some(query) => format!("{root}?{query}"),
+        None => root,
       };
       return Response::builder()
         .status(StatusCode::PERMANENT_REDIRECT)

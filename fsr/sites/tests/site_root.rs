@@ -47,3 +47,14 @@ async fn a_mounted_site_serves_its_root_at_its_at_with_a_slash() {
   assert_eq!(get(&host, "/").await, (200, None), "the shell's own root is untouched");
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[tokio::test]
+async fn rendering_a_mounted_site_by_its_bare_at_renders_its_root() {
+  let root = dir();
+  shell(&root);
+  site(&root.join("sites/billing/1.0.0"));
+  let host = snapfire_fsr_sites::mount_all(Host::from_config(Config::load(&root).unwrap()).unwrap()).unwrap().build().unwrap();
+  let bare = host.render_to_string("/billing", snapfire_fsr_host::RenderMode::Html, snapfire_fsr_runtime::SessionCell::default()).await.expect("the bare at renders the root");
+  assert!(bare.contains(r#"<meta name="sf-route" content="/billing/">"#), "{bare}");
+  std::fs::remove_dir_all(&root).unwrap();
+}

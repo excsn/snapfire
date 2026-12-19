@@ -46,3 +46,14 @@ async fn a_site_running_alone_serves_its_root_at_its_at_with_a_slash() {
   assert_eq!(get(&host, "/billingx").await.0, 404, "only the bare at redirects");
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[tokio::test]
+async fn rendering_a_site_running_alone_by_its_bare_at_renders_its_root() {
+  let root = site("render");
+  let host = alone(&root);
+  let bare = host.render_to_string("/billing", snapfire_fsr_host::RenderMode::Html, snapfire_fsr_runtime::SessionCell::default()).await.expect("the bare at renders the root");
+  let canonical = host.render_to_string("/billing/", snapfire_fsr_host::RenderMode::Html, snapfire_fsr_runtime::SessionCell::default()).await.unwrap();
+  assert!(bare.contains(r#"<meta name="sf-route" content="/billing/">"#), "{bare}");
+  assert_eq!(bare, canonical);
+  std::fs::remove_dir_all(&root).unwrap();
+}

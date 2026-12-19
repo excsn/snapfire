@@ -121,7 +121,7 @@ async fn a_sites_probe_list_renders_each_path_as_the_subject_it_names_and_a_fail
   let down = site("probe = [\"/billing\"]\n");
   let e = host.reload_with_checked(builder(&shell, Some(&down), transport(true, false))).await.unwrap_err().to_string();
   assert!(e.contains("billing") && e.contains("unavailable"), "the warm pass names the site's source before the probe list runs: {e}");
-  assert_eq!(host.handle(Request::get("/billing").body(Bytes::new()).unwrap()).await.status(), StatusCode::OK, "the old site serves on");
+  assert_eq!(host.handle(Request::get("/billing/").body(Bytes::new()).unwrap()).await.status(), StatusCode::OK, "the old site serves on");
 
   let config = snapfire_fsr_host::Config::load(&signed).unwrap();
   assert_eq!(config.site.unwrap().probe, [Probe::Path("/billing".to_owned()), Probe::As { path: "/billing/guarded".to_owned(), subject: "probe".to_owned() }]);

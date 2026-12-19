@@ -529,6 +529,11 @@ impl Tables {
   fn site_for(&self, path: &str) -> Option<&SiteTables> {
     self.sites.iter().find(|s| s.covers(path))
   }
+
+  /// `<at>/`, the site's root, when `path` is the bare `at` of a site this host serves.
+  fn site_root_of(&self, path: &str) -> Option<String> {
+    self.site_roots.iter().any(|at| at == path).then(|| format!("{path}/"))
+  }
 }
 
 impl SiteTables {
