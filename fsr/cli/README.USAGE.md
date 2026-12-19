@@ -403,11 +403,11 @@ The route's response reads `status`, `ok` and `headers.get(name)`; `headers.set`
 
 `identity` is read by field, `identity?.subject` here, since a body holds no whole value for it. A body test imports `middleware` from the file and builds its context with `request`: `ctx({ request: { method: "GET", path: "/shop" } })`. Its `search` is absent unless the test sets one, as in `search: "?ns=a"`. There `next` answers a 200 with no body and `c.trace.next` lists the requests it was handed; `c.trace.redirect` is where a redirect pointed. Work a body queues with `after` runs as soon as the body returns, before the test reads the result, so a mock function sees its calls.
 
-Middleware is also where a session is kept alive. A session ends one `session.ttl` after it opened however often it is read and nothing moves that end on its own; `session.extend(seconds)` moves it to that many seconds from now and the host sets the cookie again to match. Guard it with a key the session holds, so a busy session costs one store write every few hours rather than one a request:
+Middleware is also where a session is kept alive. A session ends one `session.ttl` after it opened however often it is read and nothing moves that end on its own; `session.extend(seconds)` moves it to that many seconds from now and the host sets the cookie again to match. Guard it with a key the session holds, so a busy session costs one store write every few hours rather than one a request. `now` is milliseconds since the Unix epoch and `extend` takes seconds:
 
 ```ts
 export async function middleware({ session, now }: MiddlewareCtx) {
-  if (session.touched == null || now - session.touched > 6n * 3600n) {
+  if (session.touched == null || now - session.touched > 6n * 3600n * 1000n) {
     session.touched = now;
     session.extend(24 * 3600);
   }
