@@ -327,7 +327,7 @@ dist/macos/
 
 The application menu on macOS holds About above Quit. About opens the system's own About panel, which shows the icon, the name and the version from `Info.plist` and the credits file below them. Links in the credits open in the browser. Keep the file short: a line or two that names the app's makers and what it is built with.
 
-An ad hoc signature runs on the machine that made it. `--sign` with a Developer ID signs under the hardened runtime with a secure timestamp, which notarization needs. It runs the checks of chapter 304 first. `--no-doctor` skips them.
+An ad hoc signature runs on the machine that made it. `--sign` with a Developer ID signs under the hardened runtime with a secure timestamp, which notarization needs. A signature that fails leaves no app in `dist/macos`. It runs the checks of chapter 304 first. `--no-doctor` skips them.
 
 ## Releasing
 

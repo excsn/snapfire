@@ -672,6 +672,9 @@ pub fn run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError> 
       None
     }
   };
-  sign(&bundle, options.sign.as_deref(), entitled.as_deref())?;
+  if let Err(unsigned) = sign(&bundle, options.sign.as_deref(), entitled.as_deref()) {
+    std::fs::remove_dir_all(&bundle).map_err(|e| BuildError::Io(bundle.clone(), e))?;
+    return Err(unsigned);
+  }
   Ok(Packaged { app: bundle, version, out, plist, icon, credits, entitlements: entitled, tree, signed: options.sign.unwrap_or_else(|| "ad hoc".to_owned()) })
 }

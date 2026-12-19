@@ -47,6 +47,18 @@ fn remove(root: &Path) {
   std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
 }
 
+#[test]
+fn a_signing_identity_the_keychain_lacks_leaves_no_app() {
+  let root = project("unsigned", "");
+  let err = package::run(&root.join("app"), PackageOptions::default().sign(Some("fsr test identity that no keychain holds".to_owned()))).unwrap_err().to_string();
+  assert!(err.contains("codesign"), "{err}");
+  assert!(!root.join("dist/macos/Shop.app").exists(), "an unsigned app was left where the signed one goes");
+
+  let packaged = package::run(&root.join("app"), PackageOptions::default()).unwrap_or_else(|e| panic!("{e}"));
+  assert!(packaged.app.join("Contents/MacOS/shop").is_file(), "an ad hoc signature still packages");
+  remove(&root);
+}
+
 /// Needs Xcode, as `[desktop] shortcuts` does.
 #[test]
 fn the_binary_is_built_for_the_apps_minimum_macos() {

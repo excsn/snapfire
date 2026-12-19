@@ -998,7 +998,7 @@ The locale data a build writes for the host.
 * An `.icns` icon is copied. Any other image is resized with `sips` into an iconset and converted with `iconutil`. The path is relative to the project root.
 * The plist is checked with `plutil -lint`. The tree is `bundle::run_checked` into `<out>/fsr`.
 * With `[desktop] sandbox`, `Entitlements.plist` is written beside the app and checked with `plutil -lint`. The app is signed with it. Without, a stale one is removed.
-* The app is signed with `codesign --force --sign -` or with `--sign <identity> --options runtime --timestamp`, adding `--entitlements` for a sandboxed app. Then `codesign --verify --strict` checks it.
+* The app is signed with `codesign --force --sign -` or with `--sign <identity> --options runtime --timestamp`, adding `--entitlements` for a sandboxed app. Then `codesign --verify --strict` checks it. When either fails, the app is removed, so no unsigned app is left where the signed one goes.
 * `pub struct PackageOptions { pub out: Option<PathBuf>, pub sign: Option<String>, pub check: bool }`, `#[non_exhaustive]`, `Default`. Setters `out`, `sign` and `check`, each returning `Self`.
 * `pub struct Packaged { pub app: PathBuf, pub version: String, pub out: PathBuf, pub plist: PathBuf, pub icon: Option<PathBuf>, pub credits: Option<PathBuf>, pub entitlements: Option<PathBuf>, pub tree: PathBuf, pub signed: String }`, `#[non_exhaustive]`. `signed` is the identity or `ad hoc`.
 * `package::credits_into(from: Option<&Path>, out: &Path) -> Result<Option<PathBuf>, BuildError>`: copies `from` into `out` as `Credits.html` or `Credits.rtf` after its extension and removes the other. `None` removes both. Any other extension is `BuildError::Bundle`.
