@@ -259,3 +259,77 @@ fn shortcuts_need_macos_13() {
   let config = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\nshortcuts = true\nminimum_macos = \"14.2\"\n")).unwrap();
   assert!(package::spec_of(&config, "notes", "notes", false).unwrap().shortcuts);
 }
+
+fn help_page(dir: &Path, file: &str, title: &str) {
+  std::fs::create_dir_all(dir).unwrap();
+  std::fs::write(dir.join(file), format!("<!doctype html><html><head><meta charset=\"utf-8\"><title>{title}</title><meta name=\"AppleTitle\" content=\"{title}\"><meta name=\"description\" content=\"About {title}\"></head><body><h1>{title}</h1></body></html>")).unwrap();
+}
+
+fn help_titles(index: &Path) -> String {
+  let listed = Command::new("hiutil").args(["-I", "corespotlight", "-Fvf"]).arg(index).output().unwrap();
+  String::from_utf8_lossy(&listed.stdout).into_owned()
+}
+
+#[test]
+fn a_help_folder_becomes_an_indexed_help_book_the_info_plist_names() {
+  let root = project("\n[desktop]\nname = \"Notes\"\nidentifier = \"com.example.notes\"\nhelp = \"help\"\n");
+  let config = Config::load(&root).unwrap();
+  assert_eq!(config.desktop.as_ref().and_then(|d| d.help.clone()).as_deref(), Some("help"));
+  help_page(&root.join("help"), "index.html", "Notes Help");
+  help_page(&root.join("help"), "export.html", "Export notes");
+
+  let out = scratch("help");
+  let book = package::help_book_into(Some(&root.join("help")), &out, "Notes", "com.example.notes").unwrap();
+  assert_eq!(book, Some(out.join("Notes.help")));
+  let plist = read_plist(&std::fs::read_to_string(out.join("Notes.help/Contents/Info.plist")).unwrap());
+  assert_eq!(plist["CFBundleIdentifier"], "com.example.notes.help");
+  assert_eq!(plist["CFBundlePackageType"], "BNDL");
+  assert_eq!(plist["HPDBookAccessPath"], "index.html");
+  assert_eq!(plist["HPDBookIndexPath"], "Notes.cshelpindex");
+  assert_eq!(plist["HPDBookTitle"], "Notes Help");
+  assert_eq!(plist["HPDBookType"], "3");
+  let english = out.join("Notes.help/Contents/Resources/en.lproj");
+  assert!(english.join("export.html").is_file());
+  let titles = help_titles(&english.join("Notes.cshelpindex"));
+  assert!(titles.contains("Title: Notes Help") && titles.contains("Title: Export notes"), "{titles}");
+
+  let mut spec = package::spec_of(&config, "notes", "notes", false).unwrap();
+  spec.help = true;
+  let app_plist = read_plist(&package::info_plist(&spec).replace(package::VERSION_MARK, "1"));
+  assert_eq!(app_plist["CFBundleHelpBookFolder"], "Notes.help");
+  assert_eq!(app_plist["CFBundleHelpBookName"], "com.example.notes.help");
+  spec.help = false;
+  assert!(read_plist(&package::info_plist(&spec).replace(package::VERSION_MARK, "1")).get("CFBundleHelpBookFolder").is_none());
+
+  assert_eq!(package::help_book_into(None, &out, "Notes", "com.example.notes").unwrap(), None);
+  assert!(!out.join("Notes.help").exists(), "a section without help leaves no book from an earlier package");
+}
+
+#[test]
+fn a_help_folder_of_languages_keeps_each_and_needs_an_index_page() {
+  let root = scratch("help-languages");
+  help_page(&root.join("help/en.lproj"), "index.html", "Notes Help");
+  help_page(&root.join("help/de.lproj"), "index.html", "Notizen-Hilfe");
+  let out = scratch("help-languages-out");
+  package::help_book_into(Some(&root.join("help")), &out, "Notes", "com.example.notes").unwrap();
+  let resources = out.join("Notes.help/Contents/Resources");
+  assert!(help_titles(&resources.join("de.lproj/Notes.cshelpindex")).contains("Title: Notizen-Hilfe"));
+  assert!(help_titles(&resources.join("en.lproj/Notes.cshelpindex")).contains("Title: Notes Help"));
+
+  let bare = scratch("help-bare");
+  help_page(&bare.join("help"), "export.html", "Export notes");
+  let err = package::help_book_into(Some(&bare.join("help")), &out, "Notes", "com.example.notes").unwrap_err().to_string();
+  assert!(err.contains("index.html"), "{err}");
+}
+
+#[test]
+fn the_help_book_beside_the_app_goes_into_its_resources() {
+  let out = scratch("help-layout");
+  std::fs::write(out.join(package::PLIST), "<plist><string>@VERSION@</string></plist>").unwrap();
+  std::fs::create_dir_all(out.join(package::TREE)).unwrap();
+  help_page(&out.join("Notes.help/Contents/Resources/en.lproj"), "index.html", "Notes Help");
+  let binary = out.join("built-binary");
+  std::fs::write(&binary, b"#!/bin/sh\n").unwrap();
+  let app = package::assemble(&out, "Notes", &binary, "notes-app", "1.0.0").unwrap();
+  assert!(app.join("Contents/Resources/Notes.help/Contents/Resources/en.lproj/index.html").is_file());
+}

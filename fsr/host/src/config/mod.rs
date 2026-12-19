@@ -1720,6 +1720,10 @@ pub struct DesktopSection {
   /// file, relative to the project root.
   #[serde(default)]
   pub credits: Option<String>,
+  /// The app's help book: a folder of HTML pages with an `index.html`, relative to the project root. A folder of
+  /// `*.lproj` folders holds one book per language; any other folder is English.
+  #[serde(default)]
+  pub help: Option<String>,
   /// Runs the app in the App Sandbox, which the Mac App Store requires.
   #[serde(default)]
   pub sandbox: bool,
@@ -1813,7 +1817,7 @@ pub struct ToolsSection {
 pub const TOOLS_KEYS: [&str; 5] = ["http", "token", "name", "instructions", "guide"];
 
 /// The `[desktop]` keys, in the order a refusal names them.
-pub const DESKTOP_KEYS: [&str; 19] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "credits", "sandbox", "shortcuts", "folders", "category", "documents", "width", "height", "min_width", "min_height", "center", "remember"];
+pub const DESKTOP_KEYS: [&str; 20] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "credits", "help", "sandbox", "shortcuts", "folders", "category", "documents", "width", "height", "min_width", "min_height", "center", "remember"];
 
 /// The categories `[desktop] category` takes: Apple's `public.app-category.` UTIs without that prefix.
 pub const APP_CATEGORIES: [&str; 40] = [

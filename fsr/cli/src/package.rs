@@ -64,6 +64,8 @@ pub struct AppSpec {
   pub scriptable: bool,
   /// `[desktop] shortcuts`: the tools as App Intents, compiled into the binary.
   pub shortcuts: bool,
+  /// `[desktop] help`: the app carries `<name>.help`, which the Info.plist names.
+  pub help: bool,
 }
 
 /// The app `config`'s `[desktop]` section describes. The name is
@@ -76,7 +78,7 @@ pub fn spec_of(config: &Config, executable: &str, fallback: &str, icon: bool) ->
   if section.shortcuts && !at_least(&minimum_macos, (13, 0)) {
     return Err(BuildError::Bundle(format!("package: [desktop] shortcuts needs minimum_macos = \"13.0\" or later, since App Intents arrived in macOS 13; it is {minimum_macos}")));
   }
-  Ok(AppSpec { name, identifier, executable: executable.to_owned(), icon, minimum_macos, documents: section.documents, sandbox: section.sandbox, folders: section.folders, category: section.category, listens: config.tools.http, scriptable: false, shortcuts: section.shortcuts })
+  Ok(AppSpec { name, identifier, executable: executable.to_owned(), icon, minimum_macos, documents: section.documents, sandbox: section.sandbox, folders: section.folders, category: section.category, listens: config.tools.http, scriptable: false, shortcuts: section.shortcuts, help: section.help.is_some() })
 }
 
 /// Whether the version `version`, such as `13.4`, is at least `(major, minor)`.
@@ -283,6 +285,10 @@ pub fn info_plist(spec: &AppSpec) -> String {
   if spec.icon {
     text("CFBundleIconFile", ICON_FILE.trim_end_matches(".icns"));
   }
+  if spec.help {
+    text("CFBundleHelpBookFolder", &format!("{}.help", spec.name));
+    text("CFBundleHelpBookName", &help_book_id(&spec.identifier));
+  }
   out.push_str("\t<key>NSHighResolutionCapable</key>\n\t<true/>\n");
   if spec.scriptable {
     out.push_str("\t<key>NSAppleScriptEnabled</key>\n\t<true/>\n");
@@ -465,6 +471,78 @@ pub fn credits_into(from: Option<&Path>, out: &Path) -> Result<Option<PathBuf>, 
   }
 }
 
+fn help_book_id(identifier: &str) -> String {
+  format!("{identifier}.help")
+}
+
+fn help_book_plist(name: &str, identifier: &str) -> String {
+  let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n");
+  for (key, value) in [
+    ("CFBundleDevelopmentRegion", "en".to_owned()),
+    ("CFBundleIdentifier", help_book_id(identifier)),
+    ("CFBundleInfoDictionaryVersion", "6.0".to_owned()),
+    ("CFBundleName", name.to_owned()),
+    ("CFBundlePackageType", "BNDL".to_owned()),
+    ("CFBundleShortVersionString", "1.0".to_owned()),
+    ("CFBundleSignature", "hbwr".to_owned()),
+    ("CFBundleVersion", "1".to_owned()),
+    ("HPDBookAccessPath", "index.html".to_owned()),
+    ("HPDBookIndexPath", format!("{name}.cshelpindex")),
+    ("HPDBookTitle", format!("{name} Help")),
+    ("HPDBookType", "3".to_owned()),
+  ] {
+    text_of(&mut out, key, &value);
+  }
+  out.push_str("</dict>\n</plist>\n");
+  out
+}
+
+/// Builds `<name>.help` in `out` from the pages in `from`, the help book the Help menu and its search read. A folder
+/// of `*.lproj` folders gives one book per language; any other folder is English. Each language needs an
+/// `index.html` for the book to open on. Each is indexed with `hiutil`. With no `from`, removes an earlier book.
+pub fn help_book_into(from: Option<&Path>, out: &Path, name: &str, identifier: &str) -> Result<Option<PathBuf>, BuildError> {
+  let book = out.join(format!("{name}.help"));
+  if book.exists() {
+    std::fs::remove_dir_all(&book).map_err(|e| BuildError::Io(book.clone(), e))?;
+  }
+  let Some(from) = from else { return Ok(None) };
+  let resources = book.join("Contents").join("Resources");
+  let mut languages = Vec::new();
+  for entry in std::fs::read_dir(from).map_err(|e| BuildError::Io(from.to_path_buf(), e))? {
+    let path = entry.map_err(|e| BuildError::Io(from.to_path_buf(), e))?.path();
+    if path.is_dir() && path.extension().is_some_and(|ext| ext == "lproj") {
+      languages.push(path);
+    }
+  }
+  let placed: Vec<PathBuf> = match languages.is_empty() {
+    true => {
+      copy_tree(from, &resources.join("en.lproj"))?;
+      vec![resources.join("en.lproj")]
+    }
+    false => {
+      languages.sort();
+      let mut placed = Vec::new();
+      for language in &languages {
+        let to = resources.join(language.file_name().unwrap_or_default());
+        copy_tree(language, &to)?;
+        placed.push(to);
+      }
+      placed
+    }
+  };
+  for language in &placed {
+    if !language.join("index.html").is_file() {
+      let _ = std::fs::remove_dir_all(&book);
+      let which = language.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+      return Err(BuildError::Bundle(format!("package: [desktop] help {}: {which} has no index.html, the page the help book opens on", from.display())));
+    }
+    tool(Command::new("hiutil").args(["-I", "corespotlight", "-Caf"]).arg(language.join(format!("{name}.cshelpindex"))).arg(language))?;
+  }
+  let plist = book.join("Contents").join("Info.plist");
+  std::fs::write(&plist, help_book_plist(name, identifier)).map_err(|e| BuildError::Io(plist.clone(), e))?;
+  Ok(Some(book))
+}
+
 fn tool(command: &mut Command) -> Result<(), BuildError> {
   let name = command.get_program().to_string_lossy().into_owned();
   let output = command.output().map_err(|e| BuildError::Bundle(format!("package: {name}: {e}")))?;
@@ -515,6 +593,10 @@ pub fn assemble(out: &Path, name: &str, binary: &Path, executable: &str, version
   }
   if out.join(INTENTS_METADATA).is_dir() {
     copy_tree(&out.join(INTENTS_METADATA), &resources.join(INTENTS_METADATA))?;
+  }
+  let help = format!("{name}.help");
+  if out.join(&help).is_dir() {
+    copy_tree(&out.join(&help), &resources.join(&help))?;
   }
   copy_tree(&out.join(TREE), &resources.join(PACKAGED_TREE))?;
   Ok(app)
@@ -637,6 +719,8 @@ pub fn run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError> 
     }
   };
   let credits = credits_into(section.credits.as_ref().map(|file| root.join(file)).as_deref(), &out)?;
+  let help = help_book_into(section.help.as_ref().map(|dir| root.join(dir)).as_deref(), &out, &spec.name, &spec.identifier)?;
+  spec.help = help.is_some();
   spec.executable = executable.clone();
   spec.icon = icon.is_some();
   let tree = out.join(TREE);
