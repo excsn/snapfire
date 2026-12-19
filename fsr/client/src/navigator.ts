@@ -1327,7 +1327,12 @@ function markOf(anchor: Element, path: string): string | null {
   if (href === null) return null;
   const prefix = anchor.getAttribute("data-sf-link") === "prefix";
   if (href === path) return prefix ? "true" : "page";
-  return prefix && path.startsWith(`${href}/`) ? "true" : null;
+  return prefix && path.startsWith(prefixStart(href)) ? "true" : null;
+}
+
+/** The start of every path under a prefix link's `href`: the `href` itself when it ends in `/`, as a site's root `/billing/` does, else the `href` and a `/`. `/` marks only the root. */
+export function prefixStart(href: string): string {
+  return href.endsWith("/") && href !== "/" ? href : `${href}/`;
 }
 
 /** Brings every `<a data-sf-link>` under `root` to the page it is judged against: the address for most, the page beneath an open intercept for one that says `data-sf-current="document"`. The server writes the mark at first paint; this keeps it right across a navigation, which re-renders the page segment and leaves the layout holding the nav alone. */

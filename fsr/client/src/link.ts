@@ -2,7 +2,7 @@
  * What `<Link>` writes, apart from any framework: the anchor's attributes,
  * with the marks the navigator reads and `aria-current` for the page showing.
  */
-import { currentAddressPath, currentDocumentPath, type PrefetchTiming } from "./navigator.js";
+import { currentAddressPath, currentDocumentPath, prefixStart, type PrefetchTiming } from "./navigator.js";
 
 /** What a `<Link>` takes in every adapter; anything else goes on the `<a>`. */
 export interface LinkOptions {
@@ -39,7 +39,7 @@ export function linkAttributes({ full, into, prefetch, native, keep, match, curr
     const cut = at.indexOf("?");
     const path = cut === -1 ? at : at.slice(0, cut);
     if (rest.href === path) attrs["aria-current"] = rule === "prefix" ? "true" : "page";
-    else if (rule === "prefix" && path.startsWith(`${rest.href}/`)) attrs["aria-current"] = "true";
+    else if (rule === "prefix" && path.startsWith(prefixStart(rest.href))) attrs["aria-current"] = "true";
   }
   return attrs;
 }

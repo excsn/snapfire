@@ -1147,7 +1147,10 @@ function markOf(anchor, path) {
     if (href === null) return null;
     const prefix = anchor.getAttribute("data-sf-link") === "prefix";
     if (href === path) return prefix ? "true" : "page";
-    return prefix && path.startsWith(`${href}/`) ? "true" : null;
+    return prefix && path.startsWith(prefixStart(href)) ? "true" : null;
+}
+export function prefixStart(href) {
+    return href.endsWith("/") && href !== "/" ? href : `${href}/`;
 }
 export function markLinks(root = document) {
     for (const anchor of Array.from(root.querySelectorAll("a[data-sf-link]"))){

@@ -1,4 +1,4 @@
-import { currentAddressPath, currentDocumentPath } from "./navigator.js";
+import { currentAddressPath, currentDocumentPath, prefixStart } from "./navigator.js";
 export function linkAttributes({ full, into, prefetch, native, keep, match, current, ...rest }) {
     const attrs = {
         ...rest
@@ -16,7 +16,7 @@ export function linkAttributes({ full, into, prefetch, native, keep, match, curr
         const cut = at.indexOf("?");
         const path = cut === -1 ? at : at.slice(0, cut);
         if (rest.href === path) attrs["aria-current"] = rule === "prefix" ? "true" : "page";
-        else if (rule === "prefix" && path.startsWith(`${rest.href}/`)) attrs["aria-current"] = "true";
+        else if (rule === "prefix" && path.startsWith(prefixStart(rest.href))) attrs["aria-current"] = "true";
     }
     return attrs;
 }

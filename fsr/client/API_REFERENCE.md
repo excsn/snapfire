@@ -1190,7 +1190,7 @@ The document's locale as the application spells it, `fr_FR` or `fr`. The server 
 * `Link(props: LinkProps): ReactElement`: an `<a>` with the rest of its props and the attributes the navigator reads.
 * `interface LinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> { full?: boolean; into?: string; prefetch?: PrefetchTiming; native?: boolean; keep?: boolean; match?: "exact" | "prefix" | "none"; current?: "url" | "document" }`
 * `full` writes `data-sf-full="true"`, `into` writes `data-sf-into`, `prefetch` writes `data-sf-prefetch`, `native` writes `data-sf-native="true"` and `keep` writes `data-sf-keep` as `"true"` or `"false"`.
-* Every link carries `data-sf-link`. `match="exact"`, the default, sets `aria-current="page"` on the path its `href` names. `match="prefix"` sets `aria-current="true"` on that path and below it. `match="none"` sets nothing.
+* Every link carries `data-sf-link`. `match="exact"`, the default, sets `aria-current="page"` on the path its `href` names. `match="prefix"` sets `aria-current="true"` on that path and below it. An `href` ending in `/`, such as a site's root `/billing/`, covers every path that starts with it. `href="/"` with `match="prefix"` marks only `/`. `match="none"` sets nothing.
 * An author-written `aria-current` is left alone. An `href` with a query or a fragment never matches.
 * `current="url"`, the default, judges against the address bar. `current="document"` judges against the page under an open intercept and writes `data-sf-current="document"`.
 * `match` and `current` must be literals.
