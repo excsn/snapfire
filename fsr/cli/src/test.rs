@@ -1305,7 +1305,7 @@ fn helper_matches(helper: &str, fields: &ValueMap, actual: &Value) -> bool {
       Some("BigInt") => matches!(actual, Value::Int(_) | Value::UInt(_)),
       Some("Boolean") => matches!(actual, Value::Bool(_)),
       Some("Array") => matches!(actual, Value::Seq(_)),
-      Some("Object") => matches!(actual, Value::Map(_) | Value::Seq(_)) || matches!(actual, Value::Variant { tag, .. } if tag == snapfire_fsr_ir::interp::FUNCTION_VALUE),
+      Some("Object") => matches!(actual, Value::Map(_) | Value::Seq(_) | Value::Null),
       _ => false,
     },
     "objectContaining" => match (actual, fields.get("value")) {

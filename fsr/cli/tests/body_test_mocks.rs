@@ -110,7 +110,7 @@ test(\"only declared stubs\", async () => {{\n  const c = ctx({{ services: {{ sh
 #[test]
 fn anything_matches_neither_undefined_nor_null() {
   let spec = format!(
-    "{HEAD}test(\"anything against an absent field, null and a value\", async () => {{\n  const c = ctx({{ services: {{ shop: {{ getProduct: {{ id: \"1\", name: \"coat\" }} }} }} }});\n  await look(c);\n  const args = c.trace.calls[0].args;\n  const none = null;\n  expect(args.colour).not.toEqual(expect.anything());\n  expect(none).not.toEqual(expect.anything());\n  expect(args.id).toEqual(expect.anything());\n  expect(args).toEqual({{ id: expect.anything() }});\n  expect(args.colour).not.toEqual(expect.any(String));\n  expect(none).not.toEqual(expect.any(Object));\n}});\n\n\
+    "{HEAD}test(\"anything against an absent field, null and a value\", async () => {{\n  const c = ctx({{ services: {{ shop: {{ getProduct: {{ id: \"1\", name: \"coat\" }} }} }} }});\n  await look(c);\n  const args = c.trace.calls[0].args;\n  const none = null;\n  expect(args.colour).not.toEqual(expect.anything());\n  expect(none).not.toEqual(expect.anything());\n  expect(args.id).toEqual(expect.anything());\n  expect(args).toEqual({{ id: expect.anything() }});\n  expect(args.colour).not.toEqual(expect.any(String));\n  expect(none).toEqual(expect.any(Object));\n}});\n\n\
 test(\"anything does not stand for an absent field\", async () => {{\n  const c = ctx({{ services: {{ shop: {{ getProduct: {{ id: \"1\", name: \"coat\" }} }} }} }});\n  await look(c);\n  expect(c.trace.calls[0].args.colour).toEqual(expect.anything());\n}});\n"
   );
   let summary = run(&spec).unwrap();
@@ -148,17 +148,17 @@ test(\"only declared stubs\", async () => {\n  await load(\"/\", { ctx: ctx({ se
 }
 
 #[test]
-fn any_object_matches_an_array_and_an_object_and_not_null() {
+fn any_object_matches_what_typeof_calls_an_object() {
   let spec = format!(
-    "{HEAD}test(\"any(Object)\", async () => {{\n  const list = [1n, 2n];\n  const record = {{ id: \"1\" }};\n  const none = null;\n  expect(list).toEqual(expect.any(Object));\n  expect(record).toEqual(expect.any(Object));\n  expect({{ list }}).toEqual({{ list: expect.any(Object) }});\n  expect(none).not.toEqual(expect.any(Object));\n  expect(\"text\").not.toEqual(expect.any(Object));\n}});\n"
+    "{HEAD}test(\"any(Object)\", async () => {{\n  const list = [1n, 2n];\n  const record = {{ id: \"1\" }};\n  const none = null;\n  expect(list).toEqual(expect.any(Object));\n  expect(record).toEqual(expect.any(Object));\n  expect({{ list }}).toEqual({{ list: expect.any(Object) }});\n  expect(none).toEqual(expect.any(Object));\n  expect(\"text\").not.toEqual(expect.any(Object));\n}});\n"
   );
   let summary = run(&spec).unwrap();
   assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
 }
 
 #[test]
-fn a_spec_any_object_matches_an_array_and_a_function_and_not_null() {
-  let spec = "import { expect, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"any(Object)\", () => {\n  expect([1, 2]).toEqual(expect.any(Object));\n  expect({ id: \"1\" }).toEqual(expect.any(Object));\n  expect(() => 1).toEqual(expect.any(Object));\n  expect(null).not.toEqual(expect.any(Object));\n  expect(\"text\").not.toEqual(expect.any(Object));\n});\n";
+fn a_spec_any_object_matches_what_typeof_calls_an_object() {
+  let spec = "import { expect, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"any(Object)\", () => {\n  expect([1, 2]).toEqual(expect.any(Object));\n  expect({ id: \"1\" }).toEqual(expect.any(Object));\n  expect(() => 1).not.toEqual(expect.any(Object));\n  expect(null).toEqual(expect.any(Object));\n  expect(\"text\").not.toEqual(expect.any(Object));\n});\n";
   let summary = run_file("tests/any.spec.ts", spec).unwrap();
   assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
 }
