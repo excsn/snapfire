@@ -5,9 +5,12 @@ use std::path::{Path, PathBuf};
 use snapfire_fsr_host::config::Config;
 use snapfire_fsr_host::Host;
 
+static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 fn dir(name: &str) -> PathBuf {
-  let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-contract-{name}-{}-{nanos}", std::process::id()));
+  let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-contract-{name}-{}-{n}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&dir);
   std::fs::create_dir_all(&dir).unwrap();
   dir
 }

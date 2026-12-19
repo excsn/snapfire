@@ -16,8 +16,11 @@ fn page(text: &str) -> String {
   format!("export default function Page() {{\n  return <main>{text}</main>;\n}}\n")
 }
 
+static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 fn project() -> PathBuf {
-  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-prerender-build-{}", std::process::id()));
+  let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-prerender-build-{}-{n}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   create(&root, NewOptions::default().fetch(false)).unwrap();
   std::fs::create_dir_all(root.join("app/routes/about")).unwrap();
