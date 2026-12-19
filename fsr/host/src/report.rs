@@ -257,10 +257,11 @@ impl std::fmt::Display for HostReport {
     if let Some(source) = &self.import_map_csp {
       writeln!(f, "{:<9} {:<22} {source}", "csp", "import map")?;
     }
+    let label = if self.import_map_csp.is_some() { "" } else { "csp" };
     match (&self.csp, self.dev) {
-      (Some(policy), _) => writeln!(f, "{:<9} {:<22} {policy}", "", "sent as")?,
-      (None, true) => writeln!(f, "{:<9} {:<22} no policy sent, `dev` is on", "", "sent as")?,
-      (None, false) => writeln!(f, "{:<9} {:<22} no policy sent, `document.csp` is unset", "", "sent as")?,
+      (Some(policy), _) => writeln!(f, "{label:<9} {:<22} {policy}", "sent as")?,
+      (None, true) => writeln!(f, "{label:<9} {:<22} no policy sent, `dev` is on", "sent as")?,
+      (None, false) => writeln!(f, "{label:<9} {:<22} no policy sent, `document.csp` is unset", "sent as")?,
     }
     if let Some(policy) = &self.csp_report_only {
       writeln!(f, "{:<9} {:<22} {policy}", "", "reported as")?;

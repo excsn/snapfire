@@ -6768,6 +6768,28 @@ async fn the_import_map_source_changes_with_the_map() {
   assert!(a.report().csp.clone().unwrap().contains(&sa.unwrap()));
 }
 
+#[test]
+fn the_reports_csp_rows_sit_under_the_csp_label_with_or_without_an_import_map() {
+  for (dev, map) in [(true, false), (false, false), (true, true), (false, true)] {
+    let dir = tuned_app_with(dev, "", "", "[document.csp]\nscript-src = [\"'self'\"]");
+    match map {
+      true => std::fs::write(dir.join("importmap.json"), r#"{"imports":{"a":"/static/a.js"}}"#).unwrap(),
+      false => {
+        let _ = std::fs::remove_file(dir.join("importmap.json"));
+      }
+    }
+    let report = tuned_host(&dir).report().to_string();
+    let lines: Vec<&str> = report.lines().collect();
+    let sent = lines.iter().position(|line| line.contains("sent as")).unwrap_or_else(|| panic!("no sent as row: {report}"));
+    let first = match map {
+      true => sent - 1,
+      false => sent,
+    };
+    assert!(lines[first].starts_with("csp "), "dev {dev}, import map {map}: the csp group has no label:\n{report}");
+    assert!(lines[first + 1..=sent].iter().all(|line| line.starts_with(' ')), "{report}");
+  }
+}
+
 /// An application whose entry has a static import and whose import map names
 /// the client, which is what a preload walk has to have to find anything.
 fn preload_app(dev: bool, tables: &str) -> PathBuf {
