@@ -86,8 +86,8 @@ impl fmt::Display for Summary {
 /// after typechecking the application with its tests when `typecheck` is
 /// enabled: the runner lowers a spec rather than compiling it, so a type
 /// error in one would otherwise pass. Declarations the application lacks are
-/// fetched first and the generated types are this build's, as `fsr build`
-/// does.
+/// fetched first. The generated types and the configuration the checker reads
+/// are this build's, as `fsr check` writes them.
 pub fn run(app: &Path, options: &Options, typecheck: &crate::typecheck::Typecheck, filter: Option<&str>) -> Result<Summary, BuildError> {
   snapfire_fsr_ir::intl_data::IntlData::uninstall();
   // The specs run in an engine whose JavaScript stack is sized for a thread of this native stack, whatever thread calls this.
@@ -151,8 +151,7 @@ fn run_here(app: &Path, options: &Options, typecheck: &crate::typecheck::Typeche
       };
       return Err(BuildError::Types(format!("no declarations for {}; run `fsr types`{failure}", built.missing_declarations.join(", "))));
     }
-    crate::write_generated(app, &built)?;
-    crate::types::refresh_embedded(app)?;
+    crate::write_checked(app, &built)?;
     if let Some(checked) = crate::typecheck::run(app, typecheck)?.filter(|checked| checked.errors() > 0) {
       let lines: Vec<String> = checked.diagnostics.iter().map(|d| d.to_string()).collect();
       return Err(BuildError::Typecheck(format!("{}\n{}", checked.row(), lines.join("\n"))));

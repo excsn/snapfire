@@ -212,3 +212,77 @@ fn check_leaves_the_configuration_as_it_found_it() {
   assert_eq!(checked.expect("the checker ran").errors(), 0);
   assert_eq!(std::fs::read_to_string(&config).unwrap(), before);
 }
+
+const SPEC: &str = "import { expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"the spec runs\", () => {\n  expect(1 + 1).toEqual(2);\n});\n";
+
+/// DEFECTS 1.288: `fsr test` typechecks with the configuration its own build writes, which includes `tests/` once a spec exists, not the one an earlier build left.
+#[cfg(unix)]
+#[test]
+fn test_typechecks_with_the_configuration_of_the_build_it_holds() {
+  use std::os::unix::fs::PermissionsExt;
+  use snapfire_fsr_cli::new::{create, NewOptions};
+  use snapfire_fsr_cli::{build, write, Options};
+  let dir = root("test-config");
+  create(&dir.join("project"), NewOptions::default().fetch(false)).unwrap();
+  let app = dir.join("project/app");
+  write(&app, &build(&app, &Options::beside(&app)).unwrap()).unwrap();
+  assert!(!std::fs::read_to_string(app.join("tsconfig.json")).unwrap().contains("tests/"));
+  std::fs::create_dir_all(app.join("tests")).unwrap();
+  std::fs::write(app.join("tests/page.test.ts"), SPEC).unwrap();
+  let checker = dir.join("snapfiretc");
+  std::fs::write(&checker, "#!/bin/sh\ncp \"$2/tsconfig.json\" \"$2/seen.json\"\necho '{\"tsc\":\"/c/tsc\",\"version\":\"7.0.2\",\"source\":\"cache\",\"sha512\":null,\"pinned\":true,\"diagnostics\":[]}'\n").unwrap();
+  std::fs::set_permissions(&checker, std::fs::Permissions::from_mode(0o755)).unwrap();
+  let options = Typecheck::beside(&app).checker(Some(checker));
+  let summary = snapfire_fsr_cli::test::run(&app, &Options::beside(&app), &options, None).unwrap_or_else(|e| panic!("{e}"));
+  assert_eq!(summary.failed, 0, "{summary}");
+  let seen = std::fs::read_to_string(app.join("seen.json")).expect("the checker ran");
+  assert!(seen.contains("\"tests/**/*\""), "the checker read the build's own configuration: {seen}");
+  std::fs::remove_dir_all(&dir).unwrap();
+}
+
+const SHOP: &str = r##"{
+  "openapi": "3.0.0",
+  "info": { "title": "shop", "version": "1" },
+  "paths": {
+    "/products/{id}": {
+      "get": {
+        "operationId": "getProduct",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "ok", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Product" } } } } }
+      }
+    }
+  },
+  "components": { "schemas": { "Product": { "type": "object", "required": ["id", "name"], "properties": { "id": { "type": "string" }, "name": { "type": "string" } } } } }
+}
+"##;
+
+/// DEFECTS 1.288: a spec that mocks a method the contract does not declare fails `fsr test` with the checker's diagnostic, as it fails `fsr check`.
+#[test]
+fn test_fails_on_a_spec_that_mocks_a_method_the_contract_does_not_declare() {
+  use snapfire_fsr_cli::new::{create, NewOptions};
+  use snapfire_fsr_cli::{build, write, Options};
+  let checker = snapfire_fsr_test_internal::snapfiretc();
+  if !checker.is_file() {
+    snapfire_fsr_test_internal::skipped("test_fails_on_a_spec_that_mocks_a_method_the_contract_does_not_declare", &format!("no checker at {}", checker.display()));
+    return;
+  }
+  let dir = root("test-undeclared");
+  create(&dir.join("project"), NewOptions::default().fetch(false)).unwrap();
+  let app = dir.join("project/app");
+  let config = dir.join("project/config/app.toml");
+  let toml = std::fs::read_to_string(&config).unwrap();
+  std::fs::write(&config, format!("{toml}\n[clients.shop]\nbase_url = \"http://127.0.0.1:9\"\n")).unwrap();
+  std::fs::create_dir_all(app.join("clients")).unwrap();
+  std::fs::write(app.join("clients/shop.openapi.json"), SHOP).unwrap();
+  std::fs::write(app.join("routes/page.loader.ts"), "import type { Ctx } from \"@snapfire/fsr/host\";\n\nexport async function load({ services }: Ctx<\"/\">) {\n  const product = await services.shop.getProduct({ id: \"1\" });\n  return { greeting: product.name };\n}\n").unwrap();
+  write(&app, &build(&app, &Options::beside(&app)).unwrap()).unwrap();
+  std::fs::create_dir_all(app.join("tests")).unwrap();
+  std::fs::write(app.join("tests/page.test.ts"), "import { load } from \"@routes/page.loader\";\nimport { assert, ctx, test } from \"@snapfire/fsr/testing\";\n\ntest(\"the loader greets with the product\", async () => {\n  const c = ctx({\n    services: { shop: { getProduct: () => ({ id: \"1\", name: \"coat\" }), listProducts: () => [] } },\n  });\n  const { greeting } = await load(c);\n  assert.equal(greeting, \"coat\");\n});\n").unwrap();
+  let options = Typecheck::beside(&app).checker(Some(checker));
+  let refused = match snapfire_fsr_cli::test::run(&app, &Options::beside(&app), &options, None) {
+    Err(e) => e.to_string(),
+    Ok(summary) => panic!("the run passed: {summary}"),
+  };
+  assert!(refused.contains("tests/page.test.ts(6,") && refused.contains("'listProducts' does not exist"), "{refused}");
+  std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -1033,7 +1033,15 @@ pub fn write(app: &Path, built: &Built) -> Result<Vec<PathBuf>, BuildError> {
 /// `report` runs between the two, while the checker is still to come.
 pub fn check(app: &Path, options: &Options, typecheck: &typecheck::Typecheck, report: impl FnOnce(&Built)) -> Result<(Built, Option<typecheck::Checked>), BuildError> {
   let built = build(app, options)?;
-  write_generated(app, &built)?;
+  write_checked(app, &built)?;
+  report(&built);
+  let checked = typecheck::run(app, typecheck)?;
+  Ok((built, checked))
+}
+
+/// Writes what the checker reads from `built` and nothing else: the `generated/` files, both tsconfigs the checker runs over, the foreign shim and the embedded declarations.
+pub(crate) fn write_checked(app: &Path, built: &Built) -> Result<(), BuildError> {
+  write_generated(app, built)?;
   for (rel, content) in built.files.iter().filter(|(rel, _)| rel == "tsconfig.json" || rel == typecheck::BROWSER_CONFIG || rel.ends_with(&format!("/{}", types::FOREIGN_SHIM))) {
     let path = app.join(rel);
     if let Some(parent) = path.parent() {
@@ -1042,9 +1050,7 @@ pub fn check(app: &Path, options: &Options, typecheck: &typecheck::Typecheck, re
     std::fs::write(&path, content).map_err(|e| BuildError::Io(path.clone(), e))?;
   }
   types::refresh_embedded(app)?;
-  report(&built);
-  let checked = typecheck::run(app, typecheck)?;
-  Ok((built, checked))
+  Ok(())
 }
 
 /// Writes the `generated/` files of `built` and nothing else: what the browser
