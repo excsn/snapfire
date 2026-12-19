@@ -47,7 +47,8 @@ The window installs a bridge before the page's scripts run. A page reaches it th
 | `showCommands({ title, text, commands })` | a panel showing the first command, with a button that copies each | the index copied or `null` |
 | `openExternal(url)` | an `http`, `https` or `mailto` link handed to the system | nothing |
 | `onOpenFiles(listener)` | the files macOS opens with a packaged app | a function that stops listening |
-| `setMenus(menus)` | the page's own menus in the menu bar, in place of those it set before | nothing |
+| `defaultMenus()` | the default bar, to build on | its menus |
+| `setMenus(menus)` | the whole menu bar, in the order given; `[]` puts back the default | nothing |
 | `onMenu(listener)` | the id of each of the page's menu items chosen | a function that stops listening |
 
 The bridge answers with paths, not file contents. The page passes a path to an action and the host reads the file, because the host is the part with access to the disk:
@@ -73,7 +74,7 @@ async function save(name: string, folder: string) {
 
 Every path the window hands the page is granted to the host's `file`, even outside `[files] roots`: the paths `openFile`, `openFolder` and `saveFile` answer, the files `onOpenFiles` delivers and what `remember` kept, which is granted again each time the window opens. A granted file is reached on its own and a granted folder with everything under it. `forgetFolder` takes its folder back. A path the page makes up itself, outside the roots and every grant, is still refused. Under `fsr dev --desktop` the server runs as its own process. The window tells it each grant on the pipe that keeps it alive, so a grant survives the server restarting after an edit.
 
-The same page runs in a browser, where every call but `isDesktop`, `onOpenFiles` and `onMenu` rejects with `<name> runs only in an fsr --desktop window`. Check `isDesktop()` and fall back, as `open` does above with a hidden `<input type="file">`. The calls run in the browser, so a component that makes them is an island. `isDesktop()` is false during a server render, so read it in an event handler or an effect rather than while rendering. The client's usage guide and reference have every option.
+The same page runs in a browser, where every call that asks the window rejects with `<name> runs only in an fsr --desktop window`. `isDesktop`, `onOpenFiles`, `onMenu` and the Help menu's parts work there too: `installHelpMenu` does nothing and `openLink` opens a new tab. Check `isDesktop()` and fall back, as `open` does above with a hidden `<input type="file">`. The calls run in the browser, so a component that makes them is an island. `isDesktop()` is false during a server render, so read it in an event handler or an effect rather than while rendering. The client's usage guide and reference have every option.
 
 ## Files opened from Finder
 
@@ -105,32 +106,70 @@ The ref keeps the listener calling the current `openPaths`, so it sees the compo
 
 Inside the App Sandbox a file opened from Finder is readable until the app quits. An app that lists recent files keeps each one with `remember(paths)`, which the next section covers.
 
-## The page's own menus
+## The menu bar
 
-The menu bar holds the application's menu, Edit and History. A page adds its own menus between the application's menu and Edit with `setMenus`. It hears a choice through `onMenu`:
+The window starts with the default bar: the application's menu with About and Quit, then Edit and History. The page sets the whole bar with `setMenus`, in the order it gives. It builds it from three kinds of item:
+
+- **An action** `{ id, label, shortcut?, enabled? }`, whose `id` reaches the page's `onMenu` listeners.
+- **A standard item** `{ role }`, which the window answers itself: `about`, `quit`, `undo`, `redo`, `cut`, `copy`, `paste`, `selectAll`, `back`, `forward`, `reload`, `minimize`, `zoom`, `fullscreen`, `hide`, `hideOthers`, `showAll`, `bringAllToFront`, `closeWindow`, `services`, `agents` or `help`.
+- **A separator** `{ separator: true }` or a submenu `{ label, items }`.
+
+`defaultMenus()` answers the default bar in the same form, so a page keeps the application's menu and Edit and puts its own menus between them:
 
 ```tsx
 import { useEffect } from "react";
-import { onMenu, setMenus } from "@snapfire/fsr/desktop";
+import { defaultMenus, helpMenu, onHelpLinks, onMenu, replaceRole, setMenus } from "@snapfire/fsr/desktop";
+
+const HELP = { app: "Sprite Sheets", support: "https://example.com/support", email: "help@example.com", privacy: "https://example.com/privacy" };
 
 useEffect(() => {
-  setMenus([
-    {
-      title: t("ui.MENU_FILE"),
-      items: [
-        { id: "new", label: t("ui.NEW"), shortcut: "CmdOrCtrl+N" },
-        { label: t("ui.OPEN_RECENT"), items: recent.map((path, i) => ({ id: `recent:${i}`, label: path })) },
-        { separator: true },
-        { id: "save", label: t("ui.SAVE"), shortcut: "CmdOrCtrl+S" },
-      ],
-    },
-  ]);
+  void defaultMenus().then((defaults) => {
+    const [app, edit, ...rest] = replaceRole(defaults, "about", { id: "about", label: "About Sprite Sheets" });
+    setMenus([
+      app,
+      {
+        title: t("ui.MENU_FILE"),
+        items: [
+          { id: "new", label: t("ui.NEW"), shortcut: "CmdOrCtrl+N" },
+          { label: t("ui.OPEN_RECENT"), items: recent.map((path, i) => ({ id: `recent:${i}`, label: path })) },
+          { separator: true },
+          { id: "save", label: t("ui.SAVE"), shortcut: "CmdOrCtrl+S" },
+        ],
+      },
+      edit,
+      ...rest,
+      helpMenu(HELP, { book: true }),
+    ]);
+  });
 }, [locale, recent.join("\n")]);
 
 useEffect(() => onMenu((id) => run(id)), []);
+useEffect(() => onHelpLinks(HELP), []);
 ```
 
-The page writes the labels, so they follow its language. Each call replaces the menus the page set before, so a recent-files list or an enabled state is kept current by calling it again. The window refuses a shortcut it cannot read and an id used by two items. A shortcut the menu bar holds reaches the page as a menu choice, not as a key event. Leave shortcuts without Cmd or Ctrl, such as Shift+A, to the page's own key listener: in the menu bar they would also catch that key typed into a field.
+The page writes the labels, so they follow its language. Each call replaces the whole bar, so a recent-files list or an enabled state is kept current by calling it again. `setMenus([])` puts the default bar back. The window refuses a shortcut it cannot read, an id used by two items and a role it does not know. A shortcut the menu bar holds reaches the page as a menu choice, not as a key event. Leave shortcuts without Cmd or Ctrl, such as Shift+A, to the page's own key listener: in the menu bar they would also catch that key typed into a field.
+
+`replaceRole(menus, role, item)` swaps a standard item for one of the page's own. An app with an About dialog of its own puts it in the application's menu this way, so the bar holds one About. `agents` is left out of an app with no `#[tool]` tools.
+
+### The Help menu
+
+A menu with `role: "help"` is the Help menu, the last in the bar. macOS gives it the search field that finds menu items and help pages. `helpMenu(links, { book, items })` builds one:
+
+- `{ role: "help" }` first when `book` is set: `<Name> Help` (⌘?), which opens the help book `[desktop] help` packages.
+- The page's own `items` next.
+- The support links last: `<app> Support`, `Email Support…` and `Privacy Policy`. `labels` in `links` replaces those labels and the menu's title, for a translated menu.
+
+`onHelpLinks(links)` opens each support link when it is chosen, through `openLink`, which hands it to the system's browser or mail app in a window and opens a new tab in a browser.
+
+A page that keeps the default bar adds Help in one call:
+
+```tsx
+import { installHelpMenu } from "@snapfire/fsr/desktop";
+
+useEffect(() => installHelpMenu(HELP, { book: true, about: { id: "about", label: "About Sprite Sheets" } }), []);
+```
+
+It sets the default bar with Help last and listens for the support links. `about` takes the place of the system's About.
 
 ## The window's size and place
 
@@ -297,6 +336,7 @@ icon = "icon.png"                    # relative to the project root; .png or .ic
 version = "1.2.0"                    # default: the crate's version, else 0.1.0
 minimum_macos = "13.0"               # default: 12.0
 credits = "credits.html"             # .html or .rtf, shown in the About panel; none by default
+help = "help"                        # a folder of HTML pages for the help book; none by default
 sandbox = true                       # sign for the App Sandbox; default false
 folders = ["downloads"]              # standard folders the sandbox opens: downloads, pictures, music, movies
 category = "graphics-design"         # LSApplicationCategoryType, which the Mac App Store requires
@@ -326,6 +366,10 @@ dist/macos/
 ```
 
 The application menu on macOS holds About above Quit. About opens the system's own About panel, which shows the icon, the name and the version from `Info.plist` and the credits file below them. Links in the credits open in the browser. Keep the file short: a line or two that names the app's makers and what it is built with.
+
+`help` names a folder of HTML pages. `fsr package` builds them into `<Name>.help` in `Contents/Resources`, indexes them with `hiutil` for the Help menu's search and names the book in `Info.plist`. The folder holds `index.html` for the book to open on, beside the pages it links to. A folder of `*.lproj` folders gives one book per language, each with its own `index.html`. Each page names itself for the search with `<meta name="AppleTitle" content="Export sounds">`.
+
+Help Viewer keeps a copy of each book under its id and the app's version. It opens that copy from then on. A book changed while the version stays the same shows the old pages on a machine that opened it before.
 
 An ad hoc signature runs on the machine that made it. `--sign` with a Developer ID signs under the hardened runtime with a secure timestamp, which notarization needs. A signature that fails leaves no app in `dist/macos`. It runs the checks of chapter 304 first. `--no-doctor` skips them.
 

@@ -1423,7 +1423,7 @@ The window's title is the application's name followed by the page's `<title>` as
 name = "Storefront"
 ```
 
-On macOS the window has a menu bar with three menus. The application's menu holds Quit (⌘Q). Edit holds undo, redo and the clipboard. History holds Back (⌘[), Forward (⌘]) and Reload (⌘R). A two-finger swipe goes back and forward. Quit stops `fsr dev` the way closing the window does. On Windows and Linux the bar sits in the window with File holding Quit, Back and Forward are Alt+← and Alt+→ and Reload is Ctrl+R; that code has not been built or run.
+On macOS the window starts with the default menu bar. The application's menu holds About and Quit (⌘Q). Edit holds undo, redo and the clipboard. History holds Back (⌘[), Forward (⌘]) and Reload (⌘R). A page replaces the whole bar with `setMenus` from `@snapfire/fsr/desktop`. A two-finger swipe goes back and forward. Quit stops `fsr dev` the way closing the window does. On Windows and Linux the bar sits in the window with File holding Quit, Back and Forward are Alt+← and Alt+→ and Reload is Ctrl+R; that code has not been built or run.
 
 By default the window loads the host over loopback. `[desktop] serve = "scheme"` serves `app://localhost` through the host in process instead, with no port for another program or a web page to reach and the same origin on every launch, so the page's storage survives a restart. The webview takes each scheme response whole and keeps none of its cookies, so it costs what streams:
 
@@ -1467,6 +1467,7 @@ icon = "icon.png"                    # relative to the project root; .png or .ic
 version = "1.2.0"                    # default: the crate's version, else 0.1.0
 minimum_macos = "13.0"               # default: 12.0
 credits = "credits.html"             # .html or .rtf, shown in the About panel; none by default
+help = "help"                        # a folder of HTML pages, built into the help book; none by default
 sandbox = true                       # sign for the App Sandbox, which the Mac App Store requires
 folders = ["downloads"]              # standard folders the sandbox opens: downloads, pictures, music, movies
 category = "graphics-design"         # LSApplicationCategoryType, which the Mac App Store requires
@@ -1484,14 +1485,18 @@ dist/macos/
   Info.plist        # the template, @VERSION@ in both version keys
   AppIcon.icns      # when [desktop] icon is set
   Credits.html      # when [desktop] credits is set; Credits.rtf for an .rtf
+  Notes.help/       # when [desktop] help is set: the pages, indexed with hiutil
   fsr/              # the deploy tree fsr bundle writes
   Notes.app/
     Contents/MacOS/<binary>
     Contents/Info.plist
     Contents/Resources/AppIcon.icns
     Contents/Resources/Credits.html
+    Contents/Resources/Notes.help/
     Contents/Resources/fsr/
 ```
+
+The help folder holds `index.html`, the page the Help menu's `{ role: "help" }` item opens. A folder of `*.lproj` folders gives one book per language, each with its own `index.html`. `Info.plist` names the book in `CFBundleHelpBookFolder` and `CFBundleHelpBookName`.
 
 The packaged app runs in production unless `RELEASE_ENV` says otherwise. It answers through `app://localhost` with no port, as `[desktop] serve = "scheme"` does. Its session key is one the machine makes on first launch and keeps in `~/Library/Application Support/<name>/session.toml`, so a `production.toml` that still holds the placeholder key does not stop it. The tree carries what `fsr bundle` carries: a `[files]` root is not in it.
 

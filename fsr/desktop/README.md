@@ -7,7 +7,7 @@ Desktop mode is experimental and tried on macOS only. The Windows and Linux code
 ## What it gives an application
 
 - **A window from the application's own `main`.** `Desktop::from_config(...).run(host)` opens an `Arc<Host>` the application built, with its `.native(...)` modules and `.handler(...)` routes.
-- **A menu bar.** The application's menu holds About and Quit. Edit holds undo, redo and the clipboard. History holds Back, Forward and Reload. The page adds its own menus with `setMenus` and hears a choice through `onMenu`.
+- **A menu bar the page composes.** The default bar is the application's menu with About and Quit, then Edit and History. A page reads it with `defaultMenus` and sets the whole bar with `setMenus`, mixing its own items with standard ones such as About, Copy or Minimize. A menu marked as Help gets the system's search field. Its help item opens the help book `[desktop] help` packages.
 - **A window sized for the screen it opens on.** `[desktop] width` and `height` take pixels or a share of the screen, such as `"90%"`. `center` opens it in the middle. With `remember`, the default, it opens where it closed, its size and place kept in the app's data directory.
 - **The bridge `@snapfire/fsr/desktop` calls.** The system's open, folder and save dialogs, Show in Finder, links opened in the system's browser and the clipboard.
 - **Folders and files kept across launches.** In the App Sandbox a folder or file the user chose is kept as a bookmark and restored at the next launch. `requestAccess` asks for the folders holding a list of paths the app cannot read, such as the sprites a project names.

@@ -217,6 +217,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [isSandboxed, copyText and showCommands](#issandboxed-copytext-and-showcommands)
   * [onOpenFiles](#onopenfiles)
   * [setMenus and onMenu](#setmenus-and-onmenu)
+  * [The Help Menu](#the-help-menu)
   * [FileFilter and the Option Types](#filefilter-and-the-option-types)
 * [18. Error Handling](#18-error-handling)
   * [ActionFailure](#actionfailure)
@@ -1795,14 +1796,28 @@ The clipboard of a terminal program. Terminal only.
 
 ### setMenus and onMenu
 
-* `setMenus(menus: Menu[]): Promise<void>`: puts the page's own menus in the menu bar between the application's menu and Edit, in place of those it set before. An empty list removes them.
-* Rejects when a shortcut cannot be read, when two items share an id or when an item has no label, a menu no title or an action no id. Rejects as `openFile` does outside a desktop window.
+* `setMenus(menus: Menu[]): Promise<void>`: sets the whole menu bar to `menus`, in that order. An empty list puts back the default bar.
+* Rejects when a shortcut cannot be read, when two items share an id, when a `role` is not one the window knows or when an item has no label, a menu no title or an action no id. Rejects as `openFile` does outside a desktop window.
+* `defaultMenus(): Promise<Menu[]>`: the default bar: the application's menu with About, Use with AI Agents… for an app with tools and Quit, then Edit and History. Rejects as `openFile` does outside a desktop window.
+* `replaceRole(menus: Menu[], role: StandardRole, item: MenuItem): Menu[]`: `menus` with every `{ role }` item swapped for `item`, in submenus too.
 * `onMenu(listener: (id: string) => void): () => void`: calls `listener` with the `id` of each of the page's items the user chooses. Returns the function that stops listening. Outside a desktop window it returns a function that does nothing.
-* `interface Menu { title: string; items: MenuItem[] }`.
-* `type MenuItem = MenuAction | MenuSeparator | Submenu`.
+* `interface Menu { title: string; role?: "help" | "window"; items: MenuItem[] }`: `role: "help"` marks the Help menu, which gets the system's search field. `role: "window"` marks the Window menu.
+* `type MenuItem = MenuAction | MenuSeparator | Submenu | MenuStandard`.
 * `interface MenuAction { id: string; label: string; shortcut?: string; enabled?: boolean }`: `shortcut` is in the menu bar's syntax, `CmdOrCtrl+S`, `CmdOrCtrl+Shift+N` or `F1`. `enabled` defaults to true. A shortcut the menu bar holds is not seen by the page's key listeners.
 * `interface MenuSeparator { separator: true }`.
 * `interface Submenu { label: string; items: MenuItem[] }`.
+* `interface MenuStandard { role: StandardRole }`: an item the window answers itself.
+* `type StandardRole = "about" | "agents" | "quit" | "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll" | "back" | "forward" | "reload" | "minimize" | "zoom" | "fullscreen" | "hide" | "hideOthers" | "showAll" | "bringAllToFront" | "closeWindow" | "services" | "help"`. `agents` is left out of an app with no tools. `help` is `<Name> Help` (⌘? on macOS, F1 elsewhere) and opens the help book `[desktop] help` packages.
+
+### The Help Menu
+
+* `interface HelpLinks { app: string; support: string; email: string; privacy: string; labels?: { title?: string; support?: string; email?: string; privacy?: string } }`: `labels` replaces the English labels and the menu's title `Help`.
+* `interface HelpLink { id: string; label: string; url: string }`.
+* `helpLinks(links: HelpLinks): HelpLink[]`: `help:support` (`<app> Support`), `help:email` (`Email Support…`, a `mailto:` link) and `help:privacy` (`Privacy Policy`).
+* `helpMenu(links: HelpLinks, options?: { book?: boolean; items?: MenuItem[] }): Menu`: a menu with `role: "help"`. `{ role: "help" }` and a separator first when `book`, then `items` and a separator, then the support links.
+* `openLink(url: string): void`: hands `url` to the system's browser or mail app in a desktop window, opens it in a new tab in a browser.
+* `onHelpLinks(links: HelpLinks): () => void`: opens each support link with `openLink` when its item is chosen. Returns the function that stops listening.
+* `installHelpMenu(links: HelpLinks, options?: { book?: boolean; about?: MenuItem }): () => void`: sets the bar to `defaultMenus` with `helpMenu` last and listens as `onHelpLinks` does. `about` replaces the `about` item. Outside a desktop window it does nothing and returns a function that does nothing.
 
 ### FileFilter and the Option Types
 
