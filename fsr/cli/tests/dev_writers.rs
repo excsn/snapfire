@@ -1,4 +1,4 @@
-//! `fsr dev` stops on a path only when a writer it runs keeps rewriting it: a `[build]` program or the server it restarts. A person's saves are built however often they land while a build compiles.
+//! `fsr dev` stops on a path only when a writer it runs keeps rewriting it: a `[build]` program or the server it restarts. A person's saves are built however often they land while a build runs.
 #![cfg(unix)]
 
 use std::io::{Read, Write};
@@ -98,7 +98,7 @@ fn get(port: u16, path: &str) -> Option<String> {
   text.starts_with("HTTP/1.1 200").then_some(text)
 }
 
-/// Saves a file outside the loop and checks nothing rebuilt on `looped` between the stop and that save's build.
+/// Saves a file outside the loop and checks that between the stop and that save's build no writer ran again: no `[build]` program and no server start.
 fn assert_stopped_on(dev: &Dev, looped: &str, sentinel: &Path) {
   dev.await_log(&format!("fsr dev never stopped rebuilding on {looped}"), |log| log.lines().any(|line| line.contains(STOPPED) && line.contains(looped)));
   std::fs::write(sentinel, "export const sentinel = 1;\n").unwrap();
@@ -106,8 +106,9 @@ fn assert_stopped_on(dev: &Dev, looped: &str, sentinel: &Path) {
   dev.await_log("the save made after the stop was never built", |log| log.lines().any(|line| line.starts_with("dev: changed") && line.contains(&name)));
   let log = dev.log();
   let stopped = log.lines().position(|line| line.contains(STOPPED)).unwrap();
-  let after: Vec<&str> = log.lines().skip(stopped + 1).filter(|line| line.starts_with("dev: changed")).take_while(|line| !line.contains(&name)).collect();
-  assert!(after.iter().all(|line| !line.contains(looped)), "{looped} was built again after the stop: {after:?}\n{log}");
+  let between: Vec<&str> = log.lines().skip(stopped + 1).take_while(|line| !(line.starts_with("dev: changed") && line.contains(&name))).collect();
+  let writers: Vec<&&str> = between.iter().filter(|line| line.starts_with("before ") || line.starts_with("after ") || line.starts_with("dev: server started")).collect();
+  assert!(writers.is_empty(), "a writer ran again after the stop on {looped}: {writers:?}\n{log}");
 }
 
 #[test]
@@ -160,6 +161,61 @@ fn every_save_of_a_mounted_site_s_importer_landing_while_it_compiles_behind_buil
     assert!(Instant::now() < until, "the last save was never served: {served:?}\n{}", dev.log());
     std::thread::sleep(Duration::from_millis(100));
   }
+}
+
+/// Saves a mounted site's `main.ts` four times, the number that takes it for a writer's loop, each while the `[build] <key>` program of the build the last save started runs, and checks each save started a build and the last is served.
+fn saves_while_a_program_runs_are_each_built_and_served(tag: &str, key: &str) {
+  let scratch = Scratch::new(tag);
+  let port = free_port();
+  let shell = scratch.join("shell");
+  let site = scratch.join("site");
+  create(&shell, NewOptions::default().fetch(false).shell(true)).unwrap();
+  create(&site, NewOptions::default().fetch(false).site(Some(SiteScaffold::new("/docs".to_owned()).into(Some(shell.clone()))))).unwrap();
+  listen_on(&shell.join("config/app.toml"), port);
+  listen_on(&site.join("config/app.toml"), free_port());
+  program(&shell, key, "  std::thread::sleep(std::time::Duration::from_millis(1500));");
+  let app = site.join("app");
+  for n in 1..=4 {
+    std::fs::write(app.join(format!("src/m{n}.ts")), format!("export const m{n} = \"mark-{n}\";\n")).unwrap();
+  }
+  let dev = Dev::start(&scratch, &shell.join("app"));
+  let until = Instant::now() + Duration::from_secs(90);
+  while get(port, "/docs/").is_none() {
+    assert!(Instant::now() < until, "the site never answered under the shell:\n{}", dev.log());
+    std::thread::sleep(Duration::from_millis(100));
+  }
+
+  let main = app.join("src/main.ts");
+  let base = std::fs::read_to_string(&main).unwrap();
+  let runs = format!("{key:<9} prog");
+  let started = |log: &str| log.lines().filter(|line| line.starts_with(&runs) || line.contains(STOPPED)).count();
+  for n in 1..=4 {
+    let before = started(&dev.log());
+    std::fs::write(&main, format!("import {{ m{n} }} from \"./m{n}.js\";\n{base}console.log(m{n});\n")).unwrap();
+    if n < 4 {
+      dev.await_log(&format!("save {n} never started a build"), |log| started(log) > before);
+    }
+  }
+
+  let until = Instant::now() + Duration::from_secs(30);
+  loop {
+    let served = get(port, "/docs/static/js/app/src/main.js");
+    if served.as_deref().is_some_and(|text| text.contains("./m4.js") && !text.contains("./m3.js")) {
+      return;
+    }
+    assert!(Instant::now() < until, "the last save was never served: {served:?}\n{}", dev.log());
+    std::thread::sleep(Duration::from_millis(100));
+  }
+}
+
+#[test]
+fn every_save_of_a_mounted_site_s_importer_landing_while_an_after_program_runs_is_built_and_served() {
+  saves_while_a_program_runs_are_each_built_and_served("cli-dev-writers-after", "after");
+}
+
+#[test]
+fn every_save_of_a_mounted_site_s_importer_landing_while_a_before_program_runs_is_built_and_served() {
+  saves_while_a_program_runs_are_each_built_and_served("cli-dev-writers-before", "before");
 }
 
 #[test]

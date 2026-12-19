@@ -532,7 +532,7 @@ impl Project {
   /// Which application each changed path belongs to, else a program's declared input, else the project around them.
   fn classify(&self, changed: &[PathBuf], declared: &[PathBuf]) -> Change {
     let watched = self.watched();
-    let mut change = Change { apps: vec![None; self.apps.len()], project: false, programs: false, counted: Vec::new(), restart: false };
+    let mut change = Change { apps: vec![None; self.apps.len()], project: false, programs: false, counted: Vec::new(), restart: false, quiet: false };
     for path in changed {
       let owner = self.apps.iter().enumerate().filter(|(_, app)| path.starts_with(&app.dir)).max_by_key(|(_, app)| app.dir.as_os_str().len());
       match owner {
@@ -668,11 +668,13 @@ struct Change {
   counted: Vec<PathBuf>,
   /// The server is started again though nothing changed.
   restart: bool,
+  /// Built without the `[build]` programs, since the sources it names are ones they kept rewriting.
+  quiet: bool,
 }
 
 impl Change {
   fn everything(apps: usize) -> Self {
-    Self { apps: vec![Some(Vec::new()); apps], project: true, programs: false, counted: Vec::new(), restart: false }
+    Self { apps: vec![Some(Vec::new()); apps], project: true, programs: false, counted: Vec::new(), restart: false, quiet: false }
   }
 
   fn any(&self) -> bool {
@@ -1711,7 +1713,8 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
       let mut failed = false;
       let mut refusals: Vec<String> = Vec::new();
       let mut rewrites = Rewrites::of(&want.counted);
-      if let Err(e) = rewrites.around(|| run_programs("before", &project.programs.before, &project.programs, &mut declared)) {
+      let programs = if want.quiet { Programs::default() } else { project.programs.clone() };
+      if let Err(e) = rewrites.around(|| run_programs("before", &programs.before, &programs, &mut declared)) {
         eprintln!("{e}");
         refusals.push(e.to_string());
         failed = true;
@@ -1808,7 +1811,7 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
         project.shell().notify_changed();
       }
       if !failed {
-        if let Err(e) = rewrites.around(|| run_programs("after", &project.programs.after, &project.programs, &mut declared)) {
+        if let Err(e) = rewrites.around(|| run_programs("after", &programs.after, &programs, &mut declared)) {
           eprintln!("{e}");
           refusals.push(e.to_string());
           failed = true;
@@ -1845,9 +1848,21 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
     }
     let looping = loops.looping(&want.counted, &std::mem::take(&mut rewritten));
     if !looping.is_empty() {
-      eprintln!("dev: {} changed during each of the last {LOOP_LIMIT} builds, rewritten each time by a [build] program, the project's crate or the server it restarted; it builds again on a change none of them made", describe(&root, &looping));
+      let (sources, dropped): (Vec<PathBuf>, Vec<PathBuf>) = looping.iter().cloned().partition(|path| {
+        let alone = project.classify(std::slice::from_ref(path), &inputs);
+        !alone.project && !alone.programs && alone.apps.iter().any(Option::is_some)
+      });
+      if !sources.is_empty() {
+        eprintln!("dev: {} changed during each of the last {LOOP_LIMIT} builds, rewritten each time by a [build] program, the project's crate or the server it restarted; building the applications once without the [build] programs", describe(&root, &sources));
+      }
+      if !dropped.is_empty() {
+        eprintln!("dev: {} changed during each of the last {LOOP_LIMIT} builds, rewritten each time by a [build] program, the project's crate or the server it restarted; it builds again on a change none of them made", describe(&root, &dropped));
+      }
       let rest: Vec<PathBuf> = changed.iter().filter(|path| !looping.contains(path)).cloned().collect();
-      want = project.classify(&rest, &inputs);
+      let others = project.classify(&rest, &inputs);
+      let quiet = !others.any();
+      want = project.classify(&rest.iter().chain(&sources).cloned().collect::<Vec<_>>(), &inputs);
+      want.quiet = quiet;
       if !want.any() {
         continue;
       }
