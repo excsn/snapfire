@@ -321,6 +321,14 @@ impl Targets {
   }
 }
 
+/// Refuses a stub for `service.method` when the contract, with its services named as calls name them, does not declare it.
+pub(crate) fn undeclared(contract: &Contract, service: &str, method: &str) -> Result<(), String> {
+  if contract.services.iter().any(|(name, declared)| crate::unprefixed(name) == service && declared.methods.contains_key(method)) {
+    return Ok(());
+  }
+  Err(format!("services: the test mocks `{service}.{method}`, which the contract does not declare"))
+}
+
 /// What a mock function answers, resolved when the answer was given.
 #[derive(Debug, Clone)]
 enum Resolved {
@@ -536,9 +544,7 @@ impl<'a> Run<'a> {
     };
     let stubbed = mock.services.iter().chain(&mock.values).map(|(s, m, _)| (s, m)).chain(mock.mock_fns.iter().map(|(s, m, _)| (s, m)));
     for (service, method) in stubbed {
-      if !self.declares(service, method) {
-        return Err(format!("services: the test mocks `{service}.{method}`, which the contract does not declare"));
-      }
+      undeclared(self.contract, service, method)?;
     }
     let mut methods = HashMap::new();
     for (service, method, lambda) in &mock.services {
@@ -637,10 +643,6 @@ impl<'a> Run<'a> {
     self.bind(name, mock.value());
     self.mocks.insert(name.to_owned(), mock);
     Ok(())
-  }
-
-  fn declares(&self, service: &str, method: &str) -> bool {
-    self.contract.services.iter().any(|(name, declared)| crate::unprefixed(name) == service && declared.methods.contains_key(method))
   }
 
   async fn params(&self, entries: &[(String, Expr)], what: &str) -> Result<Params, String> {

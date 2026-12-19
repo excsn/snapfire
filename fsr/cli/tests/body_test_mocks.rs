@@ -25,7 +25,7 @@ const LOADER: &str = "export async function load({ services }: Ctx) {\n  const p
 
 const ACTIONS: &str = "import { action } from \"@snapfire/fsr/host\";\n\nexport const look = action(async ({ services }) => {\n  await services.shop.getProduct({ id: \"1\" });\n  return null;\n});\n";
 
-fn app(spec: &str) -> PathBuf {
+fn app(spec_file: &str, spec: &str) -> PathBuf {
   let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-body-mocks-{}-{n}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
@@ -36,7 +36,7 @@ fn app(spec: &str) -> PathBuf {
     ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
     ("routes/page.loader.ts", LOADER),
     ("routes/actions.ts", ACTIONS),
-    ("tests/page.test.ts", spec),
+    (spec_file, spec),
   ];
   std::fs::create_dir_all(root.join("config")).unwrap();
   std::fs::write(root.join("config/app.toml"), "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"body-mocks-key\"\nttl = \"1h\"\n\n[clients.shop]\nbase_url = \"http://127.0.0.1:9\"\n").unwrap();
@@ -49,7 +49,11 @@ fn app(spec: &str) -> PathBuf {
 }
 
 fn run(spec: &str) -> Result<Summary, String> {
-  let dir = app(spec);
+  run_file("tests/page.test.ts", spec)
+}
+
+fn run_file(spec_file: &str, spec: &str) -> Result<Summary, String> {
+  let dir = app(spec_file, spec);
   let outcome = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).map_err(|e| e.to_string());
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
   outcome
@@ -128,4 +132,17 @@ describe(\"a ctx a hook built\", () => {{\n  beforeEach(() => {{\n    c = ctx({{
   let spec = spec.replace("import { ctx, expect, fn, test }", "import { beforeEach, ctx, describe, expect, fn, test }");
   let summary = run(&spec).unwrap();
   assert_eq!((summary.passed, summary.failed), (4, 0), "{summary}");
+}
+
+#[test]
+fn a_page_spec_stub_for_a_method_the_contract_does_not_declare_fails_naming_it() {
+  let spec = "import { ctx, expect, load, test } from \"@snapfire/fsr/client/testing\";\n\n\
+test(\"a stub beside the declared one\", async () => {\n  await load(\"/\", { ctx: ctx({ services: { shop: { getProduct: () => ({ id: \"1\", name: \"coat\" }), listProducts: () => [] } } }) });\n});\n\n\
+test(\"a stub for an undeclared service\", async () => {\n  await load(\"/\", { ctx: ctx({ services: { shop: { getProduct: () => ({ id: \"1\", name: \"coat\" }) }, stock: { count: () => 3 } } }) });\n});\n\n\
+test(\"only declared stubs\", async () => {\n  await load(\"/\", { ctx: ctx({ services: { shop: { getProduct: () => ({ id: \"1\", name: \"coat\" }) } } }) });\n  expect(document.body.textContent).toContain(\"page\");\n});\n";
+  let summary = run_file("tests/page.spec.tsx", spec).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 2), "{summary}");
+  let shown = summary.to_string();
+  assert!(shown.contains("the test mocks `shop.listProducts`, which the contract does not declare"), "{shown}");
+  assert!(shown.contains("the test mocks `stock.count`, which the contract does not declare"), "{shown}");
 }

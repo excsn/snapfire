@@ -759,6 +759,9 @@ struct CtxSpec {
   /// cannot link the crate the real ones live in.
   #[serde(default)]
   natives: Vec<String>,
+  /// `<service>.<method>` for every service method the spec stubs.
+  #[serde(default)]
+  methods: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -805,11 +808,15 @@ impl SpecHooks {
     self.ctxs.borrow_mut().clear();
     self.records.lock().clear();
     self.current.store(0, Ordering::Relaxed);
-    let empty = self.build(CtxSpec { session: serde_json::Value::Null, params: BTreeMap::new(), query: BTreeMap::new(), input: serde_json::Value::Null, identity: None, locale: None, path: None, host: None, natives: Vec::new() }).expect("the empty ctx builds");
+    let empty = self.build(CtxSpec { session: serde_json::Value::Null, params: BTreeMap::new(), query: BTreeMap::new(), input: serde_json::Value::Null, identity: None, locale: None, path: None, host: None, natives: Vec::new(), methods: Vec::new() }).expect("the empty ctx builds");
     self.ctxs.borrow_mut().push(Rc::new(empty));
   }
 
   fn build(&self, spec: CtxSpec) -> Result<MockCtx, String> {
+    for stubbed in &spec.methods {
+      let (service, method) = stubbed.split_once('.').unwrap_or((stubbed.as_str(), ""));
+      crate::test::undeclared(&self.contract, service, method)?;
+    }
     let session = match &spec.session {
       serde_json::Value::Null => ValueMap::default(),
       json => match json_to_value(json).map_err(|e| format!("session: {e}"))? {
