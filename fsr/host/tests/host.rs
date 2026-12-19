@@ -7770,6 +7770,45 @@ async fn a_path_outside_trace_inline_and_a_payload_carry_no_tail() {
   assert!(!payload.contains("sf-trace"), "{payload}");
 }
 
+#[tokio::test]
+async fn a_trace_span_names_its_parent_so_calls_from_concurrent_loaders_sit_under_the_loader_that_made_them() {
+  use tracing_subscriber::layer::SubscriberExt;
+  let (layer, traces) = fibre_tracing::layer();
+  let _guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(layer));
+  let dir = app_dir();
+  let plan = SHELF_PLAN.replace(
+    r#"(body (ret (obj (name "The Shed")))))"#,
+    "(body (let first (call shop list)) (ret (obj (name (call shop list))))))",
+  );
+  write_plan(&dir, &plan);
+  let transport = Arc::new(snapfire_fsr_service::LocalTransport::new().method("shop.list", |_| async {
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    Ok(Value::seq(vec![Value::str("drill")]))
+  }));
+  let host = Host::from(dir.join("app.toml")).unwrap().services_over(transport).traces(Some(traces.clone())).build().unwrap();
+  let response = host.handle(Request::get("/shelf").body(Bytes::new()).unwrap()).await;
+  assert_eq!(response.status(), 200);
+  body_of(response).await;
+
+  let json: serde_json::Value = serde_json::from_str(&snapfire_fsr_core::json::stringify(&snapfire_fsr_host::trace::to_value(&traces.recent(1)), "", snapfire_fsr_core::json::Integers::Digits).unwrap()).unwrap();
+  let spans = json[0]["spans"].as_array().unwrap();
+  assert_eq!(spans[0]["parent"], serde_json::Value::Null, "the root has no parent: {json}");
+  for (i, span) in spans.iter().enumerate().skip(1) {
+    let parent = span["parent"].as_u64().unwrap_or_else(|| panic!("span {i} names no parent: {json}")) as usize;
+    assert!(parent < i, "a parent opens before its child: {json}");
+    assert_eq!(span["depth"].as_u64().unwrap(), spans[parent]["depth"].as_u64().unwrap() + 1, "{json}");
+  }
+  let calls_under = |id: &str| {
+    let at = spans.iter().position(|span| span["name"] == "source" && span["fields"]["id"] == id).unwrap_or_else(|| panic!("no source {id}: {json}"));
+    spans.iter().filter(|span| span["name"] == "call" && span["parent"].as_u64() == Some(at as u64)).count()
+  };
+  assert_eq!((calls_under("shelf.layout"), calls_under("shelf.page")), (2, 1), "{json}");
+  let page = spans.iter().position(|span| span["fields"]["id"] == "shelf.page").unwrap();
+  let layout = spans.iter().position(|span| span["fields"]["id"] == "shelf.layout").unwrap();
+  let last_layout_call = spans.iter().rposition(|span| span["name"] == "call" && span["parent"].as_u64() == Some(layout as u64)).unwrap();
+  assert!(last_layout_call > page, "the loaders overlapped, so a call of the layout opens after the page's loader: {json}");
+}
+
 #[test]
 fn a_trace_field_cannot_close_the_inline_script() {
   let mut fields = std::collections::HashMap::new();

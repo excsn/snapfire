@@ -1650,7 +1650,8 @@ Module `trace`, over `fibre_tracing`. Re-exports `Trace`, `Span`, `TraceLayer` a
 ### Trace Output
 
 * `pub fn to_value(traces: &[Trace]) -> Value`: one entry per trace with `id`, `ms` and `spans`.
-  * Each span carries `name`, `depth`, `at`, `ms`, its `fields` and `outcome` when it has one.
+  * Each span carries `name`, `parent`, `depth`, `at`, `ms`, its `fields` and `outcome` when it has one.
+  * `parent` is the index of the span's parent in `spans`, `null` at the root. Loaders run at once, so a span can be listed after a sibling's children: build the tree from `parent`, not from the order and `depth`.
   * Durations are milliseconds to three decimal places.
   * Fields beginning `fibre.` are left out.
 * `pub fn one_value(trace: &Trace) -> Value`: the single entry `to_value` writes for one trace. `/__fsr/trace/{token}` answers this.

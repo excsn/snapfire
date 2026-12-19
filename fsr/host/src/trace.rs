@@ -99,7 +99,8 @@ pub fn observe_project(root: &std::path::Path, collect: bool) -> (Option<Traces>
 }
 
 /// One trace as the value a route answers with: the spans in the order they
-/// opened, each with where it sits, when it started and how long it was open.
+/// opened, each with its parent's index in `spans`, its depth, when it started
+/// and how long it was open.
 pub fn to_value(traces: &[Trace]) -> snapfire_fsr_core::Value {
   use snapfire_fsr_core::{Value, ValueMap};
   let ms = |d: std::time::Duration| Value::F64((d.as_secs_f64() * 1000.0 * 1000.0).round() / 1000.0);
@@ -119,6 +120,7 @@ pub fn to_value(traces: &[Trace]) -> snapfire_fsr_core::Value {
               .map(|span| {
                 let mut row = ValueMap::default();
                 row.insert("name".to_owned(), Value::str(span.name.to_owned()));
+                row.insert("parent".to_owned(), span.parent.map_or(Value::Null, |at| Value::Int(at as i128)));
                 row.insert("depth".to_owned(), Value::Int(span.depth as i128));
                 row.insert("at".to_owned(), ms(span.at));
                 row.insert("ms".to_owned(), ms(span.duration));
