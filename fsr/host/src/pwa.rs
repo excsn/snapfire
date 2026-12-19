@@ -76,7 +76,7 @@ pub(crate) fn installability(config: &Config, section: &PwaSection) -> Vec<Strin
   let text = |key: &str| manifest.get(key).and_then(serde_json::Value::as_str).filter(|s| !s.is_empty()).is_some();
   let mut problems = Vec::new();
   if !text("id") {
-    problems.push(format!("the manifest names no `id`, so a page's install button and `navigator.install()` refuse it; add \"id\": \"{}\"", manifest.get("start_url").and_then(serde_json::Value::as_str).unwrap_or("/")));
+    problems.push(format!("the manifest names no `id`, so a page's install button and `navigator.install()` refuse it; add \"id\": \"{}\"", manifest.get("start_url").and_then(serde_json::Value::as_str).map_or_else(|| default_start(config), str::to_owned)));
   }
   if !text("name") && !text("short_name") {
     problems.push("the manifest names neither `name` nor `short_name`, which a browser needs to install it".to_owned());

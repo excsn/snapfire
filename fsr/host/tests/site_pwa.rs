@@ -57,3 +57,18 @@ async fn a_site_running_alone_serves_a_manifest_under_its_at_and_reports_its_id(
     std::fs::remove_dir_all(&root).unwrap();
   }
 }
+
+#[test]
+fn a_sites_installability_hint_names_the_id_its_manifest_falls_back_to() {
+  let root = dir("hint");
+  site(&root, "");
+  let toml = std::fs::read_to_string(root.join("app.toml")).unwrap();
+  std::fs::write(root.join("app.toml"), toml.replace("name = \"Billing\"\n", "file = \"own.webmanifest\"\n")).unwrap();
+  std::fs::write(root.join("app/own.webmanifest"), r#"{"name":"Billing","icons":[{"src":"/billing/static/icons/a.svg","sizes":"any"}]}"#).unwrap();
+  let config = Config::load(&root).unwrap();
+  let reported = PwaReport::of(&config, config.pwa.as_ref().unwrap());
+  assert_eq!(reported.id, "/billing/");
+  assert_eq!(reported.problems.len(), 1, "{:?}", reported.problems);
+  assert!(reported.problems[0].contains(r#"add "id": "/billing/""#), "{:?}", reported.problems);
+  std::fs::remove_dir_all(&root).unwrap();
+}
