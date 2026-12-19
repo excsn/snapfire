@@ -450,6 +450,9 @@ pub(crate) fn client_module(contract: &Contract, routes: &[Route], layouts: &[St
   if sources.iter().any(|s| typescript_stem(s.module.as_deref()).is_some()) {
     out.push_str(LOADED);
   }
+  if actions.iter().any(|a| a.body.is_some() && a.input.is_none()) {
+    out.push_str(INPUT_OF);
+  }
   let data_of = |id: &str| sources.iter().find(|s| s.id == id).and_then(|s| typed_data(s.module.as_deref(), s.export.as_deref().unwrap_or("load"))).unwrap_or_else(|| "{}".to_owned());
   for route in routes {
     let _ = writeln!(out, "export type {} = {} & HostProps;", props_name(&route.id), parenthesized(&data_of(&route.id)));
@@ -469,9 +472,10 @@ pub(crate) fn client_module(contract: &Contract, routes: &[Route], layouts: &[St
     }
     let export = action.export.clone().unwrap_or_else(|| action.id.rsplit('.').next().unwrap_or_default().to_owned());
     let returns = typed_export(action.module.as_deref(), &export).unwrap_or_else(|| "unknown".to_owned());
-    let arg = match &action.input {
-      Some(input) => format!("input: {input}"),
-      None => String::new(),
+    let arg = match (&action.input, typed_input(action.module.as_deref(), &export)) {
+      (Some(input), _) => format!("input: {input}"),
+      (None, Some(args)) => format!("...args: {args}"),
+      (None, None) => String::new(),
     };
     let path: Vec<String> = action.id.split('.').map(str::to_owned).collect();
     tree.push((path, format!("call(\"{prefix}{}\") as unknown as ({arg}) => Promise<{returns}>", action.id)));
@@ -494,6 +498,9 @@ pub(crate) const WIRE: &str = "/** A value as the browser reads it from the payl
 /// The data a loader module gives its page or layout: `{}` when it exports no `load`, as one that exports only `meta` does.
 pub(crate) const LOADED: &str = "/** The data a loader module gives its page or layout, as the browser reads it: none when the module has no load function. */\ntype Loaded<M, K extends string> = M extends { [F in K]: (...args: never[]) => infer Data } ? Wire<Awaited<Data>> : {};\n\n";
 
+/// The arguments an action's handle takes when no schema names its input, read from the action's own declaration: none when its input is `void`.
+pub(crate) const INPUT_OF: &str = "/** The arguments a handle takes, from the input its action declares. */\ntype InputOf<A> = A extends (ctx: infer Ctx) => unknown ? (Ctx extends { input: infer Input } ? ([Input] extends [void] ? [] : [input: Input]) : []) : [];\n\n";
+
 /// The TypeScript module at `module`, a path under the app, without its extension: `None` for a module that is not TypeScript.
 fn typescript_stem(module: Option<&str>) -> Option<&str> {
   let module = module?;
@@ -510,6 +517,12 @@ pub(crate) fn typed_export(module: Option<&str>, export: &str) -> Option<String>
 pub(crate) fn typed_data(module: Option<&str>, export: &str) -> Option<String> {
   let stem = typescript_stem(module)?;
   Some(format!("Loaded<typeof import(\"../{stem}\"), \"{export}\">"))
+}
+
+/// The arguments the handle of the action `export` of the module at `module` takes, through the checker's own types: `None` for a module that is not TypeScript.
+pub(crate) fn typed_input(module: Option<&str>, export: &str) -> Option<String> {
+  let stem = typescript_stem(module)?;
+  Some(format!("InputOf<typeof import(\"../{stem}\")[\"{export}\"]>"))
 }
 
 /// `ty` in parentheses when it is not one name, so an intersection after it binds to the whole.

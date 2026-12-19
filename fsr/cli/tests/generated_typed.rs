@@ -81,3 +81,30 @@ fn a_loader_that_exports_only_meta_gives_its_props_no_data() {
   let errors = diagnostics(&root, &checker);
   assert!(errors.is_empty(), "{errors:#?}\n{client}");
 }
+
+const SCHEMA: &str = "export interface Refund {\n  invoice: string;\n}\n";
+
+const ACTIONS: &str = "import { action } from \"@snapfire/fsr/host\";\nimport type { ActionCtx } from \"@snapfire/fsr/host\";\nimport type { Refund } from \"../schemas/refund\";\n\nexport const pay = action<{ invoice: string; amount: number }>(async ({ input }) => {\n  return { paid: input.invoice, amount: input.amount };\n});\n\nexport const refund = action(async ({ input }: ActionCtx<Refund>) => {\n  return { refunded: input.invoice };\n});\n\nexport const ping = action(async () => {\n  return { at: 1 };\n});\n";
+
+/// DEFECTS 1.290: an action's handle takes the input its declaration names, typed inline, named by a schema or absent.
+#[test]
+fn an_actions_handle_takes_the_input_its_declaration_names() {
+  let Some(checker) = checker("an_actions_handle_takes_the_input_its_declaration_names") else { return };
+  let calls = "import { actions } from \"@generated/client\";\n\nexport async function go() {\n  await actions.$root.pay({ invoice: \"a\", amount: 2 });\n  const refunded = await actions.$root.refund({ invoice: \"a\" });\n  const pinged = await actions.$root.ping();\n  return [refunded.refunded, pinged.at];\n}\n";
+  let root = project("typed-action-input", &[("schemas/refund.ts", SCHEMA), ("routes/actions.ts", ACTIONS), ("src/calls.ts", calls)]);
+  let client = generated(&root, "generated/client.ts");
+  let errors = diagnostics(&root, &checker);
+  assert!(errors.is_empty(), "{errors:#?}\n{client}");
+}
+
+/// DEFECTS 1.290: the handle of an inline-typed action refuses an input of the wrong shape and a call with none.
+#[test]
+fn an_inline_typed_actions_handle_refuses_the_wrong_input() {
+  let Some(checker) = checker("an_inline_typed_actions_handle_refuses_the_wrong_input") else { return };
+  let calls = "import { actions } from \"@generated/client\";\n\nexport async function wrong() {\n  return await actions.$root.pay({ invoice: \"a\" });\n}\n\nexport async function none() {\n  return await actions.$root.pay();\n}\n";
+  let root = project("typed-action-wrong", &[("schemas/refund.ts", SCHEMA), ("routes/actions.ts", ACTIONS), ("src/calls.ts", calls)]);
+  let errors = diagnostics(&root, &checker);
+  assert!(errors.iter().any(|e| e.starts_with("src/calls.ts(4,") && e.contains("amount")), "{errors:#?}");
+  assert!(errors.iter().any(|e| e.starts_with("src/calls.ts(8,")), "{errors:#?}");
+  assert_eq!(errors.len(), 2, "{errors:#?}");
+}
