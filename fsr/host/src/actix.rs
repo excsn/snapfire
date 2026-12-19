@@ -17,15 +17,18 @@ use crate::Host;
 pub async fn handle(req: HttpRequest, host: Data<Arc<Host>>, mut payload: web::Payload) -> HttpResponse {
   #[cfg(feature = "ws")]
   let binding = (req.path() == "/_sf/socket" && req.headers().contains_key("sec-websocket-key")).then(crate::socket::BindingUpgrade::default);
-  #[cfg(not(feature = "ws"))]
-  let binding: Option<()> = None;
-  let (body, payload) = if binding.is_some() {
-    (Bytes::new(), Some(payload))
-  } else {
-    match read_body(&host, &mut payload).await {
+  #[cfg(feature = "ws")]
+  let (body, upgrade) = match binding.is_some() {
+    true => (Bytes::new(), Some(payload)),
+    false => match read_body(&host, &mut payload).await {
       Ok(body) => (body, None),
       Err(refused) => return refused,
-    }
+    },
+  };
+  #[cfg(not(feature = "ws"))]
+  let body = match read_body(&host, &mut payload).await {
+    Ok(body) => body,
+    Err(refused) => return refused,
   };
   let mut builder = Request::builder()
     .method(req.method().as_str())
@@ -49,8 +52,8 @@ pub async fn handle(req: HttpRequest, host: Data<Arc<Host>>, mut payload: web::P
   };
   let answered = host.handle(request).await;
   #[cfg(feature = "ws")]
-  if let (Some(accepted), Some(payload)) = (binding.and_then(|binding| binding.0.lock().take()), payload) {
-    return match actix_ws::handle(&req, payload) {
+  if let (Some(accepted), Some(upgrade)) = (binding.and_then(|binding| binding.0.lock().take()), upgrade) {
+    return match actix_ws::handle(&req, upgrade) {
       Ok((response, session, messages)) => {
         actix_web::rt::spawn(serve_socket(session, messages, accepted));
         response
