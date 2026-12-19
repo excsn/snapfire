@@ -18,7 +18,7 @@ fsr build app
 fsr serve app
 ```
 
-`http://127.0.0.1:8103/status` is the page with its own layout, React served from the portal's `app/vendor/`.
+`http://127.0.0.1:8103/status/` is the page with its own layout, React served from the portal's `app/vendor/`.
 
 ## Under the portal
 

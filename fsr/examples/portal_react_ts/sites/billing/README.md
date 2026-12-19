@@ -21,7 +21,7 @@ A site: an application built with a `[site]` section, so every id it emits is pr
 cargo run -p billing_site_react_ts
 ```
 
-`http://127.0.0.1:8101/billing` is the site with its own layout as the page and React served from the portal's `app/vendor/`. There is no sign-in, so `/billing/overdue` redirects to a `/auth/login` that only the portal answers. `cargo test -p billing_site_react_ts` drives the standalone host.
+`http://127.0.0.1:8101/billing/` is the site with its own layout as the page and React served from the portal's `app/vendor/`. There is no sign-in, so `/billing/overdue` redirects to a `/auth/login` that only the portal answers. `cargo test -p billing_site_react_ts` drives the standalone host.
 
 ## Run it under the portal
 

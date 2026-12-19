@@ -96,7 +96,7 @@ async fn the_portal_mounts_billing_under_its_root_layout() {
   assert!(report.contains("/billing/invoice/{id}") && report.contains("billing:$root") && report.contains("billing:ledger         mock"), "{report}");
   assert!(report.contains("billing                ignored [session], the shell's"), "{report}");
 
-  let response = portal.handle(Request::get("/billing").body(Bytes::new()).unwrap()).await;
+  let response = portal.handle(Request::get("/billing/").body(Bytes::new()).unwrap()).await;
   assert_eq!(response.status(), StatusCode::OK);
   assert_eq!(response.headers().get("x-portal").unwrap(), "billing", "the portal's middleware saw the site");
   assert_eq!(response.headers().get("x-billing").unwrap(), "invoices", "the site's middleware ran after it");
@@ -149,7 +149,7 @@ async fn the_nav_marks_the_page_being_shown_across_the_mount() {
   let portal = portal();
   let html = body_of(portal.handle(Request::get("/").body(Bytes::new()).unwrap()).await).await;
   assert!(anchor(&html, "/").contains("aria-current=\"page\""), "the portal's own page is the current one: {}", anchor(&html, "/"));
-  assert!(!anchor(&html, "/billing").contains("aria-current"), "{}", anchor(&html, "/billing"));
+  assert!(!anchor(&html, "/billing/").contains("aria-current"), "{}", anchor(&html, "/billing/"));
 
   let response = portal.handle(Request::get("/login").body(Bytes::new()).unwrap()).await;
   let cookie = cookie_of(&response);
@@ -158,16 +158,16 @@ async fn the_nav_marks_the_page_being_shown_across_the_mount() {
     .await;
   let cookie = cookie_of(&response);
 
-  let html = body_of(portal.handle(Request::get("/billing").header(header::COOKIE, &cookie).body(Bytes::new()).unwrap()).await).await;
-  assert!(anchor(&html, "/billing").contains("aria-current=\"true\""), "a section link is marked on the page it covers: {}", anchor(&html, "/billing"));
+  let html = body_of(portal.handle(Request::get("/billing/").header(header::COOKIE, &cookie).body(Bytes::new()).unwrap()).await).await;
+  assert!(anchor(&html, "/billing/").contains("aria-current=\"true\""), "a section link is marked on the page it covers: {}", anchor(&html, "/billing/"));
   assert!(!anchor(&html, "/").contains("aria-current"), "and the one it does not cover is left alone: {}", anchor(&html, "/"));
   assert!(html.matches("aria-current=\"page\"").count() == 1, "the site's own nav marks its invoices link and nothing else does: {html}");
 
   let html = body_of(portal.handle(Request::get("/billing/overdue").header(header::COOKIE, &cookie).body(Bytes::new()).unwrap()).await).await;
-  assert!(anchor(&html, "/billing").contains("aria-current=\"true\""), "{}", anchor(&html, "/billing"));
+  assert!(anchor(&html, "/billing/").contains("aria-current=\"true\""), "{}", anchor(&html, "/billing/"));
   assert!(anchor(&html, "/billing/overdue").contains("aria-current=\"page\""), "the mark moved with the page: {}", anchor(&html, "/billing/overdue"));
 
-  let again = body_of(portal.handle(Request::get("/billing").header(header::COOKIE, &cookie).body(Bytes::new()).unwrap()).await).await;
+  let again = body_of(portal.handle(Request::get("/billing/").header(header::COOKIE, &cookie).body(Bytes::new()).unwrap()).await).await;
   assert!(!anchor(&again, "/billing/overdue").contains("aria-current"), "no render memoized under one path is served under another: {}", anchor(&again, "/billing/overdue"));
 }
 
@@ -192,7 +192,7 @@ async fn the_sites_status_names_the_mount() {
 async fn the_first_boot_fetches_status_from_the_store() {
   assert!(deployed().fetched, "status@1.0.0 was not in the cache before the boot and is after it");
   let portal = portal();
-  let response = portal.handle(Request::get("/status").body(Bytes::new()).unwrap()).await;
+  let response = portal.handle(Request::get("/status/").body(Bytes::new()).unwrap()).await;
   assert_eq!(response.status(), StatusCode::OK);
   let html = body_of(response).await;
   assert!(html.contains("<h1>Status</h1>") && html.contains("<main class=\"mx-auto"), "under the portal's layout: {html}");
@@ -205,9 +205,9 @@ async fn the_portal_mounts_the_blog_and_writes_its_pages_ahead() {
   let report = portal.report().to_string();
   assert!(report.contains("blog                   at /blog from"), "{report}");
   assert!(report.contains("/blog/post/{slug}") && report.contains("blog:post.$slug"), "{report}");
-  assert!(report.contains("render    /billing               billing:routes/page.tsx#default not rendered") || report.contains("/blog                  blog:routes/layout.tsx#default"), "the blog's subtrees under the session-reading layout are renderable ahead: {report}");
+  assert!(report.contains("render    /billing/              billing:routes/page.tsx#default not rendered") || report.contains("/blog/                 blog:routes/layout.tsx#default"), "the blog's subtrees under the session-reading layout are renderable ahead: {report}");
 
-  let response = portal.handle(Request::get("/blog").body(Bytes::new()).unwrap()).await;
+  let response = portal.handle(Request::get("/blog/").body(Bytes::new()).unwrap()).await;
   assert_eq!(response.status(), StatusCode::OK);
   let html = body_of(response).await;
   assert!(html.contains("href=\"/blog/post/why-a-plan-file\"") && html.contains("href=\"/blog/static/js/app/styles/blog.css\""), "{html}");
@@ -246,7 +246,7 @@ async fn the_portal_mounts_reports_with_a_client_of_its_own() {
   let report = portal.report().to_string();
   assert!(report.contains("reports                at /reports from"), "{report}");
 
-  let response = portal.handle(Request::get("/reports").body(Bytes::new()).unwrap()).await;
+  let response = portal.handle(Request::get("/reports/").body(Bytes::new()).unwrap()).await;
   assert_eq!(response.status(), StatusCode::OK);
   assert_eq!(response.headers().get("x-portal").unwrap(), "reports", "the portal's middleware saw the site");
   let html = body_of(response).await;
@@ -265,7 +265,7 @@ async fn the_portal_mounts_reports_with_a_client_of_its_own() {
   assert!(html.contains("21100.00"), "{html}");
   assert_eq!(html.matches("href=\"/reports/static/js/app/styles/reports.css\"").count(), 1, "a page after the first links the site's stylesheet once: {html}");
 
-  let payload = body_of(portal.handle(Request::get("/reports?__payload").body(Bytes::new()).unwrap()).await).await;
+  let payload = body_of(portal.handle(Request::get("/reports/?__payload").body(Bytes::new()).unwrap()).await).await;
   assert!(payload.contains("E \"/reports/static/js/app/src/main.js\"") && payload.contains("\"k\":\"reports:routes/layout.tsx#default\""), "a navigation into the site carries its entry and keys: {payload}");
 }
 
@@ -280,7 +280,7 @@ async fn a_reload_is_refused_by_a_sites_probe_or_the_portals_check_and_the_runni
   let portal = portal();
   let root: &Path = Path::new(env!("CARGO_MANIFEST_DIR"));
   let deployed = deployed();
-  let before = body_of(portal.handle(Request::get("/billing").body(Bytes::new()).unwrap()).await).await;
+  let before = body_of(portal.handle(Request::get("/billing/").body(Bytes::new()).unwrap()).await).await;
   assert!(before.contains("Northwind"));
 
   let candidate = || snapfire_fsr_sites::mount_all_with(Host::from(root).unwrap(), &deployed.store).unwrap();
@@ -291,7 +291,7 @@ async fn a_reload_is_refused_by_a_sites_probe_or_the_portals_check_and_the_runni
   );
   let e = portal.reload_with_checked(candidate().services_over(ledger_down)).await.unwrap_err().to_string();
   assert!(e.contains("reload refused by a probe") && e.contains("billing") && e.contains("the ledger is down"), "{e}");
-  let after = body_of(portal.handle(Request::get("/billing").body(Bytes::new()).unwrap()).await).await;
+  let after = body_of(portal.handle(Request::get("/billing/").body(Bytes::new()).unwrap()).await).await;
   assert!(after.contains("Northwind"), "the running version serves on");
 
   let shell_host = Arc::new(snapfire_fsr_sites::mount_all_with(Host::from(root).unwrap(), &deployed.store).unwrap().reload_check(Arc::new(portal_react_ts_check::TeamsListed)).build().unwrap());
@@ -344,7 +344,7 @@ async fn the_sitemap_lists_what_an_anonymous_visitor_reaches_across_the_sites() 
   assert!(robots.contains("Disallow: /auth/") && robots.contains("Sitemap: http://127.0.0.1:8100/sitemap.xml"), "{robots}");
 
   let own = get(portal.clone(), "/sitemap.xml").await;
-  for listed in ["8100/</loc>", "8100/login</loc>", "8100/billing</loc>", "8100/blog</loc>", "8100/blog/post/why-a-plan-file</loc>", "8100/status</loc>", "8100/reports</loc>", "8100/reports/1</loc>", "8100/reports/3</loc>"] {
+  for listed in ["8100/</loc>", "8100/login</loc>", "8100/billing/</loc>", "8100/blog/</loc>", "8100/blog/post/why-a-plan-file</loc>", "8100/status/</loc>", "8100/reports/</loc>", "8100/reports/1</loc>", "8100/reports/3</loc>"] {
     assert!(own.contains(listed), "{listed}: {own}");
   }
   assert!(!own.contains("/account"), "the portal's middleware turns a signed-out visitor away: {own}");
@@ -376,10 +376,10 @@ async fn a_card_image_is_drawn_for_the_shell_and_each_site_and_named_in_its_page
   let missing = get("/blog/post/nowhere/opengraph-image.png", "*/*").await;
   assert_eq!(missing.status(), StatusCode::NOT_FOUND, "the post's loader answers not found for its image too");
 
-  for page in ["/blog", "/blog/tags"] {
+  for page in ["/blog/", "/blog/tags"] {
     let html = body_of(get(page, "text/html").await).await;
-    assert!(html.contains(&format!("<meta property=\"og:image\" content=\"http://127.0.0.1:8100{page}/opengraph-image.png?v=")), "the blog's root image covers {page}, the post's nearer one stays its own: {html}");
-    let image = get(Box::leak(format!("{page}/opengraph-image.png").into_boxed_str()), "*/*").await;
+    assert!(html.contains(&format!("<meta property=\"og:image\" content=\"http://127.0.0.1:8100{}/opengraph-image.png?v=", page.trim_end_matches('/'))), "the blog's root image covers {page}, the post's nearer one stays its own: {html}");
+    let image = get(Box::leak(format!("{}/opengraph-image.png", page.trim_end_matches('/')).into_boxed_str()), "*/*").await;
     assert_eq!(image.status(), StatusCode::OK, "{page}: drawn from the image's own loader");
   }
 
@@ -396,7 +396,7 @@ async fn a_card_image_is_drawn_for_the_shell_and_each_site_and_named_in_its_page
 #[tokio::test]
 async fn a_reports_pages_head_elements_reach_the_portals_document() {
   let portal = portal();
-  let html = body_of(portal.handle(Request::get("/reports").header(header::ACCEPT, "text/html").body(Bytes::new()).unwrap()).await).await;
+  let html = body_of(portal.handle(Request::get("/reports/").header(header::ACCEPT, "text/html").body(Bytes::new()).unwrap()).await).await;
   assert!(html.contains("<meta property=\"og:type\" content=\"website\">"), "the head element the reports index's meta returns: {html}");
 }
 
@@ -434,6 +434,6 @@ async fn the_shells_public_files_answer_beside_the_crawl_files_and_the_mounted_s
   assert!(body_of(response).await.starts_with("Contact: mailto:security@acme.example"));
   assert!(body_of(portal.handle(Request::get("/humans.txt").body(Bytes::new()).unwrap()).await).await.contains("Acme platform team"));
   assert!(body_of(portal.handle(Request::get("/robots.txt").body(Bytes::new()).unwrap()).await).await.contains("Disallow: /_sf/"), "[crawl] still writes robots.txt");
-  let response = portal.handle(Request::get("/billing").body(Bytes::new()).unwrap()).await;
+  let response = portal.handle(Request::get("/billing/").body(Bytes::new()).unwrap()).await;
   assert_eq!(response.status(), StatusCode::OK, "a mounted site's path falls through to it");
 }

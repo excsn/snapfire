@@ -20,19 +20,19 @@ export function Header({ identity, csrfToken, theme }: { identity?: Identity; cs
         <Link href="/" className={tab}>
           Teams
         </Link>
-        <Link href="/billing" match="prefix" className={tab}>
+        <Link href="/billing/" match="prefix" className={tab}>
           Billing
         </Link>
         <Link href="/billing/overdue" className={tab}>
           Overdue
         </Link>
-        <Link href="/blog" match="prefix" className={tab}>
+        <Link href="/blog/" match="prefix" className={tab}>
           Blog
         </Link>
-        <Link href="/status" match="prefix" className={tab}>
+        <Link href="/status/" match="prefix" className={tab}>
           Status
         </Link>
-        <Link href="/reports" match="prefix" className={tab}>
+        <Link href="/reports/" match="prefix" className={tab}>
           Reports
         </Link>
         <Link href="/themes" className={tab}>

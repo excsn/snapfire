@@ -281,7 +281,7 @@ A `<Link>` whose `href` is the path the request matched carries `aria-current="p
 
 ```tsx
 <nav>
-  <Link href="/billing" match="prefix">Billing</Link>
+  <Link href="/billing/" match="prefix">Billing</Link>
   <Link href="/billing/overdue">Overdue</Link>
 </nav>
 ```

@@ -717,7 +717,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <>
       <nav>
-        <Link href="/billing" match="prefix">Billing</Link>
+        <Link href="/billing/" match="prefix">Billing</Link>
         <Link href="/billing/overdue">Overdue</Link>
       </nav>
       {children}

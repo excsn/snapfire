@@ -20,7 +20,7 @@ async fn the_site_runs_alone_under_its_prefix() {
   assert!(report.contains("site      reports                at /reports"), "{report}");
   assert!(report.contains("/reports/{id}") && report.contains("services  reports:metrics"), "{report}");
 
-  let response = host.handle(Request::get("/reports").body(Bytes::new()).unwrap()).await;
+  let response = host.handle(Request::get("/reports/").body(Bytes::new()).unwrap()).await;
   assert_eq!(response.status(), StatusCode::OK);
   let html = body_of(response).await;
   assert!(html.contains("Revenue by region") && html.contains("data-sf-module=\"reports:routes/layout.tsx#default\""), "{html}");

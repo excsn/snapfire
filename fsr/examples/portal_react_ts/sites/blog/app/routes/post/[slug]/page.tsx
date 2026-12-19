@@ -27,7 +27,7 @@ export default async function PostPage({ post }: PostSlugProps) {
         <Body components={{ a: Link }} />
       </div>
       <p className="mt-6">
-        <Link href="/blog" className="text-accent hover:underline">
+        <Link href="/blog/" className="text-accent hover:underline">
           All posts
         </Link>
       </p>

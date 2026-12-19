@@ -1,7 +1,7 @@
 import { expect, load, test } from "@snapfire/fsr/client/testing";
 
 test("the index lists every post with a literal link under the prefix", async () => {
-  await load("/blog");
+  await load("/blog/");
   const links = Array.from(document.querySelectorAll("[data-part=posts] a")).map((a) => a.getAttribute("href"));
   expect(links).toContain("/blog/post/why-a-plan-file");
   expect(document.title).toEqual("Posts · Blog");
@@ -86,7 +86,7 @@ test("a post two directories down renders by its file name", async () => {
 });
 
 test("the index lists the nested posts beside the flat one", async () => {
-  await load("/blog");
+  await load("/blog/");
   const links = Array.from(document.querySelectorAll("[data-part=posts] h2 a")).map((a) => a.getAttribute("href"));
   expect(links).toEqual(["/blog/post/why-a-plan-file", "/blog/post/a-site-is-a-mount", "/blog/post/static-under-a-shell", "/blog/post/posts-in-directories", "/blog/post/drain-before-stop"]);
 });

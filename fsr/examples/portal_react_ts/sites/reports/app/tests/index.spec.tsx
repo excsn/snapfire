@@ -7,7 +7,7 @@ const reports = [
 
 test("the report list renders under the site's prefix from its own client", async () => {
   const c = ctx({ services: { metrics: { listReports: () => reports } } });
-  await load("/reports", { ctx: c });
+  await load("/reports/", { ctx: c });
   const link = Array.from(document.querySelectorAll("a")).find((a) => a.getAttribute("href") === "/reports/1");
   expect(link?.textContent, "the loader ran through the mocked metrics client and the link carries the prefix as written").toEqual("Revenue by region");
   const islands = Array.from(document.querySelectorAll("sf-i")).map((i) => i.getAttribute("data-sf-module"));

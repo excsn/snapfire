@@ -20,7 +20,7 @@ async fn the_site_runs_alone_under_its_prefix_with_its_ids_prefixed() {
   assert!(report.contains("site      billing                at /billing"), "{report}");
   assert!(report.contains("/billing/invoice/{id}") && report.contains("billing:invoice.$id.pay") && report.contains("services  billing:ledger"), "{report}");
 
-  let response = host.handle(Request::get("/billing").body(Bytes::new()).unwrap()).await;
+  let response = host.handle(Request::get("/billing/").body(Bytes::new()).unwrap()).await;
   assert_eq!(response.status(), StatusCode::OK);
   assert_eq!(response.headers().get("x-billing").unwrap(), "invoices");
   let html = body_of(response).await;

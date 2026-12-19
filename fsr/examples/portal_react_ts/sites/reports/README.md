@@ -17,4 +17,4 @@ A site the portal mounts from its working tree, as it does `blog`. It is built w
 cargo run -p reports_site_react_ts
 ```
 
-`http://127.0.0.1:8104/reports` is the site with its own layout as the page and React served from the portal's `app/vendor/`. `cargo test -p reports_site_react_ts` drives the standalone host. `cargo run -p portal_react_ts` serves the same pages at `http://127.0.0.1:8100/reports` under the portal's header.
+`http://127.0.0.1:8104/reports/` is the site with its own layout as the page and React served from the portal's `app/vendor/`. `cargo test -p reports_site_react_ts` drives the standalone host. `cargo run -p portal_react_ts` serves the same pages at `http://127.0.0.1:8100/reports` under the portal's header.

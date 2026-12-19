@@ -8,7 +8,7 @@ export default function BlogLayout({ children }: { children: Children }) {
   return (
     <section className="rounded-xl border border-line bg-card px-6 py-5">
       <nav className="mb-4 flex gap-3 border-b border-line pb-3 font-serif text-lg">
-        <Link href="/blog" className="text-accent hover:underline">Posts</Link>
+        <Link href="/blog/" className="text-accent hover:underline">Posts</Link>
         <Link href="/blog/tags" className="text-accent hover:underline">Tags</Link>
       </nav>
       {children}

@@ -14,7 +14,7 @@ export default function BillingLayout({ children }: { children: ReactNode }) {
   return (
     <section className="rounded-xl border border-line bg-card px-6 py-5">
       <nav className="mb-4 flex items-center gap-3 border-b border-line pb-3">
-        <Link href="/billing" className={tab}>
+        <Link href="/billing/" className={tab}>
           Invoices
         </Link>
         <Link href="/billing/overdue" className={tab}>

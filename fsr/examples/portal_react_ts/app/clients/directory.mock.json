@@ -2,12 +2,12 @@
   "listTeams": [
     {
       "name": "Billing",
-      "site": "/billing",
+      "site": "/billing/",
       "lead": "alice"
     },
     {
       "name": "Blog",
-      "site": "/blog",
+      "site": "/blog/",
       "lead": "bob"
     },
     {

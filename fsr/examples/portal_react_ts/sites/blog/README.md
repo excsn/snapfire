@@ -30,10 +30,10 @@ fsr serve app
 
 The build reads MDX with fsr's default features; an fsr built without them refuses `[mdx.collections]` naming the feature.
 
-`http://127.0.0.1:8102/blog` is the blog with its own layout as the page. `fsr test app` runs the body tests and the specs.
+`http://127.0.0.1:8102/blog/` is the blog with its own layout as the page. `fsr test app` runs the body tests and the specs.
 
 ## Under the portal
 
 The portal mounts this directory as a linked working tree, `artifact = "sites/blog"`, so `fsr build app` is all a change needs before the portal rereads it. The portal's README runs the three sites together.
 
-`http://127.0.0.1:8100/blog` is the blog under the portal's header, sharing its session and navigation. `fsr prerender ../../app` writes the blog's pages into the portal's prerender directory.
+`http://127.0.0.1:8100/blog/` is the blog under the portal's header, sharing its session and navigation. `fsr prerender ../../app` writes the blog's pages into the portal's prerender directory.

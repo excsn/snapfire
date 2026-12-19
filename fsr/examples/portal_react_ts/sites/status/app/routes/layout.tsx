@@ -6,7 +6,7 @@ export default function StatusLayout({ children }: { children: Children }) {
   return (
     <section className="rounded-xl border border-line bg-card px-6 py-5">
       <nav className="mb-4 border-b border-line pb-3">
-        <Link href="/status" className="font-semibold text-accent">
+        <Link href="/status/" className="font-semibold text-accent">
           Status
         </Link>
       </nav>
