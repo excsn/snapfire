@@ -1,7 +1,8 @@
 //! `fsr types`: the declarations for every package the import map names, into
 //! `types/` and the `tsconfig.json` that points at them. Declarations are read
-//! by an editor and `tsc --noEmit`, never shipped, so `types/` is gitignored and
-//! a fetch that fails is a warning rather than a build error.
+//! by an editor and `tsc --noEmit`, never shipped, so what fsr writes under
+//! `types/` is gitignored and a fetch that fails is a warning rather than a
+//! build error. A declaration written there by hand is committed.
 
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -15,6 +16,9 @@ use crate::BuildError;
 
 pub const NPM_REGISTRY: &str = "https://registry.npmjs.org";
 pub const TYPES_MANIFEST: &str = ".fsr-types.json";
+
+/// The ignore file under `<types>/` naming what fsr wrote there, so a declaration written by hand is committed.
+pub const TYPES_IGNORE: &str = ".gitignore";
 
 /// The declaration file under `<types>/` that names what an import of a
 /// foreign component is, `declare module "*.vue"`, for the typechecker.
@@ -193,7 +197,29 @@ impl TypesManifest {
       std::fs::create_dir_all(parent).map_err(|e| BuildError::Io(parent.to_path_buf(), e))?;
     }
     let text = serde_json::to_string_pretty(self).map_err(|e| BuildError::Manifest(path.clone(), e.to_string()))?;
-    std::fs::write(&path, text + "\n").map_err(|e| BuildError::Io(path, e))
+    std::fs::write(&path, text + "\n").map_err(|e| BuildError::Io(path, e))?;
+    self.write_ignore(app, layout)
+  }
+
+  /// `<types>/.gitignore`: the packages this manifest records, the ones fsr carries, the manifest and the shim. Left alone when it already says that.
+  pub fn write_ignore(&self, app: &Path, layout: &Layout) -> Result<(), BuildError> {
+    let root = app.join(&layout.types);
+    let mut packages: Vec<&str> = ALWAYS.iter().copied().chain([TERMINAL_TYPES]).chain(self.packages.keys().map(String::as_str)).collect();
+    packages.sort_unstable();
+    packages.dedup();
+    let mut text = String::from("# Written by fsr: the declarations it fetched or carries. A declaration written here by hand is committed.\n");
+    for file in [TYPES_IGNORE, TYPES_MANIFEST, FOREIGN_SHIM] {
+      text.push_str(&format!("/{file}\n"));
+    }
+    for package in packages {
+      text.push_str(&format!("/{package}/\n"));
+    }
+    let path = root.join(TYPES_IGNORE);
+    if std::fs::read_to_string(&path).is_ok_and(|held| held == text) {
+      return Ok(());
+    }
+    std::fs::create_dir_all(&root).map_err(|e| BuildError::Io(root.clone(), e))?;
+    std::fs::write(&path, text).map_err(|e| BuildError::Io(path, e))
   }
 }
 
@@ -380,6 +406,7 @@ pub fn refresh_embedded(app: &Path) -> Result<Vec<PathBuf>, BuildError> {
   if crate::is_terminal_app(app) && write_terminal(app, &layout, false)? {
     refreshed.push(root.join(TERMINAL_TYPES));
   }
+  manifest.write_ignore(app, &layout)?;
   Ok(refreshed)
 }
 

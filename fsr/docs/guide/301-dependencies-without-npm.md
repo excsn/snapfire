@@ -22,7 +22,7 @@ Templates are JSX and the import map decides what types that JSX. An application
 
 ## Why two directories
 
-There are two directories because they serve different readers. `vendor/` is what ships and it is committed so that a checkout is complete and a deployment carries exactly what was reviewed. `types/` is what the editor reads and it is not committed because it is large, regenerable and never served. The manifests in each record the version so `fsr add` and `fsr types` know what is already there.
+There are two directories because they serve different readers. `vendor/` is what ships and it is committed so that a checkout is complete and a deployment carries exactly what was reviewed. `types/` is what the editor reads. What fsr fetched into it is not committed because it is large, regenerable and never served. fsr writes `types/.gitignore` to list those files, so a declaration you write there by hand is committed. The manifests in each record the version so `fsr add` and `fsr types` know what is already there.
 
 ## The lab
 
