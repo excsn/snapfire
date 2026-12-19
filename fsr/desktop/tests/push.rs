@@ -842,15 +842,29 @@ fn a_reader_that_falls_behind_holds_the_body_back_and_loses_none_of_it() {
   let page = Page::load();
   page.run(READ);
   page.run("read('/shelf?__payload', { wait: true })");
-  window.pump(&page, "the response is answered", || page.read("t.head") != "null");
+  let end = Instant::now() + PATIENCE;
+  let mut ran: Vec<String> = Vec::new();
+  while page.read("t.head") == "null" {
+    assert!(Instant::now() < end, "the response is answered: {}", page.read("t"));
+    window.hear(&page);
+    if let Ok(script) = window.scripts.recv_timeout(Duration::from_millis(5)) {
+      page.run(&script);
+      ran.push(script);
+    }
+  }
   loaders.late.add_permits(1);
   loaders.later.add_permits(1);
-  let mut sent = Vec::new();
-  while let Ok(script) = window.scripts.recv_timeout(Duration::from_millis(200)) {
-    sent.push(script);
+  let pushed = |scripts: &[String]| scripts.iter().filter(|script| script.contains(".push(")).count();
+  let mut sent: Vec<String> = Vec::new();
+  while pushed(&ran) + pushed(&sent) == 0 {
+    assert!(Instant::now() < end, "the window never sent the first frame: {ran:?} {sent:?}");
+    window.hear(&page);
+    sent.extend(window.scripts.recv_timeout(Duration::from_millis(5)));
   }
-  assert_eq!(sent.iter().filter(|script| script.contains(".push(")).count(), 1, "one frame is with the page and the window sends no more until it is read: {sent:?}");
-  assert!(!sent.iter().any(|script| script.contains(".shut(")), "the body is held back, not closed: {sent:?}");
+  window.until("both loaders answered, so the window holds the rest", || loaders.late.available_permits() == 0 && loaders.later.available_permits() == 0);
+  sent.extend(window.scripts.try_iter());
+  assert_eq!(pushed(&ran) + pushed(&sent), 1, "one frame is with the page and the window sends no more until it is read: {ran:?} {sent:?}");
+  assert!(!ran.iter().chain(&sent).any(|script| script.contains(".shut(")), "the body is held back, not closed: {ran:?} {sent:?}");
   for script in &sent {
     page.run(script);
   }
