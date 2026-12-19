@@ -425,7 +425,7 @@ impl Session {
     self.run(None, &Value::Null)
   }
 
-  /// The page after every `useInput` handler it renders runs on `press`, as Ink gives a key to each; as it stands when it has none.
+  /// The page after every `useInput` handler it renders runs on `press`, as Ink gives a key to each; as it stands when it has none. A handler whose component an earlier handler removed does not run.
   pub fn press(&mut self, press: &Value) -> Result<Node, String> {
     let key = |name: &str| matches!(press, Value::Map(press) if matches!(press.get("key"), Some(Value::Map(key)) if key.get(name) == Some(&Value::Bool(true))));
     if !self.focus.disabled {
@@ -439,8 +439,12 @@ impl Session {
     if heard.is_empty() {
       return self.run(None, &Value::Null);
     }
+    let rendered = self.components.clone();
     let mut drawn = Err(String::new());
     for handler in heard {
+      if !rendered.iter().filter(|(path, _)| *path == handler.path).all(|component| self.components.contains(component)) {
+        continue;
+      }
       drawn = self.run(Some(handler), press);
       drawn.as_ref().map_err(Clone::clone)?;
     }

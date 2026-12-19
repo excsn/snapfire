@@ -159,6 +159,27 @@ fn a_stateful_component_a_page_places_draws_in_place_and_every_one_steps() {
   assert_eq!(lines(&mut session), ["a: 1", "b: 1", "ticks: 1"]);
 }
 
+const CLOSES: &str = "import { useState } from \"react\";\nimport { Box, Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nfunction Field({ onDone }: { onDone: () => void }) {\n  const [typed, setTyped] = useState(\"\");\n  useInput((input, key) => {\n    if (key.return) onDone();\n    else setTyped(typed + input);\n  });\n  return <Text>field: {typed}</Text>;\n}\n\nexport default function Page() {\n  const [open, setOpen] = useState(false);\n  useInput((input, key) => {\n    if (!open && input === \"a\") setOpen(true);\n    if (key.escape) setOpen(false);\n  });\n  return (\n    <Box flexDirection=\"column\">\n      <Text>{open ? \"open\" : \"closed\"}</Text>\n      {open ? <Field onDone={() => setOpen(false)} /> : null}\n    </Box>\n  );\n}\n";
+
+#[test]
+fn a_key_runs_only_the_handlers_of_components_still_rendered_when_their_turn_comes() {
+  let mut session = Session::open(&app(CLOSES)).unwrap();
+  let lines = |session: &mut Session| snapfire_fsr_terminal::render(&session.view().unwrap(), 20).lines().iter().map(|line| line.trim_end().to_owned()).filter(|line| !line.is_empty()).collect::<Vec<_>>();
+  let press = |session: &mut Session, code| {
+    let Some(Press::Input(press)) = key_event(KeyEvent::new(code, KeyModifiers::NONE)) else { panic!("{code:?} is input") };
+    session.press(&press)
+  };
+  press(&mut session, KeyCode::Char('a')).unwrap();
+  assert_eq!(lines(&mut session), ["open", "field:"], "a component the key mounts does not hear that key");
+  press(&mut session, KeyCode::Char('b')).unwrap();
+  assert_eq!(lines(&mut session), ["open", "field: b"]);
+  press(&mut session, KeyCode::Esc).expect("the field the page's handler closed is not run");
+  assert_eq!(lines(&mut session), ["closed"]);
+  press(&mut session, KeyCode::Char('a')).unwrap();
+  press(&mut session, KeyCode::Enter).expect("a field that closes itself on a key");
+  assert_eq!(lines(&mut session), ["closed"]);
+}
+
 const FOCUS: &str = "import { Box, Text, useFocus, useFocusManager, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nfunction Item({ label, id }: { label: string; id?: string }) {\n  const { isFocused } = useFocus({ id });\n  return <Text>{label}{isFocused ? \" *\" : \"\"}</Text>;\n}\n\nexport default function Page() {\n  const { focus } = useFocusManager();\n  useInput((input) => {\n    if (input === \"3\") focus(\"third\");\n  });\n  return (\n    <Box flexDirection=\"column\">\n      <Item label=\"one\" />\n      <Item label=\"two\" />\n      <Item label=\"three\" id=\"third\" />\n    </Box>\n  );\n}\n";
 
 #[test]
