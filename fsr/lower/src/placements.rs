@@ -125,13 +125,21 @@ impl Match {
 /// reads to keep the mark right after a navigation the layout does not
 /// re-render for and `aria-current` for the page `by` names, the request's
 /// path or the document's. An `href` carrying a query or a fragment never
-/// matches, since the path the request matched holds neither.
+/// matches, since the path the request matched holds neither. A prefix
+/// `href` ending in `/`, a site's root `/billing/`, is the start of every path
+/// under it. `/` itself marks only the root.
 fn active_attrs(rule: Match, href: Expr, by: Expr) -> [Entry; 2] {
   let hit = Expr::Compare(CompareOp::Eq, Box::new(by.clone()), Box::new(href.clone()));
   let hit = match rule {
     Match::Exact => hit,
     Match::Prefix => {
-      let under = Expr::Builtin { name: Builtin::StartsWith, args: vec![by, Expr::Template(vec![href, Expr::lit_str("/")])] };
+      let directory = Expr::Logic(
+        LogicOp::And,
+        Box::new(Expr::Builtin { name: Builtin::EndsWith, args: vec![href.clone(), Expr::lit_str("/")] }),
+        Box::new(Expr::Compare(CompareOp::Ne, Box::new(href.clone()), Box::new(Expr::lit_str("/")))),
+      );
+      let start = Expr::Ternary(Box::new(directory), Box::new(href.clone()), Box::new(Expr::Template(vec![href, Expr::lit_str("/")])));
+      let under = Expr::Builtin { name: Builtin::StartsWith, args: vec![by, start] };
       Expr::Logic(LogicOp::Or, Box::new(hit), Box::new(under))
     }
   };
