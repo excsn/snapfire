@@ -109,3 +109,39 @@ fn a_route_handler_input_written_inline_is_checked() {
   }
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+const NESTED: &str = "type Line = { sku: string; qty: number };\ntype Lines = Line[];\ninterface Address {\n  city: string;\n}\ntype Note = Memo;\ntype Memo = { text: string };\nexport const pay = action<{ lines: Lines; ship?: Address; note: Note }>(async ({ input }) => {\n  return input.lines[0].qty;\n});\n";
+
+fn order(qty: Value, city: Option<Value>, text: Value) -> Value {
+  let line = payment(&[("sku", Value::str("a-1")), ("qty", qty)]);
+  let mut fields = vec![("lines", Value::seq(vec![line])), ("note", payment(&[("text", text)]))];
+  if let Some(city) = city {
+    fields.push(("ship", payment(&[("city", city)])));
+  }
+  payment(&fields)
+}
+
+#[test]
+fn a_local_type_a_field_names_is_checked_at_its_path() {
+  let root = project(NESTED);
+  let host = boot(&root);
+  let runtime = tokio::runtime::Runtime::new().unwrap();
+  let call = |input: Value| runtime.block_on(host.call_action("pay.pay", SessionCell::default(), input));
+  let answered = call(order(Value::F64(2.0), Some(Value::str("Oslo")), Value::str("hi")));
+  assert_eq!(answered.as_ref().ok(), Some(&Value::F64(2.0)), "{answered:?}");
+  assert_eq!(call(order(Value::F64(2.0), None, Value::str("hi"))).ok(), Some(Value::F64(2.0)), "the optional field may be absent");
+  for (case, input, path) in [
+    ("a wrong type in an array element", order(Value::str("two"), None, Value::str("hi")), "qty"),
+    ("a wrong type under an optional field", order(Value::F64(2.0), Some(Value::F64(7.0)), Value::str("hi")), "city"),
+    ("a wrong type through a chain of aliases", order(Value::F64(2.0), None, Value::F64(1.0)), "text"),
+  ] {
+    let err = call(input).err().unwrap_or_else(|| panic!("the action took {case}"));
+    assert_eq!(err.kind, FailureKind::Invalid, "{case}: {}", err.message);
+    assert!(err.message.contains(path), "{case} names `{path}`: {}", err.message);
+  }
+  let missing = payment(&[("lines", Value::seq(vec![payment(&[("sku", Value::str("a-1"))])])), ("note", payment(&[("text", Value::str("hi"))]))]);
+  let err = call(missing).err().expect("the action took a line missing `qty`");
+  assert_eq!(err.kind, FailureKind::Invalid, "{}", err.message);
+  assert!(err.message.contains("qty"), "{}", err.message);
+  std::fs::remove_dir_all(&root).unwrap();
+}

@@ -100,7 +100,15 @@ pub(crate) enum ActionInput {
   /// A name the contract defines: an interface under `schemas/` or a client's type.
   Named(String),
   /// A type written in the module itself: inline or as a type alias or an interface declared there.
-  Declared(TypeDef),
+  Declared(InputType),
+}
+
+/// An input type an action's module writes: its definition and every type the module declares that a field reaches, under the name the module declares it by.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct InputType {
+  pub def: TypeDef,
+  pub locals: Vec<SchemaType>,
 }
 
 /// A type alias or an interface the module declares at its top level, exported or not.
@@ -169,23 +177,80 @@ fn action_input_at(parsed: &Parsed, ty: &js::TSType, depth: usize) -> Result<Opt
     js::TSType::TSVoidKeyword(_) | js::TSType::TSUndefinedKeyword(_) | js::TSType::TSUnknownKeyword(_) | js::TSType::TSAnyKeyword(_) => return Ok(None),
     other => return Err(parsed.residue(other.span(), "an action input that is not an object type; write `{ ... }`, an interface or a type alias of one")),
   };
-  if let TypeDef::Record { fields, .. } = &declared {
-    for field in fields {
-      if let Some(name) = local_name_in(parsed, &field.ty) {
-        return Err(Residue { hint: Some("a type an action input's field names is the contract's, so it is declared under `schemas/`".to_owned()), ..parsed.residue(ty.span(), format!("field `{}` of an action input names `{name}`, which this module declares", field.name)) });
-      }
-    }
-  }
-  Ok(Some(ActionInput::Declared(declared)))
+  let mut locals = Vec::new();
+  let def = localise_def(parsed, declared, &mut locals, depth)?;
+  Ok(Some(ActionInput::Declared(InputType { def, locals })))
 }
 
-/// A name `ty` references that the module declares as a type of its own.
-fn local_name_in(parsed: &Parsed, ty: &Type) -> Option<String> {
-  match ty {
-    Type::Optional(inner) | Type::List(inner) | Type::Map(inner) => local_name_in(parsed, inner),
-    Type::Named(name) => local_type(parsed, name).is_some().then(|| name.clone()),
-    _ => None,
+/// `def` with every type it names that the module declares read into `locals`.
+fn localise_def(parsed: &Parsed, def: TypeDef, locals: &mut Vec<SchemaType>, depth: usize) -> Result<TypeDef, Residue> {
+  Ok(match def {
+    TypeDef::Record { mut fields, open } => {
+      for field in &mut fields {
+        field.ty = localise(parsed, std::mem::replace(&mut field.ty, Type::Null), locals, depth)?;
+      }
+      TypeDef::Record { fields, open }
+    }
+    union => union,
+  })
+}
+
+/// `ty` with each name the module declares resolved: an alias of a list, a map or a contract name is replaced by what it stands for. An object type, an interface or a union of string literals is read into `locals` under its own name.
+fn localise(parsed: &Parsed, ty: Type, locals: &mut Vec<SchemaType>, depth: usize) -> Result<Type, Residue> {
+  Ok(match ty {
+    Type::Optional(inner) => Type::optional(localise(parsed, *inner, locals, depth)?),
+    Type::List(inner) => Type::list(localise(parsed, *inner, locals, depth)?),
+    Type::Map(inner) => Type::map(localise(parsed, *inner, locals, depth)?),
+    Type::Named(name) => match local_type(parsed, &name) {
+      None => Type::Named(name),
+      Some(_) if locals.iter().any(|t| t.name == name) => Type::Named(name),
+      Some(local) => return local_named(parsed, name, local, locals, depth),
+    },
+    other => other,
+  })
+}
+
+fn local_named(parsed: &Parsed, name: String, local: LocalType, locals: &mut Vec<SchemaType>, depth: usize) -> Result<Type, Residue> {
+  if depth > ALIAS_DEPTH {
+    return Err(parsed.residue(parsed.module().span, format!("`{name}` is reached through too many type aliases")));
   }
+  let read = match local {
+    LocalType::Interface(interface) => {
+      if !interface.extends.is_empty() {
+        return Err(parsed.residue(interface.span, "`extends` on an interface an action input names"));
+      }
+      if interface.type_parameters.is_some() {
+        return Err(parsed.residue(interface.span, "a generic interface an action input names"));
+      }
+      TypeDef::record(fields(parsed, &interface.body.body)?)
+    }
+    LocalType::Alias(alias) => {
+      if alias.type_parameters.is_some() {
+        return Err(parsed.residue(alias.span, "a generic type alias an action input names"));
+      }
+      match &alias.type_annotation {
+        js::TSType::TSTypeLiteral(lit) => TypeDef::record(fields(parsed, &lit.members)?),
+        js::TSType::TSUnionType(union) if union.types.iter().all(|arm| matches!(arm, js::TSType::TSLiteralType(lit) if matches!(lit.literal, js::TSLiteral::StringLiteral(_)))) => {
+          let variants = union.types.iter().filter_map(|arm| match arm {
+            js::TSType::TSLiteralType(lit) => match &lit.literal {
+              js::TSLiteral::StringLiteral(s) => Some(Variant::unit(crate::lossy(s.value))),
+              _ => None,
+            },
+            _ => None,
+          });
+          TypeDef::Union { variants: variants.collect() }
+        }
+        other => {
+          let ty = ts_type(parsed, other)?;
+          return localise(parsed, ty, locals, depth + 1);
+        }
+      }
+    }
+  };
+  let at = locals.len();
+  locals.push(SchemaType { name: name.clone(), def: TypeDef::record(Vec::new()) });
+  locals[at].def = localise_def(parsed, read, locals, depth + 1)?;
+  Ok(Type::Named(name))
 }
 
 /// Whether `t` is `null` or `undefined`.

@@ -265,11 +265,11 @@ pub(crate) fn action_input<'a>(call: &'a js::CallExpression<'a>, first: Option<P
 }
 
 /// The input an action's type names: a contract name or a type written in the module that the build names in the contract.
-fn read_input(parsed: &Parsed, ty: Option<&js::TSType>) -> Result<(Option<String>, Option<snapfire_fsr_service::TypeDef>), Unresolved> {
+fn read_input(parsed: &Parsed, ty: Option<&js::TSType>) -> Result<(Option<String>, Option<crate::schema::InputType>), Unresolved> {
   match ty.map(|ty| crate::schema::action_input(parsed, ty)).transpose().map_err(|r| (r.into(), None))?.flatten() {
     None => Ok((None, None)),
     Some(crate::schema::ActionInput::Named(name)) => Ok((Some(name), None)),
-    Some(crate::schema::ActionInput::Declared(def)) => Ok((None, Some(def))),
+    Some(crate::schema::ActionInput::Declared(written)) => Ok((None, Some(written))),
   }
 }
 

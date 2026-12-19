@@ -135,7 +135,7 @@ pub enum LowerError {
   ForeignChildren(Residue),
 }
 
-pub use schema::{builtin_types, read_schema, read_session_defaults, SchemaType, UPLOAD};
+pub use schema::{builtin_types, read_schema, read_session_defaults, InputType, SchemaType, UPLOAD};
 
 /// What a page reaching for Node's modules or its `process` global is told to use.
 pub(crate) const NOT_FSR: &str = "read files and paths through `file` and `path` from `@snapfire/fsr/host`, which a web host confines to the directories `[files] roots` names; a terminal program reads the machine through `system` from `@snapfire/fsr/terminal` and its screen through Ink's `useStdout` and `useApp`; `fsr migrate` rewrites Node's onto them";
@@ -246,13 +246,14 @@ fn normalize_path(path: &std::path::Path) -> String {
 /// there is one, read from the parameter's `ActionCtx<T>` annotation or from
 /// the older `action<T>(...)` spelling. `input` is a name the contract
 /// defines. `input_type` is a type the module writes itself, inline or as a
-/// type alias or an interface there, which the build names in the contract.
+/// type alias or an interface there, with the types it declares that a field
+/// names. The build names each in the contract.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct LoweredAction {
   pub export: String,
   pub input: Option<String>,
-  pub input_type: Option<snapfire_fsr_service::TypeDef>,
+  pub input_type: Option<InputType>,
   pub body: Body,
 }
 
@@ -263,7 +264,7 @@ pub struct LoweredAction {
 pub struct LoweredHandler {
   pub method: String,
   pub input: Option<String>,
-  pub input_type: Option<snapfire_fsr_service::TypeDef>,
+  pub input_type: Option<InputType>,
   pub body: Body,
 }
 

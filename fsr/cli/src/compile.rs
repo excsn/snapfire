@@ -1303,28 +1303,65 @@ fn packaged_plan(manifest: &mut Manifest) -> String {
 /// The file under `CONTRACTS_DIR` holding the types of `schemas/` and every input type an action or a handler writes in its own module.
 const SCHEMAS_CONTRACT: &str = "schemas.json";
 
-/// The contract name of an action's or a handler's input. A name the module gives must be one the contract defines. A type the module writes itself is defined as `<id in PascalCase>Input` in the contract and in the schemas file the host reads.
-fn input_name(contract: &mut Contract, contracts: &mut [(String, Contract)], id: &str, module: &str, named: Option<String>, written: Option<snapfire_fsr_service::TypeDef>, unknown: impl FnOnce(String) -> BuildError) -> Result<Option<String>, BuildError> {
+/// The contract name of an action's or a handler's input. A name the module gives must be one the contract defines. A type the module writes itself is defined as `<id in PascalCase>Input` in the contract and in the schemas file the host reads. Each type the module declares that it reaches is defined as `<route id in PascalCase><declared name>`, once for every action of the route that reaches it.
+fn input_name(contract: &mut Contract, contracts: &mut [(String, Contract)], id: &str, module: &str, named: Option<String>, written: Option<snapfire_fsr_lower::InputType>, unknown: impl FnOnce(String) -> BuildError) -> Result<Option<String>, BuildError> {
   if let Some(name) = named {
     return if contract.types.contains_key(&name) { Ok(Some(name)) } else { Err(unknown(name)) };
   }
-  let Some(def) = written else { return Ok(None) };
-  let name = written_input_name(id);
+  let Some(written) = written else { return Ok(None) };
+  let route = pascal(id.rsplit_once('.').map_or("", |(route, _)| route));
+  let renamed: std::collections::HashMap<String, String> = written.locals.iter().map(|local| (local.name.clone(), format!("{route}{}", local.name))).collect();
+  let mut added = Contract::new();
+  for local in written.locals {
+    let name = renamed[&local.name].clone();
+    let def = renamed_def(local.def, &renamed);
+    if contract.types.get(&name).is_some_and(|held| *held != def) {
+      return Err(BuildError::DuplicateType { name, first: "the contract".to_owned(), second: format!("`{}` in {module}", local.name) });
+    }
+    added = added.define(name, def);
+  }
+  let name = format!("{}Input", pascal(id));
   if contract.types.contains_key(&name) {
     return Err(BuildError::DuplicateType { name, first: "the contract".to_owned(), second: format!("the input of `{id}` in {module}") });
   }
-  let one = Contract::new().define(name.clone(), def);
-  contract.merge(one.clone(), module)?;
+  added = added.define(name.clone(), renamed_def(written.def, &renamed));
+  contract.adopt(added.clone(), module)?;
   contract.validate()?;
   let schemas = format!("{CONTRACTS_DIR}/{SCHEMAS_CONTRACT}");
   if let Some((_, held)) = contracts.iter_mut().find(|(rel, _)| *rel == schemas) {
-    held.merge(one, module)?;
+    held.adopt(added, module)?;
   }
   Ok(Some(name))
 }
 
-/// `pay.refund` as `PayRefundInput`: each run of letters and digits with its first letter raised.
-fn written_input_name(id: &str) -> String {
+/// `def` with each name `renamed` holds replaced by the name it maps to.
+fn renamed_def(def: snapfire_fsr_service::TypeDef, renamed: &std::collections::HashMap<String, String>) -> snapfire_fsr_service::TypeDef {
+  use snapfire_fsr_service::{Type, TypeDef};
+  fn rename(ty: &mut Type, renamed: &std::collections::HashMap<String, String>) {
+    match ty {
+      Type::Optional(inner) | Type::List(inner) | Type::Map(inner) => rename(inner, renamed),
+      Type::Named(name) => {
+        if let Some(to) = renamed.get(name) {
+          *name = to.clone();
+        }
+      }
+      _ => {}
+    }
+  }
+  match def {
+    TypeDef::Record { mut fields, open } => {
+      fields.iter_mut().for_each(|field| rename(&mut field.ty, renamed));
+      TypeDef::Record { fields, open }
+    }
+    TypeDef::Union { mut variants } => {
+      variants.iter_mut().filter_map(|variant| variant.payload.as_mut()).for_each(|ty| rename(ty, renamed));
+      TypeDef::Union { variants }
+    }
+  }
+}
+
+/// `pay.refund` as `PayRefund`: each run of letters and digits with its first letter raised.
+fn pascal(id: &str) -> String {
   let mut out = String::new();
   for piece in id.split(|c: char| !c.is_ascii_alphanumeric()).filter(|p| !p.is_empty()) {
     let mut chars = piece.chars();
@@ -1333,6 +1370,5 @@ fn written_input_name(id: &str) -> String {
       out.extend(chars);
     }
   }
-  out.push_str("Input");
   out
 }

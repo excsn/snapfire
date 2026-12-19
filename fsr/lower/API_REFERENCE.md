@@ -29,6 +29,7 @@ Turns the TypeScript an FSR application runs on the server into the IR trees `sn
   * [read_session_defaults](#read_session_defaults)
   * [builtin_types](#builtin_types)
   * [SchemaType](#schematype)
+  * [InputType](#inputtype)
 * [3. Component Sets](#3-component-sets)
   * [ComponentSet](#componentset)
   * [HeadRow](#headrow)
@@ -190,14 +191,14 @@ Turns the TypeScript an FSR application runs on the server into the IR trees `sn
 
 ### LoweredAction
 
-* `pub struct LoweredAction { pub export: String, pub input: Option<String>, pub input_type: Option<TypeDef>, pub body: Body }`. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
+* `pub struct LoweredAction { pub export: String, pub input: Option<String>, pub input_type: Option<InputType>, pub body: Body }`. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
 * `input` is the type named by the parameter's `ActionCtx<T>` annotation or by `action<T>(...)`, when `T` names a type the module does not declare.
-* `input_type` is `T` read as a schema interface is, when `T` is an object type written inline or names a type alias or an interface the module declares. A field naming another type the module declares is refused.
+* `input_type` is `T` read as a schema interface is, when `T` is an object type written inline or names a type alias or an interface the module declares.
 * Both are `None` when there is no `T` or `T` is `void`, `undefined`, `unknown` or `any`. Any other `T` is refused.
 
 ### LoweredHandler
 
-* `pub struct LoweredHandler { pub method: String, pub input: Option<String>, pub input_type: Option<TypeDef>, pub body: Body }`. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
+* `pub struct LoweredHandler { pub method: String, pub input: Option<String>, pub input_type: Option<InputType>, pub body: Body }`. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
 * `method` is one of `HANDLER_METHODS`. `input` and `input_type` are read from `T` as `LoweredAction` reads them when the export is an `action<T>`.
 
 ### mdx_component_map
@@ -272,6 +273,12 @@ Where a module written from a file in another language came from.
 ### SchemaType
 
 * `pub struct SchemaType { pub name: String, pub def: TypeDef }`, with `TypeDef` from `snapfire_fsr_service`.
+
+### InputType
+
+* `pub struct InputType { pub def: TypeDef, pub locals: Vec<SchemaType> }`. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
+* `def` is an action input the module writes itself. `locals` holds each type the module declares that a field of `def` reaches, through lists, maps, optional fields and other local types, under its declared name.
+* A type alias of a list, a map or a contract name is replaced by what it stands for and is not in `locals`.
 
 ## 3. Component Sets
 
