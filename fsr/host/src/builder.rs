@@ -1182,7 +1182,7 @@ impl HostBuilder {
     head.head = config.document.head_meta()?.head;
     let pwa = match &config.pwa {
       Some(section) => {
-        crate::pwa::head_rows(&mut head.head, section, !config.dev());
+        crate::pwa::head_rows(&mut head.head, &config, section, !config.dev());
         Some(crate::pwa::serve(&config, section, import_map.as_deref(), &styles, serve_client && client_minified)?)
       }
       None => None,

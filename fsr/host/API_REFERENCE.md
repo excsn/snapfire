@@ -655,6 +655,7 @@ One `[[auth.methods]]` entry.
   * It answers the bundle cache first and every other same-origin GET network first. It keeps a response that is not `private` or `no-store`. It also keeps the document of a kept payload.
   * It leaves `/_sf/`, `/__fsr/` and non-GET requests alone.
 * Both routes send `Cache-Control: no-cache`.
+* A site running alone serves both under its `[site] at`: `<at>/manifest.webmanifest` and `<at>/sw.js`. Its pages name those paths and the worker's scope is `<at>/`.
 * Every page carries `<link rel="manifest" href="/manifest.webmanifest">` in place of any inferred manifest link.
 * Every page carries `<meta name="theme-color">` from `theme_color`, unless a head row sets one.
 * Outside development every page carries `<meta name="sf:worker" content="/sw.js">`.

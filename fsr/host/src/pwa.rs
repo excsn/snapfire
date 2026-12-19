@@ -11,10 +11,18 @@ use crate::{client, HostError};
 pub(crate) const MANIFEST_ROUTE: &str = "/manifest.webmanifest";
 pub(crate) const WORKER_ROUTE: &str = "/sw.js";
 
-/// What the host answers for `[pwa]`: the manifest always, the worker only outside development.
+/// What the host answers for `[pwa]`: the manifest always, the worker only outside development, each at its route.
 pub(crate) struct Pwa {
+  pub(crate) manifest_route: String,
   pub(crate) manifest: Bytes,
+  pub(crate) worker_route: String,
   pub(crate) worker: Option<Bytes>,
+}
+
+/// Where the manifest and the worker are served: [`MANIFEST_ROUTE`] and [`WORKER_ROUTE`], under `[site] at` for a site running alone, where a mounted site serves its manifest too.
+pub(crate) fn routes(config: &Config) -> (String, String) {
+  let at = config.site.as_ref().map_or("", |site| site.at.as_str());
+  (format!("{at}{MANIFEST_ROUTE}"), format!("{at}{WORKER_ROUTE}"))
 }
 
 /// The manifest's `id`: the one `[pwa] id` sets, else `start_url` (`start` when left out), which is the id a browser computes for a manifest that names none. The flag is `true` for a derived one.
@@ -117,17 +125,18 @@ pub(crate) fn identity(config: &Config, section: &PwaSection) -> (String, bool) 
 }
 
 /// The head rows `[pwa]` adds: the manifest link in place of any the icons directory gave, the theme colour when no row sets one and, with a worker, the meta the client registers it from.
-pub(crate) fn head_rows(rows: &mut Vec<HeadEl>, section: &PwaSection, worker: bool) {
+pub(crate) fn head_rows(rows: &mut Vec<HeadEl>, config: &Config, section: &PwaSection, worker: bool) {
   let attr = |row: &HeadEl, name: &str| row.attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
+  let (manifest_route, worker_route) = routes(config);
   rows.retain(|row| !(row.tag == "link" && attr(row, "rel").is_some_and(|rel| rel.split_whitespace().any(|r| r == "manifest"))));
-  rows.push(HeadEl::new("link".to_owned(), vec![("rel".to_owned(), "manifest".to_owned()), ("href".to_owned(), MANIFEST_ROUTE.to_owned())], None));
+  rows.push(HeadEl::new("link".to_owned(), vec![("rel".to_owned(), "manifest".to_owned()), ("href".to_owned(), manifest_route)], None));
   if let Some(color) = &section.theme_color {
     if !rows.iter().any(|row| row.tag == "meta" && attr(row, "name").as_deref() == Some("theme-color")) {
       rows.push(HeadEl::new("meta".to_owned(), vec![("name".to_owned(), "theme-color".to_owned()), ("content".to_owned(), color.clone())], None));
     }
   }
   if worker {
-    rows.push(HeadEl::new("meta".to_owned(), vec![("name".to_owned(), "sf:worker".to_owned()), ("content".to_owned(), WORKER_ROUTE.to_owned())], None));
+    rows.push(HeadEl::new("meta".to_owned(), vec![("name".to_owned(), "sf:worker".to_owned()), ("content".to_owned(), worker_route)], None));
   }
   if section.prefer_related {
     rows.push(HeadEl::new("meta".to_owned(), vec![("name".to_owned(), "sf:prefer-related".to_owned())], None));
@@ -151,7 +160,8 @@ pub(crate) fn serve(config: &Config, section: &PwaSection, import_map: Option<&s
     (false, Some(file)) => Some(read(config, file)?),
     (false, None) => Some(Bytes::from(worker(config, section, import_map, styles, client_minified))),
   };
-  Ok(Pwa { manifest, worker })
+  let (manifest_route, worker_route) = routes(config);
+  Ok(Pwa { manifest_route, manifest, worker_route, worker })
 }
 
 fn read(config: &Config, file: &str) -> Result<Bytes, HostError> {
@@ -280,7 +290,8 @@ fn worker(config: &Config, section: &PwaSection, import_map: Option<&str>, style
   for href in styles {
     add(href.clone(), &mut warm);
   }
-  add(MANIFEST_ROUTE.to_owned(), &mut warm);
+  let (manifest_route, worker_route) = routes(config);
+  add(manifest_route, &mut warm);
   if let Some(offline) = &section.offline {
     add(offline.clone(), &mut warm);
   }
@@ -302,6 +313,7 @@ fn worker(config: &Config, section: &PwaSection, import_map: Option<&str>, style
     .replace("__WARM__", &json(&warm))
     .replace("__BUNDLE__", &json(&bundle.map(|b| format!("{}/", b.route))))
     .replace("__OFFLINE__", &json(&section.offline))
+    .replace("__WORKER__", &json(&worker_route))
 }
 
 fn json<T: serde::Serialize>(value: &T) -> String {
@@ -314,6 +326,7 @@ const BUILD = __BUILD__;
 const WARM = __WARM__;
 const BUNDLE = __BUNDLE__;
 const OFFLINE = __OFFLINE__;
+const WORKER = __WORKER__;
 const BUILD_CACHE = "sf-build-" + VERSION;
 const RUNTIME_CACHE = "sf-runtime";
 
@@ -355,7 +368,7 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/_sf/") || url.pathname.startsWith("/__fsr/") || url.pathname === "/sw.js") {
+  if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/_sf/") || url.pathname.startsWith("/__fsr/") || url.pathname === WORKER) {
     return;
   }
   if (BUNDLE !== null && url.pathname.startsWith(BUNDLE)) {

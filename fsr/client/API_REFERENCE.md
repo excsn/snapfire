@@ -887,7 +887,7 @@ Under `activity`:
 * `enablePwa(): void`: keeps `online` current and registers the service worker the document names. `boot` calls it. A second call on the same document does nothing.
 * `const online: StoreKey<boolean>`: the key `sf/online`, from `navigator.onLine` and the window's `online` and `offline` events.
 * `const updateReady: StoreKey<boolean>`: the key `sf/update-ready`.
-* Registers `<meta name="sf:worker" content="…">` with scope `/`. A registration failure warns `fsr: the service worker did not register`.
+* Registers `<meta name="sf:worker" content="…">` with the scope of the folder it sits in: `/` for `/sw.js`, `/billing/` for `/billing/sw.js`. A registration failure warns `fsr: the service worker did not register`.
 * When a newer worker takes over a page an older one controlled, it sets `updateReady` and dispatches `sf:update-ready` on the document.
 * Holds the browser's `beforeinstallprompt` offer for `promptInstall`, calling `preventDefault` on it. `appinstalled` drops it.
 * `const installable: StoreKey<boolean>`: the key `sf/installable`. True while `promptInstall` can install: the browser has `navigator.install` or holds an offer.

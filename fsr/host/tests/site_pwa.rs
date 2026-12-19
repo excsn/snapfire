@@ -45,7 +45,7 @@ async fn a_site_running_alone_serves_a_manifest_under_its_at_and_reports_its_id(
     let (status, _) = get(&host, "/").await;
     assert_ne!(status, 200, "nothing of the site is served at the root");
 
-    let (status, body) = get(&host, "/manifest.webmanifest").await;
+    let (status, body) = get(&host, "/billing/manifest.webmanifest").await;
     assert_eq!(status, 200, "{body}");
     let manifest: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(manifest["start_url"], start_url, "{body}");
@@ -70,5 +70,30 @@ fn a_sites_installability_hint_names_the_id_its_manifest_falls_back_to() {
   assert_eq!(reported.id, "/billing/");
   assert_eq!(reported.problems.len(), 1, "{:?}", reported.problems);
   assert!(reported.problems[0].contains(r#"add "id": "/billing/""#), "{:?}", reported.problems);
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[tokio::test]
+async fn a_site_running_alone_serves_its_manifest_and_worker_under_its_at() {
+  let root = dir("routes");
+  site(&root, "");
+  let toml = std::fs::read_to_string(root.join("app.toml")).unwrap();
+  std::fs::write(root.join("app.toml"), format!("[server]\ndev = false\n{toml}")).unwrap();
+  let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
+
+  let (_, page) = get(&host, "/billing").await;
+  assert!(page.contains(r#"<link rel="manifest" href="/billing/manifest.webmanifest">"#), "{page}");
+  assert!(page.contains(r#"<meta name="sf:worker" content="/billing/sw.js">"#), "{page}");
+  assert!(!page.contains(r#""/manifest.webmanifest""#) && !page.contains(r#""/sw.js""#), "{page}");
+
+  let (status, body) = get(&host, "/billing/manifest.webmanifest").await;
+  assert_eq!(status, 200, "{body}");
+  assert_eq!(serde_json::from_str::<serde_json::Value>(&body).unwrap()["scope"], "/billing/");
+  let (status, worker) = get(&host, "/billing/sw.js").await;
+  assert_eq!(status, 200, "{worker}");
+  assert!(worker.contains(r#""/billing/manifest.webmanifest""#), "the worker warms the manifest it serves: {worker}");
+  assert!(worker.contains(r#"const WORKER = "/billing/sw.js";"#) && worker.contains("url.pathname === WORKER"), "the worker leaves its own script to the network: {worker}");
+  assert_ne!(get(&host, "/manifest.webmanifest").await.0, 200, "nothing of the site is served at the root");
+  assert_ne!(get(&host, "/sw.js").await.0, 200, "nothing of the site is served at the root");
   std::fs::remove_dir_all(&root).unwrap();
 }

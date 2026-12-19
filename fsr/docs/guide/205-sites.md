@@ -107,7 +107,7 @@ name = "Acme billing"
 short_name = "Billing"
 ```
 
-The name and the `id` are the site's: `start_url` and `scope` default to the site's prefix and the `id` to the `start_url`, so `/billing/`. Its colours, `display` and icons are the shell's wherever the site sets none. The shell's service worker serves every page, so a site's `worker` and `offline` are not read.
+The name and the `id` are the site's: `start_url` and `scope` default to the site's prefix and the `id` to the `start_url`, so `/billing/`. A site running alone serves the same manifest at the same path, with its own worker at `<at>/sw.js` whose scope is `<at>/`. Its colours, `display` and icons are the shell's wherever the site sets none. The shell's service worker serves every page, so a site's `worker` and `offline` are not read.
 
 A shell page offers to install each such site. `content.installable()` lists them as they are mounted now, each with its `manifest` URL and its `id`:
 

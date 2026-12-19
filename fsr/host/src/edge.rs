@@ -567,10 +567,12 @@ impl Host {
     }
     if let Some(pwa) = &t.pwa {
       if req.method() == Method::GET || req.method() == Method::HEAD {
-        let answer = match path.as_str() {
-          crate::pwa::MANIFEST_ROUTE => Some(("application/manifest+json", pwa.manifest.clone())),
-          crate::pwa::WORKER_ROUTE => pwa.worker.clone().map(|worker| (client::MEDIA_TYPE, worker)),
-          _ => None,
+        let answer = if path == pwa.manifest_route {
+          Some(("application/manifest+json", pwa.manifest.clone()))
+        } else if path == pwa.worker_route {
+          pwa.worker.clone().map(|worker| (client::MEDIA_TYPE, worker))
+        } else {
+          None
         };
         if let Some((kind, body)) = answer {
           return Response::builder()

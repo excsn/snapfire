@@ -87,5 +87,5 @@ export function enablePwa(): void {
     set(updateReady, true);
     document.dispatchEvent(new CustomEvent("sf:update-ready"));
   });
-  nav.serviceWorker.register(src, { scope: "/" }).catch((error: unknown) => console.warn("fsr: the service worker did not register", error));
+  nav.serviceWorker.register(src).catch((error: unknown) => console.warn("fsr: the service worker did not register", error));
 }

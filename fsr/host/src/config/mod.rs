@@ -1613,8 +1613,9 @@ pub struct FetchSection {
 /// `[pwa]`. The manifest is written from `name` and the fields beside it, or
 /// read from `file`, never both; its icons are the PNGs and SVGs the icons
 /// directory holds with their size in the name. Outside development the host
-/// serves a worker at `/sw.js`, its own unless `worker` names the
-/// application's. The worker falls back to `offline` for a page it never cached.
+/// serves a worker at `/sw.js`. A site running alone serves it at
+/// `<at>/sw.js`. The worker is the host's own unless `worker` names the
+/// application's. It falls back to `offline` for a page it never cached.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
