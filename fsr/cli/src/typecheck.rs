@@ -235,7 +235,19 @@ pub fn pin(app: &Path, checker: Option<&Path>) -> Result<Option<(PathBuf, String
   let Some(path) = config.sources.first().filter(|p| p.extension().is_some_and(|x| x == "toml")).cloned() else { return Ok(None) };
   let Ok(output) = Command::new(find_checker(checker)).arg("--version").output() else { return Ok(None) };
   let Some(version) = default_version(&String::from_utf8_lossy(&output.stdout)) else { return Ok(None) };
-  Ok(record(&path, &version, None)?.then_some((path, version)))
+  let named = path.strip_prefix(&root).map(|within| as_given(app, &root).join(within)).unwrap_or_else(|_| path.clone());
+  Ok(record(&path, &version, None)?.then_some((named, version)))
+}
+
+/// `root`, the project directory resolved for `app`, spelled through `app` as the caller gave it: relative when `app` is.
+fn as_given(app: &Path, root: &Path) -> PathBuf {
+  if app.canonicalize().is_ok_and(|canonical| canonical == root) {
+    return app.to_path_buf();
+  }
+  match app.components().next_back() {
+    Some(std::path::Component::Normal(_)) => app.parent().map(Path::to_path_buf).unwrap_or_default(),
+    _ => app.join(".."),
+  }
 }
 
 /// The version in `snapfiretc --version`'s `(TypeScript <version> by default)`.

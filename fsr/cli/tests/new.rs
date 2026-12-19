@@ -330,3 +330,24 @@ fn tailwind_in_an_application_whose_styles_are_inferred_needs_no_edit() {
   let adopted = snapfire_fsr_cli::direction::adopt(&root.join("app"), &["tailwind".to_owned()], snapfire_fsr_cli::direction::UseOptions::default().fetch(false).example(false)).unwrap();
   assert!(!adopted.edits.iter().any(|(file, _)| file == "config/app.toml"), "the document links every styles/*.css: {:?}", adopted.edits);
 }
+
+/// DEFECTS 1.302: given a relative directory, every path `fsr new` prints is relative, the configuration it pins the checker's version in included.
+#[cfg(unix)]
+#[test]
+fn every_path_new_prints_for_a_relative_directory_is_relative() {
+  use std::os::unix::fs::PermissionsExt;
+  let dir = root("relative");
+  std::fs::create_dir_all(&dir).unwrap();
+  let checker = dir.join("snapfiretc");
+  std::fs::write(&checker, "#!/bin/sh\necho 'snapfiretc 0.4.0 (TypeScript 7.0.2 by default)'\n").unwrap();
+  std::fs::set_permissions(&checker, std::fs::Permissions::from_mode(0o755)).unwrap();
+  let output = std::process::Command::new(env!("CARGO_BIN_EXE_fsr")).args(["new", "shop"]).current_dir(&dir).env("SNAPFIRETC", &checker).output().unwrap();
+  let printed = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+  assert!(output.status.success(), "{printed}");
+  assert!(printed.contains("recorded  typecheck.version = \"7.0.2\" in shop/config/app.toml"), "{printed}");
+  let canonical = dir.canonicalize().unwrap();
+  for line in printed.lines() {
+    assert!(!line.contains(&*dir.to_string_lossy()) && !line.contains(&*canonical.to_string_lossy()), "an absolute path: {line}\n{printed}");
+  }
+  std::fs::remove_dir_all(&dir).unwrap();
+}

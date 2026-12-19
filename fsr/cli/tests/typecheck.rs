@@ -286,3 +286,23 @@ fn test_fails_on_a_spec_that_mocks_a_method_the_contract_does_not_declare() {
   assert!(refused.contains("tests/page.test.ts(6,") && refused.contains("'listProducts' does not exist"), "{refused}");
   std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// DEFECTS 1.302: the configuration a pin was recorded in is named through the path the caller gave the app, as every other file a command writes is.
+#[cfg(unix)]
+#[test]
+fn pin_names_the_configuration_by_the_path_the_app_was_given() {
+  use std::os::unix::fs::PermissionsExt;
+  let dir = root("pin-given");
+  let project = dir.join("project");
+  std::fs::create_dir_all(project.join("app")).unwrap();
+  std::fs::create_dir_all(project.join("config")).unwrap();
+  std::fs::write(project.join("config/app.toml"), "[app]\ndir = \"app\"\n\n[server]\nlisten = \"127.0.0.1:8080\"\n").unwrap();
+  std::os::unix::fs::symlink(&project, dir.join("linked")).unwrap();
+  let checker = dir.join("snapfiretc");
+  std::fs::write(&checker, "#!/bin/sh\necho 'snapfiretc 0.4.0 (TypeScript 7.0.2 by default)'\n").unwrap();
+  std::fs::set_permissions(&checker, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+  let pinned = typecheck::pin(&dir.join("linked/app"), Some(&checker)).unwrap();
+  assert_eq!(pinned, Some((dir.join("linked/config/app.toml"), "7.0.2".to_owned())));
+  assert!(std::fs::read_to_string(project.join("config/app.toml")).unwrap().contains("[typecheck]\nversion = \"7.0.2\""));
+}
