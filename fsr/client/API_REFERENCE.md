@@ -760,6 +760,7 @@ Under `activity`:
 * A held region keeps its DOM. Each island whose entry has `pause` is paused. Every other island with an `unmount` is ended and mounted afresh when the region comes back. An island without `unmount` stays as it is.
 * A region put back whose segments all carry their held digests keeps its DOM and its islands take the payload's props. Otherwise it is morphed to the payload's markup with form values left as they are.
 * A step through history to a page put back restores its scroll.
+* A step through history puts back a page held for where it goes whatever the document's `activity` and then holds the page it leaves. A page a `data-sf-activity` link held comes back on Back.
 * Held regions are kept in least recently held order up to `activityLimit`. `clearRouterCache`, `refresh` and a change of `sf_state` generation drop them.
 
 ### NavigationOptions and PrefetchTiming

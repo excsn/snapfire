@@ -213,6 +213,7 @@ function namedSlotOf(region, name) {
 const held = new Map();
 let heldLimit = 10;
 let holding = false;
+let stepping = false;
 let revealing = [];
 const scrolls = new Map();
 let entry = "";
@@ -336,7 +337,7 @@ function renderedSame(a, b) {
 function replaceChild(old, node, seg) {
     const html = ()=>seg === null ? nodeToHtml(node, ids) : renderSegment(node, seg, ids);
     const region = findRegion(old.k);
-    if (region && holding && seg !== null) return holdAndReplace(old, region, node, seg);
+    if (region && seg !== null && (holding || stepping && held.has(seg.k))) return holdAndReplace(old, region, node, seg);
     if (region) return replaceRegion(region, html());
     if (old.s === undefined) return false;
     const el = document.querySelector(`[data-sf-slot="${old.s}"]`);
@@ -1094,12 +1095,14 @@ export async function navigate(href, push = true, options = {}) {
     await transitioned(options.transition ?? fallbackTransitions, async ()=>{
         if (gen !== generation) return;
         holding = options.activity ?? fallbackActivity;
+        stepping = !push && options.activity === undefined;
         if (push) leave();
         revealing = [];
         try {
             applied = patch(eager, false, keep);
         } finally{
             holding = false;
+            stepping = false;
         }
         if (!applied) return;
         pruneStyles(eager.styles);

@@ -250,6 +250,8 @@ const held = new Map<string, Held>();
 let heldLimit = 10;
 /** Whether the navigation being applied holds what it replaces and puts back what it finds held. */
 let holding = false;
+/** Whether the navigation being applied is a step through history that names no activity, which holds what it replaces and puts back what it finds held wherever a page is held for where it goes. */
+let stepping = false;
 /** The paused islands the navigation being applied showed again, settling once each is shown. */
 let revealing: Promise<void>[] = [];
 
@@ -384,7 +386,7 @@ function renderedSame(a: Segment, b: Segment): boolean {
 function replaceChild(old: Segment, node: SfNode, seg: Segment | null): boolean {
   const html = () => (seg === null ? nodeToHtml(node, ids) : renderSegment(node, seg, ids));
   const region = findRegion(old.k);
-  if (region && holding && seg !== null) return holdAndReplace(old, region, node, seg);
+  if (region && seg !== null && (holding || (stepping && held.has(seg.k)))) return holdAndReplace(old, region, node, seg);
   if (region) return replaceRegion(region, html());
   if (old.s === undefined) return false;
   const el = document.querySelector(`[data-sf-slot="${old.s}"]`);
@@ -1264,12 +1266,14 @@ export async function navigate(href: string, push = true, options: NavigateOptio
   await transitioned(options.transition ?? fallbackTransitions, async () => {
     if (gen !== generation) return;
     holding = options.activity ?? fallbackActivity;
+    stepping = !push && options.activity === undefined;
     if (push) leave();
     revealing = [];
     try {
       applied = patch(eager, false, keep);
     } finally {
       holding = false;
+      stepping = false;
     }
     if (!applied) return;
     pruneStyles(eager.styles);
