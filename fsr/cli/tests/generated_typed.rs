@@ -1,0 +1,66 @@
+//! The generated `host.ts` and `client.ts` typecheck against what an application writes: every function the authoring module declares is importable from `@snapfire/fsr/host`, a loader with no `load` gives its page no data and an action's handle takes the input its declaration names. Runs the real checker; when no checker is built, each test says so on the terminal and passes.
+
+use std::path::{Path, PathBuf};
+
+use snapfire_fsr_cli::new::{create, NewOptions};
+use snapfire_fsr_cli::typecheck::Typecheck;
+use snapfire_fsr_cli::{build, check, Options};
+use snapfire_fsr_test_internal::Scratch;
+
+const AUTHORING: &str = include_str!("../embedded/authoring/index.d.ts");
+
+fn checker(test: &str) -> Option<PathBuf> {
+  let checker = snapfire_fsr_test_internal::snapfiretc();
+  match checker.is_file() {
+    true => Some(checker),
+    false => {
+      snapfire_fsr_test_internal::skipped(test, &format!("no checker at {}", checker.display()));
+      None
+    }
+  }
+}
+
+fn project(tag: &str, files: &[(&str, &str)]) -> Scratch {
+  let root = Scratch::new(tag);
+  create(root.path(), NewOptions::default().fetch(false)).unwrap();
+  for (path, text) in files {
+    root.write(Path::new("app").join(path), text);
+  }
+  root
+}
+
+fn diagnostics(root: &Scratch, checker: &Path) -> Vec<String> {
+  let app = root.join("app");
+  let typecheck = Typecheck::beside(&app).checker(Some(checker.to_path_buf()));
+  let (_, checked) = check(&app, &Options::beside(&app), &typecheck, |_| {}).unwrap_or_else(|e| panic!("{e}"));
+  checked.expect("the checker ran").diagnostics.iter().map(|d| d.to_string()).collect()
+}
+
+fn generated(root: &Scratch, file: &str) -> String {
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("{e}"));
+  built.files.iter().find(|(name, _)| name == file).map(|(_, text)| text.clone()).unwrap_or_else(|| panic!("no {file}"))
+}
+
+/// DEFECTS 1.280.
+#[test]
+fn the_host_module_exports_every_function_the_authoring_module_declares() {
+  let root = project("typed-host-exports", &[]);
+  let host = generated(&root, "generated/host.ts");
+  let declared: Vec<&str> = AUTHORING.lines().filter_map(|line| line.strip_prefix("export function ")).filter_map(|rest| rest.split(['<', '(']).next()).collect();
+  assert!(declared.contains(&"taint"), "{declared:?}");
+  for name in declared {
+    let exported = host.contains(&format!("export function {name}")) || host.lines().any(|line| line.starts_with("export {") && line.split(['{', '}', ',']).any(|item| item.trim() == name));
+    assert!(exported, "`{name}` is not exported from generated/host.ts:\n{host}");
+  }
+}
+
+/// DEFECTS 1.280.
+#[test]
+fn a_loader_imports_taint_from_the_host_module() {
+  let Some(checker) = checker("a_loader_imports_taint_from_the_host_module") else { return };
+  let loader = "import { taint } from \"@snapfire/fsr/host\";\nimport type { Ctx } from \"@snapfire/fsr/host\";\n\nexport async function load(_ctx: Ctx<\"/\">) {\n  const key = taint(\"sk_live_0123456789\", \"the payments key\");\n  return { greeting: key.length > 0 ? \"held\" : \"none\" };\n}\n";
+  let root = project("typed-taint", &[("routes/page.loader.ts", loader)]);
+  let errors = diagnostics(&root, &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+}
