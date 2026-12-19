@@ -120,3 +120,40 @@ export declare function defaultMenus(): Promise<Menu[]>;
  * Returns the function that stops listening. Outside a desktop window it never calls `listener`.
  */
 export declare function onMenu(listener: (id: string) => void): () => void;
+/** Where an app's users get help. `labels` replaces the menu's English labels, for a translated menu. */
+export interface HelpLinks {
+    app: string;
+    support: string;
+    email: string;
+    privacy: string;
+    labels?: {
+        title?: string;
+        support?: string;
+        email?: string;
+        privacy?: string;
+    };
+}
+/** One support link of the Help menu: its menu id, its label and the page or mail it opens. */
+export interface HelpLink {
+    id: string;
+    label: string;
+    url: string;
+}
+/** The support page, the support address and the privacy policy, as the Help menu lists them. */
+export declare function helpLinks(links: HelpLinks): HelpLink[];
+/** The Help menu: the help book when `book` is set, then `items`, then the support links. */
+export declare function helpMenu(links: HelpLinks, options?: {
+    book?: boolean;
+    items?: MenuItem[];
+}): Menu;
+/** Opens `url` in the system's browser or mail app in a desktop window, in a new tab in a browser. */
+export declare function openLink(url: string): void;
+/** Opens each support link of `links` when its Help menu item is chosen. Returns the function that stops listening. */
+export declare function onHelpLinks(links: HelpLinks): () => void;
+/**
+ * Sets the menu bar to the default bar with the Help menu last and opens each support link when it is chosen.
+ * An app that sets its own bar uses `helpMenu` and `onHelpLinks` instead. Returns the function that stops listening.
+ */
+export declare function installHelpMenu(links: HelpLinks, options?: {
+    book?: boolean;
+}): () => void;

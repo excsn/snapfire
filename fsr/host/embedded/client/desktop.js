@@ -87,4 +87,71 @@ export function onMenu(listener) {
     if (!held || !held.onMenu) return ()=>{};
     return held.onMenu(listener);
 }
+export function helpLinks(links) {
+    return [
+        {
+            id: "help:support",
+            label: links.labels?.support ?? `${links.app} Support`,
+            url: links.support
+        },
+        {
+            id: "help:email",
+            label: links.labels?.email ?? "Email Support…",
+            url: `mailto:${links.email}`
+        },
+        {
+            id: "help:privacy",
+            label: links.labels?.privacy ?? "Privacy Policy",
+            url: links.privacy
+        }
+    ];
+}
+export function helpMenu(links, options = {}) {
+    const book = options.book ? [
+        {
+            role: "help"
+        },
+        {
+            separator: true
+        }
+    ] : [];
+    const own = options.items?.length ? [
+        ...options.items,
+        {
+            separator: true
+        }
+    ] : [];
+    const support = helpLinks(links).map(({ id, label })=>({
+            id,
+            label
+        }));
+    return {
+        title: links.labels?.title ?? "Help",
+        role: "help",
+        items: [
+            ...book,
+            ...own,
+            ...support
+        ]
+    };
+}
+export function openLink(url) {
+    if (isDesktop()) void openExternal(url);
+    else globalThis.open?.(url, "_blank", "noopener");
+}
+export function onHelpLinks(links) {
+    const items = helpLinks(links);
+    return onMenu((id)=>{
+        const item = items.find((i)=>i.id === id);
+        if (item) openLink(item.url);
+    });
+}
+export function installHelpMenu(links, options = {}) {
+    if (!isDesktop()) return ()=>{};
+    void defaultMenus().then((bar)=>setMenus([
+            ...bar,
+            helpMenu(links, options)
+        ]));
+    return onHelpLinks(links);
+}
 //# sourceMappingURL=desktop.js.map

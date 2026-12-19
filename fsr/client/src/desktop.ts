@@ -229,3 +229,61 @@ export function onMenu(listener: (id: string) => void): () => void {
   if (!held || !held.onMenu) return () => {};
   return held.onMenu(listener);
 }
+
+/** Where an app's users get help. `labels` replaces the menu's English labels, for a translated menu. */
+export interface HelpLinks {
+  app: string;
+  support: string;
+  email: string;
+  privacy: string;
+  labels?: { title?: string; support?: string; email?: string; privacy?: string };
+}
+
+/** One support link of the Help menu: its menu id, its label and the page or mail it opens. */
+export interface HelpLink {
+  id: string;
+  label: string;
+  url: string;
+}
+
+/** The support page, the support address and the privacy policy, as the Help menu lists them. */
+export function helpLinks(links: HelpLinks): HelpLink[] {
+  return [
+    { id: "help:support", label: links.labels?.support ?? `${links.app} Support`, url: links.support },
+    { id: "help:email", label: links.labels?.email ?? "Email Support…", url: `mailto:${links.email}` },
+    { id: "help:privacy", label: links.labels?.privacy ?? "Privacy Policy", url: links.privacy },
+  ];
+}
+
+/** The Help menu: the help book when `book` is set, then `items`, then the support links. */
+export function helpMenu(links: HelpLinks, options: { book?: boolean; items?: MenuItem[] } = {}): Menu {
+  const book: MenuItem[] = options.book ? [{ role: "help" }, { separator: true }] : [];
+  const own: MenuItem[] = options.items?.length ? [...options.items, { separator: true }] : [];
+  const support: MenuItem[] = helpLinks(links).map(({ id, label }) => ({ id, label }));
+  return { title: links.labels?.title ?? "Help", role: "help", items: [...book, ...own, ...support] };
+}
+
+/** Opens `url` in the system's browser or mail app in a desktop window, in a new tab in a browser. */
+export function openLink(url: string): void {
+  if (isDesktop()) void openExternal(url);
+  else globalThis.open?.(url, "_blank", "noopener");
+}
+
+/** Opens each support link of `links` when its Help menu item is chosen. Returns the function that stops listening. */
+export function onHelpLinks(links: HelpLinks): () => void {
+  const items = helpLinks(links);
+  return onMenu((id) => {
+    const item = items.find((i) => i.id === id);
+    if (item) openLink(item.url);
+  });
+}
+
+/**
+ * Sets the menu bar to the default bar with the Help menu last and opens each support link when it is chosen.
+ * An app that sets its own bar uses `helpMenu` and `onHelpLinks` instead. Returns the function that stops listening.
+ */
+export function installHelpMenu(links: HelpLinks, options: { book?: boolean } = {}): () => void {
+  if (!isDesktop()) return () => {};
+  void defaultMenus().then((bar) => setMenus([...bar, helpMenu(links, options)]));
+  return onHelpLinks(links);
+}
