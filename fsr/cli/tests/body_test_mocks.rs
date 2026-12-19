@@ -85,3 +85,20 @@ test(\"a present field is not undefined\", async () => {{\n  const c = ctx({{ se
   let shown = summary.to_string();
   assert!(shown.contains("Expected: undefined") && shown.contains("Received: \"1\""), "{shown}");
 }
+
+/// DEFECTS 1.306
+#[test]
+fn a_stub_for_a_method_the_contract_does_not_declare_fails_naming_it() {
+  let spec = format!(
+    "{HEAD}test(\"a stub beside the declared one\", async () => {{\n  const c = ctx({{ services: {{ shop: {{ getProduct: {{ id: \"1\", name: \"coat\" }}, listProducts: () => [] }} }} }});\n  await load(c);\n}});\n\n\
+const listed = fn();\n\n\
+test(\"a mock function for an undeclared method\", async () => {{\n  const c = ctx({{ services: {{ shop: {{ getProduct: {{ id: \"1\", name: \"coat\" }}, listProducts: listed }} }} }});\n  await load(c);\n}});\n\n\
+test(\"a stub for an undeclared service\", async () => {{\n  const c = ctx({{ services: {{ shop: {{ getProduct: {{ id: \"1\", name: \"coat\" }} }}, stock: {{ count: 3n }} }} }});\n  await load(c);\n}});\n\n\
+test(\"only declared stubs\", async () => {{\n  const c = ctx({{ services: {{ shop: {{ getProduct: {{ id: \"1\", name: \"coat\" }} }} }} }});\n  await load(c);\n}});\n"
+  );
+  let summary = run(&spec).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 3), "{summary}");
+  let shown = summary.to_string();
+  assert!(shown.contains("`shop.listProducts`"), "{shown}");
+  assert!(shown.contains("`stock.count`"), "{shown}");
+}

@@ -534,6 +534,11 @@ impl<'a> Run<'a> {
       },
       None => None,
     };
+    for (service, method) in mock.services.iter().map(|(s, m, _)| (s, m)).chain(mock.mock_fns.iter().map(|(s, m, _)| (s, m))) {
+      if !self.declares(service, method) {
+        return Err(format!("services: the test mocks `{service}.{method}`, which the contract does not declare"));
+      }
+    }
     let mut methods = HashMap::new();
     for (service, method, lambda) in &mock.services {
       methods.insert(format!("{service}.{method}"), Method::Lambda(Stub { lambda: lambda.clone(), scope: self.scope.clone() }));
@@ -627,6 +632,10 @@ impl<'a> Run<'a> {
     self.bind(name, mock.value());
     self.mocks.insert(name.to_owned(), mock);
     Ok(())
+  }
+
+  fn declares(&self, service: &str, method: &str) -> bool {
+    self.contract.services.iter().any(|(name, declared)| crate::unprefixed(name) == service && declared.methods.contains_key(method))
   }
 
   async fn params(&self, entries: &[(String, Expr)], what: &str) -> Result<Params, String> {
