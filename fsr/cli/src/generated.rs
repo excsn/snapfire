@@ -447,7 +447,10 @@ pub(crate) fn client_module(contract: &Contract, routes: &[Route], layouts: &[St
   if sources.iter().any(|s| typed_export(s.module.as_deref(), s.export.as_deref().unwrap_or("load")).is_some()) || actions.iter().any(|a| a.body.is_some()) {
     out.push_str(WIRE);
   }
-  let data_of = |id: &str| sources.iter().find(|s| s.id == id).and_then(|s| typed_export(s.module.as_deref(), s.export.as_deref().unwrap_or("load"))).unwrap_or_else(|| "{}".to_owned());
+  if sources.iter().any(|s| typescript_stem(s.module.as_deref()).is_some()) {
+    out.push_str(LOADED);
+  }
+  let data_of = |id: &str| sources.iter().find(|s| s.id == id).and_then(|s| typed_data(s.module.as_deref(), s.export.as_deref().unwrap_or("load"))).unwrap_or_else(|| "{}".to_owned());
   for route in routes {
     let _ = writeln!(out, "export type {} = {} & HostProps;", props_name(&route.id), parenthesized(&data_of(&route.id)));
   }
@@ -488,16 +491,30 @@ pub(crate) fn client_module(contract: &Contract, routes: &[Route], layouts: &[St
 /// How the browser reads a value the server wrote: an integer that fits a double arrives as a `number`, so a `bigint` is either. A typed array, a `DataView`, an `ArrayBuffer`, a `Date`, a `URL` and a `RegExp` arrive as themselves. A `Response` a loader returns, a redirect, never reaches the page, so it is no part of the props.
 pub(crate) const WIRE: &str = "/** A value as the browser reads it from the payload: an integer that fits a double arrives as a number. A Response a loader returns is a redirect and never arrives. */\ntype Wire<T> = T extends Response ? never : T extends bigint ? bigint | number : T extends Date | URL | RegExp | ArrayBuffer | ArrayBufferView ? T : T extends Map<infer K, infer V> ? Map<Wire<K>, Wire<V>> : T extends Set<infer V> ? Set<Wire<V>> : T extends readonly (infer U)[] ? Wire<U>[] : T extends (...args: never[]) => unknown ? T : T extends object ? { [K in keyof T]: Wire<T[K]> } : T;\n\n";
 
+/// The data a loader module gives its page or layout: `{}` when it exports no `load`, as one that exports only `meta` does.
+pub(crate) const LOADED: &str = "/** The data a loader module gives its page or layout, as the browser reads it: none when the module has no load function. */\ntype Loaded<M, K extends string> = M extends { [F in K]: (...args: never[]) => infer Data } ? Wire<Awaited<Data>> : {};\n\n";
+
+/// The TypeScript module at `module`, a path under the app, without its extension: `None` for a module that is not TypeScript.
+fn typescript_stem(module: Option<&str>) -> Option<&str> {
+  let module = module?;
+  [".tsx", ".ts", ".mts"].iter().find_map(|ext| module.strip_suffix(ext))
+}
+
 /// What `export` of the TypeScript module at `module`, a path under the app, resolves to as the browser reads it, through the checker's own types: `None` for a module that is not TypeScript.
 pub(crate) fn typed_export(module: Option<&str>, export: &str) -> Option<String> {
-  let module = module?;
-  let stem = [".tsx", ".ts", ".mts"].iter().find_map(|ext| module.strip_suffix(ext))?;
+  let stem = typescript_stem(module)?;
   Some(format!("Wire<Awaited<ReturnType<typeof import(\"../{stem}\")[\"{export}\"]>>>"))
+}
+
+/// The data a page or a layout reads from `export` of its loader module at `module`, through [`LOADED`]: `None` for a module that is not TypeScript.
+pub(crate) fn typed_data(module: Option<&str>, export: &str) -> Option<String> {
+  let stem = typescript_stem(module)?;
+  Some(format!("Loaded<typeof import(\"../{stem}\"), \"{export}\">"))
 }
 
 /// `ty` in parentheses when it is not one name, so an intersection after it binds to the whole.
 pub(crate) fn parenthesized(ty: &str) -> String {
-  if ty == "{}" || ty.starts_with("Wire<") { ty.to_owned() } else { format!("({ty})") }
+  if ty == "{}" || ty.starts_with("Wire<") || ty.starts_with("Loaded<") { ty.to_owned() } else { format!("({ty})") }
 }
 
 /// Whether `text` mentions `name` as a whole identifier.

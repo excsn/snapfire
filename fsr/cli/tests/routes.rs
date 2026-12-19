@@ -899,8 +899,8 @@ fn a_route_and_its_parameterised_child_get_ids_of_their_own() {
   assert!(sources.contains(&"docs.$rest"), "a catch-all is a parameter like any other: {sources:?}");
 
   let client = &built.files.iter().find(|(name, _)| name == "generated/client.ts").unwrap().1;
-  assert!(client.contains("export type AgentsProps = Wire<Awaited<ReturnType<typeof import(\"../routes/agents/page.loader\")[\"load\"]>>> & HostProps;"), "{client}");
-  assert!(client.contains("export type AgentsIdProps = Wire<Awaited<ReturnType<typeof import(\"../routes/agents/[id]/page.loader\")[\"load\"]>>> & HostProps;"), "the marker is not part of the name: {client}");
+  assert!(client.contains("export type AgentsProps = Loaded<typeof import(\"../routes/agents/page.loader\"), \"load\"> & HostProps;"), "{client}");
+  assert!(client.contains("export type AgentsIdProps = Loaded<typeof import(\"../routes/agents/[id]/page.loader\"), \"load\"> & HostProps;"), "the marker is not part of the name: {client}");
 }
 
 #[test]
@@ -930,9 +930,9 @@ fn a_page_and_a_layout_props_type_carries_what_the_host_gives_every_page() {
     client.contains("export interface HostProps {\n  params?: Record<string, string>;\n  locale?: string;\n  identity?: { subject: string; claims: Record<string, unknown> };\n  csrf_token?: string;\n  csp_nonce?: string;\n  action_failure?: { kind: string; message: string };\n}\n"),
     "{client}"
   );
-  assert!(client.contains("export type PostsIdProps = Wire<Awaited<ReturnType<typeof import(\"../routes/posts/[id]/page.loader\")[\"load\"]>>> & HostProps;"), "{client}");
+  assert!(client.contains("export type PostsIdProps = Loaded<typeof import(\"../routes/posts/[id]/page.loader\"), \"load\"> & HostProps;"), "{client}");
   assert!(client.contains("export type AboutProps = {} & HostProps;"), "{client}");
-  assert!(client.contains("export type LayoutProps = Wire<Awaited<ReturnType<typeof import(\"../routes/layout.loader\")[\"load\"]>>> & HostProps;"), "{client}");
+  assert!(client.contains("export type LayoutProps = Loaded<typeof import(\"../routes/layout.loader\"), \"load\"> & HostProps;"), "{client}");
 }
 
 #[test]
@@ -1541,7 +1541,7 @@ fn a_pages_props_type_a_native_result_as_the_rust_returns_it() {
   }
   let built = build(&dir, &Options::default()).unwrap();
   let client = built.files.iter().find(|(n, _)| n == "generated/client.ts").map(|(_, t)| t.clone()).unwrap();
-  assert!(client.contains("export type RootProps = Wire<Awaited<ReturnType<typeof import(\"../routes/page.loader\")[\"load\"]>>> & HostProps;"), "the loader's own type, the native call's result included: {client}");
+  assert!(client.contains("export type RootProps = Loaded<typeof import(\"../routes/page.loader\"), \"load\"> & HostProps;"), "the loader's own type, the native call's result included: {client}");
   std::fs::remove_dir_all(&project).unwrap();
 }
 
@@ -1700,7 +1700,7 @@ fn a_group_directory_adds_nothing_to_the_url_and_keeps_its_own_layout() {
   let sources: Vec<&str> = built.report.sources.iter().map(|(id, _)| id.as_str()).collect();
   assert!(sources.contains(&"(marketing).about"), "{sources:?}");
   let client = &built.files.iter().find(|(name, _)| name == "generated/client.ts").unwrap().1;
-  assert!(client.contains("export type MarketingAboutProps = Wire<Awaited<ReturnType<typeof import(\"../routes/(marketing)/about/page.loader\")[\"load\"]>>> & HostProps;"), "{client}");
+  assert!(client.contains("export type MarketingAboutProps = Loaded<typeof import(\"../routes/(marketing)/about/page.loader\"), \"load\"> & HostProps;"), "{client}");
 
   let plan = plan_of(&dir);
   let route = |pattern: &str| plan.routes.iter().find(|r| r.pattern == pattern).cloned().unwrap_or_else(|| panic!("no {pattern} in {plan:?}"));

@@ -64,3 +64,20 @@ fn a_loader_imports_taint_from_the_host_module() {
   let errors = diagnostics(&root, &checker);
   assert!(errors.is_empty(), "{errors:#?}");
 }
+
+/// DEFECTS 1.284: a loader that exports `meta` and no `load`, for a page and for a layout, gives the props no data.
+#[test]
+fn a_loader_that_exports_only_meta_gives_its_props_no_data() {
+  let Some(checker) = checker("a_loader_that_exports_only_meta_gives_its_props_no_data") else { return };
+  let root = project(
+    "typed-meta-only",
+    &[
+      ("routes/about/page.tsx", "import type { AboutProps } from \"@generated/client\";\n\nexport default function Page({ locale }: AboutProps) {\n  return <main><p>about {locale}</p></main>;\n}\n"),
+      ("routes/about/page.loader.ts", "export function meta() {\n  return { title: \"About\" };\n}\n"),
+      ("routes/layout.loader.ts", "export function meta() {\n  return { description: \"a shop\" };\n}\n"),
+    ],
+  );
+  let client = generated(&root, "generated/client.ts");
+  let errors = diagnostics(&root, &checker);
+  assert!(errors.is_empty(), "{errors:#?}\n{client}");
+}

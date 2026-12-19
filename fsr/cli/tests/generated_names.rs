@@ -32,7 +32,7 @@ fn client(tag: &str, files: &[(&str, &str)]) -> String {
 #[test]
 fn a_route_whose_directory_starts_with_a_digit_gets_a_props_type_that_starts_with_a_letter() {
   let client = client("digit", &[("routes/030-intro/page.tsx", PAGE), ("routes/030-intro/page.loader.ts", LOADER)]);
-  assert!(client.contains("export type Route030IntroProps = Wire<Awaited<ReturnType<typeof import(\"../routes/030-intro/page.loader\")[\"load\"]>>> & HostProps;"), "{client}");
+  assert!(client.contains("export type Route030IntroProps = Loaded<typeof import(\"../routes/030-intro/page.loader\"), \"load\"> & HostProps;"), "{client}");
   let bad: Vec<&str> = client.lines().filter(|line| line.strip_prefix("export type ").is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))).collect();
   assert!(bad.is_empty(), "{bad:#?}");
 }
@@ -40,7 +40,7 @@ fn a_route_whose_directory_starts_with_a_digit_gets_a_props_type_that_starts_wit
 #[test]
 fn a_route_named_host_does_not_take_the_name_of_the_host_props_type() {
   let client = client("host", &[("routes/host/page.tsx", PAGE), ("routes/host/page.loader.ts", LOADER)]);
-  assert!(client.contains("export type RouteHostProps = Wire<Awaited<ReturnType<typeof import(\"../routes/host/page.loader\")[\"load\"]>>> & HostProps;"), "{client}");
+  assert!(client.contains("export type RouteHostProps = Loaded<typeof import(\"../routes/host/page.loader\"), \"load\"> & HostProps;"), "{client}");
   assert!(!client.contains("export type HostProps"), "{client}");
 }
 
