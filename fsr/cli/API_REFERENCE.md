@@ -246,7 +246,7 @@ Feature `web` (on by default) adds `fsr prerender`, `fsr bundle`, `fsr census`, 
 * Changed paths are classified per application by prefix. A path under no application belongs to the project.
 * Ignored under any application: `generated/`, `dist/`, `types/`, `.fsr/`, `tests/`, both tsconfigs, `*.test.ts` and `.fsr-*`.
 * A file whose content hashes as it did when the loop last looked is not a change.
-* Three rebuilds in a row that nothing but the loop's own writes caused stop the loop until an edit arrives.
+* A path that a `[build]` program, the project's crate or the restarted server rewrote in each of three builds in a row that it started stops the loop on that path. A change none of them made is always built.
 * `--verbose` prints each rebuild's report, the host's reload report, `dev: changed <paths>` and the loop's `server started` and `stopping` lines.
 * Without `--verbose`, a failed batch prints `snapfirec failed:` followed by what snapfirec wrote to stderr for that batch. A batch that succeeds prints any warnings it wrote there once it is done.
 * On a platform without `poll(2)`, snapfirec's stderr reaches the terminal directly.

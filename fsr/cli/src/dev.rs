@@ -62,10 +62,9 @@ pub fn owns_build() -> bool {
   std::env::var_os(OWNS_BUILD).is_some_and(|v| !v.is_empty())
 }
 
-/// Batches in a row, each arriving while a build that ran a writer ran, in which one path changed
-/// before the loop takes it for that writer and stops rebuilding on it. A writer is a `[build]`
-/// program or the project's crate and the server it restarts; the build's own outputs land in
-/// [`IGNORED`] directories.
+/// Builds in a row that one path started and a writer then rewrote before the loop stops
+/// rebuilding on it. A writer is a `[build]` program, the project's crate or the server it
+/// restarts; the build's own outputs land in [`IGNORED`] directories.
 const LOOP_LIMIT: u32 = 3;
 
 #[non_exhaustive]
@@ -1334,6 +1333,35 @@ impl Server {
     }
   }
 
+  /// Waits until the server just started answers a request, so what it writes while it boots is on disk. Returns once it answers, once it exits or after [`REACH`].
+  fn await_answer(&mut self, shell: &App) {
+    use std::io::Read;
+    let Ok(config) = Config::read(crate::serve::project_root(&shell.dir)) else { return };
+    let listen = config.server.listen;
+    let until = std::time::Instant::now() + REACH;
+    let gone = |server: &mut Self| server.child.as_mut().is_none_or(|child| !matches!(child.try_wait(), Ok(None)));
+    let mut stream = loop {
+      if gone(self) || std::time::Instant::now() >= until {
+        return;
+      }
+      match std::net::TcpStream::connect(&listen) {
+        Ok(stream) => break stream,
+        Err(_) => std::thread::sleep(Duration::from_millis(50)),
+      }
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
+    if write!(stream, "HEAD /__fsr/ready HTTP/1.1\r\nHost: {listen}\r\nConnection: close\r\n\r\n").is_err() {
+      return;
+    }
+    let mut byte = [0u8; 1];
+    while !gone(self) && std::time::Instant::now() < until {
+      match stream.read(&mut byte) {
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted) => {}
+        _ => return,
+      }
+    }
+  }
+
   /// Closes the child's lifeline, which stops it the way SIGTERM does: it stops accepting and answers what it accepted. It is killed if it is still running after [`STOP_GRACE`].
   fn stop(&mut self) {
     drop(self.lifeline.lock().take());
@@ -1669,7 +1697,7 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
   let mut tracked: Vec<Tracked> = project.apps.iter().map(Tracked::new).collect();
   let mut seen = Seen::default();
   let mut loops = Loops::default();
-  let mut wrote = false;
+  let mut rewritten: HashSet<PathBuf> = HashSet::new();
   let mut want = Change::everything(project.apps.len());
   let mut declared: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
   let mut declared_watched: HashSet<PathBuf> = HashSet::new();
@@ -1682,15 +1710,15 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
       let mut reload = false;
       let mut failed = false;
       let mut refusals: Vec<String> = Vec::new();
-      if let Err(e) = run_programs("before", &project.programs.before, &project.programs, &mut declared) {
+      let mut rewrites = Rewrites::of(&want.counted);
+      if let Err(e) = rewrites.around(|| run_programs("before", &project.programs.before, &project.programs, &mut declared)) {
         eprintln!("{e}");
         refusals.push(e.to_string());
         failed = true;
       }
-      wrote = !project.programs.before.is_empty() || !project.programs.after.is_empty() || (restart && project.cargo.is_some());
       let mut built = None;
       if !failed && restart {
-        match project.cargo_build().and_then(|cargo| project.ask_linked(&cargo).map(|asked| (cargo, asked))) {
+        match rewrites.around(|| project.cargo_build().and_then(|cargo| project.ask_linked(&cargo).map(|asked| (cargo, asked)))) {
           Ok((cargo, asked)) => {
             for path in &cargo.declared {
               watch(&mut watcher, &mut watching, path.clone())?;
@@ -1757,12 +1785,18 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
       }
       again = 0;
       if !failed && restart {
-        match built.take().map_or_else(|| project.cargo_build(), Ok) {
+        match built.take().map_or_else(|| rewrites.around(|| project.cargo_build()), Ok) {
           Ok(built) => {
             for path in built.declared {
               watch(&mut watcher, &mut watching, path)?;
             }
-            server.restart(&project, built.executable.as_deref());
+            let verifying = rewrites.watching();
+            rewrites.around(|| {
+              server.restart(&project, built.executable.as_deref());
+              if verifying {
+                server.await_answer(project.shell());
+              }
+            });
           }
           Err(e) => {
             eprintln!("{e}");
@@ -1774,12 +1808,13 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
         project.shell().notify_changed();
       }
       if !failed {
-        if let Err(e) = run_programs("after", &project.programs.after, &project.programs, &mut declared) {
+        if let Err(e) = rewrites.around(|| run_programs("after", &project.programs.after, &project.programs, &mut declared)) {
           eprintln!("{e}");
           refusals.push(e.to_string());
           failed = true;
         }
       }
+      rewritten = rewrites.rewritten;
       rewatch(&mut watcher, &mut watching, &mut declared_watched, declared.values().flatten())?;
       if failed {
         server.show_refusal(project.shell(), &refusals.join("\n\n"));
@@ -1808,9 +1843,9 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
     if !want.any() {
       continue;
     }
-    let looping = loops.looping(&want.counted, batch.queued && wrote);
+    let looping = loops.looping(&want.counted, &std::mem::take(&mut rewritten));
     if !looping.is_empty() {
-      eprintln!("dev: {} changed during each of the last {LOOP_LIMIT} builds, which ran [build] programs or the project's crate that may write it; it rebuilds again once it changes while nothing is building", describe(&root, &looping));
+      eprintln!("dev: {} changed during each of the last {LOOP_LIMIT} builds, rewritten each time by a [build] program, the project's crate or the server it restarted; it builds again on a change none of them made", describe(&root, &looping));
       let rest: Vec<PathBuf> = changed.iter().filter(|path| !looping.contains(path)).cloned().collect();
       want = project.classify(&rest, &inputs);
       if !want.any() {
@@ -1988,23 +2023,19 @@ fn report_types(checked: Option<&Checked>, verbose: bool) {
   }
 }
 
-/// How many batches in a row, each arriving while a build that ran a writer ran, changed each path.
-/// A path a writer rewrites differently every time keeps counting up; an edit is another path or
-/// arrives while the loop waits or behind a build that ran no writer, which starts its count over.
+/// How many builds in a row each path started and a writer then rewrote. A writer is a `[build]`
+/// program, the project's crate or the server it restarts. A path a writer rewrites on every build
+/// keeps counting up; a path someone else changed, however often, starts its count over.
 #[derive(Default)]
 struct Loops(HashMap<PathBuf, u32>);
 
 impl Loops {
-  /// Counts `changed`, a batch the loop took `queued` behind a build that ran a writer or not, and answers the paths
-  /// that have now changed in [`LOOP_LIMIT`] such batches in a row.
-  fn looping(&mut self, changed: &[PathBuf], queued: bool) -> Vec<PathBuf> {
-    if !queued {
-      self.0.clear();
-      return Vec::new();
-    }
-    self.0.retain(|path, _| changed.contains(path));
+  /// Counts `changed`, a batch, against `rewritten`, the paths that started the last build and a
+  /// writer rewrote during it, and answers the paths that have now done so in [`LOOP_LIMIT`] builds in a row.
+  fn looping(&mut self, changed: &[PathBuf], rewritten: &HashSet<PathBuf>) -> Vec<PathBuf> {
+    self.0.retain(|path, _| changed.contains(path) && rewritten.contains(path));
     let mut looping = Vec::new();
-    for path in changed {
+    for path in changed.iter().filter(|path| rewritten.contains(*path)) {
       let count = self.0.entry(path.clone()).or_insert(0);
       *count += 1;
       if *count >= LOOP_LIMIT {
@@ -2015,12 +2046,46 @@ impl Loops {
   }
 }
 
-/// One batch of changed paths. `queued` when the events were already waiting when the loop came
-/// back for them, which is what a batch the loop's own build produced looks like: an edit arrives
-/// while the loop is blocked, a build's writes arrive while it is building.
+/// Which of the paths that started a build a writer rewrote during it, read by hashing each one
+/// before and after every writer step rather than from when its event arrived.
+struct Rewrites {
+  paths: Vec<PathBuf>,
+  rewritten: HashSet<PathBuf>,
+}
+
+impl Rewrites {
+  fn of(paths: &[PathBuf]) -> Self {
+    Self { paths: paths.to_vec(), rewritten: HashSet::new() }
+  }
+
+  /// Whether any path is followed, so a step that costs time only for this can be skipped.
+  fn watching(&self) -> bool {
+    !self.paths.is_empty()
+  }
+
+  /// Runs one writer step and records which paths it left holding something else.
+  fn around<T>(&mut self, step: impl FnOnce() -> T) -> T {
+    let before: Vec<Option<u64>> = self.paths.iter().map(|path| content_hash(path)).collect();
+    let out = step();
+    for (path, hash) in self.paths.iter().zip(before) {
+      if content_hash(path) != hash {
+        self.rewritten.insert(path.clone());
+      }
+    }
+    out
+  }
+}
+
+fn content_hash(path: &Path) -> Option<u64> {
+  let bytes = std::fs::read(path).ok()?;
+  let mut hasher = std::collections::hash_map::DefaultHasher::new();
+  bytes.hash(&mut hasher);
+  Some(hasher.finish())
+}
+
+/// One batch of changed paths.
 struct Batch {
   paths: Vec<PathBuf>,
-  queued: bool,
   /// The server is to be started again with nothing changed.
   restart: bool,
 }
@@ -2062,14 +2127,13 @@ fn collect(rx: &UnboundedSyncReceiver<Msg>, server: &mut Server, shell: &App, he
       Err(TryRecvError::Empty) => break,
     }
   }
-  let queued = !paths.is_empty();
   while paths.is_empty() {
     match rx.recv_timeout(POLL) {
       Ok(Msg::Fs(event)) => absorb(event, &mut paths),
       Ok(Msg::Stop) | Err(RecvErrorTimeout::Disconnected) => return Ok(None),
       Err(RecvErrorTimeout::Timeout) => {
         if server.poll()? {
-          return Ok(Some(Batch { paths: Vec::new(), queued: false, restart: true }));
+          return Ok(Some(Batch { paths: Vec::new(), restart: true }));
         }
         if let Some(message) = server.exited.take() {
           server.show_refusal(shell, &message);
@@ -2084,7 +2148,7 @@ fn collect(rx: &UnboundedSyncReceiver<Msg>, server: &mut Server, shell: &App, he
       Err(RecvErrorTimeout::Timeout) => break,
     }
   }
-  Ok(Some(Batch { paths: paths.into_iter().collect(), queued, restart: false }))
+  Ok(Some(Batch { paths: paths.into_iter().collect(), restart: false }))
 }
 
 fn absorb(event: notify::Result<notify::Event>, paths: &mut HashSet<PathBuf>) {
@@ -2200,25 +2264,42 @@ fn declared_input(root: &Path, line: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
   #[test]
-  fn distinct_edits_each_arriving_while_a_build_runs_are_never_taken_for_a_loop() {
+  fn a_path_no_writer_rewrote_is_never_taken_for_a_loop_however_often_it_changes() {
     let mut loops = Loops::default();
-    for file in ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"] {
-      assert!(loops.looping(&[PathBuf::from(file)], true).is_empty(), "{file} is an edit");
+    let edit = PathBuf::from("app/src/edit.ts");
+    for _ in 0..5 {
+      assert!(loops.looping(&[edit.clone()], &HashSet::new()).is_empty());
     }
   }
 
   #[test]
-  fn a_path_changed_in_every_batch_a_build_produced_is_set_aside_alone() {
+  fn a_path_a_writer_rewrote_in_each_of_the_last_builds_is_set_aside_alone() {
     let mut loops = Loops::default();
     let stamp = PathBuf::from("app/src/stamp.ts");
-    for _ in 0..2 {
-      assert!(loops.looping(&[stamp.clone()], true).is_empty());
-    }
     let edit = PathBuf::from("app/src/edit.ts");
-    assert_eq!(loops.looping(&[stamp.clone(), edit.clone()], true), [stamp.clone()], "only the path that changed in each batch is set aside");
-    assert!(loops.looping(&[edit], true).is_empty());
-    assert!(loops.looping(&[stamp.clone()], false).is_empty(), "a change while the loop waits starts the count over");
+    let by_writer: HashSet<PathBuf> = [stamp.clone()].into();
+    for _ in 0..2 {
+      assert!(loops.looping(&[stamp.clone(), edit.clone()], &by_writer).is_empty());
+    }
+    assert_eq!(loops.looping(&[stamp.clone(), edit.clone()], &by_writer), [stamp.clone()], "only the path the writer rewrote is set aside");
+    assert!(loops.looping(&[stamp.clone()], &HashSet::new()).is_empty(), "a change no writer made starts the count over");
+    assert!(loops.looping(&[stamp.clone()], &by_writer).is_empty());
   }
+
+  #[test]
+  fn a_step_that_changes_a_followed_path_is_seen_and_one_that_does_not_is_not() {
+    let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-rewrites-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (a, b) = (dir.join("a.ts"), dir.join("b.ts"));
+    std::fs::write(&a, "one").unwrap();
+    std::fs::write(&b, "one").unwrap();
+    let mut rewrites = Rewrites::of(&[a.clone(), b.clone()]);
+    rewrites.around(|| std::fs::write(&a, "two").unwrap());
+    rewrites.around(|| std::fs::write(&b, "one").unwrap());
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(rewrites.rewritten, [a].into());
+  }
+
   use super::*;
 
   fn app(dir: &Path) -> App {
