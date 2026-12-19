@@ -474,8 +474,8 @@ struct Tables {
   /// Every mounted site's `[site] probe` list, by site name.
   probes: Vec<(String, Probe)>,
   report: Arc<HostReport>,
-  /// The `#[tool]` tools and, when `[tools] http` is on, the token `/__fsr/mcp` requires.
-  tools: (tools::Server, Option<String>),
+  /// The `#[tool]` tools and how `/__fsr/mcp` is served over HTTP.
+  tools: (tools::Server, tools::Http),
   /// The shell's lowered `theme.ts`.
   theme: Option<Arc<dyn ActionHandler>>,
   /// The theme each layout or page sets, the mounted sites' among them: its name and whether it

@@ -129,9 +129,10 @@ impl Host {
   /// Serves `/__fsr/mcp` alone on `listener`, every other path a 404, until the listener fails: MCP over HTTP for a host
   /// whose pages are on no port, a desktop window's. Refused unless `[tools] http` is on.
   pub async fn serve_mcp_listener(self: Arc<Self>, listener: tokio::net::TcpListener) -> std::io::Result<()> {
-    if self.tables().tools.1.is_none() {
+    if let crate::tools::Http::Off = self.tables().tools.1 {
       return Err(std::io::Error::other("MCP over HTTP needs [tools] http = true and a token"));
     }
+    self.refuse_untokened_tools()?;
     loop {
       let (stream, _) = listener.accept().await?;
       let host = self.clone();
@@ -152,6 +153,14 @@ impl Host {
         });
         let _ = hyper::server::conn::http1::Builder::new().serve_connection(hyper_util::rt::TokioIo::new(stream), service).await;
       });
+    }
+  }
+
+  /// Refuses `[tools] http` with no `tools.token`, which only a mode serving HTTP needs.
+  pub(crate) fn refuse_untokened_tools(&self) -> std::io::Result<()> {
+    match self.tables().tools.1 {
+      crate::tools::Http::Untokened => Err(std::io::Error::other(crate::tools::UNTOKENED)),
+      _ => Ok(()),
     }
   }
 
@@ -186,6 +195,7 @@ impl Host {
 
   /// Serves `listener` until `shutdown` resolves, then stops accepting and waits up to `server.shutdown_grace` for the connections it holds to finish what they are answering and for the work their requests left with `after`.
   pub async fn serve_until(self: Arc<Self>, listener: tokio::net::TcpListener, shutdown: impl Future<Output = ()>) -> std::io::Result<()> {
+    self.refuse_untokened_tools()?;
     #[cfg(all(unix, feature = "tls"))]
     self.clone().watch_for_reload();
     let (stop, held) = tokio::sync::watch::channel(false);

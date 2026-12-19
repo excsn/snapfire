@@ -1456,7 +1456,7 @@ impl HostBuilder {
       let version = config.desktop.as_ref().and_then(|d| d.version.clone()).unwrap_or_else(|| "0.0.0".to_owned());
       let guide = crate::tools::read_guide(&config.app).map_err(|why| HostError::Config(config.app.join(crate::tools::TOOLS_FILE), why))?;
       let server = crate::tools::Server::new(tools, app.natives.clone(), name, version, config.tools.instructions.clone()).in_window(config.desktop.is_some()).with_guide(guide);
-      (server, config.tools.token.clone().filter(|_| config.tools.http))
+      (server, crate::tools::Http::of(&config.tools))
     };
     Ok((
       Tables {

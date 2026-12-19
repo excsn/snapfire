@@ -144,6 +144,7 @@ fn to_actix(response: http::Response<crate::Body>) -> HttpResponse {
 /// Serves the host with actix on `addr` until SIGTERM or SIGINT, which turns
 /// `server.ready` to 503 and gives open requests `server.shutdown_grace`.
 pub async fn serve(host: Arc<Host>, addr: (&str, u16)) -> std::io::Result<()> {
+  host.refuse_untokened_tools()?;
   let grace = host.shutdown_grace.as_secs().max(1);
   let app_host = host.clone();
   let server = HttpServer::new(move || {

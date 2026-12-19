@@ -633,7 +633,7 @@ One `[[auth.methods]]` entry.
 
 * `pub struct config::ToolsSection { pub http: bool, pub token: Option<String>, pub name: Option<String>, pub instructions: Option<String>, pub guide: Option<String> }`, `#[non_exhaustive]`, `Default`.
 * `http` (default false): answer MCP at `/__fsr/mcp`.
-* `token`: the bearer token `/__fsr/mcp` requires. `http` without a non-empty `token` is refused at load with `HostError::Config` naming `tools.token`.
+* `token`: the bearer token `/__fsr/mcp` requires. With `http` on and no non-empty `token`, the host still loads, so `--mcp` and the command line work. `Host::serve`, `serve_listener`, `serve_until`, `serve_mcp_listener` and `actix::serve` refuse to start with an error naming `tools.token`, and `handle` answers `/__fsr/mcp` with a 503 naming it.
 * `name`: the `serverInfo.name` a client is told. Default `[desktop] name`, else `fsr`. The version is `[desktop] version`, else `0.0.0`.
 * `instructions`: what the client is told the tools are for.
 * `guide`: a Markdown file relative to the project directory. `fsr build` writes its chapters into the tools file and the `guide` tool answers them. The host does not read the file itself.
@@ -1493,7 +1493,7 @@ MCP, in `tools::mcp`:
 * `async fn Server::answer(&self, message: serde_json::Value) -> Option<serde_json::Value>`: one JSON-RPC message. `None` for a notification or a response. Answers `initialize`, `ping`, `tools/list` and `tools/call`. Anything else is -32601. An unknown tool is -32602. A message that is not an object, such as a batch, is -32600.
 * `async fn Host::serve_mcp_stdio(&self) -> std::io::Result<()>`: one message per line on stdin, one answer per line on stdout, until stdin closes.
 * `async fn mcp::serve_lines(server: Server, input: impl AsyncBufRead + Unpin, output: impl AsyncWrite + Unpin) -> std::io::Result<()>`: the same over any reader and writer. A line that is not JSON is answered -32700.
-* `async fn Host::serve_mcp_listener(self: Arc<Self>, listener: tokio::net::TcpListener) -> std::io::Result<()>`: answers `/__fsr/mcp` alone on `listener`, every other path 404, until the listener fails. `Err` at once without `[tools] http`.
+* `async fn Host::serve_mcp_listener(self: Arc<Self>, listener: tokio::net::TcpListener) -> std::io::Result<()>`: answers `/__fsr/mcp` alone on `listener`, every other path 404, until the listener fails. `Err` at once without `[tools] http` or without `tools.token`.
 * `/__fsr/mcp` over `Host::handle`, with `[tools] http`:
   * 401 with `WWW-Authenticate: Bearer` without `Authorization: Bearer <token>`.
   * 403 when `Origin` is present and not `localhost`, `127.0.0.1` or `[::1]` on any port.

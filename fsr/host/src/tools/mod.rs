@@ -11,6 +11,28 @@ use snapfire_fsr_core::{Value, ValueMap};
 use snapfire_fsr_runtime::{NativeHandle, Natives};
 
 pub mod mcp;
+
+/// How `/__fsr/mcp` is served over HTTP.
+#[derive(Clone)]
+pub(crate) enum Http {
+  Off,
+  /// The bearer token a client sends.
+  Token(String),
+  /// `http` on with no token. Stdio and the command line still work; a mode that serves HTTP refuses to start.
+  Untokened,
+}
+
+impl Http {
+  pub(crate) fn of(section: &crate::config::ToolsSection) -> Self {
+    match (section.http, section.token.as_deref().filter(|t| !t.trim().is_empty())) {
+      (false, _) => Http::Off,
+      (true, Some(token)) => Http::Token(token.to_owned()),
+      (true, None) => Http::Untokened,
+    }
+  }
+}
+
+pub(crate) const UNTOKENED: &str = "tools.http serves native methods to anything that can reach the port, so it needs tools.token, the bearer token a client sends";
 pub mod reach;
 pub mod script;
 

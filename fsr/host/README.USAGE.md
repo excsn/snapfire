@@ -1302,7 +1302,7 @@ match args.first().map(String::as_str) {
 }
 ```
 
-Under `--mcp` nothing else may print to stdout. Over HTTP the route needs a token:
+Under `--mcp` nothing else may print to stdout. Over HTTP the route needs a token, and a host serving HTTP without one refuses to start:
 
 ```toml
 [tools]

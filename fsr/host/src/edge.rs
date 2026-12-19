@@ -478,10 +478,12 @@ impl Host {
         None => text_response(StatusCode::NOT_FOUND, "no such trace".to_owned()),
       };
     }
-    if path == crate::tools::mcp::ROUTE
-      && let Some(token) = t.tools.1.as_deref()
-    {
-      return mcp_over_http(&req, &t.tools.0, token).await;
+    if path == crate::tools::mcp::ROUTE {
+      match &t.tools.1 {
+        crate::tools::Http::Token(token) => return mcp_over_http(&req, &t.tools.0, token).await,
+        crate::tools::Http::Untokened => return text_response(StatusCode::SERVICE_UNAVAILABLE, crate::tools::UNTOKENED.to_owned()),
+        crate::tools::Http::Off => {}
+      }
     }
     if self.changed.is_some() {
       // `fsr dev` calls the control routes with no `Origin`; a request

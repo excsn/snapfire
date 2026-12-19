@@ -655,9 +655,6 @@ impl Config {
         }
       }
       let section: ToolsSection = serde_json::from_value(serde_json::Value::Object(json)).map_err(|e| HostError::Config(at.clone(), format!("tools: {e}")))?;
-      if section.http && section.token.as_deref().is_none_or(|t| t.trim().is_empty()) {
-        return Err(HostError::Config(at.clone(), "tools.http serves native methods to anything that can reach the port, so it needs tools.token, the bearer token a client sends".to_owned()));
-      }
       section
     };
 

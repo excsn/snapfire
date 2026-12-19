@@ -156,6 +156,8 @@ http = true
 token = "..."                 # required with http; keep it out of committed files
 ```
 
+Without a token the server refuses to start and names `tools.token`. Stdio and the command line do not serve HTTP, so `--mcp`, `tools` and `call` still work.
+
 A client sends the token as `Authorization: Bearer <token>` and POSTs one JSON-RPC message at a time. The answer is JSON. There is no event stream, so a GET is refused. A request carrying an `Origin` other than `localhost`, `127.0.0.1` or `[::1]` is refused, so a web page open in the user's browser cannot reach the tools.
 
 A packaged desktop app serves its pages through `app://` with no port. With `http = true` it opens `server.listen` for `/__fsr/mcp` alone and every other path there answers 404. Its token is made on first launch and kept in `~/Library/Application Support/<name>/session.toml` beside the session key, readable by its owner alone. The configuration reads that file over anything the app shipped.

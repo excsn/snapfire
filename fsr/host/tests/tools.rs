@@ -197,12 +197,29 @@ async fn http_needs_the_token_and_refuses_a_page_from_another_origin() {
   assert_eq!(get.status(), StatusCode::METHOD_NOT_ALLOWED, "no server-sent stream is offered");
 }
 
-#[test]
-fn http_without_a_token_is_refused_at_boot() {
-  let Err(e) = Host::from(app("\n[tools]\nhttp = true\n").join("app.toml")).and_then(|b| b.native("words", Arc::new(Words)).build()) else {
-    panic!("the host booted with an open MCP endpoint")
-  };
-  assert!(e.to_string().contains("tools.token"), "{e}");
+#[tokio::test]
+async fn http_without_a_token_leaves_stdio_and_the_command_line_working() {
+  let host = host("\n[tools]\nhttp = true\n");
+  let listed = snapfire_fsr_host::tools::command(&host.tools(), &words(&["tools"])).await.unwrap();
+  assert!(listed.contains("words_shout"), "{listed}");
+  let answered = ask(&host, json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})).await.unwrap();
+  assert!(answered["result"]["tools"].as_array().is_some_and(|tools| !tools.is_empty()), "{answered}");
+}
+
+#[tokio::test]
+async fn http_without_a_token_is_refused_by_every_mode_that_serves_http() {
+  for token in ["", "token = \"  \"\n"] {
+    let host = host(&format!("\n[tools]\nhttp = true\n{token}"));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let err = host.clone().serve_until(listener, std::future::pending()).await.unwrap_err();
+    assert!(err.to_string().contains("tools.token"), "{err}");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let err = host.clone().serve_mcp_listener(listener).await.unwrap_err();
+    assert!(err.to_string().contains("tools.token"), "{err}");
+    let nested = host.handle(post(PING, Some("anything"), None)).await;
+    assert_eq!(nested.status(), StatusCode::SERVICE_UNAVAILABLE, "a host nested in another server answers the route with the reason");
+    assert!(body_of(nested).await.contains("tools.token"));
+  }
 }
 
 async fn over_tcp(at: std::net::SocketAddr, request: &str) -> String {
