@@ -108,9 +108,12 @@ export function setSlotOrder(list) {
     });
     release();
 }
-function remerge(touched) {
-    const before = new Map();
-    for (const k of touched)before.set(k, effective(k));
+function readings(keys) {
+    const out = new Map();
+    for (const k of keys)if (has(k)) out.set(k, effective(k));
+    return out;
+}
+function remerge(touched, before = readings(touched)) {
     const next = new Map();
     const ordered = Array.from(contributions.values()).sort(order);
     for (const c of ordered){
@@ -215,14 +218,20 @@ export async function optimistic(k, guess, remote) {
 export function contribute(list) {
     transaction(()=>{
         const touched = new Set();
+        const before = new Map();
+        const touch = (k)=>{
+            if (touched.has(k)) return;
+            touched.add(k);
+            if (has(k)) before.set(k, effective(k));
+        };
         for (const c of list){
             const old = contributions.get(c.k);
-            if (old) for (const k of keysOf(old))touched.add(k);
+            if (old) for (const k of keysOf(old))touch(k);
             for (const k of Object.keys(c.v)){
-                touched.add(k);
+                touch(k);
                 writes.delete(k);
             }
-            for (const k of Object.keys(c.d ?? {}))touched.add(k);
+            for (const k of Object.keys(c.d ?? {}))touch(k);
             const before = old ?? Array.from(contributions.values()).find((held)=>held.k !== c.k && samePath(held.p, c.p));
             const values = c.w && before ? before.v : c.v;
             const defaults = c.w && before ? before.d : c.d;
@@ -245,7 +254,7 @@ export function contribute(list) {
                 } : {}
             });
         }
-        remerge(touched);
+        remerge(touched, before);
     });
     release();
 }

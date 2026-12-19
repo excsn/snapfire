@@ -160,10 +160,15 @@ export function setSlotOrder(list: string[]): void {
   release();
 }
 
-/** Recomputes the merge and notifies every key in `touched` whose effective value moved. */
-function remerge(touched: Set<string>): void {
-  const before = new Map<string, unknown>();
-  for (const k of touched) before.set(k, effective(k));
+/** What each of `keys` the store holds reads as now. */
+function readings(keys: Iterable<string>): Map<string, unknown> {
+  const out = new Map<string, unknown>();
+  for (const k of keys) if (has(k)) out.set(k, effective(k));
+  return out;
+}
+
+/** Recomputes the merge and notifies every key in `touched` whose effective value moved from what `before` read it as. */
+function remerge(touched: Set<string>, before = readings(touched)): void {
   const next = new Map<string, unknown>();
   const ordered = Array.from(contributions.values()).sort(order);
   for (const c of ordered) {
@@ -287,21 +292,27 @@ export async function optimistic<T, R>(k: StoreKey<T>, guess: T, remote: () => P
 export function contribute(list: Contribution[]): void {
   transaction(() => {
     const touched = new Set<string>();
+    const before = new Map<string, unknown>();
+    const touch = (k: string) => {
+      if (touched.has(k)) return;
+      touched.add(k);
+      if (has(k)) before.set(k, effective(k));
+    };
     for (const c of list) {
       const old = contributions.get(c.k);
-      if (old) for (const k of keysOf(old)) touched.add(k);
+      if (old) for (const k of keysOf(old)) touch(k);
       for (const k of Object.keys(c.v)) {
-        touched.add(k);
+        touch(k);
         writes.delete(k);
       }
-      for (const k of Object.keys(c.d ?? {})) touched.add(k);
+      for (const k of Object.keys(c.d ?? {})) touch(k);
       // A promise keeps what its slot last held, under its own key or the one a navigation is replacing at the same path, so a mounted island goes on showing that until the seed lands.
       const before = old ?? Array.from(contributions.values()).find((held) => held.k !== c.k && samePath(held.p, c.p));
       const values = c.w && before ? before.v : c.v;
       const defaults = c.w && before ? before.d : c.d;
       contributions.set(c.k, { k: c.k, p: c.p.slice(), v: { ...values }, ...(defaults && Object.keys(defaults).length > 0 ? { d: { ...defaults } } : {}), ...(c.w ? { w: c.w.slice() } : {}), ...(c.o !== undefined ? { o: c.o } : {}) });
     }
-    remerge(touched);
+    remerge(touched, before);
   });
   release();
 }
