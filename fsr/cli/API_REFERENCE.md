@@ -469,7 +469,7 @@ The checks, by `Finding::check`:
 * A `404` from either route is an error saying the host was built without the `sites_reload` feature or installed no sites mounter.
 * `fsr sites hash <site dir> [--files]`: `sites::hash(site: &Path) -> Result<Hashed, BuildError>`. Prints the site, the hash and what it ships. `--files` lists every file the hash covers.
 * `pub struct Hashed { pub name: String, pub at: String, pub hash: String, pub parts: Vec<String>, pub files: Vec<snapfire_fsr_sites::Entry>, pub bytes: u64 }`.
-* `fsr sites pack <site dir> --version <version> [-o, --out <path>] [--sign <key file>]`: `sites::pack(site: &Path, version: &str, out: Option<&Path>) -> Result<Packed, BuildError>`. With `--sign` it is `sites::pack_signed(site, version, out, key: Option<&Path>)`. `--out` is the archive, or a directory to write `<name>-<version>.tar.gz` into. A path ending in `/` names a directory, created when missing. A missing `--version` is refused. A directory with no `[site]` packs as a shell under its `[app] name`, and one with neither is refused.
+* `fsr sites pack <site dir> --version <version> [-o, --out <path>] [--sign <key file>]`: `sites::pack(site: &Path, version: &str, out: Option<&Path>) -> Result<Packed, BuildError>`. With `--sign` it is `sites::pack_signed(site, version, out, key: Option<&Path>)`. `--out` is the archive or a directory to write `<name>-<version>.tar.gz` into. A path ending in `/` names a directory, created when missing. A missing `--version` is refused. A directory with no `[site]` packs as a shell under its `[app] name`, and one with neither is refused.
 * `pub struct Packed { pub manifest: snapfire_fsr_sites::Manifest, pub out: PathBuf, pub bytes: u64, pub unpacked: u64 }`.
 * `fsr sites install <shell dir> <archive> [--as <name>] [--keep <n>] [--no-pin] [--layer <layer>]`: `sites::install(shell: &Path, archive: &Path, name: Option<&str>, keep: Option<usize>, pin_it: bool, layer: Option<&str>) -> Result<Installation, BuildError>`.
 * `install` checks the archive's signatures against the row's `trust` and `require_signed` before it unpacks anything, then unpacks into the cache and writes `hash` into the mount that names that exact version.
@@ -990,7 +990,7 @@ The locale data a build writes for the host.
 
 ### package
 
-* `package::run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError>`: packages an application already built.
+* `package::run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError>`: packages an application already built. It runs `spec_of` on the configuration before it compiles or builds anything.
 * A project with a `Cargo.toml` is built with `cargo build --release` and packages its binary under the binary target's name. A project without one packages `fsr-desktop` under that name.
 * The output directory holds `Info.plist` with `@VERSION@` in both version keys, `AppIcon.icns` when `[desktop] icon` is set, `Credits.html` or `Credits.rtf` when `[desktop] credits` is set, the deploy tree `fsr/` and `<name>.app`. The app is assembled from the rest.
 * `<name>.app/Contents` holds `MacOS/<executable>`, `Info.plist` with the version filled in, `Resources/AppIcon.icns`, the credits file and `Resources/fsr/`.

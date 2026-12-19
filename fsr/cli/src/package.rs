@@ -589,6 +589,7 @@ pub fn run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError> 
   std::fs::create_dir_all(&out).map_err(|e| BuildError::Io(out.clone(), e))?;
   let section = config.desktop.clone().unwrap_or_default();
   let directory = root.file_name().map_or_else(|| "app".to_owned(), |name| name.to_string_lossy().into_owned());
+  let mut spec = spec_of(&config, "", &directory, false)?;
 
   let intents = out.join("Intents");
   let link = match section.shortcuts {
@@ -600,8 +601,7 @@ pub fn run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError> 
       if tools.is_empty() {
         return Err(BuildError::Bundle("package: [desktop] shortcuts needs #[tool] native methods; fsr build lists none".to_owned()));
       }
-      let minimum = section.minimum_macos.clone().unwrap_or_else(|| MINIMUM_MACOS.to_owned());
-      compile_intents(&intents, &tools, &minimum)?
+      compile_intents(&intents, &tools, &spec.minimum_macos)?
     }
     false => {
       for stale in [intents.clone(), out.join(INTENTS_METADATA)] {
@@ -636,7 +636,8 @@ pub fn run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError> 
     }
   };
   let credits = credits_into(section.credits.as_ref().map(|file| root.join(file)).as_deref(), &out)?;
-  let mut spec = spec_of(&config, &executable, &directory, icon.is_some())?;
+  spec.executable = executable.clone();
+  spec.icon = icon.is_some();
   let tree = out.join(TREE);
   crate::bundle::run_checked(app, &tree, options.check)?;
   let tools = snapfire_fsr_host::tools::read_tools(&tree.join(snapfire_fsr_sites::layout::APP)).map_err(BuildError::Bundle)?;
@@ -652,7 +653,7 @@ pub fn run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError> 
   tool(Command::new("plutil").arg("-lint").arg(&plist))?;
 
   if section.shortcuts {
-    intents_metadata(&intents, &out, &section.minimum_macos.clone().unwrap_or_else(|| MINIMUM_MACOS.to_owned()))?;
+    intents_metadata(&intents, &out, &spec.minimum_macos)?;
   }
   let bundle = assemble(&out, &spec.name, &binary, &executable, &version)?;
   let entitled = match entitlements(&spec) {
