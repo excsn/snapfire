@@ -14,6 +14,7 @@ mod standard;
 pub mod hoist;
 pub mod meaning;
 pub use meaning::{COMPONENTS_MODULE, TEMPLATE_MODULE};
+pub use placements::LINK_PROPS;
 mod placements;
 pub mod schema;
 mod scope;

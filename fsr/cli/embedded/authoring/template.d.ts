@@ -528,9 +528,15 @@ export interface LinkProps extends AnchorAttributes {
   prefetch?: PrefetchTiming;
   /** Leaves the click to the browser: a full document load. */
   native?: boolean;
+  /** Whether a segment whose key changed but whose module did not is morphed in place, keeping the islands its new markup places again, rather than replaced. Left out, the navigator keeps them when only the query changes. */
+  keep?: boolean;
+  /** When the link is marked `aria-current`: `"exact"`, the default, on the page its `href` names; `"prefix"` on that page and anything under it; `"none"` never. An `href` carrying a query or a fragment never matches. */
+  match?: "exact" | "prefix" | "none";
+  /** Which path the mark is judged against: `"url"`, the default, the address bar; `"document"`, the page beneath an open intercept. The two differ only while an intercept is open. */
+  current?: "url" | "document";
 }
 
-/** An `<a>` the navigator reads: `full`, `into`, `prefetch` and `native` ride as `data-sf-*` attributes. */
+/** An `<a>` the navigator reads: `full`, `into`, `prefetch`, `native` and `keep` ride as `data-sf-*` attributes. `match` and `current` decide its `aria-current`. */
 export function Link(props: LinkProps): TemplateNode;
 
 /** An imported image, as the bundle binds it: the hashed original's URL and the size read from its header. */

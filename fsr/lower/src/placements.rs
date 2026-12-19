@@ -195,6 +195,12 @@ pub(crate) fn terminal<'p>(cx: &mut impl Placer<'p>, which: &str, attrs: &[Attr<
   Ok(Tmpl::Element { tag: tag.to_owned(), attrs: out, children })
 }
 
+/// The props `<Link>` reads beside the anchor's own attributes. `match` and
+/// `current` decide its `aria-current`; each other one is written as
+/// `data-sf-<prop>`. The authoring `LinkProps` and the client's
+/// `LinkOptions` declare the same names.
+pub const LINK_PROPS: &[&str] = &["full", "into", "prefetch", "native", "keep", "match", "current"];
+
 /// `<Link href=… match=… current=… full into prefetch native keep>`: an
 /// `<a>` with the marks the navigator reads.
 pub(crate) fn link<'p>(cx: &mut impl Placer<'p>, attrs: &[Attr<'_>], children: Vec<Tmpl>) -> Lowered<Tmpl> {
@@ -241,14 +247,11 @@ pub(crate) fn link<'p>(cx: &mut impl Placer<'p>, attrs: &[Attr<'_>], children: V
       marked = true;
     }
     let (name, lowered) = match attr.name.as_str() {
-      "full" => ("data-sf-full", lowered),
-      "into" => ("data-sf-into", lowered),
-      "prefetch" => ("data-sf-prefetch", lowered),
-      "native" => ("data-sf-native", lowered),
-      "keep" => ("data-sf-keep", keep_value(lowered)),
-      other => (html_attr_name(other), lowered),
+      "keep" => ("data-sf-keep".to_owned(), keep_value(lowered)),
+      prop if LINK_PROPS.contains(&prop) => (format!("data-sf-{prop}"), lowered),
+      other => (html_attr_name(other).to_owned(), lowered),
     };
-    out.push(Entry::Field(name.to_owned(), lowered));
+    out.push(Entry::Field(name, lowered));
   }
   if let (Some(rule), Some(href), false) = (rule, href, marked) {
     if by_document {
