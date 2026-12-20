@@ -69,7 +69,7 @@ A chapter marked **everyone** is one both need. Nothing in the app developer cha
 
 **The desktop:**
 
-- [500. Desktop apps](500-desktop-apps.md), the same application in a native window, the bridge to the system's dialogs, Finder and files opened with the app, folders and files kept across launches in the sandbox, panels of commands to copy, loopback or the scheme, a crate that opens its own window, what changes inside a packaged app, `fsr package` and releasing with `release_app`. Everyone.
+- [500. Desktop apps](500-desktop-apps.md), the same application in a native window, the bridge to the system's dialogs, Finder and files opened with the app, files dragged onto the window, folders and files kept across launches in the sandbox, panels of commands to copy, loopback or the scheme, a crate that opens its own window, what changes inside a packaged app, `fsr package` and releasing with `release_app`. Everyone.
 
 And two appendices:
 

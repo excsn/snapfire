@@ -108,6 +108,54 @@ The ref keeps the listener calling the current `openPaths`, so it sees the compo
 
 Inside the App Sandbox a file opened from Finder is readable until the app quits. An app that lists recent files keeps each one with `remember(paths)`, which the next section covers.
 
+## Files dragged onto the window
+
+A file dragged from Finder onto the window goes through the page's own drag and drop, the same as in a browser. The drop's `dataTransfer.files` holds each file's name and contents. `upload` hands one to an action the way chapter [101](101-actions-and-the-session.md) shows.
+
+A drop zone lights while a drag is over it. `dragleave` fires each time the drag moves from the zone onto one of its children. WebKit gives it no `relatedTarget` to tell the two apart. The zone keeps the elements the drag has entered and stays lit until every one of them has had its `dragleave`:
+
+```tsx
+import { useRef, useState } from "react";
+import { upload } from "@snapfire/fsr/client";
+
+export function DropZone() {
+  const entered = useRef(new Set<EventTarget>());
+  const [over, setOver] = useState(false);
+  const count = () => {
+    for (const node of entered.current) if (node instanceof Node && !node.isConnected) entered.current.delete(node);
+    setOver(entered.current.size > 0);
+  };
+  return (
+    <section
+      className={over ? "zone over" : "zone"}
+      onDragEnter={(e) => {
+        entered.current.add(e.target);
+        count();
+      }}
+      onDragLeave={(e) => {
+        entered.current.delete(e.target);
+        count();
+      }}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        entered.current.clear();
+        setOver(false);
+        for (const file of e.dataTransfer.files) {
+          const form = new FormData();
+          form.append("file", file);
+          void upload("media.addFile", form);
+        }
+      }}
+    >
+      Drop files here
+    </section>
+  );
+}
+```
+
+`dragover` has to call `preventDefault` or the drop is refused. A child removed while the drag is over it never gets its `dragleave`, so `count` drops elements that left the page. A drag from Finder fires no `dragend`. The zone goes dark on `drop` or on its last `dragleave`, which Escape and leaving the window both fire.
+
 ## The menu bar
 
 The window starts with the default bar: the application's menu with About and Quit, then Edit and History. The page sets the whole bar with `setMenus`, in the order it gives. It builds it from three kinds of item:
