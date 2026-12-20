@@ -181,6 +181,7 @@ async function finish() {
     if (failures.length > 0) throw new AssertionError(`afterAll failed\n${failures.join("\n")}`);
 }
 Object.assign(globalThis, {
+    __sf_cleanup: cleanup,
     __sf_call: callMock,
     __sf_tests: ()=>cases.map(fullName),
     __sf_modes: ()=>{
@@ -580,6 +581,19 @@ async function renderIsland(module, element, container) {
     };
 }
 export async function render(element, options = {}) {
+    return placedUntilCleanup(await place(element, options));
+}
+const placed = new Set();
+function placedUntilCleanup(rendered) {
+    const unmount = rendered.unmount.bind(rendered);
+    const end = ()=>{
+        if (placed.delete(end)) unmount();
+    };
+    placed.add(end);
+    rendered.unmount = end;
+    return rendered;
+}
+async function place(element, options) {
     sf().use(options.ctx?.id ?? 0);
     setLocale(options.ctx?.locale ?? sf().locale(0));
     const container = document.createElement("div");
@@ -682,8 +696,24 @@ export async function act(body) {
     return out;
 }
 export function cleanup() {
-    discard(document.body);
-    document.body.innerHTML = "";
+    let failed = null;
+    for (const end of [
+        ...placed
+    ]){
+        try {
+            end();
+        } catch (error) {
+            failed ??= {
+                error
+            };
+        }
+    }
+    try {
+        discard(document.body);
+    } finally{
+        document.body.innerHTML = "";
+    }
+    if (failed) throw failed.error;
 }
 let loads = 0;
 export async function load(path, options = {}) {

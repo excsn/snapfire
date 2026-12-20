@@ -1669,7 +1669,7 @@ The clipboard of a terminal program. Terminal only.
 * `registerComposition(moduleId: string, loader: () => Promise<unknown>): void` and `registerLowered(moduleId: string, loader: () => Promise<unknown>): void`: called by the spec runner for every composition route module a spec imports and every other lowered component.
 * `renderHook(hook, options?: { initialProps?; ctx?; wrapper? }): Promise<{ result: { current: Result }; rerender(props?): Promise<void>; unmount(): void }>`
 * `act<T>(body: () => T | Promise<T>): Promise<T>`: runs `body` and settles.
-* `cleanup(): void`: discards every island in the body and empties it. The runner calls it after every test.
+* `cleanup(): void`: unmounts everything `render` and `renderHook` placed, so their effects clean up, then discards every island in the body and empties it. The runner calls it after every test.
 
 ### load
 

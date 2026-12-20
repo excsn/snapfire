@@ -178,7 +178,7 @@ export declare function renderHook<Result, Props = undefined>(hook: (props: Prop
 }>;
 /** Runs `body` and settles, React's `act` for code that changes state outside an event the harness dispatched. */
 export declare function act<T>(body: () => T | Promise<T>): Promise<T>;
-/** Ends every island the body holds and empties it, which the runner also does after every test. */
+/** Unmounts everything `render` placed, so its effects clean up, then ends every island the body holds and empties it. The runner calls it after every test. */
 export declare function cleanup(): void;
 /** Loads a route the way a browser does: the document the host renders for `path` under `ctx`, its islands mounted, the application's entry module evaluated again and navigation enabled, so a click on a link is a client navigation and whatever the entry wires is wired to this document. The islands of the page showing until now are ended first, as leaving a page ends them in a browser. Needs the configuration beside the app, since the host that renders is the one that serves. */
 export declare function load(path: string, options?: {

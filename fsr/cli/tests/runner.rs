@@ -591,3 +591,30 @@ fn a_body_test_is_told_which_collections_the_mounted_sites_hold() {
   assert!(summary.to_string().contains("this host holds news:posts"), "{summary}");
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
+
+/// An app whose specs run React from the vendored copy an example carries.
+fn react_app(files: &[(&str, &str)]) -> PathBuf {
+  let dir = app(files);
+  let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/ops_console_react_ts/app");
+  for package in ["react", "react-dom"] {
+    let to = dir.join("vendor").join(package);
+    std::fs::create_dir_all(&to).unwrap();
+    for entry in std::fs::read_dir(example.join("vendor").join(package)).unwrap() {
+      let entry = entry.unwrap();
+      std::fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+    }
+  }
+  std::fs::copy(example.join("vendor/.fsr-vendor.json"), dir.join("vendor/.fsr-vendor.json")).unwrap();
+  std::fs::write(dir.join("importmap.json"), r#"{"imports":{"@snapfire/fsr/client":"/static/js/fsr/index.js","react":"/static/js/vendor/react/react.bundle.mjs","react/jsx-runtime":"/static/js/vendor/react/jsx-runtime.bundle.mjs","react-dom/client":"/static/js/vendor/react-dom/client.bundle.mjs"}}"#).unwrap();
+  dir
+}
+
+#[test]
+fn a_component_a_test_rendered_is_unmounted_after_it_so_its_effects_clean_up_before_the_next_test() {
+  let spec = "import { useEffect } from \"react\";\nimport { expect, render, test } from \"@snapfire/fsr/client/testing\";\n\nconst held = globalThis as { listening?: number };\n\nfunction Listens() {\n  useEffect(() => {\n    held.listening = (held.listening ?? 0) + 1;\n    return () => {\n      held.listening = (held.listening ?? 0) - 1;\n    };\n  }, []);\n  return <p>listening</p>;\n}\n\ntest(\"renders a component whose effect holds a listener\", async () => {\n  await render(<Listens />);\n  expect(held.listening).toEqual(1);\n});\n\ntest(\"starts with no listener left from the test before\", () => {\n  expect(held.listening).toEqual(0);\n});\n";
+  let dir = react_app(&[("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"), ("tests/unmount.spec.tsx", spec)]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  let report = summary.to_string();
+  assert_eq!((summary.passed, summary.failed), (2, 0), "{report}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}

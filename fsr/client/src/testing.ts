@@ -242,6 +242,7 @@ async function finish(): Promise<void> {
 }
 
 Object.assign(globalThis, {
+  __sf_cleanup: cleanup,
   __sf_call: callMock,
   __sf_tests: () => cases.map(fullName),
   __sf_modes: () => {
@@ -723,6 +724,23 @@ async function renderIsland(module: string, element: Placed, container: HTMLElem
 
 /** Mounts `element` under a fresh container. A page or layout is composition: the server's markup is written and only the islands inside mount. A registered island of any framework mounts through its own adapter, hydrating over the server's markup when its module lowers, so a mismatch fails here the way it would in a browser. Any other React element mounts in a React root, hydrating over the server's markup when the build lowered it, so the subtrees it reads from the server are there. */
 export async function render(element: Placed, options: { ctx?: TestCtx; hydrate?: boolean } = {}): Promise<Rendered> {
+  return placedUntilCleanup(await place(element, options));
+}
+
+/** The end of each thing `render` placed that is still mounted, which `cleanup` runs. */
+const placed = new Set<() => void>();
+
+function placedUntilCleanup(rendered: Rendered): Rendered {
+  const unmount = rendered.unmount.bind(rendered);
+  const end = (): void => {
+    if (placed.delete(end)) unmount();
+  };
+  placed.add(end);
+  rendered.unmount = end;
+  return rendered;
+}
+
+async function place(element: Placed, options: { ctx?: TestCtx; hydrate?: boolean }): Promise<Rendered> {
   sf().use(options.ctx?.id ?? 0);
   setLocale(options.ctx?.locale ?? sf().locale(0));
   const container = document.createElement("div");
@@ -828,10 +846,22 @@ export async function act<T>(body: () => T | Promise<T>): Promise<T> {
   return out;
 }
 
-/** Ends every island the body holds and empties it, which the runner also does after every test. */
+/** Unmounts everything `render` placed, so its effects clean up, then ends every island the body holds and empties it. The runner calls it after every test. */
 export function cleanup(): void {
-  discard(document.body);
-  document.body.innerHTML = "";
+  let failed: { error: unknown } | null = null;
+  for (const end of [...placed]) {
+    try {
+      end();
+    } catch (error) {
+      failed ??= { error };
+    }
+  }
+  try {
+    discard(document.body);
+  } finally {
+    document.body.innerHTML = "";
+  }
+  if (failed) throw failed.error;
 }
 
 /** How many documents `load` has installed, which names each evaluation of the entry module. */
