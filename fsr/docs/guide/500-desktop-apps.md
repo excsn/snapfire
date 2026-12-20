@@ -6,6 +6,8 @@ The question this chapter answers: how does an fsr application run in a window o
 
 Desktop mode is experimental and tried on macOS only. The Windows and Linux code has not been built or run.
 
+Three shipped macOS apps are built this way: [Pymizer](https://www.excsn.com/apps/pymizer) compresses images and shows the original and the result side by side, [Texture Packer FSR](https://www.excsn.com/apps/texture_packer) packs sprites into sheets with the data file a game engine reads and [fsrfxr](https://www.excsn.com/apps/fsrfxr) makes sound effects for games.
+
 ## The same application in a window
 
 A desktop app in fsr is not a second kind of application. The routes, loaders, actions, components and host are the ones a browser gets. What changes is who shows the page: a native window over the system webview (WebKit on macOS) in place of a browser tab.
@@ -448,7 +450,7 @@ release_app store upload
 
 ## A worked example: Pymizer
 
-Pymizer is an image compressor built this way. It shows an image and its compressed version side by side under a divider. It encodes with ten codecs, MozJPEG, WebP, AVIF, JPEG XL and WebP 2 among them. It works through a folder of images in one go. The interface is TypeScript and React. The codecs are Rust and C/C++ libraries running in the host's process. Its source is not public, so this section shows the parts that matter here.
+[Pymizer](https://www.excsn.com/apps/pymizer) is an image compressor built this way. It shows an image and its compressed version side by side under a divider. It encodes with ten codecs, MozJPEG, WebP, AVIF, JPEG XL and WebP 2 among them. It works through a folder of images in one go. The interface is TypeScript and React. The codecs are Rust and C/C++ libraries running in the host's process. Its source is not public, so this section shows the parts that matter here.
 
 Its `[desktop]` section names the app and the files Finder opens with it:
 
