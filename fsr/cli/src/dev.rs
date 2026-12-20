@@ -1614,7 +1614,8 @@ pub fn run(app: &Path, options: DevOptions) -> Result<(), BuildError> {
     let size = crate::desktop::size(&app);
     let grants = snapfire_fsr_host::ext::FileGrants::default();
     let (attended, handler) = crate::desktop::attended(&app, options.verbose)?.unzip();
-    return crate::desktop::run_sized(&crate::desktop::name(&app), handler, Vec::new(), size, grants.clone(), move |window| watching(&app, options, Some((window, grants, attended))));
+    let diagnostics = crate::desktop::diag::Diagnostics::new(crate::window::dir(&app));
+    return crate::desktop::run_diagnosed(&crate::desktop::name(&app), handler, Vec::new(), size, grants.clone(), diagnostics, move |window| watching(&app, options, Some((window, grants, attended))));
   }
   watching(app, options, None)
 }

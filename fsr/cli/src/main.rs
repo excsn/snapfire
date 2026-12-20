@@ -91,6 +91,47 @@ enum Command {
   Fonts(Fonts),
   /// The lowered form the server runs, as the build wrote it.
   Ir(Ir),
+  /// The window `fsr dev --desktop` opened: a picture of its page, the page events its log records and the log.
+  #[cfg(feature = "desktop")]
+  Window(WindowArgs),
+}
+
+#[cfg(feature = "desktop")]
+#[derive(Args)]
+struct WindowArgs {
+  #[command(subcommand)]
+  command: WindowCommand,
+}
+
+#[cfg(feature = "desktop")]
+#[derive(Subcommand)]
+enum WindowCommand {
+  /// Pictures the page as the window shows it, into .fsr/dev/look.png unless --out names a file.
+  Look {
+    /// The application directory.
+    app_dir: PathBuf,
+    /// A script to run in the page first. What it answers is printed.
+    #[arg(long, value_name = "SCRIPT")]
+    eval: Option<String>,
+    /// Where the PNG goes.
+    #[arg(long, value_name = "FILE")]
+    out: Option<PathBuf>,
+  },
+  /// Records the named page events in the window's log, such as dragover, drop or pointerdown. No names stops recording them.
+  Watch {
+    /// The application directory.
+    app_dir: PathBuf,
+    /// The DOM event names.
+    events: Vec<String>,
+  },
+  /// Prints the window's log: what the window and its page did since it opened, with the time of each.
+  Log {
+    /// The application directory.
+    app_dir: PathBuf,
+    /// Empties the log instead.
+    #[arg(long)]
+    clear: bool,
+  },
 }
 
 #[derive(Args)]
@@ -923,6 +964,21 @@ fn main() -> ExitCode {
     #[cfg(feature = "web")]
     Command::Sites(args) => run_sites(args.command),
     Command::Secrets(args) => run_secrets(args.command),
+    #[cfg(feature = "desktop")]
+    Command::Window(args) => {
+      let done = match args.command {
+        WindowCommand::Look { app_dir, eval, out } => snapfire_fsr_cli::window::look(&app_dir, eval, out),
+        WindowCommand::Watch { app_dir, events } => snapfire_fsr_cli::window::watch(&app_dir, &events).map(|()| String::new()),
+        WindowCommand::Log { app_dir, clear } => snapfire_fsr_cli::window::log(&app_dir, clear),
+      };
+      match done {
+        Ok(text) => {
+          print!("{text}");
+          ExitCode::SUCCESS
+        }
+        Err(e) => failed(e),
+      }
+    }
     Command::Ir(args) => match args.command {
       IrCommand::View { app_dir, id, section } => match ir::view(&app_dir, &id, section.as_deref()) {
         Ok(row) => {

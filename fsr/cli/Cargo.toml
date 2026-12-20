@@ -139,6 +139,10 @@ name = "desktop"
 required-features = ["desktop"]
 
 [[test]]
+name = "window"
+required-features = ["desktop"]
+
+[[test]]
 name = "package"
 required-features = ["desktop"]
 

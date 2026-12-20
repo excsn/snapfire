@@ -106,6 +106,29 @@ The ref keeps the listener calling the current `openPaths`, so it sees the compo
 
 Inside the App Sandbox a file opened from Finder is readable until the app quits. An app that lists recent files keeps each one with `remember(paths)`, which the next section covers.
 
+## Files dragged onto the window
+
+`onFileDrag` hands the page each step of files dragged onto the window from Finder: `enter`, `over` as the drag moves, then `drop` or `leave`. Each step carries the pointer's position in CSS pixels. `enter` and `drop` also carry the paths. The window answers these drags itself, so the page's own `dragover` and `drop` events never see them. A highlight follows the pointer exactly and cannot be left lit by a drag WebKit lost track of. A dropped file is readable by the app inside the sandbox:
+
+```tsx
+import { useEffect, useRef, useState } from "react";
+import { onFileDrag } from "@snapfire/fsr/desktop";
+
+const panel = useRef<HTMLElement>(null);
+const [over, setOver] = useState(false);
+useEffect(
+  () =>
+    onFileDrag((drag) => {
+      const inside = drag.kind !== "leave" && panel.current?.contains(document.elementFromPoint(drag.x, drag.y)) === true;
+      setOver(inside && drag.kind !== "drop");
+      if (inside && drag.kind === "drop") void openPaths(drag.paths);
+    }),
+  [],
+);
+```
+
+The window starts answering with the first `onFileDrag`. A drag that carries no files, such as an element dragged inside the page, still goes through the page's own drag and drop. In a browser `onFileDrag` never calls its listener, so a page that also runs there keeps its `drop` handler for that case.
+
 ## The menu bar
 
 The window starts with the default bar: the application's menu with About and Quit, then Edit and History. The page sets the whole bar with `setMenus`, in the order it gives. It builds it from three kinds of item:
@@ -293,6 +316,25 @@ const access = await requestAccess(project.sprites, { reason: "This project's sp
 `requestAccess` opens the folder dialog once for each group of unreadable paths, in the deepest folder that holds the group. It keeps the folder the user chooses. A group is the paths under one folder of the home folder, of a volume or of the root. The answer lists the paths the app can read now, those still refused and those with nothing there. A path directly in the home folder, a volume or the root is never asked for.
 
 Signing for the store, with an Apple Distribution identity, a provisioning profile and an installer package, is not part of `fsr package` yet.
+
+## Looking inside the dev window
+
+`fsr dev --desktop` keeps a log of what the window and its page do in the application's `.fsr/dev/window.jsonl`. It holds each file drag step and who took it, each bridge call with its time, menu items, focus, resizes, page loads and the page's errors. The page's errors are also printed on the dev terminal. `fsr window` reaches the window from another terminal:
+
+```sh
+fsr window log app --clear                  # start clean
+fsr window watch app dragover drop          # also log these page events
+# drag a file onto the window
+fsr window log app
+fsr window look app --eval 'document.querySelectorAll(".hot").length'
+```
+
+```text
+   37.402s window file-drag  step=enter x=457 y=289 paths=["/Users/me/Downloads/boom.wav"] to=page
+   37.727s window file-drag  step=drop x=485 y=175 paths=["/Users/me/Downloads/boom.wav"] to=page
+```
+
+`look` writes a PNG of the page as the window shows it and prints what the script answered. Safari's Web Inspector can also attach to the dev window. None of this is in a packaged app. The CLI guide's "Looking inside the dev window" has every kind the log records.
 
 ## AI clients and scripts
 

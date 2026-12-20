@@ -1,6 +1,7 @@
 interface Bridge {
   call(method: string, args: unknown): Promise<unknown>;
   onOpenFiles?(listener: (paths: string[]) => void): () => void;
+  onFileDrag?(listener: (drag: FileDrag) => void): () => void;
   onMenu?(listener: (id: string) => void): () => void;
 }
 
@@ -204,6 +205,26 @@ export function onOpenFiles(listener: (paths: string[]) => void): () => void {
   const held = (globalThis as { __sfDesktop?: Bridge }).__sfDesktop;
   if (!held || !held.onOpenFiles) return () => {};
   return held.onOpenFiles(listener);
+}
+
+/** One step of files dragged onto the window from Finder or another application. `x` and `y` are in CSS pixels from the page's top left corner, as `document.elementFromPoint` takes them. They are 0 on `leave`. `paths` holds the files on `enter` and `drop` and is empty otherwise. */
+export interface FileDrag {
+  kind: "enter" | "over" | "drop" | "leave";
+  x: number;
+  y: number;
+  paths: string[];
+}
+
+/**
+ * Hands `listener` each step of a file drag onto the window: `enter`, then `over` as it moves, then `drop` or `leave`.
+ * From the first call the window answers file drags itself. The page's `dragover` and `drop` events never see them and a dropped file is readable by the app.
+ * A drag that carries no files, such as an element dragged inside the page, still goes through the page's own drag and drop.
+ * Returns the function that stops listening. Outside a desktop window it never calls `listener`.
+ */
+export function onFileDrag(listener: (drag: FileDrag) => void): () => void {
+  const held = (globalThis as { __sfDesktop?: Bridge }).__sfDesktop;
+  if (!held || !held.onFileDrag) return () => {};
+  return held.onFileDrag(listener);
 }
 
 /**

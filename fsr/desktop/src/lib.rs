@@ -20,6 +20,8 @@ mod access;
 mod agents;
 mod app;
 mod bridge;
+pub mod diag;
+mod drag;
 mod folders;
 mod look;
 mod menus;
@@ -37,6 +39,7 @@ pub use bridge::{AppItem, AppMenu, BRIDGE_SCRIPT, Call, Method, bridge_call, che
 pub use access::{Access, folders_to_ask, sort_paths};
 pub use folders::{FOLDERS_FILE, Folders};
 pub use menus::{Command, Effect, MenuRole, Platform, Standard, bar, effect, menus, shortcut};
+pub use drag::{FileDrag, FileDragKind, FileDrags, file_drag_script};
 pub use opened::{OPENED_SCRIPT, Opened, launch_files};
 pub use snapfire_fsr_host::window::{PUSH_SCRIPT, PushLimits, Pushes};
 pub use window::{Length, Screen, WINDOW_FILE, WindowSize, WindowState};
@@ -70,6 +73,9 @@ enum Shown {
   Menu(muda::MenuId),
   Bridge(String),
   Script(String),
+  FileDrag(FileDrag),
+  Order(diag::Order),
+  Loaded(&'static str, String),
   Look(Option<String>, snapfire_fsr_host::window::Reply),
   Done,
 }
@@ -136,6 +142,24 @@ where
   W: FnOnce(Window) -> Result<(), E> + Send + 'static,
   E: From<Error> + Send + 'static,
 {
+  run_window(name, scheme, files, size, grants, None, work)
+}
+
+/// `run_sized` with `diagnostics`: the window keeps a log of what it and its page do, prints the page's errors, lets
+/// Safari's Web Inspector attach and answers `fsr window`. For `fsr dev --desktop`, never a packaged application.
+pub fn run_diagnosed<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, size: WindowSize, grants: snapfire_fsr_host::ext::FileGrants, diagnostics: diag::Diagnostics, work: W) -> Result<(), E>
+where
+  W: FnOnce(Window) -> Result<(), E> + Send + 'static,
+  E: From<Error> + Send + 'static,
+{
+  run_window(name, scheme, files, size, grants, Some(diagnostics), work)
+}
+
+fn run_window<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, size: WindowSize, grants: snapfire_fsr_host::ext::FileGrants, diagnostics: Option<diag::Diagnostics>, work: W) -> Result<(), E>
+where
+  W: FnOnce(Window) -> Result<(), E> + Send + 'static,
+  E: From<Error> + Send + 'static,
+{
   let mut event_loop = EventLoopBuilder::<Shown>::with_user_event().build();
   let proxy = event_loop.create_proxy();
   let closing: Arc<Mutex<Option<Stop>>> = Arc::new(Mutex::new(None));
@@ -162,9 +186,44 @@ where
     shown.set_outer_position(LogicalPosition::new(x, y));
   }
   shown.set_visible(true);
+  let mut running = match &diagnostics {
+    Some(diagnostics) => {
+      let orders = Mutex::new(event_loop.create_proxy());
+      match diag::start(diagnostics, move |order| drop(orders.lock().send_event(Shown::Order(order)))) {
+        Ok(running) => {
+          println!("window: logging to {}; `fsr window look`, `watch` and `log` reach it", running.log.path().display());
+          Some(running)
+        }
+        Err(e) => {
+          eprintln!("window: diagnostics in {} could not start: {e}", diagnostics.dir().display());
+          None
+        }
+      }
+    }
+    None => None,
+  };
+  let log = running.as_ref().map(|running| running.log.clone());
   let titles = event_loop.create_proxy();
   let bridged = event_loop.create_proxy();
+  let drags = Arc::new(FileDrags::default());
+  let dragged = (drags.clone(), Mutex::new(event_loop.create_proxy()), log.clone());
   let builder = WebViewBuilder::new()
+    .with_drag_drop_handler(move |event| {
+      let (drags, proxy, log) = &dragged;
+      let fields = log.as_ref().map(|_| diag::drag_fields(&event));
+      let taken = drags.take(event);
+      if let (Some(log), Some(mut fields)) = (log, fields) {
+        fields["to"] = serde_json::Value::from(if taken.is_some() { "page" } else { "webview" });
+        log.write("window", "file-drag", fields);
+      }
+      match taken {
+        Some(drag) => {
+          let _ = proxy.lock().send_event(Shown::FileDrag(drag));
+          true
+        }
+        None => false,
+      }
+    })
     .with_back_forward_navigation_gestures(true)
     .with_document_title_changed_handler(move |page| {
       let _ = titles.send_event(Shown::Title(page));
@@ -179,6 +238,19 @@ where
       let _ = scripts.send_event(Shown::Script(script));
     })
   });
+  let builder = match &log {
+    Some(_) => {
+      let loads = event_loop.create_proxy();
+      builder.with_initialization_script(diag::PAGE_SCRIPT).with_on_page_load_handler(move |event, url| {
+        let step = match event {
+          wry::PageLoadEvent::Started => "started",
+          wry::PageLoadEvent::Finished => "finished",
+        };
+        let _ = loads.send_event(Shown::Loaded(step, url));
+      })
+    }
+    None => builder,
+  };
   let builder = match pushes {
     Some(_) => builder.with_initialization_script(PUSH_SCRIPT),
     None => builder,
@@ -201,6 +273,9 @@ where
     builder.build_gtk(vbox)
   };
   let webview = webview.map_err(|e| failed("webview", &e))?;
+  if log.is_some() {
+    diag::inspectable(&webview);
+  }
   #[cfg(target_os = "macos")]
   let tools = scripting::has_tools();
   #[cfg(not(target_os = "macos"))]
@@ -235,8 +310,23 @@ where
   event_loop.run_return(|event, _, flow| {
     *flow = ControlFlow::Wait;
     match event {
-      Event::WindowEvent { event: WindowEvent::Moved(_) | WindowEvent::Resized(_), .. } => keep_place(&shown),
+      Event::WindowEvent { event: WindowEvent::Moved(_), .. } => keep_place(&shown),
+      Event::WindowEvent { event: WindowEvent::Resized(size), .. } => {
+        if let Some(log) = &log {
+          let size = size.to_logical::<f64>(shown.scale_factor());
+          log.write("window", "resize", serde_json::json!({ "width": size.width, "height": size.height }));
+        }
+        keep_place(&shown);
+      }
+      Event::WindowEvent { event: WindowEvent::Focused(focused), .. } => {
+        if let Some(log) = &log {
+          log.write("window", "focus", serde_json::json!({ "focused": focused }));
+        }
+      }
       Event::Opened { urls } => {
+        if let Some(log) = &log {
+          log.write("window", "opened", serde_json::json!({ "urls": urls.iter().map(|url| url.to_string()).collect::<Vec<_>>() }));
+        }
         if opened.push(urls.iter().filter_map(|url| url.to_file_path().ok())) {
           let _ = webview.evaluate_script(OPENED_SCRIPT);
         }
@@ -248,7 +338,12 @@ where
         }
       }
       Event::UserEvent(Shown::Title(page)) => shown.set_title(&window_title(name, &page)),
-      Event::UserEvent(Shown::Menu(id)) => match menus.command(&id).map(effect) {
+      Event::UserEvent(Shown::Menu(id)) => match {
+        if let Some(log) = &log {
+          log.write("window", "menu", serde_json::json!({ "id": id.as_ref() }));
+        }
+        menus.command(&id).map(effect)
+      } {
         Some(Effect::Script(script)) => {
           let _ = webview.evaluate_script(script);
         }
@@ -270,13 +365,60 @@ where
       Event::UserEvent(Shown::Script(script)) => {
         let _ = webview.evaluate_script(&script);
       }
+      Event::UserEvent(Shown::FileDrag(drag)) => {
+        if drag.kind == FileDragKind::Drop {
+          for path in &drag.paths {
+            grants.grant(path);
+          }
+        }
+        let _ = webview.evaluate_script(&file_drag_script(&drag));
+      }
       Event::UserEvent(Shown::Look(script, reply)) => look::take(&webview, &shown, script, reply),
+      Event::UserEvent(Shown::Order(diag::Order::Look(script, reply))) => {
+        if let Some(log) = &log {
+          log.write("window", "look", serde_json::json!({ "script": script }));
+        }
+        look::take(&webview, &shown, script, reply);
+      }
+      Event::UserEvent(Shown::Order(diag::Order::Watch(events))) => {
+        if let Some(running) = running.as_mut() {
+          running.log.write("window", "watch", serde_json::json!({ "events": events }));
+          let _ = webview.evaluate_script(&diag::watch_script(&events));
+          running.watched = events;
+        }
+      }
+      Event::UserEvent(Shown::Loaded(step, url)) => {
+        if let Some(running) = &running {
+          running.log.write("window", "load", serde_json::json!({ "step": step, "url": url }));
+          if step == "finished" && !running.watched.is_empty() {
+            let _ = webview.evaluate_script(&diag::watch_script(&running.watched));
+          }
+        }
+      }
+      Event::UserEvent(Shown::Bridge(body)) if body.starts_with(diag::TRACE_PREFIX) => {
+        if let (Some(log), Some((kind, fields))) = (&log, diag::page_line(&body)) {
+          if let Some(line) = diag::page_error(&kind, &fields) {
+            eprintln!("{line}");
+          }
+          log.write("page", &kind, fields);
+        }
+      }
       Event::UserEvent(Shown::Bridge(body)) if pushes.as_ref().is_some_and(|pushes| pushes.take(&body)) => {}
       Event::UserEvent(Shown::Bridge(body)) => {
+        let asked = std::time::Instant::now();
         let (id, result) = match bridge_call(&body) {
+          Ok(Call { id, method: Method::WatchFileDrags }) => {
+            drags.watch();
+            (Some(id), Ok(serde_json::Value::Null))
+          }
           Ok(call) => (Some(call.id), bridge::answer(call.method, &mut opened, folders.as_ref(), &mut menus, &grants)),
           Err((id, why)) => (id, Err(why)),
         };
+        if let Some(log) = &log {
+          let method = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|call| call.get("method").cloned());
+          let error = result.as_ref().err();
+          log.write("window", "bridge", serde_json::json!({ "method": method, "id": id, "ok": error.is_none(), "error": error, "took_ms": asked.elapsed().as_millis() as u64 }));
+        }
         if let Some(id) = id {
           let _ = webview.evaluate_script(&settle_script(id, &result));
         }

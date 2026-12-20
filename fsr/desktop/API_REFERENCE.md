@@ -21,6 +21,7 @@ A SnapFire FSR host in a native window over the system webview, with menus, file
   * [BRIDGE_SCRIPT](#bridge_script)
   * [Method](#method)
   * [Opened](#opened)
+  * [FileDrags](#filedrags)
 * [4. The Scheme](#4-the-scheme)
   * [scheme](#scheme)
   * [Handler](#handler)
@@ -28,8 +29,13 @@ A SnapFire FSR host in a native window over the system webview, with menus, file
   * [Attended and Relay](#attended-and-relay)
   * [CookieJar](#cookiejar)
   * [Data directory](#data-directory)
-* [5. fsr-desktop](#5-fsr-desktop)
-* [6. Errors](#6-errors)
+* [5. Diagnostics](#5-diagnostics)
+  * [run_diagnosed](#run_diagnosed)
+  * [Log](#log)
+  * [PAGE_SCRIPT](#page_script)
+  * [Control channel](#control-channel)
+* [6. fsr-desktop](#6-fsr-desktop)
+* [7. Errors](#7-errors)
   * [Error](#error)
 
 ## 1. Opening a Host
@@ -90,7 +96,7 @@ Which of a list of paths this process can read. The folders to ask the user for 
 
 * `run<W, E>(name: &str, scheme: Option<Handler>, work: W) -> Result<(), E>` where `W: FnOnce(Window) -> Result<(), E> + Send + 'static` and `E: From<Error> + Send + 'static`: `run_opening` with no files.
 * `run_opening<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, work: W) -> Result<(), E>`: `run_sized` with `WindowSize::default()` and a grant list of its own.
-* `run_sized<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, size: WindowSize, grants: FileGrants, work: W) -> Result<(), E>`: runs `work` on its own thread and the window on the calling thread. `Desktop::run` and the CLI's `--desktop` windows call it with `[desktop]`'s size.
+* `run_sized<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, size: WindowSize, grants: FileGrants, work: W) -> Result<(), E>`: runs `work` on its own thread and the window on the calling thread. `Desktop::run` and `fsr serve --desktop` call it with `[desktop]`'s size. `fsr dev --desktop` calls `run_diagnosed`.
   * Each path the bridge hands the page is granted in `grants`: what `openFile`, `openFolder`, `saveFile`, `takeOpenedFiles`, `allowedFolders` and `rememberedFiles` answer, the paths `remember` takes and what `requestAccess` answers as readable. `forgetFolder` revokes its folder. The remembered folders and files are granted as the window opens.
   * `Desktop::run` passes its host's `Host::file_grants`. A window made before its host passes a list it then gives to `HostBuilder::file_grants`.
 * With `scheme` the window opens `SCHEME_URL` answered by it. Without, it shows a waiting page until `Window::open`.
@@ -170,6 +176,7 @@ The parts the AI agents panel is built from, for an app's own panels and setup i
 * `call(method, args)` posts `{ id, method, args }` through `window.ipc.postMessage` and answers a promise `settle(id, ok, value)` settles.
 * `onOpenFiles(listener)` adds a listener, calls `takeOpenedFiles` at once and returns the function that removes it. `opened()` calls `takeOpenedFiles` when a listener is held. A non-empty answer goes to every listener.
 * `onMenu(listener)` adds a listener and returns the function that removes it. `menu(id)` hands `id` to every listener.
+* `onFileDrag(listener)` adds a listener, calls `watchFileDrags` with the first one and returns the function that removes it. `fileDrag(drag)` hands `drag` to every listener.
 * `OPENED_SCRIPT: &str`: `window.__sfDesktop&&window.__sfDesktop.opened()`, run in the page when files arrive.
 * `settle_script(id: u64, result: &Result<serde_json::Value, String>) -> String`: `window.__sfDesktop.settle(id,ok,value)`, with `<` written `\u003c`.
 
@@ -177,12 +184,12 @@ The parts the AI agents panel is built from, for an app's own panels and setup i
 
 * `bridge_call(body: &str) -> Result<Call, (Option<u64>, String)>`: reads one posted message. A refusal carries the id when there was one.
 * `pub struct Call { pub id: u64, pub method: Method }`.
-* `pub enum Method { OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> }, OpenExternal { url: String }, OpenFolder { title: Option<String>, directory: Option<String>, remember: bool }, AllowedFolders, ForgetFolder { path: String }, SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> }, ShowInFolder { path: String }, TakeOpenedFiles, SetMenus { menus: Vec<AppMenu> }, DefaultMenus, Remember { paths: Vec<String>, create: bool }, RememberedFiles, RequestAccess { paths: Vec<String>, reason: Option<String> }, IsSandboxed, CopyText { text: String }, ShowCommands(CommandsPanel) }`.
+* `pub enum Method { OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> }, OpenExternal { url: String }, OpenFolder { title: Option<String>, directory: Option<String>, remember: bool }, AllowedFolders, ForgetFolder { path: String }, SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> }, ShowInFolder { path: String }, TakeOpenedFiles, WatchFileDrags, SetMenus { menus: Vec<AppMenu> }, DefaultMenus, Remember { paths: Vec<String>, create: bool }, RememberedFiles, RequestAccess { paths: Vec<String>, reason: Option<String> }, IsSandboxed, CopyText { text: String }, ShowCommands(CommandsPanel) }`.
 * `OpenFolder` with `remember` keeps the chosen folder with `Folders::remember` before it answers. `AllowedFolders` answers `Folders::paths` and `ForgetFolder` answers `Folders::forget`, both over `Folders::here` of the window's name. `ForgetFolder` without a path is refused.
 * `Remember` keeps each path, a folder with `Folders::remember` and anything else with `Folders::remember_file`. With `create` an empty file is written first where nothing is. `RememberedFiles` answers `Folders::files`. Either without `paths`, a list of strings, is refused.
 * `IsSandboxed` answers `sandboxed()`. `CopyText` answers `copy_text` and is refused without a text. `ShowCommands` answers `show_commands` with the index or `null`. It is refused without a title or without a command that has both a label and a text.
 * `RequestAccess` sorts the paths with `sort_paths`. For each of `folders_to_ask(missing, home)` it opens the folder dialog in that folder, with `reason` and the folder to choose as its message. It keeps the folder chosen with `Folders::remember`. It answers `{ granted, missing, absent }` sorted again. `home` is the user's home folder, the part of `HOME` before `/Library/Containers/` inside the sandbox.
-* `OpenFile`, `OpenFolder` and `SaveFile` are answered through `rfd::FileDialog` on the window's thread. `OpenExternal` is answered through `open::that_detached` when `external_allowed` holds. `ShowInFolder` opens `folder_to_show(path)` and is refused when that is `None`. `TakeOpenedFiles` answers `Opened::take` as an array of strings. `SetMenus` runs `check_menus`, sets the whole bar to `bar` of the menus given and answers `null`. A menu without a title, an item without a label, an action without an id, an unknown `role` and an unknown menu `role` are refused. `DefaultMenus` answers `menus_json` of `menus`.
+* `OpenFile`, `OpenFolder` and `SaveFile` are answered through `rfd::FileDialog` on the window's thread. `OpenExternal` is answered through `open::that_detached` when `external_allowed` holds. `ShowInFolder` opens `folder_to_show(path)` and is refused when that is `None`. `TakeOpenedFiles` answers `Opened::take` as an array of strings. `WatchFileDrags` calls `FileDrags::watch` and answers `null`. `SetMenus` runs `check_menus`, sets the whole bar to `bar` of the menus given and answers `null`. A menu without a title, an item without a label, an action without an id, an unknown `role` and an unknown menu `role` are refused. `DefaultMenus` answers `menus_json` of `menus`.
 * `external_allowed(url: &str) -> bool`: `http`, `https` or `mailto` with something after the scheme.
 * `folder_to_show(path: &Path) -> Option<PathBuf>`: `path` when it is a folder, its parent when it is a file, `None` when it does not exist.
 
@@ -192,6 +199,16 @@ The parts the AI agents panel is built from, for an app's own panels and setup i
 * `Opened::push(&mut self, paths: impl IntoIterator<Item = PathBuf>) -> bool`: whether any arrived. A file opened twice is held twice.
 * `Opened::take(&mut self) -> Vec<String>`: every held path, once.
 * `launch_files(args: impl IntoIterator<Item = OsString>) -> Vec<PathBuf>`: each argument that does not start with `-` and names an existing path, canonicalized.
+
+### FileDrags
+
+* `pub struct FileDrags`, `Default`: whether the page listens for file drags and whether the drag going on now carries files.
+* `FileDrags::watch(&self)`: the page listens from now on.
+* `FileDrags::take(&self, event: wry::DragDropEvent) -> Option<FileDrag>`: the step to hand the page. `None` leaves the event to the webview. A drag is the page's when the page listens and the drag enters carrying files. A drag with no files stays with the webview for every step after its `Enter` too. `Drop` and `Leave` end the drag.
+* `pub struct FileDrag { pub kind: FileDragKind, pub x: i32, pub y: i32, pub paths: Vec<PathBuf> }`: `x` and `y` in CSS pixels from the page's top left corner, 0 on `Leave`. `paths` on `Enter` and `Drop`, empty otherwise.
+* `pub enum FileDragKind { Enter, Over, Drop, Leave }`.
+* `file_drag_script(drag: &FileDrag) -> String`: `window.__sfDesktop&&window.__sfDesktop.fileDrag({...})`, with `<` written `\u003c`.
+* The window takes each file drag the page's `onFileDrag` listens for, so the page's own `dragover` and `drop` events never see it. Each path of a `Drop` is granted in the window's grant list before the page hears it.
 
 ## 4. The Scheme
 
@@ -265,7 +282,46 @@ A window in one process over a host in another, which is how `fsr dev --desktop`
 * `data_dir_here(name: &str) -> Option<PathBuf>`: `data_dir` on this machine, `None` without `HOME` or `USERPROFILE`.
 * `cookie_file(name: &str) -> Option<PathBuf>`: `cookies.json` under `data_dir_here(name)`.
 
-## 5. fsr-desktop
+## 5. Diagnostics
+
+The `diag` module. A window opened with `run_diagnosed` uses all of it. `run_sized` and every packaged application use none of it.
+
+### run_diagnosed
+
+* `run_diagnosed<W, E>(name: &str, scheme: Option<Handler>, files: Vec<PathBuf>, size: WindowSize, grants: FileGrants, diagnostics: Diagnostics, work: W) -> Result<(), E>`: `run_sized` with diagnostics. `fsr dev --desktop` calls it with the application's `.fsr/dev`.
+* `pub struct Diagnostics`. `Diagnostics::new(dir: impl Into<PathBuf>) -> Self`. `Diagnostics::dir(&self) -> &Path`.
+* The window writes a `Log` in `dir` and starts the control channel there. It installs `PAGE_SCRIPT` before the page's scripts. It prints each page error on standard error as `page_error` words it. On macOS 13.3 and later it sets WebKit's public `inspectable` property so Safari's Web Inspector can attach. wry's `devtools` feature is not used, since it also sets a private preference.
+* The window records `file-drag` (`step`, `x`, `y`, `paths`, `to`: `page` or `webview`), `bridge` (`method`, `id`, `ok`, `error`, `took_ms`), `menu` (`id`), `opened` (`urls`), `focus` (`focused`), `resize` (`width`, `height`), `load` (`step`: `started` or `finished`, `url`), `look` (`script`) and `watch` (`events`), each with `source` `window`. A page line is recorded with `source` `page`.
+* The events last named by `watch` are named to the page again after each page load.
+
+### Log
+
+* `pub struct Log`. `Log::create(dir: &Path, limit: u64) -> io::Result<Self>`: an empty `dir`/`LOG_FILE`.
+* `Log::write(&self, source: &str, kind: &str, fields: serde_json::Value)`: one line of JSON holding `ms` since the log was created, `source`, `kind` and each field of `fields` but `null` ones. Fields named `ms`, `source` and `kind` are dropped. A line that would take the file past `limit` moves it to `OLD_LOG_FILE` first and starts a new one.
+* `Log::clear(&self)`: empties the log and removes `OLD_LOG_FILE`.
+* `Log::path(&self) -> &Path`.
+* `LOG_FILE: &str` is `window.jsonl`. `OLD_LOG_FILE: &str` is `window.1.jsonl`. `LOG_LIMIT: u64` is 10 MiB.
+
+### PAGE_SCRIPT
+
+* `PAGE_SCRIPT: &str`: installed as `window.__sfTrace`. It posts `TRACE_PREFIX` followed by JSON through `window.ipc.postMessage`.
+* It wraps `console.error` and `console.warn`, which still print. Each posts `kind` `console` with `level` and `text`. An `Error` is written as its name and message, then its stack when the stack leaves the message out, as WebKit's does.
+* An uncaught error posts `kind` `error` with `text`, `at` and `stack`. A rejected promise posts `kind` `error` with `text` `unhandled rejection: ...`.
+* `watch(names)` replaces the listeners it added before with one capturing listener per name. Each event posts `kind` `event` with `type`, `target` (`tag#id.class`), `x`, `y`, `key` and `files` (the `dataTransfer` types).
+* `watch_script(events: &[String]) -> String`: `window.__sfTrace&&window.__sfTrace.watch([...])`, with `<` written `\u003c`.
+* `TRACE_PREFIX: &str`: `\u{1}trace `. `page_line(body: &str) -> Option<(String, serde_json::Value)>`: the kind and the other fields of a posted line, in the order the page sent them. `page_error(kind: &str, fields: &serde_json::Value) -> Option<String>`: `window: page error: <text>`, with ` at <at>` when known, for an `error` line and a `console` line at `error` level.
+
+### Control channel
+
+* `start(diagnostics: &Diagnostics, order: impl Fn(Order) + Send + Sync + 'static) -> io::Result<Running>`: creates the log, listens on a loopback port and writes `Control` to `dir`/`CONTROL_FILE`. Each connection asks one `Ask`. `order` is called on the connection's thread.
+* `pub struct Running { pub log: Arc<Log>, pub watched: Vec<String>, .. }`. Dropping it removes `CONTROL_FILE`.
+* `pub struct Control { pub port: u16, pub token: String, pub pid: u32 }`. `CONTROL_FILE: &str` is `window.json`.
+* `pub enum Ask { Look { token: String, script: Option<String> }, Watch { token: String, events: Vec<String> }, Clear { token: String } }`: one line of JSON tagged `op` (`look`, `watch` or `clear`).
+* `pub enum Order { Look(Option<String>, Reply), Watch(Vec<String>) }`: what the window is handed. `Clear` is answered by the channel itself.
+* `pub struct Told { pub ok: bool, pub error: Option<String>, pub width: f64, pub height: f64, pub page: String, pub bytes: usize }`: the answer's head, one line of JSON. A look follows it with `bytes` bytes of PNG. A request whose token is not the window's is refused.
+* `ask(dir: &Path, build: impl FnOnce(String) -> Ask) -> Result<Looked, String>`: reads `CONTROL_FILE`, hands its token to `build` and sends the request. `Looked` is `(Told, Vec<u8>)`. Refuses with how to open the window when `CONTROL_FILE` is missing. Refuses when the window does not answer in 10 seconds.
+
+## 6. fsr-desktop
 
 * `fsr-desktop [--app <dir>] [--verbose] [<file>...]`, with the `stock` feature.
 * The app directory defaults to `app` under `packaged_tree` of the binary, else `app` beside the binary.
@@ -274,7 +330,7 @@ A window in one process over a host in another, which is how `fsr dev --desktop`
 * The files reach `onOpenFiles`. `--verbose` logs a line per request.
 * `VERSION: &str`: this crate's version.
 
-## 6. Errors
+## 7. Errors
 
 ### Error
 

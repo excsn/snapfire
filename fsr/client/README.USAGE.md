@@ -1587,6 +1587,28 @@ export function OpenedFiles() {
 }
 ```
 
+Files dragged onto the window from Finder reach the page through `onFileDrag`, with their paths and the pointer's position. The window answers these drags itself, so the highlight follows the drag exactly and a dropped file is readable by the app. Drags inside the page are left to its own drag and drop:
+
+```tsx
+import { useEffect, useRef, useState } from "react";
+import { onFileDrag } from "@snapfire/fsr/desktop";
+
+export function DropZone({ onFiles }: { onFiles: (paths: string[]) => void }) {
+  const zone = useRef<HTMLDivElement>(null);
+  const [over, setOver] = useState(false);
+  useEffect(
+    () =>
+      onFileDrag((drag) => {
+        const inside = drag.kind !== "leave" && zone.current?.contains(document.elementFromPoint(drag.x, drag.y)) === true;
+        setOver(inside && drag.kind !== "drop");
+        if (inside && drag.kind === "drop") onFiles(drag.paths);
+      }),
+    [],
+  );
+  return <div ref={zone} className={over ? "zone over" : "zone"}>Drop files here</div>;
+}
+```
+
 A page sets the whole menu bar with `setMenus`. `defaultMenus` answers the default bar to build on, so the application's menu and Edit stay. `{ role }` items are standard ones the window answers itself. `helpMenu` builds the Help menu that ends the bar. `setMenus` replaces the bar each time it is called, so a list such as recent files is kept current by calling it again. `onMenu` hears which item was chosen:
 
 ```tsx
@@ -1624,7 +1646,7 @@ export function MenuBar({ recent, actions }: { recent: string[]; actions: Record
 
 A page that keeps the default bar and only adds Help calls `installHelpMenu(HELP)` once instead.
 
-`@snapfire/fsr/client` does not carry it, so a page loads it only when the application imports it. The host names it in the import map only then. The same page runs in a browser without `--desktop`, where every call that asks the window rejects with `<name> runs only in an fsr --desktop window`. `isDesktop`, `onOpenFiles`, `onMenu`, `replaceRole` and the Help menu's parts do not ask it, so they work there too; a page can check `isDesktop()` first or catch the rejection and fall back. The calls run in the browser, so a component using them is an island. Under `fsr test` a spec can import the module and its calls reject, since no window answers them.
+`@snapfire/fsr/client` does not carry it, so a page loads it only when the application imports it. The host names it in the import map only then. The same page runs in a browser without `--desktop`, where every call that asks the window rejects with `<name> runs only in an fsr --desktop window`. `isDesktop`, `onOpenFiles`, `onFileDrag`, `onMenu`, `replaceRole` and the Help menu's parts do not ask it, so they work there too; a page can check `isDesktop()` first or catch the rejection and fall back. The calls run in the browser, so a component using them is an island. Under `fsr test` a spec can import the module and its calls reject, since no window answers them.
 
 ## Error Handling
 

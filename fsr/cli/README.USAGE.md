@@ -42,6 +42,7 @@ How to lay out an application's routes, clients and schemas, run a build and rea
 * [Building a Shell](#building-a-shell)
 * [Serving Without a Rust Project](#serving-without-a-rust-project)
 * [Opening the App in a Window](#opening-the-app-in-a-window)
+  * [Looking inside the dev window](#looking-inside-the-dev-window)
 * [Packaging a macOS App](#packaging-a-macos-app)
   * [Opening the window from a crate's main](#opening-the-window-from-a-crates-main)
   * [Receiving files from Finder](#receiving-files-from-finder)
@@ -1445,7 +1446,41 @@ cookies = "disk"
 
 `fsr dev app --desktop` follows the same setting. Under the scheme the window is on `app://localhost` and the server the dev loop starts answers it, so a page in development sees the origin, the cookies and the sockets it will see once packaged. The window stays open while the server is replaced.
 
-The window installs a bridge before the page's scripts run, which `@snapfire/fsr/desktop` calls: `openFile`, `openFolder` and `saveFile` open the system's dialogs on the window's thread, `showInFolder(path)` opens Finder on a file's folder, `openExternal(url)` hands an `http`, `https` or `mailto` link to the system and `onOpenFiles` receives the files macOS opens with a packaged app. In the sandbox `remember` and `requestAccess` keep folders and files readable across launches. `showCommands`, `copyText` and `isSandboxed` build an app's own panels the way the AI agents panel is built. Every host serves that module and names it in the page's import map when the application's bundle imports it, so the same page also runs in a browser, where every call but `isDesktop` and `onOpenFiles` rejects. The client's guide has the calls. The fsr guide's chapter 500 walks through a desktop app end to end.
+The window installs a bridge before the page's scripts run, which `@snapfire/fsr/desktop` calls: `openFile`, `openFolder` and `saveFile` open the system's dialogs on the window's thread, `showInFolder(path)` opens Finder on a file's folder, `openExternal(url)` hands an `http`, `https` or `mailto` link to the system, `onOpenFiles` receives the files macOS opens with a packaged app and `onFileDrag` hands the page each step of files dragged onto the window. In the sandbox `remember` and `requestAccess` keep folders and files readable across launches. `showCommands`, `copyText` and `isSandboxed` build an app's own panels the way the AI agents panel is built. Every host serves that module and names it in the page's import map when the application's bundle imports it, so the same page also runs in a browser, where every call but `isDesktop`, `onOpenFiles` and `onFileDrag` rejects. The client's guide has the calls. The fsr guide's chapter 500 walks through a desktop app end to end.
+
+### Looking inside the dev window
+
+`fsr dev --desktop` keeps a log of what its window and the page in it do, in the application's `.fsr/dev/window.jsonl`. The log starts empty with each run. At 10 MB it moves to `window.1.jsonl` and starts again. The window records:
+
+| Source | Kind | What it holds |
+|---|---|---|
+| `window` | `file-drag` | Each step of a file drag (`enter`, `over`, `drop`, `leave`), its position, its paths and whether the page or the webview took it |
+| `window` | `bridge` | Each call the page made through `@snapfire/fsr/desktop`, whether it succeeded and how long it took |
+| `window` | `menu`, `opened`, `focus`, `resize`, `load` | Menu items chosen, files macOS opened, focus, size and each page load |
+| `page` | `console`, `error` | The page's `console.error` and `console.warn`, uncaught errors and rejected promises |
+| `page` | `event` | The DOM events `fsr window watch` named, with their target and position |
+
+The page's errors are also printed on the dev terminal as `window: page error: ...`. Safari's Web Inspector can attach to the window: Develop, then the machine's name, then the page.
+
+`fsr window` reaches the window from another terminal:
+
+```sh
+fsr window look app                              # a PNG of the page in .fsr/dev/look.png
+fsr window look app --eval 'document.title'      # runs the script in the page and prints what it answers
+fsr window watch app dragover drop pointerdown   # log these page events from now on
+fsr window watch app                             # stop logging page events
+fsr window log app                               # print the log
+fsr window log app --clear                       # empty it before reproducing something
+```
+
+Each record prints on one line with the seconds since the window opened:
+
+```text
+   41.203s window file-drag  step=enter x=412 y=318 paths=["/Users/me/laser.wav"] to=page
+   41.215s page   event      type=dragover target=section.panel.cv-in x=412 y=318
+```
+
+The window answers `fsr window` on a loopback port written to `.fsr/dev/window.json` with a token of its own. It answers only while the window is open. A packaged app keeps no log, has no Web Inspector and answers no `fsr window`.
 
 ## Packaging a macOS App
 

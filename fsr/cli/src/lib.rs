@@ -8,6 +8,8 @@ pub mod bodies;
 pub mod assets;
 #[cfg(feature = "desktop")]
 pub mod desktop;
+#[cfg(feature = "desktop")]
+pub mod window;
 pub mod dev;
 pub mod direction;
 pub mod doctor;
