@@ -184,7 +184,7 @@ The parts the AI agents panel is built from, for an app's own panels and setup i
 
 * `bridge_call(body: &str) -> Result<Call, (Option<u64>, String)>`: reads one posted message. A refusal carries the id when there was one.
 * `pub struct Call { pub id: u64, pub method: Method }`.
-* `pub enum Method { OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> }, OpenExternal { url: String }, OpenFolder { title: Option<String>, directory: Option<String>, remember: bool }, AllowedFolders, ForgetFolder { path: String }, SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> }, ShowInFolder { path: String }, TakeOpenedFiles, WatchFileDrags, SetMenus { menus: Vec<AppMenu> }, DefaultMenus, Remember { paths: Vec<String>, create: bool }, RememberedFiles, RequestAccess { paths: Vec<String>, reason: Option<String> }, IsSandboxed, CopyText { text: String }, ShowCommands(CommandsPanel) }`.
+* `#[non_exhaustive] pub enum Method { OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> }, OpenExternal { url: String }, OpenFolder { title: Option<String>, directory: Option<String>, remember: bool }, AllowedFolders, ForgetFolder { path: String }, SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> }, ShowInFolder { path: String }, TakeOpenedFiles, WatchFileDrags, SetMenus { menus: Vec<AppMenu> }, DefaultMenus, Remember { paths: Vec<String>, create: bool }, RememberedFiles, RequestAccess { paths: Vec<String>, reason: Option<String> }, IsSandboxed, CopyText { text: String }, ShowCommands(CommandsPanel) }`.
 * `OpenFolder` with `remember` keeps the chosen folder with `Folders::remember` before it answers. `AllowedFolders` answers `Folders::paths` and `ForgetFolder` answers `Folders::forget`, both over `Folders::here` of the window's name. `ForgetFolder` without a path is refused.
 * `Remember` keeps each path, a folder with `Folders::remember` and anything else with `Folders::remember_file`. With `create` an empty file is written first where nothing is. `RememberedFiles` answers `Folders::files`. Either without `paths`, a list of strings, is refused.
 * `IsSandboxed` answers `sandboxed()`. `CopyText` answers `copy_text` and is refused without a text. `ShowCommands` answers `show_commands` with the index or `null`. It is refused without a title or without a command that has both a label and a text.
@@ -206,7 +206,7 @@ The parts the AI agents panel is built from, for an app's own panels and setup i
 * `FileDrags::watch(&self)`: the page listens from now on.
 * `FileDrags::take(&self, event: wry::DragDropEvent) -> Option<FileDrag>`: the step to hand the page. `None` leaves the event to the webview. A drag is the page's when the page listens and the drag enters carrying files. A drag with no files stays with the webview for every step after its `Enter` too. `Drop` and `Leave` end the drag.
 * `pub struct FileDrag { pub kind: FileDragKind, pub x: i32, pub y: i32, pub paths: Vec<PathBuf> }`: `x` and `y` in CSS pixels from the page's top left corner, 0 on `Leave`. `paths` on `Enter` and `Drop`, empty otherwise.
-* `pub enum FileDragKind { Enter, Over, Drop, Leave }`.
+* `#[non_exhaustive] pub enum FileDragKind { Enter, Over, Drop, Leave }`.
 * `file_drag_script(drag: &FileDrag) -> String`: `window.__sfDesktop&&window.__sfDesktop.fileDrag({...})`, with `<` written `\u003c`.
 * The window takes each file drag the page's `onFileDrag` listens for, so the page's own `dragover` and `drop` events never see it. Each path of a `Drop` is granted in the window's grant list before the page hears it.
 
@@ -316,7 +316,7 @@ The `diag` module. A window opened with `run_diagnosed` uses all of it. `run_siz
 * `start(diagnostics: &Diagnostics, order: impl Fn(Order) + Send + Sync + 'static) -> io::Result<Running>`: creates the log, listens on a loopback port and writes `Control` to `dir`/`CONTROL_FILE`. Each connection asks one `Ask`. `order` is called on the connection's thread.
 * `pub struct Running { pub log: Arc<Log>, pub watched: Vec<String>, .. }`. Dropping it removes `CONTROL_FILE`.
 * `pub struct Control { pub port: u16, pub token: String, pub pid: u32 }`. `CONTROL_FILE: &str` is `window.json`.
-* `pub enum Ask { Look { token: String, script: Option<String> }, Watch { token: String, events: Vec<String> }, Clear { token: String } }`: one line of JSON tagged `op` (`look`, `watch` or `clear`).
+* `#[non_exhaustive] pub enum Ask { Look { token: String, script: Option<String> }, Watch { token: String, events: Vec<String> }, Clear { token: String } }`: one line of JSON tagged `op` (`look`, `watch` or `clear`).
 * `pub enum Order { Look(Option<String>, Reply), Watch(Vec<String>) }`: what the window is handed. `Clear` is answered by the channel itself.
 * `pub struct Told { pub ok: bool, pub error: Option<String>, pub width: f64, pub height: f64, pub page: String, pub bytes: usize }`: the answer's head, one line of JSON. A look follows it with `bytes` bytes of PNG. A request whose token is not the window's is refused.
 * `ask(dir: &Path, build: impl FnOnce(String) -> Ask) -> Result<Looked, String>`: reads `CONTROL_FILE`, hands its token to `build` and sends the request. `Looked` is `(Told, Vec<u8>)`. Refuses with how to open the window when `CONTROL_FILE` is missing. Refuses when the window does not answer in 10 seconds.

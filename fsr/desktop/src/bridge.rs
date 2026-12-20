@@ -134,6 +134,7 @@ pub fn menus_json(menus: &[AppMenu]) -> serde_json::Value {
 
 /// What the page asks the process for.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Method {
   /// The system's open dialog: one file or several, limited to the filters' extensions, by filter name.
   OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> },

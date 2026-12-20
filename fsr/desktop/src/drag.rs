@@ -9,6 +9,7 @@ use wry::DragDropEvent;
 
 /// A step of a file drag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FileDragKind {
   Enter,
   Over,

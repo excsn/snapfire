@@ -129,6 +129,7 @@ pub struct Control {
 /// What `fsr window` asks the window for: one line of JSON.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase")]
+#[non_exhaustive]
 pub enum Ask {
   /// A picture of the page and what `script` answers in it.
   Look { token: String, script: Option<String> },
