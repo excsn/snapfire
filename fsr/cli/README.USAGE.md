@@ -1446,7 +1446,7 @@ cookies = "disk"
 
 `fsr dev app --desktop` follows the same setting. Under the scheme the window is on `app://localhost` and the server the dev loop starts answers it, so a page in development sees the origin, the cookies and the sockets it will see once packaged. The window stays open while the server is replaced.
 
-The window installs a bridge before the page's scripts run, which `@snapfire/fsr/desktop` calls: `openFile`, `openFolder` and `saveFile` open the system's dialogs on the window's thread, `showInFolder(path)` opens Finder on a file's folder, `openExternal(url)` hands an `http`, `https` or `mailto` link to the system, `onOpenFiles` receives the files macOS opens with a packaged app and `onFileDrag` hands the page each step of files dragged onto the window. In the sandbox `remember` and `requestAccess` keep folders and files readable across launches. `showCommands`, `copyText` and `isSandboxed` build an app's own panels the way the AI agents panel is built. Every host serves that module and names it in the page's import map when the application's bundle imports it, so the same page also runs in a browser, where every call but `isDesktop`, `onOpenFiles` and `onFileDrag` rejects. The client's guide has the calls. The fsr guide's chapter 500 walks through a desktop app end to end.
+The window installs a bridge before the page's scripts run, which `@snapfire/fsr/desktop` calls: `openFile`, `openFolder` and `saveFile` open the system's dialogs on the window's thread, `showInFolder(path)` opens Finder on a file's folder, `openExternal(url)` hands an `http`, `https` or `mailto` link to the system and `onOpenFiles` receives the files macOS opens with a packaged app. In the sandbox `remember` and `requestAccess` keep folders and files readable across launches. `showCommands`, `copyText` and `isSandboxed` build an app's own panels the way the AI agents panel is built. Every host serves that module and names it in the page's import map when the application's bundle imports it, so the same page also runs in a browser, where every call but `isDesktop` and `onOpenFiles` rejects. The client's guide has the calls. The fsr guide's chapter 500 walks through a desktop app end to end.
 
 ### Looking inside the dev window
 
@@ -1454,7 +1454,7 @@ The window installs a bridge before the page's scripts run, which `@snapfire/fsr
 
 | Source | Kind | What it holds |
 |---|---|---|
-| `window` | `file-drag` | Each step of a file drag (`enter`, `over`, `drop`, `leave`), its position, its paths and whether the page or the webview took it |
+| `window` | `file-drag` | Each step of a file drag (`enter`, `over`, `drop`, `leave`), its position and its paths |
 | `window` | `bridge` | Each call the page made through `@snapfire/fsr/desktop`, whether it succeeded and how long it took |
 | `window` | `menu`, `opened`, `focus`, `resize`, `load` | Menu items chosen, files macOS opened, focus, size and each page load |
 | `page` | `console`, `error` | The page's `console.error` and `console.warn`, uncaught errors and rejected promises |
@@ -1476,7 +1476,7 @@ fsr window log app --clear                       # empty it before reproducing s
 Each record prints on one line with the seconds since the window opened:
 
 ```text
-   41.203s window file-drag  step=enter x=412 y=318 paths=["/Users/me/laser.wav"] to=page
+   41.203s window file-drag  step=enter x=412 y=318 paths=["/Users/me/laser.wav"]
    41.215s page   event      type=dragover target=section.panel.cv-in x=412 y=318
 ```
 

@@ -11,7 +11,7 @@ use crate::Opened;
 /// `onOpenFiles` takes the files the system opened with the application, at
 /// once and again whenever `opened` says more arrived. `onMenu` hears the id
 /// of each of the page's own menu items clicked, which `menu` delivers.
-pub const BRIDGE_SCRIPT: &str = r#"(()=>{if(window.__sfDesktop)return;let next=0;const waiting=new Map();const listeners=new Set();const clicks=new Set();const drags=new Set();const call=(method,args)=>{const id=++next;return new Promise((resolve,reject)=>{waiting.set(id,{resolve,reject});window.ipc.postMessage(JSON.stringify({id,method,args:args??{}}));});};const take=()=>call("takeOpenedFiles").then(paths=>{if(paths&&paths.length)for(const listener of listeners)listener(paths);});window.__sfDesktop={call,settle(id,ok,value){const held=waiting.get(id);if(!held)return;waiting.delete(id);ok?held.resolve(value):held.reject(new Error(value));},onOpenFiles(listener){listeners.add(listener);take();return()=>{listeners.delete(listener);};},opened(){if(listeners.size)take();},onFileDrag(listener){drags.add(listener);if(drags.size===1)call("watchFileDrags");return()=>{drags.delete(listener);};},fileDrag(drag){for(const listener of drags)listener(drag);},onMenu(listener){clicks.add(listener);return()=>{clicks.delete(listener);};},menu(id){for(const listener of clicks)listener(id);}};})();"#;
+pub const BRIDGE_SCRIPT: &str = r#"(()=>{if(window.__sfDesktop)return;let next=0;const waiting=new Map();const listeners=new Set();const clicks=new Set();const call=(method,args)=>{const id=++next;return new Promise((resolve,reject)=>{waiting.set(id,{resolve,reject});window.ipc.postMessage(JSON.stringify({id,method,args:args??{}}));});};const take=()=>call("takeOpenedFiles").then(paths=>{if(paths&&paths.length)for(const listener of listeners)listener(paths);});window.__sfDesktop={call,settle(id,ok,value){const held=waiting.get(id);if(!held)return;waiting.delete(id);ok?held.resolve(value):held.reject(new Error(value));},onOpenFiles(listener){listeners.add(listener);take();return()=>{listeners.delete(listener);};},opened(){if(listeners.size)take();},onMenu(listener){clicks.add(listener);return()=>{clicks.delete(listener);};},menu(id){for(const listener of clicks)listener(id);}};})();"#;
 
 /// The script that hands a click on the page's menu item `id` to its listeners.
 pub fn menu_script(id: &str) -> String {
@@ -153,8 +153,6 @@ pub enum Method {
   ShowInFolder { path: String },
   /// The files the system opened with the application that no page has taken yet.
   TakeOpenedFiles,
-  /// Hands the page the files dragged onto the window from now on, through `fileDrag`, in place of the webview's own drag and drop.
-  WatchFileDrags,
   /// The whole menu bar, in the page's order. No menus puts back the default bar.
   SetMenus { menus: Vec<AppMenu> },
   /// The default bar, in the form `setMenus` takes, for the page to build on.
@@ -242,7 +240,6 @@ pub fn bridge_call(body: &str) -> Result<Call, (Option<u64>, String)> {
       None => return Err((Some(id), "desktop.openExternal needs a url".to_owned())),
     },
     Some("takeOpenedFiles") => Method::TakeOpenedFiles,
-    Some("watchFileDrags") => Method::WatchFileDrags,
     Some("setMenus") => Method::SetMenus { menus: menus_of(&args).map_err(|why| (Some(id), why))? },
     Some("defaultMenus") => Method::DefaultMenus,
     Some("remember") => match texts_of(&args, "paths") {
@@ -368,7 +365,6 @@ fn answered(method: Method, opened: &mut Opened, folders: Option<&crate::Folders
       Ok(serde_json::Value::Null)
     }
     Method::TakeOpenedFiles => Ok(serde_json::Value::from(opened.take())),
-    Method::WatchFileDrags => Ok(serde_json::Value::Null),
     Method::SetMenus { menus: wanted } => {
       check_menus(&wanted)?;
       menus.set_bar(&wanted).map_err(|e| e.0)?;

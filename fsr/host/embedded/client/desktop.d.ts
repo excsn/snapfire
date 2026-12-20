@@ -107,20 +107,6 @@ export declare function showInFolder(path: string): Promise<void>;
  * Returns the function that stops listening. Outside a desktop window it never calls `listener`.
  */
 export declare function onOpenFiles(listener: (paths: string[]) => void): () => void;
-/** One step of files dragged onto the window from Finder or another application. `x` and `y` are in CSS pixels from the page's top left corner, as `document.elementFromPoint` takes them. They are 0 on `leave`. `paths` holds the files on `enter` and `drop` and is empty otherwise. */
-export interface FileDrag {
-    kind: "enter" | "over" | "drop" | "leave";
-    x: number;
-    y: number;
-    paths: string[];
-}
-/**
- * Hands `listener` each step of a file drag onto the window: `enter`, then `over` as it moves, then `drop` or `leave`.
- * From the first call the window answers file drags itself. The page's `dragover` and `drop` events never see them and a dropped file is readable by the app.
- * A drag that carries no files, such as an element dragged inside the page, still goes through the page's own drag and drop.
- * Returns the function that stops listening. Outside a desktop window it never calls `listener`.
- */
-export declare function onFileDrag(listener: (drag: FileDrag) => void): () => void;
 /**
  * Sets the whole menu bar to `menus`, in that order. An empty list puts back the default bar.
  * The window refuses a shortcut it cannot read, an id used by two items and a role it does not know.

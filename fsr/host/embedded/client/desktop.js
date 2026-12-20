@@ -74,11 +74,6 @@ export function onOpenFiles(listener) {
     if (!held || !held.onOpenFiles) return ()=>{};
     return held.onOpenFiles(listener);
 }
-export function onFileDrag(listener) {
-    const held = globalThis.__sfDesktop;
-    if (!held || !held.onFileDrag) return ()=>{};
-    return held.onFileDrag(listener);
-}
 export async function setMenus(menus) {
     await call("setMenus", {
         menus

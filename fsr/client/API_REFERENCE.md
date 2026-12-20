@@ -216,7 +216,6 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [remember, rememberedFiles and requestAccess](#remember-rememberedfiles-and-requestaccess)
   * [isSandboxed, copyText and showCommands](#issandboxed-copytext-and-showcommands)
   * [onOpenFiles](#onopenfiles)
-  * [onFileDrag](#onfiledrag)
   * [setMenus and onMenu](#setmenus-and-onmenu)
   * [The Help Menu](#the-help-menu)
   * [FileFilter and the Option Types](#filefilter-and-the-option-types)
@@ -1793,13 +1792,6 @@ The clipboard of a terminal program. Terminal only.
 
 * `onOpenFiles(listener: (paths: string[]) => void): () => void`: calls `listener` with the absolute paths of the files the system opens with the app: named at launch, chosen with Open With, dropped on its Dock icon or double-clicked in Finder.
 * Files that arrived before any page listened go to the first listener at once. Each file is handed to one page once.
-* Returns the function that stops listening. Outside a desktop window it returns a function that does nothing and never calls `listener`.
-
-### onFileDrag
-
-* `onFileDrag(listener: (drag: FileDrag) => void): () => void`: calls `listener` with each step of files dragged onto the window from Finder or another application: `enter`, `over` as the drag moves, then `drop` or `leave`.
-* `interface FileDrag { kind: "enter" | "over" | "drop" | "leave"; x: number; y: number; paths: string[] }`. `x` and `y` are CSS pixels from the page's top left corner and 0 on `leave`. `paths` holds the absolute paths on `enter` and `drop` and is empty otherwise.
-* From the first call the window answers file drags itself. The page's `dragover` and `drop` events no longer see them and a dropped file is readable by the app. A drag that carries no files still goes through the page's own drag and drop.
 * Returns the function that stops listening. Outside a desktop window it returns a function that does nothing and never calls `listener`.
 
 ### setMenus and onMenu

@@ -49,12 +49,12 @@ fn look_without_a_dev_window_says_how_to_open_one() {
 fn the_log_reads_as_one_line_per_record_with_its_time_and_fields() {
   let app = app("log");
   let running = diag::start(&Diagnostics::new(window::dir(&app)), |_| {}).unwrap();
-  running.log.write("window", "file-drag", serde_json::json!({ "step": "enter", "x": 10, "y": 20, "paths": ["/a.wav"], "to": "page" }));
+  running.log.write("window", "file-drag", serde_json::json!({ "step": "enter", "x": 10, "y": 20, "paths": ["/a.wav"] }));
   running.log.write("page", "event", serde_json::json!({ "type": "drop", "target": "section.panel" }));
   let shown = window::log(&app, false).unwrap();
   let rows: Vec<&str> = shown.lines().collect();
   assert_eq!(rows.len(), 2, "{shown}");
-  assert!(rows[0].contains("window") && rows[0].contains("file-drag") && rows[0].contains("step=enter") && rows[0].contains("paths=[\"/a.wav\"]") && rows[0].contains("to=page"), "{}", rows[0]);
+  assert!(rows[0].contains("window") && rows[0].contains("file-drag") && rows[0].contains("step=enter") && rows[0].contains("paths=[\"/a.wav\"]"), "{}", rows[0]);
   assert!(rows[1].contains("page") && rows[1].contains("type=drop") && rows[1].contains("target=section.panel"), "{}", rows[1]);
   assert_eq!(window::log(&app, true).unwrap(), "");
   assert_eq!(std::fs::metadata(window::dir(&app).join(diag::LOG_FILE)).unwrap().len(), 0);

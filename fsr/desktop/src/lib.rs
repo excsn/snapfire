@@ -21,7 +21,6 @@ mod agents;
 mod app;
 mod bridge;
 pub mod diag;
-mod drag;
 mod folders;
 mod look;
 mod menus;
@@ -39,7 +38,6 @@ pub use bridge::{AppItem, AppMenu, BRIDGE_SCRIPT, Call, Method, bridge_call, che
 pub use access::{Access, folders_to_ask, sort_paths};
 pub use folders::{FOLDERS_FILE, Folders};
 pub use menus::{Command, Effect, MenuRole, Platform, Standard, bar, effect, menus, shortcut};
-pub use drag::{FileDrag, FileDragKind, FileDrags, file_drag_script};
 pub use opened::{OPENED_SCRIPT, Opened, launch_files};
 pub use snapfire_fsr_host::window::{PUSH_SCRIPT, PushLimits, Pushes};
 pub use window::{Length, Screen, WINDOW_FILE, WindowSize, WindowState};
@@ -73,7 +71,6 @@ enum Shown {
   Menu(muda::MenuId),
   Bridge(String),
   Script(String),
-  FileDrag(FileDrag),
   Order(diag::Order),
   Loaded(&'static str, String),
   Look(Option<String>, snapfire_fsr_host::window::Reply),
@@ -205,24 +202,13 @@ where
   let log = running.as_ref().map(|running| running.log.clone());
   let titles = event_loop.create_proxy();
   let bridged = event_loop.create_proxy();
-  let drags = Arc::new(FileDrags::default());
-  let dragged = (drags.clone(), Mutex::new(event_loop.create_proxy()), log.clone());
+  let dragged = log.clone();
   let builder = WebViewBuilder::new()
     .with_drag_drop_handler(move |event| {
-      let (drags, proxy, log) = &dragged;
-      let fields = log.as_ref().map(|_| diag::drag_fields(&event));
-      let taken = drags.take(event);
-      if let (Some(log), Some(mut fields)) = (log, fields) {
-        fields["to"] = serde_json::Value::from(if taken.is_some() { "page" } else { "webview" });
-        log.write("window", "file-drag", fields);
+      if let Some(log) = &dragged {
+        log.write("window", "file-drag", diag::drag_fields(&event));
       }
-      match taken {
-        Some(drag) => {
-          let _ = proxy.lock().send_event(Shown::FileDrag(drag));
-          true
-        }
-        None => false,
-      }
+      false
     })
     .with_back_forward_navigation_gestures(true)
     .with_document_title_changed_handler(move |page| {
@@ -365,14 +351,6 @@ where
       Event::UserEvent(Shown::Script(script)) => {
         let _ = webview.evaluate_script(&script);
       }
-      Event::UserEvent(Shown::FileDrag(drag)) => {
-        if drag.kind == FileDragKind::Drop {
-          for path in &drag.paths {
-            grants.grant(path);
-          }
-        }
-        let _ = webview.evaluate_script(&file_drag_script(&drag));
-      }
       Event::UserEvent(Shown::Look(script, reply)) => look::take(&webview, &shown, script, reply),
       Event::UserEvent(Shown::Order(diag::Order::Look(script, reply))) => {
         if let Some(log) = &log {
@@ -407,10 +385,6 @@ where
       Event::UserEvent(Shown::Bridge(body)) => {
         let asked = std::time::Instant::now();
         let (id, result) = match bridge_call(&body) {
-          Ok(Call { id, method: Method::WatchFileDrags }) => {
-            drags.watch();
-            (Some(id), Ok(serde_json::Value::Null))
-          }
           Ok(call) => (Some(call.id), bridge::answer(call.method, &mut opened, folders.as_ref(), &mut menus, &grants)),
           Err((id, why)) => (id, Err(why)),
         };
