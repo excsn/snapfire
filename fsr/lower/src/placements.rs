@@ -11,7 +11,7 @@ use oxc_span::{GetSpan, Span};
 use oxc_ast::ast as js;
 
 use crate::assets::{self, AssetResolver, ImageFacts, ImageRequest};
-use crate::component::{asset_facts, asset_path, is_asset_record, HeadRow, RAW_ESCAPE};
+use crate::component::{asset_path, HeadRow, RAW_ESCAPE};
 use crate::{prop_name, Lowered, Lowerer, Residue};
 
 /// Where an attribute was written, for the residue that refuses it.
@@ -333,12 +333,10 @@ pub(crate) fn place<'p>(cx: &mut impl Placer<'p>, attrs: &[Attr<'_>], has_childr
 }
 
 enum PictureSrc {
+  /// An image the build sees: the import itself or its `.src`.
   Local(String),
+  /// Anything else: an imported image, a URL or nothing, told apart when the page renders.
   Value(Expr),
-  /// `PHOTOS[key]` where `PHOTOS` is an object of imported images, declared
-  /// here or imported: the key expression and each entry's image, one branch
-  /// per entry.
-  Keyed(Expr, Vec<(String, ImageFacts)>),
 }
 
 /// `template` with `{src}` as `value` and `{width}` as `width`, as the
@@ -385,22 +383,6 @@ pub(crate) fn whole_number(expr: &Expr) -> Option<i128> {
   }
 }
 
-/// The entries of a record of imported images bound as a global, as key
-/// and image, or `None` for any other value.
-fn asset_record(expr: &Expr) -> Option<Vec<(String, ImageFacts)>> {
-  if !is_asset_record(expr) {
-    return None;
-  }
-  let Expr::Object(entries) = expr else { return None };
-  entries
-    .iter()
-    .map(|e| match e {
-      Entry::Field(key, value) => asset_facts(value).map(|facts| (key.clone(), facts)),
-      _ => None,
-    })
-    .collect()
-}
-
 /// The app-relative path of the image `local` imports, when it is one.
 pub(crate) fn asset_import(lowerer: &Lowerer<'_>, local: &str) -> Option<String> {
   let Some(crate::meaning::Meaning::Asset { source }) = lowerer.meanings.as_ref()?.bindings.get(local) else { return None };
@@ -410,8 +392,7 @@ pub(crate) fn asset_import(lowerer: &Lowerer<'_>, local: &str) -> Option<String>
   asset_path(&lowerer.parsed.file, source)
 }
 
-/// A `src`: the imported asset itself, its `.src`, an entry of an object
-/// of imports indexed by a key, or any other value.
+/// A `src`: the imported asset itself, its `.src` or any other value.
 fn picture_src<'p>(cx: &mut impl Placer<'p>, attr: &Attr<'_>) -> Lowered<PictureSrc> {
   if let Value::Script(expr) = &attr.value {
     match *expr {
@@ -427,13 +408,6 @@ let m = m_expr.as_member_expression().expect("matched as a member");
             if let Some(path) = asset_import(cx.lowerer(), obj.name.as_str()) {
               return Ok(PictureSrc::Local(path));
             }
-          }
-        }
-        if let (js::Expression::Identifier(obj), crate::syntax::MemberProp::Computed(key)) = (m.object(), crate::syntax::prop(m)) {
-          let bound = cx.lowerer().ident(obj)?;
-          if let Some(entries) = asset_record(&bound) {
-            let key = cx.lowerer().expr(key)?;
-            return Ok(PictureSrc::Keyed(key, entries));
           }
         }
       }
@@ -650,20 +624,6 @@ pub(crate) fn picture<'p>(cx: &mut impl Placer<'p>, attrs: &[Attr<'_>], at: At, 
       };
       Ok(picture_markup(cx, &facts, &rest, sizes, priority, fetch_priority, true, loading, decoding, wrote_dimensions))
     }
-    PictureSrc::Keyed(key, entries) => {
-      // Lowered once per entry with the same attributes, then chained:
-      // `key == "1.png" ? <picture one> : key == "2.png" ? … : nothing`.
-      let mut chain: Option<Tmpl> = None;
-      for (entry_key, facts) in entries.into_iter().rev() {
-        let branch = picture_markup(cx, &facts, &rest, sizes.clone(), priority, fetch_priority.clone(), false, loading.clone(), decoding.clone(), wrote_dimensions);
-        let cond = Expr::Compare(CompareOp::Eq, Box::new(key.clone()), Box::new(Expr::lit_str(entry_key)));
-        chain = Some(match chain {
-          Some(rest_chain) => Tmpl::If { cond, then: Box::new(branch), r#else: Some(Box::new(rest_chain)) },
-          None => Tmpl::If { cond, then: Box::new(branch), r#else: None },
-        });
-      }
-      Ok(chain.expect("a record has an entry"))
-    }
     PictureSrc::Value(lowered) => {
       let template = match &source_name {
         Some(name) => match resolver.source(name) {
@@ -672,6 +632,12 @@ pub(crate) fn picture<'p>(cx: &mut impl Placer<'p>, attrs: &[Attr<'_>], at: At, 
         },
         None => None,
       };
+      let image = Expr::Var(PICTURE_IMAGE.to_owned());
+      let read = template.is_none() && !matches!(lowered, Expr::Lit(Lit::Str(_)));
+      if read && (request.widths.is_some() || request.quality.is_some()) {
+        return Err(refuse(cx, at, "a `<Picture>`'s `widths` and `quality` need an image the build can see: an import or its `.src`"));
+      }
+      let object = read.then(|| image_markup(cx, ImageParts::read(&image), &rest, sizes.clone(), priority, fetch_priority.clone(), false, loading.clone(), decoding.clone(), wrote_dimensions));
       let mut img: Vec<Entry> = Vec::new();
       match template {
         Some(template) => {
@@ -691,7 +657,7 @@ pub(crate) fn picture<'p>(cx: &mut impl Placer<'p>, attrs: &[Attr<'_>], at: At, 
             img.push(Entry::Field("sizes".to_owned(), sizes.unwrap_or_else(|| Expr::lit_str("100vw"))));
           }
         }
-        None => img.push(Entry::Field("src".to_owned(), lowered)),
+        None => img.push(Entry::Field("src".to_owned(), if read { image.clone() } else { lowered.clone() })),
       }
       img.extend(rest);
       img.push(Entry::Field("loading".to_owned(), loading));
@@ -699,10 +665,19 @@ pub(crate) fn picture<'p>(cx: &mut impl Placer<'p>, attrs: &[Attr<'_>], at: At, 
       if let Some(fetch_priority) = fetch_priority {
         img.push(Entry::Field("fetchpriority".to_owned(), fetch_priority));
       }
-      Ok(Tmpl::Element { tag: "img".to_owned(), attrs: img, children: Vec::new() })
+      let img = Tmpl::Element { tag: "img".to_owned(), attrs: img, children: Vec::new() };
+      let Some(object) = object else { return Ok(img) };
+      let url_or_nothing = Tmpl::If { cond: is_missing(&image), then: Box::new(Tmpl::Fragment(Vec::new())), r#else: Some(Box::new(img)) };
+      Ok(Tmpl::Let { name: PICTURE_IMAGE.to_owned(), expr: lowered, then: Box::new(Tmpl::If { cond: is_image_object(&image), then: Box::new(object), r#else: Some(Box::new(url_or_nothing)) }) })
     }
   }
 }
+
+/// The name a `<Picture>` binds a `src` it meets only at render to: an imported image read field by field or a URL.
+const PICTURE_IMAGE: &str = "sf_picture_image";
+
+/// The name each `<source>` row of such an image is bound to.
+const PICTURE_SOURCE: &str = "sf_picture_source";
 
 /// The markup for one local image: a `<picture>` with a `<source>` per
 /// format and the hashed original as its `<img>`, or the `<img>` alone for
@@ -711,10 +686,53 @@ pub(crate) fn picture<'p>(cx: &mut impl Placer<'p>, attrs: &[Attr<'_>], at: At, 
 /// is: the key is a value, so the page's `meta` names the one to preload.
 #[allow(clippy::too_many_arguments)]
 fn picture_markup<'p>(cx: &mut impl Placer<'p>, facts: &ImageFacts, rest: &[Entry], sizes: Option<Expr>, priority: bool, fetch_priority: Option<Expr>, preload: bool, loading: Expr, decoding: Expr, wrote_dimensions: bool) -> Tmpl {
-  let mut img: Vec<Entry> = vec![Entry::Field("src".to_owned(), Expr::lit_str(facts.src.clone()))];
+  let parts = ImageParts {
+    src: Expr::lit_str(facts.src.clone()),
+    width: Expr::Lit(Lit::Int(i128::from(facts.width))),
+    height: Expr::Lit(Lit::Int(i128::from(facts.height))),
+    sources: Sources::Known(facts.sources.clone()),
+    default_sizes: Expr::lit_str(assets::default_sizes(facts.width)),
+  };
+  image_markup(cx, parts, rest, sizes, priority, fetch_priority, preload, loading, decoding, wrote_dimensions)
+}
+
+/// The `<source>` rows of an image: written out for one the build sees, or
+/// read from the image's `sources` when the page renders.
+enum Sources {
+  Known(Vec<(String, String)>),
+  Read(Expr),
+}
+
+/// An image's fields as the markup reads them: literals for an image the
+/// build sees, reads of the bound value for one it only meets at render.
+struct ImageParts {
+  src: Expr,
+  width: Expr,
+  height: Expr,
+  sources: Sources,
+  default_sizes: Expr,
+}
+
+impl ImageParts {
+  /// The fields of `image`, an imported image as the server binds it: `{ src, width, height, sources }`.
+  fn read(image: &Expr) -> ImageParts {
+    let field = |name: &str| Expr::Field(Box::new(image.clone()), name.to_owned());
+    ImageParts {
+      default_sizes: Expr::Template(vec![Expr::lit_str("(max-width: "), field("width"), Expr::lit_str("px) 100vw, "), field("width"), Expr::lit_str("px")]),
+      src: field("src"),
+      width: field("width"),
+      height: field("height"),
+      sources: Sources::Read(Expr::Coalesce(Box::new(field("sources")), Box::new(Expr::Array(Vec::new())))),
+    }
+  }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn image_markup<'p>(cx: &mut impl Placer<'p>, parts: ImageParts, rest: &[Entry], sizes: Option<Expr>, priority: bool, fetch_priority: Option<Expr>, preload: bool, loading: Expr, decoding: Expr, wrote_dimensions: bool) -> Tmpl {
+  let mut img: Vec<Entry> = vec![Entry::Field("src".to_owned(), parts.src)];
   if !wrote_dimensions {
-    img.push(Entry::Field("width".to_owned(), Expr::Lit(Lit::Int(i128::from(facts.width)))));
-    img.push(Entry::Field("height".to_owned(), Expr::Lit(Lit::Int(i128::from(facts.height)))));
+    img.push(Entry::Field("width".to_owned(), parts.width));
+    img.push(Entry::Field("height".to_owned(), parts.height));
   }
   img.extend(rest.iter().cloned());
   img.push(Entry::Field("loading".to_owned(), loading));
@@ -722,24 +740,29 @@ fn picture_markup<'p>(cx: &mut impl Placer<'p>, facts: &ImageFacts, rest: &[Entr
   if let Some(fetch_priority) = fetch_priority {
     img.push(Entry::Field("fetchpriority".to_owned(), fetch_priority));
   }
-  if facts.sources.is_empty() {
-    return Tmpl::Element { tag: "img".to_owned(), attrs: img, children: Vec::new() };
+  let img = Tmpl::Element { tag: "img".to_owned(), attrs: img, children: Vec::new() };
+  let sizes = sizes.unwrap_or(parts.default_sizes);
+  let source = |mime: Expr, srcset: Expr| Tmpl::Element {
+    tag: "source".to_owned(),
+    attrs: vec![Entry::Field("type".to_owned(), mime), Entry::Field("srcset".to_owned(), srcset), Entry::Field("sizes".to_owned(), sizes.clone())],
+    children: Vec::new(),
+  };
+  let known = match parts.sources {
+    Sources::Known(known) => known,
+    Sources::Read(rows) => {
+      let row = |name: &str| Expr::Field(Box::new(Expr::Var(PICTURE_SOURCE.to_owned())), name.to_owned());
+      let each = Tmpl::For { over: rows.clone(), params: vec![PICTURE_SOURCE.to_owned()], body: Box::new(source(row("type"), row("srcset"))) };
+      let picture = Tmpl::Element { tag: "picture".to_owned(), attrs: Vec::new(), children: vec![each, img.clone()] };
+      let any = Expr::Compare(CompareOp::Gt, Box::new(Expr::Index(Box::new(rows), Box::new(Expr::lit_str("length")))), Box::new(Expr::Lit(Lit::Float(0.0))));
+      return Tmpl::If { cond: any, then: Box::new(picture), r#else: Some(Box::new(img)) };
+    }
+  };
+  if known.is_empty() {
+    return img;
   }
-  let sizes = sizes.unwrap_or_else(|| Expr::lit_str(assets::default_sizes(facts.width)));
-  let mut children = Vec::new();
-  for (mime, srcset) in &facts.sources {
-    children.push(Tmpl::Element {
-      tag: "source".to_owned(),
-      attrs: vec![
-        Entry::Field("type".to_owned(), Expr::lit_str(mime.clone())),
-        Entry::Field("srcset".to_owned(), Expr::lit_str(srcset.clone())),
-        Entry::Field("sizes".to_owned(), sizes.clone()),
-      ],
-      children: Vec::new(),
-    });
-  }
+  let mut children: Vec<Tmpl> = known.iter().map(|(mime, srcset)| source(Expr::lit_str(mime.clone()), Expr::lit_str(srcset.clone()))).collect();
   if priority && preload {
-    if let (Some((mime, srcset)), Expr::Lit(Lit::Str(sizes))) = (facts.sources.first(), &sizes) {
+    if let (Some((mime, srcset)), Expr::Lit(Lit::Str(sizes))) = (known.first(), &sizes) {
       cx.head(HeadRow {
         tag: "link".to_owned(),
         attrs: vec![
@@ -753,7 +776,7 @@ fn picture_markup<'p>(cx: &mut impl Placer<'p>, facts: &ImageFacts, rest: &[Entr
       });
     }
   }
-  children.push(Tmpl::Element { tag: "img".to_owned(), attrs: img, children: Vec::new() });
+  children.push(img);
   Tmpl::Element { tag: "picture".to_owned(), attrs: Vec::new(), children }
 }
 
@@ -853,14 +876,6 @@ pub(crate) fn picture_data<'p>(cx: &mut impl Placer<'p>, attrs: &[Attr<'_>], at:
       Some(facts) => Ok(local(&facts)),
       None => Err(refuse(cx, at, format!("`{path}` is not an image under the app"))),
     },
-    PictureSrc::Keyed(key, entries) => {
-      let mut chain = Expr::Lit(Lit::Null);
-      for (entry_key, facts) in entries.into_iter().rev() {
-        let cond = Expr::Compare(CompareOp::Eq, Box::new(key.clone()), Box::new(Expr::lit_str(entry_key)));
-        chain = Expr::Ternary(Box::new(cond), Box::new(local(&facts)), Box::new(chain));
-      }
-      Ok(chain)
-    }
     PictureSrc::Value(lowered) => {
       let template = match &source_name {
         Some(name) => match resolver.source(name) {
@@ -887,9 +902,58 @@ pub(crate) fn picture_data<'p>(cx: &mut impl Placer<'p>, attrs: &[Attr<'_>], at:
             Entry::Field("sizes".to_owned(), sizes.unwrap_or_else(|| Expr::lit_str("100vw"))),
           ]
         }
+        None if !matches!(lowered, Expr::Lit(Lit::Str(_))) => {
+          if request.widths.is_some() || request.quality.is_some() {
+            return Err(refuse(cx, at, "`picture()`'s `widths` and `quality` need an image the build can see: an import or its `.src`"));
+          }
+          let image = Expr::Var(PICTURE_IMAGE.to_owned());
+          let field = |on: &Expr, name: &str| Expr::Field(Box::new(on.clone()), name.to_owned());
+          let mut tail = vec![Entry::Field("src".to_owned(), field(&image, "src"))];
+          if !wrote_width {
+            tail.push(Entry::Field("width".to_owned(), field(&image, "width")));
+          }
+          if !wrote_height {
+            tail.push(Entry::Field("height".to_owned(), field(&image, "height")));
+          }
+          let rows = Expr::Coalesce(Box::new(field(&image, "sources")), Box::new(Expr::Array(Vec::new())));
+          let row = Expr::Var(PICTURE_SOURCE.to_owned());
+          let sizes = sizes.unwrap_or_else(|| ImageParts::read(&image).default_sizes);
+          let mapped = Expr::Map(
+            Box::new(rows.clone()),
+            Box::new(Expr::Lambda {
+              params: vec![PICTURE_SOURCE.to_owned()],
+              body: Box::new(Expr::Object(vec![
+                Entry::Field("key".to_owned(), Expr::Builtin { name: Builtin::Replace, args: vec![field(&row, "type"), Expr::lit_str("image/"), Expr::lit_str("")] }),
+                Entry::Field("type".to_owned(), field(&row, "type")),
+                Entry::Field("srcSet".to_owned(), field(&row, "srcset")),
+                Entry::Field("sizes".to_owned(), sizes),
+              ])),
+            }),
+          );
+          let any = Expr::Compare(CompareOp::Gt, Box::new(Expr::Index(Box::new(rows), Box::new(Expr::lit_str("length")))), Box::new(Expr::Lit(Lit::Float(0.0))));
+          let object = parts(img(tail), Expr::Ternary(Box::new(any), Box::new(mapped), Box::new(Expr::Lit(Lit::Null))));
+          let string = parts(img(vec![Entry::Field("src".to_owned(), image.clone())]), Expr::Lit(Lit::Null));
+          let url_or_nothing = Expr::Ternary(Box::new(is_missing(&image)), Box::new(Expr::Lit(Lit::Null)), Box::new(string));
+          let chosen = Expr::Ternary(Box::new(is_image_object(&image)), Box::new(object), Box::new(url_or_nothing));
+          return Ok(Expr::Apply { f: Box::new(Expr::Lambda { params: vec![PICTURE_IMAGE.to_owned()], body: Box::new(chosen) }), args: vec![lowered] });
+        }
         None => vec![Entry::Field("src".to_owned(), lowered)],
       };
       Ok(parts(img(tail), Expr::Lit(Lit::Null)))
     }
   }
+}
+
+/// Whether `image` is `null` or `undefined`: no image, which renders nothing.
+fn is_missing(image: &Expr) -> Expr {
+  Expr::Compare(CompareOp::Eq, Box::new(Expr::Coalesce(Box::new(image.clone()), Box::new(Expr::Lit(Lit::Null)))), Box::new(Expr::Lit(Lit::Null)))
+}
+
+/// Whether `image` is an imported image rather than a URL: an object that is not null.
+fn is_image_object(image: &Expr) -> Expr {
+  Expr::Logic(
+    LogicOp::And,
+    Box::new(Expr::Compare(CompareOp::Eq, Box::new(Expr::Builtin { name: Builtin::TypeOf, args: vec![image.clone()] }), Box::new(Expr::lit_str("object")))),
+    Box::new(Expr::Compare(CompareOp::Ne, Box::new(image.clone()), Box::new(Expr::Lit(Lit::Null)))),
+  )
 }

@@ -75,7 +75,7 @@ fn render_of<'a>(set: &'a ComponentSet, module: &str) -> &'a Tmpl {
 fn html(set: &ComponentSet, module: &str) -> String {
   let library: Components = set.components.iter().map(|(module, component)| (module.clone(), Arc::new(prepare(component)))).collect();
   let props: ValueMap = ValueMap::default();
-  Interpreter::default().render_module(module, &library[module], &props, &library).map(|r| r.html).unwrap()
+  Interpreter::default().with_consts(Some(Arc::new(set.consts.clone()))).render_module(module, &library[module], &props, &library).map(|r| r.html).unwrap()
 }
 
 fn attr<'a>(attrs: &'a [Entry], name: &str) -> Option<&'a Expr> {
@@ -272,9 +272,10 @@ export default function Page(props: { url: string }) {
 }
 "#;
   let (set, _) = lower_with(&[("src/ui/Page.tsx", page)], "src/ui/Page.tsx#default", true);
-  let Tmpl::Element { tag, attrs, .. } = render_of(&set, "src/ui/Page.tsx#default") else { panic!() };
-  assert_eq!(tag, "img");
-  assert!(attr(attrs, "srcset").is_none());
+  let library: Components = set.components.iter().map(|(module, component)| (module.clone(), Arc::new(prepare(component)))).collect();
+  let props: ValueMap = [("url".to_owned(), Value::str("https://img.example.com/a.jpg"))].into_iter().collect();
+  let out = Interpreter::default().render_module("src/ui/Page.tsx#default", &library["src/ui/Page.tsx#default"], &props, &library).map(|r| r.html).unwrap();
+  assert_eq!(out, "<img src=\"https://img.example.com/a.jpg\" alt=\"remote\" loading=\"lazy\" decoding=\"async\">");
 
   let page = r#"import { Picture } from "@snapfire/fsr/template";
 export default function Page() {
@@ -312,7 +313,7 @@ export default function Page() {
 }
 
 #[test]
-fn a_record_of_imports_indexed_by_a_key_lowers_to_one_branch_per_entry() {
+fn a_record_of_imports_indexed_by_a_key_renders_the_entry_the_key_names() {
   let page = r#"import { Picture } from "@snapfire/fsr/template";
 import hero from "../img/hero.png";
 import logo from "../img/logo.svg";
@@ -323,21 +324,14 @@ export default function Page(props: { file: string }) {
 "#;
   let (set, _) = lower_with(&[("src/ui/Page.tsx", page)], "src/ui/Page.tsx#default", true);
   assert!(set.heads.is_empty(), "a keyed record asks for no preload, priority or not: {:?}", set.heads);
-  let Tmpl::If { then, r#else, .. } = render_of(&set, "src/ui/Page.tsx#default") else { panic!("not a branch: {:?}", render_of(&set, "src/ui/Page.tsx#default")) };
-  let (_, img) = picture_of(then);
-  assert_eq!(string(attr(img, "class")), "thumb");
-  let Some(rest) = r#else else { panic!("one branch per entry") };
-  let Tmpl::If { then: second, r#else: last, .. } = &**rest else { panic!() };
-  let Tmpl::Element { tag, .. } = &**second else { panic!() };
-  assert_eq!(tag, "img", "the svg entry is an img alone");
-  assert!(last.is_none());
 
   let library: Components = set.components.iter().map(|(module, component)| (module.clone(), Arc::new(prepare(component)))).collect();
   let render = |file: &str| {
     let props: ValueMap = [("file".to_owned(), Value::str(file))].into_iter().collect();
-    Interpreter::default().render_module("src/ui/Page.tsx#default", &library["src/ui/Page.tsx#default"], &props, &library).map(|r| r.html).unwrap()
+    Interpreter::default().with_consts(Some(Arc::new(set.consts.clone()))).render_module("src/ui/Page.tsx#default", &library["src/ui/Page.tsx#default"], &props, &library).map(|r| r.html).unwrap()
   };
   assert!(render("hero.png").starts_with("<picture><source type=\"image/avif\""), "{}", render("hero.png"));
+  assert!(render("hero.png").contains("class=\"thumb\""), "{}", render("hero.png"));
   assert!(render("logo.svg").starts_with("<img src=\"/static/js/app/src/img/logo.9f9f9f9f.svg\""), "{}", render("logo.svg"));
   assert_eq!(render("absent.png"), "", "a key no entry has renders nothing");
 }
@@ -369,4 +363,115 @@ fn a_svelte_picture_call_answers_the_parts_the_client_builds() {
   assert!(html.contains(&format!("<img alt=\"h\" loading=\"lazy\" decoding=\"async\" src=\"{HERO}\" width=\"1600\" height=\"900\" onload=\"this.__e=event\" onerror=\"this.__e=event\"/>")), "{html}");
   assert!(html.contains("<p>false true</p>"), "{html}");
   assert!(html.contains("<img alt=\"\" width=\"3\" loading=\"lazy\" decoding=\"async\" src=\"/x.svg\" onload=\"this.__e=event\" onerror=\"this.__e=event\"/>"), "{html}");
+}
+
+const LISTED: &str = r#"import { Picture } from "@snapfire/fsr/template";
+import hero from "../img/hero.png";
+import logo from "../img/logo.svg";
+const SHOTS = [{ name: "Hero", shot: hero }, { name: "Logo", shot: logo }];
+export default function Page() {
+  return <div>{SHOTS.map((s) => <Picture key={s.name} src={s.shot} alt={s.name} className="shot" />)}</div>;
+}
+"#;
+
+#[test]
+fn a_picture_of_an_imported_image_read_from_an_array_renders_that_image() {
+  let (set, _) = lower_with(&[("src/ui/Page.tsx", LISTED)], "src/ui/Page.tsx#default", true);
+  let out = html(&set, "src/ui/Page.tsx#default");
+  assert!(!out.contains("[object Object]"), "{out}");
+  assert!(out.contains("<picture><source type=\"image/avif\" srcset=\"/static/js/app/src/img/hero.0a1b2c3d.640.avif 640w"), "{out}");
+  assert!(out.contains("sizes=\"(max-width: 1600px) 100vw, 1600px\""), "{out}");
+  assert!(out.contains("<img src=\"/static/js/app/src/img/hero.0a1b2c3d.png\" width=\"1600\" height=\"900\" alt=\"Hero\" class=\"shot\" loading=\"lazy\" decoding=\"async\"></picture>"), "{out}");
+  assert!(out.contains("<img src=\"/static/js/app/src/img/logo.9f9f9f9f.svg\" width=\"120\" height=\"40\" alt=\"Logo\" class=\"shot\" loading=\"lazy\" decoding=\"async\">"), "an image served as it is is an img alone: {out}");
+}
+
+#[test]
+fn a_picture_of_an_imported_image_passed_as_a_prop_renders_that_image() {
+  let card = r#"import { Picture } from "@snapfire/fsr/template";
+import type { ImageAsset } from "@snapfire/fsr/template";
+export function Card(props: { shot: ImageAsset }) {
+  return <Picture src={props.shot} alt="card" />;
+}
+"#;
+  let page = r#"import hero from "../img/hero.png";
+import { Card } from "./Card";
+export default function Page() {
+  return <Card shot={hero} />;
+}
+"#;
+  let (set, _) = lower_with(&[("src/ui/Card.tsx", card), ("src/ui/Page.tsx", page)], "src/ui/Page.tsx#default", true);
+  let out = html(&set, "src/ui/Page.tsx#default");
+  assert!(!out.contains("[object Object]"), "{out}");
+  assert!(out.starts_with("<picture><source type=\"image/avif\""), "{out}");
+  assert!(out.contains("<img src=\"/static/js/app/src/img/hero.0a1b2c3d.png\" width=\"1600\" height=\"900\" alt=\"card\""), "{out}");
+}
+
+#[test]
+fn widths_or_quality_on_an_image_the_build_cannot_see_are_refused() {
+  for option in ["widths={[320, 640]}", "quality={60}"] {
+    let page = format!(
+      "import {{ Picture }} from \"@snapfire/fsr/template\";\nimport hero from \"../img/hero.png\";\nconst SHOTS = [{{ shot: hero }}];\nexport default function Page() {{\n  return <div>{{SHOTS.map((s) => <Picture src={{s.shot}} alt=\"x\" {option} />)}}</div>;\n}}\n"
+    );
+    let fake = Rc::new(Fake::default());
+    let mut set = ComponentSet::new(&app(&[("src/ui/Page.tsx", &page)])).with_assets(fake, true);
+    let err = set.lower("src/ui/Page.tsx#default").unwrap_err().to_string();
+    assert!(err.contains("an image the build can see"), "{option}: {err}");
+  }
+}
+
+#[test]
+fn a_svelte_picture_call_of_an_imported_image_read_from_an_array_answers_the_parts_the_client_builds() {
+  let source = "<script>import { picture } from '@snapfire/fsr/client/svelte'; import hero from '../img/hero.png'; const SHOTS = [hero]; const image = picture({ src: SHOTS[0], alt: 'h' });</script><picture>{#each image.sources as s}<source {...s} />{/each}<img {...image.img} /></picture>";
+  let dir = app(&[("src/ui/P.svelte", source)]);
+  let fake = Rc::new(Fake::default());
+  let mut set = ComponentSet::new(&dir).with_assets(fake, false);
+  let compiler = snapfire_svelte::Compiler::new().unwrap();
+  match compiler.describe("src/ui/P.svelte", source, &snapfire_compiler_wire::Options::default()).unwrap() {
+    snapfire_compiler_wire::Outcome::Described(described) => set.describe("src/ui/P.svelte", described),
+    other => panic!("{other:?}"),
+  }
+  set.lower("src/ui/P.svelte#default").unwrap();
+  let library: Components = set.components.iter().map(|(module, component)| (module.clone(), Arc::new(prepare(component)))).collect();
+  let interpreter = Interpreter::default().with_consts(Some(Arc::new(set.consts.clone()))).with_frameworks(snapfire_fsr_ir::Frameworks::default().svelte(Some(snapfire_fsr_ir::SvelteMajor::V5)));
+  let html = interpreter.render_module("src/ui/P.svelte#default", &library["src/ui/P.svelte#default"], &ValueMap::default(), &library).unwrap().html;
+  assert!(!html.contains("[object Object]"), "{html}");
+  let srcset = |ext: &str| format!("/static/js/app/src/img/hero.0a1b2c3d.640.{ext} 640w, /static/js/app/src/img/hero.0a1b2c3d.960.{ext} 960w, /static/js/app/src/img/hero.0a1b2c3d.1280.{ext} 1280w, /static/js/app/src/img/hero.0a1b2c3d.1600.{ext} 1600w");
+  let sizes = "(max-width: 1600px) 100vw, 1600px";
+  for (key, mime) in [("avif", "image/avif"), ("webp", "image/webp")] {
+    let row = format!("<source key=\"{key}\" type=\"{mime}\" srcset=\"{}\" sizes=\"{sizes}\"/>", srcset(key));
+    assert!(html.contains(&row), "{row}\n{html}");
+  }
+  assert!(html.contains(&format!("<img alt=\"h\" loading=\"lazy\" decoding=\"async\" src=\"{HERO}\" width=\"1600\" height=\"900\" onload=\"this.__e=event\" onerror=\"this.__e=event\"/>")), "{html}");
+}
+
+#[test]
+fn a_picture_with_no_image_renders_nothing() {
+  let page = r#"import { Picture } from "@snapfire/fsr/template";
+export default function Page(props: { photo?: string | null }) {
+  return <div><Picture src={props.photo} alt="x" /></div>;
+}
+"#;
+  let (set, _) = lower_with(&[("src/ui/Page.tsx", page)], "src/ui/Page.tsx#default", true);
+  let library: Components = set.components.iter().map(|(module, component)| (module.clone(), Arc::new(prepare(component)))).collect();
+  let render = |props: ValueMap| Interpreter::default().render_module("src/ui/Page.tsx#default", &library["src/ui/Page.tsx#default"], &props, &library).map(|r| r.html).unwrap();
+  assert_eq!(render(ValueMap::default()), "<div></div>", "an absent src");
+  assert_eq!(render([("photo".to_owned(), Value::Null)].into_iter().collect()), "<div></div>", "a null src");
+}
+
+#[test]
+fn a_svelte_picture_call_with_no_image_answers_null() {
+  let source = "<script>import { picture } from '@snapfire/fsr/client/svelte'; let { photo } = $props(); const image = picture({ src: photo, alt: 'h' });</script><p>{image === null}</p>";
+  let dir = app(&[("src/ui/P.svelte", source)]);
+  let fake = Rc::new(Fake::default());
+  let mut set = ComponentSet::new(&dir).with_assets(fake, false);
+  let compiler = snapfire_svelte::Compiler::new().unwrap();
+  match compiler.describe("src/ui/P.svelte", source, &snapfire_compiler_wire::Options::default()).unwrap() {
+    snapfire_compiler_wire::Outcome::Described(described) => set.describe("src/ui/P.svelte", described),
+    other => panic!("{other:?}"),
+  }
+  set.lower("src/ui/P.svelte#default").unwrap();
+  let library: Components = set.components.iter().map(|(module, component)| (module.clone(), Arc::new(prepare(component)))).collect();
+  let interpreter = Interpreter::default().with_frameworks(snapfire_fsr_ir::Frameworks::default().svelte(Some(snapfire_fsr_ir::SvelteMajor::V5)));
+  let html = interpreter.render_module("src/ui/P.svelte#default", &library["src/ui/P.svelte#default"], &ValueMap::default(), &library).unwrap().html;
+  assert!(html.contains("<p>true</p>"), "{html}");
 }

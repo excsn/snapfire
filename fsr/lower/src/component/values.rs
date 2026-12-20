@@ -347,8 +347,7 @@ pub(super) fn asset_object(facts: &ImageFacts) -> Expr {
   ])
 }
 
-/// The facts back out of what `asset_object` wrote, so a record of imports
-/// bound as a global reads as the images it holds.
+/// The facts back out of what `asset_object` wrote, so an imported image bound as a global is known for one.
 pub(crate) fn asset_facts(expr: &Expr) -> Option<ImageFacts> {
   let Expr::Object(entries) = expr else { return None };
   let field = |name: &str| entries.iter().find_map(|e| match e {
@@ -371,13 +370,6 @@ pub(crate) fn asset_facts(expr: &Expr) -> Option<ImageFacts> {
   Some(ImageFacts { src: src.clone(), width: *width as u32, height: *height as u32, sources })
 }
 
-/// Whether a lowered value is a record of imported images, which stays
-/// inline rather than named as a constant, so a `Picture` indexing it can
-/// read the entries.
-pub(crate) fn is_asset_record(expr: &Expr) -> bool {
-  let Expr::Object(entries) = expr else { return false };
-  !entries.is_empty() && entries.iter().all(|e| matches!(e, Entry::Field(_, value) if asset_facts(value).is_some()))
-}
 
 /// `native("module.member", f?)` from the standard library: the pair's
 /// name and its reach, `render` with a browser half and `body` without.

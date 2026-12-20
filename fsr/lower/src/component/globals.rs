@@ -299,8 +299,8 @@ impl ComponentSet {
 
   /// A constant the plan names once or the expression itself when naming it would cost more than copying it. `CONST_WEIGHT` is where a copy per reference starts to dominate the plan. A program that writes objects names every constant that builds one, so all its readers in a request hold one object.
   pub(super) fn name_if_large(&mut self, key: String, expr: Expr) -> Expr {
-    let shared = data_only(&expr) && asset_facts(&expr).is_none() && !is_asset_record(&expr);
-    if weight(&expr) < CONST_WEIGHT && !shared || matches!(expr, Expr::Lambda { .. } | Expr::Fix { .. } | Expr::Ext { .. }) || is_asset_record(&expr) {
+    let shared = data_only(&expr) && asset_facts(&expr).is_none();
+    if weight(&expr) < CONST_WEIGHT && !shared || matches!(expr, Expr::Lambda { .. } | Expr::Fix { .. } | Expr::Ext { .. }) {
       return expr;
     }
     let key = if crate::heap_pass() && !shared { format!("{key}$heap") } else { key };
