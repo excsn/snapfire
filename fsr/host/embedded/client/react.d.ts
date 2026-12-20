@@ -80,8 +80,8 @@ export declare function useLinkStatus(): {
     pending: boolean;
 };
 export interface PictureProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> {
-    /** An imported image, or a string: a URL as written, or the value a named source's template takes. */
-    src: ImageAsset | string;
+    /** An imported image, or a string: a URL as written, or the value a named source's template takes. `null` or `undefined` renders nothing. */
+    src: ImageAsset | string | null | undefined;
     /** The `[images.sources]` entry a string `src` goes through. */
     source?: string;
     /** The largest contentful image: loaded eagerly at high priority and preloaded by the server. */
@@ -94,8 +94,8 @@ export interface PictureProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, 
         webp?: number;
     };
 }
-/** The markup the server wrote for the same props: a `<picture>` with a `<source>` per format and the hashed original as its `<img>`; an `<img>` alone for an image served as it is; for a string `src`, an `<img>` whose `srcset` a named source's template writes. */
-export declare function Picture(props: PictureProps): ReactElement;
+/** The markup the server wrote for the same props: a `<picture>` with a `<source>` per format and the hashed original as its `<img>`; an `<img>` alone for an image served as it is; for a string `src`, an `<img>` whose `srcset` a named source's template writes; nothing for a `null` or `undefined` `src`. */
+export declare function Picture(props: PictureProps): ReactElement | null;
 export interface PlaceProps {
     /** The place's name, which is the element's id and what `<Teleport to="#name">` names. Letters, digits, `-` and `_`. */
     name: string;

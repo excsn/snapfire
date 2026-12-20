@@ -53,10 +53,11 @@ function fillTemplate(template: string, src: string, width: number): string {
   return template.split("{src}").join(src).split("{width}").join(String(width));
 }
 
-/** The attributes a `<Picture>` writes and the `<source>` rows around its `<img>`; `sources` is null when the image goes out as a bare `<img>`. Names are in JSX spelling, `srcSet` among them; `priority` is the attribute name the caller's renderer gives fetch priority. */
-export function pictureParts(props: PictureOptions, priority = "fetchpriority"): { img: Record<string, unknown>; sources: Record<string, unknown>[] | null } {
+/** The attributes a `<Picture>` writes and the `<source>` rows around its `<img>`; `sources` is null when the image goes out as a bare `<img>`. The whole answer is null when there is no image, which renders nothing. Names are in JSX spelling, `srcSet` among them; `priority` is the attribute name the caller's renderer gives fetch priority. */
+export function pictureParts(props: PictureOptions, priority = "fetchpriority"): { img: Record<string, unknown>; sources: Record<string, unknown>[] | null } | null {
   const { src, source, priority: high, widths, quality, sizes, loading, decoding, ...rest } = props;
   void quality;
+  if (src === null || src === undefined) return null;
   const policy = imagePolicy();
   const img: Record<string, unknown> = { ...rest, loading: loading ?? (high ? "eager" : "lazy"), decoding: decoding ?? "async" };
   if (high) img[priority] = "high";
@@ -88,8 +89,8 @@ export function pictureParts(props: PictureOptions, priority = "fetchpriority"):
 
 /** What a `<Picture>` takes in every adapter; anything else goes on the `<img>`. */
 export interface PictureOptions {
-  /** An imported image, or a string: a URL as written, or the value a named source's template takes. */
-  src: ImageAsset | string;
+  /** An imported image, or a string: a URL as written, or the value a named source's template takes. `null` or `undefined` renders nothing. */
+  src: ImageAsset | string | null | undefined;
   /** The `[images.sources]` entry a string `src` goes through. */
   source?: string;
   /** The largest contentful image: loaded eagerly at high priority and preloaded by the server. */

@@ -16,15 +16,15 @@ export interface ImageAsset {
         srcset: string;
     }[];
 }
-/** The attributes a `<Picture>` writes and the `<source>` rows around its `<img>`; `sources` is null when the image goes out as a bare `<img>`. Names are in JSX spelling, `srcSet` among them; `priority` is the attribute name the caller's renderer gives fetch priority. */
+/** The attributes a `<Picture>` writes and the `<source>` rows around its `<img>`; `sources` is null when the image goes out as a bare `<img>`. The whole answer is null when there is no image, which renders nothing. Names are in JSX spelling, `srcSet` among them; `priority` is the attribute name the caller's renderer gives fetch priority. */
 export declare function pictureParts(props: PictureOptions, priority?: string): {
     img: Record<string, unknown>;
     sources: Record<string, unknown>[] | null;
-};
+} | null;
 /** What a `<Picture>` takes in every adapter; anything else goes on the `<img>`. */
 export interface PictureOptions {
-    /** An imported image, or a string: a URL as written, or the value a named source's template takes. */
-    src: ImageAsset | string;
+    /** An imported image, or a string: a URL as written, or the value a named source's template takes. `null` or `undefined` renders nothing. */
+    src: ImageAsset | string | null | undefined;
     /** The `[images.sources]` entry a string `src` goes through. */
     source?: string;
     /** The largest contentful image: loaded eagerly at high priority and preloaded by the server. */

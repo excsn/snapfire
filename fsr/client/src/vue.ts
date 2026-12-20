@@ -463,7 +463,9 @@ export const Picture: Component = defineComponent({
   inheritAttrs: false,
   setup(_, { attrs }) {
     return () => {
-      const { img, sources } = pictureParts(attrs as PictureOptions);
+      const parts = pictureParts(attrs as PictureOptions);
+      if (parts === null) return null;
+      const { img, sources } = parts;
       if (sources === null) return h("img", img);
       return h("picture", null, [...sources.map((source) => h("source", source)), h("img", img)]);
     };

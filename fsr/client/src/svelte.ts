@@ -443,8 +443,8 @@ export function link(options: LinkOptions): Record<string, unknown> {
   return linkAttributes(options);
 }
 
-/** The `<img>` and, when the image policy derives variants, the `<source>`s the server writes for the same options: an `<img {...parts.img}>` inside a `<picture>` holding one `<source>` per entry of `parts.sources`, or the `<img>` alone when `sources` is null. */
-export function picture(options: PictureOptions): { img: Record<string, unknown>; sources: Record<string, unknown>[] | null } {
+/** The `<img>` and, when the image policy derives variants, the `<source>`s the server writes for the same options: an `<img {...parts.img}>` inside a `<picture>` holding one `<source>` per entry of `parts.sources`, or the `<img>` alone when `sources` is null. Null when `src` is `null` or `undefined`, for a template to skip. */
+export function picture(options: PictureOptions): { img: Record<string, unknown>; sources: Record<string, unknown>[] | null } | null {
   return pictureParts(options);
 }
 

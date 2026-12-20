@@ -84,11 +84,11 @@ export declare function useLinkStatus(): {
 };
 /** The attributes of an anchor the navigator reads, to spread on an `<a>`: `<a {...link({ href: "/next" })}>`. */
 export declare function link(options: LinkOptions): Record<string, unknown>;
-/** The `<img>` and, when the image policy derives variants, the `<source>`s the server writes for the same options: an `<img {...parts.img}>` inside a `<picture>` holding one `<source>` per entry of `parts.sources`, or the `<img>` alone when `sources` is null. */
+/** The `<img>` and, when the image policy derives variants, the `<source>`s the server writes for the same options: an `<img {...parts.img}>` inside a `<picture>` holding one `<source>` per entry of `parts.sources`, or the `<img>` alone when `sources` is null. Null when `src` is `null` or `undefined`, for a template to skip. */
 export declare function picture(options: PictureOptions): {
     img: Record<string, unknown>;
     sources: Record<string, unknown>[] | null;
-};
+} | null;
 /** The attributes of the placeholder the server writes for a video hosted elsewhere: a `<div {...parts.outer}>` holding a `<button {...parts.button}>` with the still, the title and the play mark. */
 export declare function embed(options: EmbedOptions): ReturnType<typeof embedParts>;
 /** What the Svelte `Mount` the build supplies attaches to its `<sf-s data-sf-island>`: the marker for `module` with its props inside it, mounted by the registry's entry the way the React and Vue `Mount` do theirs and patched in place when the props change. */

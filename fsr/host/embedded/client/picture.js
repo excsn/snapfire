@@ -47,6 +47,7 @@ function fillTemplate(template, src, width) {
 export function pictureParts(props, priority = "fetchpriority") {
     const { src, source, priority: high, widths, quality, sizes, loading, decoding, ...rest } = props;
     void quality;
+    if (src === null || src === undefined) return null;
     const policy = imagePolicy();
     const img = {
         ...rest,

@@ -36,8 +36,8 @@ export declare const jsxs: typeof jsx;
 export declare function Link(props: LinkOptions & {
     children?: FsrNode;
 }): FsrElement;
-/** The `<picture>` the server writes for the same props. */
-export declare function Picture(props: PictureOptions): FsrElement;
+/** The `<picture>` the server writes for the same props. Nothing for a `null` or `undefined` `src`. */
+export declare function Picture(props: PictureOptions): FsrElement | null;
 /** The element content placed at `#name` goes in: `<div id="name">` unless `as` names another tag, with the other attributes as given. */
 export declare function Place({ name, as, ...attrs }: {
     name: string;

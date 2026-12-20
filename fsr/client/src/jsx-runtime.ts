@@ -46,9 +46,11 @@ export function Link(props: LinkOptions & { children?: FsrNode }): FsrElement {
   return jsx("a", linkAttributes(props));
 }
 
-/** The `<picture>` the server writes for the same props. */
-export function Picture(props: PictureOptions): FsrElement {
-  const { img, sources } = pictureParts(props);
+/** The `<picture>` the server writes for the same props. Nothing for a `null` or `undefined` `src`. */
+export function Picture(props: PictureOptions): FsrElement | null {
+  const parts = pictureParts(props);
+  if (parts === null) return null;
+  const { img, sources } = parts;
   if (sources === null) return jsx("img", img);
   return jsx("picture", { children: [...sources.map((source) => jsx("source", source)), jsx("img", img)] });
 }

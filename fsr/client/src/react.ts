@@ -799,8 +799,8 @@ export function useLinkStatus(): { pending: boolean } {
 }
 
 export interface PictureProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> {
-  /** An imported image, or a string: a URL as written, or the value a named source's template takes. */
-  src: ImageAsset | string;
+  /** An imported image, or a string: a URL as written, or the value a named source's template takes. `null` or `undefined` renders nothing. */
+  src: ImageAsset | string | null | undefined;
   /** The `[images.sources]` entry a string `src` goes through. */
   source?: string;
   /** The largest contentful image: loaded eagerly at high priority and preloaded by the server. */
@@ -814,9 +814,11 @@ export interface PictureProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, 
 /** React 19 knows `fetchPriority`; under 18 the lowercase attribute passes through as written. */
 const FETCH_PRIORITY = Number(version.split(".")[0]) >= 19 ? "fetchPriority" : "fetchpriority";
 
-/** The markup the server wrote for the same props: a `<picture>` with a `<source>` per format and the hashed original as its `<img>`; an `<img>` alone for an image served as it is; for a string `src`, an `<img>` whose `srcset` a named source's template writes. */
-export function Picture(props: PictureProps): ReactElement {
-  const { img, sources } = pictureParts(props as PictureOptions, FETCH_PRIORITY);
+/** The markup the server wrote for the same props: a `<picture>` with a `<source>` per format and the hashed original as its `<img>`; an `<img>` alone for an image served as it is; for a string `src`, an `<img>` whose `srcset` a named source's template writes; nothing for a `null` or `undefined` `src`. */
+export function Picture(props: PictureProps): ReactElement | null {
+  const parts = pictureParts(props as PictureOptions, FETCH_PRIORITY);
+  if (parts === null) return null;
+  const { img, sources } = parts;
   if (sources === null) return createElement("img", img);
   return createElement("picture", null, ...sources.map((source) => createElement("source", source)), createElement("img", img));
 }

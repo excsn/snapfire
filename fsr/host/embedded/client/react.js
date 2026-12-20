@@ -832,7 +832,9 @@ export function useLinkStatus() {
 }
 const FETCH_PRIORITY = Number(version.split(".")[0]) >= 19 ? "fetchPriority" : "fetchpriority";
 export function Picture(props) {
-    const { img, sources } = pictureParts(props, FETCH_PRIORITY);
+    const parts = pictureParts(props, FETCH_PRIORITY);
+    if (parts === null) return null;
+    const { img, sources } = parts;
     if (sources === null) return createElement("img", img);
     return createElement("picture", null, ...sources.map((source)=>createElement("source", source)), createElement("img", img));
 }

@@ -14,7 +14,9 @@ export function Link(props) {
     return jsx("a", linkAttributes(props));
 }
 export function Picture(props) {
-    const { img, sources } = pictureParts(props);
+    const parts = pictureParts(props);
+    if (parts === null) return null;
+    const { img, sources } = parts;
     if (sources === null) return jsx("img", img);
     return jsx("picture", {
         children: [
