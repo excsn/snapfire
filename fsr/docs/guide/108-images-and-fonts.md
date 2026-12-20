@@ -66,7 +66,9 @@ export function Thumb({ image }: { image: Image }) {
 }
 ```
 
-The build lowers one branch per entry, so the server writes the right `<picture>` for the value it was given and the browser, holding the same record, writes the same one. A key no entry has renders nothing.
+The server reads the image the key names when it renders, so it writes the right `<picture>` for the value it was given and the browser, holding the same record, writes the same one. A key no entry has renders nothing.
+
+Any expression that gives an imported image works the same way: an entry of an array, a field of an object or a prop passed down from the page. `widths` and `quality` need the import itself, written as `src={hero}`, because the build only writes the variants it is asked for. It cannot ask for an image it meets only when the page renders.
 
 Such a record asks for no preload, since the key is a value. The page's loader knows the value, so its `meta` names the one to preload, on a route that is not streamed:
 

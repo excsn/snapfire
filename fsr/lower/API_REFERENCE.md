@@ -721,7 +721,8 @@ What lowers. Anything not listed is a `Residue`.
 
 * `<Picture>` lowers to a `<picture>` with a `<source type srcset sizes>` per format and the hashed original as its `<img>`. An image served as it is lowers to the `<img>` alone.
 * The `<img>` carries `width`, `height`, `loading` (`lazy`, `eager` under `priority`), `decoding="async"` and `fetchpriority="high"` under `priority`.
-* `src` may be an imported image, its `.src` or an entry of an object of imported images indexed by a value (`PHOTOS[key]`). An indexed entry lowers to a `Tmpl::If` per entry and renders nothing when none matches.
+* `src` may be an imported image or its `.src`, which lowers to the markup for that image. Any other value is told apart when the page renders: an imported image (`{ src, width, height, sources }`) writes the same markup read from its fields, a string is an `<img src>` and `null` or `undefined` renders nothing.
+* `widths` and `quality` are refused on a `src` that is neither an import nor its `.src` when there is no `source`.
 * With `source="<name>"` and any other `src`, the named template writes the `srcset` per policy width and `sizes` defaults to `100vw`. Without `source`, it is an `<img src>` as written.
 * `sizes` defaults to `default_sizes`. `widths` is an array of positive numbers and `quality` a number or `{ avif, webp }`, both written out.
 * A literal relative `src` is residue naming the import form.

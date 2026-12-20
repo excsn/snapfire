@@ -1199,8 +1199,8 @@ The document's locale as the application spells it, `fr_FR` or `fr`. The server 
 
 ### Picture
 
-* `Picture(props: PictureProps): ReactElement`: the same markup the server writes for these props.
-* `interface PictureProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> { src: ImageAsset | string; source?: string; priority?: boolean; widths?: number[]; quality?: number | { avif?: number; webp?: number } }`
+* `Picture(props: PictureProps): ReactElement | null`: the same markup the server writes for these props, nothing for a `null` or `undefined` `src`.
+* `interface PictureProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> { src: ImageAsset | string | null | undefined; source?: string; priority?: boolean; widths?: number[]; quality?: number | { avif?: number; webp?: number } }`
 * `interface ImageAsset { src: string; width: number; height: number; animated?: boolean; sources?: { type: string; srcset: string }[] }`: `sources` is present on the server only.
 * An imported image is a `<picture>` with a `<source>` per policy format, each `srcSet` naming `<stem>.<width>.<format>` for every policy width below the image's own and then its own, then the `<img>`.
 * `sizes` defaults to `(max-width: {width}px) 100vw, {width}px`. `loading` defaults to `lazy`, `eager` under `priority`. `decoding` defaults to `async`. `priority` also sets `fetchPriority="high"`, lowercase under React 18.
@@ -1369,7 +1369,7 @@ Called by `Pieces.svelte` and `Island.svelte` under `generated/components`.
 ### link, picture and embed (Svelte)
 
 * `link(options: LinkOptions): Record<string, unknown>`: the anchor attributes of `Link`, for `<a {...link({ href })}>`.
-* `picture(options: PictureOptions): { img: Record<string, unknown>; sources: Record<string, unknown>[] | null }`: the `<img>` attributes and one set per `<source>`, `sources` `null` when the policy derives no variants.
+* `picture(options: PictureOptions): { img: Record<string, unknown>; sources: Record<string, unknown>[] | null } | null`: the `<img>` attributes and one set per `<source>`, `sources` `null` when the policy derives no variants. The answer is `null` for a `null` or `undefined` `src`.
 * `embed(options: EmbedOptions): { outer: Record<string, string>; button: Record<string, string>; still: Record<string, string> | null; title: Record<string, string>; play: Record<string, string> }`: the attributes of the placeholder's parts.
 
 ### island (Svelte)
@@ -1401,7 +1401,7 @@ Called by `Pieces.svelte` and `Island.svelte` under `generated/components`.
 ### Placements
 
 * `Link(props: LinkOptions & { children?: FsrNode }): FsrElement`: an anchor with the attributes of React's `Link`.
-* `Picture(props: PictureOptions): FsrElement`: the `<picture>` or `<img>` of React's `Picture`.
+* `Picture(props: PictureOptions): FsrElement | null`: the `<picture>` or `<img>` of React's `Picture`. Nothing for a `null` or `undefined` `src`.
 * `Place({ name, as, ...attrs }: { name: string; as?: string; [attribute: string]: unknown }): FsrElement`: `<div id="name">` unless `as` names another tag.
 * `Mount({ when }: { module: string; props?: Record<string, unknown>; when?: "load" | "visible" | "idle" }): FsrElement`: an empty `<sf-s data-sf-island>`.
 * `Embed(props: EmbedOptions): FsrElement`: the video placeholder.
