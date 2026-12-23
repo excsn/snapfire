@@ -30,6 +30,7 @@ fsr dev app
 | --- | --- |
 | TypeScript and CSS compiled to browser ES modules | [SnapFire Compiler](compiler/README.md), the `snapfirec` executable |
 | Types checked against a pinned TypeScript that it fetches and verifies | [SnapFire Typecheck](typecheck/README.md), the `snapfiretc` executable |
+| The registry a tool fetches packages from, with the token its user keeps for it | [SnapFire Registry](registry/README.md) |
 | ESLint's rules over TypeScript, Vue, Svelte, Markdown and Tera | [snapfire_lint](lint/README.md), which `fsr lint` runs |
 | Tailwind CSS v4 built in Rust | [snapfire_tailwind](tailwind/README.md) |
 | JavaScript regular expressions on a server, with JavaScript's meaning and a bound on what one search costs | [snapfire_regex](regex/README.md), which FSR's server runs |
