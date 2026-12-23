@@ -83,6 +83,18 @@ pub fn prepare(app: &Path, browser_files: &[String], compositions: &[String], lo
       }
     }
   }
+  let mut specs = Vec::new();
+  if app.join("tests").is_dir() {
+    discover(&app, &app.join("tests"), &mut specs)?;
+  }
+  for spec in &specs {
+    let Ok(rel) = spec.strip_prefix(&app) else { continue };
+    for file in local_closure(&app, &rel.to_string_lossy().replace('\\', "/")) {
+      if !roots.contains(&file) {
+        roots.push(file);
+      }
+    }
+  }
   write_config(&app, &layout, &test_dir, &roots, generated)?;
   compile(&app, &test_dir, &bundle, plugins)?;
 
@@ -426,6 +438,68 @@ fn spec_patterns(app: &Path) -> Result<Vec<&'static str>, BuildError> {
   }
   let holds = |suffix: &str| files.iter().any(|file| file.to_string_lossy().ends_with(suffix));
   Ok([(".spec.tsx", "tests/**/*.spec.tsx"), (".spec.ts", "tests/**/*.spec.ts")].into_iter().filter(|(suffix, _)| holds(suffix)).map(|(_, pattern)| pattern).collect())
+}
+
+/// The application's own modules `file` imports, followed through what each of them imports, relative to the app: an alias such as `@src/` or a relative path that names a file under it. `file` itself, a spec and anything under `generated/` are left out, since the spec compile includes them already.
+fn local_closure(app: &Path, file: &str) -> Vec<String> {
+  const EXTENSIONS: &[&str] = &["ts", "tsx", "js", "jsx", "mts", "mjs"];
+  let resolve = |from: &str, specifier: &str| -> Option<String> {
+    let joined = match snapfire_fsr_lower::ALIASES.iter().find(|(alias, _)| specifier.starts_with(alias)) {
+      Some((alias, dir)) => format!("{dir}{}", &specifier[alias.len()..]),
+      None if specifier.starts_with("./") || specifier.starts_with("../") => {
+        let dir = from.rsplit_once('/').map_or("", |(dir, _)| dir);
+        if dir.is_empty() { specifier.to_owned() } else { format!("{dir}/{specifier}") }
+      }
+      None => return None,
+    };
+    let mut parts: Vec<&str> = Vec::new();
+    for part in joined.split('/') {
+      match part {
+        "" | "." => {}
+        ".." => {
+          parts.pop()?;
+        }
+        part => parts.push(part),
+      }
+    }
+    let base = parts.join("/");
+    let stem = [".js", ".jsx", ".mjs"].iter().find_map(|ext| base.strip_suffix(ext)).unwrap_or(&base).to_owned();
+    let mut candidates = vec![base.clone()];
+    candidates.extend(EXTENSIONS.iter().map(|ext| format!("{stem}.{ext}")));
+    candidates.extend(EXTENSIONS.iter().map(|ext| format!("{base}/index.{ext}")));
+    candidates.into_iter().find(|candidate| app.join(candidate).is_file() && EXTENSIONS.iter().any(|ext| candidate.ends_with(&format!(".{ext}"))))
+  };
+  let mut out: Vec<String> = Vec::new();
+  let mut queue = vec![file.to_owned()];
+  while let Some(next) = queue.pop() {
+    let Ok(text) = std::fs::read_to_string(app.join(&next)) else { continue };
+    for specifier in quoted_imports(&text) {
+      let Some(found) = resolve(&next, &specifier) else { continue };
+      if found == file || found.starts_with("generated/") || found.ends_with(".spec.ts") || found.ends_with(".spec.tsx") || out.contains(&found) {
+        continue;
+      }
+      out.push(found.clone());
+      queue.push(found);
+    }
+  }
+  out.sort();
+  out
+}
+
+/// Each quoted specifier that follows `from`, `import` or `import(`.
+fn quoted_imports(text: &str) -> Vec<String> {
+  let mut out = Vec::new();
+  let mut rest = text;
+  while let Some(at) = rest.find(['"', '\'']) {
+    let quote = rest.as_bytes()[at] as char;
+    let before = rest[..at].trim_end();
+    let Some(end) = rest[at + 1..].find(quote) else { break };
+    if before.ends_with("from") || before.ends_with("import") || before.ends_with("import(") {
+      out.push(rest[at + 1..at + 1 + end].to_owned());
+    }
+    rest = &rest[at + end + 2..];
+  }
+  out
 }
 
 fn indent(text: &str) -> String {

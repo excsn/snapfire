@@ -841,3 +841,24 @@ test("constraint validation stops a submit as a browser's does", () => {
   assert_eq!((failed, passed), (0, 1), "{summary}");
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
+
+/// GAPS 9.98.
+#[test]
+fn a_spec_tests_a_helper_only_a_loader_imports() {
+  let spec = r#"import { expect, test } from "@snapfire/fsr/client/testing";
+import { minutes } from "@src/duration";
+
+test("the helper runs in the spec", () => {
+  expect(minutes("1h 30m")).toEqual(90);
+});
+"#;
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page({ total }: { total: number }) {\n  return <p>{total}</p>;\n}\n"),
+    ("routes/page.loader.ts", "import { minutes } from \"@src/duration\";\n\nexport async function load() {\n  return { total: minutes(\"2h\") };\n}\n"),
+    ("src/duration.ts", "export function minutes(text: string): number {\n  let total = 0;\n  for (const part of text.split(\" \")) {\n    const n = Number(part.slice(0, -1));\n    total += part.endsWith(\"h\") ? n * 60 : n;\n  }\n  return total;\n}\n"),
+    ("tests/duration.spec.ts", spec),
+  ]);
+  let (failed, passed, summary) = run_within_a_minute(&dir);
+  assert_eq!((failed, passed), (0, 1), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
