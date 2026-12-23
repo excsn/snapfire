@@ -618,3 +618,60 @@ fn a_component_a_test_rendered_is_unmounted_after_it_so_its_effects_clean_up_bef
   assert_eq!((summary.passed, summary.failed), (2, 0), "{report}");
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
+
+/// `fsr test` over the app at `dir` on a thread, with a minute to answer: failed, passed and the summary.
+fn run_within_a_minute(dir: &std::path::Path) -> (usize, usize, String) {
+  let (done, finished) = std::sync::mpsc::channel();
+  let spec = dir.to_path_buf();
+  std::thread::spawn(move || done.send(test::run(&spec, &Options::beside(&spec), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).map(|s| (s.failed, s.passed, s.to_string()))));
+  finished.recv_timeout(std::time::Duration::from_secs(60)).expect("the run answers within a minute").unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// DEFECTS 1.318.
+#[test]
+fn a_select_answers_its_selected_options_and_takes_a_choice_made_with_the_option_constructor() {
+  let spec = r#"import { expect, test } from "@snapfire/fsr/client/testing";
+
+test("selectedOptions and new Option behave as in a browser", () => {
+  const many = document.createElement("select");
+  many.multiple = true;
+  many.append(new Option("Red", "r"), new Option("Green", "g", true, true), new Option("Blue", "b", false, true));
+  document.body.append(many);
+  expect([...many.selectedOptions].map((o) => o.value)).toEqual(["g", "b"]);
+  const one = document.createElement("select");
+  one.append(new Option("One", "1"), new Option("Two", "2"));
+  document.body.append(one);
+  expect([...one.selectedOptions].map((o) => o.value), "a single select with none marked answers its first option").toEqual(["1"]);
+  one.value = "2";
+  expect([...one.selectedOptions].map((o) => o.value)).toEqual(["2"]);
+  const plain = new Option("Label only");
+  expect([plain.tagName, plain.text, plain.value, plain.selected]).toEqual(["OPTION", "Label only", "Label only", false]);
+  expect(plain instanceof HTMLOptionElement).toBeTruthy();
+});
+"#;
+  let dir = app(&[("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"), ("tests/select.spec.ts", spec)]);
+  let (failed, passed, summary) = run_within_a_minute(&dir);
+  assert_eq!((failed, passed), (0, 1), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
+/// DEFECTS 1.318, the part RedAlert's sub-agent reported and nobody reproduced.
+#[test]
+fn a_form_element_is_an_html_form_element() {
+  let spec = r#"import { expect, test } from "@snapfire/fsr/client/testing";
+
+test("a form is an HTMLFormElement", () => {
+  const form = document.createElement("form");
+  document.body.innerHTML = "<form id=\"parsed\"></form>";
+  expect(typeof HTMLFormElement).toEqual("function");
+  expect(typeof form.requestSubmit, "a form has a form's members").toEqual("function");
+  expect(form instanceof HTMLFormElement).toBeTruthy();
+  expect(document.getElementById("parsed") instanceof HTMLFormElement).toBeTruthy();
+  expect(document.createElement("div") instanceof HTMLFormElement).toBeFalsy();
+});
+"#;
+  let dir = app(&[("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"), ("tests/form.spec.ts", spec)]);
+  let (failed, passed, summary) = run_within_a_minute(&dir);
+  assert_eq!((failed, passed), (0, 1), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}

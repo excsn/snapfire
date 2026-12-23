@@ -805,6 +805,29 @@ if (globalThis.HTMLOptionElement) {
     },
   });
 }
+if (globalThis.HTMLOptionElement && !Object.getOwnPropertyDescriptor(globalThis.HTMLOptionElement.prototype, "text")) {
+  Object.defineProperty(globalThis.HTMLOptionElement.prototype, "text", {
+    configurable: true,
+    get() {
+      return (this.textContent ?? "").replace(/[ \t\n\f\r]+/g, " ").trim();
+    },
+    set(text) {
+      this.textContent = String(text);
+    },
+  });
+}
+// linkedom has no `Option`. A browser's makes an option element with the
+// text, the value and the `selected` attribute it is given.
+if (typeof globalThis.Option !== "function" && globalThis.HTMLOptionElement) {
+  globalThis.Option = function Option(text = "", value, defaultSelected = false, selected = false) {
+    const option = document.createElement("option");
+    if (text !== "") option.textContent = String(text);
+    if (value !== undefined) option.setAttribute("value", String(value));
+    if (defaultSelected || selected) option.setAttribute("selected", "");
+    return option;
+  };
+  globalThis.Option.prototype = globalThis.HTMLOptionElement.prototype;
+}
 if (globalThis.HTMLSelectElement) {
   const proto = globalThis.HTMLSelectElement.prototype;
   const chosen = (select) => {
@@ -832,6 +855,14 @@ if (globalThis.HTMLSelectElement) {
         }
         found = found || take;
       }
+    },
+  });
+  Object.defineProperty(proto, "selectedOptions", {
+    configurable: true,
+    get() {
+      if (this.multiple) return [...this.options].filter((option) => option.selected);
+      const option = chosen(this);
+      return option ? [option] : [];
     },
   });
   Object.defineProperty(proto, "selectedIndex", {
@@ -906,10 +937,20 @@ if (globalThis.HTMLInputElement && !("checked" in globalThis.HTMLInputElement.pr
     },
   });
 }
+// linkedom never registers its HTMLFormElement for the `form` tag, so a form
+// is a plain HTMLElement. The class answers `instanceof` for every element
+// whose tag is `form`, and a form's members go on HTMLElement for a form only.
+if (globalThis.HTMLFormElement) {
+  Object.defineProperty(globalThis.HTMLFormElement, Symbol.hasInstance, {
+    configurable: true,
+    value: (value) => value instanceof globalThis.HTMLElement && value.tagName === "FORM",
+  });
+}
 // linkedom's form has no `requestSubmit`. A browser's fires a cancelable
 // `submit` naming the submitter.
-if (globalThis.HTMLFormElement && typeof globalThis.HTMLFormElement.prototype.requestSubmit !== "function") {
-  globalThis.HTMLFormElement.prototype.requestSubmit = function (submitter) {
+if (typeof globalThis.HTMLElement.prototype.requestSubmit !== "function") {
+  globalThis.HTMLElement.prototype.requestSubmit = function (submitter) {
+    if (this.tagName !== "FORM") throw new TypeError("requestSubmit is a form's");
     const event = new Event("submit", { bubbles: true, cancelable: true });
     Object.defineProperty(event, "submitter", { value: submitter ?? null, configurable: true });
     this.dispatchEvent(event);
