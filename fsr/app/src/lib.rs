@@ -608,6 +608,7 @@ impl App {
   /// a number is declared is a mismatch rather than a spelling.
   pub fn conform_text_input(&self, id: &str, input: &mut snapfire_fsr_core::Value) {
     let (Some(name), Some(contract)) = (self.declared_inputs.get(id), self.contract.as_ref()) else {
+      snapfire_fsr_service::last_of_each_repeated(input);
       return;
     };
     contract.conform_text(&Type::Named(name.clone()), input);
@@ -1680,13 +1681,13 @@ fn classify(body: &snapfire_fsr_ir::Body, meta: Option<&snapfire_fsr_ir::Body>, 
 }
 
 /// `Static::Dynamic` when a page or layout on the plan reads its
-/// `csrf_token`, `csp_nonce` or `action_failure` prop, `Anonymous` when one reads its `identity` prop and
+/// `csrf_token`, `csp_nonce`, `action_failure` or `action_notice` prop, `Anonymous` when one reads its `identity` prop and
 /// none the token, `Fixed` when none reads either.
 fn plan_reads_request_props(plan: &snapfire_fsr_core::PlanNode, components: &[(String, Component)]) -> Static {
   let module = plan.module.to_string();
   let mut class = Static::Fixed;
   for (_, component) in components.iter().filter(|(name, _)| *name == module) {
-    if component.reads_prop("csrf_token") || component.reads_prop("csp_nonce") || component.reads_prop("action_failure") {
+    if component.reads_prop("csrf_token") || component.reads_prop("csp_nonce") || component.reads_prop("action_failure") || component.reads_prop("action_notice") {
       class = Static::Dynamic;
     } else if component.reads_prop("identity") {
       class = class.max(Static::Anonymous);
@@ -1715,20 +1716,23 @@ fn subtree_reads(node: &snapfire_fsr_core::PlanNode, source_class: &dyn Fn(&Stri
   let mut csrf = false;
   let mut nonce;
   let mut failure;
+  let mut notice;
   match components.iter().find(|(name, _)| *name == module) {
     None => {
       class = Static::Dynamic;
       csrf = true;
       nonce = true;
       failure = true;
+      notice = true;
     }
     Some((_, component)) => {
       nonce = component.reads_prop("csp_nonce");
       failure = component.reads_prop("action_failure");
+      notice = component.reads_prop("action_notice");
       if component.reads_prop("csrf_token") {
         class = Static::Dynamic;
         csrf = true;
-      } else if nonce || failure {
+      } else if nonce || failure || notice {
         class = Static::Dynamic;
       } else if component.reads_prop("identity") {
         class = class.max(Static::Anonymous);
@@ -1747,10 +1751,11 @@ fn subtree_reads(node: &snapfire_fsr_core::PlanNode, source_class: &dyn Fn(&Stri
     csrf = csrf || below.csrf;
     nonce = nonce || below.nonce;
     failure = failure || below.failure;
+    notice = notice || below.notice;
   }
   keys.sort();
   keys.dedup();
-  let out = SubtreeReads::default().class(class).store_keys(keys).path(path).csrf(csrf).nonce(nonce).failure(failure);
+  let out = SubtreeReads::default().class(class).store_keys(keys).path(path).csrf(csrf).nonce(nonce).failure(failure).notice(notice);
   reads.insert(subtree_shape(node), out.clone());
   out
 }

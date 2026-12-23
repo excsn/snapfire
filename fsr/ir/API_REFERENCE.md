@@ -814,6 +814,7 @@ The handler a step runs. Root re-export. `Debug`, `Clone`, `PartialEq`, `Eq`, `#
 * `handler_token(value: &Value) -> Option<&str>`: a handler reference's token. `None` for any other value.
 * `handler_ref(token: &str) -> Option<HandlerRef>`: the handler a token names. `None` for `BROWSER_HANDLER`.
 * `pub use snapfire_fsr_core::value::typed`: the tags `$t` names.
+* `pub use snapfire_fsr_runtime::NOTICE_KEY`: the session key a lowered `notice` writes.
 
 ### Markup marks
 

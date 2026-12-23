@@ -911,8 +911,8 @@ fn an_action_imports_redirect_from_the_module_it_imports_action_from() {
   ]);
   let built = build(&dir, &Options::default()).unwrap();
   let fsr = &built.files.iter().find(|(name, _)| name == "generated/host.ts").unwrap().1;
-  assert!(fsr.contains("import { action as declare, after, fail, redirect, taint } from \"@snapfire/fsr/authoring\";"), "{fsr}");
-  assert!(fsr.contains("\nexport { after, fail, redirect, taint };\n"), "{fsr}");
+  assert!(fsr.contains("import { action as declare, after, fail, notice, redirect, taint } from \"@snapfire/fsr/authoring\";"), "{fsr}");
+  assert!(fsr.contains("\nexport { after, fail, notice, redirect, taint };\n"), "{fsr}");
 }
 
 #[test]
@@ -927,7 +927,7 @@ fn a_page_and_a_layout_props_type_carries_what_the_host_gives_every_page() {
   let built = build(&dir, &Options::default()).unwrap();
   let client = &built.files.iter().find(|(name, _)| name == "generated/client.ts").unwrap().1;
   assert!(
-    client.contains("export interface HostProps {\n  params?: Record<string, string>;\n  locale?: string;\n  identity?: { subject: string; claims: Record<string, unknown> };\n  csrf_token?: string;\n  csp_nonce?: string;\n  action_failure?: { kind: string; message: string };\n}\n"),
+    client.contains("export interface HostProps {\n  params?: Record<string, string>;\n  locale?: string;\n  identity?: { subject: string; claims: Record<string, unknown> };\n  csrf_token?: string;\n  csp_nonce?: string;\n  action_failure?: { kind: string; message: string; fields?: Record<string, string | string[]> };\n  action_notice?: string;\n}\n"),
     "{client}"
   );
   assert!(client.contains("export type PostsIdProps = Loaded<typeof import(\"../routes/posts/[id]/page.loader\"), \"load\"> & HostProps;"), "{client}");

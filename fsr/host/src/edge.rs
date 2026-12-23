@@ -940,7 +940,7 @@ impl Host {
             &serde_json::json!({ "kind": "invalid", "message": "an action takes application/json or a form with its _csrf token" }),
           );
         }
-        let input = if is_form {
+        let (input, posted) = if is_form {
           let (fields, token) = match form_input(req.body(), multipart.as_deref(), self.max_upload).await {
             Ok(read) => read,
             Err((status, answer)) => return json_response(status, &answer),
@@ -948,12 +948,13 @@ impl Host {
           if !self.token_holds(opened, &token).await {
             return text_response(StatusCode::FORBIDDEN, "csrf verification failed".to_owned());
           }
+          let posted = typed_back(&fields);
           let mut input = Value::Map(fields);
           t.app.conform_text_input(id, &mut input);
-          input
+          (input, posted)
         } else {
           match action_input(req.body()) {
-            Ok(value) => value,
+            Ok(value) => (value, ValueMap::default()),
             Err((status, answer)) => return json_response(status, &answer),
           }
         };
@@ -986,6 +987,7 @@ impl Host {
             let mut failure = snapfire_fsr_core::Fields::default();
             failure.insert("kind".to_owned(), Value::str(e.kind.as_str()));
             failure.insert("message".to_owned(), Value::str(e.message.clone()));
+            failure.insert("fields".to_owned(), Value::Map(posted));
             opened.cell.insert(snapfire_fsr_runtime::FAILURE_KEY, Value::Map(failure.into()));
             let back = req
               .headers()

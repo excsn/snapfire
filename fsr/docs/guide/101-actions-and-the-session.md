@@ -72,6 +72,56 @@ export const deletePost = action<{ id: string }>(async ({ input, services }) => 
 
 A form post is answered with a 303 to that path instead of back to the page that posted. A call from `actions` navigates there instead of refreshing. `redirect` ends the body where it stands and makes a `Response`, which `return redirect(to)` hands back the same way; an action or a route handler holds one, middleware answers `Response.redirect(to)` and a loader cannot send a visitor away. The path must be on this origin. Anything else, `https://elsewhere/` or `//elsewhere/`, fails the action as `invalid`, so a `?next=` the request carries cannot become an open redirect.
 
+## A form that works without a script
+
+A page whose form posts natively still works with scripts off. The action reads the fields against its input type. Three things come back to the page through props.
+
+```ts
+// schemas/inputs.ts
+export interface RuleInput {
+  name: string;
+  channels: string[];
+}
+```
+
+```ts
+// routes/rules/actions.ts
+import { action, fail, notice, redirect } from "@snapfire/fsr/host";
+import type { ActionCtx } from "@snapfire/fsr/host";
+import type { RuleInput } from "@schemas/inputs";
+
+export const add = action(async ({ input, services }: ActionCtx<RuleInput>) => {
+  if (input.channels.length === 0) fail("invalid", "pick at least one channel");
+  await services.rules.add({ name: input.name, channels: input.channels });
+  notice(`The rule ${input.name} was added`);
+  redirect("/rules");
+});
+```
+
+```tsx
+// routes/rules/page.tsx
+export default function Rules({ csrf_token, action_failure, action_notice }: RulesProps) {
+  const typed = action_failure?.fields?.name;
+  return (
+    <form method="post" action="/_sf/action/rules.add">
+      {action_notice ? <p className="notice">{action_notice}</p> : null}
+      {action_failure ? <p className="failure">{action_failure.message}</p> : null}
+      <input type="hidden" name="_csrf" value={csrf_token ?? ""} />
+      <input name="name" defaultValue={typeof typed === "string" ? typed : ""} />
+      <label><input type="checkbox" name="channels" value="email" /> Email</label>
+      <label><input type="checkbox" name="channels" value="sms" /> SMS</label>
+      <button>Add</button>
+    </form>
+  );
+}
+```
+
+`channels` is posted once per checked box. Because `RuleInput` declares it `string[]`, the action gets every value. One checked box is a list of one. A field declared as text keeps the last value posted under its name.
+
+When the guard fails, the visitor is sent back to the page. `action_failure.fields` holds the text fields as they were posted, so the name they typed is drawn again. `_csrf` and files are left out.
+
+When the action succeeds, `notice` leaves its message for the next render as `action_notice`. Both props are taken by the render that shows them, so a reload shows neither again.
+
 ## File uploads
 
 An action posted as `multipart/form-data` receives the parts as its input: one with no filename is a text field, coerced against the schema exactly as a urlencoded field is; one with a filename is an `Upload`.

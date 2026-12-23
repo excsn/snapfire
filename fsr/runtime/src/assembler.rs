@@ -869,10 +869,10 @@ impl Session {
   }
 
   /// Whether this request carries a value made for it alone that the subtree
-  /// renders: the policy's nonce or the failure of the post that sent the
-  /// visitor here. No other request may be served that render.
+  /// renders: the policy's nonce, the failure of the post that sent the
+  /// visitor here or its notice. No other request may be served that render.
   fn carries_one_off(&self, reads: Option<&SubtreeReads>) -> bool {
-    (self.ctx.csp_nonce.is_some() && reads.is_none_or(|r| r.nonce)) || (self.ctx.failure.is_some() && reads.is_none_or(|r| r.failure))
+    (self.ctx.csp_nonce.is_some() && reads.is_none_or(|r| r.nonce)) || (self.ctx.failure.is_some() && reads.is_none_or(|r| r.failure)) || (self.ctx.notice.is_some() && reads.is_none_or(|r| r.notice))
   }
 
   /// The memo key of a subtree: its plan key, the parameters, what it reads
@@ -980,6 +980,9 @@ impl Session {
     if class == Static::Dynamic {
       if let Some(failure) = &self.ctx.failure {
         props.insert("action_failure".to_owned(), failure.clone());
+      }
+      if let Some(notice) = &self.ctx.notice {
+        props.insert("action_notice".to_owned(), notice.clone());
       }
     }
   }

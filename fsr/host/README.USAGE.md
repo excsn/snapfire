@@ -617,6 +617,12 @@ The action route takes a form as well as a fetch. A `POST` with a form-encoded b
 
 A field of a type the encoding cannot spell is the one thing to know: `port` above arrives as the number the action declares, an unchecked checkbox posts nothing at all rather than `false`, so declare such a field optional; an empty text input against an optional field is absent rather than an empty string.
 
+A name posted more than once, such as a group of checkboxes that share one, reaches a field the input type declares as a list as every value in order. A single checked box is a list of one. A field declared as text keeps the last value. So does every field of an action that declares no input type.
+
+A failure sent back carries the text fields as they were posted, under `action_failure.fields`, so the page can draw the form again as it was typed. `_csrf` and files are left out. The fields wait on the session with the failure for that one render, which holds a password typed into a failed form there too until the page renders.
+
+An action that succeeds can leave a line for the page the visitor lands on with `notice(message)` from `@snapfire/fsr/host`. It reaches the next render as the `action_notice` prop and is taken the same way, so a reload does not show it again.
+
 A route handler takes a form on the same terms: a urlencoded body has its `_csrf` verified the same way and its fields read against the handler's declared input type, since the encoding carries text and nothing else. What comes back is the handler's value as JSON rather than a redirect, because that is what a handler answers.
 
 A payload request may name the encoding it wants with `enc`; `json` is the one that exists and anything else is 406.

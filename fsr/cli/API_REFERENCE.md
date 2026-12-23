@@ -887,7 +887,7 @@ The locale data a build writes for the host.
 * `host.ts` declares `Theme` as the union of the named themes (`never` with none), `Scheme` as `"light" | "dark"`, `RouteTheme { name: Theme | null; forced: boolean }`, `ThemeCtx extends Ctx` with `theme: RouteTheme` and `ThemeChoice { name?: Theme | null; scheme?: Scheme | null }`.
 * A loader module's exported `meta` lowers into the source row's `meta`. Its exported `store` lowers into the row's `store`.
 * `generated/client.ts` imports `action as call` from `@snapfire/fsr/client` and prints every contract type in client flavour.
-* `client.ts` declares `HostProps` with `params`, `locale`, `identity`, `csrf_token`, `csp_nonce` and `action_failure`.
+* `client.ts` declares `HostProps` with `params`, `locale`, `identity`, `csrf_token`, `csp_nonce`, `action_failure` (`kind`, `message` and the `fields` a failed form posted) and `action_notice`.
 * `client.ts` declares one `export type <Id>Props` per route and layout, from `infer::Inferer::returns` over its loader (`{}` without one) intersected with `HostProps`. The root layout's is `LayoutProps` and `routes/account/layout.tsx`'s is `AccountLayoutProps`.
 * `client.ts` exports `actions`, nested by the dots of each action id, each `call("<id>") as unknown as (input: <Input>) => Promise<<returns>>`.
 * `generated/islands.ts` exports `registerIslands()`, one `registerDeferredIsland` call per module. It imports no adapter directly.

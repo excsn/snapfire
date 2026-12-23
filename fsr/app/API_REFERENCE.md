@@ -73,7 +73,7 @@ Methods:
   * A plan naming a `react`, `vue` or `svelte` major the renderer has no rules for is `BindError::React`, `Vue` or `Svelte`.
   * A lowered source's `meta` is registered as an `IrMeta` under the source id. Its `paths` is registered as an `IrPaths` under every route pattern whose plan names the source. Both apply only when the source binds as lowered.
 * `pub async fn invalidate(&self, plan_key: &str) -> usize`: drops every cached subtree under the plan `cache_key` and returns how many.
-* `pub fn conform_text_input(&self, id: &str, input: &mut Value)`: reads the input of the action or handler `id` against its declared type, for an encoding that carries strings only.
+* `pub fn conform_text_input(&self, id: &str, input: &mut Value)`: reads the input of the action or handler `id` against its declared type, for an encoding that carries strings only. With no declared type, a field posted more than once keeps its last value.
   * Does nothing when `id` has no declared input or there is no contract.
   * A value that arrived typed must not be passed through it.
 * `pub fn lowered_handler(&self, body: impl Into<snapfire_fsr_ir::PreparedBody>) -> Arc<dyn ActionHandler>`: `body` as a handler on this application's constants, extensions and catalogs, every mounted site's included. It runs compiled when one of the builder's compiled bodies was written from its plan.
@@ -190,8 +190,8 @@ Building:
   * A lowered `paths` that reads the request is `PathsReadRequest`. One on a route with no parameter is `PathsWithoutParameter`. One that no route names is `PathsOffRoute`.
   * A lowered action or handler with an input type checks the value against the contract before its body runs and fails as `Invalid`.
   * `Runtime::reads` gets one `SubtreeReads` per subtree of every route, intercept and not-found plan, keyed by `subtree_shape`.
-  * A node's class is its source's (`Dynamic` for a Rust source, `Fixed` for none) joined with what its lowered component reads of the `identity`, `csrf_token`, `csp_nonce` and `action_failure` props.
-  * A module the app cannot see into is `Dynamic` and counts as reading the token, the nonce and the failure.
+  * A node's class is its source's (`Dynamic` for a Rust source, `Fixed` for none) joined with what its lowered component reads of the `identity`, `csrf_token`, `csp_nonce`, `action_failure` and `action_notice` props.
+  * A module the app cannot see into is `Dynamic` and counts as reading the token, the nonce, the failure and the notice.
   * A subtree's class is the most any node in it reads. Its store keys are those read by each node's component and every component it places, transitively.
 
 ### `middleware_from`

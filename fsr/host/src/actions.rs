@@ -236,7 +236,7 @@ pub(crate) async fn multipart_params(body: &[u8], boundary: &str, max_upload: us
     match filename {
       None => {
         let text = String::from_utf8_lossy(&bytes).into_owned();
-        fields.insert(name, Value::str(text));
+        gather(&mut fields, name, Value::str(text));
       }
       Some(filename) => {
         if max_upload > 0 && bytes.len() > max_upload {
@@ -250,7 +250,7 @@ pub(crate) async fn multipart_params(body: &[u8], boundary: &str, max_upload: us
         upload.insert("content_type".to_owned(), Value::str(content_type.unwrap_or_else(|| "application/octet-stream".to_owned())));
         upload.insert("size".to_owned(), Value::Int(bytes.len() as i128));
         upload.insert("bytes".to_owned(), Value::Bytes(bytes.to_vec()));
-        fields.insert(name, Value::Map(upload));
+        gather(&mut fields, name, Value::Map(upload));
       }
     }
   }
@@ -258,8 +258,37 @@ pub(crate) async fn multipart_params(body: &[u8], boundary: &str, max_upload: us
 }
 
 pub(crate) fn form_params(body: &[u8]) -> ValueMap {
-  form_urlencoded::parse(body)
-    .map(|(k, v)| (k.into_owned(), Value::str(v.into_owned())))
+  let mut fields = ValueMap::default();
+  for (name, value) in form_urlencoded::parse(body) {
+    gather(&mut fields, name.into_owned(), Value::str(value.into_owned()));
+  }
+  fields
+}
+
+/// Puts `value` under `name`, beside what is already there: a name posted more than once holds every value in order, which the action's declared type then reads.
+fn gather(fields: &mut ValueMap, name: String, value: Value) {
+  match fields.get_mut(&name) {
+    None => {
+      fields.insert(name, value);
+    }
+    Some(Value::Seq(held)) => held.extend([value]),
+    Some(held) => {
+      let first = std::mem::replace(held, Value::Null);
+      *held = Value::seq(vec![first, value]);
+    }
+  }
+}
+
+/// The fields of a form a failed post gives back to the page it is sent back to: each text field as it was typed, a name posted more than once as every value. A file is not given back.
+pub fn typed_back(fields: &ValueMap) -> ValueMap {
+  fields
+    .iter()
+    .filter(|(_, value)| match value {
+      Value::Str(_) => true,
+      Value::Seq(items) => items.iter().all(|item| matches!(item, Value::Str(_))),
+      _ => false,
+    })
+    .map(|(name, value)| (name.clone(), value.clone()))
     .collect()
 }
 
@@ -503,6 +532,26 @@ impl Host {
       },
       Some(Err(message)) => Err(ActionError::new(snapfire_fsr_runtime::FailureKind::Internal, message)),
     }
+  }
+}
+
+#[cfg(test)]
+mod repeated {
+  use super::*;
+
+  fn read(body: &str, boundary: Option<&str>) -> ValueMap {
+    futures::executor::block_on(form_input(body.as_bytes(), boundary, 0)).map(|(fields, _)| fields).unwrap_or_else(|(status, json)| panic!("{status}: {json}"))
+  }
+
+  /// REQUESTS 11.127.
+  #[test]
+  fn a_name_posted_more_than_once_is_read_as_every_value_in_order() {
+    let urlencoded = read("_csrf=t&id=1&id=2&id=3&name=x", None);
+    assert_eq!(urlencoded["id"], Value::seq(vec![Value::str("1"), Value::str("2"), Value::str("3")]));
+    assert_eq!(urlencoded["name"], Value::str("x"), "a name posted once stays one value");
+    let multipart = read("--b\r\ncontent-disposition: form-data; name=\"id\"\r\n\r\n1\r\n--b\r\ncontent-disposition: form-data; name=\"id\"\r\n\r\n2\r\n--b\r\ncontent-disposition: form-data; name=\"name\"\r\n\r\nx\r\n--b--\r\n", Some("b"));
+    assert_eq!(multipart["id"], Value::seq(vec![Value::str("1"), Value::str("2")]));
+    assert_eq!(multipart["name"], Value::str("x"));
   }
 }
 

@@ -32,3 +32,4 @@ pub use prepared::PreparedBody;
 pub use render::{Frameworks, HandlerRef, ReactMajor, SvelteMajor, VueMajor};
 pub use snapfire_fsr_core::{is_place_name, on_a_parse_stack, on_enough_stack, Place};
 pub use snapfire_fsr_core::ext::{FETCH_METHOD, FETCH_SERVICE};
+pub use snapfire_fsr_runtime::NOTICE_KEY;

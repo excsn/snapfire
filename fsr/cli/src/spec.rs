@@ -1111,7 +1111,7 @@ impl FetchHooks {
     let action = path.strip_prefix("/_sf/action/").map(snapfire_fsr_host::percent_decoded);
     let Some(id) = action.filter(|_| method == "POST") else {
       if let Some(found) = self.handlers.1.match_request(&method, &path) {
-        return self.handler(found.id, found.params, query, body, is_form(&headers)).await;
+        return self.handler(found.id, found.params, query, body, &headers).await;
       }
       let allowed = self.handlers.1.allowed(&path);
       if !allowed.is_empty() {
@@ -1126,9 +1126,13 @@ impl FetchHooks {
     let multipart = snapfire_fsr_host::multipart_boundary(&header_map);
     let form = multipart.is_some() || is_form(&headers);
     let answers_json = snapfire_fsr_host::wants_json(&header_map);
+    let mut posted = ValueMap::default();
     let input = if form {
       match snapfire_fsr_host::form_input(body.as_deref().unwrap_or("").as_bytes(), multipart.as_deref(), 0).await {
-        Ok((fields, _)) => Value::Map(fields),
+        Ok((fields, _)) => {
+          posted = snapfire_fsr_host::typed_back(&fields);
+          Value::Map(fields)
+        }
         Err((status, answer)) => return json_response(status.as_u16(), answer),
       }
     } else {
@@ -1155,6 +1159,7 @@ impl FetchHooks {
         let mut failure = ValueMap::default();
         failure.insert("kind".to_owned(), Value::str(failed.kind));
         failure.insert("message".to_owned(), Value::str(failed.message));
+        failure.insert("fields".to_owned(), Value::Map(posted));
         mock.ctx.session.insert(snapfire_fsr_runtime::FAILURE_KEY, Value::Map(failure));
         see_other(&back_to(&headers, &query))
       }
@@ -1172,15 +1177,19 @@ impl FetchHooks {
     let Some(mock) = self.current_ctx.clone() else {
       return Err(ActionFailed::new(500, "internal", "no current ctx".to_owned()));
     };
-    if let Some(name) = input_type {
-      let ty = Type::Named(name);
-      match form {
-        true => self.contract.conform_text(&ty, &mut input),
-        false => self.contract.conform(&ty, &mut input),
+    match input_type {
+      Some(name) => {
+        let ty = Type::Named(name);
+        match form {
+          true => self.contract.conform_text(&ty, &mut input),
+          false => self.contract.conform(&ty, &mut input),
+        }
+        if let Err(e) = self.contract.check_value(&ty, &input, "input") {
+          return Err(ActionFailed::new(400, "invalid", e.to_string()));
+        }
       }
-      if let Err(e) = self.contract.check_value(&ty, &input, "input") {
-        return Err(ActionFailed::new(400, "invalid", e.to_string()));
-      }
+      None if form => snapfire_fsr_service::last_of_each_repeated(&mut input),
+      None => {}
     }
     let ran = self.interpreter.run(&body_ir, &mock.ctx, Some(input)).await;
     for work in mock.ctx.after.take() {
@@ -1216,23 +1225,22 @@ impl FetchHooks {
   }
 
   /// A lowered handler run under the current ctx with the matched params, the
-  /// URL's query and the request body as its input. `form` says the body was
-  /// urlencoded, whose values are all text.
-  async fn handler(&self, id: String, params: Params, query: String, body: Option<String>, form: bool) -> FetchResponse {
+  /// URL's query and the request body as its input, a form body read as the
+  /// host reads it.
+  async fn handler(&self, id: String, params: Params, query: String, body: Option<String>, headers: &[(String, String)]) -> FetchResponse {
     let Some((input_type, body_ir)) = self.handlers.0.get(&id).cloned() else {
       return json_response(501, serde_json::json!({ "kind": "internal", "message": format!("`{id}` is not a lowered handler") }));
     };
     let Some(mock) = self.current_ctx.clone() else {
       return json_response(500, serde_json::json!({ "kind": "internal", "message": "no current ctx" }));
     };
+    let multipart = snapfire_fsr_host::multipart_boundary(&header_map(headers));
+    let form = multipart.is_some() || is_form(headers);
     let mut input = if form {
-      let mut fields = ValueMap::default();
-      for (key, value) in parse_query(body.as_deref().unwrap_or("")) {
-        if key != "_csrf" {
-          fields.insert(key, Value::str(value));
-        }
+      match snapfire_fsr_host::form_input(body.as_deref().unwrap_or("").as_bytes(), multipart.as_deref(), 0).await {
+        Ok((fields, _)) => Value::Map(fields),
+        Err((status, answer)) => return json_response(status.as_u16(), answer),
       }
-      Value::Map(fields)
     } else {
       match body.as_deref().filter(|b| !b.is_empty()).map(serde_json::from_str::<serde_json::Value>) {
         Some(Ok(json)) => snapfire_fsr_core::json::to_value(&json),
@@ -1240,15 +1248,19 @@ impl FetchHooks {
         None => Value::Null,
       }
     };
-    if let Some(name) = input_type {
-      let ty = Type::Named(name);
-      match form {
-        true => self.contract.conform_text(&ty, &mut input),
-        false => self.contract.conform(&ty, &mut input),
+    match input_type {
+      Some(name) => {
+        let ty = Type::Named(name);
+        match form {
+          true => self.contract.conform_text(&ty, &mut input),
+          false => self.contract.conform(&ty, &mut input),
+        }
+        if let Err(e) = self.contract.check_value(&ty, &input, "input") {
+          return json_response(400, serde_json::json!({ "kind": "invalid", "message": e.to_string() }));
+        }
       }
-      if let Err(e) = self.contract.check_value(&ty, &input, "input") {
-        return json_response(400, serde_json::json!({ "kind": "invalid", "message": e.to_string() }));
-      }
+      None if form => snapfire_fsr_service::last_of_each_repeated(&mut input),
+      None => {}
     }
     let mut ctx = mock.ctx.clone();
     ctx.params = params;

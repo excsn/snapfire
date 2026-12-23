@@ -38,6 +38,8 @@ struct SessionState {
 /// is not one a schema can declare, so it never collides with an application's
 /// own key.
 pub const FAILURE_KEY: &str = "$failure";
+/// Where the notice an action left with `notice` waits for the next render, under the same rule as [`FAILURE_KEY`].
+pub const NOTICE_KEY: &str = "$notice";
 
 #[derive(Clone, Default)]
 pub struct SessionCell(Arc<Mutex<SessionState>>);
@@ -261,6 +263,8 @@ pub struct RequestCtx {
   /// the session by the render that shows it, so a reload does not show it
   /// again.
   pub failure: Option<Value>,
+  /// The notice an action that succeeded left with `notice`, taken out of the session by the render that shows it.
+  pub notice: Option<Value>,
   /// The deployment's `[public]` values, `ctx.config`. The same on every
   /// request, so a body reading only these still prerenders.
   pub config: ValueMap,
@@ -341,6 +345,7 @@ impl RequestCtx {
       host: None,
       origin: None,
       failure: None,
+      notice: None,
       config: ValueMap::default(),
       csrf: CsrfHandle::default(),
       csp_nonce: None,

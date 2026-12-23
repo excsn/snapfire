@@ -20,7 +20,7 @@ pub mod transport;
 pub mod typescript;
 
 pub use call::{Call, Credentials, NoCredentials};
-pub use check::ContractError;
+pub use check::{last_of_each_repeated, last_of_repeated, ContractError};
 pub use cache::{DataCache, DataCacheError};
 pub use contract::{Contract, Field, Freshness, Method, Scope, Service, Type, TypeDef, TypedElement, Types, Variant};
 pub use http::{kind_for_status, Route};

@@ -119,6 +119,18 @@ impl<'a> Lowerer<'a> {
     Ok(Expr::Builtin { name: Builtin::RedirectTo, args: vec![self.expr(crate::syntax::arg_expr(to))?] })
   }
 
+  /// `notice(message)`: the message written where the next render takes it, under `NOTICE_KEY`.
+  fn notice_of(&mut self, call: &js::CallExpression) -> Lowered<Stmt> {
+    if !self.redirects {
+      return Err(self.residue_with(call.span, "`notice` outside an action or a route handler", "a notice is left by what a visitor posted, for the page that answers it"));
+    }
+    let [message] = call.arguments.as_slice() else {
+      return Err(self.residue(call.span, "`notice` takes the message to show on the next render"));
+    };
+    let value = self.expr(crate::syntax::arg_expr(message))?;
+    Ok(Stmt::SessionSet { key: snapfire_fsr_ir::NOTICE_KEY.to_owned(), path: Vec::new(), value })
+  }
+
   pub(crate) fn try_stmt(&mut self, t: &js::TryStatement) -> Lowered<Stmt> {
     let body = self.block(&t.block.body)?;
     let (name, handler) = match &t.handler {
@@ -323,6 +335,7 @@ let member = member_expr.as_member_expression().expect("matched as a member");
         Ok(Stmt::Return(self.redirect_to(call)?))
       }
       js::Expression::CallExpression(call) if self.parsed.names_server(&call.callee, "after") => Ok(Stmt::Expr(self.after_of(call)?)),
+      js::Expression::CallExpression(call) if self.parsed.names_server(&call.callee, "notice") => self.notice_of(call),
       js::Expression::CallExpression(call) if self.is_ident_call(call, "fail") => {
         let b = syntax::Build::new(self.parsed.arena());
         let stmt = b.expr_stmt(b.copy(expr));

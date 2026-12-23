@@ -265,6 +265,7 @@ impl<'a> Lowerer<'a> {
           "fail" => Err(self.residue(call.span, "`fail` inside an expression; it is a statement")),
           "redirect" if self.parsed.names_server(&call.callee, "redirect") => self.redirect_to(call),
           "after" if self.parsed.names_server(&call.callee, "after") => self.after_of(call),
+          "notice" if self.parsed.names_server(&call.callee, "notice") => Err(self.residue(call.span, "`notice` inside an expression; it is a statement")),
           "taint" if self.parsed.names_server(&call.callee, "taint") => {
             self.check_reach(call.span, "taint", snapfire_fsr_ir::Reach::Body)?;
             Ok(Expr::Ext { module: "server".to_owned(), name: "taint".to_owned(), args: self.plain_args(call)? })

@@ -1060,7 +1060,8 @@ The running host: the tables a request reads and the sessions, which outlive a r
   * 415 for a body that is neither `application/json` nor a form.
   * A JSON body: 400 when it does not parse. The answer is the value as JSON, with the action's `redirect` target in `x-sf-redirect`. A failure answers its kind's status.
   * A form body (`application/x-www-form-urlencoded` or `multipart/form-data`): `_csrf` is taken out and verified with `Sessions::verify_csrf` (403 when it fails). The remaining fields are read against the action's declared input type.
-  * A form success is 303 to the path the action passed to `redirect`, else the `Referer`'s path on this origin, else `/`. A form failure is 303 to that page with the failure on the session.
+  * A name posted more than once is every value in order. A field the input type declares as a list takes them all and a single value is a list of one. Any other field keeps the last. So does every field of an action that declares no input type.
+  * A form success is 303 to the path the action passed to `redirect`, else the `Referer`'s path on this origin, else `/`. A form failure is 303 to that page with the failure on the session: `{ kind, message, fields }`, where `fields` is `typed_back` of what was posted.
   * A form caller naming `application/json` in `Accept` is answered as a JSON body is.
 * A route handler matching the method and path.
   * A JSON body is the input, `null` when empty. A form-encoded body has its `_csrf` verified and its fields read against the handler's declared input type.
@@ -1191,6 +1192,14 @@ Every page or payload response also carries the following.
 * `pub fn with_fragment(location: &str, slot: Option<&str>) -> String`: `location` with `__fragment` asked for again.
 * `pub fn referer_path(referer: &str) -> Option<String>`: the path of a `Referer` on this origin. `None` for another origin.
 * `pub fn percent_decoded(segment: &str) -> String`: a path segment with each `%` and two hex digits decoded. `+` and any other `%` are kept. A segment that decodes to invalid UTF-8 is returned as given.
+* `pub async fn form_input(body: &[u8], boundary: Option<&str>, max_upload: usize) -> Result<(ValueMap, String), Unread>`: a form body's fields and its `_csrf` token, taken out of the fields. Multipart when `boundary` names one, urlencoded otherwise.
+  * A multipart part with a filename is an upload map of `filename`, `content_type`, `size` and `bytes`. One past `max_upload` (0 is no cap) is 413.
+  * A name posted more than once is a list of its values in order.
+  * A token that is not text reads as empty.
+* `pub type Unread = (StatusCode, serde_json::Value)`: why a body was not read, as the status and the JSON to answer with.
+* `pub fn multipart_boundary(headers: &HeaderMap) -> Option<String>`: the boundary a `multipart/form-data` content type names. `None` for any other type.
+* `pub fn wants_json(headers: &HeaderMap) -> bool`: whether `Accept` names `application/json`, so a form post is answered the action's value rather than a redirect.
+* `pub fn typed_back(fields: &ValueMap) -> ValueMap`: the text fields of a form, each as posted, for a failed post to give back. Uploads are left out.
 * `pub fn middleware_request(method: &str, path: &str, query: &str, site: Option<&str>, headers: ValueMap) -> Value`: the `request` a middleware reads: `method` uppercased, `path`, `search` (`query` with its leading `?`, empty when `query` is), `payload` (`payload_of(query)`), `site` or null and `headers`. `query` is the request's raw query without the `?`.
 
 ### Probe

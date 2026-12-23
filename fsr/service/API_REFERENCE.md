@@ -243,12 +243,16 @@ Conforming:
   * A `Str` declared as a union becomes the unit variant of that tag when there is one.
   * Any other non-variant value declared as a union is wrapped in the one payload variant it fits, when exactly one fits.
   * Nothing else changes. `check_value` reports what remains.
-* `pub fn conform_text(&self, ty: &Type, value: &mut Value)`: `conform` for a value whose scalars are all strings, such as a form body. It descends optionals and record fields, then runs `conform`.
+* `pub fn conform_text(&self, ty: &Type, value: &mut Value)`: `conform` for a value whose scalars are all strings, such as a form body. It descends optionals, lists and record fields, then runs `conform`.
+  * A list of strings is a field posted more than once. Declared `List`, each item is read as the item type. Declared anything else, it is the last string.
+  * A single string declared `List` becomes a list of one.
   * A string that parses becomes the declared integer or float.
   * For `Bool`, `on`, `true`, `1` and `yes` become `true`. `off`, `false`, `0` and `no` become `false`.
   * An empty string declared `Optional` becomes `Null`.
   * A string that does not parse is left for `check_value`.
   * Must not be called on a value that arrived typed.
+* `pub fn last_of_repeated(value: &mut Value)`: a list of strings, a form field posted more than once, as its last string. Anything else is left alone.
+* `pub fn last_of_each_repeated(value: &mut Value)`: `last_of_repeated` on every field of a map, for the input of an action or a handler that declares no type.
 * `pub fn conform_return(&self, service: &str, method: &str, value: &mut Value)`: `conform` against the method's return type. An unknown method changes nothing.
 
 ## 2. The Registry

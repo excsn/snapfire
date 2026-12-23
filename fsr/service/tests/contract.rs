@@ -329,6 +329,28 @@ fn conform_text_reads_a_form_body_as_the_type_the_contract_declares() {
   contract.check_value(&Type::named("Reserve"), &posted, "input").unwrap();
 }
 
+/// REQUESTS 11.127.
+#[test]
+fn conform_text_gathers_a_field_declared_as_a_list_and_reads_a_repeated_text_field_as_its_last_value() {
+  let contract = Contract::new().record(
+    "Bulk",
+    vec![Field::new("ids", Type::list(Type::U64)), Field::new("tags", Type::optional(Type::list(Type::Str))), Field::new("name", Type::Str), Field::new("one", Type::list(Type::Str))],
+  );
+  let mut posted = Value::Map(ValueMap::from_iter([
+    ("ids".to_owned(), Value::seq(vec![Value::str("3"), Value::str("5")])),
+    ("tags".to_owned(), Value::seq(vec![Value::str("a"), Value::str("b")])),
+    ("name".to_owned(), Value::seq(vec![Value::str("first"), Value::str("last")])),
+    ("one".to_owned(), Value::str("only")),
+  ]));
+  contract.conform_text(&Type::named("Bulk"), &mut posted);
+  let Value::Map(fields) = &posted else { panic!("{posted:?}") };
+  assert_eq!(fields["ids"], Value::seq(vec![Value::Int(3), Value::Int(5)]), "each value read as the list's item type");
+  assert_eq!(fields["tags"], Value::seq(vec![Value::str("a"), Value::str("b")]));
+  assert_eq!(fields["name"], Value::str("last"), "a text field posted twice keeps the last value");
+  assert_eq!(fields["one"], Value::seq(vec![Value::str("only")]), "a single value of a list is a list of one");
+  contract.check_value(&Type::named("Bulk"), &posted, "input").unwrap();
+}
+
 #[test]
 fn conform_text_leaves_what_it_cannot_read_for_the_check_to_refuse() {
   let contract = Contract::new().record("Reserve", vec![Field::new("days", Type::optional(Type::F64)), Field::new("count", Type::I64)]);

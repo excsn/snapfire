@@ -251,6 +251,7 @@ Props the assembler writes over a node's loaded data. A loader key with one of t
 * `csrf_token`: a `Value::Str`. Written when the handle is bound, the subtree is `Dynamic`, the subtree reads the token or has no reads entry and the evaluator's `reads_csrf` holds. Reading the handle mints the token.
 * `csp_nonce`: when the subtree is `Dynamic` and the context carries a nonce.
 * `action_failure`: when the subtree is `Dynamic` and the context carries a failure.
+* `action_notice`: when the subtree is `Dynamic` and the context carries a notice.
 * `$path` and `$document` (`PATH_PROP` and `DOCUMENT_PROP`): when the subtree's reads set `path` or it has no reads entry.
 * `$store`: the whole store for a `Dynamic` subtree or one with no reads entry. Otherwise only the keys `SubtreeReads::store_keys` names. Absent when empty.
 * `$pending`: the pending store keys the subtree reads, every pending key when its reads are unknown. Absent when empty.
@@ -331,14 +332,15 @@ How much of the request a body or a subtree depends on.
 
 What a subtree reads of the request. `Debug`, `Clone`, `PartialEq`, `Eq`, `Default`, `#[non_exhaustive]`.
 
-* `pub struct SubtreeReads { pub class: Static, pub store_keys: Vec<String>, pub path: bool, pub csrf: bool, pub nonce: bool, pub failure: bool }`
+* `pub struct SubtreeReads { pub class: Static, pub store_keys: Vec<String>, pub path: bool, pub csrf: bool, pub nonce: bool, pub failure: bool, pub notice: bool }`
 * `class`: the most any node in it reads.
 * `store_keys`: the store keys any component in it reads.
 * `path`: a component in it renders the request's path or the document's.
 * `csrf`: a component in it reads its `csrf_token` prop.
 * `nonce`: a component in it reads its `csp_nonce` prop.
 * `failure`: a component in it reads its `action_failure` prop.
-* Setters, each `fn(self, value) -> Self`: `class`, `store_keys`, `path`, `csrf`, `nonce` and `failure`.
+* `notice`: a component in it reads its `action_notice` prop.
+* Setters, each `fn(self, value) -> Self`: `class`, `store_keys`, `path`, `csrf`, `nonce`, `failure` and `notice`.
 * `pub const PATH_PROP: &str = "$path"` and `pub const DOCUMENT_PROP: &str = "$document"`: the props the two paths ride in.
 
 ### Reads
@@ -771,7 +773,8 @@ Everything a loader or action may know about the request. `Clone`, `Default`, `#
 * `pub locales: Vec<String>`: the locales the application serves, in `[locales]` order. Empty under a context the host did not build.
 * `pub host: Option<String>`: the host the request named, already matched against `[server] hosts`. `None` when that key is unset.
 * `pub origin: Option<String>`: `document.origin` as the host checked it at boot. `None` when the configuration names none.
-* `pub failure: Option<Value>`: the failure of a form post that redirected back here, a map of `kind` and `message`.
+* `pub failure: Option<Value>`: the failure of a form post that redirected back here, a map of `kind`, `message` and the `fields` posted.
+* `pub notice: Option<Value>`: the notice an action left with `notice`, taken out of the session by the render that shows it.
 * `pub config: ValueMap`: the deployment's `[public]` values.
 * `pub csrf: CsrfHandle`
 * `pub csp_nonce: Option<String>`: the nonce this live response's policy names. `None` for a render a file or the memo keeps.
@@ -861,6 +864,7 @@ The request's locale as the application spells it, `fr_FR` or `fr`. `Debug`, `Cl
 * `pub fn parse_query(raw: &str) -> Params`: decodes `+` and `%XX`, drops empty keys and `__`-prefixed keys and keeps a repeated key's last value.
 * `pub fn unix_now() -> u64`: seconds since the Unix epoch.
 * `pub const FAILURE_KEY: &str = "$failure"`: the session key a form post's failure waits under for the render it redirected to.
+* `pub const NOTICE_KEY: &str = "$notice"`: the session key an action's `notice` waits under for the next render.
 
 ## 12. Services
 

@@ -70,6 +70,9 @@ export interface Failure {
 /** Fails the body with a kind the runtime maps onto a status. A statement, never an expression. */
 export function fail(kind: FailureKind, message: string): never;
 
+/** Leaves `message` for the next render of this visitor, which a page reads once as its `action_notice` prop: "The rule was added" after a form post that redirects. A statement in an action, never an expression. */
+export function notice(message: string): void;
+
 /** Ends an action or a route handler and sends its caller to `to`, a path on this origin. A form post or a route handler is answered with a 303 there; a call from `actions` navigates there. The `Response` it makes may also be returned or held: `return redirect(to)`. A loader or middleware holds none. */
 export function redirect(to: string): never;
 

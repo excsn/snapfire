@@ -363,8 +363,25 @@ impl Contract {
   /// becomes null and anything else is left for [`Contract::check_value`] to
   /// refuse. Never call it on a value that arrived typed, since a string
   /// where a number is declared is then a real mismatch.
+  /// A form posts a name once per value, so a field the reader saw more than
+  /// once arrives as a list of its texts. A field declared as a list takes
+  /// each of them. One declared otherwise keeps the last. A single text where
+  /// a list is declared is a list of one.
   pub fn conform_text(&self, ty: &Type, value: &mut Value) {
+    if !matches!(ty, Type::List(_) | Type::Optional(_)) {
+      last_of_repeated(value);
+    }
     match ty {
+      Type::List(inner) => {
+        if matches!(value, Value::Str(_)) {
+          *value = Value::seq(vec![std::mem::replace(value, Value::Null)]);
+        }
+        if let Value::Seq(items) = value {
+          for item in items.iter_mut() {
+            self.conform_text(inner, item);
+          }
+        }
+      }
       Type::Optional(inner) => {
         if matches!(value, Value::Str(s) if s.is_empty()) {
           *value = Value::Null;
@@ -418,6 +435,26 @@ impl Contract {
   pub fn conform_return(&self, service: &str, method: &str, value: &mut Value) {
     if let Some(signature) = self.method(service, method) {
       self.conform(&signature.returns, value);
+    }
+  }
+}
+
+/// A form field posted more than once, read as the last value it was posted with, which is what a field read as one value takes. Anything else is left alone.
+pub fn last_of_repeated(value: &mut Value) {
+  if let Value::Seq(items) = value {
+    if let Some(last) = items.iter().last().cloned() {
+      if items.iter().all(|item| matches!(item, Value::Str(_))) {
+        *value = last;
+      }
+    }
+  }
+}
+
+/// Each field of a form that a declared type did not read, as [`last_of_repeated`] reads it: the input of an action or a handler that declares none.
+pub fn last_of_each_repeated(value: &mut Value) {
+  if let Value::Map(fields) = value {
+    for (_, field) in fields.iter_mut() {
+      last_of_repeated(field);
     }
   }
 }

@@ -37,6 +37,10 @@ pub struct SubtreeReads {
   /// request after a failed post carries once, so the render made for that
   /// request is never memoized.
   pub failure: bool,
+  /// A component in the subtree reads its `action_notice` prop, which the
+  /// request after a post that left one carries once, so the render made for
+  /// that request is never memoized.
+  pub notice: bool,
 }
 
 impl SubtreeReads {
@@ -67,6 +71,11 @@ impl SubtreeReads {
 
   pub fn failure(mut self, failure: bool) -> Self {
     self.failure = failure;
+    self
+  }
+
+  pub fn notice(mut self, notice: bool) -> Self {
+    self.notice = notice;
     self
   }
 }
