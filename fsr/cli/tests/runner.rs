@@ -756,3 +756,88 @@ test("the page the action sent its caller to shows what the action changed", asy
   assert_eq!((failed, passed), (0, 1), "{summary}");
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
+
+/// DEFECTS 1.321.
+#[test]
+fn a_form_reflects_its_action_method_and_enctype_as_in_a_browser() {
+  let spec = r#"import { expect, test } from "@snapfire/fsr/client/testing";
+
+test("action is the attribute resolved, method and enctype their keywords", () => {
+  document.body.innerHTML = '<form id="f" action="/x" method="POST"></form><form id="bare"></form>';
+  const form = document.getElementById("f") as HTMLFormElement;
+  expect(new URL(form.action).pathname).toEqual("/x");
+  expect(form.method).toEqual("post");
+  expect(form.enctype).toEqual("application/x-www-form-urlencoded");
+  const bare = document.getElementById("bare") as HTMLFormElement;
+  expect(bare.action).toEqual(location.href);
+  expect(bare.method).toEqual("get");
+  form.action = "/y";
+  form.method = "dialog";
+  form.enctype = "multipart/form-data";
+  expect([form.getAttribute("action"), form.method, form.enctype]).toEqual(["/y", "dialog", "multipart/form-data"]);
+});
+"#;
+  let dir = app(&[("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"), ("tests/form.spec.ts", spec)]);
+  let (failed, passed, summary) = run_within_a_minute(&dir);
+  assert_eq!((failed, passed), (0, 1), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
+/// DEFECTS 1.322.
+#[test]
+fn an_element_and_the_document_answer_no_running_animation() {
+  let spec = r#"import { expect, test } from "@snapfire/fsr/client/testing";
+
+test("getAnimations answers an empty list", () => {
+  const box = document.createElement("div");
+  document.body.append(box);
+  expect(box.getAnimations()).toEqual([]);
+  expect(document.getAnimations()).toEqual([]);
+});
+"#;
+  let dir = app(&[("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"), ("tests/animations.spec.ts", spec)]);
+  let (failed, passed, summary) = run_within_a_minute(&dir);
+  assert_eq!((failed, passed), (0, 1), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
+/// DEFECTS 1.325.
+#[test]
+fn a_form_with_an_invalid_control_is_held_back_and_its_control_says_why() {
+  let spec = r#"import { expect, test } from "@snapfire/fsr/client/testing";
+
+test("constraint validation stops a submit as a browser's does", () => {
+  document.body.innerHTML = '<form id="f"><input id="name" name="name" required><input id="pick" name="pick"><button id="go">Go</button></form><form id="off" novalidate><input name="n" required></form>';
+  const form = document.getElementById("f") as HTMLFormElement;
+  const name = document.getElementById("name") as HTMLInputElement;
+  const pick = document.getElementById("pick") as HTMLInputElement;
+  const submitted: string[] = [];
+  const invalid: string[] = [];
+  form.addEventListener("submit", (e) => { e.preventDefault(); submitted.push("f"); });
+  name.addEventListener("invalid", () => invalid.push("name"));
+  expect([name.willValidate, name.validity.valid, name.validity.valueMissing]).toEqual([true, false, true]);
+  expect(form.checkValidity()).toEqual(false);
+  form.requestSubmit();
+  expect(submitted).toEqual([]);
+  expect(invalid.length > 0).toBeTruthy();
+  name.value = "Ada";
+  pick.setCustomValidity("pick a player");
+  expect([pick.validity.customError, pick.validationMessage, pick.checkValidity()]).toEqual([true, "pick a player", false]);
+  form.requestSubmit();
+  expect(submitted).toEqual([]);
+  pick.setCustomValidity("");
+  expect(form.reportValidity()).toEqual(true);
+  form.requestSubmit();
+  expect(submitted).toEqual(["f"]);
+  const off = document.getElementById("off") as HTMLFormElement;
+  const sent: string[] = [];
+  off.addEventListener("submit", (e) => { e.preventDefault(); sent.push("off"); });
+  off.requestSubmit();
+  expect(sent, "novalidate posts an invalid form").toEqual(["off"]);
+});
+"#;
+  let dir = app(&[("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"), ("tests/validity.spec.ts", spec)]);
+  let (failed, passed, summary) = run_within_a_minute(&dir);
+  assert_eq!((failed, passed), (0, 1), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}

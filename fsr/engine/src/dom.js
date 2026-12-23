@@ -946,11 +946,172 @@ if (globalThis.HTMLFormElement) {
     value: (value) => value instanceof globalThis.HTMLElement && value.tagName === "FORM",
   });
 }
-// linkedom's form has no `requestSubmit`. A browser's fires a cancelable
-// `submit` naming the submitter.
+// linkedom's form reflects none of its attributes. A browser's `action` is the
+// attribute resolved against the document, the document's own URL when there
+// is none, and `method` and `enctype` are their keyword, lowercased, with an
+// unknown or absent one read as the default. The properties sit on
+// HTMLElement, which a form is here, and keep any other element's value as
+// an own value would.
+const EXPANDOS = new WeakMap();
+function reflectOnForm(name, read, write) {
+  if (name in globalThis.HTMLElement.prototype) return;
+  Object.defineProperty(globalThis.HTMLElement.prototype, name, {
+    configurable: true,
+    get() {
+      if (this.tagName === "FORM") return read(this);
+      return EXPANDOS.get(this)?.[name];
+    },
+    set(value) {
+      if (this.tagName === "FORM") return write(this, value);
+      const own = EXPANDOS.get(this) ?? {};
+      own[name] = value;
+      EXPANDOS.set(this, own);
+    },
+  });
+}
+const keyword = (attribute, allowed, fallback) => (form) => {
+  const value = (form.getAttribute(attribute) ?? "").toLowerCase();
+  return allowed.includes(value) ? value : fallback;
+};
+reflectOnForm(
+  "action",
+  (form) => {
+    const base = globalThis.location?.href ?? "about:blank";
+    const action = form.getAttribute("action");
+    if (action === null || action === "") return base;
+    try {
+      return new URL(action, base).href;
+    } catch {
+      return action;
+    }
+  },
+  (form, value) => form.setAttribute("action", String(value)),
+);
+reflectOnForm("method", keyword("method", ["get", "post", "dialog"], "get"), (form, value) => form.setAttribute("method", String(value)));
+reflectOnForm(
+  "enctype",
+  keyword("enctype", ["application/x-www-form-urlencoded", "multipart/form-data", "text/plain"], "application/x-www-form-urlencoded"),
+  (form, value) => form.setAttribute("enctype", String(value)),
+);
+reflectOnForm("noValidate", (form) => form.hasAttribute("novalidate"), (form, value) => (value ? form.setAttribute("novalidate", "") : form.removeAttribute("novalidate")));
+// linkedom runs no animation, so an element and the document have none.
+if (typeof globalThis.Element?.prototype.getAnimations !== "function") {
+  globalThis.Element.prototype.getAnimations = function () {
+    return [];
+  };
+}
+if (typeof document.getAnimations !== "function") {
+  Object.getPrototypeOf(document).getAnimations = function () {
+    return [];
+  };
+}
+// linkedom has no constraint validation. A browser's control is checked against
+// `required`, its type, `pattern`, `min` and `max` and the message
+// `setCustomValidity` gave it. A disabled control, a read-only one and an input
+// of a type that posts nothing a person typed are barred and always valid.
+const CUSTOM_VALIDITY = new WeakMap();
+const BARRED_TYPES = new Set(["hidden", "button", "reset", "submit", "image"]);
+function willValidate(el) {
+  if (el.disabled || el.hasAttribute("disabled") || el.closest("fieldset[disabled]")) return false;
+  if (el.tagName === "BUTTON") return (el.getAttribute("type") ?? "submit").toLowerCase() === "submit";
+  if (el.tagName === "INPUT" && BARRED_TYPES.has((el.getAttribute("type") ?? "text").toLowerCase())) return false;
+  if ((el.tagName === "INPUT" || el.tagName === "TEXTAREA") && el.hasAttribute("readonly")) return false;
+  return true;
+}
+function validityOf(el) {
+  const flags = { valueMissing: false, typeMismatch: false, patternMismatch: false, tooLong: false, tooShort: false, rangeUnderflow: false, rangeOverflow: false, stepMismatch: false, badInput: false, customError: Boolean(CUSTOM_VALIDITY.get(el)) };
+  if (willValidate(el) && el.tagName !== "BUTTON") {
+    const type = (el.getAttribute("type") ?? "text").toLowerCase();
+    const value = String(el.value ?? "");
+    if (el.hasAttribute("required")) {
+      if (type === "checkbox") flags.valueMissing = !el.checked;
+      else if (type === "radio") {
+        const name = el.getAttribute("name");
+        const scope = el.form ?? el.ownerDocument;
+        flags.valueMissing = !(name ? [...scope.querySelectorAll(`input[type=radio][name="${name}"]`)] : [el]).some((radio) => radio.checked);
+      } else flags.valueMissing = value === "";
+    }
+    if (value !== "") {
+      if (type === "email") flags.typeMismatch = !value.split(el.hasAttribute("multiple") ? "," : "\u0000").every((one) => /^[^\s@]+@[^\s@]+$/.test(one.trim()));
+      if (type === "url") {
+        try {
+          new URL(value);
+        } catch {
+          flags.typeMismatch = true;
+        }
+      }
+      const pattern = el.getAttribute("pattern");
+      if (pattern !== null && el.tagName === "INPUT") {
+        for (const regexFlags of ["v", "u"]) {
+          try {
+            flags.patternMismatch = !new RegExp(`^(?:${pattern})$`, regexFlags).test(value);
+            break;
+          } catch {}
+        }
+      }
+      if (type === "number" || type === "range") {
+        const n = Number(value);
+        if (Number.isNaN(n)) flags.badInput = true;
+        else {
+          const min = el.getAttribute("min");
+          const max = el.getAttribute("max");
+          if (min !== null && min !== "" && n < Number(min)) flags.rangeUnderflow = true;
+          if (max !== null && max !== "" && n > Number(max)) flags.rangeOverflow = true;
+        }
+      }
+    }
+  }
+  return { ...flags, valid: !Object.values(flags).some(Boolean) };
+}
+function validationMessageOf(el) {
+  const validity = validityOf(el);
+  if (validity.customError) return CUSTOM_VALIDITY.get(el);
+  if (validity.valueMissing) return "Please fill out this field.";
+  if (validity.typeMismatch) return "Please enter a valid value.";
+  if (validity.patternMismatch) return "Please match the requested format.";
+  if (validity.rangeUnderflow || validity.rangeOverflow) return "Please enter a value in range.";
+  if (validity.badInput) return "Please enter a number.";
+  return "";
+}
+function checkControl(el) {
+  const valid = INTERNALS.has(el) ? INTERNALS.get(el).validity.valid : !willValidate(el) || validityOf(el).valid;
+  if (!valid) el.dispatchEvent(new Event("invalid", { cancelable: true }));
+  return valid;
+}
+for (const name of ["HTMLButtonElement", "HTMLInputElement", "HTMLSelectElement", "HTMLTextAreaElement"]) {
+  const Ctor = globalThis[name];
+  if (!Ctor || "setCustomValidity" in Ctor.prototype) continue;
+  Object.defineProperties(Ctor.prototype, {
+    willValidate: { configurable: true, get() { return willValidate(this); } },
+    validity: { configurable: true, get() { return validityOf(this); } },
+    validationMessage: { configurable: true, get() { return willValidate(this) ? validationMessageOf(this) : ""; } },
+    setCustomValidity: { configurable: true, writable: true, value(message) { CUSTOM_VALIDITY.set(this, String(message ?? "")); } },
+    checkValidity: { configurable: true, writable: true, value() { return checkControl(this); } },
+    reportValidity: { configurable: true, writable: true, value() { return checkControl(this); } },
+  });
+}
+/** Each control a form holds or names with its `form` attribute, form-associated custom elements among them, in tree order. */
+function controlsOf(form) {
+  const named = form.id ? [...form.ownerDocument.querySelectorAll(`[form="${form.id}"]`)] : [];
+  return [...form.querySelectorAll("*"), ...named].filter((el) => ["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(el.tagName) || INTERNALS.has(el));
+}
+for (const method of ["checkValidity", "reportValidity"]) {
+  if (typeof globalThis.HTMLElement.prototype[method] === "function") continue;
+  globalThis.HTMLElement.prototype[method] = function () {
+    if (this.tagName !== "FORM") return true;
+    let valid = true;
+    for (const control of controlsOf(this)) valid = checkControl(control) && valid;
+    return valid;
+  };
+}
+// linkedom's form has no `requestSubmit`. A browser's validates the form
+// unless the form or the submitter turns validation off, then fires a
+// cancelable `submit` naming the submitter.
 if (typeof globalThis.HTMLElement.prototype.requestSubmit !== "function") {
   globalThis.HTMLElement.prototype.requestSubmit = function (submitter) {
     if (this.tagName !== "FORM") throw new TypeError("requestSubmit is a form's");
+    const validates = !this.hasAttribute("novalidate") && !submitter?.hasAttribute?.("formnovalidate");
+    if (validates && !this.reportValidity()) return;
     const event = new Event("submit", { bubbles: true, cancelable: true });
     Object.defineProperty(event, "submitter", { value: submitter ?? null, configurable: true });
     this.dispatchEvent(event);

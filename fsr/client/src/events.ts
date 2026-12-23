@@ -139,7 +139,13 @@ function formOf(el: Element): Element | null {
   return named ? el.ownerDocument.getElementById(named) : el.closest("form");
 }
 
+/** Submits `form` as a browser's activation does: through `requestSubmit`, which validates it first, where the DOM has one. */
 function submitForm(form: Element, submitter: Element | null): void {
+  const request = (form as HTMLFormElement).requestSubmit;
+  if (typeof request === "function") {
+    request.call(form, submitter as HTMLElement | null);
+    return;
+  }
   const event = construct("submit", "Event", { bubbles: true, cancelable: true });
   Object.defineProperty(event, "submitter", { value: submitter, configurable: true });
   form.dispatchEvent(event);

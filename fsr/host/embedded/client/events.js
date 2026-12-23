@@ -409,6 +409,11 @@ function formOf(el) {
     return named ? el.ownerDocument.getElementById(named) : el.closest("form");
 }
 function submitForm(form, submitter) {
+    const request = form.requestSubmit;
+    if (typeof request === "function") {
+        request.call(form, submitter);
+        return;
+    }
     const event = construct("submit", "Event", {
         bubbles: true,
         cancelable: true
