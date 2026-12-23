@@ -8,6 +8,15 @@ use std::time::Duration;
 
 const ROOT_PREFIX: &str = "fsr-test-root-";
 
+/// Where a root is made before its owner holds it, so no sweep sees it unheld under its root name.
+const STAGING_PREFIX: &str = "fsr-test-staging-";
+
+/// The file in a root its owner holds an exclusive `flock` on for as long as it runs. The kernel lets it go when the process ends, however it ends.
+const OWNER_LOCK: &str = ".owner.lock";
+
+/// How old a staging directory is before a sweep takes it for one whose maker died before renaming it.
+const STAGING_AGE: Duration = Duration::from_secs(3600);
+
 /// This process's own directory under the system's temporary one, removed when the process exits. A test's directories go under it, so what a test leaves does not outlive the run. A root whose process was killed before it could remove its own goes the next time any test process starts.
 pub fn scratch_root() -> PathBuf {
   static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -16,6 +25,7 @@ pub fn scratch_root() -> PathBuf {
       let _ = std::fs::remove_dir_all(root);
     }
   }
+  static OWNER: OnceLock<std::fs::File> = OnceLock::new();
   ROOT
     .get_or_init(|| {
       let system = std::env::temp_dir();
@@ -23,9 +33,17 @@ pub fn scratch_root() -> PathBuf {
       if !cfg!(miri) {
         sweep_roots_of_dead_processes(&system);
       }
-      let root = system.join(format!("{ROOT_PREFIX}{}", std::process::id()));
-      let _ = std::fs::remove_dir_all(&root);
-      std::fs::create_dir_all(&root).unwrap_or_else(|e| panic!("creating {}: {e}", root.display()));
+      let started = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or_default();
+      let name = format!("{}-{started}", std::process::id());
+      let staging = system.join(format!("{STAGING_PREFIX}{name}"));
+      let root = system.join(format!("{ROOT_PREFIX}{name}"));
+      std::fs::create_dir_all(&staging).unwrap_or_else(|e| panic!("creating {}: {e}", staging.display()));
+      if !cfg!(miri) {
+        let lock = std::fs::File::create(staging.join(OWNER_LOCK)).unwrap_or_else(|e| panic!("creating the owner lock in {}: {e}", staging.display()));
+        assert!(try_lock(&lock), "a lock nothing else can know of is free");
+        let _ = OWNER.set(lock);
+      }
+      std::fs::rename(&staging, &root).unwrap_or_else(|e| panic!("naming {} {}: {e}", staging.display(), root.display()));
       // SAFETY: registers a function with C linkage that takes nothing, once.
       if !cfg!(miri) {
         unsafe {
@@ -37,17 +55,43 @@ pub fn scratch_root() -> PathBuf {
     .clone()
 }
 
+/// Removes the roots no process holds. A root with an owner lock goes when the lock can be taken, whatever pid its name carries, since a pid can be handed to a new process. A root without one, from a build before the lock, goes when no process has the pid its name carries. A staging directory goes once it is an hour old and unheld.
 fn sweep_roots_of_dead_processes(system: &Path) {
   let Ok(entries) = std::fs::read_dir(system) else { return };
   for entry in entries.flatten() {
     let name = entry.file_name();
-    let Some(pid) = name.to_str().and_then(|name| name.strip_prefix(ROOT_PREFIX)).and_then(|pid| pid.parse::<i32>().ok()) else { continue };
-    // SAFETY: signal 0 only asks whether the process exists.
-    let gone = unsafe { libc::kill(pid, 0) } == -1 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
-    if gone {
-      let _ = std::fs::remove_dir_all(entry.path());
+    let Some(name) = name.to_str() else { continue };
+    let path = entry.path();
+    if let Some(rest) = name.strip_prefix(ROOT_PREFIX) {
+      let unheld = match std::fs::File::open(path.join(OWNER_LOCK)) {
+        Ok(lock) => try_lock(&lock),
+        Err(_) => rest.parse::<i32>().is_ok_and(pid_gone),
+      };
+      if unheld {
+        let _ = std::fs::remove_dir_all(&path);
+      }
+    } else if name.starts_with(STAGING_PREFIX) {
+      let old = entry.metadata().and_then(|m| m.modified()).ok().and_then(|at| at.elapsed().ok()).is_some_and(|age| age > STAGING_AGE);
+      let unheld = std::fs::File::open(path.join(OWNER_LOCK)).map(|lock| try_lock(&lock)).unwrap_or(true);
+      if old && unheld {
+        let _ = std::fs::remove_dir_all(&path);
+      }
     }
   }
+}
+
+/// Whether no process has `pid`.
+fn pid_gone(pid: i32) -> bool {
+  // SAFETY: signal 0 only asks whether the process exists.
+  let answered = unsafe { libc::kill(pid, 0) };
+  answered == -1 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+}
+
+/// Takes an exclusive lock on `file` without waiting. False when another open file holds one.
+fn try_lock(file: &std::fs::File) -> bool {
+  use std::os::fd::AsRawFd;
+  // SAFETY: `flock` on a descriptor this function borrows for the call.
+  unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) == 0 }
 }
 
 /// A directory of its own under [`scratch_root`], removed when dropped. Two tests, two processes or two runs never share one.
@@ -175,5 +219,34 @@ mod tests {
     std::fs::write(&built, "").unwrap();
     assert_eq!(checker_from(None, built.clone(), path), built, "the root's build wins over the installed one");
     std::fs::remove_dir_all(&dir).unwrap();
+  }
+
+  /// A pid no process holds: a child's, once it has exited and been reaped.
+  fn a_gone_pid() -> u32 {
+    let mut child = std::process::Command::new("true").spawn().unwrap();
+    let pid = child.id();
+    child.wait().unwrap();
+    pid
+  }
+
+  /// DEFECTS 1.312 and 1.313.
+  #[test]
+  fn a_root_its_owner_holds_is_never_swept_even_when_no_process_has_the_pid_in_its_name() {
+    let system = scratch_root().join("sweep-held");
+    let _ = std::fs::remove_dir_all(&system);
+    std::fs::create_dir_all(&system).unwrap();
+    let root = system.join(format!("{ROOT_PREFIX}{}", a_gone_pid()));
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("held.txt"), "a test is using this").unwrap();
+    let lock = std::fs::File::create(root.join(".owner.lock")).unwrap();
+    use std::os::fd::AsRawFd;
+    // SAFETY: an exclusive lock on a file this test opened.
+    assert_eq!(unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) }, 0);
+    sweep_roots_of_dead_processes(&system);
+    assert!(root.join("held.txt").is_file(), "the sweep removed a root its owner still holds");
+    drop(lock);
+    sweep_roots_of_dead_processes(&system);
+    assert!(!root.exists(), "a root no one holds goes");
+    std::fs::remove_dir_all(&system).unwrap();
   }
 }
