@@ -122,6 +122,8 @@ When the guard fails, the visitor is sent back to the page. `action_failure.fiel
 
 When the action succeeds, `notice` leaves its message for the next render as `action_notice`. Both props are taken by the render that shows them, so a reload shows neither again.
 
+After a client navigation the navigator also dispatches `sf:notice` on `document` with `detail` `{ message }`, once for each notice. A page that listens for it hears a second `The rule ... was added` even when the markup comes out the same as the first.
+
 ## File uploads
 
 An action posted as `multipart/form-data` receives the parts as its input: one with no filename is a text field, coerced against the schema exactly as a urlencoded field is; one with a filename is an `Upload`.

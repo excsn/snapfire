@@ -115,6 +115,14 @@ export function parseRow(line) {
                     segments: fill.g ?? []
                 };
             }
+        case "A":
+            {
+                const announced = JSON.parse(line.slice(2));
+                return {
+                    tag,
+                    notice: announced.notice === undefined ? undefined : decodeValue(announced.notice)
+                };
+            }
         default:
             throw new Error(`unknown payload row tag: ${tag}`);
     }

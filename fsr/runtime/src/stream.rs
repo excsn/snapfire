@@ -259,6 +259,9 @@ pub fn wire_stream(assembly: Assembly) -> impl Stream<Item = String> + Send {
   if let Some(catalog) = &assembly.catalog {
     header.push_str(&format!("D {catalog}\n"));
   }
+  if let Some(notice) = &assembly.notice {
+    header.push_str(&format!("A {}\n", json!({ "notice": snapfire_fsr_payload::value_to_json(notice) })));
+  }
   header.push_str(&format!("G {}\n", segments_to_json(&assembly.segments)));
   let pending = PendingSet::new(assembly.pending);
 

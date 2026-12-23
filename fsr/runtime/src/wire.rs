@@ -29,6 +29,8 @@ pub enum Row {
   Catalog(String),
   Segments(SegmentInfo),
   Fill { slot: u32, node: Node, segments: Vec<SegmentInfo> },
+  /// What an action left for this response alone: its notice.
+  Announce { notice: Option<Value> },
 }
 
 /// What `contributions_to_json` wrote, read back.
@@ -134,6 +136,11 @@ pub fn row_from_line(line: &str) -> Result<Row, DecodeError> {
       Row::Catalog(rest.to_owned())
     }
     "G" => Row::Segments(segments_from_json(&json(rest)?)?),
+    "A" => {
+      let announced = json(rest)?;
+      let notice = announced.get("notice").map(json_to_value).transpose()?;
+      Row::Announce { notice }
+    }
     "S" => {
       let (slot, body) = rest.split_once(' ').ok_or_else(|| err("an `S` row is `S <slot> <json>`"))?;
       let slot: u32 = slot.parse().map_err(|_| err(format!("`S` row slot `{slot}` is not a number")))?;

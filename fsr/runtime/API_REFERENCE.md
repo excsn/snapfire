@@ -470,6 +470,7 @@ What one call produced. `#[non_exhaustive]`. `Debug` prints `tree`, `segments` a
 * `pub theme: Option<DocumentTheme>`: the head's `theme`.
 * `pub failed: Option<FailureKind>`: the kind the route's own page loader failed with. A layout or a slot failing leaves it `None`.
 * `pub version: Option<String>`: the head's `version`. `wire_stream` writes it as the `V` row's `ver`. `new` leaves it `None`.
+* `pub notice: Option<Value>`: the notice an action left for this response, from `ctx.notice`. `wire_stream` writes it as the `A` row. `new` leaves it `None`.
 * `new(tree: Node, pending: Vec<PendingResolution>, segments: SegmentInfo, meta: Meta, contributions: Vec<Contribution>, store: Data, locale: Locale, entry: Option<String>, styles: Vec<String>, catalog: Option<String>, theme: Option<DocumentTheme>, failed: Option<FailureKind>) -> Self`: `rows` empty.
 
 ### PendingResolution
@@ -1060,6 +1061,7 @@ The first item is the eager wave, newline-terminated rows in this order:
 * `E <json string>`: the head's `entry`, when set.
 * `C <json array>`: the head's `styles`, when not empty.
 * `D <catalog json>`: the head's catalog, when set.
+* `A {"notice": <value json>}`: when `assembly.notice` is set.
 * `G <segment json>`: the sidecar, always and always last.
 
 Then one item per resolution, in completion order:
@@ -1161,8 +1163,8 @@ The module `snapfire_fsr_runtime::wire` reads back what `wire_stream` wrote.
 
 One line of a payload, by its tag. `Debug`, `Clone`, `PartialEq`.
 
-* `pub enum Row { Version { fmt: u32, enc: String }, Tree(Node), Head(Meta), Store(Vec<Contribution>), Locale(String), Entry(String), Styles(Vec<String>), Catalog(String), Segments(SegmentInfo), Fill { slot: u32, node: Node, segments: Vec<SegmentInfo> } }`
-* The tags are `V`, `N`, `H`, `T`, `L`, `E`, `C`, `D`, `G` and `S`, in variant order.
+* `pub enum Row { Version { fmt: u32, enc: String }, Tree(Node), Head(Meta), Store(Vec<Contribution>), Locale(String), Entry(String), Styles(Vec<String>), Catalog(String), Segments(SegmentInfo), Fill { slot: u32, node: Node, segments: Vec<SegmentInfo> }, Announce { notice: Option<Value> } }`
+* The tags are `V`, `N`, `H`, `T`, `L`, `E`, `C`, `D`, `G`, `S` and `A`, in variant order.
 * `Catalog` keeps the JSON as written.
 
 ### row_from_line

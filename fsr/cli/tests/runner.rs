@@ -862,3 +862,29 @@ test("the helper runs in the spec", () => {
   assert_eq!((failed, passed), (0, 1), "{summary}");
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
+
+/// DEFECTS 1.324.
+#[test]
+fn each_notice_an_action_leaves_reaches_the_page_as_an_event_even_when_it_repeats() {
+  let spec = r##"import { action } from "@snapfire/fsr/client";
+import { ctx, expect, load, test } from "@snapfire/fsr/client/testing";
+
+test("two deletes in a row are announced twice", async () => {
+  await load("/", { ctx: ctx({}) });
+  const heard: string[] = [];
+  document.addEventListener("sf:notice", (event) => heard.push((event as CustomEvent).detail.message));
+  await action("$root.remove")({});
+  await action("$root.remove")({});
+  expect(heard).toEqual(["Deleted", "Deleted"]);
+  expect(document.querySelector("#notice")?.getAttribute("data-message")).toEqual("Deleted");
+});
+"##;
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page({ action_notice }: { action_notice?: string }) {\n  return <p id=\"notice\" data-message={action_notice ?? \"\"}>list</p>;\n}\n"),
+    ("routes/actions.ts", "import { action, notice, redirect } from \"@snapfire/fsr/host\";\n\nexport const remove = action(async () => {\n  notice(\"Deleted\");\n  redirect(\"/\");\n});\n"),
+    ("tests/notice.spec.ts", spec),
+  ]);
+  let (failed, passed, summary) = run_within_a_minute(&dir);
+  assert_eq!((failed, passed), (0, 1), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}

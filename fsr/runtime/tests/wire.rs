@@ -29,7 +29,7 @@ fn every_row_reads_back_as_what_it_was_written_from_whatever_the_chunking() {
   assert_eq!(reader.finish().unwrap(), None);
   let tags: Vec<&str> = rows.iter().map(|r| match r {
     Row::Version { .. } => "V", Row::Tree(_) => "N", Row::Head(_) => "H", Row::Store(_) => "T", Row::Locale(_) => "L",
-    Row::Entry(_) => "E", Row::Styles(_) => "C", Row::Catalog(_) => "D", Row::Segments(_) => "G", Row::Fill { .. } => "S",
+    Row::Entry(_) => "E", Row::Styles(_) => "C", Row::Catalog(_) => "D", Row::Segments(_) => "G", Row::Fill { .. } => "S", Row::Announce { .. } => "A",
   }).collect();
   assert_eq!(tags, ["V", "N", "H", "T", "L", "E", "C", "D", "G", "T", "S", "H"], "{text}");
   let expected = assembly();

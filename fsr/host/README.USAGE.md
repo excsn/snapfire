@@ -625,6 +625,8 @@ A failure sent back carries the text fields as they were posted, under `action_f
 
 An action that succeeds can leave a line for the page the visitor lands on with `notice(message)` from `@snapfire/fsr/host`. It reaches the next render as the `action_notice` prop and is taken the same way, so a reload does not show it again.
 
+The prop is on the one render that follows the action. When that render arrives by client navigation, the navigator also dispatches `sf:notice` on `document` with `detail` `{ message }`, each time. Two identical notices in a row are both heard, though the markup does not change between them.
+
 A route handler takes a form on the same terms: a urlencoded body has its `_csrf` verified the same way and its fields read against the handler's declared input type, since the encoding carries text and nothing else. What comes back is the handler's value as JSON rather than a redirect, because that is what a handler answers.
 
 A payload request may name the encoding it wants with `enc`; `json` is the one that exists and anything else is 406.

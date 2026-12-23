@@ -7,6 +7,7 @@ import { CHILDREN_ATTR, childrenOf, escapeKey, markupOf, nodeToHtml, PLACED_ATTR
 import { parsed, previousMarker, previousRegion, readyRecords, recordMarker, recordMorphed, recordWritten } from "./rendered.js";
 import { morphElement, morphNodes, type MorphHooks } from "./server.js";
 import { contribute, restore, retain, take, transaction, type Contribution } from "./store.js";
+import type { SfValue } from "./values.js";
 
 let current: Segment | null = null;
 const ids: IdAlloc = { next: 0 };
@@ -764,6 +765,8 @@ interface Eager {
   catalog: { [key: string]: string } | null;
   entry: string | null;
   styles: string[];
+  /** The notice an action left for this response, from its `A` row. */
+  notice?: SfValue;
 }
 
 /** Reads rows up to and including the sidecar, stepping the generator by hand so it stays open for the rows after. Null when the rows end first or when a resolution arrives before it. */
@@ -798,6 +801,9 @@ async function eagerOf(rows: AsyncGenerator<string>): Promise<Eager | null> {
         break;
       case "D":
         eager.catalog = row.catalog;
+        break;
+      case "A":
+        eager.notice = row.notice;
         break;
       case "G":
         return tree === null ? null : { ...eager, tree, segments: row.segments };
@@ -1180,12 +1186,24 @@ async function refreshOnce(): Promise<void> {
   if (!eager || !patch(eager, true, false)) return bail();
   pruneStyles(eager.styles);
   announce();
+  announceNotice(eager);
   await drain(rows, eager.segments, gen);
 }
 
 /** Tells whatever else works on the document that the navigator has just applied a payload to it: the eager wave of a navigation or a refresh, before its deferred segments arrive. A library that wires the markup it finds, htmx for one, processes the document again on it. */
 function announce(): void {
   document.dispatchEvent(new CustomEvent("sf:navigate", { detail: { path: currentPath } }));
+}
+
+/** Dispatches `sf:notice` for the notice a payload carries, once per payload that carries one, so a page hears every notice an action leaves however alike two of them render. */
+function announceNotice(eager: Eager): void {
+  if (eager.notice === undefined) return;
+  document.dispatchEvent(new CustomEvent("sf:notice", { detail: { message: eager.notice } }));
+}
+
+/** Drops `feed` from the held payloads: one that carries a notice was made for one response, so no later visit is answered from it. */
+function forget(feed: Feed): void {
+  for (const [key, held] of cache) if (held === feed) cache.delete(key);
 }
 
 /** `applyEager` with a throw counted as a patch that failed. */
@@ -1255,6 +1273,7 @@ export async function navigate(href: string, push = true, options: NavigateOptio
   }
   const rows = feed.read();
   const eager = await eagerOf(rows).catch(() => null);
+  if (eager?.notice !== undefined) forget(feed);
   if (gen !== generation) return;
   if (eager) await addStyles(eager.styles);
   if (gen !== generation) return;
@@ -1299,6 +1318,7 @@ export async function navigate(href: string, push = true, options: NavigateOptio
   }
   showPending(null);
   announce();
+  announceNotice(eager);
   const took = performance.now() - started;
   navigationListeners.forEach((listener) => listener(feed.route, took, feed.trace));
   await drain(rows, eager.segments, gen);

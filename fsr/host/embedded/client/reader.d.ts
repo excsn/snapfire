@@ -127,6 +127,9 @@ export type Row = {
     slot: number;
     node: SfNode;
     segments: Segment[];
+} | {
+    tag: "A";
+    notice: SfValue | undefined;
 };
 export declare function decodeNode(row: unknown): SfNode;
 /** Reads one row: its tag, a space, then its body. Throws on a tag the grammar lacks. */

@@ -89,7 +89,8 @@ export type Row =
   | { tag: "E"; entry: string }
   | { tag: "C"; styles: string[] }
   | { tag: "D"; catalog: { [key: string]: string } }
-  | { tag: "S"; slot: number; node: SfNode; segments: Segment[] };
+  | { tag: "S"; slot: number; node: SfNode; segments: Segment[] }
+  | { tag: "A"; notice: SfValue | undefined };
 
 export function decodeNode(row: unknown): SfNode {
   const arr = row as unknown[];
@@ -150,6 +151,10 @@ export function parseRow(line: string): Row {
       const gap = line.indexOf(" ", 2);
       const fill = JSON.parse(line.slice(gap + 1)) as { n: unknown; g?: Segment[] };
       return { tag, slot: Number(line.slice(2, gap)), node: decodeNode(fill.n), segments: fill.g ?? [] };
+    }
+    case "A": {
+      const announced = JSON.parse(line.slice(2)) as { notice?: unknown };
+      return { tag, notice: announced.notice === undefined ? undefined : decodeValue(announced.notice) };
     }
     default:
       throw new Error(`unknown payload row tag: ${tag}`);

@@ -710,6 +710,9 @@ async function eagerOf(rows) {
             case "D":
                 eager.catalog = row.catalog;
                 break;
+            case "A":
+                eager.notice = row.notice;
+                break;
             case "G":
                 return tree === null ? null : {
                     ...eager,
@@ -1017,6 +1020,7 @@ async function refreshOnce() {
     if (!eager || !patch(eager, true, false)) return bail();
     pruneStyles(eager.styles);
     announce();
+    announceNotice(eager);
     await drain(rows, eager.segments, gen);
 }
 function announce() {
@@ -1025,6 +1029,17 @@ function announce() {
             path: currentPath
         }
     }));
+}
+function announceNotice(eager) {
+    if (eager.notice === undefined) return;
+    document.dispatchEvent(new CustomEvent("sf:notice", {
+        detail: {
+            message: eager.notice
+        }
+    }));
+}
+function forget(feed) {
+    for (const [key, held] of cache)if (held === feed) cache.delete(key);
 }
 function patch(eager, force, keep) {
     try {
@@ -1084,6 +1099,7 @@ export async function navigate(href, push = true, options = {}) {
     }
     const rows = feed.read();
     const eager = await eagerOf(rows).catch(()=>null);
+    if (eager?.notice !== undefined) forget(feed);
     if (gen !== generation) return;
     if (eager) await addStyles(eager.styles);
     if (gen !== generation) return;
@@ -1127,6 +1143,7 @@ export async function navigate(href, push = true, options = {}) {
     }
     showPending(null);
     announce();
+    announceNotice(eager);
     const took = performance.now() - started;
     navigationListeners.forEach((listener)=>listener(feed.route, took, feed.trace));
     await drain(rows, eager.segments, gen);

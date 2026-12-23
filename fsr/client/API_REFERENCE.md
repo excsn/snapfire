@@ -400,7 +400,7 @@ A parsed response.
 
 ### Row
 
-* `type Row = { tag: "V"; format: number; encoding: string } | { tag: "N"; tree: SfNode } | { tag: "G"; segments: Segment } | { tag: "H"; head: Head } | { tag: "T"; contributions: Contribution[] } | { tag: "L"; locale: string } | { tag: "E"; entry: string } | { tag: "C"; styles: string[] } | { tag: "D"; catalog: { [key: string]: string } } | { tag: "S"; slot: number; node: SfNode; segments: Segment[] }`
+* `type Row = { tag: "V"; format: number; encoding: string } | { tag: "N"; tree: SfNode } | { tag: "G"; segments: Segment } | { tag: "H"; head: Head } | { tag: "T"; contributions: Contribution[] } | { tag: "L"; locale: string } | { tag: "E"; entry: string } | { tag: "C"; styles: string[] } | { tag: "D"; catalog: { [key: string]: string } } | { tag: "S"; slot: number; node: SfNode; segments: Segment[] } | { tag: "A"; notice: SfValue | undefined }`
 
 ### decodeNode
 
@@ -718,6 +718,7 @@ What the server writes and this package reads.
 | `data-sf-to` on placed content | the HTML serialiser, for content whose place has not arrived | `scan`, which moves it into the place |
 | `sf:fill` `CustomEvent` on `document`, `detail` the slot id | the fill script; `navigate` and `refresh`, once per `S` row | `boot`, `enableNavigation` |
 | `sf:navigate` `CustomEvent` on `document`, `detail` `{ path }` | `navigate` and `refresh`, once the eager wave is applied | `bindHtmx` and any other library that processes new markup |
+| `sf:notice` `CustomEvent` on `document`, `detail` `{ message }` | `navigate` and `refresh`, right after `sf:navigate`, once per payload whose `A` row carries an action's notice | the application |
 | `sf:update-ready` `CustomEvent` on `document` | `enablePwa` | the application |
 | `sf_state` cookie | the host, a new generation whenever a written session is saved or destroyed | `navigate`, `prefetch` |
 | `<!--sf-g:key-->` and `<!--/sf-g-->` | the segment writer, `renderSegment` | `navigate`, `refresh` |
@@ -792,7 +793,9 @@ Under `activity`:
 * Fetches `<pathname><search>` with `__payload` appended, unless the router cache holds a payload for the same request fetched less than `cacheMs` ago under the current `sf_state` generation.
 * The response's `C` stylesheets are added before the swap and the ones it no longer names are removed after it.
 * At the `G` row the eager wave is applied, history is pushed or replaced and the window scrolls. An intercept does not scroll. A step through history restores the entry's recorded scroll once every paused island is shown.
-* `sf:navigate` is dispatched after the eager wave. Each later `S` row fills its slot, rescans and dispatches `sf:fill`. Each `H` row goes to `applyHead` and each `T` row to `contribute`.
+* `sf:navigate` is dispatched after the eager wave. When the payload's `A` row carries an action's notice, `sf:notice` follows with `detail` `{ message }`, once per payload. Two identical notices in a row are each dispatched.
+* A payload that carries a notice is dropped from the router cache once read, so a later visit fetches again and does not replay it.
+* Each later `S` row fills its slot, rescans and dispatches `sf:fill`. Each `H` row goes to `applyHead` and each `T` row to `contribute`.
 * A step back to the page an open intercept sits over makes no request.
 * Each history entry's state carries an `sfEntry` id.
 * A segment whose digest both responses agree on keeps its region. The first key mismatch replaces that region. Under `keep` it morphs the region instead.
