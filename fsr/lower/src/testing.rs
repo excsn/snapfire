@@ -456,10 +456,13 @@ impl<'a> Reader<'a> {
       };
       let mut lowerer = self.lowerer();
       if let js::Expression::CallExpression(call) = unwrap_await(init) {
-        if let Some(answer) = mock_fn(&mut lowerer, call)? {
+        if let Some((answer, chained)) = mock_fn(&mut lowerer, call)? {
           let line = self.line(decl.span);
           self.frames.last_mut().expect("a frame is open").fns.push(name.clone());
-          self.blocks[block].before_each.push((line, Step::Fn { name, answer }));
+          self.blocks[block].before_each.push((line, Step::Fn { name: name.clone(), answer }));
+          for (answer, once) in chained {
+            self.blocks[block].before_each.push((line, Step::Answer { name: name.clone(), answer, once }));
+          }
           continue;
         }
       }
@@ -644,7 +647,7 @@ impl<'a> Reader<'a> {
     };
     let lets: Vec<String> = self.frames.iter().flat_map(|f| f.lets.iter().cloned()).collect();
     let fns: Vec<String> = self.frames.iter().flat_map(|f| f.fns.iter().cloned()).collect();
-    let mut tl = TestLowerer { lowerer: self.lowerer(), parsed: self.parsed, imports: self.imports, helpers: self.helpers, mocks: lets.clone(), lets, fns };
+    let mut tl = TestLowerer { lowerer: self.lowerer(), parsed: self.parsed, imports: self.imports, helpers: self.helpers, mocks: lets.clone(), lets, fns, chained: Vec::new() };
     let mut steps = Vec::new();
     for stmt in &block.statements {
       let line = self.line(stmt.span());
@@ -657,6 +660,7 @@ impl<'a> Reader<'a> {
         _ => residue,
       })?;
       steps.push((line, step));
+      steps.extend(tl.chained.drain(..).map(|step| (line, step)));
     }
     Ok(steps)
   }
@@ -727,16 +731,43 @@ fn binding_of(parsed: &Parsed, pat: &js::BindingPattern) -> Lowered<Binding> {
   }
 }
 
-/// `fn(impl)`, `vi.fn(impl)` or `jest.fn(impl)` as the mock function's first
-/// answer; `None` for any other call.
-fn mock_fn(lowerer: &mut Lowerer<'_>, call: &js::CallExpression) -> Lowered<Option<Option<Answer>>> {
+/// `fn(impl)`, `vi.fn(impl)` or `jest.fn(impl)`, with any answers chained on
+/// it, `fn().mockResolvedValueOnce(a).mockResolvedValue(b)`: the mock
+/// function's first answer and each chained one in order, with whether it is
+/// for the next call only. `None` for any other call.
+fn mock_fn(lowerer: &mut Lowerer<'_>, call: &js::CallExpression) -> Lowered<Option<(Option<Answer>, Vec<(Answer, bool)>)>> {
+  if let js::Expression::StaticMemberExpression(member) = &call.callee {
+    if let js::Expression::CallExpression(inner) = &member.object {
+      let method = member.property.name.as_str();
+      let Some((first, mut chained)) = mock_fn(lowerer, inner)? else { return Ok(None) };
+      let arg = |lowerer: &mut Lowerer<'_>| -> Lowered<Expr> {
+        let a = call.arguments.first().ok_or_else(|| lowerer.residue(call.span, format!("`{method}` takes a value")))?;
+        lowerer.expr(crate::syntax::arg_expr(a))
+      };
+      let answer = match method {
+        "mockReturnValue" | "mockResolvedValue" => (Answer::Returns(arg(lowerer)?), false),
+        "mockReturnValueOnce" | "mockResolvedValueOnce" => (Answer::Returns(arg(lowerer)?), true),
+        "mockRejectedValue" => (Answer::Fails(arg(lowerer)?), false),
+        "mockRejectedValueOnce" => (Answer::Fails(arg(lowerer)?), true),
+        "mockImplementation" | "mockImplementationOnce" => {
+          let Some(js::Expression::ArrowFunctionExpression(arrow)) = call.arguments.first().map(|a| crate::syntax::arg_expr(a)) else {
+            return Err(lowerer.residue(call.span, "a mock function's implementation is an arrow function"));
+          };
+          (Answer::Calls(lowerer.lambda(arrow)?), method == "mockImplementationOnce")
+        }
+        other => return Err(lowerer.residue(call.span, format!("`{other}` chained on a mock function, which takes only its answers there"))),
+      };
+      chained.push(answer);
+      return Ok(Some((first, chained)));
+    }
+  }
   let Some(path) = callee_path(call) else { return Ok(None) };
   if !matches!(path.iter().map(String::as_str).collect::<Vec<_>>().as_slice(), ["fn"] | ["vi", "fn"] | ["jest", "fn"]) {
     return Ok(None);
   }
   match call.arguments.first().map(|a| crate::syntax::arg_expr(a)) {
-    None => Ok(Some(None)),
-    Some(js::Expression::ArrowFunctionExpression(arrow)) => Ok(Some(Some(Answer::Calls(lowerer.lambda(arrow)?)))),
+    None => Ok(Some((None, Vec::new()))),
+    Some(js::Expression::ArrowFunctionExpression(arrow)) => Ok(Some((Some(Answer::Calls(lowerer.lambda(arrow)?)), Vec::new()))),
     Some(other) => Err(lowerer.residue(other.span(), "a mock function's implementation is an arrow function")),
   }
 }
@@ -750,6 +781,8 @@ struct TestLowerer<'a> {
   mocks: Vec<String>,
   lets: Vec<String>,
   fns: Vec<String>,
+  /// The answers chained on a mock function the last statement declared, which run right after it.
+  chained: Vec<Step>,
 }
 
 impl<'a> TestLowerer<'a> {
@@ -772,13 +805,14 @@ impl<'a> TestLowerer<'a> {
             self.mocks.push(name.clone());
             return Ok(Step::Mock { name, mock });
           }
-          if let Some(answer) = mock_fn(&mut self.lowerer, call)? {
+          if let Some((answer, chained)) = mock_fn(&mut self.lowerer, call)? {
             let js::BindingPattern::BindingIdentifier(name) = &decl.id else {
               return Err(self.lowerer.residue(decl.id.span(), "a mock function must be bound to a name"));
             };
             let name = name.name.to_string();
             self.bind(&name);
             self.fns.push(name.clone());
+            self.chained.extend(chained.into_iter().map(|(answer, once)| Step::Answer { name: name.clone(), answer, once }));
             return Ok(Step::Fn { name, answer });
           }
           if let Some((target, ctx, input)) = self.run_target(call)? {
@@ -845,8 +879,9 @@ impl<'a> TestLowerer<'a> {
         let mock = self.mock(call)?;
         return Ok(Step::Mock { name, mock });
       }
-      if let Some(answer) = mock_fn(&mut self.lowerer, call)? {
+      if let Some((answer, chained)) = mock_fn(&mut self.lowerer, call)? {
         self.fns.push(name.clone());
+        self.chained.extend(chained.into_iter().map(|(answer, once)| Step::Answer { name: name.clone(), answer, once }));
         return Ok(Step::Fn { name, answer });
       }
       if let Some((target, ctx, input)) = self.run_target(call)? {

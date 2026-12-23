@@ -178,3 +178,15 @@ fn a_spec_to_equal_reads_a_property_holding_undefined_as_absent_and_to_strict_eq
   let summary = run_file("tests/equal.spec.ts", spec).unwrap();
   assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
 }
+
+/// DEFECTS 1.323.
+#[test]
+fn a_mock_function_takes_its_answers_chained_on_its_declaration() {
+  let spec = format!(
+    "{HEAD}const failing = fn().mockRejectedValue({{ kind: \"invalid\", message: \"name taken\" }});\n\n\
+test(\"a chained rejection fails the run with its kind\", async () => {{\n  const c = ctx({{ services: {{ shop: {{ getProduct: failing }} }} }});\n  await expect(load(c)).rejects.toMatchObject({{ kind: \"invalid\" }});\n}});\n\n\
+test(\"a chain in a test answers once then from then on\", async () => {{\n  const getProduct = fn().mockResolvedValueOnce({{ id: \"1\", name: \"first\" }}).mockResolvedValue({{ id: \"1\", name: \"later\" }});\n  const c = ctx({{ services: {{ shop: {{ getProduct }} }} }});\n  const first = await load(c);\n  expect(first.name).toEqual(\"first\");\n  const second = await load(c);\n  expect(second.name).toEqual(\"later\");\n  const third = await load(c);\n  expect(third.name).toEqual(\"later\");\n}});\n"
+  );
+  let summary = run(&spec).unwrap_or_else(|e| panic!("{e}"));
+  assert_eq!((summary.passed, summary.failed), (2, 0), "{summary}");
+}
