@@ -1,4 +1,4 @@
-import { navigate, refresh } from "./navigator.js";
+import { clearRouterCache, navigate, refresh } from "./navigator.js";
 import { decodeValue, encodeValue } from "./values.js";
 export class ActionFailure extends Error {
     kind;
@@ -199,6 +199,7 @@ export async function upload(id, form, opts) {
 async function settle(res, opts) {
     const to = res.headers.get("x-sf-redirect");
     if (to !== null) {
+        clearRouterCache();
         await navigate(to);
     } else if (opts?.revalidate !== false) {
         await refresh();

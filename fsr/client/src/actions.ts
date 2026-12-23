@@ -1,4 +1,4 @@
-import { navigate, refresh } from "./navigator.js";
+import { clearRouterCache, navigate, refresh } from "./navigator.js";
 import { decodeValue, encodeValue, SfValue } from "./values.js";
 
 export class ActionFailure extends Error {
@@ -84,10 +84,11 @@ export async function upload(id: string, form: FormData, opts?: { revalidate?: b
   return result;
 }
 
-/** Navigates to the path the action redirected to (`x-sf-redirect`) or else revalidates the current route unless `revalidate` is false. */
+/** Navigates to the path the action redirected to (`x-sf-redirect`), every held payload dropped first since the action may have changed what any of them shows, or else revalidates the current route unless `revalidate` is false. */
 async function settle(res: Response, opts?: { revalidate?: boolean }): Promise<void> {
   const to = res.headers.get("x-sf-redirect");
   if (to !== null) {
+    clearRouterCache();
     await navigate(to);
   } else if (opts?.revalidate !== false) {
     await refresh();

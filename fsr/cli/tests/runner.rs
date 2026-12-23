@@ -728,3 +728,31 @@ test("the page it was posted from renders the failure", async () => {
   assert_eq!((failed, passed), (0, 1), "{summary}");
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
+
+/// DEFECTS 1.315.
+#[test]
+fn an_action_that_redirects_lands_on_a_render_of_its_target_made_after_it() {
+  let spec = r##"import { action, navigate } from "@snapfire/fsr/client";
+import { ctx, expect, load, test } from "@snapfire/fsr/client/testing";
+
+test("the page the action sent its caller to shows what the action changed", async () => {
+  await load("/", { ctx: ctx({ session: { n: 0 } }) });
+  await navigate("/count");
+  expect(document.querySelector("#n")?.textContent).toEqual("0");
+  await navigate("/");
+  await action("$root.bump")({});
+  expect(window.location.pathname).toEqual("/count");
+  expect(document.querySelector("#n")?.textContent).toEqual("1");
+});
+"##;
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p id=\"home\">home</p>;\n}\n"),
+    ("routes/count/page.tsx", "export default function Count({ n }: { n: number }) {\n  return <p id=\"n\">{n}</p>;\n}\n"),
+    ("routes/count/page.loader.ts", "import type { Ctx } from \"@snapfire/fsr/host\";\n\nexport async function load({ session }: Ctx) {\n  return { n: session.n ?? 0 };\n}\n"),
+    ("routes/actions.ts", "import { action, redirect } from \"@snapfire/fsr/host\";\n\nexport const bump = action(async ({ session }) => {\n  session.n = (session.n ?? 0) + 1;\n  redirect(\"/count\");\n});\n"),
+    ("tests/redirect.spec.ts", spec),
+  ]);
+  let (failed, passed, summary) = run_within_a_minute(&dir);
+  assert_eq!((failed, passed), (0, 1), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
