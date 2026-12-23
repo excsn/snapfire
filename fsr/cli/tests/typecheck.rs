@@ -306,3 +306,45 @@ fn pin_names_the_configuration_by_the_path_the_app_was_given() {
   assert_eq!(pinned, Some((dir.join("linked/config/app.toml"), "7.0.2".to_owned())));
   assert!(std::fs::read_to_string(project.join("config/app.toml")).unwrap().contains("[typecheck]\nversion = \"7.0.2\""));
 }
+
+/// What the converted components and svelte2tsx's shims read of `svelte` and `svelte/elements`, standing in for Svelte's own declarations so the test fetches nothing.
+const SVELTE_DECLARATIONS: &[(&str, &str)] = &[
+  ("types/svelte/package.json", "{ \"name\": \"svelte\", \"version\": \"5.57.2\", \"types\": \"index.d.ts\" }\n"),
+  (
+    "types/svelte/index.d.ts",
+    "export type Snippet<Parameters extends unknown[] = []> = (...args: Parameters) => { '{@render ...} must be called with a Snippet': string } & typeof Symbol;\nexport interface ComponentConstructorOptions<Props = Record<string, any>> { target: unknown; props?: Props }\nexport class SvelteComponent<Props = any, Events = any, Slots = any> { constructor(options: ComponentConstructorOptions<Props>); $$prop_def: Props; $$events_def: Events; $$slot_def: Slots }\nexport interface Component<Props = {}, Exports = {}, Bindings = string> { (internal: unknown, props: Props): Exports }\ndeclare global {\n  function $props(): any;\n}\n",
+  ),
+  ("types/svelte/elements.d.ts", "export interface HTMLAttributes<T = any> { [name: string]: any }\nexport interface SvelteHTMLElements { [name: string]: any }\n"),
+];
+
+/// REQUESTS 11.109. Needs `snapfiretc` on PATH and `snapfirec-svelte` built in the root workspace.
+#[test]
+fn a_svelte_components_script_and_template_are_typechecked_and_named_where_they_are_written() {
+  use snapfire_fsr_cli::{check, Options};
+  let plugin = snapfire_fsr_test_internal::snapfire_root().join("target/debug/snapfirec-svelte");
+  if !plugin.is_file() {
+    snapfire_fsr_test_internal::skipped("a_svelte_components_script_and_template_are_typechecked_and_named_where_they_are_written", &format!("no plugin at {}; `cargo build -p snapfire_svelte` in the root workspace", plugin.display()));
+    return;
+  }
+  let path = std::env::var_os("PATH").unwrap_or_default();
+  let mut dirs = vec![plugin.parent().unwrap().to_path_buf()];
+  dirs.extend(std::env::split_paths(&path));
+  unsafe { std::env::set_var("PATH", std::env::join_paths(dirs).unwrap()) };
+  let page = "export default function Page() {\n  return <p>page</p>;\n}\n";
+  let app = shadowed_app("svelte-typed", page);
+  std::fs::remove_file(app.join("src/ui/Card.svelte.ts")).unwrap();
+  std::fs::write(app.join("src/ui/Card.svelte"), "<p>card</p>\n").unwrap();
+  let table = "<script lang=\"ts\" generics=\"Row extends { id: string }\">\n  import type { Snippet } from \"svelte\";\n\n  let { rows, row }: { rows: Row[]; row: Snippet<[Row, number]> } = $props();\n</script>\n\n<table>\n  {#each rows as item, i (item.id)}\n    {@render row(item, \"not a number\")}\n  {/each}\n</table>\n";
+  std::fs::write(app.join("src/ui/Table.svelte"), table).unwrap();
+  for (rel, text) in SVELTE_DECLARATIONS {
+    let file = app.join(rel);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+  }
+  let (_, checked) = check(&app, &Options::default(), &Typecheck::default().enabled(true), |_| {}).unwrap_or_else(|e| panic!("{e}"));
+  let checked = checked.expect("snapfiretc is on PATH");
+  let errors: Vec<String> = checked.diagnostics.iter().map(|d| d.to_string()).collect();
+  assert!(errors.iter().any(|e| e.starts_with("src/ui/Table.svelte(9,") && e.contains("TS2345")), "the wrong argument is named in the component: {errors:#?}");
+  assert_eq!(checked.errors(), 1, "{errors:#?}");
+  std::fs::remove_dir_all(app.parent().unwrap()).unwrap();
+}

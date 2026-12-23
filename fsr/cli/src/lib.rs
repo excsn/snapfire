@@ -6,6 +6,7 @@
 pub mod add;
 pub mod bodies;
 pub mod sources;
+pub mod svelte_typed;
 pub mod assets;
 #[cfg(feature = "desktop")]
 pub mod desktop;
@@ -1012,6 +1013,7 @@ pub fn write(app: &Path, built: &Built) -> Result<Vec<PathBuf>, BuildError> {
     }
   }
   clear_overlay(app)?;
+  svelte_typed::clear(app)?;
   // Where the shim lived before it moved under `<types>/`; two copies would
   // redeclare the module.
   let moved = app.join("generated/foreign.d.ts");
@@ -1062,6 +1064,7 @@ pub(crate) fn write_checked(app: &Path, built: &Built) -> Result<(), BuildError>
 /// half of a test compiles against, so a run sees the build it was given
 /// rather than whatever the last `fsr build` left on disk.
 pub fn write_generated(app: &Path, built: &Built) -> Result<(), BuildError> {
+  svelte_typed::clear(app)?;
   for (rel, content) in &built.files {
     if !rel.starts_with("generated/") {
       continue;

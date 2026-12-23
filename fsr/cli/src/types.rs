@@ -1203,6 +1203,12 @@ fn libraries(ecmascript: &str) -> Vec<String> {
 /// declaration an aliased import of it resolves to, by an exact `paths` entry
 /// per alias that reaches it.
 pub fn tsconfig(app: &Path, generated: bool, shim: bool, declared: bool, shadowed: &[(String, String)]) -> Result<String, BuildError> {
+  let typed: &[&str] = if declared { &[snapfire_fsr_lower::vue::PROPS_DECLARATION_DIR] } else { &[] };
+  tsconfig_with(app, generated, shim, typed, &[], shadowed)
+}
+
+/// [`tsconfig`] with `typed` naming each directory of generated files an import of a component resolves to ahead of the shim, such as `generated/vue` for the props declarations of `.vue` components. `excluded` names each directory under `generated/` the check leaves to a program of its own.
+pub fn tsconfig_with(app: &Path, generated: bool, shim: bool, typed: &[&str], excluded: &[&str], shadowed: &[(String, String)]) -> Result<String, BuildError> {
   let layout = Layout::of(app)?;
   let types = layout.types.trim_end_matches('/');
   let mut paths: Vec<(String, String)> = vec![
@@ -1220,9 +1226,9 @@ pub fn tsconfig(app: &Path, generated: bool, shim: bool, declared: bool, shadowe
       }
     }
   }
-  match declared {
-    true => paths.extend(snapfire_fsr_lower::ALIASES.iter().map(|(alias, dir)| (format!("{alias}*"), format!("./{dir}*\", \"./{}/{dir}*", snapfire_fsr_lower::vue::PROPS_DECLARATION_DIR)))),
-    false => paths.extend(alias_paths()),
+  match typed.is_empty() {
+    false => paths.extend(snapfire_fsr_lower::ALIASES.iter().map(|(alias, dir)| (format!("{alias}*"), std::iter::once(format!("./{dir}*")).chain(typed.iter().map(|under| format!("./{under}/{dir}*"))).collect::<Vec<_>>().join("\", \"")))),
+    true => paths.extend(alias_paths()),
   }
   let mut include: Vec<String> = source_dirs(app).iter().map(|dir| format!("{dir}/**/*")).collect();
   if app.join(crate::mdx::COMPONENTS).is_file() {
@@ -1266,8 +1272,12 @@ pub fn tsconfig(app: &Path, generated: bool, shim: bool, declared: bool, shadowe
     false => format!("    \"jsxImportSource\": \"{AUTHORING_PACKAGE}\",\n"),
   };
   let mut compile = CompileOptions::of(app).checked_lines();
-  if declared {
-    compile.push_str(&format!("    \"allowArbitraryExtensions\": true,\n    \"rootDirs\": [\".\", \"./{}\"],\n", snapfire_fsr_lower::vue::PROPS_DECLARATION_DIR));
+  if !typed.is_empty() {
+    if typed.contains(&snapfire_fsr_lower::vue::PROPS_DECLARATION_DIR) {
+      compile.push_str("    \"allowArbitraryExtensions\": true,\n");
+    }
+    let roots: Vec<String> = std::iter::once("\".\"".to_owned()).chain(typed.iter().map(|dir| format!("\"./{dir}\""))).collect();
+    compile.push_str(&format!("    \"rootDirs\": [{}],\n", roots.join(", ")));
   }
   let mut out = format!("{{\n  \"compilerOptions\": {{\n{compile}    \"module\": \"esnext\",\n    \"moduleResolution\": \"bundler\",\n    \"jsx\": \"react-jsx\",\n{jsx_source}    \"strict\": true,\n    \"noEmit\": true,\n    \"skipLibCheck\": true,\n    \"paths\": {{\n");
   let last = paths.len() - 1;
@@ -1276,7 +1286,13 @@ pub fn tsconfig(app: &Path, generated: bool, shim: bool, declared: bool, shadowe
   }
   out.push_str("    }\n  },\n  \"include\": [");
   out.push_str(&include.iter().map(|i| format!("\"{i}\"")).collect::<Vec<_>>().join(", "));
-  out.push_str("]\n}\n");
+  out.push(']');
+  if !excluded.is_empty() {
+    out.push_str(",\n  \"exclude\": [");
+    out.push_str(&excluded.iter().map(|dir| format!("\"{dir}\"")).collect::<Vec<_>>().join(", "));
+    out.push(']');
+  }
+  out.push_str("\n}\n");
   Ok(out)
 }
 

@@ -1097,6 +1097,15 @@ routes/page.tsx(1,15): error TS2305: Module '"@generated/client"' has no exporte
 typecheck tsc 7.0.2 from cache, 1 error
 ```
 
+A Svelte component whose script is `lang="ts"` is checked too: its script and every expression its template holds. The build asks `snapfirec-svelte` for each one as TypeScript through svelte2tsx. It writes each under `generated/svelte/` with a map. A third check runs over that directory alone, so a page still places the component through the loose `*.svelte` declaration. Each diagnostic is named where the component wrote it:
+
+```
+src/ui/Table.svelte(11,26): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
+typecheck tsc 7.0.2 from cache, 1 error
+```
+
+A component in JavaScript is left unchecked, as a JavaScript module is. A `snapfirec-svelte` older than this answers no such request and the components go unchecked.
+
 Which TypeScript runs is the application's to pin, in the configuration beside the app:
 
 ```toml

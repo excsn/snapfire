@@ -75,6 +75,7 @@ The `fsr` binary and the library behind it: the commands, the build, the generat
   * [spawn](#spawn)
   * [finish](#finish)
   * [run](#run)
+  * [svelte_typed](#svelte_typed)
   * [find_checker](#find_checker)
   * [pin](#pin)
   * [record](#record)
@@ -1068,18 +1069,27 @@ The locale data a build writes for the host.
 
 ### spawn
 
-* `pub fn spawn(app: &Path, options: &Typecheck) -> Result<Option<Running>, BuildError>`: starts the checker over `<app>/tsconfig.json` with `--format json`. It also starts one over `<app>/tsconfig.browser.json` when the build wrote one.
+* `pub fn spawn(app: &Path, options: &Typecheck) -> Result<Option<Running>, BuildError>`: starts the checker over `<app>/tsconfig.json` with `--format json`. It also starts one over `<app>/tsconfig.browser.json` when the build wrote one. It starts a third over `<app>/generated/svelte/tsconfig.json` (`svelte_typed::CONFIG`) when the build converted a component.
 * `pub struct Running`: the checks `spawn` started.
 * `None` when typechecking is off, the tsconfig has not been written or no checker is installed.
 
 ### finish
 
-* `pub fn finish(running: Option<Running>) -> Result<Option<Checked>, BuildError>`: waits and reads one report: every diagnostic of `tsconfig.json`'s check and those of the browser's check in the modules `tsconfig.browser.json` lists that the first did not report. Writes nothing.
+* `pub fn finish(running: Option<Running>) -> Result<Option<Checked>, BuildError>`: waits and reads one report: every diagnostic of `tsconfig.json`'s check and those of the browser's check in the modules `tsconfig.browser.json` lists that the first did not report, then those of the Svelte check in files under `generated/svelte/`, each named with `svelte_typed::remap`. Writes nothing.
 * `BuildError::Typecheck` when the child printed nothing or something that is not a report.
 
 ### run
 
 * `pub fn run(app: &Path, options: &Typecheck) -> Result<Option<Checked>, BuildError>`: `spawn`, then `finish`.
+
+### svelte_typed
+
+* `svelte_typed::DIR`: `"generated/svelte"`. `svelte_typed::CONFIG`: `"generated/svelte/tsconfig.json"`, which extends `../../tsconfig.json` over that directory alone.
+* The build asks `snapfirec-svelte` for a `Typed` answer for every `.svelte` file under `types::source_dirs` with a `<script lang="ts">`, when its `Hello` lists the kind. Each is written to `<DIR>/<file>.tsx` with its map at `<DIR>/<file>.tsx.map`, beside the response's declarations.
+* `/// <reference types="svelte" />` becomes a reference to `svelte`'s declaration entry under `types/`, dropped when there is none. A relative import that does not name a `.svelte` file is resolved from the component's own directory.
+* `tsconfig.json` excludes `DIR`, so a page or a module that imports a component reads it through the foreign shim.
+* A build that writes its files first removes `DIR`.
+* `pub fn svelte_typed::remap(app: &Path, diagnostics: &mut Vec<Diagnostic>)`: each diagnostic in `<DIR>/<file>.tsx` named at the component's line and column through the map. One between svelte2tsx's `/*Ωignore_startΩ*/` and `/*Ωignore_endΩ*/` is dropped. So is one the map places nowhere.
 
 ### find_checker
 
@@ -1277,7 +1287,8 @@ The examples `--example` writes:
 
 ### tsconfig
 
-* `pub fn types::tsconfig(app: &Path, generated: bool, shim: bool, declared: bool, shadowed: &[(String, String)]) -> Result<String, BuildError>`.
+* `pub fn types::tsconfig(app: &Path, generated: bool, shim: bool, declared: bool, shadowed: &[(String, String)]) -> Result<String, BuildError>`: `tsconfig_with`, `generated/vue` the one typed directory when `declared`.
+* `pub fn types::tsconfig_with(app: &Path, generated: bool, shim: bool, typed: &[&str], excluded: &[&str], shadowed: &[(String, String)]) -> Result<String, BuildError>`: `typed` names each directory an aliased import of a component also resolves under, through `rootDirs` and a second `paths` target. `excluded` becomes the `exclude` list.
 * `compilerOptions`: `target` and `lib` from `[build]`, `es2022` when absent and a `lib` of `esnext` with `dom`, `dom.iterable`, `dom.asynciterable`, `webworker.importscripts` and `scripthost` when absent, `module` esnext, `moduleResolution` bundler, `jsx` react-jsx, `strict`, `noEmit` and `skipLibCheck`.
 * `jsxImportSource` is `@snapfire/fsr/authoring` when the import map has no `react` and the app is not a terminal app.
 * `shadowed` pairs a component with the declaration it typechecks as. Every alias whose directory holds the component gets an exact `paths` entry to it.

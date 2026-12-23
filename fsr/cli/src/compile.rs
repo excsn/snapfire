@@ -793,6 +793,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   report.components.sort();
   let mut vue_declarations: Vec<(String, String)> = set.described().filter_map(|(file, described)| snapfire_fsr_lower::vue::props_declaration(file, described).map(|declaration| (snapfire_fsr_lower::vue::props_declaration_path(file), declaration))).collect();
   vue_declarations.sort();
+  let svelte_typed = crate::svelte_typed::files(app, plugins)?;
   let mut shadowed_declarations: Vec<(String, String)> = Vec::new();
   let shadowed: Vec<(String, String)> = types::shadowed_components(app)
     .into_iter()
@@ -1133,7 +1134,11 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     ("generated/islands.ts".to_owned(), registry),
     ("generated/client.ts".to_owned(), client),
     ("generated/testing.ts".to_owned(), testing_module()),
-    ("tsconfig.json".to_owned(), types::tsconfig(app, true, shim.is_some(), !vue_declarations.is_empty(), &shadowed)?),
+    ("tsconfig.json".to_owned(), {
+      let typed: &[&str] = if vue_declarations.is_empty() { &[] } else { &[snapfire_fsr_lower::vue::PROPS_DECLARATION_DIR] };
+      let excluded: &[&str] = if svelte_typed.is_empty() { &[] } else { &[crate::svelte_typed::DIR] };
+      types::tsconfig_with(app, true, shim.is_some(), typed, excluded, &shadowed)?
+    }),
     ("tsconfig.build.json".to_owned(), types::tsconfig_build(app, &browser_files, &bundle_files, types::jsx_source(app, &layout)?)),
     (typecheck::BROWSER_CONFIG.to_owned(), types::tsconfig_browser(app, &browser_files, &bundle_files, shim.is_some())?),
   ]);
@@ -1144,6 +1149,10 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     files.extend(svelte_components_files());
   }
   files.extend(vue_declarations);
+  if !svelte_typed.is_empty() {
+    files.push((crate::svelte_typed::CONFIG.to_owned(), crate::svelte_typed::config()));
+  }
+  files.extend(svelte_typed);
   files.extend(shadowed_declarations);
   let mut report = report;
   let declarations = types::Declarations::read(app)?;

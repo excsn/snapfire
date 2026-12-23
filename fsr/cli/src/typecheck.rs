@@ -20,8 +20,10 @@ pub const BROWSER_CONFIG: &str = "tsconfig.browser.json";
 
 /// The checks a build started: `tsconfig.json`'s and, when the build wrote one, [`BROWSER_CONFIG`]'s with the modules it lists.
 pub struct Running {
+  app: PathBuf,
   all: Child,
   browser: Option<(Child, Vec<String>)>,
+  svelte: Option<Child>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -180,7 +182,12 @@ pub fn spawn(app: &Path, options: &Typecheck) -> Result<Option<Running>, BuildEr
     }
     Err(_) => None,
   };
-  Ok(Some(Running { all, browser }))
+  let converted = std::fs::read_dir(app.join(crate::svelte_typed::DIR)).is_ok_and(|mut entries| entries.next().is_some());
+  let svelte = match converted && app.join(crate::svelte_typed::CONFIG).is_file() {
+    true => started(&checker, app, crate::svelte_typed::CONFIG, options)?,
+    false => None,
+  };
+  Ok(Some(Running { app: app.to_path_buf(), all, browser, svelte }))
 }
 
 /// The checker started over `config`, `None` when it is not installed.
@@ -227,13 +234,18 @@ pub(crate) fn registry_args(app: &Path) -> Result<Vec<String>, BuildError> {
 
 /// Waits for the spawned checks and reads one report: every diagnostic of `tsconfig.json`'s check and those of the browser's check in the modules it lists that the first did not report.
 pub fn finish(running: Option<Running>) -> Result<Option<Checked>, BuildError> {
-  let Some(Running { all, browser }) = running else { return Ok(None) };
+  let Some(Running { app, all, browser, svelte }) = running else { return Ok(None) };
   let mut checked = report(all)?;
   if let Some((child, files)) = browser {
     let seen: std::collections::HashSet<(Option<String>, u32, u32, String)> = checked.diagnostics.iter().map(|d| (d.file.clone(), d.line, d.column, d.code.clone())).collect();
     let extra: Vec<Diagnostic> = report(child)?.diagnostics.into_iter().filter(|d| d.file.as_ref().is_some_and(|file| files.contains(file)) && !seen.contains(&(d.file.clone(), d.line, d.column, d.code.clone()))).collect();
     checked.diagnostics.extend(extra);
   }
+  if let Some(child) = svelte {
+    let prefix = format!("{}/", crate::svelte_typed::DIR);
+    checked.diagnostics.extend(report(child)?.diagnostics.into_iter().filter(|d| d.file.as_ref().is_some_and(|file| file.starts_with(&prefix))));
+  }
+  crate::svelte_typed::remap(&app, &mut checked.diagnostics);
   Ok(Some(checked))
 }
 

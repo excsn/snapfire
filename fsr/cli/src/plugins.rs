@@ -39,6 +39,9 @@ pub struct Plugins {
   described: BTreeMap<(String, String), (String, Outcome)>,
   /// How many units a worker has been asked to describe.
   sent: usize,
+  /// Per extension and file, the last unit asked for as TypeScript with the answer. Per extension, the declarations the answers need.
+  typed: BTreeMap<(String, String), (String, Outcome)>,
+  typed_declarations: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 impl Plugins {
@@ -93,6 +96,31 @@ impl Plugins {
       }
     }
     Ok(keyed.iter().map(|(key, _)| self.described[key].1.clone()).collect())
+  }
+
+  /// Each unit as TypeScript a checker reads, from the last answer for that
+  /// unit when nothing in it changed, with the declaration files the code
+  /// needs. `None` when the plugin answers no typed request.
+  pub(crate) fn typed(&mut self, ext: &str, units: Vec<Unit>) -> Result<Option<(Vec<Outcome>, BTreeMap<String, String>)>, Refusal> {
+    if !self.worker(ext)?.answers(snapfire_compiler_wire::Kind::Typed) {
+      return Ok(None);
+    }
+    let keyed: Vec<((String, String), String)> = units.iter().map(|unit| ((ext.to_owned(), unit.filename.clone()), serde_json::to_string(unit).expect("a unit serializes"))).collect();
+    let fresh: Vec<usize> = (0..units.len()).filter(|&i| !self.typed.get(&keyed[i].0).is_some_and(|(held, _)| *held == keyed[i].1)).collect();
+    if !fresh.is_empty() {
+      let asked: Vec<Unit> = fresh.iter().map(|&i| units[i].clone()).collect();
+      let (answered, declarations) = self.worker(ext)?.typed(asked).map_err(|e| {
+        self.workers.remove(ext);
+        self.typed.retain(|(e, _), _| e != ext);
+        Refusal::Failed(e.to_string())
+      })?;
+      for (&i, outcome) in fresh.iter().zip(answered) {
+        self.typed.insert(keyed[i].0.clone(), (keyed[i].1.clone(), outcome));
+      }
+      self.typed_declarations.insert(ext.to_owned(), declarations);
+    }
+    let outcomes = keyed.iter().map(|(key, _)| self.typed[key].1.clone()).collect();
+    Ok(Some((outcomes, self.typed_declarations.get(ext).cloned().unwrap_or_default())))
   }
 
   /// Answers one request the driven compiler made.

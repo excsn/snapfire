@@ -468,6 +468,7 @@ pub(crate) fn describe_foreign(app: &Path, set: &mut ComponentSet, report: &mut 
           }
           Outcome::Described(described) => set.describe(unit.filename, described),
           Outcome::Failed { diagnostics } => set.undescribed(unit.filename, refusal(&diagnostics)),
+          Outcome::Typed(_) => set.undescribed(unit.filename, format!("{} answered TypeScript where the component was to be described", plugins.name(ext))),
           Outcome::Needs { files } => {
             if round == 1 {
               set.undescribed(unit.filename, format!("{} asked for {} again after being given it", plugins.name(ext), files.join(", ")));
