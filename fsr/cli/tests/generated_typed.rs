@@ -108,3 +108,16 @@ fn an_inline_typed_actions_handle_refuses_the_wrong_input() {
   assert!(errors.iter().any(|e| e.starts_with("src/calls.ts(8,")), "{errors:#?}");
   assert_eq!(errors.len(), 2, "{errors:#?}");
 }
+
+/// DEFECTS 1.314: a body test names the path, locale and origin its context carries.
+#[test]
+fn a_body_test_names_the_path_locale_and_origin_of_its_context() {
+  let Some(checker) = checker("a_body_test_names_the_path_locale_and_origin_of_its_context") else { return };
+  let loader = "import type { Ctx } from \"@snapfire/fsr/host\";\n\nexport async function load(ctx: Ctx<\"/\">) {\n  return { greeting: \"hello\", path: ctx.path, locale: ctx.locale, origin: ctx.origin };\n}\n";
+  let body = "import { load } from \"@routes/page.loader\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"the context carries what the test named\", async () => {\n  const c = ctx({ path: \"/shop\", locale: \"fr\", origin: \"https://shop.test\" });\n  const data = await load(c);\n  expect(data).toEqual({ greeting: \"hello\", path: \"/shop\", locale: \"fr\", origin: \"https://shop.test\" });\n});\n";
+  let root = project("typed-mock-address", &[("routes/page.loader.ts", loader), ("tests/page.test.ts", body)]);
+  let app = root.join("app");
+  let typecheck = Typecheck::beside(&app).checker(Some(checker));
+  let summary = snapfire_fsr_cli::test::run(&app, &Options::beside(&app), &typecheck, None).unwrap_or_else(|e| panic!("{e}"));
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+}
