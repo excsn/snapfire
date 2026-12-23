@@ -19,6 +19,34 @@ const COMPILER: &str = include_str!("../vendor/compiler.js");
 
 const DRIVER: &str = include_str!("driver.js");
 
+/// TypeScript 5.9.3's `lib/typescript.js` as published, the parser svelte2tsx reads a component's scripts with. Never edited here.
+const TYPESCRIPT: &str = include_str!("../vendor/typescript/typescript.js");
+
+/// svelte2tsx 0.7.68 as published, with dedent-js 1.0.1 and scule 1.3.0, which it imports. Never edited here: their relative imports are renamed as they load.
+const SVELTE2TSX: &[(&str, &str)] = &[
+  ("svelte2tsx", include_str!("../vendor/svelte2tsx/index.mjs")),
+  ("svelte2tsx/common", include_str!("../vendor/svelte2tsx/common.mjs")),
+  ("svelte2tsx/ts-facade", include_str!("../vendor/svelte2tsx/ts-facade.mjs")),
+  ("scule", include_str!("../vendor/scule/index.mjs")),
+];
+const DEDENT: &str = include_str!("../vendor/dedent-js/index.js");
+
+/// The declarations svelte2tsx's output reads, by file name: its shims and the elements its template calls build. A checker includes them beside the code.
+pub const TYPED_DECLARATIONS: &[(&str, &str)] = &[("svelte-shims-v4.d.ts", include_str!("../vendor/svelte2tsx/svelte-shims-v4.d.ts")), ("svelte-jsx-v4.d.ts", include_str!("../vendor/svelte2tsx/svelte-jsx-v4.d.ts"))];
+
+/// What `path`, the one Node module svelte2tsx imports, has to answer for a filename it is handed.
+const PATH_MODULE: &str = "const norm = (p) => { const parts = []; for (const s of p.split('/')) { if (s === '..') parts.pop(); else if (s && s !== '.') parts.push(s); } return (p.startsWith('/') ? '/' : '') + parts.join('/'); };
+export const sep = '/';
+export const join = (...p) => norm(p.join('/'));
+export const resolve = (...p) => norm(p.join('/'));
+export const dirname = (p) => p.split('/').slice(0, -1).join('/') || '.';
+export const basename = (p, ext) => { const b = p.split('/').pop(); return ext && b.endsWith(ext) ? b.slice(0, -ext.length) : b; };
+export const extname = (p) => { const b = p.split('/').pop(); const i = b.lastIndexOf('.'); return i > 0 ? b.slice(i) : ''; };
+export const isAbsolute = (p) => p.startsWith('/');
+export const relative = (from, to) => to;
+export const posix = { sep, join, resolve, dirname, basename, extname, isAbsolute, relative };
+export default posix;";
+
 const DESCRIBE: &str = include_str!("describe.js");
 
 /// The compiler's parser and its walkers recurse once per nesting level and
@@ -63,6 +91,7 @@ enum Ask {
   Run { kind: Kind, filename: String, source: String, options: Options, reply: Sender<Result<Outcome, SvelteError>> },
   Ssr { filename: String, source: String, reply: Sender<Result<Outcome, SvelteError>> },
   Render { entry: String, modules: BTreeMap<String, String>, props: String, children: Option<String>, runtime: PathBuf, reply: Sender<Result<String, SvelteError>> },
+  Typed { filename: String, source: String, reply: Sender<Result<Outcome, SvelteError>> },
 }
 
 /// One QuickJS context holding the compiler, owned by the thread it runs on.
@@ -130,6 +159,13 @@ impl Compiler {
     answer.recv().map_err(|_| gone())?
   }
 
+  /// One component as TypeScript a checker reads, through svelte2tsx: `Typed`, else `Failed` when the component does not parse. The engine that holds TypeScript boots the first time one is asked for.
+  pub fn typed(&self, filename: &str, source: &str) -> Result<Outcome, SvelteError> {
+    let (reply, answer) = channel();
+    self.asks.send(Ask::Typed { filename: filename.to_owned(), source: source.to_owned(), reply }).map_err(|_| gone())?;
+    answer.recv().map_err(|_| gone())?
+  }
+
   fn run(&self, kind: Kind, filename: &str, source: &str, options: &Options) -> Result<Outcome, SvelteError> {
     let (reply, answer) = channel();
     self
@@ -166,8 +202,17 @@ fn serve(inbox: Receiver<Ask>, booted: Sender<Result<(), SvelteError>>) {
   // The application's own compilers, by path and content, so one that a new
   // vendoring replaced under the same path boots again.
   let mut named: HashMap<(String, u64), Engine> = HashMap::new();
+  let mut typer: Option<Result<Typer, String>> = None;
   for ask in inbox {
     match ask {
+      Ask::Typed { filename, source, reply } => {
+        let typer = typer.get_or_insert_with(|| Typer::new().map_err(|e| e.to_string()));
+        let answered = match typer {
+          Ok(typer) => typer.typed(&filename, &source),
+          Err(why) => Ok(Outcome::Failed { diagnostics: vec![Diagnostic::error(format!("svelte2tsx would not boot: {why}")).at(filename.clone(), None, None)] }),
+        };
+        let _ = reply.send(answered);
+      }
       Ask::Version(reply) => {
         let _ = reply.send(engine.version());
       }
@@ -263,6 +308,7 @@ impl Engine {
     let entry = match kind {
       Kind::Compile => "__svelte_compile",
       Kind::Describe => "__svelte_describe",
+      Kind::Typed => return Err(SvelteError::Js("a typed unit goes to svelte2tsx, not the compiler".to_owned())),
     };
     let answer = self.context.with(|ctx| -> Result<String, SvelteError> {
       let function: Function = ctx.globals().get(entry).map_err(|e| threw(&ctx, e))?;
@@ -271,6 +317,72 @@ impl Engine {
       function.call((filename, source, options)).map_err(|e| threw(&ctx, e))
     })?;
     decode(&answer, filename)
+  }
+}
+
+/// svelte2tsx in a QuickJS context of its own, beside the carried compiler's parser and TypeScript, which it reads scripts with.
+struct Typer {
+  context: Context,
+  _runtime: Runtime,
+}
+
+impl Typer {
+  fn new() -> Result<Self, SvelteError> {
+    let runtime = Runtime::new().map_err(js)?;
+    runtime.set_max_stack_size(ENGINE_STACK);
+    let mut resolver = rquickjs::loader::BuiltinResolver::default();
+    let mut loader = rquickjs::loader::BuiltinLoader::default();
+    let renamed = |text: &str| text.replace("'./dist/common.mjs'", "'svelte2tsx/common'").replace("'./dist/ts-facade.mjs'", "'svelte2tsx/ts-facade'");
+    for (name, text) in SVELTE2TSX {
+      resolver.add_module(*name);
+      loader.add_module(*name, renamed(text));
+    }
+    for (name, text) in [
+      ("path", PATH_MODULE.to_owned()),
+      ("typescript", "export default globalThis.__typescript;".to_owned()),
+      ("svelte/compiler", "export const parse = globalThis.svelte.parse;\nexport const VERSION = globalThis.svelte.VERSION;".to_owned()),
+      ("dedent-js", "export default globalThis.__dedent;".to_owned()),
+    ] {
+      resolver.add_module(name);
+      loader.add_module(name, text);
+    }
+    runtime.set_loader(resolver, loader);
+    let context = Context::full(&runtime).map_err(js)?;
+    context.with(|ctx| -> Result<(), SvelteError> {
+      ctx.eval::<(), _>("globalThis.console = { log() {}, info() {}, warn() {}, error() {}, debug() {} };").map_err(|e| threw(&ctx, e))?;
+      ctx.eval::<(), _>(COMPILER).map_err(|e| threw(&ctx, e))?;
+      for (global, text) in [("__typescript", TYPESCRIPT), ("__dedent", DEDENT)] {
+        let wrapped = format!("(function () {{ var module = {{ exports: {{}} }}; var exports = module.exports;\n{text}\n;globalThis.{global} = module.exports; }})();");
+        ctx.eval::<(), _>(wrapped).map_err(|e| threw(&ctx, e))?;
+      }
+      let entry = "import { svelte2tsx } from 'svelte2tsx';\nglobalThis.__svelte_typed = (source, filename) => { const out = svelte2tsx(source, { filename, isTsFile: true, mode: 'ts' }); return JSON.stringify({ code: out.code, map: out.map.toString() }); };";
+      let (_, promise) = Module::declare(ctx.clone(), "typed", entry).map_err(|e| threw(&ctx, e))?.eval().map_err(|e| threw(&ctx, e))?;
+      promise.finish::<()>().map_err(|e| threw(&ctx, e))?;
+      Ok(())
+    })?;
+    Ok(Self { context, _runtime: runtime })
+  }
+
+  fn typed(&self, filename: &str, source: &str) -> Result<Outcome, SvelteError> {
+    let answered = self.context.with(|ctx| -> Result<Result<String, String>, SvelteError> {
+      let function: Function = ctx.globals().get("__svelte_typed").map_err(|e| threw(&ctx, e))?;
+      match function.call::<_, String>((source, filename)) {
+        Ok(json) => Ok(Ok(json)),
+        Err(e) => Ok(Err(threw(&ctx, e).to_string())),
+      }
+    })?;
+    match answered {
+      Ok(json) => {
+        #[derive(serde::Deserialize)]
+        struct Answer {
+          code: String,
+          map: String,
+        }
+        let answer: Answer = serde_json::from_str(&json).map_err(|e| SvelteError::Js(e.to_string()))?;
+        Ok(Outcome::Typed(snapfire_compiler_wire::Typed { code: answer.code, map: answer.map }))
+      }
+      Err(why) => Ok(Outcome::Failed { diagnostics: vec![Diagnostic::error(why).at(filename.to_owned(), None, None)] }),
+    }
   }
 }
 

@@ -59,6 +59,7 @@ fn serve() -> ExitCode {
     version: env!("CARGO_PKG_VERSION").to_owned(),
     compiler: format!("@vue/compiler-sfc {carried}"),
     extensions: vec![".vue".to_owned()],
+    kinds: vec![Kind::Describe],
   };
   if !say(&mut out, &hello) {
     return ExitCode::FAILURE;
@@ -89,6 +90,7 @@ fn serve() -> ExitCode {
         let answered = match request.kind {
           Kind::Compile => compiler.compile(&unit.filename, &unit.source, &unit.options, &unit.files),
           Kind::Describe => compiler.describe(&unit.filename, &unit.source, &unit.options, &unit.files),
+          Kind::Typed => Ok(Outcome::Failed { diagnostics: vec![Diagnostic::error("snapfirec-vue answers no typed request").at(unit.filename.clone(), None, None)] }),
         };
         match answered {
           Ok(outcome) => outcome,
@@ -101,7 +103,7 @@ fn serve() -> ExitCode {
         }
       })
       .collect();
-    if !say(&mut out, &Response { id: request.id, results }) {
+    if !say(&mut out, &Response { id: request.id, results, declarations: Default::default() }) {
       return ExitCode::FAILURE;
     }
   }

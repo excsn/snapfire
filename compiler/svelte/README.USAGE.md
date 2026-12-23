@@ -14,6 +14,7 @@ Compiling Svelte components through `snapfirec` and the same compile from Rust.
   * [Languages](#languages)
 * [Writing a Runes Module](#writing-a-runes-module)
 * [Reading What Comes Out](#reading-what-comes-out)
+* [Converting a Component for a Type Checker](#converting-a-component-for-a-type-checker)
 * [Error Handling](#error-handling)
 
 ## Core Concepts
@@ -194,6 +195,23 @@ if let Outcome::Ok(compiled) = compiler.compile("src/Card.svelte", &source, &Opt
 * `diagnostics` holds Svelte's warnings, an `<img>` with no `alt` among them; a warning never stops the compile.
 * `deps` is always empty, since a component reads no other file.
 * `source_map` is Svelte's map as JSON when `Options::source_map` is set, `None` otherwise.
+
+## Converting a Component for a Type Checker
+
+`typed` hands back a component as TypeScript, through svelte2tsx, the converter svelte-check uses. The script and every expression in the template come out in the scopes the template gives them, so a checker reads a wrong argument to a snippet as it reads one in a `.ts` file:
+
+```rust
+let Outcome::Typed(typed) = compiler.typed("src/ui/Table.svelte", &source)? else { return Ok(()) };
+std::fs::write("generated/svelte/src/ui/Table.svelte.tsx", &typed.code)?;
+std::fs::write("generated/svelte/src/ui/Table.svelte.tsx.map", &typed.map)?;
+for (name, text) in snapfire_svelte::TYPED_DECLARATIONS {
+  std::fs::write(format!("generated/svelte/{name}"), text)?;
+}
+```
+
+The code reads svelte2tsx's shims from `TYPED_DECLARATIONS` and Svelte's own declarations through `/// <reference types="svelte" />`. The map leads a diagnostic back to the line and column the component wrote. A stretch between `/*Ωignore_startΩ*/` and `/*Ωignore_endΩ*/` is svelte2tsx's own code. svelte-check shows nothing found there.
+
+The first `typed` call boots svelte2tsx beside TypeScript's own `typescript.js`, which takes about 0.3 s. A compile never loads it. Through the binary, a `Typed` request answers every unit this way and carries the shims in the response's `declarations`. `fsr check` asks for it for every component whose script is `lang="ts"`.
 
 ## Error Handling
 

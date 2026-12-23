@@ -126,7 +126,7 @@ pub(crate) fn lint(ext: &str, path: &Path, source: &str, compilers: &dyn Compile
     Ok(Outcome::Failed { diagnostics }) => diagnostics.iter().filter(|d| d.severity == Severity::Error).map(|d| at(crate::PARSE.to_owned(), d)).collect(),
     Ok(Outcome::Described(described)) => described.template.as_ref().map(|template| vue(template, source)).unwrap_or_default(),
     Ok(Outcome::Ok(compiled)) => compiled.diagnostics.iter().filter(|d| d.severity == Severity::Warning).map(|d| at(d.code.as_ref().map_or_else(|| UNCODED.to_owned(), |code| format!("svelte/{}", code.replace('_', "-"))), d)).collect(),
-    Ok(Outcome::Needs { .. }) => Vec::new(),
+    Ok(Outcome::Needs { .. } | Outcome::Typed(_)) => Vec::new(),
   }
 }
 

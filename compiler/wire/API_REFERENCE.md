@@ -19,6 +19,7 @@ The wire contract between `snapfirec` and a framework compiler plugin, one JSON 
   * [`Outcome`](#outcome)
   * [`Compiled`](#compiled)
   * [`Described`](#described)
+  * [`Typed`](#typed)
   * [`Script`](#script)
   * [`Lang`](#lang)
 * [4. Diagnostics](#4-diagnostics)
@@ -58,10 +59,11 @@ The wire contract between `snapfirec` and a framework compiler plugin, one JSON 
 
 The first line a plugin writes, once its compiler has booted.
 
-* `pub struct Hello { pub protocol: u32, pub name: String, pub version: String, pub compiler: String, pub extensions: Vec<String> }`. `Debug`, `Clone`, `Serialize`, `Deserialize`.
+* `pub struct Hello { pub protocol: u32, pub name: String, pub version: String, pub compiler: String, pub extensions: Vec<String>, pub kinds: Vec<Kind> }`. `Debug`, `Clone`, `Serialize`, `Deserialize`.
 * `name` is the extension without its dot, as in `snapfirec-<name>`.
 * `version` is the plugin's own. `compiler` is free text naming the compiler it uses.
 * `extensions` lists the extensions it claims, each with its dot.
+* `kinds` lists what it answers beyond `Compile`. Empty and absent from the JSON for a plugin older than the field. A host asks nothing else of it.
 * `name`, `version` and `compiler` are part of `snapfirec`'s plugin cache key.
 
 ## 2. Requests
@@ -92,21 +94,22 @@ What the build asked for.
 
 ### Kind
 
-* `pub enum Kind { Compile, Describe }`. `Debug`, `Clone`, `Copy`, `Default`, `PartialEq`, `Eq`, `Serialize`, `Deserialize`.
+* `pub enum Kind { Compile, Describe, Typed }`. `Debug`, `Clone`, `Copy`, `Default`, `PartialEq`, `Eq`, `Serialize`, `Deserialize`.
 * Serialized lowercase. `Default` is `Compile`.
-* `Compile` is answered per unit with `Outcome::Ok` and `Describe` with `Outcome::Described`. Either may be answered with `Failed` or `Needs` instead.
+* `Compile` is answered per unit with `Outcome::Ok`, `Describe` with `Outcome::Described` and `Typed` with `Outcome::Typed`. Any of them may be answered with `Failed` or `Needs` instead.
 
 ## 3. Responses
 
 ### Response
 
-* `pub struct Response { pub id: u64, pub results: Vec<Outcome> }`. `Debug`, `Clone`, `Serialize`, `Deserialize`.
+* `pub struct Response { pub id: u64, pub results: Vec<Outcome>, pub declarations: BTreeMap<String, String> }`. `Debug`, `Clone`, `Serialize`, `Deserialize`.
 * One outcome per unit, in request order. The host refuses a response whose `id` or count differs from the request.
+* `declarations`: for a `Typed` request, the declaration files every answer's code reads, by file name. Empty and absent from the JSON otherwise.
 
 ### Outcome
 
-* `pub enum Outcome { Ok(Compiled), Described(Described), Failed { diagnostics: Vec<Diagnostic> }, Needs { files: Vec<String> } }`. `Debug`, `Clone`, `Serialize`, `Deserialize`.
-* Tagged in JSON by `status`: `ok`, `described`, `failed` or `needs`.
+* `pub enum Outcome { Ok(Compiled), Described(Described), Typed(Typed), Failed { diagnostics: Vec<Diagnostic> }, Needs { files: Vec<String> } }`. `Debug`, `Clone`, `Serialize`, `Deserialize`.
+* Tagged in JSON by `status`: `ok`, `described`, `typed`, `failed` or `needs`.
 * `Failed::diagnostics` is never empty.
 * `Needs::files` are specifiers as the source wrote them, a `<style src>` among them. The host sends the unit again with them in `Unit::files`. A unit that answers `Needs` a second time has failed.
 
@@ -133,6 +136,12 @@ A component as its framework's parser reads it.
 * `deps` and `diagnostics`: as on `Compiled`.
 * A description carrying an `Error` diagnostic describes the script alone.
 * `template`, `script`, `bindings` and `scope` are absent from the JSON when `None` or empty. `Default` describes nothing.
+
+### Typed
+
+* `pub struct Typed { pub code: String, pub map: String }`. `Debug`, `Clone`, `Default`, `Serialize`, `Deserialize`.
+* `code`: the component as TypeScript with JSX, read as `<file>.tsx`: its script and every expression its template holds, in the scopes the template gives them.
+* `map`: a version 3 source map from `code` back to the unit's source.
 
 ### Script
 
@@ -176,6 +185,8 @@ One plugin process, in `host`.
 * `pub fn name(&self) -> String`: `snapfirec-<hello.name>`.
 * `pub fn compile(&mut self, units: Vec<Unit>) -> Result<Vec<Outcome>, HostError>`: one `Compile` batch.
 * `pub fn describe(&mut self, units: Vec<Unit>) -> Result<Vec<Outcome>, HostError>`: one `Describe` batch.
+* `pub fn answers(&self, kind: Kind) -> bool`: whether the plugin's `Hello` lists `kind`. Always true for `Compile`.
+* `pub fn typed(&mut self, units: Vec<Unit>) -> Result<(Vec<Outcome>, BTreeMap<String, String>), HostError>`: one `Typed` batch, with the response's `declarations`.
 * Batch ids count up from 1.
 * Dropping the worker kills the plugin process and waits for it.
 

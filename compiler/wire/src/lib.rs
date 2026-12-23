@@ -86,6 +86,9 @@ pub struct Hello {
   pub compiler: String,
   /// The extensions it claims, each with the leading dot.
   pub extensions: Vec<String>,
+  /// What it answers beyond [`Kind::Compile`]. A host asks nothing else of a plugin. Absent from a plugin older than the field.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub kinds: Vec<Kind>,
 }
 
 /// A batch. Batching exists from the first version because both a subprocess
@@ -109,6 +112,9 @@ pub enum Kind {
   /// The unit as the framework's own parser reads it, for a host that lowers
   /// the component rather than shipping it: [`Outcome::Described`].
   Describe,
+  /// The unit as TypeScript a checker reads, for a host that type-checks the
+  /// component's script and template: [`Outcome::Typed`].
+  Typed,
 }
 
 impl Kind {
@@ -156,6 +162,9 @@ pub struct Response {
   pub id: u64,
   /// One per unit, in the order they were asked for.
   pub results: Vec<Outcome>,
+  /// For a [`Kind::Typed`] request, the declaration files every answer's code needs beside it, by file name.
+  #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+  pub declarations: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -164,6 +173,8 @@ pub enum Outcome {
   Ok(Compiled),
   /// The answer to a [`Kind::Describe`] request.
   Described(Described),
+  /// The answer to a [`Kind::Typed`] request.
+  Typed(Typed),
   /// The unit did not compile. `diagnostics` says why and is never empty.
   Failed { diagnostics: Vec<Diagnostic> },
   /// The unit names files beside it, a `<style src>` among them, that the
@@ -228,6 +239,17 @@ pub struct Described {
   pub deps: Vec<String>,
   #[serde(default)]
   pub diagnostics: Vec<Diagnostic>,
+}
+
+/// A component as TypeScript: its script and every expression its template
+/// holds, in the scopes the template gives them, for a checker to read. The
+/// map says where each piece came from, so a diagnostic names the component.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Typed {
+  /// TypeScript with JSX, read as `<file>.tsx`.
+  pub code: String,
+  /// A version 3 source map from `code` back to the unit's source.
+  pub map: String,
 }
 
 /// A script block as written, with where it starts in the file so a

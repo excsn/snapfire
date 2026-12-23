@@ -57,6 +57,7 @@ fn serve() -> ExitCode {
     version: env!("CARGO_PKG_VERSION").to_owned(),
     compiler: format!("svelte {carried}"),
     extensions: vec![".svelte".to_owned(), ".svelte.ts".to_owned(), ".svelte.js".to_owned()],
+    kinds: vec![Kind::Describe, Kind::Typed],
   };
   if !say(&mut out, &hello) {
     return ExitCode::FAILURE;
@@ -87,6 +88,7 @@ fn serve() -> ExitCode {
         let answered = match request.kind {
           Kind::Compile => compiler.compile(&unit.filename, &unit.source, &unit.options, &unit.files),
           Kind::Describe => compiler.describe(&unit.filename, &unit.source, &unit.options),
+          Kind::Typed => compiler.typed(&unit.filename, &unit.source),
         };
         match answered {
           Ok(outcome) => outcome,
@@ -95,7 +97,11 @@ fn serve() -> ExitCode {
         }
       })
       .collect();
-    if !say(&mut out, &Response { id: request.id, results }) {
+    let declarations = match request.kind {
+      Kind::Typed => snapfire_svelte::TYPED_DECLARATIONS.iter().map(|(name, text)| ((*name).to_owned(), (*text).to_owned())).collect(),
+      _ => Default::default(),
+    };
+    if !say(&mut out, &Response { id: request.id, results, declarations }) {
       return ExitCode::FAILURE;
     }
   }

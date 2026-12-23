@@ -7,6 +7,7 @@ Svelte components compiled in QuickJS, as the `snapfirec-svelte` plugin and as a
 * [1. The Compiler](#1-the-compiler)
   * [`Compiler`](#compiler)
   * [`Outcome`](#outcome)
+  * [`TYPED_DECLARATIONS`](#typed_declarations)
   * [`SERVER_RUNTIME`](#server_runtime)
 * [2. The Described Template](#2-the-described-template)
   * [Template](#template)
@@ -34,6 +35,8 @@ One QuickJS context holding `svelte/compiler` 5.57.2, on a thread of its own.
 * The described `template` is the JSON in section 2. `diagnostics` is empty.
 * The described `script` is the whole source with everything outside the `<script module>` and instance blocks replaced by spaces, newlines kept and byte offsets unchanged. `line` and `column` are 1. `lang` is `Ts` when either block has `lang="ts"`. `None` when the component has no script.
 * `describe` answers `Outcome::Failed` for a component that does not parse, that Svelte's analysis refuses or that names a language the plugin does not carry.
+* `pub fn typed(&self, filename: &str, source: &str) -> Result<Outcome, SvelteError>`: one component as `Outcome::Typed` through svelte2tsx 0.7.68, in `mode: 'ts'` with `isTsFile`. `Outcome::Failed` with svelte2tsx's error for a component that does not parse.
+* svelte2tsx runs in a QuickJS context of its own beside TypeScript 5.9.3's `typescript.js`, which it reads scripts with. That context boots, in about 0.3 s, the first time `typed` is called. `compile` and `describe` never load it.
 * `pub fn ssr_module(&self, filename: &str, source: &str) -> Result<Outcome, SvelteError>`: the component or runes module compiled by the carried compiler with `generate: 'server'` in production mode, as `Outcome::Ok` with the module in `js`.
 * `pub fn render_module(&self, entry: &str, modules: &BTreeMap<String, String>, props: &str, children: Option<&str>, runtime: &Path) -> Result<String, SvelteError>`: the body `svelte/server`'s `render` writes for the component `entry` names, with `props` as JSON.
 * `modules` holds server modules keyed by an absolute path such as `/src/ui/Card.svelte`, which relative imports resolve against. Any other module is keyed by its bare specifier.
@@ -50,6 +53,10 @@ One QuickJS context holding `svelte/compiler` 5.57.2, on a thread of its own.
 * `Failed`: at least one `Error` diagnostic. It is Svelte's own error with its line and column when Svelte raised one.
 * `Failed` otherwise refuses a `<script>` whose `lang` is not `ts` or `js` or a `<style>` whose `lang` is not `css`. The diagnostic gives the line of the opening tag.
 * `compile` never answers `Needs` or `Described`.
+
+### TYPED_DECLARATIONS
+
+* `pub const TYPED_DECLARATIONS: &[(&str, &str)]`: svelte2tsx's `svelte-shims-v4.d.ts` and `svelte-jsx-v4.d.ts`, by file name. The code `typed` answers reads them beside it.
 
 ### SERVER_RUNTIME
 
@@ -117,7 +124,8 @@ Each node is an object with a `type`. Every type except `text` and `comment` car
 
 * `snapfirec-svelte`: boots a `Compiler`, writes a `Hello`, then reads `Request` lines from stdin and writes one `Response` line per request until stdin closes.
 * The `Hello` has `name` `svelte`, the crate version, `compiler` `svelte <version>` and the extensions `.svelte`, `.svelte.ts` and `.svelte.js`.
-* A `Compile` request is answered with `compile` and a `Describe` request with `describe`.
+* The `Hello` lists the kinds `describe` and `typed`.
+* A `Compile` request is answered with `compile`, a `Describe` request with `describe` and a `Typed` request with `typed`, its response carrying `TYPED_DECLARATIONS`.
 * A unit whose answer raised `SvelteError` is answered `Outcome::Failed` with the error as its diagnostic. The worker keeps running.
 * `snapfirec-svelte --version`: prints `snapfirec-svelte <crate version> (svelte <version>)` and exits 0.
 * Any other argument is refused on stderr with exit status 2. A request line that does not parse ends the process with status 1.

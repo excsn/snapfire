@@ -74,16 +74,27 @@ impl Worker {
 
   /// Compiles every unit in one batch.
   pub fn compile(&mut self, units: Vec<Unit>) -> Result<Vec<Outcome>, HostError> {
-    self.ask(Kind::Compile, units)
+    self.ask(Kind::Compile, units).map(|response| response.results)
   }
 
   /// Describes every unit in one batch: each answer is [`Outcome::Described`]
   /// or one of the refusals.
   pub fn describe(&mut self, units: Vec<Unit>) -> Result<Vec<Outcome>, HostError> {
-    self.ask(Kind::Describe, units)
+    self.ask(Kind::Describe, units).map(|response| response.results)
   }
 
-  fn ask(&mut self, kind: Kind, units: Vec<Unit>) -> Result<Vec<Outcome>, HostError> {
+  /// Whether the plugin answers `kind`, which its hello says.
+  pub fn answers(&self, kind: Kind) -> bool {
+    kind == Kind::Compile || self.hello.kinds.contains(&kind)
+  }
+
+  /// Every unit as TypeScript in one batch, each answer [`Outcome::Typed`] or
+  /// one of the refusals, with the declaration files their code needs.
+  pub fn typed(&mut self, units: Vec<Unit>) -> Result<(Vec<Outcome>, std::collections::BTreeMap<String, String>), HostError> {
+    self.ask(Kind::Typed, units).map(|response| (response.results, response.declarations))
+  }
+
+  fn ask(&mut self, kind: Kind, units: Vec<Unit>) -> Result<Response, HostError> {
     let id = self.next;
     self.next += 1;
     let wanted = units.len();
@@ -102,7 +113,7 @@ impl Worker {
     if response.results.len() != wanted {
       return Err(HostError::Count { binary: self.name(), got: response.results.len(), wanted });
     }
-    Ok(response.results)
+    Ok(response)
   }
 }
 

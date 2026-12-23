@@ -39,6 +39,7 @@ No features.
 | Type a component's script | `<script lang="ts">`. Svelte strips the types and the module comes back as JavaScript |
 | Scope a component's styles | A `<style>` block. Svelte scopes it by default and puts the class in both the module and the stylesheet |
 | Let `fsr build` render a component on the server | `describe`, which hands back the component's scripts and its template as JSON |
+| Let `fsr check` type-check a component's script and template | `typed`, which hands back the component as TypeScript through svelte2tsx, with a source map |
 
 ## Status
 
@@ -48,4 +49,4 @@ Compiles components for the browser. It also describes a component's template an
 
 ## License
 
-This project is licensed under the **Mozilla Public License Version 2.0 (MPL-2.0)**. See the [LICENSE](../LICENSE) file for the full license text. The carried compiler in `vendor/compiler.js` is Svelte's, under the MIT license in [vendor/LICENSE.md](vendor/LICENSE.md).
+This project is licensed under the **Mozilla Public License Version 2.0 (MPL-2.0)**. See the [LICENSE](../LICENSE) file for the full license text. The carried compiler in `vendor/compiler.js` is Svelte's, under the MIT license in [vendor/LICENSE.md](vendor/LICENSE.md). `vendor/svelte2tsx`, `vendor/dedent-js` and `vendor/scule` are under the MIT licenses beside them. `vendor/typescript/typescript.js` is TypeScript's, under the Apache License 2.0 in [vendor/typescript/LICENSE.txt](vendor/typescript/LICENSE.txt).

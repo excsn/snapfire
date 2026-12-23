@@ -94,6 +94,7 @@ fn a_batch_answers_one_result_per_unit_whether_or_not_each_compiled() {
     .map(|r| match r {
       Outcome::Ok(_) => "ok",
       Outcome::Described(_) => "described",
+      Outcome::Typed(_) => "typed",
       Outcome::Failed { .. } => "failed",
       Outcome::Needs { .. } => "needs",
     })
@@ -121,4 +122,22 @@ fn a_describe_request_answers_the_script_and_the_template() {
   assert!(described.script.as_ref().is_some_and(|script| script.content.contains("$props()")));
   assert!(described.template.is_some());
   assert!(described.diagnostics.is_empty());
+}
+
+const TABLE: &str = "<script lang=\"ts\" generics=\"Row extends { id: string }\">\n  import type { Snippet } from \"svelte\";\n\n  let { rows, row }: { rows: Row[]; row: Snippet<[Row, number]> } = $props();\n</script>\n\n<table>\n  {#each rows as item, i (item.id)}\n    {@render row(item, \"not a number\")}\n  {/each}\n</table>\n";
+
+/// REQUESTS 11.109.
+#[test]
+fn a_typed_request_answers_each_component_as_typescript_with_a_map_and_the_declarations_it_needs() {
+  let (mut worker, hello) = Worker::start();
+  assert!(hello.kinds.contains(&Kind::Typed), "the hello says the plugin answers typed requests: {:?}", hello.kinds);
+  let response = worker.ask_for(3, Kind::Typed, vec![unit("src/ui/Table.svelte", TABLE), unit("bad.svelte", "<div>{#if open}</div>\n")]);
+  let Outcome::Typed(typed) = &response.results[0] else { panic!("{:?}", response.results[0]) };
+  assert!(typed.code.contains("row(item, \"not a number\")"), "the template's call is in the code a checker reads:\n{}", typed.code);
+  assert!(typed.code.contains("Snippet<[Row, number]>"), "{}", typed.code);
+  let map: serde_json::Value = serde_json::from_str(&typed.map).expect("the map is JSON");
+  assert_eq!(map["version"], 3);
+  assert!(map["mappings"].as_str().is_some_and(|m| !m.is_empty()));
+  assert!(matches!(&response.results[1], Outcome::Failed { .. }), "a component that does not parse is refused alone");
+  assert!(response.declarations.contains_key("svelte-shims-v4.d.ts") && response.declarations.contains_key("svelte-jsx-v4.d.ts"), "{:?}", response.declarations.keys());
 }

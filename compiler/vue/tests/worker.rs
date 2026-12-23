@@ -101,6 +101,7 @@ fn a_batch_answers_one_result_per_unit_whether_or_not_each_compiled() {
     .map(|r| match r {
       snapfire_compiler_wire::Outcome::Ok(_) => "ok",
       snapfire_compiler_wire::Outcome::Described(_) => "described",
+      snapfire_compiler_wire::Outcome::Typed(_) => "typed",
       snapfire_compiler_wire::Outcome::Failed { .. } => "failed",
       snapfire_compiler_wire::Outcome::Needs { .. } => "needs",
     })
