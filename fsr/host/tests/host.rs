@@ -7925,6 +7925,17 @@ fn a_registry_its_token_variable_and_sources_are_read_from_the_vendor_section() 
   assert!(refused.contains("elsewhere"), "{refused}");
 }
 
+/// DEFECTS 1.320.
+#[test]
+fn a_config_error_names_the_file_that_wrote_the_key_and_its_path() {
+  let dir = app_dir();
+  std::fs::write(dir.join("local.yaml"), "clients:\n  shop:\n    http:\n      host: \"\"\n").unwrap();
+  let refused = snapfire_fsr_host::config::Config::load(&dir).unwrap_err().to_string();
+  assert!(refused.contains("local.yaml"), "the error names the file that wrote the key: {refused}");
+  assert!(!refused.contains("app.toml:"), "and not the first file found: {refused}");
+  assert!(refused.contains("clients.shop.http"), "and the key's path: {refused}");
+}
+
 #[test]
 fn a_desktop_name_is_read_from_its_section_and_absent_without_one() {
   let dir = app_dir();

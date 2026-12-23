@@ -143,6 +143,26 @@ fn undecrypted_message(path: &str, sources: &[PathBuf]) -> String {
   }
 }
 
+/// The source that writes `path`, read from the last to the first since a later file's key wins. `None` when no single file holds it, as for a key an environment variable wrote.
+fn written_by(path: &str, sources: &[PathBuf]) -> Option<PathBuf> {
+  sources.iter().rev().find(|source| create_c5store(vec![(*source).clone()], None).is_ok_and(|(store, _)| store.path_exists(path))).cloned()
+}
+
+/// A section that does not read, named where its key was written. For a key the section does not take, the error gives the key's whole path and the file that wrote it. Otherwise it names the section, in the file that wrote the section when one file holds it.
+fn blamed<S: C5Store>(store: &S, sources: &[PathBuf], at: &Path, section: &str, error: String) -> HostError {
+  let field = error.split("unknown field `").nth(1).and_then(|rest| rest.split('`').next());
+  let path = field.and_then(|field| {
+    store.key_paths_with_prefix(Some(section)).into_iter().find_map(|key| {
+      let parts: Vec<&str> = key.split('.').collect();
+      let skip = section.split('.').count();
+      parts.iter().skip(skip).position(|part| *part == field).map(|at| parts[..skip + at + 1].join("."))
+    })
+  });
+  let named = path.as_deref().unwrap_or(section);
+  let file = written_by(named, sources).unwrap_or_else(|| at.to_path_buf());
+  HostError::Config(file, format!("{named}: {error}"))
+}
+
 /// The key name a TOML source's `.c5encval` at `path` names: `[decryptor, key, ciphertext]`.
 fn sealed_for(path: &str, sources: &[PathBuf]) -> Option<String> {
   sources.iter().rev().find_map(|source| {
@@ -221,7 +241,7 @@ impl Config {
   }
 
   pub(super) fn sections<S: C5Store>(store: &S, root: &Path, at: PathBuf, keep_undecrypted: bool, sources: &[PathBuf]) -> Result<Self, HostError> {
-    let fail = |e: ConfigError| HostError::Config(at.clone(), e.to_string());
+    let fail_at = |key: &str, e: String| blamed(store, sources, &at, key, e);
 
     let mut ignored: Vec<String> = Vec::new();
     for key in store.key_paths_with_prefix(None) {
@@ -284,21 +304,20 @@ impl Config {
     /// table rather than taken from `Default`, so every `serde(default)` the
     /// section declares applies: a derived `Default` ignores serde attributes,
     /// which silently drops the defaults that name a function.
-    fn section<S: C5Store, T: for<'de> Deserialize<'de>>(store: &S, key: &str, at: &Path) -> Result<T, HostError> {
-      let fail = |e: String| HostError::Config(at.to_path_buf(), format!("{key}: {e}"));
+    fn section<S: C5Store, T: for<'de> Deserialize<'de>>(store: &S, key: &str, at: &Path, sources: &[PathBuf]) -> Result<T, HostError> {
       if !store.path_exists(key) {
-        return serde_json::from_str::<T>("{}").map_err(|e| fail(e.to_string()));
+        return serde_json::from_str::<T>("{}").map_err(|e| HostError::Config(at.to_path_buf(), format!("{key}: {e}")));
       }
-      store.get_into_struct::<T>(key).map_err(|e| fail(e.to_string()))
+      store.get_into_struct::<T>(key).map_err(|e| blamed(store, sources, at, key, e.to_string()))
     }
 
-    let app_section: AppSection = section(store, "app", &at)?;
-    let server: ServerConfig = section(store, "server", &at)?;
-    let files: FilesSection = section(store, "files", &at)?;
-    let fetch: FetchSection = section(store, "fetch", &at)?;
-    let document: DocumentConfig = section(store, "document", &at)?;
+    let app_section: AppSection = section(store, "app", &at, sources)?;
+    let server: ServerConfig = section(store, "server", &at, sources)?;
+    let files: FilesSection = section(store, "files", &at, sources)?;
+    let fetch: FetchSection = section(store, "fetch", &at, sources)?;
+    let document: DocumentConfig = section(store, "document", &at, sources)?;
     let session: SessionSection = match store.path_exists("session") {
-      true => store.get_into_struct("session").map_err(fail)?,
+      true => store.get_into_struct("session").map_err(|e: ConfigError| fail_at("session", e.to_string()))?,
       false => SessionSection::default(),
     };
     // c5store stores a secret it could not decrypt as null, so the key path exists with no value.
@@ -308,7 +327,7 @@ impl Config {
     } else if session.key.is_none() && store.path_exists("session.key") {
       return Err(HostError::Config(at.clone(), undecrypted_message("session.key", sources)));
     }
-    let mut secrets: BTreeMap<String, SecretEntry> = section(store, "secrets", &at)?;
+    let mut secrets: BTreeMap<String, SecretEntry> = section(store, "secrets", &at, sources)?;
     // A table holding nothing yet, `[secrets.cms]` alone, is not in the store.
     for source in sources {
       let Some(text) = source.extension().filter(|e| *e == "toml").and_then(|_| std::fs::read_to_string(source).ok()) else { continue };
@@ -350,11 +369,11 @@ impl Config {
       return Err(HostError::Config(at.clone(), "session.csrf_outstanding is at least 1".to_owned()));
     }
     let cache: Option<CacheSection> = if store.path_exists("cache") {
-      Some(store.get_into_struct("cache").map_err(fail)?)
+      Some(store.get_into_struct("cache").map_err(|e: ConfigError| fail_at("cache", e.to_string()))?)
     } else {
       None
     };
-    let store_section: StoreSection = if store.path_exists("store") { store.get_into_struct("store").map_err(fail)? } else { StoreSection::default() };
+    let store_section: StoreSection = if store.path_exists("store") { store.get_into_struct("store").map_err(|e: ConfigError| fail_at("store", e.to_string()))? } else { StoreSection::default() };
     for (i, name) in store_section.slot_order.iter().enumerate() {
       if name.is_empty() {
         return Err(HostError::Config(at.clone(), "store.slot_order names an empty slot".to_owned()));
@@ -379,7 +398,7 @@ impl Config {
     names.sort();
     names.dedup();
     for name in names {
-      let client: ClientConfig = store.get_into_struct(&format!("clients.{name}")).map_err(fail)?;
+      let client: ClientConfig = store.get_into_struct(&format!("clients.{name}")).map_err(|e: ConfigError| fail_at(&format!("clients.{name}"), e.to_string()))?;
       match client.transport.as_deref() {
         None | Some("mock") => {}
         Some(other) => return Err(HostError::Value(format!("clients.{name}.transport"), other.to_owned())),
@@ -903,7 +922,7 @@ impl Config {
         names.dedup();
         let mut mounts = BTreeMap::new();
         for name in names {
-          let mount: MountConfig = store.get_into_struct(&format!("sites.{name}")).map_err(fail)?;
+          let mount: MountConfig = store.get_into_struct(&format!("sites.{name}")).map_err(|e: ConfigError| fail_at(&format!("sites.{name}"), e.to_string()))?;
           mount.check(&name).map_err(|message| HostError::Config(at.clone(), message))?;
           if let Some(artifact) = &mount.artifact {
             if artifact.contains('@') && !artifact.contains('/') && root.is_none() {
@@ -991,7 +1010,7 @@ impl Config {
       });
       inferred.push(format!("static {vendor_route} from vendor/"));
     }
-    let dirs: DirsSection = section(store, "dirs", &at)?;
+    let dirs: DirsSection = section(store, "dirs", &at, sources)?;
     if site.is_none() && app.join(&dirs.public).is_dir() && !statics.iter().any(|s| s.route.trim_end_matches('/').is_empty() || s.dir.trim_end_matches('/') == dirs.public) {
       statics.push(StaticRoot {
         route: "/".to_owned(),
@@ -1000,8 +1019,8 @@ impl Config {
       });
       inferred.push(format!("static / from {}/", dirs.public));
     }
-    let images: ImagesSection = section(store, "images", &at)?;
-    let media: MediaSection = section(store, "media", &at)?;
+    let images: ImagesSection = section(store, "images", &at, sources)?;
+    let media: MediaSection = section(store, "media", &at, sources)?;
     for width in &images.widths {
       if *width == 0 {
         return Err(HostError::Config(at.clone(), "images.widths: a width is at least 1".to_owned()));
@@ -1035,7 +1054,7 @@ impl Config {
         return Err(HostError::Config(at.clone(), format!("images.origins: `{origin}` must be `scheme://host` with an optional port, `http` or `https`, nothing after the host")));
       }
     }
-    let assets: AssetsSection = section(store, "assets", &at)?;
+    let assets: AssetsSection = section(store, "assets", &at, sources)?;
     if let Some(origin) = &assets.origin {
       if !is_origin(origin) {
         return Err(HostError::Config(at.clone(), format!("assets.origin: `{origin}` must be `scheme://host` with an optional port, `http` or `https`, nothing after the host")));
