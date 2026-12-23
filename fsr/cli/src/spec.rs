@@ -898,6 +898,35 @@ fn header_of<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str>
   headers.iter().find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| value.as_str())
 }
 
+/// Why a lowered action did not answer a value: the status, the failure kind and its message.
+struct ActionFailed {
+  status: u16,
+  kind: String,
+  message: String,
+}
+
+impl ActionFailed {
+  fn new(status: u16, kind: &str, message: String) -> Self {
+    Self { status, kind: kind.to_owned(), message }
+  }
+
+  /// The JSON failure a caller that is not a browser's form is answered.
+  fn response(&self) -> FetchResponse {
+    json_response(self.status, serde_json::json!({ "kind": self.kind, "message": self.message }))
+  }
+}
+
+/// `headers` as the host reads them. A pair that is not a valid header is left out.
+fn header_map(headers: &[(String, String)]) -> http::HeaderMap {
+  let mut map = http::HeaderMap::new();
+  for (name, value) in headers {
+    if let (Ok(name), Ok(value)) = (http::HeaderName::from_bytes(name.as_bytes()), http::HeaderValue::from_str(value)) {
+      map.append(name, value);
+    }
+  }
+  map
+}
+
 fn is_form(headers: &[(String, String)]) -> bool {
   header_of(headers, "content-type").is_some_and(|value| value.starts_with("application/x-www-form-urlencoded"))
 }
@@ -1069,8 +1098,8 @@ impl FetchHooks {
           Err((status, json)) => return json_response(status.as_u16(), json),
         };
         for (id, input) in &step.acts {
-          if let Err(response) = self.run_action(id, input.clone(), false).await {
-            return response;
+          if let Err(failed) = self.run_action(id, input.clone(), false).await {
+            return failed.response();
           }
         }
         return json_response(200, step.json());
@@ -1093,15 +1122,15 @@ impl FetchHooks {
     let Some(mock) = self.current_ctx.clone() else {
       return json_response(500, serde_json::json!({ "kind": "internal", "message": "no current ctx" }));
     };
-    let form = is_form(&headers);
+    let header_map = header_map(&headers);
+    let multipart = snapfire_fsr_host::multipart_boundary(&header_map);
+    let form = multipart.is_some() || is_form(&headers);
+    let answers_json = snapfire_fsr_host::wants_json(&header_map);
     let input = if form {
-      let mut fields = ValueMap::default();
-      for (key, value) in parse_query(body.as_deref().unwrap_or("")) {
-        if key != "_csrf" {
-          fields.insert(key, Value::str(value));
-        }
+      match snapfire_fsr_host::form_input(body.as_deref().unwrap_or("").as_bytes(), multipart.as_deref(), 0).await {
+        Ok((fields, _)) => Value::Map(fields),
+        Err((status, answer)) => return json_response(status.as_u16(), answer),
       }
-      Value::Map(fields)
     } else {
       match body.as_deref().map(serde_json::from_str::<serde_json::Value>) {
         Some(Ok(json)) => match json_to_value(&json) {
@@ -1113,30 +1142,35 @@ impl FetchHooks {
       }
     };
     match self.run_action(&id, input, form).await {
-      Ok((_, Some(to))) if form => match snapfire_fsr_host::fragment_of(&query) {
+      Ok((_, Some(to))) if form && !answers_json => match snapfire_fsr_host::fragment_of(&query) {
         Some(slot) => see_other(&snapfire_fsr_host::with_fragment(&to, slot.as_deref())),
         None => see_other(&to),
       },
-      Ok(_) if form => see_other(&back_to(&headers, &query)),
+      Ok(_) if form && !answers_json => see_other(&back_to(&headers, &query)),
       Ok((value, to)) => match to {
         Some(to) => json_response(200, value_to_json(&value)).header("x-sf-redirect", &to),
         None => json_response(200, value_to_json(&value)),
       },
-      Err(response) => response,
+      Err(failed) if form && !answers_json => {
+        let mut failure = ValueMap::default();
+        failure.insert("kind".to_owned(), Value::str(failed.kind));
+        failure.insert("message".to_owned(), Value::str(failed.message));
+        mock.ctx.session.insert(snapfire_fsr_runtime::FAILURE_KEY, Value::Map(failure));
+        see_other(&back_to(&headers, &query))
+      }
+      Err(failed) => failed.response(),
     }
   }
 
   /// A lowered action run under the current ctx: the input read against the
   /// action's declared type, as text when `form`, then the body, answering
-  /// its value and the path it redirected to. A failure is the response to
-  /// answer with.
-  async fn run_action(&self, id: &str, mut input: Value, form: bool) -> Result<(Value, Option<String>), FetchResponse> {
+  /// its value and the path it redirected to.
+  async fn run_action(&self, id: &str, mut input: Value, form: bool) -> Result<(Value, Option<String>), ActionFailed> {
     let Some((input_type, body_ir)) = self.actions.get(id).cloned() else {
-      let message = format!("`{id}` is not a lowered action; a test can only call what the build lowered");
-      return Err(json_response(501, serde_json::json!({ "kind": "internal", "message": message })));
+      return Err(ActionFailed::new(501, "internal", format!("`{id}` is not a lowered action; a test can only call what the build lowered")));
     };
     let Some(mock) = self.current_ctx.clone() else {
-      return Err(json_response(500, serde_json::json!({ "kind": "internal", "message": "no current ctx" })));
+      return Err(ActionFailed::new(500, "internal", "no current ctx".to_owned()));
     };
     if let Some(name) = input_type {
       let ty = Type::Named(name);
@@ -1145,7 +1179,7 @@ impl FetchHooks {
         false => self.contract.conform(&ty, &mut input),
       }
       if let Err(e) = self.contract.check_value(&ty, &input, "input") {
-        return Err(json_response(400, serde_json::json!({ "kind": "invalid", "message": e.to_string() })));
+        return Err(ActionFailed::new(400, "invalid", e.to_string()));
       }
     }
     let ran = self.interpreter.run(&body_ir, &mock.ctx, Some(input)).await;
@@ -1154,7 +1188,7 @@ impl FetchHooks {
     }
     match ran {
       Ok(outcome) => Ok((outcome.value, outcome.redirected)),
-      Err(fail) => Err(json_response(fail.kind.http_status(), serde_json::json!({ "kind": fail.kind.as_str(), "message": fail.message }))),
+      Err(fail) => Err(ActionFailed::new(fail.kind.http_status(), fail.kind.as_str(), fail.message)),
     }
   }
 

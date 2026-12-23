@@ -186,7 +186,7 @@ pub(crate) fn slot_in(node: &Node) -> Option<&str> {
 /// Whether a form post asked for the action's value rather than its page back.
 /// A browser navigating a form takes the redirect; a caller that named JSON in
 /// `Accept`, which `upload` in the client does, is answered the value.
-pub(crate) fn wants_json(headers: &http::HeaderMap) -> bool {
+pub fn wants_json(headers: &http::HeaderMap) -> bool {
   headers
     .get(header::ACCEPT)
     .and_then(|v| v.to_str().ok())
@@ -204,7 +204,7 @@ pub(crate) fn redirecting(mut response: Response<Body>, to: Option<String>) -> R
 
 /// The boundary a `multipart/form-data` content type names, or `None` when the
 /// header is some other type.
-pub(crate) fn multipart_boundary(headers: &http::HeaderMap) -> Option<String> {
+pub fn multipart_boundary(headers: &http::HeaderMap) -> Option<String> {
   let raw = headers.get(header::CONTENT_TYPE)?.to_str().ok()?;
   multer::parse_boundary(raw).ok()
 }
@@ -264,10 +264,10 @@ pub(crate) fn form_params(body: &[u8]) -> ValueMap {
 }
 
 /// Why a request body was not read: the status and the JSON to answer with.
-pub(crate) type Unread = (StatusCode, serde_json::Value);
+pub type Unread = (StatusCode, serde_json::Value);
 
 /// A form body's fields and its `_csrf` token, taken out of the fields. The body is multipart when `boundary` names one and urlencoded otherwise. A token that is not text reads as empty.
-pub(crate) async fn form_input(body: &[u8], boundary: Option<&str>, max_upload: usize) -> Result<(ValueMap, String), Unread> {
+pub async fn form_input(body: &[u8], boundary: Option<&str>, max_upload: usize) -> Result<(ValueMap, String), Unread> {
   let mut fields = match boundary {
     Some(boundary) => match multipart_params(body, boundary, max_upload).await {
       Ok(Ok(fields)) => fields,

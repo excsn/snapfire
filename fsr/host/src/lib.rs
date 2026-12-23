@@ -108,7 +108,7 @@ pub use config::{
   AuthSection, BearerKey, MethodSection, ClientConfig, Config, DataCacheSection, Loader, MountConfig, SecretOptions, ShellSection, SiteSection,
   SitesSection,
 };
-pub use actions::{IslandBody, IslandStep, island_body, island_step};
+pub use actions::{IslandBody, IslandStep, Unread, form_input, island_body, island_step, multipart_boundary, wants_json};
 pub use auth::referer_path;
 pub use builder::HostBuilder;
 pub use snapfire_fsr::BindError;

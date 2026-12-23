@@ -126,11 +126,29 @@ class Headers {
 }
 if (typeof globalThis.Headers !== "function") globalThis.Headers = Headers;
 
+let boundaries = 0;
+
+/** A `FormData` as the `multipart/form-data` body a browser sends for it, and the content type naming its boundary. A name has its quote and line breaks percent-encoded, as the HTML standard writes them. */
+function multipart(form) {
+  boundaries += 1;
+  const boundary = `----sf-form-data-${boundaries}`;
+  const quoted = (name) => String(name).replace(/"/g, "%22").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+  let body = "";
+  for (const [name, value] of form.entries()) body += `--${boundary}\r\ncontent-disposition: form-data; name="${quoted(name)}"\r\n\r\n${value}\r\n`;
+  return [`${body}--${boundary}--\r\n`, `multipart/form-data; boundary=${boundary}`];
+}
+
 globalThis.fetch = (url, init = {}) =>
   new Promise((resolve, reject) => {
-    const body = init.body === undefined || init.body === null ? null : String(init.body);
+    const sent = new Headers(init.headers);
+    let body = init.body === undefined || init.body === null ? null : String(init.body);
+    if (typeof globalThis.FormData === "function" && init.body instanceof globalThis.FormData) {
+      const [encoded, type] = multipart(init.body);
+      body = encoded;
+      if (!sent.has("content-type")) sent.set("content-type", type);
+    }
     const headers = [];
-    for (const [k, v] of new Headers(init.headers)) headers.push(k, v);
+    for (const [k, v] of sent) headers.push(k, v);
     const id = __sf_fetch(String(url), String(init.method || "GET").toUpperCase(), body, headers);
     pending.set(id, { resolve, reject });
   });

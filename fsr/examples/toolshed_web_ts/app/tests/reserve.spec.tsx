@@ -61,5 +61,6 @@ test("a form post carries the slider's length as a field and lands back on the p
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: "_csrf=t&tool_id=1&days=soon",
   });
-  expect(refused.status, "a field that is not the declared type is refused").toEqual(400);
+  expect(refused.status, "a field that is not the declared type is refused and the browser sent back").toEqual(303);
+  expect(c.session.reserved, "the refused post reserved nothing").toEqual({ "1": 2 });
 });

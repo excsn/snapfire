@@ -675,3 +675,56 @@ test("a form is an HTMLFormElement", () => {
   assert_eq!((failed, passed), (0, 1), "{summary}");
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
+
+/// DEFECTS 1.317.
+#[test]
+fn upload_posts_a_form_datas_fields_to_the_action_as_the_host_reads_them() {
+  let spec = r#"import { upload } from "@snapfire/fsr/client";
+import { ctx, expect, load, test } from "@snapfire/fsr/client/testing";
+
+test("the action receives each field the form data carries", async () => {
+  await load("/", { ctx: ctx({}) });
+  const form = new FormData();
+  form.append("_csrf", "t");
+  form.append("title", "hello there");
+  form.append("tag", "a&b=c");
+  expect(await upload("$root.save", form)).toEqual({ title: "hello there", tag: "a&b=c" });
+});
+"#;
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("routes/actions.ts", "import { action } from \"@snapfire/fsr/host\";\n\nexport const save = action(async ({ input }) => ({ title: input.title, tag: input.tag }));\n"),
+    ("tests/upload.spec.ts", spec),
+  ]);
+  let (failed, passed, summary) = run_within_a_minute(&dir);
+  assert_eq!((failed, passed), (0, 1), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
+/// DEFECTS 1.316.
+#[test]
+fn a_failed_form_post_is_sent_back_to_the_page_and_its_next_render_shows_the_failure_once() {
+  let spec = r#"import { ctx, expect, load, test } from "@snapfire/fsr/client/testing";
+
+test("the page it was posted from renders the failure", async () => {
+  await load("/", { ctx: ctx({}) });
+  const posted = await fetch("/_sf/action/$root.save", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", referer: "/" }, body: "_csrf=t&title=" });
+  expect(posted.status).toEqual(303);
+  expect(posted.headers.get("location")).toEqual("/");
+  const shown = await (await fetch("/")).text();
+  expect(shown.includes("invalid: a title is required"), shown).toBeTruthy();
+  const next = await (await fetch("/")).text();
+  expect(next.includes("a title is required"), "a failure is shown on one render").toBeFalsy();
+  const called = await fetch("/_sf/action/$root.save", { method: "POST", headers: { "content-type": "application/json" }, body: "{\"title\":\"\"}" });
+  expect(called.status, "a JSON caller is still answered the failure").toEqual(400);
+});
+"#;
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page({ action_failure }: { action_failure?: { kind: string; message: string } }) {\n  return <p>{action_failure ? `${action_failure.kind}: ${action_failure.message}` : \"page\"}</p>;\n}\n"),
+    ("routes/actions.ts", "import { action, fail } from \"@snapfire/fsr/host\";\n\nexport const save = action(async ({ input }) => {\n  if (!input.title) fail(\"invalid\", \"a title is required\");\n  return { saved: true };\n});\n"),
+    ("tests/failure.spec.ts", spec),
+  ]);
+  let (failed, passed, summary) = run_within_a_minute(&dir);
+  assert_eq!((failed, passed), (0, 1), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
