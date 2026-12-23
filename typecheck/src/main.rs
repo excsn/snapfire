@@ -3,7 +3,7 @@ use std::process::ExitCode;
 
 use snapfire_typecheck::{cached, check, is_pinned, platform, resolve, Diagnostic, Options, Resolved, DEFAULT_VERSION};
 
-const USAGE: &str = "usage: snapfiretc --root <dir> --config <tsconfig> [--format text|json] [--tsc <path>] [--tsc-version <version>] [--cache <dir>] [--registry <url>] [--expect <sha512>] [--offline]\n       snapfiretc --which [--tsc <path>] [--tsc-version <version>] [--cache <dir>] [--offline]";
+const USAGE: &str = "usage: snapfiretc --root <dir> --config <tsconfig> [--format text|json] [--tsc <path>] [--tsc-version <version>] [--cache <dir>] [--registry <url>] [--token-env <name>] [--expect <sha512>] [--offline]\n       snapfiretc --which [--tsc <path>] [--tsc-version <version>] [--cache <dir>] [--offline]";
 
 fn usage() -> ExitCode {
   eprintln!("{USAGE}");
@@ -48,6 +48,7 @@ fn parse() -> Option<Args> {
           "--tsc-version" => args.options.version = value.clone(),
           "--cache" => args.options.cache = Some(PathBuf::from(value)),
           "--registry" => args.options.registry = value.clone(),
+          "--token-env" => args.options.token_env = Some(value.clone()),
           "--expect" => args.options.expect = Some(value.clone()),
           _ => return None,
         }

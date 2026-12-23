@@ -29,6 +29,8 @@ pub struct Options {
   /// The cache root; the platform's own when absent.
   pub cache: Option<PathBuf>,
   pub registry: String,
+  /// The environment variable holding `registry`'s token. Absent, the token is the user's `credentials.toml` entry for `registry`, if any.
+  pub token_env: Option<String>,
   /// The `sha512-` integrity a fetched tarball must have, for a version this
   /// crate pins no hash for. The crate's own pin wins when it has one.
   pub expect: Option<String>,
@@ -57,6 +59,11 @@ impl Options {
     self
   }
 
+  pub fn token_env(mut self, token_env: Option<String>) -> Self {
+    self.token_env = token_env;
+    self
+  }
+
   pub fn expect(mut self, expect: Option<String>) -> Self {
     self.expect = expect;
     self
@@ -70,7 +77,7 @@ impl Options {
 
 impl Default for Options {
   fn default() -> Self {
-    Self { version: DEFAULT_VERSION.to_owned(), tsc: None, cache: None, registry: REGISTRY.to_owned(), expect: None, offline: false }
+    Self { version: DEFAULT_VERSION.to_owned(), tsc: None, cache: None, registry: REGISTRY.to_owned(), token_env: None, expect: None, offline: false }
   }
 }
 

@@ -150,6 +150,12 @@ A company behind a mirror points the fetch elsewhere:
 snapfiretc --which --registry https://npm.internal/registry
 ```
 
+A registry that needs a login gets its token from the environment variable `--token-env` names, else from the user's `~/.config/snapfire/credentials.toml` entry for that registry. The token is sent to the registry's own origin only:
+
+```sh
+snapfiretc --which --registry https://npm.internal/registry --token-env INTERNAL_NPM_TOKEN
+```
+
 ## Reading the Report as JSON
 
 `--format json` prints one object on stdout and nothing else, which is what `fsr` reads:

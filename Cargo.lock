@@ -4666,6 +4666,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "snapfire_registry"
+version = "0.1.0"
+dependencies = [
+ "fibre_http",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
 name = "snapfire_sitemap"
 version = "0.2.0"
 dependencies = [
@@ -4728,6 +4739,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "snapfire_registry",
  "tar",
  "tempfile",
  "thiserror 2.0.21",

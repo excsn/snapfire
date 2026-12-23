@@ -49,18 +49,20 @@ Resolves and verifies a `tsc` of a requested version, runs it over a tsconfig an
 
 What to run and where it may come from.
 
-* `pub struct Options { pub version: String, pub tsc: Option<PathBuf>, pub cache: Option<PathBuf>, pub registry: String, pub expect: Option<String>, pub offline: bool }`. `#[non_exhaustive]`. `Debug`, `Clone`.
+* `pub struct Options { pub version: String, pub tsc: Option<PathBuf>, pub cache: Option<PathBuf>, pub registry: String, pub token_env: Option<String>, pub expect: Option<String>, pub offline: bool }`. `#[non_exhaustive]`. `Debug`, `Clone`.
 * `version`: the requested version.
 * `tsc`: a compiler to use as given. Its `--version` must report `version`.
 * `cache`: the cache root. `cache_root(None)` when absent.
 * `registry`: the registry base URL.
+* `token_env`: the environment variable holding `registry`'s token. Absent, the token is the user's `credentials.toml` entry for `registry`, if any. It is sent only to `registry`'s origin.
 * `expect`: the `sha512-` integrity a fetched tarball must have. A hash this crate pins for the version and platform takes precedence.
 * `offline`: refuse to fetch.
-* `Default`: `DEFAULT_VERSION`, no compiler, the default cache, `REGISTRY`, no expected hash and fetching on.
+* `Default`: `DEFAULT_VERSION`, no compiler, the default cache, `REGISTRY`, no token variable, no expected hash and fetching on.
 * `pub fn version(mut self, version: String) -> Self`
 * `pub fn tsc(mut self, tsc: Option<PathBuf>) -> Self`
 * `pub fn cache(mut self, cache: Option<PathBuf>) -> Self`
 * `pub fn registry(mut self, registry: String) -> Self`
+* `pub fn token_env(mut self, token_env: Option<String>) -> Self`
 * `pub fn expect(mut self, expect: Option<String>) -> Self`
 * `pub fn offline(mut self, offline: bool) -> Self`
 
@@ -147,7 +149,7 @@ One diagnostic, with TypeScript's own code.
 * `--root <dir>`, default `.`: the working directory the compiler runs in. Must be a directory.
 * `--config <tsconfig>`, default `tsconfig.json`: relative to the root or absolute. Must exist.
 * `--format text|json`, default `text`. `text` prints one diagnostic per line on stdout and the resolution on stderr. `json` prints one object on stdout and nothing else.
-* `--tsc <path>`, `--tsc-version <version>`, `--cache <dir>`, `--registry <url>`, `--expect <sha512>` and `--offline`: the `Options` fields of the same names.
+* `--tsc <path>`, `--tsc-version <version>`, `--cache <dir>`, `--registry <url>`, `--token-env <name>`, `--expect <sha512>` and `--offline`: the `Options` fields of the same names.
 * `--which`: resolve and report, checking nothing.
 * `--version` and `-h`, `--help`.
 * The JSON object carries `tsc`, `version`, `source`, `sha512`, `pinned` and `diagnostics`.

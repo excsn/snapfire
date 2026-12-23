@@ -163,21 +163,22 @@ fn client() -> Result<fibre_http::SyncClient, Error> {
     .map_err(|e| Error::Http(REGISTRY.to_owned(), e.to_string()))
 }
 
-fn get(client: &fibre_http::SyncClient, url: &str) -> Result<Vec<u8>, Error> {
-  let response = client.get(url).send().map_err(|e| Error::Http(url.to_owned(), e.to_string()))?;
-  if !response.status().is_success() {
-    return Err(Error::Http(url.to_owned(), format!("HTTP {}", response.status())));
+fn get(client: &fibre_http::SyncClient, registry: &snapfire_registry::Registry, url: &str) -> Result<Vec<u8>, Error> {
+  match registry.get(client, url) {
+    Ok(Some(bytes)) => Ok(bytes),
+    Ok(None) => Err(Error::Http(url.to_owned(), "HTTP 404 Not Found".to_owned())),
+    Err(e) => Err(Error::Http(url.to_owned(), e.to_string())),
   }
-  response.bytes().map(|b| b.to_vec()).map_err(|e| Error::Http(url.to_owned(), e.to_string()))
 }
 
 /// One HTTPS GET for the document, one for the tarball, then the hash before anything is written.
 fn fetch(options: &Options, want: &str, platform: &str, dir: &Path) -> Result<Resolved, Error> {
   let client = client()?;
-  let url = format!("{}/@typescript%2ftypescript-{platform}/{want}", options.registry.trim_end_matches('/'));
-  let bytes = get(&client, &url)?;
+  let registry = snapfire_registry::Registry::with_login(&options.registry, options.token_env.as_deref()).map_err(|e| Error::Http(options.registry.clone(), e.to_string()))?;
+  let url = format!("{}/@typescript%2ftypescript-{platform}/{want}", registry.url());
+  let bytes = get(&client, &registry, &url)?;
   let doc: VersionDoc = serde_json::from_slice(&bytes).map_err(|e| Error::Http(url.clone(), e.to_string()))?;
-  let tarball = get(&client, &doc.dist.tarball)?;
+  let tarball = get(&client, &registry, &doc.dist.tarball)?;
   let found = integrity(&tarball);
   let want_hash = pinned(want, platform)
     .map(str::to_owned)
