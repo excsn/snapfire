@@ -7903,6 +7903,28 @@ fn the_hosts_fsr_add_fetches_from_are_read_from_the_vendor_section() {
   assert_eq!(config.vendor.map(|v| v.hosts), Some(vec!["https://esm.internal".to_owned(), "https://esm.sh".to_owned()]));
 }
 
+/// REQUESTS 11.130.
+#[test]
+fn a_registry_its_token_variable_and_sources_are_read_from_the_vendor_section() {
+  use snapfire_fsr_host::config::VendorSource;
+  let dir = app_dir();
+  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  std::fs::write(
+    dir.join("app.toml"),
+    format!("{toml}\n[vendor]\nregistry = \"https://npm.acme.test\"\ntoken_env = \"ACME_NPM_TOKEN\"\n\n[vendor.sources]\n\"beta\" = \"disk\"\n\"htmx.org\" = \"npm\"\n\"@acme/\" = {{ registry = \"https://npm.scoped.test\", token_env = \"SCOPED_TOKEN\" }}\n"),
+  )
+  .unwrap();
+  let vendor = snapfire_fsr_host::config::Config::load(dir.join("app.toml")).unwrap().vendor.unwrap();
+  assert_eq!(vendor.registry.as_deref(), Some("https://npm.acme.test"));
+  assert_eq!(vendor.token_env.as_deref(), Some("ACME_NPM_TOKEN"));
+  assert_eq!(vendor.sources.get("beta"), Some(&VendorSource::Disk), "{:?}", vendor.sources);
+  assert_eq!(vendor.sources.get("htmx.org"), Some(&VendorSource::Npm), "a key with a dot is one name: {:?}", vendor.sources);
+  assert_eq!(vendor.sources.get("@acme/"), Some(&VendorSource::Registry { registry: "https://npm.scoped.test".to_owned(), token_env: Some("SCOPED_TOKEN".to_owned()) }), "{:?}", vendor.sources);
+  std::fs::write(dir.join("app.toml"), format!("{toml}\n[vendor.sources]\n\"beta\" = \"elsewhere\"\n")).unwrap();
+  let refused = snapfire_fsr_host::config::Config::load(dir.join("app.toml")).unwrap_err().to_string();
+  assert!(refused.contains("elsewhere"), "{refused}");
+}
+
 #[test]
 fn a_desktop_name_is_read_from_its_section_and_absent_without_one() {
   let dir = app_dir();

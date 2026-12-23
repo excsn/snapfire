@@ -1507,6 +1507,50 @@ pub struct TypecheckSection {
 pub struct VendorSection {
   #[serde(default)]
   pub hosts: Vec<String>,
+  /// The npm registry a package name is fetched from when no source names another: declarations, packages taken as published, the Svelte and Vue compilers and TypeScript. The public registry when absent.
+  #[serde(default)]
+  pub registry: Option<String>,
+  /// The environment variable holding `registry`'s token. Absent, the token is the user's `credentials.toml` entry for `registry`, if any.
+  #[serde(default)]
+  pub token_env: Option<String>,
+  /// Where a name comes from, by key: the name itself, a prefix ending in `/` such as `@acme/` or `excsn/` and `*` for every name. The longest key that covers a name wins.
+  #[serde(default)]
+  pub sources: std::collections::BTreeMap<String, VendorSource>,
+}
+
+/// Where the names a `[vendor.sources]` key covers come from.
+#[derive(Debug, Clone, PartialEq, Eq, schemars::JsonSchema)]
+#[non_exhaustive]
+pub enum VendorSource {
+  /// `"npm"`: the registry `[vendor] registry` names.
+  Npm,
+  /// `"disk"`: nothing is fetched. The vendor tree holds the module and its declarations.
+  Disk,
+  /// `{ registry, token_env }`: a registry of its own and the variable holding its token.
+  Registry { registry: String, token_env: Option<String> },
+}
+
+impl<'de> Deserialize<'de> for VendorSource {
+  fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Written {
+      Named(String),
+      Registry {
+        registry: String,
+        #[serde(default)]
+        token_env: Option<String>,
+      },
+    }
+    match Written::deserialize(deserializer)? {
+      Written::Named(name) => match name.as_str() {
+        "npm" => Ok(VendorSource::Npm),
+        "disk" => Ok(VendorSource::Disk),
+        other => Err(serde::de::Error::custom(format!("a source is \"npm\", \"disk\" or {{ registry, token_env }}, not \"{other}\""))),
+      },
+      Written::Registry { registry, token_env } => Ok(VendorSource::Registry { registry, token_env }),
+    }
+  }
 }
 
 /// The `[trace]` section. Both lists hold route patterns as `matchit` reads

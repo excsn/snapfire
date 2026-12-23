@@ -86,6 +86,7 @@ The `fsr` binary and the library behind it: the commands, the build, the generat
   * [Direction](#direction)
   * [adopt](#adopt)
   * [types::fetch](#typesfetch)
+  * [sources](#sources)
   * [Declarations](#declarations)
   * [Shims](#shims)
   * [tsconfig](#tsconfig)
@@ -1128,7 +1129,10 @@ The locale data a build writes for the host.
 * `dropped`: each package the site no longer vendors. `repaired`: `<package>/<file>` for each vendored module whose source map was repaired.
 * `pub fn vendor::running(app: &Path, layout: &Layout) -> Result<VendorManifest, BuildError>`: the vendor manifest less every package the site's shell pins in its contract's `frameworks`.
 * `vendor::read_import_map(app: &Path, layout: &Layout) -> Result<serde_json::Map<String, Value>, BuildError>` and `vendor::write_import_map(app: &Path, layout: &Layout, map: &serde_json::Map<String, Value>) -> Result<(), BuildError>`: the `imports` table, whole. Other keys survive.
-* `vendor::import_map_packages(app: &Path, layout: &Layout) -> Result<Vec<String>, BuildError>`: the bare keys as package names. `react/jsx-runtime` is `react` and `@a/b/c` is `@a/b`.
+* `vendor::import_map_packages(app: &Path, layout: &Layout) -> Result<Vec<String>, BuildError>`: the bare keys as package names, each `DiskModule` left out. `react/jsx-runtime` is `react` and `@a/b/c` is `@a/b`.
+* `vendor::import_map_names(app: &Path, layout: &Layout) -> Result<Vec<String>, BuildError>`: the bare keys as package names, `DiskModule`s included.
+* `pub struct vendor::DiskModule { pub specifier: String, pub file: String }`, `#[non_exhaustive]`: a key pointing into the vendor tree for a module the vendor manifest does not record, where the package the key cuts to is not itself a key: `excsn/sun-ui` when no key is `excsn`. `file` is relative to the vendor directory. No registry is asked for it.
+* `vendor::disk_modules(app: &Path, layout: &Layout) -> Result<Vec<DiskModule>, BuildError>`: every one, in key order.
 * `vendor::package_of(specifier: &str) -> String`.
 * `vendor::client() -> Result<fibre_http::SyncClient, BuildError>` and `vendor::get(client: &fibre_http::SyncClient, url: &str) -> Result<Option<Vec<u8>>, BuildError>`.
 * `vendor::ESM_HOST`: `"https://esm.sh"`. `vendor::VENDOR_MANIFEST`: `".fsr-vendor.json"`.
@@ -1217,7 +1221,8 @@ The examples `--example` writes:
 * `.written-from` beside the terminal declarations holds a hash of their sources. A build writes them again only when it changed. `fsr types --refresh` always does.
 * `types::refresh_embedded(app: &Path) -> Result<Vec<PathBuf>, BuildError>`: writes the embedded declarations again when they changed.
 * A package whose entry is on disk is kept unless `refresh` is set or a range asked of it refuses the version it holds.
-* Packages come from the npm registry.
+* Packages come from the source `sources::Sources` names for each, the npm registry when the configuration names none. A name read from disk is `missing` unless the vendor tree carries its declarations.
+* A `DiskModule` with no `.d.ts` beside its file is `missing` by its specifier.
 * Each package a kept or fetched one's declarations need is queued with the range it asks.
 * From a DefinitelyTyped package, every `dependencies` entry is queued under the package name it types. From a package with its own declarations, the `dependencies` they import by bare specifier are queued.
 * An import map package is first asked for the vendored version's major, else the one a site's shell names.
@@ -1232,6 +1237,18 @@ The examples `--example` writes:
 * `pub struct types::Asked { pub by: String, pub of: Option<String>, pub range: String }`, `#[non_exhaustive]`: a range asked of a package's declarations, by a package, by `the vendored <version>` or by `the shell`. `of` is the npm package it is a range of, `None` for whichever supplies the declarations.
 * `types::NPM_REGISTRY`: `"https://registry.npmjs.org"`.
 
+### sources
+
+* `pub struct sources::Sources`: where each package name is fetched from, read from `[vendor]`.
+* `Sources::of(app: &Path, fallback: &str) -> Result<Sources, BuildError>`: the configuration beside `app`, with `fallback` as the registry when it names none.
+* `Sources::at(registry: &str) -> Sources`: every name from `registry`, with no token and no source of its own.
+* `Sources::registry_of(&self, name: &str) -> Option<(&str, Option<&str>)>`: the registry `name` comes from and the variable naming its token. `None` for a name read from disk.
+* A `[vendor.sources]` key covers a name when it is the name or is `*`. A key ending in `/` covers a name that starts with it and the name that is its first segment. The longest key covering a name wins.
+* `Sources::source(&self, name: &str) -> Result<Source, BuildError>`: the same with the registry's token looked up. An unset variable is `BuildError::Http` naming it.
+* `Sources::registry(&self, name: &str) -> Result<Registry, BuildError>`: the registry. A name read from disk is `BuildError::Http`.
+* `pub enum sources::Source { Registry(Registry), Disk }`, `#[non_exhaustive]`. `sources::Registry` is `snapfire_registry::Registry`.
+* Published packages and the Svelte and Vue compilers are fetched from each name's registry. The checker gets `--registry` and `--token-env` for `@typescript/typescript`'s source, nothing for the public registry and `--offline` for a source read from disk.
+
 ### Declarations
 
 * `pub struct types::Declarations`: one reading of `types/` against what the application needs.
@@ -1239,6 +1256,7 @@ The examples `--example` writes:
 * `types::missing(app: &Path) -> Result<Vec<String>, BuildError>`: the packages the build needs and `types/` lacks: the fsr packages, every import map package and what the declarations on disk import, followed through.
 * `types::unmet(app: &Path) -> Result<Vec<(String, String, Asked)>, BuildError>`: each package on disk whose version a range asked of it refuses. A range that does not parse, a dist-tag or a URL, refuses nothing.
 * `types::status(app: &Path) -> Result<Vec<(String, String)>, BuildError>`: a report row per package `missing` walks: `<types>/<package>  <from> <version>`, `<types>/<package>` when unrecorded or `missing; run fsr types`. Each is followed by `; <by> asks <range>` for a range it does not meet.
+* A `DiskModule` gets a row by its specifier: `<vendor>/<dir>/<name>.d.ts  vendor`, else `missing; no <name>.d.ts beside <vendor>/<file>`.
 * `types::present(app: &Path, layout: &Layout) -> Result<Vec<(String, TypedPackage)>, BuildError>`: every package directory under the types directory, scoped ones included. The entry is the manifest's record, else `index.d.ts`.
 * `types::declared_packages(app: &Path, layout: &Layout) -> Result<Vec<(String, TypedPackage)>, BuildError>`: `present` plus `@snapfire/fsr/client` and `@snapfire/fsr/authoring`.
 * `@snapfire/fsr/client` holds the client's modules with the host and terminal standard modules' declarations under its `host/` and `terminal/`.
@@ -1266,6 +1284,7 @@ The examples `--example` writes:
 * With `declared`: `allowArbitraryExtensions`, `rootDirs` of `.` and `generated/vue` and a second target under `generated/vue/` for each alias.
 * `paths`: `@snapfire/fsr` to the client's `native.d.ts`, `@snapfire/fsr/host` to `./generated/host` and `@snapfire/fsr/host/*` to the client's `host/` declarations.
 * `paths`, per present package: `<name>` to `./<types>/<name>/<entry>` unless ambient. Also `<name>/*` to `./<types>/<name>/*`.
+* `paths`, per `DiskModule` with a declaration: its specifier to `./<vendor>/<dir>/<name>.d.ts`, the `.d.ts` beside its file.
 * `paths`, for a terminal app: `@snapfire/fsr/terminal` to `./<types>/@snapfire/fsr/terminal/index.d.ts` and `@snapfire/fsr/terminal/*` to `./<types>/@snapfire/fsr/terminal/*`, with `@snapfire/fsr/terminal/system` and `/clipboard` to the client's `terminal/` declarations.
 * `paths`: `@snapfire/fsr/template` to `./<types>/@snapfire/fsr/authoring/template.react` when the import map has `react`, typing `Children` as `ReactNode`. Without `react` it goes to `template`.
 * `include`: `<dir>/**/*` for each of `source_dirs`, `generated/**/*` when `generated`, `<types>/foreign.d.ts` when `shim` and each ambient entry.

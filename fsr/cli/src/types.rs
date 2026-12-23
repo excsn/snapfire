@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::vendor::{self, get, import_map_packages};
+use crate::sources::{Registry, Source, Sources};
+use crate::vendor::{self, import_map_packages};
 use crate::layout::Layout;
 use crate::BuildError;
 
@@ -320,20 +321,12 @@ pub(crate) fn encode(name: &str) -> String {
 
 /// The version of `name` to take: the highest release every range accepts,
 /// else the highest the first accepts, else `latest`.
-pub(crate) fn choose_version(client: &fibre_http::SyncClient, registry: &str, name: &str, ranges: &[range::Range]) -> Result<Option<String>, BuildError> {
-  let url = format!("{registry}/{}", encode(name));
-  let response = client
-    .get(&url)
-    .header("accept", "application/vnd.npm.install-v1+json")
-    .send()
-    .map_err(|e| BuildError::http(url.clone(), e))?;
-  if response.status() == http::StatusCode::NOT_FOUND {
+pub(crate) fn choose_version(client: &fibre_http::SyncClient, registry: &Registry, name: &str, ranges: &[range::Range]) -> Result<Option<String>, BuildError> {
+  let url = format!("{}/{}", registry.url(), encode(name));
+  let Some(bytes) = registry.get_with(client, &url, &[("accept", "application/vnd.npm.install-v1+json")]).map_err(|e| BuildError::Http(url.clone(), e.to_string()))? else {
     return Ok(None);
-  }
-  if !response.status().is_success() {
-    return Err(BuildError::Http(url.clone(), format!("HTTP {}", response.status())));
-  }
-  let doc: Abbreviated = response.json().map_err(|e| BuildError::http(url.clone(), e))?;
+  };
+  let doc: Abbreviated = serde_json::from_slice(&bytes).map_err(|e| BuildError::Http(url.clone(), e.to_string()))?;
   let published: Vec<(range::Version, &String)> = doc.versions.keys().filter_map(|key| range::Version::parse(key).map(|v| (v, key))).collect();
   let best = |accepts: &dyn Fn(&range::Version) -> bool| published.iter().filter(|(v, _)| accepts(v)).max_by(|a, b| a.0.cmp(&b.0)).map(|(_, key)| (*key).clone());
   if let Some(first) = ranges.first() {
@@ -344,10 +337,15 @@ pub(crate) fn choose_version(client: &fibre_http::SyncClient, registry: &str, na
   Ok(doc.dist_tags.get("latest").cloned())
 }
 
-fn version_doc(client: &fibre_http::SyncClient, registry: &str, name: &str, version: &str) -> Result<VersionDoc, BuildError> {
-  let url = format!("{registry}/{}/{version}", encode(name));
-  let bytes = get(client, &url)?.ok_or_else(|| BuildError::Http(url.clone(), "HTTP 404".to_owned()))?;
+fn version_doc(client: &fibre_http::SyncClient, registry: &Registry, name: &str, version: &str) -> Result<VersionDoc, BuildError> {
+  let url = format!("{}/{}/{version}", registry.url(), encode(name));
+  let bytes = registry_get(client, registry, &url)?.ok_or_else(|| BuildError::Http(url.clone(), "HTTP 404".to_owned()))?;
   serde_json::from_slice(&bytes).map_err(|e| BuildError::Http(url, e.to_string()))
+}
+
+/// One GET of `url` through `registry`, which sends its token only to its own origin. `None` for a 404.
+pub(crate) fn registry_get(client: &fibre_http::SyncClient, registry: &Registry, url: &str) -> Result<Option<Vec<u8>>, BuildError> {
+  registry.get(client, url).map_err(|e| BuildError::Http(url.to_owned(), e.to_string()))
 }
 
 /// Unpacks every declaration file of a tarball under `dir`, paths relative to the package root.
@@ -439,7 +437,7 @@ struct Fetched {
 /// itself when it declares them, else from DefinitelyTyped, each at the
 /// version [`choose_version`] picks for the ranges `asked` holds of it. The
 /// candidate the first range names is tried first.
-fn fetch_npm(client: &fibre_http::SyncClient, registry: &str, app: &Path, layout: &Layout, package: &str, asked: &[Asked]) -> Result<Option<Fetched>, BuildError> {
+fn fetch_npm(client: &fibre_http::SyncClient, registry: &Registry, app: &Path, layout: &Layout, package: &str, asked: &[Asked]) -> Result<Option<Fetched>, BuildError> {
   let dir = app.join(&layout.types).join(package);
   let mut candidates: Vec<(String, bool)> = vec![(package.to_owned(), false)];
   if !package.starts_with("@types/") {
@@ -452,7 +450,7 @@ fn fetch_npm(client: &fibre_http::SyncClient, registry: &str, app: &Path, layout
     let ranges: Vec<range::Range> = asked.iter().filter(|a| a.applies_to(&name)).filter_map(|a| range::Range::parse(&a.range)).collect();
     let Some(version) = choose_version(client, registry, &name, &ranges)? else { continue };
     let doc = version_doc(client, registry, &name, &version)?;
-    let bytes = get(client, &doc.dist.tarball)?.ok_or_else(|| BuildError::Http(doc.dist.tarball.clone(), "HTTP 404".to_owned()))?;
+    let bytes = registry_get(client, registry, &doc.dist.tarball)?.ok_or_else(|| BuildError::Http(doc.dist.tarball.clone(), "HTTP 404".to_owned()))?;
     if dir.exists() {
       std::fs::remove_dir_all(&dir).map_err(|e| BuildError::Io(dir.clone(), e))?;
     }
@@ -516,7 +514,7 @@ pub fn fetch(app: &Path, refresh: bool) -> Result<TypesReport, BuildError> {
   let mut report = TypesReport::default();
   let mut manifest = TypesManifest::read(app, &layout)?;
 
-  fill(app, &layout, &mut manifest, wanted(app, &layout)?, refresh, NPM_REGISTRY, &mut report)?;
+  fill(app, &layout, &mut manifest, wanted(app, &layout)?, refresh, &Sources::of(app, NPM_REGISTRY)?, &mut report)?;
   manifest.write(app, &layout)?;
   let vendor = layout.vendor.trim_end_matches('/');
   for (module, declaration) in disk_declarations(app, &layout)? {
@@ -549,7 +547,8 @@ pub fn fetch_missing(app: &Path) -> Result<TypesReport, BuildError> {
 
 /// What `fsr build` fetches before it checks: when [`missing`] or [`unmet`]
 /// names anything, what `fsr types` would fetch from `registry`, recorded in
-/// the manifest. The build writes the tsconfig and the shim itself.
+/// the manifest, `registry` standing for the registry when the configuration
+/// names none. The build writes the tsconfig and the shim itself.
 pub(crate) fn fetch_missing_from(app: &Path, registry: &str) -> Result<TypesReport, BuildError> {
   let layout = Layout::of(app)?;
   let mut report = TypesReport::default();
@@ -558,7 +557,7 @@ pub(crate) fn fetch_missing_from(app: &Path, registry: &str) -> Result<TypesRepo
     return Ok(report);
   }
   let mut manifest = TypesManifest::read(app, &layout)?;
-  fill(app, &layout, &mut manifest, wanted(app, &layout)?, false, registry, &mut report)?;
+  fill(app, &layout, &mut manifest, wanted(app, &layout)?, false, &Sources::of(app, registry)?, &mut report)?;
   manifest.write(app, &layout)?;
   Ok(report)
 }
@@ -573,7 +572,7 @@ const TAKES: usize = 3;
 /// a site's shell's major for a root. A package whose entry is on disk is kept
 /// unless `refresh` or a range asked of it refuses the version it holds, and
 /// one fetched again for a later range has its dependencies walked again.
-fn fill(app: &Path, layout: &Layout, manifest: &mut TypesManifest, roots: Vec<String>, refresh: bool, registry: &str, report: &mut TypesReport) -> Result<(), BuildError> {
+fn fill(app: &Path, layout: &Layout, manifest: &mut TypesManifest, roots: Vec<String>, refresh: bool, sources: &Sources, report: &mut TypesReport) -> Result<(), BuildError> {
   let client = vendor::client()?;
   let mut asked = pins(app, layout)?;
   let mut queue: std::collections::VecDeque<String> = roots.into_iter().collect();
@@ -616,7 +615,14 @@ fn fill(app: &Path, layout: &Layout, manifest: &mut TypesManifest, roots: Vec<St
       report.missing.push((package, "not a package fsr knows".to_owned()));
       continue;
     } else {
-      match fetch_npm(&client, registry, app, layout, &package, &asks)? {
+      let registry = match sources.source(&package)? {
+        Source::Registry(registry) => registry,
+        Source::Disk => {
+          report.missing.push((package, "[vendor.sources] reads it from disk and the vendor tree carries no declaration for it".to_owned()));
+          continue;
+        }
+      };
+      match fetch_npm(&client, &registry, app, layout, &package, &asks)? {
         Some(fetched) => {
           manifest.packages.insert(package.clone(), TypedPackage { version: fetched.version.clone(), from: fetched.from.clone(), entry: fetched.entry, ambient: fetched.ambient });
           report.record_fetched(package.clone(), fetched.version, fetched.from);
@@ -1839,7 +1845,7 @@ mod tests {
     let layout = Layout::default();
     let mut manifest = TypesManifest::default();
     let mut report = TypesReport::default();
-    fill(&app, &layout, &mut manifest, vec!["@acme/ui".to_owned()], false, "http://127.0.0.1:1", &mut report).unwrap();
+    fill(&app, &layout, &mut manifest, vec!["@acme/ui".to_owned()], false, &Sources::at("http://127.0.0.1:1"), &mut report).unwrap();
     assert_eq!(manifest.packages["@acme/ui"], TypedPackage { version: "0.1.0".to_owned(), from: "vendor".to_owned(), entry: "index.d.ts".to_owned(), ambient: false });
     assert!(app.join("types/@acme/ui/index.d.ts").is_file() && app.join("types/@acme/ui/tone.d.ts").is_file(), "every declaration beside the entry");
     assert!(report.missing.is_empty(), "{:?}", report.missing);
@@ -2006,7 +2012,7 @@ mod tests {
     let layout = Layout::of(&app).unwrap();
     let mut manifest = TypesManifest::read(&app, &layout).unwrap();
     let mut report = TypesReport::default();
-    fill(&app, &layout, &mut manifest, vec!["beta".to_owned(), "gamma".to_owned()], false, &registry, &mut report).unwrap();
+    fill(&app, &layout, &mut manifest, vec!["beta".to_owned(), "gamma".to_owned()], false, &Sources::at(&registry), &mut report).unwrap();
     let beta: Vec<&(String, String, String)> = report.fetched.iter().filter(|(package, _, _)| package == "beta").collect();
     assert_eq!(beta, [&("beta".to_owned(), "1.0.0".to_owned(), "beta".to_owned())], "{:?}", report.fetched);
     assert_eq!(manifest.packages["beta"].version, "1.0.0", "gamma's ^1 moved beta off 2.0.0");
@@ -2073,6 +2079,99 @@ mod tests {
     assert_eq!(*asked.lock(), Vec::<String>::new(), "a registry was asked for a module in the vendor tree");
     let missing = Declarations::read(&app).unwrap().missing();
     assert_eq!(missing, vec!["excsn/sun-ui/alert".to_owned()]);
+    std::fs::remove_dir_all(app.parent().unwrap()).unwrap();
+  }
+
+  /// A registry on loopback answering `beta` 1.0.0 with its declarations, recording the path and `authorization` header of every request.
+  fn beta_registry() -> (String, std::sync::Arc<parking_lot::Mutex<Vec<(String, Option<String>)>>>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let seen = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let (into, at) = (seen.clone(), base.clone());
+    std::thread::spawn(move || {
+      for stream in listener.incoming().flatten() {
+        let mut stream = stream;
+        let mut request = Vec::new();
+        let mut buf = [0u8; 4096];
+        while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+          match stream.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => request.extend_from_slice(&buf[..n]),
+          }
+        }
+        let text = String::from_utf8_lossy(&request).into_owned();
+        let path = text.split_whitespace().nth(1).unwrap_or("/").to_owned();
+        let auth = text.lines().find_map(|line| line.split_once(':').filter(|(name, _)| name.eq_ignore_ascii_case("authorization")).map(|(_, value)| value.trim().to_owned()));
+        into.lock().push((path.clone(), auth));
+        let body = match path.as_str() {
+          "/beta" => Some(b"{\"dist-tags\":{\"latest\":\"1.0.0\"},\"versions\":{\"1.0.0\":{}}}".to_vec()),
+          "/beta/1.0.0" => Some(format!("{{\"version\":\"1.0.0\",\"types\":\"index.d.ts\",\"dist\":{{\"tarball\":\"{at}/tarballs/beta-1.0.0.tgz\"}}}}").into_bytes()),
+          "/tarballs/beta-1.0.0.tgz" => Some(tarball("beta", "1.0.0", "{}", "export type B = 1;\n")),
+          _ => None,
+        };
+        let head = match &body {
+          Some(body) => format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", body.len()),
+          None => "HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n".to_owned(),
+        };
+        let _ = stream.write_all(head.as_bytes());
+        if let Some(body) = body {
+          let _ = stream.write_all(&body);
+        }
+      }
+    });
+    (base, seen)
+  }
+
+  /// A new project whose import map names `beta` at a URL off the vendor tree, with `vendor` appended to its configuration.
+  fn beta_app(tag: &str, vendor: &str) -> PathBuf {
+    let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-types-sources-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    crate::new::create(&root, crate::new::NewOptions::default().fetch(false)).unwrap();
+    let app = root.join("app");
+    let layout = Layout::of(&app).unwrap();
+    std::fs::write(app.join(&layout.importmap), r#"{ "imports": { "beta": "https://cdn.test/beta.js" } }"#).unwrap();
+    let config = root.join("config/app.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(&config, format!("{text}\n{vendor}")).unwrap();
+    snapfire_fsr_host::config::Config::load(&root).unwrap_or_else(|e| panic!("the configuration takes {vendor:?}: {e}"));
+    app
+  }
+
+  /// REQUESTS 11.130.
+  #[test]
+  fn declarations_are_asked_of_the_registry_the_configuration_names_with_its_token() {
+    let (registry, seen) = beta_registry();
+    unsafe { std::env::set_var("FSR_TYPES_TEST_REGISTRY_TOKEN", "acme-token") };
+    let app = beta_app("registry", &format!("[vendor]\nregistry = \"{registry}\"\ntoken_env = \"FSR_TYPES_TEST_REGISTRY_TOKEN\"\n"));
+    fetch_missing_from(&app, "http://127.0.0.1:1").unwrap();
+    assert!(app.join("types/beta/index.d.ts").is_file(), "beta's declarations came from the configured registry");
+    let asked = seen.lock().clone();
+    assert!(!asked.is_empty() && asked.iter().all(|(_, auth)| auth.as_deref() == Some("Bearer acme-token")), "every request carried the token: {asked:?}");
+    std::fs::remove_dir_all(app.parent().unwrap()).unwrap();
+  }
+
+  /// REQUESTS 11.130.
+  #[test]
+  fn a_name_a_source_reads_from_disk_is_asked_of_no_registry_and_another_prefix_takes_its_own() {
+    let (registry, seen) = beta_registry();
+    let (scoped, seen_scoped) = beta_registry();
+    let app = beta_app("disk", &format!("[vendor]\nregistry = \"{registry}\"\n\n[vendor.sources]\n\"beta\" = \"disk\"\n\"@acme/\" = {{ registry = \"{scoped}\" }}\n"));
+    fetch_missing_from(&app, "http://127.0.0.1:1").unwrap();
+    assert_eq!(*seen.lock(), Vec::<(String, Option<String>)>::new(), "a disk name is asked of no registry");
+    assert!(Declarations::read(&app).unwrap().missing().contains(&"beta".to_owned()));
+    let sources = crate::sources::Sources::of(&app, NPM_REGISTRY).unwrap();
+    assert!(matches!(sources.source("beta").unwrap(), crate::sources::Source::Disk));
+    match sources.source("@acme/ui").unwrap() {
+      crate::sources::Source::Registry(found) => assert_eq!(found.url(), scoped),
+      other => panic!("{other:?}"),
+    }
+    match sources.source("gamma").unwrap() {
+      crate::sources::Source::Registry(found) => assert_eq!(found.url(), registry),
+      other => panic!("{other:?}"),
+    }
+    assert!(seen_scoped.lock().is_empty());
+    assert_eq!(crate::typecheck::registry_args(&app).unwrap(), vec!["--registry".to_owned(), registry.clone()], "the checker fetches TypeScript from the configured registry");
     std::fs::remove_dir_all(app.parent().unwrap()).unwrap();
   }
 }

@@ -196,11 +196,33 @@ fn started(checker: &Path, app: &Path, config: &str, options: &Typecheck) -> Res
   if let Some(expect) = &options.expect {
     command.args(["--expect", expect]);
   }
+  command.args(registry_args(app)?);
   match command.stdout(Stdio::piped()).spawn() {
     Ok(child) => Ok(Some(child)),
     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
     Err(e) => Err(BuildError::Typecheck(format!("{}: {e}", checker.display()))),
   }
+}
+
+/// The package the checker fetches TypeScript as, which `[vendor.sources]` reads its source by.
+const TYPESCRIPT_PACKAGE: &str = "@typescript/typescript";
+
+/// What tells the checker where TypeScript comes from: `--registry` and `--token-env` for a registry the configuration names, `--offline` for a source read from disk and nothing for the public registry.
+pub(crate) fn registry_args(app: &Path) -> Result<Vec<String>, BuildError> {
+  let sources = crate::sources::Sources::of(app, crate::types::NPM_REGISTRY)?;
+  let mut args = Vec::new();
+  match sources.registry_of(TYPESCRIPT_PACKAGE) {
+    None => args.push("--offline".to_owned()),
+    Some((url, token_env)) => {
+      if url.trim_end_matches('/') != crate::types::NPM_REGISTRY {
+        args.extend(["--registry".to_owned(), url.to_owned()]);
+      }
+      if let Some(name) = token_env {
+        args.extend(["--token-env".to_owned(), name.to_owned()]);
+      }
+    }
+  }
+  Ok(args)
 }
 
 /// Waits for the spawned checks and reads one report: every diagnostic of `tsconfig.json`'s check and those of the browser's check in the modules it lists that the first did not report.

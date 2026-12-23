@@ -72,7 +72,8 @@ fn compiler_from(app: &Path, name: &str, version: &str, file: &str, registry: &s
   if path.is_file() {
     return Ok(path);
   }
-  let package = fetch(&vendor::client()?, registry, name, version)?;
+  let registry = crate::sources::Sources::of(app, registry)?.registry(name)?;
+  let package = fetch(&vendor::client()?, &registry, name, version)?;
   let bytes = package.files.get(file).ok_or_else(|| BuildError::Http(format!("{name}/{file}"), format!("{name} {version} has no file `{file}`")))?;
   if let Some(parent) = path.parent() {
     std::fs::create_dir_all(parent).map_err(|e| BuildError::Io(parent.to_path_buf(), e))?;
@@ -114,6 +115,7 @@ pub fn recorded(app: &Path, specs: &[Spec]) -> Result<Option<Vec<Spec>>, BuildEr
 fn add_published_from(app: &Path, specs: &[Spec], registry: &str) -> Result<AddReport, BuildError> {
   let layout = Layout::of(app)?;
   let client = vendor::client()?;
+  let sources = crate::sources::Sources::of(app, registry)?;
   let mut packages: BTreeMap<String, Package> = BTreeMap::new();
   let mut entries: BTreeMap<String, (String, String)> = BTreeMap::new();
   let mut wanted: Vec<(String, Option<String>, Option<String>)> = specs.iter().map(|s| (s.specifier(), Some(s.version.clone()), None)).collect();
@@ -133,6 +135,7 @@ fn add_published_from(app: &Path, specs: &[Spec], registry: &str) -> Result<AddR
       return Err(BuildError::PackageName { name, by });
     }
     if !packages.contains_key(&name) {
+      let registry = sources.registry(&name)?;
       let version = match version {
         Some(version) => version,
         None => {
@@ -140,10 +143,10 @@ fn add_published_from(app: &Path, specs: &[Spec], registry: &str) -> Result<AddR
           let declared = packages.get(&by).and_then(|p| p.doc.dependencies.get(&name)).cloned();
           let declared = declared.ok_or_else(|| BuildError::Dependency { package: by.clone(), wants: specifier.clone() })?;
           let ranges: Vec<range::Range> = range::Range::parse(&declared).into_iter().collect();
-          choose_version(&client, registry, &name, &ranges)?.ok_or_else(|| BuildError::Http(format!("{registry}/{}", encode(&name)), format!("no version of {name} matches {declared}")))?
+          choose_version(&client, &registry, &name, &ranges)?.ok_or_else(|| BuildError::Http(format!("{}/{}", registry.url(), encode(&name)), format!("no version of {name} matches {declared}")))?
         }
       };
-      packages.insert(name.clone(), fetch(&client, registry, &name, &version)?);
+      packages.insert(name.clone(), fetch(&client, &registry, &name, &version)?);
     }
     let package = packages.get_mut(&name).expect("inserted above");
     let subpath = specifier[name.len()..].trim_start_matches('/');
@@ -233,14 +236,14 @@ fn is_package_name(name: &str) -> bool {
 
 /// The version document and the tarball's files, refused when the tarball does
 /// not hash to the integrity the registry published for it.
-fn fetch(client: &fibre_http::SyncClient, registry: &str, name: &str, version: &str) -> Result<Package, BuildError> {
-  let url = format!("{registry}/{}/{version}", encode(name));
-  let bytes = vendor::get(client, &url)?.ok_or_else(|| BuildError::Http(url.clone(), "HTTP 404: no such package or version".to_owned()))?;
+fn fetch(client: &fibre_http::SyncClient, registry: &crate::sources::Registry, name: &str, version: &str) -> Result<Package, BuildError> {
+  let url = format!("{}/{}/{version}", registry.url(), encode(name));
+  let bytes = crate::types::registry_get(client, registry, &url)?.ok_or_else(|| BuildError::Http(url.clone(), "HTTP 404: no such package or version".to_owned()))?;
   let doc: Published = serde_json::from_slice(&bytes).map_err(|e| BuildError::Http(url.clone(), e.to_string()))?;
   if doc.version != version {
     return Err(BuildError::Http(url, format!("the registry answered for `{}` where `{version}` was asked for", doc.version)));
   }
-  let tarball = vendor::get(client, &doc.dist.tarball)?.ok_or_else(|| BuildError::Http(doc.dist.tarball.clone(), "HTTP 404".to_owned()))?;
+  let tarball = crate::types::registry_get(client, registry, &doc.dist.tarball)?.ok_or_else(|| BuildError::Http(doc.dist.tarball.clone(), "HTTP 404".to_owned()))?;
   let published = doc.dist.integrity.as_deref().unwrap_or("").split_whitespace().find_map(|i| i.strip_prefix("sha512-")).map(str::to_owned);
   let actual = base64::engine::general_purpose::STANDARD.encode(sha2::Sha512::digest(&tarball));
   match published {

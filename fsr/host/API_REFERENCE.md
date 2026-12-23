@@ -558,10 +558,14 @@ One `[[auth.methods]]` entry.
 
 ### VendorSection
 
-`[vendor]`. Read by `fsr add` and `fsr use`. The host reads none of it.
+`[vendor]`. Read by `fsr`. The host reads none of it.
 
-* `pub struct config::VendorSection { pub hosts: Vec<String> }`.
-* `hosts`: the hosts a package is fetched from, tried in order. Each answers the esm.sh API. esm.sh alone when absent or empty.
+* `pub struct config::VendorSection { pub hosts: Vec<String>, pub registry: Option<String>, pub token_env: Option<String>, pub sources: BTreeMap<String, VendorSource> }`.
+* `hosts`: the hosts `fsr add` and `fsr use` fetch a bundle from, tried in order. Each answers the esm.sh API. esm.sh alone when absent or empty.
+* `registry`: the npm registry a name is fetched from when no source names another. The public registry when absent.
+* `token_env`: the environment variable holding `registry`'s token.
+* `sources`: a source per key: a package name, a prefix ending in `/` or `*`. The longest key covering a name wins. A key holding a dot, such as `htmx.org`, is one name.
+* `pub enum config::VendorSource { Npm, Disk, Registry { registry: String, token_env: Option<String> } }`, `#[non_exhaustive]`, written as `"npm"`, `"disk"` or `{ registry, token_env }`. Any other string is refused naming it.
 
 ### BuildSection
 

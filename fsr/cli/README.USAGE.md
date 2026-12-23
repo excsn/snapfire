@@ -767,6 +767,29 @@ hosts = ["https://esm.internal.example", "https://esm.sh"]
 fsr add app htmx.org@4.0.0 --host https://esm.internal.example --host https://esm.sh
 ```
 
+Declarations, packages taken as published, the Svelte and Vue compilers and TypeScript come from the npm registry. `[vendor] registry` points every name at another one. `token_env` names the environment variable holding its token:
+
+```toml
+[vendor]
+registry = "https://npm.acme.internal"
+token_env = "ACME_NPM_TOKEN"
+
+[vendor.sources]
+"@acme/" = { registry = "https://npm.acme.internal", token_env = "ACME_TOKEN" }
+"excsn/" = "disk"
+```
+
+`[vendor.sources]` gives a name a source of its own. A key is a package name, a prefix ending in `/` or `*` for every name. The longest key that covers a name wins. `"npm"` is the registry above. `"disk"` fetches nothing: the vendor tree holds the module and the declaration beside it. A table names another registry and its token variable.
+
+Without `token_env`, fsr sends the token kept for that registry in `~/.config/snapfire/credentials.toml` (under `$XDG_CONFIG_HOME` when that is set), if there is one. fsr refuses the file when anyone but its owner can read it, so `chmod 600` it:
+
+```toml
+[registries."https://npm.acme.internal"]
+token = "..."
+```
+
+A token is sent only to its registry's own origin. A tarball the registry's document points elsewhere is fetched without it. `snapfiretc` reads the same file and fsr passes it the registry and the variable's name, never the token. An application that sets none of these keys fetches from the public registry with no login.
+
 A module that imports a package outside its bundle stops the command naming it; vendor that package and repeat with it in `--external`. The host serves `vendor/` at `/static/js/vendor` by convention, which is the prefix the import map entries carry.
 
 A site is the exception: its tree is served under its own prefix, `/billing/static/js/vendor`, since a mount drops a static root outside it. `fsr add` rewrites every entry the vendor manifest records to the current prefix and prints `remapped` for each one it moved, so an application that becomes a site is migrated by its next add. The build refuses a map entry for a vendored package that points anywhere else, naming the URL it expects. A package the site's shell already serves is not vendored at all: `fsr add` writes the shell's URL into the map and prints `shell` for it, since the shell's map overrides the site's at mount.

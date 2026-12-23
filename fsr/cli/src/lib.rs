@@ -5,6 +5,7 @@
 
 pub mod add;
 pub mod bodies;
+pub mod sources;
 pub mod assets;
 #[cfg(feature = "desktop")]
 pub mod desktop;

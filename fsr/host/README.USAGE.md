@@ -191,6 +191,8 @@ enabled = true                    # the default; false builds without checking t
 
 [vendor]                          # optional: read by fsr, not by the host
 hosts = ["https://esm.sh"]        # the default; hosts answering the esm.sh API that fsr add fetches from, in order
+registry = "https://npm.acme.internal"  # optional: the npm registry declarations, published packages and compilers come from
+token_env = "ACME_NPM_TOKEN"      # optional: the variable holding its token; else ~/.config/snapfire/credentials.toml
 
 [build]                           # optional: read by fsr, not by the host
 strict = false                    # the default; true refuses a component that renders in the browser alone

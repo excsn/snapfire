@@ -535,12 +535,35 @@ impl Config {
       let mut json = serde_json::Map::new();
       for key in store.key_paths_with_prefix(Some("vendor")) {
         let name = key.strip_prefix("vendor.").and_then(|rest| rest.split('.').next()).unwrap_or_default();
-        if !name.is_empty() && name != "hosts" {
-          return Err(HostError::Config(at.clone(), format!("vendor.{name} is not a key; [vendor] takes hosts")));
+        if !name.is_empty() && !["hosts", "registry", "token_env", "sources"].contains(&name) {
+          return Err(HostError::Config(at.clone(), format!("vendor.{name} is not a key; [vendor] takes hosts, registry, token_env and sources")));
         }
       }
-      if let Some(value) = store.get("vendor.hosts") {
-        json.insert("hosts".to_owned(), to_json(&value));
+      for key in ["hosts", "registry", "token_env"] {
+        if let Some(value) = store.get(&format!("vendor.{key}")) {
+          json.insert(key.to_owned(), to_json(&value));
+        }
+      }
+      let mut sources = serde_json::Map::new();
+      for path in store.key_paths_with_prefix(Some("vendor.sources")) {
+        let Some(rest) = path.strip_prefix("vendor.sources.") else { continue };
+        let Some(value) = store.get(&path) else { continue };
+        let segments = key_segments(rest);
+        match segments.as_slice() {
+          [name] => {
+            sources.insert(name.clone(), to_json(&value));
+          }
+          [name, field] => {
+            let entry = sources.entry(name.clone()).or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
+            if let Some(entry) = entry.as_object_mut() {
+              entry.insert(field.clone(), to_json(&value));
+            }
+          }
+          _ => return Err(HostError::Config(at.clone(), format!("vendor.sources.{rest}: a source is \"npm\", \"disk\" or {{ registry, token_env }}"))),
+        }
+      }
+      if !sources.is_empty() {
+        json.insert("sources".to_owned(), serde_json::Value::Object(sources));
       }
       Some(serde_json::from_value(serde_json::Value::Object(json)).map_err(|e| HostError::Config(at.clone(), format!("vendor: {e}")))?)
     } else {
@@ -1308,4 +1331,21 @@ impl Config {
       secrets,
     })
   }
+}
+
+/// The segments of a store key path, split at each `.` the store did not escape, with `\.` read back as the dot a key held: `htmx\.org.registry` is `htmx.org` and `registry`.
+fn key_segments(path: &str) -> Vec<String> {
+  let mut segments = vec![String::new()];
+  let mut chars = path.chars().peekable();
+  while let Some(c) = chars.next() {
+    match c {
+      '\\' if chars.peek() == Some(&'.') => {
+        chars.next();
+        segments.last_mut().expect("one segment").push('.');
+      }
+      '.' => segments.push(String::new()),
+      c => segments.last_mut().expect("one segment").push(c),
+    }
+  }
+  segments
 }
