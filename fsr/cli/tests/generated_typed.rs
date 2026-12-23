@@ -121,3 +121,25 @@ fn a_body_test_names_the_path_locale_and_origin_of_its_context() {
   let summary = snapfire_fsr_cli::test::run(&app, &Options::beside(&app), &typecheck, None).unwrap_or_else(|e| panic!("{e}"));
   assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
 }
+
+/// DEFECTS 1.319: a module the import map names by a path, in the vendor tree and not in the vendor manifest, is typed from the declaration beside its file.
+#[test]
+fn a_module_the_import_map_names_by_a_path_typechecks_against_the_declaration_beside_its_file() {
+  let Some(checker) = checker("a_module_the_import_map_names_by_a_path_typechecks_against_the_declaration_beside_its_file") else { return };
+  let map = "{ \"imports\": { \"@snapfire/fsr/client\": \"/static/js/fsr/index.js\", \"excsn/sun-ui\": \"/static/js/vendor/excsn/sun-ui/index.min.js\", \"excsn/sun-ui/alert\": \"/static/js/vendor/excsn/sun-ui/core/alert.min.js\" } }";
+  let module = "import { alert } from \"excsn/sun-ui\";\nimport { show } from \"excsn/sun-ui/alert\";\n\nexport function saved(): void {\n  show(\"saved\");\n  alert.show(\"saved\");\n  show(1);\n}\n";
+  let root = project(
+    "typed-disk-module",
+    &[
+      ("importmap.json", map),
+      ("vendor/excsn/sun-ui/index.min.js", "export * as alert from \"./core/alert.js\";\n"),
+      ("vendor/excsn/sun-ui/index.d.ts", "export * as alert from \"./core/alert.js\";\n"),
+      ("vendor/excsn/sun-ui/core/alert.min.js", "export function show(text) {}\n"),
+      ("vendor/excsn/sun-ui/core/alert.d.ts", "export declare function show(text: string): void;\n"),
+      ("src/saved.ts", module),
+    ],
+  );
+  let errors = diagnostics(&root, &checker);
+  assert!(errors.iter().any(|e| e.starts_with("src/saved.ts(7,") && e.contains("TS2345")), "the call with a number is refused by the declaration:\n{errors:#?}");
+  assert_eq!(errors.len(), 1, "{errors:#?}");
+}

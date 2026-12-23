@@ -518,6 +518,13 @@ pub fn fetch(app: &Path, refresh: bool) -> Result<TypesReport, BuildError> {
 
   fill(app, &layout, &mut manifest, wanted(app, &layout)?, refresh, NPM_REGISTRY, &mut report)?;
   manifest.write(app, &layout)?;
+  let vendor = layout.vendor.trim_end_matches('/');
+  for (module, declaration) in disk_declarations(app, &layout)? {
+    match declaration {
+      Some(_) => report.record_kept(module.specifier),
+      None => report.missing.push((module.specifier, format!("a module in the vendor tree with no declaration beside `{vendor}/{}`", module.file))),
+    }
+  }
   let shim = write_foreign_shim(app, &layout, &[])?;
   if let Some(path) = &shim {
     report.written.push(path.clone());
@@ -547,7 +554,7 @@ pub(crate) fn fetch_missing_from(app: &Path, registry: &str) -> Result<TypesRepo
   let layout = Layout::of(app)?;
   let mut report = TypesReport::default();
   let declarations = Declarations::read(app)?;
-  if declarations.missing().is_empty() && declarations.unmet().is_empty() {
+  if declarations.missing_packages().is_empty() && declarations.unmet().is_empty() {
     return Ok(report);
   }
   let mut manifest = TypesManifest::read(app, &layout)?;
@@ -661,8 +668,7 @@ fn vendored_declarations(app: &Path, layout: &Layout, package: &str) -> Result<O
   };
   let entry = app.join(&layout.vendor).join(entry);
   let (Some(dir), Some(name)) = (entry.parent(), entry.file_name().and_then(|n| n.to_str())) else { return Ok(None) };
-  let stem = name.split('.').next().unwrap_or(name);
-  let declaration = format!("{stem}.d.ts");
+  let declaration = declaration_beside(name);
   if !dir.join(&declaration).is_file() {
     return Ok(None);
   }
@@ -677,6 +683,30 @@ fn vendored_declarations(app: &Path, layout: &Layout, package: &str) -> Result<O
   }
   let text = std::fs::read_to_string(into.join(&declaration)).unwrap_or_default();
   Ok(Some(TypedPackage { version, from: "vendor".to_owned(), entry: declaration, ambient: is_ambient(&text) }))
+}
+
+/// The declaration file a script's own declarations are in: `alert.d.ts` for `alert.min.js` or `alert.js`.
+fn declaration_beside(file: &str) -> String {
+  format!("{}.d.ts", file.split('.').next().unwrap_or(file))
+}
+
+/// Each [`vendor::DiskModule`] with the `.d.ts` beside its file, relative to the application, `None` when there is none.
+fn disk_declarations(app: &Path, layout: &Layout) -> Result<Vec<(vendor::DiskModule, Option<String>)>, BuildError> {
+  let vendor = layout.vendor.trim_end_matches('/');
+  Ok(
+    vendor::disk_modules(app, layout)?
+      .into_iter()
+      .map(|module| {
+        let (dir, name) = module.file.rsplit_once('/').map_or(("", module.file.as_str()), |(dir, name)| (dir, name));
+        let declaration = match dir {
+          "" => format!("{vendor}/{}", declaration_beside(name)),
+          dir => format!("{vendor}/{dir}/{}", declaration_beside(name)),
+        };
+        let found = app.join(&declaration).is_file().then_some(declaration);
+        (module, found)
+      })
+      .collect(),
+  )
 }
 
 pub fn source_dirs(app: &Path) -> Vec<&'static str> {
@@ -1029,6 +1059,7 @@ pub struct Declarations {
   present: Vec<(String, TypedPackage)>,
   manifest: TypesManifest,
   closure: Closure,
+  disk: Vec<(vendor::DiskModule, Option<String>)>,
 }
 
 impl Declarations {
@@ -1037,7 +1068,13 @@ impl Declarations {
     let present = declared_packages(app, &layout)?;
     let manifest = TypesManifest::read(app, &layout)?;
     let closure = closure(app, &layout, &present)?;
-    Ok(Self { app: app.to_path_buf(), layout, present, manifest, closure })
+    let disk = disk_declarations(app, &layout)?;
+    Ok(Self { app: app.to_path_buf(), layout, present, manifest, closure, disk })
+  }
+
+  /// The needed packages a registry can supply that have no declarations under `types/`.
+  fn missing_packages(&self) -> Vec<String> {
+    self.closure.order.iter().filter(|package| !self.present.iter().any(|(name, _)| name == *package)).cloned().collect()
   }
 
   /// The needed packages with no declarations under `types/`. tsc reports a
@@ -1045,8 +1082,12 @@ impl Declarations {
   /// untyped JSX elements; under `skipLibCheck` it reports nothing for a
   /// dependency, only the names it would have supplied once the application
   /// imports them.
+  /// A module in the vendor tree with no declaration beside its file is
+  /// missing too, by its specifier.
   pub fn missing(&self) -> Vec<String> {
-    self.closure.order.iter().filter(|package| !self.present.iter().any(|(name, _)| name == *package)).cloned().collect()
+    let mut out = self.missing_packages();
+    out.extend(self.disk.iter().filter(|(_, declaration)| declaration.is_none()).map(|(module, _)| module.specifier.clone()));
+    out
   }
 
   /// Each package on disk whose version a range asked of it refuses: the package, the version it holds and the range.
@@ -1074,6 +1115,14 @@ impl Declarations {
         row.push_str(&format!("; {} asks {}", ask.by, ask.range));
       }
       rows.push((package.clone(), row));
+    }
+    let vendor = self.layout.vendor.trim_end_matches('/');
+    for (module, declaration) in &self.disk {
+      let row = match declaration {
+        Some(declaration) => format!("{declaration}  vendor"),
+        None => format!("missing; no `{}` beside `{vendor}/{}`", declaration_beside(module.file.rsplit('/').next().unwrap_or(&module.file)), module.file),
+      };
+      rows.push((module.specifier.clone(), row));
     }
     rows
   }
@@ -1182,6 +1231,11 @@ pub fn tsconfig(app: &Path, generated: bool, shim: bool, declared: bool, shadowe
       paths.push((name.clone(), format!("./{types}/{name}/{}", typed.entry)));
     }
     paths.push((format!("{name}/*"), format!("./{types}/{name}/*")));
+  }
+  for (module, declaration) in disk_declarations(app, &layout)? {
+    if let Some(declaration) = declaration {
+      paths.push((module.specifier, format!("./{declaration}")));
+    }
   }
   let terminal = crate::is_terminal_app(app);
   if terminal {
@@ -1308,7 +1362,7 @@ pub(crate) fn jsx_source(app: &Path, layout: &Layout) -> Result<&'static str, Bu
 
 /// Whether the import map serves React, whose declarations then type the templates' JSX.
 pub(crate) fn serves_react(app: &Path, layout: &Layout) -> Result<bool, BuildError> {
-  Ok(import_map_packages(app, layout)?.iter().any(|p| p == "react"))
+  Ok(vendor::import_map_names(app, layout)?.iter().any(|p| p == "react"))
 }
 
 /// `generated/elements.d.ts`: each tag in `elements`, as `element_templates`
@@ -1957,5 +2011,68 @@ mod tests {
     assert_eq!(beta, [&("beta".to_owned(), "1.0.0".to_owned(), "beta".to_owned())], "{:?}", report.fetched);
     assert_eq!(manifest.packages["beta"].version, "1.0.0", "gamma's ^1 moved beta off 2.0.0");
     std::fs::remove_dir_all(&root).unwrap();
+  }
+
+  /// An app whose import map names `excsn/sun-ui` and two of its modules in the vendor tree, with the vendor manifest recording none of them. `alert` has a declaration beside its file when `declared`.
+  fn disk_module_app(tag: &str, declared: bool) -> PathBuf {
+    let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-types-disk-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    crate::new::create(&root, crate::new::NewOptions::default().fetch(false)).unwrap();
+    let app = root.join("app");
+    let layout = Layout::of(&app).unwrap();
+    let base = layout.base.trim_end_matches('/');
+    let map = format!("{{ \"imports\": {{ \"excsn/sun-ui\": \"{base}/excsn/sun-ui/index.min.js\", \"excsn/sun-ui/alert\": \"{base}/excsn/sun-ui/core/alert.min.js\" }} }}");
+    std::fs::write(app.join(&layout.importmap), map).unwrap();
+    let vendor = app.join(&layout.vendor).join("excsn/sun-ui");
+    std::fs::create_dir_all(vendor.join("core")).unwrap();
+    std::fs::write(vendor.join("index.min.js"), "export * as alert from \"./core/alert.js\";\n").unwrap();
+    std::fs::write(vendor.join("index.d.ts"), "export * as alert from \"./core/alert.js\";\n").unwrap();
+    std::fs::write(vendor.join("core/alert.min.js"), "export function show() {}\n").unwrap();
+    if declared {
+      std::fs::write(vendor.join("core/alert.d.ts"), "export declare function show(): void;\n").unwrap();
+    }
+    app
+  }
+
+  /// A registry that answers nothing and records every path it was asked.
+  fn recording_registry() -> (String, std::sync::Arc<parking_lot::Mutex<Vec<String>>>) {
+    let asked = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let into = asked.clone();
+    let base = registry(move |_, path| {
+      into.lock().push(path.to_owned());
+      None
+    });
+    (base, asked)
+  }
+
+  /// DEFECTS 1.319.
+  #[test]
+  fn a_module_the_import_map_names_by_a_path_is_typed_from_the_declaration_beside_its_file_and_asks_no_registry() {
+    let app = disk_module_app("typed", true);
+    let layout = Layout::of(&app).unwrap();
+    let (registry, asked) = recording_registry();
+    fetch_missing_from(&app, &registry).unwrap();
+    assert_eq!(*asked.lock(), Vec::<String>::new(), "a registry was asked for a module in the vendor tree");
+    let missing = Declarations::read(&app).unwrap().missing();
+    assert_eq!(missing, Vec::<String>::new());
+    let tsconfig = tsconfig(&app, false, false, false, &[]).unwrap();
+    let vendor = layout.vendor.trim_end_matches('/');
+    for (specifier, declaration) in [("excsn/sun-ui", "excsn/sun-ui/index.d.ts"), ("excsn/sun-ui/alert", "excsn/sun-ui/core/alert.d.ts")] {
+      assert!(tsconfig.contains(&format!("\"{specifier}\": [\"./{vendor}/{declaration}\"]")), "{specifier} is not mapped to its declaration:\n{tsconfig}");
+    }
+    assert!(!app.join(&layout.types).join("excsn").exists(), "declarations were copied into the types directory");
+    std::fs::remove_dir_all(app.parent().unwrap()).unwrap();
+  }
+
+  /// DEFECTS 1.319.
+  #[test]
+  fn a_module_in_the_vendor_tree_with_no_declaration_beside_its_file_is_missing_and_asks_no_registry() {
+    let app = disk_module_app("undeclared", false);
+    let (registry, asked) = recording_registry();
+    fetch_missing_from(&app, &registry).unwrap();
+    assert_eq!(*asked.lock(), Vec::<String>::new(), "a registry was asked for a module in the vendor tree");
+    let missing = Declarations::read(&app).unwrap().missing();
+    assert_eq!(missing, vec!["excsn/sun-ui/alert".to_owned()]);
+    std::fs::remove_dir_all(app.parent().unwrap()).unwrap();
   }
 }

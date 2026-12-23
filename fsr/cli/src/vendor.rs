@@ -151,17 +151,56 @@ pub fn write_import_map(app: &Path, layout: &Layout, map: &serde_json::Map<Strin
   std::fs::write(&path, text + "\n").map_err(|e| BuildError::Io(path, e))
 }
 
-/// Bare specifiers in the import map's `imports`, as package names: `react/jsx-runtime` counts as `react`.
+/// Bare specifiers in the import map's `imports`, as package names: `react/jsx-runtime` counts as `react`. A [`DiskModule`] is not a package and is left out.
 pub fn import_map_packages(app: &Path, layout: &Layout) -> Result<Vec<String>, BuildError> {
-  let map = read_import_map(app, layout)?;
-  let mut names: Vec<String> = map
-    .get("imports")
-    .and_then(|v| v.as_object())
-    .map(|imports| imports.keys().filter(|k| !k.starts_with('/') && !k.starts_with('.')).map(|k| package_of(k)).collect())
-    .unwrap_or_default();
+  let disk = disk_modules(app, layout)?;
+  let mut names: Vec<String> = bare_keys(app, layout)?.into_iter().filter(|k| !disk.iter().any(|m| m.specifier == *k)).map(|k| package_of(&k)).collect();
   names.sort();
   names.dedup();
   Ok(names)
+}
+
+/// Every package the import map names, a [`DiskModule`]'s first segment included.
+pub fn import_map_names(app: &Path, layout: &Layout) -> Result<Vec<String>, BuildError> {
+  let mut names: Vec<String> = bare_keys(app, layout)?.iter().map(|k| package_of(k)).collect();
+  names.sort();
+  names.dedup();
+  Ok(names)
+}
+
+fn bare_keys(app: &Path, layout: &Layout) -> Result<Vec<String>, BuildError> {
+  let map = read_import_map(app, layout)?;
+  Ok(map.get("imports").and_then(|v| v.as_object()).map(|imports| imports.keys().filter(|k| !k.starts_with('/') && !k.starts_with('.')).cloned().collect()).unwrap_or_default())
+}
+
+/// An import map key that names a file in the vendor tree for a module the vendor manifest does not record, where the package npm would cut the key to is not itself a key: `excsn/sun-ui` when no key is `excsn`. No registry is asked for it: its declaration is the `.d.ts` beside its file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DiskModule {
+  pub specifier: String,
+  /// The file the key names, relative to the vendor directory.
+  pub file: String,
+}
+
+/// Every [`DiskModule`] the import map names, in key order.
+pub fn disk_modules(app: &Path, layout: &Layout) -> Result<Vec<DiskModule>, BuildError> {
+  let map = read_import_map(app, layout)?;
+  let Some(imports) = map.get("imports").and_then(|v| v.as_object()) else { return Ok(Vec::new()) };
+  let manifest = VendorManifest::read(app, layout)?;
+  let base = format!("{}/", layout.base.trim_end_matches('/'));
+  let mut out = Vec::new();
+  for (specifier, url) in imports {
+    if specifier.starts_with('/') || specifier.starts_with('.') || package_of(specifier).starts_with("@snapfire/") {
+      continue;
+    }
+    let Some(file) = url.as_str().and_then(|url| url.strip_prefix(&base)) else { continue };
+    let package = package_of(specifier);
+    let recorded = manifest.packages.contains_key(&package) || manifest.packages.values().any(|vendored| vendored.entries.contains_key(specifier));
+    if !recorded && !imports.contains_key(&package) {
+      out.push(DiskModule { specifier: specifier.clone(), file: file.to_owned() });
+    }
+  }
+  Ok(out)
 }
 
 /// The package part of a bare specifier.
