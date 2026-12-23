@@ -75,6 +75,18 @@ fn a_redirecting_action_shows_its_target_in_the_trace_and_answers_a_spec_post_as
 }
 
 #[test]
+fn a_body_test_reads_the_notice_an_action_left_in_the_trace() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("routes/actions.ts", "import { action, notice, redirect } from \"@snapfire/fsr/host\";\n\nexport const add = action(async () => {\n  notice(\"The violation was added\");\n  redirect(\"/x\");\n});\n\nexport const quiet = action(async () => {\n  redirect(\"/x\");\n});\n"),
+    ("tests/notice.test.ts", "import { add, quiet } from \"@routes/actions\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"the trace holds the notice the action left\", async () => {\n  const c = ctx({});\n  await add(c);\n  expect(c.trace.notice).toEqual(\"The violation was added\");\n  expect(c.trace.redirect).toEqual(\"/x\");\n});\n\ntest(\"the trace holds no notice when the action left none\", async () => {\n  const c = ctx({});\n  await quiet(c);\n  expect(c.trace.notice).toEqual(null);\n});\n"),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (2, 0), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
+#[test]
 fn a_spec_fetch_reads_an_empty_fragment_or_payload_value_like_the_bare_key() {
   let dir = app(&[
     ("routes/layout.tsx", "export default function Layout({ children }: { children: unknown }) {\n  return <main class=\"frame\">{children}</main>;\n}\n"),

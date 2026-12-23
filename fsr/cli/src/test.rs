@@ -460,6 +460,7 @@ impl MockCtx {
   /// `c` as the test's expressions see it, refreshed after every run.
   fn value(&self) -> Value {
     let (session, _) = self.ctx.session.snapshot();
+    let notice = session.get(snapfire_fsr_runtime::NOTICE_KEY).cloned().unwrap_or(Value::Null);
     let mut map = ValueMap::default();
     map.insert("session".to_owned(), Value::Map(session));
     map.insert("params".to_owned(), Value::Map(self.ctx.params.iter().map(|(k, v)| (k.clone(), Value::str(v.clone()))).collect()));
@@ -474,6 +475,7 @@ impl MockCtx {
     session_trace.insert("extended".to_owned(), self.extended.map(Value::int).unwrap_or(Value::Null));
     trace.insert("session".to_owned(), Value::Map(session_trace));
     trace.insert("redirect".to_owned(), self.redirect.clone().map(Value::str).unwrap_or(Value::Null));
+    trace.insert("notice".to_owned(), notice);
     trace.insert("next".to_owned(), Value::seq(self.next.lock().iter().map(Value::str).collect::<Vec<_>>()));
     map.insert("trace".to_owned(), Value::Map(trace));
     Value::Map(map)
