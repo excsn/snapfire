@@ -1,6 +1,6 @@
 [package]
 name = "snapfire_lint"
-version = "0.2.0"
+version = "0.3.0"
 include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/README.USAGE.md", "/API_REFERENCE.md", "/LICENSE", "/LICENSE-oxc"]
 description = "Lint TypeScript and JavaScript with ESLint's rules and ESLint's configuration shape. No NodeJS required."
 
@@ -47,7 +47,7 @@ rustc-hash = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 smallvec = "1.15"
-snapfire_compiler_wire = { path = "../compiler/wire", version = "0.5.0" }
+snapfire_compiler_wire = { path = "../compiler/wire", version = "0.6.0" }
 tera = "2"
 thiserror = "2"
 toml = "1"

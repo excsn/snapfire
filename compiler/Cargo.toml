@@ -1,6 +1,6 @@
 [package]
 name = "snapfire_compiler"
-version = "0.19.2"
+version = "0.20.0"
 include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/README.USAGE.md", "/API_REFERENCE.md", "/LICENSE"]
 description = "Compile TypeScript for the browser. No NodeJS required. Fast, native, opinionated."
 
@@ -26,7 +26,7 @@ clap = { version = "4.6", features = ["derive"] }
 
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1"
-snapfire_compiler_wire = { path = "wire", version = "0.5.0" }
+snapfire_compiler_wire = { path = "wire", version = "0.6.0" }
 jsonc-parser = { version = "0.34", features = ["serde"] }
 
 walkdir = "3"
