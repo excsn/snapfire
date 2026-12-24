@@ -163,6 +163,8 @@ pub struct ComponentSet {
   resolving: Vec<String>,
   /// Module functions found calling themselves while their body lowered, wrapped as `Expr::Fix` once lowered.
   recursive: Vec<String>,
+  /// The id of every module-level function the set lowered, in the order they were first lowered.
+  functions: Vec<snapfire_fsr_core::FunctionId>,
   /// Modules that are layouts: their `children` is the child segment, placed
   /// inside `<sf-s>` so the browser can adopt it without reconciling it.
   pub layouts: Vec<String>,
@@ -274,6 +276,51 @@ pub struct ComponentSet {
   variants: HashMap<String, (String, Vec<Override>)>,
 }
 
+/// The module-level names `parsed` declares that may hold a function: a
+/// function declaration, a `const` initialised with an arrow, a function
+/// expression or an object literal and an `export default` function.
+fn declared_functions(parsed: &Parsed) -> Vec<String> {
+  let mut out = Vec::new();
+  for item in &parsed.module().body {
+    match crate::syntax::top(item) {
+      crate::syntax::Top::DefaultFunction(_) => out.push("default".to_owned()),
+      crate::syntax::Top::DefaultExpr(e) if matches!(crate::meaning::bare(e), js::Expression::ArrowFunctionExpression(_) | js::Expression::FunctionExpression(_)) => out.push("default".to_owned()),
+      crate::syntax::Top::Decl(js::Declaration::FunctionDeclaration(f)) => out.extend(f.id.as_ref().map(|id| id.name.to_string())),
+      crate::syntax::Top::Decl(js::Declaration::VariableDeclaration(var)) => {
+        for d in &var.declarations {
+          let (js::BindingPattern::BindingIdentifier(id), Some(init)) = (&d.id, &d.init) else { continue };
+          if matches!(crate::meaning::bare(init), js::Expression::ArrowFunctionExpression(_) | js::Expression::FunctionExpression(_) | js::Expression::ObjectExpression(_)) {
+            out.push(id.name.to_string());
+          }
+        }
+      }
+      _ => {}
+    }
+  }
+  out.dedup();
+  out
+}
+
+/// Each function `expr`, the lowered value of `path` in `file`, is or holds in an object's fields, with its id.
+pub(crate) fn functions_in(file: &str, path: &str, expr: &Expr, consts: &Consts, out: &mut Vec<crate::LoweredFunction>) {
+  match expr {
+    Expr::Lambda { .. } | Expr::Fix { .. } => {
+      let id = snapfire_fsr_core::FunctionId::new(file, path, snapfire_fsr_ir::function_fingerprint(expr, consts));
+      if !out.iter().any(|f| f.id == id) {
+        out.push(crate::LoweredFunction { id, body: expr.clone() });
+      }
+    }
+    Expr::Object(entries) => {
+      for entry in entries {
+        if let Entry::Field(field, value) = entry {
+          functions_in(file, &format!("{path}.{field}"), value, consts, out);
+        }
+      }
+    }
+    _ => {}
+  }
+}
+
 /// The extensions of files the set lowers through the module a [`Transform`]
 /// writes from them, rather than reading them as TypeScript.
 pub const TRANSFORMED: &[&str] = &["mdx", "md"];
@@ -314,7 +361,7 @@ impl Transformed {
 
 impl ComponentSet {
   pub fn new(app: &Path) -> Self {
-    Self { app: app.to_path_buf(), reaches: Vec::new(), sources: HashMap::new(), assets: Rc::new(NoAssets), rewrite_images: true, heads: HashMap::new(), provided: HashMap::new(), vendored: HashMap::new(), consts: Consts::new(), defaults: SessionDefaults::new(), components: Vec::new(), failed: HashMap::new(), resolving: Vec::new(), recursive: Vec::new(), layouts: Vec::new(), slots: Vec::new(), rewrites: Vec::new(), pure: HashMap::new(), natives: Vec::new(), remaining: Vec::new(), foreign: Vec::new(), mounted: Vec::new(), described: HashMap::new(), meanings: HashMap::new(), meaning_in_progress: Vec::new(), meaning_leaned: Vec::new(), foreign_residue: Vec::new(), browser_only: Vec::new(), survey: false, surveyed: Vec::new(), surveying: false, undescribed: HashMap::new(), scripts_only: HashMap::new(), cyclic: false, stateless: HashMap::new(), moving_props: HashSet::new(), keys: HashMap::new(), elements: Rc::default(), transform: None, variants: HashMap::new(), placement_kinds: HashMap::new(), prop_kinds: HashMap::new(), relied: HashMap::new(), browser_texts: Vec::new(), lowering_component: false, module_lets: Vec::new(), continuations: Vec::new(), fn_exports: Vec::new(), fn_names: Vec::new(), fn_files: Vec::new(), classes: Rc::default(), classes_lowered: HashSet::new(), class_graphs: HashSet::new(), aliases: HashMap::new(), parses: std::cell::RefCell::new(HashMap::new()), positional: HashSet::new() }
+    Self { app: app.to_path_buf(), reaches: Vec::new(), sources: HashMap::new(), assets: Rc::new(NoAssets), rewrite_images: true, heads: HashMap::new(), provided: HashMap::new(), vendored: HashMap::new(), consts: Consts::new(), defaults: SessionDefaults::new(), components: Vec::new(), failed: HashMap::new(), resolving: Vec::new(), recursive: Vec::new(), functions: Vec::new(), layouts: Vec::new(), slots: Vec::new(), rewrites: Vec::new(), pure: HashMap::new(), natives: Vec::new(), remaining: Vec::new(), foreign: Vec::new(), mounted: Vec::new(), described: HashMap::new(), meanings: HashMap::new(), meaning_in_progress: Vec::new(), meaning_leaned: Vec::new(), foreign_residue: Vec::new(), browser_only: Vec::new(), survey: false, surveyed: Vec::new(), surveying: false, undescribed: HashMap::new(), scripts_only: HashMap::new(), cyclic: false, stateless: HashMap::new(), moving_props: HashSet::new(), keys: HashMap::new(), elements: Rc::default(), transform: None, variants: HashMap::new(), placement_kinds: HashMap::new(), prop_kinds: HashMap::new(), relied: HashMap::new(), browser_texts: Vec::new(), lowering_component: false, module_lets: Vec::new(), continuations: Vec::new(), fn_exports: Vec::new(), fn_names: Vec::new(), fn_files: Vec::new(), classes: Rc::default(), classes_lowered: HashSet::new(), class_graphs: HashSet::new(), aliases: HashMap::new(), parses: std::cell::RefCell::new(HashMap::new()), positional: HashSet::new() }
   }
 
   /// Where an imported image or font is looked up, and whether a plain
@@ -407,6 +454,39 @@ impl ComponentSet {
   pub fn with_defaults(mut self, defaults: SessionDefaults) -> Self {
     self.defaults = defaults;
     self
+  }
+
+  /// The id of every module-level function a body this set lowered calls, the
+  /// helpers those call included, in the order they were first lowered. A
+  /// function lowered two ways, as a terminal page and a web page lower it,
+  /// has an id for each.
+  pub fn functions(&self) -> &[snapfire_fsr_core::FunctionId] {
+    &self.functions
+  }
+
+  /// Every module-level function `file` declares, exported or not, lowered
+  /// with its id: a function declaration, a `const` holding an arrow or a
+  /// function expression, an `export default` function and each function
+  /// held in a module-level object literal, `format.price`. A function the
+  /// build cannot lower is left out, since no lowered body can call it.
+  pub fn lower_functions(&mut self, file: &str) -> Result<Vec<crate::LoweredFunction>, LowerError> {
+    self.load(file)?;
+    self.load_class_graph(file);
+    self.meanings(file);
+    let names = {
+      let parsed_cached = self.parsed(file);
+      let parsed = parsed_cached.get();
+      declared_functions(&parsed)
+    };
+    let mut out = Vec::new();
+    for name in names {
+      match self.global(file, &name) {
+        Ok(Some((expr, _))) => functions_in(file, &name, &expr, &self.consts, &mut out),
+        Ok(None) | Err(LowerError::Residue(_)) => {}
+        Err(other) => return Err(other),
+      }
+    }
+    Ok(out)
   }
 
   /// Lowers the exported `load` of a loader module under the app, following

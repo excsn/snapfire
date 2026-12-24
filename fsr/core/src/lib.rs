@@ -19,7 +19,7 @@ pub mod value;
 
 pub use duration::parse_duration;
 pub use fingerprint::{CanonicalKey, Fingerprint};
-pub use module_id::ModuleId;
+pub use module_id::{FunctionId, ModuleId};
 pub use node::{is_place_name, Html, Node, Place, SlotId};
 pub use plan::{CacheKey, DataSourceId, NodeId, PlanNode, SlotName};
 pub use value::{collect_cycles, reaches, Collection, TypedElement, Fields, Items, Props, RefKind, Text, TypedArray, Value, ValueHasher, ValueMap, ValueSeq, ValueStr};

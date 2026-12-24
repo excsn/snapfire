@@ -90,6 +90,9 @@ pub fn manifest_to_sx(manifest: &Manifest) -> Vec<Sx> {
     }
     out.push(form("client", rest));
   }
+  for id in &manifest.functions {
+    out.push(form("function", vec![sym(id.module.clone()), sym(id.path.clone()), sym(format!("{:016x}", id.fingerprint))]));
+  }
   out
 }
 
@@ -192,6 +195,7 @@ pub fn manifest_from_forms(forms: impl IntoIterator<Item = Res<Sx>>) -> Res<Mani
     images: Vec::new(),
     theme: None,
     themes: Vec::new(),
+    functions: Vec::new(),
   };
   let mut versioned = false;
   for sx in forms {
@@ -333,6 +337,16 @@ pub fn manifest_from_forms(forms: impl IntoIterator<Item = Res<Sx>>) -> Res<Mani
           message: as_sym(&items[3])?,
           hint: items.get(4).map(as_sym).transpose()?,
         });
+      }
+      "function" => {
+        let shape = || err("a function is `(function module path fingerprint)`, the fingerprint sixteen hex digits");
+        let [_, module, path, fingerprint] = items else { return Err(shape()) };
+        let fingerprint = as_sym(fingerprint)?;
+        if fingerprint.len() != 16 || !fingerprint.bytes().all(|b| b.is_ascii_hexdigit()) {
+          return Err(shape());
+        }
+        let fingerprint = u64::from_str_radix(&fingerprint, 16).map_err(|_| shape())?;
+        manifest.functions.push(snapfire_fsr_core::FunctionId::new(as_sym(module)?, as_sym(path)?, fingerprint));
       }
       other => return Err(err(format!("`{other}` is not a plan form"))),
     }

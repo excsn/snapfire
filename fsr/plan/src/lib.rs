@@ -4,7 +4,7 @@
 
 #![forbid(unsafe_code)]
 
-use snapfire_fsr_core::{CacheKey, DataSourceId, ModuleId, NodeId, PlanNode, SlotName};
+use snapfire_fsr_core::{CacheKey, DataSourceId, FunctionId, ModuleId, NodeId, PlanNode, SlotName};
 use snapfire_fsr_ir::ast::Consts;
 use snapfire_fsr_ir::{Body, Component};
 
@@ -38,12 +38,15 @@ pub mod sexpr;
 /// It also adds the `module-sheets` rows: the stylesheets a route segment's module links.
 /// It also adds the `locales` expression, `ctx.locales`.
 ///
+/// Format 8 adds `function` rows: the id of each module-level function a
+/// lowered body calls, which a format 7 reader refuses by name.
+///
 /// Raise this only for a change to a format a published release of this crate
 /// already writes. A change to the format since the last publish is part of
 /// the format this number already names: add it to that format's line above
 /// and regenerate its golden file. Check the number in the last published
 /// release before raising it.
-pub const FORMAT_VERSION: u32 = 7;
+pub const FORMAT_VERSION: u32 = 8;
 /// The first format in which a component must name its owner.
 pub(crate) const OWNERS_NAMED: u32 = 5;
 const OLDEST_READABLE: u32 = 1;
@@ -125,6 +128,10 @@ pub struct Manifest {
   pub theme: Option<Body>,
   /// One row per layout or page whose `export const theme` names one.
   pub themes: Vec<ThemeEntry>,
+  /// The id of every module-level function a lowered body calls: its file,
+  /// its path there and the fingerprint of its lowered body. An unchanged
+  /// function keeps its id across a rebuild.
+  pub functions: Vec<FunctionId>,
 }
 
 /// A layout's or a page's `export const theme`. Down a route's layouts the deepest one wins,
@@ -493,7 +500,7 @@ impl Node {
 
 impl Manifest {
   pub fn new(routes: Vec<RouteEntry>) -> Self {
-    Self { version: FORMAT_VERSION, routes, sources: Vec::new(), actions: Vec::new(), components: Vec::new(), clients: Vec::new(), consts: Consts::new(), not_found: None, handlers: Vec::new(), middleware: None, intercepts: Vec::new(), frameworks: Default::default(), reads: Default::default(), derives: Vec::new(), heads: Vec::new(), sheets: Vec::new(), images: Vec::new(), theme: None, themes: Vec::new() }
+    Self { version: FORMAT_VERSION, routes, sources: Vec::new(), actions: Vec::new(), components: Vec::new(), clients: Vec::new(), consts: Consts::new(), not_found: None, handlers: Vec::new(), middleware: None, intercepts: Vec::new(), frameworks: Default::default(), reads: Default::default(), derives: Vec::new(), heads: Vec::new(), sheets: Vec::new(), images: Vec::new(), theme: None, themes: Vec::new(), functions: Vec::new() }
   }
 
   /// The constants bodies read by name.
@@ -574,6 +581,11 @@ impl Manifest {
 
   pub fn with_images(mut self, images: Vec<ImageEntry>) -> Self {
     self.images = images;
+    self
+  }
+
+  pub fn with_functions(mut self, functions: Vec<FunctionId>) -> Self {
+    self.functions = functions;
     self
   }
 

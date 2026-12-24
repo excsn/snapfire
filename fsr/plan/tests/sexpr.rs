@@ -364,6 +364,10 @@ fn every_manifest() -> Manifest {
       snapfire_fsr_plan::ImageEntry { pattern: "/notice/{id}/opengraph-image.png".to_owned(), module: "routes/notice/[id]/opengraph-image.tsx#default".to_owned(), source: Some("notice.$id".to_owned()), width: 1200, height: 630, content_type: "image/png".to_owned(), page: "routes/notice/[id]/page.tsx#default".to_owned(), card: "og".to_owned(), hash: "1a2b3c4d".to_owned(), alt: Some("A \"notice\"".to_owned()), images: None },
       snapfire_fsr_plan::ImageEntry { pattern: "/twitter-image.jpg".to_owned(), module: "routes/twitter-image.tsx#default".to_owned(), source: None, width: 800, height: 418, content_type: "image/jpeg".to_owned(), page: "routes/page.tsx#default".to_owned(), card: "twitter".to_owned(), hash: "5e6f7a8b".to_owned(), alt: None, images: Some(every_stmt()) },
     ],
+    functions: vec![
+      snapfire_fsr_core::FunctionId::new("src/lib/totals.ts", "total", 0x0123_4567_89ab_cdef),
+      snapfire_fsr_core::FunctionId::new("src/lib/format.ts", "format.price", 0),
+    ],
   }
 }
 
@@ -546,8 +550,9 @@ fn manifest() -> BoxedStrategy<Manifest> {
     prop::collection::vec((text(), node()), 0..2),
     prop::collection::vec((text(), small_expr()), 0..3),
     prop::collection::vec((text(), text(), text(), prop::option::of(text())), 0..3),
+    prop::collection::vec((text(), text(), any::<u64>()), 0..3),
   )
-    .prop_map(|(routes, sources, actions, handlers, not_found, middleware, intercepts, consts, clients)| Manifest {
+    .prop_map(|(routes, sources, actions, handlers, not_found, middleware, intercepts, consts, clients, functions)| Manifest {
       version: 3,
       clients: clients.into_iter().map(|(module, at, message, hint)| ClientEntry { module, at, message, hint }).collect(),
       routes: routes.into_iter().map(|(pattern, plan)| RouteEntry { pattern, plan }).collect(),
@@ -585,6 +590,7 @@ fn manifest() -> BoxedStrategy<Manifest> {
       images: Vec::new(),
       theme: None,
       themes: Vec::new(),
+      functions: functions.into_iter().map(|(module, path, fingerprint)| snapfire_fsr_core::FunctionId::new(module, path, fingerprint)).collect(),
     })
     .boxed()
 }
@@ -705,26 +711,43 @@ fn malformed_plan_terms_are_refused() {
 /// changes has been published, that comes with a bump of `FORMAT_VERSION`
 /// and a reader that still takes the old spelling, which the earlier format's
 /// file below keeps pinned; when it has not, the number stays.
-const GOLDEN: &str = include_str!("golden/format-7.sexp");
+const GOLDEN: &str = include_str!("golden/format-8.sexp");
 
 #[test]
-fn the_printed_bytes_are_the_ones_format_7_promises() {
+fn the_printed_bytes_are_the_ones_format_8_promises() {
   let printed = every_manifest().to_sexpr();
   if std::env::var("SEXP_GOLDEN").as_deref() == Ok("overwrite") {
-    std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/format-7.sexp"), &printed)
+    std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/format-8.sexp"), &printed)
       .expect("the golden file is writable");
     return;
   }
-  assert_eq!(printed, GOLDEN, "the printer no longer writes format 7");
+  assert_eq!(printed, GOLDEN, "the printer no longer writes format 8");
 }
 
 /// The same file read back: a reader that stops accepting what earlier builds
 /// wrote fails here rather than at someone's boot.
 #[test]
 fn the_promised_bytes_still_read() {
-  let read = Manifest::from_sexpr(GOLDEN).expect("format 7 still reads");
+  let read = Manifest::from_sexpr(GOLDEN).expect("format 8 still reads");
   assert_eq!(read, every_manifest());
   assert_eq!(read.to_sexpr(), GOLDEN);
+}
+
+/// Format 7, as the builds before `function` rows wrote it.
+const GOLDEN_7: &str = include_str!("golden/format-7.sexp");
+
+#[test]
+fn a_format_7_plan_still_reads() {
+  let read = Manifest::from_sexpr(GOLDEN_7).expect("format 7 still reads");
+  let mut expected = every_manifest();
+  forget_functions(&mut expected);
+  assert_eq!(read, expected);
+  assert_eq!(read.to_sexpr(), expected.to_sexpr(), "and prints as format 8");
+}
+
+/// Every `function` row dropped, which is what a plan written before format 8 carries.
+fn forget_functions(manifest: &mut Manifest) {
+  manifest.functions.clear();
 }
 
 /// Format 6, as the builds before marker nodes and Svelte components wrote it.
@@ -735,8 +758,9 @@ fn a_format_6_plan_still_reads() {
   let read = Manifest::from_sexpr(GOLDEN_6).expect("format 6 still reads");
   let mut expected = every_manifest();
   forget_svelte(&mut expected);
+  forget_functions(&mut expected);
   assert_eq!(read, expected);
-  assert_eq!(read.to_sexpr(), expected.to_sexpr(), "and prints as format 7");
+  assert_eq!(read.to_sexpr(), expected.to_sexpr(), "and prints as format 8");
 }
 
 /// Every marker, html and place node, every cell expression, the Svelte-owned component, the `svelte` framework and the module sheets dropped, which is what a plan written before format 7 carries.
@@ -761,8 +785,9 @@ fn a_format_5_plan_still_reads() {
   let mut expected = every_manifest();
   forget_derives(&mut expected);
   forget_svelte(&mut expected);
+  forget_functions(&mut expected);
   assert_eq!(read, expected);
-  assert_eq!(read.to_sexpr(), expected.to_sexpr(), "and prints as format 7");
+  assert_eq!(read.to_sexpr(), expected.to_sexpr(), "and prints as format 8");
 }
 
 /// Every `derive` row, every `module-head` row and every source's `defaults` dropped, which is what a plan written before format 6 carries.
@@ -797,8 +822,9 @@ fn a_plan_whose_components_name_no_owner_still_reads() {
   forget_store_reads(&mut expected);
   forget_derives(&mut expected);
   forget_svelte(&mut expected);
+  forget_functions(&mut expected);
   assert_eq!(read, expected);
-  assert_eq!(read.to_sexpr(), expected.to_sexpr(), "and prints as format 7");
+  assert_eq!(read.to_sexpr(), expected.to_sexpr(), "and prints as format 8");
 }
 
 /// Format 4, as the builds before a component's head rows wrote it.
@@ -812,8 +838,9 @@ fn a_format_4_plan_still_reads() {
   forget_store_reads(&mut expected);
   forget_derives(&mut expected);
   forget_svelte(&mut expected);
+  forget_functions(&mut expected);
   assert_eq!(read, expected);
-  assert_eq!(read.to_sexpr(), expected.to_sexpr(), "and prints as format 7");
+  assert_eq!(read.to_sexpr(), expected.to_sexpr(), "and prints as format 8");
 }
 
 /// Every component's head rows dropped, which is what a plan written before
@@ -836,8 +863,9 @@ fn a_format_3_plan_still_reads() {
   forget_store_reads(&mut expected);
   forget_derives(&mut expected);
   forget_svelte(&mut expected);
+  forget_functions(&mut expected);
   assert_eq!(read, expected);
-  assert_eq!(read.to_sexpr(), expected.to_sexpr(), "and prints as format 7");
+  assert_eq!(read.to_sexpr(), expected.to_sexpr(), "and prints as format 8");
 }
 
 /// Every node's per-kind error modules dropped, which is what a plan written
@@ -872,8 +900,9 @@ fn a_format_2_plan_still_reads() {
   forget_store_reads(&mut expected);
   forget_derives(&mut expected);
   forget_svelte(&mut expected);
+  forget_functions(&mut expected);
   assert_eq!(read, expected);
-  assert_eq!(read.to_sexpr(), expected.to_sexpr(), "and prints as format 7");
+  assert_eq!(read.to_sexpr(), expected.to_sexpr(), "and prints as format 8");
 }
 
 /// One row printed alone is the same bytes the whole file holds for it.

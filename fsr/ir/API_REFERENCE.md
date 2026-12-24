@@ -34,6 +34,7 @@ The translated form of FSR's server TypeScript, its two text forms, the interpre
   * [`read_by_host`](#read_by_host)
   * [`head_scripts`](#head_scripts)
   * [`HeadScript`](#headscript)
+  * [`function_fingerprint`](#function_fingerprint)
 * [3. The S-Expression Form](#3-the-s-expression-form)
   * [`Sx`](#sx)
   * [`parse`](#parse)
@@ -447,6 +448,12 @@ Each takes a `&Tmpl` and answers a `Vec<String>` in the order written. A value c
 * `pub struct HeadScript { pub src: Option<String>, pub inline: bool }`. `Debug`, `Clone`, `PartialEq`, `Eq`.
 * `src`: set when it is a string literal or a parameter of an inlined helper given one.
 * `inline`: true when the row carries `children`.
+
+### function_fingerprint
+
+* `pub fn function_fingerprint(function: &Expr, consts: &Consts) -> u64`: a hash of a lowered function's s-expression and of each constant it reads from `consts`, the constants those read included. At `snapfire_fsr_ir::identity`. Root re-export.
+* A local the function binds named `$` and a lowercase word followed by digits, `$caught812`, is hashed by the order it first appears in rather than by its digits. Every other name is hashed as written.
+* Panics on an `Expr::Folded`, as `expr_to_sx` does.
 
 ## 3. The S-Expression Form
 

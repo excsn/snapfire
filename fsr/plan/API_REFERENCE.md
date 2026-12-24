@@ -41,7 +41,7 @@ The plan file `fsr build` writes and a host reads at boot: routes, source rows, 
 
 ### FORMAT_VERSION
 
-* `pub const FORMAT_VERSION: u32 = 7`: the version `Manifest::new` stamps.
+* `pub const FORMAT_VERSION: u32 = 8`: the version `Manifest::new` stamps.
 * A file from version 1 up to `FORMAT_VERSION` reads. Any other version is `PlanError::Version`.
 * A format 1 file's bare action ids read as `rust` rows.
 * A component in a file older than format 5 that names no owner reads as `Owner::React`.
@@ -76,6 +76,7 @@ Fields. Each `Vec`, `BTreeMap` and `Option` field is absent from the file when e
 * `pub images: Vec<ImageEntry>`: one row per generated card image per page.
 * `pub theme: Option<Body>`: the lowered `theme.ts`.
 * `pub themes: Vec<ThemeEntry>`: one row per layout or page that sets a theme.
+* `pub functions: Vec<FunctionId>`: the id of every module-level function a lowered body calls, in the order the build lowered them.
 
 Building:
 
@@ -94,6 +95,7 @@ Building:
 * `with_sheets(self, sheets: Vec<ModuleSheets>) -> Self`
 * `with_images(self, images: Vec<ImageEntry>) -> Self`
 * `with_theme(self, theme: Option<Body>, themes: Vec<ThemeEntry>) -> Self`
+* `with_functions(self, functions: Vec<FunctionId>) -> Self`
 
 Reading and writing:
 
@@ -127,7 +129,7 @@ Rewriting:
 * `namespace(&mut self, name: &str, at: &str, shell: &str)`: `namespaced` in place.
 * `namespaced` moves every route, intercept, handler and image pattern under `at` with `under`.
 * `namespaced` prefixes with `<name>:` every node module, source, fallback, error, cache key and `error_kinds` module. The document module `shell` is not prefixed.
-* `namespaced` prefixes every row's `id`, `module` and `input`, every image's `source` and `page`, every `reads` module and every constant's name.
+* `namespaced` prefixes every row's `id`, `module` and `input`, every image's `source` and `page`, every `reads` module, every function id's `module` and every constant's name.
 * Inside every body it prefixes each `call`'s service, each `const` name and each island or component placement's module.
 * A value that already starts with `<name>:` is left as it is. Store keys and theme names are never prefixed.
 
@@ -296,7 +298,9 @@ The module `snapfire_fsr_plan::sexpr`. The syntax type `Sx` and the expression f
 ### manifest_to_sx
 
 * `pub fn manifest_to_sx(manifest: &Manifest) -> Vec<Sx>`: the manifest as forms.
-* The order is `(plan <version>)`, then `(framework <package> <version>)` forms, `reads`, routes, intercepts, `not-found`, `middleware`, `theme`, `theme-of` rows, source, action and handler rows, `const` forms, components, derives, `module-head` rows, `module-sheets` rows, images and clients.
+* The order is `(plan <version>)`, then `(framework <package> <version>)` forms, `reads`, routes, intercepts, `not-found`, `middleware`, `theme`, `theme-of` rows, source, action and handler rows, `const` forms, components, derives, `module-head` rows, `module-sheets` rows, images, clients and `function` rows.
+
+* A function id is `(function <module> <path> <fingerprint>)`, the fingerprint sixteen lowercase hex digits. A row of any other shape is an error.
 
 ### manifest_from_sx
 

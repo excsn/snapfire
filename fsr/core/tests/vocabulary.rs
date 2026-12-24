@@ -1,4 +1,4 @@
-use snapfire_fsr_core::{Fingerprint, ModuleId, TypedArray, Value};
+use snapfire_fsr_core::{Fingerprint, FunctionId, ModuleId, TypedArray, Value};
 
 #[test]
 fn module_id_round_trips() {
@@ -12,6 +12,21 @@ fn module_id_rejects_missing_export() {
   assert!("components/ServerChart.tsx".parse::<ModuleId>().is_err());
   assert!("#default".parse::<ModuleId>().is_err());
   assert!("components/x.tsx#".parse::<ModuleId>().is_err());
+}
+
+#[test]
+fn function_id_round_trips() {
+  let id: FunctionId = "src/lib/format.ts#format.price@00c0ffee00c0ffee".parse().unwrap();
+  assert_eq!(id, FunctionId::new("src/lib/format.ts", "format.price", 0x00c0_ffee_00c0_ffee));
+  assert_eq!(id.to_string(), "src/lib/format.ts#format.price@00c0ffee00c0ffee");
+  assert_eq!(FunctionId::new("a.ts", "f", 0).to_string(), "a.ts#f@0000000000000000");
+}
+
+#[test]
+fn function_id_rejects_a_missing_part() {
+  for text in ["src/a.ts#f", "src/a.ts@00c0ffee00c0ffee", "#f@00c0ffee00c0ffee", "src/a.ts#@00c0ffee00c0ffee", "src/a.ts#f@c0ffee", "src/a.ts#f@00c0ffee00c0ffeg", "src/a.ts#f@+0c0ffee00c0ffee"] {
+    assert!(text.parse::<FunctionId>().is_err(), "{text}");
+  }
 }
 
 #[test]

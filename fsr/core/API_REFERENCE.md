@@ -41,6 +41,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`PlanNode`](#plannode)
 * [5. Module Identity](#5-module-identity)
   * [`ModuleId`](#moduleid)
+  * [`FunctionId`](#functionid)
 * [6. Fingerprinting](#6-fingerprinting)
   * [`Fingerprint`](#fingerprint)
   * [`CanonicalKey`](#canonicalkey)
@@ -83,6 +84,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`Fail`](#fail)
   * [`ServiceError`](#serviceerror)
   * [`ParseModuleIdError`](#parsemoduleiderror)
+  * [`ParseFunctionIdError`](#parsefunctioniderror)
   * [`DynamicError`](#dynamicerror)
   * [`Unwritable`](#unwritable)
   * [`OnceError`](#onceerror)
@@ -454,6 +456,17 @@ A component's source path and the export it is reached through. `Debug`, `Clone`
 * `Display`: `path#export`.
 * `FromStr` with `Err = ParseModuleIdError`: splits on the last `#`. An empty path or export is an error.
 * The module's content hash is not part of the id.
+
+### `FunctionId`
+
+A lowered function: the file that defines it, its path in that file and the fingerprint of its lowered body. `Debug`, `Clone`, `PartialEq`, `Eq`, `Hash`, `PartialOrd`, `Ord`. `#[non_exhaustive]`: build one with `new` or by parsing.
+
+* `pub module: String`: the file, `src/lib/format.ts`.
+* `pub path: String`: the export's name, the binding's name for a function the module does not export, `default` for an `export default` function and a dotted path for a function held in an object, `format.price`.
+* `pub fingerprint: u64`: changes when the function's lowered body changes and nothing else in the file.
+* `pub fn new(module: impl Into<String>, path: impl Into<String>, fingerprint: u64) -> FunctionId`
+* `Display`: `module#path@fingerprint`, the fingerprint as sixteen lowercase hex digits.
+* `FromStr` with `Err = ParseFunctionIdError`: splits on the last `@`, then on the last `#`.
 
 ## 6. Fingerprinting
 
@@ -853,6 +866,13 @@ Returned by `<ModuleId as FromStr>::from_str` for a string with no `#`, an empty
 * `pub struct ParseModuleIdError`
 * `Display`: ``module id must be `path#export` with a non-empty path and export``.
 * At `snapfire_fsr_core::module_id::ParseModuleIdError`. The crate root re-exports `ModuleId` only.
+
+### `ParseFunctionIdError`
+
+Returned by `<FunctionId as FromStr>::from_str` for a string with no `@` or `#`, an empty module or path or a fingerprint that is not sixteen hex digits. `Debug`, `Clone`, `PartialEq`, `Eq`, `std::error::Error`.
+
+* `pub struct ParseFunctionIdError`
+* At `snapfire_fsr_core::module_id::ParseFunctionIdError`. The crate root re-exports `FunctionId` only.
 
 ### `DynamicError`
 

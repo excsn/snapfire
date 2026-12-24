@@ -116,7 +116,18 @@ impl ComponentSet {
       }
       // A constant of a module whose `let`s its functions write is what the module's initialisation leaves it at, so it is read by replaying that initialisation.
       Ok(_) if replays => self.module_init(file, name).map(|expr| Some((expr, key))),
-      other => other.map(|expr| Some((expr, key))),
+      other => {
+        if let Ok(expr) = &other {
+          let mut lowered = Vec::new();
+          functions_in(file, name, expr, &self.consts, &mut lowered);
+          for function in lowered {
+            if !self.functions.contains(&function.id) {
+              self.functions.push(function.id);
+            }
+          }
+        }
+        other.map(|expr| Some((expr, key)))
+      }
     }
   }
 

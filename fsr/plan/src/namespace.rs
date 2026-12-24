@@ -57,6 +57,9 @@ impl Manifest {
     {
       prefix_string(module, prefix);
     }
+    for id in &mut self.functions {
+      prefix_string(&mut id.module, prefix);
+    }
     for row in &mut self.components {
       placements(&mut row.body.render, prefix);
     }

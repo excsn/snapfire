@@ -258,6 +258,20 @@ pub struct LoweredAction {
   pub body: Body,
 }
 
+/// A module-level function as the build lowered it, with the id a memo of it keys by.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct LoweredFunction {
+  pub id: snapfire_fsr_core::FunctionId,
+  /// The function as an [`Expr::Lambda`] or an [`Expr::Fix`] around one when it calls itself.
+  pub body: Expr,
+}
+
+/// Every module-level function `source` declares, lowered with its id. [`component::ComponentSet::lower_functions`] says which.
+pub fn lower_functions(file: &str, source: &str) -> Result<Vec<LoweredFunction>, LowerError> {
+  component::ComponentSet::new(std::path::Path::new("")).provide(file, source).lower_functions(file)
+}
+
 /// A lowered route handler: the HTTP method it answers, the body and the
 /// input type when the export is an `action<T>`, as `LoweredAction` holds it.
 #[derive(Debug, Clone, PartialEq)]

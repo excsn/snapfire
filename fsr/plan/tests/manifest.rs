@@ -1,4 +1,4 @@
-use snapfire_fsr_core::{CacheKey, DataSourceId, ModuleId, NodeId, PlanNode, SlotName};
+use snapfire_fsr_core::{CacheKey, DataSourceId, FunctionId, ModuleId, NodeId, PlanNode, SlotName};
 use snapfire_fsr_plan::{Manifest, Node, PlanError, RouteEntry, FORMAT_VERSION};
 
 fn sample() -> PlanNode {
@@ -35,6 +35,29 @@ fn a_plan_round_trips_through_the_file() {
 }
 
 #[test]
+fn function_ids_round_trip_through_the_file() {
+  let functions = vec![
+    FunctionId::new("src/lib/totals.ts", "total", 0x0123_4567_89ab_cdef),
+    FunctionId::new("src/lib/format.ts", "format.price", u64::MAX),
+    FunctionId::new("routes/a page/page.loader.ts", "default", 0),
+  ];
+  let manifest = Manifest::new(vec![RouteEntry { pattern: "/".to_owned(), plan: Node::from_plan(&sample()) }]).with_functions(functions.clone());
+  let text = manifest.to_sexpr();
+  let back = Manifest::from_text(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
+  assert_eq!(back.functions, functions);
+  assert_eq!(back, manifest);
+  assert_eq!(back.to_sexpr(), text);
+}
+
+#[test]
+fn a_malformed_function_row_is_refused() {
+  for row in ["(function src/a.ts)", "(function src/a.ts f)", "(function src/a.ts f c0ffee)", "(function src/a.ts f 00c0ffee00c0ffee extra)"] {
+    let err = Manifest::from_text(&format!("(plan 8)\n{row}\n")).unwrap_err();
+    assert!(err.to_string().contains("function"), "{row}: {err}");
+  }
+}
+
+#[test]
 fn absent_is_absent_rather_than_null() {
   let leaf = PlanNode::new(NodeId(0), ModuleId::new("shell", "document"));
   let text = Manifest::new(vec![RouteEntry { pattern: "/".into(), plan: Node::from_plan(&leaf) }]).to_sexpr();
@@ -65,7 +88,7 @@ fn the_file_names_every_source_and_module_a_host_must_bind() {
 #[test]
 fn a_version_the_runtime_does_not_know_is_refused() {
   assert_eq!(Manifest::from_text("(plan 99)\n").unwrap_err(), PlanError::Version { found: 99 });
-  assert_eq!(FORMAT_VERSION, 7);
+  assert_eq!(FORMAT_VERSION, 8);
 }
 
 #[test]

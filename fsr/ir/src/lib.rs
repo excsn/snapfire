@@ -7,6 +7,7 @@ pub mod catalog;
 pub mod compiled;
 pub mod ext;
 pub mod host;
+pub mod identity;
 pub mod interp;
 pub mod intl_data;
 pub mod jsmath;
@@ -25,6 +26,7 @@ pub use ast::{
 pub use shadow::ShadowRootError;
 pub use bind::{rendered_nodes, IrAction, IrEvaluator, IrMeta, IrPaths, IrSource, IrStore};
 pub use catalog::Catalogs;
+pub use identity::function_fingerprint;
 pub use ext::{reads_request, standard_reach, Ambient, Extension, Extensions, Field, Member, Reach, Signature, Ty, STANDARD};
 pub use interp::{Clock, Closures, Derive, Fail, Interpreter, Outcome, Prepared};
 pub use interp::caught;

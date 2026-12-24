@@ -17,6 +17,8 @@ Turns the TypeScript an FSR application runs on the server into the IR trees `sn
   * [SessionDefaults](#sessiondefaults)
   * [LoweredAction](#loweredaction)
   * [LoweredHandler](#loweredhandler)
+  * [lower_functions](#lower_functions)
+  * [LoweredFunction](#loweredfunction)
   * [mdx_component_map](#mdx_component_map)
   * [MappedValue](#mappedvalue)
   * [declares_unexported](#declares_unexported)
@@ -201,6 +203,16 @@ Turns the TypeScript an FSR application runs on the server into the IR trees `sn
 * `pub struct LoweredHandler { pub method: String, pub input: Option<String>, pub input_type: Option<InputType>, pub body: Body }`. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
 * `method` is one of `HANDLER_METHODS`. `input` and `input_type` are read from `T` as `LoweredAction` reads them when the export is an `action<T>`.
 
+### lower_functions
+
+* `pub fn lower_functions(file: &str, source: &str) -> Result<Vec<LoweredFunction>, LowerError>`: every module-level function `source` declares, exported or not, in file order, as `ComponentSet::lower_functions` gives them.
+
+### LoweredFunction
+
+* `pub struct LoweredFunction { pub id: FunctionId, pub body: Expr }`. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
+* `body` is an `Expr::Lambda` or an `Expr::Fix` around one when the function calls itself. Each helper it calls is inlined in it.
+* `id.fingerprint` is `snapfire_fsr_ir::function_fingerprint(&body, consts)` over the set's `consts`.
+
 ### mdx_component_map
 
 * `pub fn mdx_component_map(file: &str, source: &str) -> Result<Vec<(String, MappedValue)>, LowerError>`: the keys of the object `useMDXComponents` returns in `mdx-components.tsx`, in order.
@@ -333,6 +345,9 @@ Bodies:
 * `lower_handlers(&mut self, file: &str) -> Result<Vec<LoweredHandler>, LowerError>`
 * `lower_middleware(&mut self, file: &str) -> Result<Body, LowerError>`
 * `lower_theme(&mut self, file: &str) -> Result<Body, LowerError>`
+* `lower_functions(&mut self, file: &str) -> Result<Vec<LoweredFunction>, LowerError>`: a function declaration, a `const` holding an arrow or a function expression, an `export default` function and each function held in a module-level object literal. A function that does not lower is left out.
+* A function's `id.path` is its binding's name, `default` for an `export default` function and the dotted path down the object for one held in an object, `format.price`.
+* `functions(&self) -> &[FunctionId]`: the id of every module-level function the set lowered, a body's helpers included, in the order first lowered. A function lowered two ways has an id for each.
 * Each body lowerer follows the module-level names the body calls through the same resolution a component uses. A name that cannot be followed is the residue the free functions give.
 * `lower_images(&mut self, file: &str) -> Result<Option<Body>, LowerError>`: a card image module's `images` export, else its `generateImageMetadata`, a function of the context. `None` when it has neither.
 * `image_exports(&mut self, file: &str) -> Result<ImageExports, LowerError>`: a card image module's literal `size`, `alt` and `contentType` exports. A non-literal one is a `Residue`.
