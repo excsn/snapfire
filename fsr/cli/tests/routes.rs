@@ -1658,6 +1658,61 @@ fn the_document_entry_the_configuration_names_is_a_bundle_root() {
   std::fs::remove_dir_all(&root).unwrap();
 }
 
+fn scaffold_linking(name: &str, styles: &str) -> (PathBuf, PathBuf) {
+  let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-routes-{name}-{}-{n}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&root);
+  snapfire_fsr_cli::new::create(&root, snapfire_fsr_cli::new::NewOptions::default().fetch(false)).unwrap();
+  let config = root.join("config/fsr.common.toml");
+  let text = std::fs::read_to_string(&config).unwrap().replacen("[document]\n", &format!("[document]\nstyles = {styles}\n"), 1);
+  std::fs::write(&config, text).unwrap();
+  let app = root.join("app");
+  (root, app)
+}
+
+/// DEFECTS 1.329: `gallery_react_ts` links `/static/js/app/src/ui/wall.css`, which nothing imports.
+#[test]
+fn a_stylesheet_the_document_links_into_the_bundle_is_compiled() {
+  let (root, app) = scaffold_linking("linked", r#"["/static/js/app/src/ui/wall.css", "/static/css/site.css", "https://cdn.example.com/x.css"]"#);
+  std::fs::create_dir_all(app.join("src/ui")).unwrap();
+  std::fs::write(app.join("src/ui/wall.css"), ".wall { display: grid; }\n").unwrap();
+  let built = build(&app, &Options::default()).unwrap();
+  let include = included(&built);
+  assert!(include.contains(&"src/ui/wall.css".to_owned()), "{include:?}");
+  assert!(built.browser_files.iter().any(|f| f == "src/ui/wall.css"), "{:?}", built.browser_files);
+  assert!(!include.iter().any(|f| f.contains("site.css") || f.contains("cdn.example.com")), "a link outside the bundle is not compiled: {include:?}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_stylesheet_the_document_links_into_the_bundle_with_no_source_fails_the_build() {
+  let (root, app) = scaffold_linking("linked-gone", r#"["/static/js/app/src/ui/gone.css"]"#);
+  let err = fails(&app).to_string();
+  assert!(err.contains("/static/js/app/src/ui/gone.css") && err.contains("src/ui/gone.css"), "{err}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// The plugin compiling `Badge.vue` writes `Badge.vue.css`, so no source on disk holds it.
+#[test]
+fn a_component_stylesheet_the_document_links_by_name_builds() {
+  let (root, app) = scaffold_linking("linked-vue", r#"["/static/js/app/src/ui/Badge.vue.css"]"#);
+  std::fs::create_dir_all(app.join("src/ui")).unwrap();
+  std::fs::write(app.join("src/ui/Badge.vue"), "<template><b class=\"badge\">new</b></template>\n\n<style>\n.badge { color: green; }\n</style>\n").unwrap();
+  let built = build(&app, &Options::default()).expect("builds");
+  assert!(!included(&built).contains(&"src/ui/Badge.vue.css".to_owned()), "the plugin writes it, the bundle does not compile it");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// A previous build's facts name a plugin's stylesheet, which the host links and no source on disk holds.
+#[test]
+fn a_stylesheet_a_previous_build_produced_is_not_taken_for_one_the_document_links() {
+  let (root, app) = scaffold_linking("linked-facts", "[]");
+  std::fs::create_dir_all(app.join("dist")).unwrap();
+  std::fs::write(app.join("dist/.snapfire-build.json"), r#"{"publicPath":"/static/js/app/","styles":["src/ui/Gone.vue.css"],"outputs":["src/ui/Gone.vue.css"]}"#).unwrap();
+  build(&app, &Options::default()).expect("builds");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
 /// The toolshed's entry imports its elements as `./elements/shed-tally.js`, which TypeScript resolves to the `.ts` source.
 #[test]
 fn a_file_the_entry_imports_by_its_compiled_name_is_compiled() {

@@ -830,6 +830,10 @@ pub struct DocumentConfig {
   /// Stylesheet URLs linked from the head, in order.
   #[serde(default)]
   pub styles: Option<Vec<String>>,
+  /// The `styles` the configuration wrote, before the host added the sheets of `styles/` and of
+  /// the components the last build compiled. Not a configuration key.
+  #[serde(skip)]
+  pub written_styles: Vec<String>,
   /// Head elements every document carries, which a segment's `meta`
   /// overrides one identity at a time: what the host inferred from the icons
   /// it serves. Not a configuration key; the root layout's `meta` is where an
@@ -2549,6 +2553,19 @@ pub struct Bundle {
   /// The directory the outputs are in.
   pub dir: PathBuf,
   hashed: std::sync::OnceLock<BTreeMap<String, String>>,
+}
+
+/// The application file `url` names under the bundle served at `route`, `src/ui/wall.css` for
+/// `/static/js/app/src/ui/wall.css`, without its query or fragment. None outside the bundle.
+pub fn bundle_file<'a>(route: &str, url: &'a str) -> Option<&'a str> {
+  let rest = url.strip_prefix(route.trim_end_matches('/'))?.strip_prefix('/')?;
+  let file = rest.split(['?', '#']).next().unwrap_or(rest);
+  (!file.is_empty()).then_some(file)
+}
+
+/// The URL the bundle served at `route` answers `file` at.
+pub fn bundle_url(route: &str, file: &str) -> String {
+  format!("{}/{}", route.trim_end_matches('/'), file.trim_start_matches('/'))
 }
 
 /// Whether the compiler writes a module under this extension: `.js` or a framework component's own

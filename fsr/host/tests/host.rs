@@ -8086,6 +8086,33 @@ fn minified_app(dev: bool, minified: bool) -> PathBuf {
   dir
 }
 
+#[test]
+fn the_styles_the_configuration_wrote_are_kept_apart_from_the_sheets_the_host_adds() {
+  for (written, expected) in [(r#"styles = ["/static/js/app/src/ui/wall.css"]"#, vec!["/static/js/app/src/ui/wall.css"]), ("", vec![])] {
+    let dir = tuned_app_with(false, "", written, "");
+    std::fs::create_dir_all(dir.join("dist")).unwrap();
+    std::fs::write(dir.join("dist/.snapfire-build.json"), r#"{"publicPath":"/static/js/app/","styles":["src/ui/Card.vue.css"],"outputs":["src/ui/Card.vue.css"]}"#).unwrap();
+    let config = snapfire_fsr_host::config::Config::load(dir.join("fsr.common.toml")).unwrap();
+    assert_eq!(config.document.written_styles, expected, "{written}");
+    let mut all = expected.clone();
+    all.push("/static/js/app/src/ui/Card.vue.css");
+    assert_eq!(config.document.styles.as_deref().unwrap_or_default(), all, "{written}");
+  }
+}
+
+#[test]
+fn a_bundle_url_and_the_application_file_it_serves_map_both_ways() {
+  use snapfire_fsr_host::config::{bundle_file, bundle_url};
+  for route in ["/static/js/app", "/static/js/app/"] {
+    assert_eq!(bundle_file(route, "/static/js/app/src/ui/wall.css"), Some("src/ui/wall.css"), "{route}");
+    assert_eq!(bundle_file(route, "/static/js/app/src/ui/wall.css?v=2"), Some("src/ui/wall.css"), "{route}");
+    assert_eq!(bundle_file(route, "/static/js/application/x.css"), None, "{route}");
+    assert_eq!(bundle_file(route, "/static/css/site.css"), None, "{route}");
+    assert_eq!(bundle_file(route, "https://cdn.example.com/static/js/app/x.css"), None, "{route}");
+    assert_eq!(bundle_url(route, "src/ui/wall.css"), "/static/js/app/src/ui/wall.css", "{route}");
+  }
+}
+
 /// A minified module imports its siblings by their `.min` names, so a page naming any module of a
 /// minified bundle by its plain name loads it twice.
 #[tokio::test]

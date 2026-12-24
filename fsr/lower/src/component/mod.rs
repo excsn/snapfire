@@ -337,6 +337,19 @@ pub fn is_transformed(file: &str) -> bool {
   Path::new(file).extension().and_then(|e| e.to_str()).is_some_and(|ext| TRANSFORMED.contains(&ext.to_ascii_lowercase().as_str()))
 }
 
+/// The stylesheet the plugin compiling `file` writes beside it, `Card.vue.css` for `Card.vue`,
+/// when a plugin's language holds `file`. It exists only when the component has a style block.
+pub fn component_sheet(file: &str) -> Option<String> {
+  let ext = Path::new(file).extension().and_then(|e| e.to_str())?.to_ascii_lowercase();
+  snapfire_compiler_wire::claimed(&ext).map(|_| format!("{file}.css"))
+}
+
+/// The component whose plugin writes `sheet`, `Card.vue` for `Card.vue.css`.
+pub fn sheet_component(sheet: &str) -> Option<&str> {
+  let file = sheet.strip_suffix(".css")?;
+  component_sheet(file).map(|_| file)
+}
+
 /// Writes the TSX module for `file`, whose text is `source`, with each
 /// element in `overrides` placed as the component it names.
 pub type Transform = dyn Fn(&str, &str, &[Override]) -> Result<Transformed, String>;
@@ -899,8 +912,8 @@ impl ComponentSet {
       let ext = Path::new(&target).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
       if bare && ext == "css" {
         out.push(target);
-      } else if snapfire_compiler_wire::claimed(&ext).is_some() {
-        out.push(format!("{target}.css"));
+      } else if let Some(sheet) = component_sheet(&target) {
+        out.push(sheet);
       }
     }
     out

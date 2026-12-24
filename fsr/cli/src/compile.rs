@@ -1022,6 +1022,11 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       manifest.sheets.push(snapfire_fsr_plan::ModuleSheets { module, sheets: linked });
     }
   }
+  for sheet in linked_sheets(app, &public_path, &sections.dirs.styles)? {
+    if !sheet_files.contains(&sheet) {
+      sheet_files.push(sheet);
+    }
+  }
   browser_files.extend(sheet_files);
   manifest.derives = derives;
   debug_assert!(manifest.sources.iter().all(|s| s.owner == RowOwner::Lowered));
@@ -1255,6 +1260,26 @@ pub(crate) fn segment_modules(node: &snapfire_fsr_plan::Node, out: &mut Vec<Stri
   }
 }
 
+/// The stylesheets `[document] styles` links from the bundle as the configuration wrote them, each
+/// compiled with the modules. A sheet under `styles/` compiles with that directory and a
+/// component's sheet is its plugin's to write, so neither is listed.
+pub(crate) fn linked_sheets(app: &Path, public_path: &str, styles: &str) -> Result<Vec<String>, BuildError> {
+  let Some(config) = config_beside(app) else { return Ok(Vec::new()) };
+  let styles = format!("{}/", styles.trim_end_matches('/'));
+  let mut out: Vec<String> = Vec::new();
+  for href in &config.document.written_styles {
+    let Some(file) = snapfire_fsr_host::config::bundle_file(public_path, href) else { continue };
+    let held = app.join(file).is_file();
+    if !held && !snapfire_fsr_lower::component::sheet_component(file).is_some_and(|component| app.join(component).is_file()) {
+      return Err(BuildError::UnbuiltStylesheet { href: href.clone(), file: file.to_owned() });
+    }
+    if held && !file.starts_with(&styles) && !out.iter().any(|known| known == file) {
+      out.push(file.to_owned());
+    }
+  }
+  Ok(out)
+}
+
 pub(crate) fn browser_roots(app: &Path, islands: &[String], static_modules: &[String], route_files: &[String], generated: &[String], public_path: &str) -> Vec<String> {
   let mut roots: Vec<String> = Vec::new();
   let mut add = |file: String| {
@@ -1270,7 +1295,7 @@ pub(crate) fn browser_roots(app: &Path, islands: &[String], static_modules: &[St
   for file in route_files.iter().chain(generated) {
     add(file.clone());
   }
-  let configured = config_beside(app).and_then(|config| config.document.entry).and_then(|url| url.strip_prefix(public_path.trim_end_matches('/')).map(|rest| rest.trim_start_matches('/').to_owned()));
+  let configured = config_beside(app).and_then(|config| config.document.entry).and_then(|url| snapfire_fsr_host::config::bundle_file(public_path, &url).map(str::to_owned));
   let entry = configured.as_deref().unwrap_or("src/main.js");
   let stem = entry.strip_suffix(".js").unwrap_or(entry);
   if let Some(file) = [".ts", ".tsx", ".js", ".jsx"].iter().map(|ext| format!("{stem}{ext}")).find(|file| app.join(file).is_file()) {

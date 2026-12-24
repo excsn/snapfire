@@ -954,6 +954,7 @@ impl Config {
     };
 
     let mut document = document;
+    document.written_styles = document.styles.clone().unwrap_or_default();
     // Linked after the document's own sheets, whether written or inferred from
     // `styles/`, so a component's rules come later in the cascade.
     let mut component_sheets: Vec<String> = Vec::new();
@@ -988,10 +989,10 @@ impl Config {
           // From the route rather than from the path it was trimmed out of:
           // the entry is a URL the static root above answers, so a public
           // path written without a trailing slash cannot run the two together.
-          document.entry = Some(format!("{route}/src/main.js"));
+          document.entry = Some(bundle_url(&route, "src/main.js"));
           inferred.push(format!("document.entry from {dir}/.snapfire-build.json"));
         }
-        component_sheets = facts.styles.iter().map(|style| format!("{route}/{style}")).collect();
+        component_sheets = facts.styles.iter().map(|style| bundle_url(&route, style)).collect();
       }
     }
     if document.import_map.is_none() && app.join("importmap.json").is_file() {
@@ -1209,7 +1210,7 @@ impl Config {
         inferred.push(format!("static {css_route} from {}/", dirs.styles));
       }
       if document.styles.is_none() {
-        let compiled = |name: &str| bundle.as_ref().filter(|b| b.outputs.contains(&format!("{}/{name}", dirs.styles))).map(|b| format!("{}/{}/{name}", b.route, dirs.styles));
+        let compiled = |name: &str| bundle.as_ref().filter(|b| b.outputs.contains(&format!("{}/{name}", dirs.styles))).map(|b| bundle_url(&b.route, &format!("{}/{name}", dirs.styles)));
         let mut from_bundle = false;
         let mut sheets: Vec<String> = std::fs::read_dir(app.join(&dirs.styles))
           .map(|entries| {

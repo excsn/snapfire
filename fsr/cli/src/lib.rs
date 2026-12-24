@@ -176,6 +176,8 @@ pub enum BuildError {
   /// A framework plugin that started and then failed to answer.
   #[error("{0}")]
   Plugin(String),
+  #[error("`[document] styles` links `{href}` from the bundle, but the application has no `{file}`; add the stylesheet or drop the link")]
+  UnbuiltStylesheet { href: String, file: String },
   #[error("the shell serves `{specifier}`, but {contract} does not say which {package} it is; a shell built by this fsr records it under `frameworks`. A hand-written contract needs `\"frameworks\": {{\"{package}\": \"{version}\"}}`")]
   FrameworkShellUnrecorded { package: String, specifier: String, contract: String, version: String },
   #[error("{map} maps `{specifier}` to `{found}`, but {contract} serves it at `{want}`; the shell's import map overrides this one at mount, so the browser never loads `{found}`")]
