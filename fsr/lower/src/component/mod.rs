@@ -412,9 +412,13 @@ impl ComponentSet {
   }
 
   /// What writes the module for an `.mdx` or `.md` file. Without one, such a
-  /// file does not parse and the error says which feature reads it.
+  /// file does not parse and the error says which feature reads it. A file
+  /// that failed to load before this is read again.
   pub fn with_transform(mut self, transform: Rc<Transform>) -> Self {
     self.transform = Some(transform);
+    self.failed.clear();
+    self.meanings.clear();
+    self.parses.borrow_mut().clear();
     self
   }
 

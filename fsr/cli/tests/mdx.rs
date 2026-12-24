@@ -160,6 +160,19 @@ fn a_template_import_page_builds_with_one_component_per_file() {
   cleanup(&app);
 }
 
+/// DEFECTS 1.331.
+#[test]
+fn a_root_page_that_imports_markdown_builds() {
+  let page = "import Faq from \"../content/faq.md\";\nexport default function Home() {\n  return <main><Faq /></main>;\n}\n";
+  let app = project("", &[("routes/page.tsx", page), ("content/faq.md", "# Questions\n\nAn answer.\n")]);
+  let built = build(&app, &Options::default()).expect("builds");
+  let modules = modules(&built);
+  for module in ["routes/page.tsx#default", "content/faq.md#default"] {
+    assert!(modules.contains(&module.to_owned()), "{module} in {modules:?}");
+  }
+  cleanup(&app);
+}
+
 #[test]
 fn highlight_classes_stay_out_of_the_tailwind_list() {
   let page = "# Code\n\n```ts\nconst a = 1;\n```\n\n<p className=\"mt-4\">tail</p>\n";
