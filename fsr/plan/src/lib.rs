@@ -39,7 +39,9 @@ pub mod sexpr;
 /// It also adds the `locales` expression, `ctx.locales`.
 ///
 /// Format 8 adds `function` rows: the id of each module-level function a
-/// lowered body calls, which a format 7 reader refuses by name.
+/// lowered body calls, which a format 7 reader refuses by name. A row for a
+/// `cached` function ends in a `cache` section holding its policy. A body
+/// calls one through the `memo` expression.
 ///
 /// Raise this only for a change to a format a published release of this crate
 /// already writes. A change to the format since the last publish is part of
@@ -132,6 +134,23 @@ pub struct Manifest {
   /// its path there and the fingerprint of its lowered body. An unchanged
   /// function keeps its id across a rebuild.
   pub functions: Vec<FunctionId>,
+  /// Each `cached` function with its policy. Every id here is in `functions` too.
+  pub cached: Vec<CachedFunction>,
+}
+
+/// A module-level function the application marked `cached(fn, policy)`, with
+/// the policy the build read off its call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CachedFunction {
+  pub id: FunctionId,
+  pub policy: snapfire_fsr_runtime::CachePolicy,
+}
+
+impl CachedFunction {
+  pub fn new(id: FunctionId, policy: snapfire_fsr_runtime::CachePolicy) -> Self {
+    Self { id, policy }
+  }
 }
 
 /// A layout's or a page's `export const theme`. Down a route's layouts the deepest one wins,
@@ -500,7 +519,7 @@ impl Node {
 
 impl Manifest {
   pub fn new(routes: Vec<RouteEntry>) -> Self {
-    Self { version: FORMAT_VERSION, routes, sources: Vec::new(), actions: Vec::new(), components: Vec::new(), clients: Vec::new(), consts: Consts::new(), not_found: None, handlers: Vec::new(), middleware: None, intercepts: Vec::new(), frameworks: Default::default(), reads: Default::default(), derives: Vec::new(), heads: Vec::new(), sheets: Vec::new(), images: Vec::new(), theme: None, themes: Vec::new(), functions: Vec::new() }
+    Self { version: FORMAT_VERSION, routes, sources: Vec::new(), actions: Vec::new(), components: Vec::new(), clients: Vec::new(), consts: Consts::new(), not_found: None, handlers: Vec::new(), middleware: None, intercepts: Vec::new(), frameworks: Default::default(), reads: Default::default(), derives: Vec::new(), heads: Vec::new(), sheets: Vec::new(), images: Vec::new(), theme: None, themes: Vec::new(), functions: Vec::new(), cached: Vec::new() }
   }
 
   /// The constants bodies read by name.
@@ -586,6 +605,17 @@ impl Manifest {
 
   pub fn with_functions(mut self, functions: Vec<FunctionId>) -> Self {
     self.functions = functions;
+    self
+  }
+
+  /// The `cached` functions and their policies, each id added to `functions` when it is not there.
+  pub fn with_cached(mut self, cached: Vec<CachedFunction>) -> Self {
+    for entry in &cached {
+      if !self.functions.contains(&entry.id) {
+        self.functions.push(entry.id.clone());
+      }
+    }
+    self.cached = cached;
     self
   }
 

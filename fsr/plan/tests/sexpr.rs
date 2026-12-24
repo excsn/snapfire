@@ -115,6 +115,7 @@ fn every_expr() -> Vec<Expr> {
     Expr::ReadCell(v("n")),
     Expr::WriteCell(v("n"), v("n")),
     Expr::Locales,
+    Expr::Memo { id: "src/lib/totals.ts#total@0123456789abcdef".to_owned(), f: v("helper"), args: vec![*v("a"), *v("b")] },
   ]
 }
 
@@ -368,6 +369,10 @@ fn every_manifest() -> Manifest {
       snapfire_fsr_core::FunctionId::new("src/lib/totals.ts", "total", 0x0123_4567_89ab_cdef),
       snapfire_fsr_core::FunctionId::new("src/lib/format.ts", "format.price", 0),
     ],
+    cached: vec![snapfire_fsr_plan::CachedFunction::new(
+      snapfire_fsr_core::FunctionId::new("src/lib/totals.ts", "total", 0x0123_4567_89ab_cdef),
+      snapfire_fsr_runtime::CachePolicy::parse("5m", Some("90s"), ["catalog", "@shared"], snapfire_fsr_runtime::CacheScope::Shared).unwrap(),
+    )],
   }
 }
 
@@ -591,6 +596,7 @@ fn manifest() -> BoxedStrategy<Manifest> {
       theme: None,
       themes: Vec::new(),
       functions: functions.into_iter().map(|(module, path, fingerprint)| snapfire_fsr_core::FunctionId::new(module, path, fingerprint)).collect(),
+      cached: Vec::new(),
     })
     .boxed()
 }
@@ -748,6 +754,8 @@ fn a_format_7_plan_still_reads() {
 /// Every `function` row dropped, which is what a plan written before format 8 carries.
 fn forget_functions(manifest: &mut Manifest) {
   manifest.functions.clear();
+  manifest.cached.clear();
+  manifest.consts.retain(|_, expr| !matches!(expr, Expr::Memo { .. }));
 }
 
 /// Format 6, as the builds before marker nodes and Svelte components wrote it.

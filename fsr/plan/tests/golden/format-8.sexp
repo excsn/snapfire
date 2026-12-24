@@ -263,6 +263,7 @@
 (const src/x.ts#c81 (read-cell n))
 (const src/x.ts#c82 (write-cell n n))
 (const src/x.ts#c83 (locales))
+(const src/x.ts#c84 (memo "src/lib/totals.ts#total@0123456789abcdef" helper a b))
 (const src/x.ts#c9 (input))
 (component routes/page.tsx#default
   (owner react)
@@ -385,5 +386,8 @@
   "`.slice()`, which is not a builtin"
   "the builtins are `map`, `filter`, ...")
 (client routes/broken/page.tsx#default "routes/broken/page.tsx" "Expected ';'")
-(function src/lib/totals.ts total 0123456789abcdef)
+(function src/lib/totals.ts
+  total
+  0123456789abcdef
+  (cache (ttl 5m) (stale 90s) (scope shared) (tags "catalog" "@shared")))
 (function src/lib/format.ts format.price 0000000000000000)

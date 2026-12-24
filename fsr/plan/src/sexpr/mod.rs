@@ -91,9 +91,66 @@ pub fn manifest_to_sx(manifest: &Manifest) -> Vec<Sx> {
     out.push(form("client", rest));
   }
   for id in &manifest.functions {
-    out.push(form("function", vec![sym(id.module.clone()), sym(id.path.clone()), sym(format!("{:016x}", id.fingerprint))]));
+    let mut rest = vec![sym(id.module.clone()), sym(id.path.clone()), sym(format!("{:016x}", id.fingerprint))];
+    if let Some(entry) = manifest.cached.iter().find(|entry| entry.id == *id) {
+      rest.push(cache_to_sx(&entry.policy));
+    }
+    out.push(form("function", rest));
   }
   out
+}
+
+/// `(cache (ttl 5m) (stale 1m) (scope shared) (tags "a" "b"))`, `stale` and `tags` only when the policy has them.
+fn cache_to_sx(policy: &snapfire_fsr_runtime::CachePolicy) -> Sx {
+  let mut rest = vec![form("ttl", vec![sym(duration_text(policy.ttl()))])];
+  if let Some(stale) = policy.stale() {
+    rest.push(form("stale", vec![sym(duration_text(stale))]));
+  }
+  rest.push(form("scope", vec![sym(policy.scope().as_str())]));
+  if !policy.tags().is_empty() {
+    rest.push(form("tags", policy.tags().iter().map(|tag| Sx::Str(tag.clone())).collect()));
+  }
+  form("cache", rest)
+}
+
+/// The spelling `parse_duration` reads back: the largest unit that divides it.
+fn duration_text(duration: std::time::Duration) -> String {
+  if duration.subsec_nanos() != 0 || duration.as_secs() == 0 {
+    return format!("{}ms", duration.as_millis());
+  }
+  let seconds = duration.as_secs();
+  match seconds {
+    s if s % 86_400 == 0 => format!("{}d", s / 86_400),
+    s if s % 3600 == 0 => format!("{}h", s / 3600),
+    s if s % 60 == 0 => format!("{}m", s / 60),
+    s => format!("{s}s"),
+  }
+}
+
+fn cache_from_sx(items: &[Sx]) -> Res<snapfire_fsr_runtime::CachePolicy> {
+  let shape = || err("a function's cache is `(cache (ttl <duration>) (stale <duration>)? (scope private|shared|subject) (tags \"tag\" ...)?)`");
+  let mut ttl = None;
+  let mut stale = None;
+  let mut scope = None;
+  let mut tags = Vec::new();
+  for (head, values) in sections(items, 1)? {
+    match (head.as_str(), values.as_slice()) {
+      ("ttl", [value]) => ttl = Some(as_sym(value)?),
+      ("stale", [value]) => stale = Some(as_sym(value)?),
+      ("scope", [value]) => {
+        scope = Some(match as_sym(value)?.as_str() {
+          "private" => snapfire_fsr_runtime::CacheScope::Private,
+          "shared" => snapfire_fsr_runtime::CacheScope::Shared,
+          "subject" => snapfire_fsr_runtime::CacheScope::Subject,
+          _ => return Err(shape()),
+        })
+      }
+      ("tags", values) => tags = values.iter().map(as_sym).collect::<Res<Vec<String>>>()?,
+      _ => return Err(shape()),
+    }
+  }
+  let (Some(ttl), Some(scope)) = (ttl, scope) else { return Err(shape()) };
+  snapfire_fsr_runtime::CachePolicy::parse(&ttl, stale.as_deref(), tags, scope).map_err(|e| err(format!("a function's cache: {e}")))
 }
 
 fn component_to_sx(entry: &ComponentEntry) -> Sx {
@@ -196,6 +253,7 @@ pub fn manifest_from_forms(forms: impl IntoIterator<Item = Res<Sx>>) -> Res<Mani
     theme: None,
     themes: Vec::new(),
     functions: Vec::new(),
+    cached: Vec::new(),
   };
   let mut versioned = false;
   for sx in forms {
@@ -339,14 +397,22 @@ pub fn manifest_from_forms(forms: impl IntoIterator<Item = Res<Sx>>) -> Res<Mani
         });
       }
       "function" => {
-        let shape = || err("a function is `(function module path fingerprint)`, the fingerprint sixteen hex digits");
-        let [_, module, path, fingerprint] = items else { return Err(shape()) };
+        let shape = || err("a function is `(function module path fingerprint)`, the fingerprint sixteen hex digits, with a `(cache ...)` section after it for a cached one");
+        let (module, path, fingerprint, cache) = match items {
+          [_, module, path, fingerprint] => (module, path, fingerprint, None),
+          [_, module, path, fingerprint, cache] if head_of(cache).is_ok_and(|head| head == "cache") => (module, path, fingerprint, Some(cache)),
+          _ => return Err(shape()),
+        };
         let fingerprint = as_sym(fingerprint)?;
         if fingerprint.len() != 16 || !fingerprint.bytes().all(|b| b.is_ascii_hexdigit()) {
           return Err(shape());
         }
         let fingerprint = u64::from_str_radix(&fingerprint, 16).map_err(|_| shape())?;
-        manifest.functions.push(snapfire_fsr_core::FunctionId::new(as_sym(module)?, as_sym(path)?, fingerprint));
+        let id = snapfire_fsr_core::FunctionId::new(as_sym(module)?, as_sym(path)?, fingerprint);
+        if let Some(cache) = cache {
+          manifest.cached.push(crate::CachedFunction::new(id.clone(), cache_from_sx(as_list(cache)?)?));
+        }
+        manifest.functions.push(id);
       }
       other => return Err(err(format!("`{other}` is not a plan form"))),
     }

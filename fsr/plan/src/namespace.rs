@@ -57,7 +57,7 @@ impl Manifest {
     {
       prefix_string(module, prefix);
     }
-    for id in &mut self.functions {
+    for id in self.functions.iter_mut().chain(self.cached.iter_mut().map(|entry| &mut entry.id)) {
       prefix_string(&mut id.module, prefix);
     }
     for row in &mut self.components {
@@ -66,6 +66,7 @@ impl Manifest {
     self.visit_exprs_mut(&mut |expr| match expr {
       Expr::Const(name) => prefix_string(name, prefix),
       Expr::Call { service, .. } => prefix_string(service, prefix),
+      Expr::Memo { id, .. } => prefix_string(id, prefix),
       Expr::Markup(tmpl) => placements(Arc::make_mut(tmpl), prefix),
       _ => {}
     });

@@ -50,6 +50,29 @@ fn function_ids_round_trip_through_the_file() {
 }
 
 #[test]
+fn a_cached_functions_policy_rides_its_function_row() {
+  use snapfire_fsr_runtime::{CachePolicy, CacheScope};
+  let id = FunctionId::new("src/lib/search.ts", "search", 0x00c0_ffee_00c0_ffee);
+  let policy = CachePolicy::parse("5m", None, ["catalog"], CacheScope::Subject).unwrap();
+  let manifest = Manifest::new(vec![RouteEntry { pattern: "/".to_owned(), plan: Node::from_plan(&sample()) }]).with_cached(vec![snapfire_fsr_plan::CachedFunction::new(id.clone(), policy.clone())]);
+  assert_eq!(manifest.functions, [id.clone()], "a cached id is a function row");
+  let text = manifest.to_sexpr();
+  let row: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+  assert!(row.contains("(function src/lib/search.ts search 00c0ffee00c0ffee (cache (ttl 5m) (scope subject) (tags \"catalog\")))"), "{text}");
+  let back = Manifest::from_text(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
+  assert_eq!(back.cached, [snapfire_fsr_plan::CachedFunction::new(id, policy)]);
+  assert_eq!(back, manifest);
+}
+
+#[test]
+fn a_function_row_whose_cache_is_not_a_policy_is_refused() {
+  for cache in ["(cache)", "(cache (ttl 5m))", "(cache (ttl five) (scope shared))", "(cache (ttl 5m) (stale 1m) (scope subject))", "(cache (ttl 5m) (scope session))", "(cache (ttl 5m) (scope shared) (colour red))"] {
+    let err = Manifest::from_text(&format!("(plan 8)\n(function src/a.ts f 00c0ffee00c0ffee {cache})\n")).unwrap_err();
+    assert!(err.to_string().contains("cache"), "{cache}: {err}");
+  }
+}
+
+#[test]
 fn a_malformed_function_row_is_refused() {
   for row in ["(function src/a.ts)", "(function src/a.ts f)", "(function src/a.ts f c0ffee)", "(function src/a.ts f 00c0ffee00c0ffee extra)"] {
     let err = Manifest::from_text(&format!("(plan 8)\n{row}\n")).unwrap_err();

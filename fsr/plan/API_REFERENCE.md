@@ -27,6 +27,7 @@ The plan file `fsr build` writes and a host reads at boot: routes, source rows, 
   * [`ImageEntry`](#imageentry)
   * [`ThemeEntry`](#themeentry)
   * [`DeriveEntry`](#deriveentry)
+  * [`CachedFunction`](#cachedfunction)
 * [5. The S-Expression Form](#5-the-s-expression-form)
   * [`manifest_to_sx`](#manifest_to_sx)
   * [`manifest_from_sx`](#manifest_from_sx)
@@ -77,6 +78,7 @@ Fields. Each `Vec`, `BTreeMap` and `Option` field is absent from the file when e
 * `pub theme: Option<Body>`: the lowered `theme.ts`.
 * `pub themes: Vec<ThemeEntry>`: one row per layout or page that sets a theme.
 * `pub functions: Vec<FunctionId>`: the id of every module-level function a lowered body calls, in the order the build lowered them.
+* `pub cached: Vec<CachedFunction>`: each `cached` function with its policy. Every id here is in `functions` too.
 
 Building:
 
@@ -96,6 +98,7 @@ Building:
 * `with_images(self, images: Vec<ImageEntry>) -> Self`
 * `with_theme(self, theme: Option<Body>, themes: Vec<ThemeEntry>) -> Self`
 * `with_functions(self, functions: Vec<FunctionId>) -> Self`
+* `with_cached(self, cached: Vec<CachedFunction>) -> Self`: adds each id `functions` does not hold yet.
 
 Reading and writing:
 
@@ -129,8 +132,8 @@ Rewriting:
 * `namespace(&mut self, name: &str, at: &str, shell: &str)`: `namespaced` in place.
 * `namespaced` moves every route, intercept, handler and image pattern under `at` with `under`.
 * `namespaced` prefixes with `<name>:` every node module, source, fallback, error, cache key and `error_kinds` module. The document module `shell` is not prefixed.
-* `namespaced` prefixes every row's `id`, `module` and `input`, every image's `source` and `page`, every `reads` module, every function id's `module` and every constant's name.
-* Inside every body it prefixes each `call`'s service, each `const` name and each island or component placement's module.
+* `namespaced` prefixes every row's `id`, `module` and `input`, every image's `source` and `page`, every `reads` module, every function id's `module` (a cached function's among them) and every constant's name.
+* Inside every body it prefixes each `call`'s service, each `memo` id, each `const` name and each island or component placement's module.
 * A value that already starts with `<name>:` is left as it is. Store keys and theme names are never prefixed.
 
 ### RouteEntry
@@ -291,6 +294,14 @@ A store key the browser's `derive` computes and the keys it reads.
 * A host does not render a value for a browser-only key and holds the components that read it.
 * In the s-expression form each is `(derive "<key>" (sources "<key>" ...) <expr>)`. A browser-only one has `(browser "<at>" "<why>")` in place of the expression.
 
+### CachedFunction
+
+A module-level function the application marked `cached(fn, policy)`, with the policy the build read off its call.
+
+* `pub struct CachedFunction { pub id: FunctionId, pub policy: CachePolicy }`. `Debug`, `Clone`, `PartialEq`, `Eq`. `#[non_exhaustive]`.
+* `pub fn new(id: FunctionId, policy: CachePolicy) -> Self`
+* A body calls one through `Expr::Memo` under `id` spelled `path#function@fingerprint`.
+
 ## 5. The S-Expression Form
 
 The module `snapfire_fsr_plan::sexpr`. The syntax type `Sx` and the expression forms are in `snapfire_fsr_ir::sexpr`.
@@ -301,6 +312,7 @@ The module `snapfire_fsr_plan::sexpr`. The syntax type `Sx` and the expression f
 * The order is `(plan <version>)`, then `(framework <package> <version>)` forms, `reads`, routes, intercepts, `not-found`, `middleware`, `theme`, `theme-of` rows, source, action and handler rows, `const` forms, components, derives, `module-head` rows, `module-sheets` rows, images, clients and `function` rows.
 
 * A function id is `(function <module> <path> <fingerprint>)`, the fingerprint sixteen lowercase hex digits. A row of any other shape is an error.
+* A cached function's row ends in `(cache (ttl <duration>) (stale <duration>) (scope private|shared|subject) (tags "<tag>" ...))`, `stale` and `tags` only when the policy has them. A policy `CachePolicy::parse` refuses is an error.
 
 ### manifest_from_sx
 
