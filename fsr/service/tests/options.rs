@@ -4,10 +4,12 @@ use std::time::Duration;
 
 use snapfire_fsr_service::{TransportError, TransportOptions};
 
+#[cfg(feature = "grpc")]
 fn unsupported(error: &TransportError, option: &str) -> bool {
   matches!(error, TransportError::Unsupported { option: o, .. } if o == option)
 }
 
+#[cfg(any(feature = "http", feature = "graphql", feature = "grpc"))]
 const NOT_PEM: &[u8] = b"not a pem document";
 
 #[cfg(feature = "http")]
