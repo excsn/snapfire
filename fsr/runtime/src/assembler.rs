@@ -912,19 +912,15 @@ impl Session {
       Some(reads) if !reads.path => "-".to_owned(),
       _ => format!("{}|doc={}", self.ctx.path, self.ctx.document.as_deref().unwrap_or("-")),
     };
-    Some(format!(
-      "{}|{}|ident={}|csrf={}|locale={}|path={}|{:016x}|{:016x}|{:016x}|pending={}",
-      plan_key.0,
-      pairs.join("&"),
-      subject,
-      csrf,
-      self.ctx.locale.tag,
-      path,
-      shape,
-      subtree_data_fingerprint(node, data),
-      store_fp,
-      pending_read(&seeded.pending, reads).join(",")
-    ))
+    let mut key = snapfire_fsr_core::CanonicalKey::new();
+    key.push_str(&pairs.join("&")).push_str(&subject).push_str(&csrf).push_str(&self.ctx.locale.tag).push_str(&path);
+    key.push_u64(shape).push_u64(subtree_data_fingerprint(node, data)).push_u64(store_fp);
+    let pending = pending_read(&seeded.pending, reads);
+    key.push_u64(pending.len() as u64);
+    for read in &pending {
+      key.push_str(read);
+    }
+    Some(format!("{}|{:016x}", plan_key.0, key.fingerprint()))
   }
 
   /// The plan child a slot names. A named slot the plan leaves unfilled

@@ -5920,7 +5920,7 @@ async fn a_build_renders_a_fixed_page_under_a_session_reading_layout_and_a_boot_
   let written = host.prerender(&out).await.unwrap();
   assert!(written.iter().any(|(name, _)| name == snapfire_fsr_host::RENDERS_FILE), "{written:?}");
   let renders = std::fs::read_to_string(out.join(snapfire_fsr_host::RENDERS_FILE)).unwrap();
-  assert!(renders.contains("routes/help/page.tsx#default|") && renders.contains("ident=-|csrf=-|"), "keyed for everyone: {renders}");
+  assert!(renders.contains("routes/help/page.tsx#default|"), "keyed by the page: {renders}");
 
   std::fs::write(out.join(snapfire_fsr_host::RENDERS_FILE), renders.replace("<h1>Help</h1>", "<h1>Help from the build</h1>")).unwrap();
   let host = Host::from(dir.join("fsr.common.toml")).unwrap().prerendered(&out).build().unwrap();
