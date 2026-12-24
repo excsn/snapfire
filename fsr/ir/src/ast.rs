@@ -115,6 +115,8 @@ pub enum Expr {
   Next(Box<Expr>),
   /// `after(fn)`: `fn`, a lambda, queued on the request's `after` to run once the response is written, over a copy of the scope it was called in. `undefined`.
   After(Box<Expr>),
+  /// A call of a `cached(fn, policy)` function: `f` applied to `args`. With a function memo bound, the answer is read from it under `id` (the function's id spelled `path#function@fingerprint`) and kept there on a miss.
+  Memo { id: String, f: Box<Expr>, args: Vec<Expr> },
   Lambda { params: Vec<String>, body: Box<Expr> },
   /// A function value that sees itself under `name` while it runs, so it may call itself; `f` is the `Lambda`. A call nested `interp::MAX_APPLIES` deep fails the step.
   Fix { name: String, f: Box<Expr> },
@@ -1087,7 +1089,7 @@ impl Expr {
       Expr::Call { args, .. } | Expr::NativeCall { args, .. } => args.iter().for_each(|(_, e)| e.free_vars(out)),
       Expr::Next(e) | Expr::After(e) => e.free_vars(out),
       Expr::Builtin { args, .. } | Expr::Ext { args, .. } => args.iter().for_each(|e| e.free_vars(out)),
-      Expr::Apply { f, args } => {
+      Expr::Apply { f, args } | Expr::Memo { f, args, .. } => {
         f.free_vars(out);
         args.iter().for_each(|e| e.free_vars(out));
       }
@@ -1153,7 +1155,7 @@ impl Expr {
       }
       Expr::Template(parts) => parts.iter().for_each(|e| e.visit(f)),
       Expr::Builtin { args, .. } | Expr::Ext { args, .. } => args.iter().for_each(|e| e.visit(f)),
-      Expr::Apply { f: callee, args } => {
+      Expr::Apply { f: callee, args } | Expr::Memo { f: callee, args, .. } => {
         callee.visit(f);
         args.iter().for_each(|e| e.visit(f));
       }
@@ -1197,7 +1199,7 @@ impl Expr {
       }
       Expr::Template(parts) => parts.iter_mut().for_each(|e| e.visit_mut(f)),
       Expr::Builtin { args, .. } | Expr::Ext { args, .. } => args.iter_mut().for_each(|e| e.visit_mut(f)),
-      Expr::Apply { f: callee, args } => {
+      Expr::Apply { f: callee, args } | Expr::Memo { f: callee, args, .. } => {
         callee.visit_mut(f);
         args.iter_mut().for_each(|e| e.visit_mut(f));
       }
@@ -1248,7 +1250,7 @@ impl Expr {
       Expr::Template(parts) => parts.iter().any(Expr::reads_request),
       Expr::Ext { module, name, args } => crate::ext::reads_request(module, name) || args.iter().any(Expr::reads_request),
       Expr::Builtin { args, .. } => args.iter().any(Expr::reads_request),
-      Expr::Apply { f, args } => f.reads_request() || args.iter().any(Expr::reads_request),
+      Expr::Apply { f, args } | Expr::Memo { f, args, .. } => f.reads_request() || args.iter().any(Expr::reads_request),
       Expr::ApplyOf(f, args) => f.reads_request() || args.reads_request(),
       Expr::Lambda { body, .. } => body.reads_request(),
       Expr::Fix { f, .. } => f.reads_request(),
@@ -1282,7 +1284,7 @@ impl Expr {
       Expr::Ternary(a, b, c) | Expr::Reduce(a, b, c) | Expr::ReplaceWith(a, b, c) => a.has_call() || b.has_call() || c.has_call(),
       Expr::Template(parts) => parts.iter().any(Expr::has_call),
       Expr::Builtin { args, .. } | Expr::Ext { args, .. } => args.iter().any(Expr::has_call),
-      Expr::Apply { f, args } => f.has_call() || args.iter().any(Expr::has_call),
+      Expr::Apply { f, args } | Expr::Memo { f, args, .. } => f.has_call() || args.iter().any(Expr::has_call),
       Expr::ApplyOf(..) => true,
       Expr::Lambda { body, .. } => body.has_call(),
       Expr::Fix { f, .. } => f.has_call(),

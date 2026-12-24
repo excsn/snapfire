@@ -401,7 +401,7 @@ impl<'a> Inferer<'a> {
       },
       Expr::Length(_) | Expr::Num(_) | Expr::FindIndex(..) => Ts::Num,
       Expr::BigInt(_) => Ts::Big,
-      Expr::Apply { f, args } => {
+      Expr::Apply { f, args } | Expr::Memo { f, args, .. } => {
         let args = args.iter().map(|a| self.expr(a, env)).collect();
         self.apply(f, args, env)
       }

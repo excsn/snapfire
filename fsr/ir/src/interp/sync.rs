@@ -240,6 +240,19 @@ impl Env {
         let values = self.seq_sync(args, "apply")?;
         self.apply_sync(f, values)
       }
+      Expr::Memo { id, f, args } => {
+        let mut values = Vec::with_capacity(args.len());
+        for arg in args {
+          values.push(self.eval_sync(arg)?);
+        }
+        let Some((key, ttl)) = self.memo_key(id, &values) else { return self.apply_sync(f, values) };
+        if let Some(hit) = self.memo_hit(&key) {
+          return Ok(hit);
+        }
+        let value = self.apply_sync(f, values)?;
+        self.memo_keep(key, ttl, &value);
+        Ok(value)
+      }
       Expr::Builtin { name, args } => self.builtin_sync(name, args),
       Expr::Ext { module, name, args } => {
         let mut values = Vec::with_capacity(args.len());

@@ -371,7 +371,7 @@ fn strip(expr: &mut Expr, tainted: &[String], kept: &mut Vec<u32>, in_lambda: bo
     }
     Expr::Template(parts) => parts.iter_mut().for_each(|e| strip(e, tainted, kept, in_lambda, in_hoist)),
     Expr::Builtin { args, .. } | Expr::Ext { args, .. } => args.iter_mut().for_each(|e| strip(e, tainted, kept, in_lambda, in_hoist)),
-    Expr::Apply { f, args } => {
+    Expr::Apply { f, args } | Expr::Memo { f, args, .. } => {
       strip(f, tainted, kept, in_lambda, in_hoist);
       args.iter_mut().for_each(|e| strip(e, tainted, kept, in_lambda, in_hoist));
     }

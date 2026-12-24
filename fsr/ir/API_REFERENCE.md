@@ -210,6 +210,7 @@ Functions:
 * `Lambda { params: Vec<String>, body: Box<Expr> }`: a parameter named `...x` takes every argument past the named ones as an array. It evaluates to a function value tagged `interp::FUNCTION_VALUE`.
 * `Fix { name: String, f: Box<Expr> }`: `f`, a `Lambda`, as a function value that sees itself under `name`. A call nested `interp::MAX_APPLIES` (256) deep fails the step naming the function.
 * `Apply { f: Box<Expr>, args: Vec<Expr> }`: calls `f` with `args`.
+* `Memo { id: String, f: Box<Expr>, args: Vec<Expr> }`: a call of a `cached` function, `id` its id spelled `path#function@fingerprint`. With `RequestCtx.memo` bound and its keyer composing a key for the call, an answer kept under the key is returned without calling `f`; otherwise `f` is called with `args` and its answer kept for the lifetime the keyer named. An argument or an answer holding a function or a cell is not kept. With no memo bound it is `Apply`. In the s-expression form it is `(memo "<id>" <f> <arg> ...)`.
 * `ApplyOf(Box<Expr>, Box<Expr>)`: calls `f` with the items of the array as its arguments, `f(a, ...rest)`. An array that is not a `Seq` is `TypeError`.
 * `Block(Body)`: statements run in the enclosing scope. Its value is what the first `Return` yields, null when none.
 * A `Let` inside a `Block` is dropped when the block ends. A `Set` to a name bound outside writes that binding.

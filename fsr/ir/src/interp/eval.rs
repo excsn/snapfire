@@ -241,6 +241,19 @@ impl Env {
           let values = self.seq(args, "apply").await?;
           self.apply(f, values).await
         }
+        Expr::Memo { id, f, args } => {
+          let mut values = Vec::with_capacity(args.len());
+          for arg in args {
+            values.push(self.eval(arg).await?);
+          }
+          let Some((key, ttl)) = self.memo_key(id, &values) else { return self.apply(f, values).await };
+          if let Some(hit) = self.memo_hit(&key) {
+            return Ok(hit);
+          }
+          let value = self.apply(f, values).await?;
+          self.memo_keep(key, ttl, &value);
+          Ok(value)
+        }
         Expr::Builtin { name: Builtin::Overwrite, args } if !args[1].has_call() => self.overwrite(&args[0], &args[1]),
         Expr::Builtin { name: Builtin::Overwrite, args } => {
           let held = self.eval(&args[0]).await?;

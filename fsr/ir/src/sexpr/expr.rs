@@ -58,6 +58,11 @@ pub fn expr_to_sx(expr: &Expr) -> Sx {
     }
     Expr::Next(request) => form("next", vec![expr_to_sx(request)]),
     Expr::After(work) => form("after", vec![expr_to_sx(work)]),
+    Expr::Memo { id, f, args } => {
+      let mut rest = vec![Sx::Str(id.clone()), expr_to_sx(f)];
+      rest.extend(args.iter().map(expr_to_sx));
+      form("memo", rest)
+    }
     Expr::NativeCall { module, method, args, sync } => {
       let mut rest = vec![Sx::Sym(module.clone()), Sx::Sym(method.clone())];
       rest.extend(named_args(args));
@@ -237,6 +242,10 @@ pub fn expr_from_sx(sx: &Sx) -> Res<Expr> {
     }
     "next" => Expr::Next(Box::new(expr_from_sx(&args(items, head, 1)?[0])?)),
     "after" => Expr::After(Box::new(expr_from_sx(&args(items, head, 1)?[0])?)),
+    "memo" => {
+      let a = at_least(items, head, 2)?;
+      Expr::Memo { id: str_of(&a[0])?, f: boxed(&a[1])?, args: read_all(&a[2..], expr_from_sx)? }
+    }
     "native" | "native-sync" => {
       let a = at_least(items, head, 2)?;
       Expr::NativeCall {
