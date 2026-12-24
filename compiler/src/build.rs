@@ -399,7 +399,10 @@ pub fn full(opts: &Options, banner: bool) -> Result<Build> {
 
   let mut referenced: Vec<PathBuf> = Vec::new();
 
-  for result in results {
+  for (job, mut result) in jobs.iter().zip(results) {
+    if result.plain.is_some() {
+      result.warnings.extend(stray_imports(opts, &build, job));
+    }
     report(&mut build, result, &mut referenced);
   }
 
@@ -559,7 +562,10 @@ fn refresh_one(opts: &Options, build: &mut Build, path: &Path) {
   let extra = build.extra_classes(opts);
 
   for job in &jobs {
-    let result = run(&build.compiler, opts, build.map_options, job, &extra, &build.vendor_classes);
+    let mut result = run(&build.compiler, opts, build.map_options, job, &extra, &build.vendor_classes);
+    if result.plain.is_some() {
+      result.warnings.extend(stray_imports(opts, build, job));
+    }
     report(build, result, &mut referenced);
   }
 
@@ -571,6 +577,27 @@ fn refresh_one(opts: &Options, build: &mut Build, path: &Path) {
       refresh(opts, build, &sheet);
     }
   }
+}
+
+/// A plain stylesheet keeps its `@import`s as written, so the browser resolves each
+/// against where the output is served. A relative one naming no file this build
+/// compiles points at nothing the build writes.
+fn stray_imports(opts: &Options, build: &Build, job: &Job) -> Vec<String> {
+  let Ok(content) = build.compiler.read_source(&job.source) else { return Vec::new() };
+  let from = job.source.parent().unwrap_or(Path::new(""));
+  let served = job.dest.parent().unwrap_or(Path::new(""));
+  crate::compiler::style_imports(&content)
+    .into_iter()
+    .filter(|url| (url.starts_with("./") || url.starts_with("../")) && !build.files.contains(&crate::graph::normalise(&from.join(url))))
+    .map(|url| {
+      let asked = crate::graph::normalise(&served.join(&url));
+      let asked = match (&opts.public_path, asked.strip_prefix(&build.out_dir)) {
+        (Some(public), Ok(under)) => format!("{}/{}", public.trim_end_matches('/'), under.to_string_lossy()),
+        _ => display(&asked, &opts.root),
+      };
+      format!("{}: `@import \"{url}\"` names a file this build does not compile, so the browser asks for {asked} and the build writes nothing there", display(&job.source, &opts.root))
+    })
+    .collect()
 }
 
 /// Reads the classes every script and plugin source names, when a stylesheet in the build

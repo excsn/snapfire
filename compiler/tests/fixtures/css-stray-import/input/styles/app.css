@@ -1,0 +1,6 @@
+@import "../vendor/alerts.css";
+@import "./base.css";
+
+.page {
+  color: red;
+}

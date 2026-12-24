@@ -584,6 +584,22 @@ impl Compiler {
   }
 }
 
+/// The URL of every `@import` at the top of a stylesheet, as written. Empty when it does not parse.
+pub(crate) fn style_imports(content: &str) -> Vec<String> {
+  let Ok(stylesheet) = StyleSheet::parse(content, ParserOptions { flags: ParserFlags::NESTING, ..Default::default() }) else {
+    return Vec::new();
+  };
+  stylesheet
+    .rules
+    .0
+    .iter()
+    .filter_map(|rule| match rule {
+      CssRule::Import(import) => Some(import.url.to_string()),
+      _ => None,
+    })
+    .collect()
+}
+
 /// Puts every `url()` and `@import` back where LightningCSS left a placeholder.
 /// A relative `url()` naming an image or a font under the root takes the map's
 /// URL when there is a map. Without one the file is emitted under its hash and

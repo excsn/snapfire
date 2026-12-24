@@ -734,7 +734,7 @@ body .container {
 }
 ```
 
-Nesting flattening and vendor prefixing are driven by the browser targets and happen either way. `@import` is not inlined and files are not concatenated, so each input `.css` stays a separate output `.css`. A Tailwind stylesheet is the exception: Tailwind inlines what it imports.
+Nesting flattening and vendor prefixing are driven by the browser targets and happen either way. `@import` is not inlined and files are not concatenated, so each input `.css` stays a separate output `.css`. A Tailwind stylesheet is the exception: Tailwind inlines what it imports. The browser resolves a kept `@import` against where the output is served, so a relative `@import` of a file the build does not compile is a warning that names the stylesheet, the import and the URL the browser will ask for.
 
 ### Importing a Stylesheet From a Module
 

@@ -174,3 +174,16 @@ fn a_reader_that_opened_an_output_before_a_rebuild_reads_the_whole_output_it_ope
   assert_eq!(String::from_utf8_lossy(&read), String::from_utf8_lossy(&first), "a server streaming the file it opened sends one build's bytes, never the next build's written over them");
   assert!(fs::read_to_string(&output).unwrap().contains(".added"), "the path names the new build");
 }
+
+#[test]
+fn a_plain_stylesheet_importing_a_file_the_build_does_not_compile_is_named() {
+  let fixture = Fixture::new("css-stray-import");
+
+  let mut cmd = get_snapfirec_cmd();
+  let output = run_snapfirec(cmd.arg("--root").arg(fixture.root())).get_output().clone();
+  let stderr = String::from_utf8_lossy(&output.stderr);
+
+  let warnings: Vec<&str> = stderr.lines().filter(|line| line.contains("@import")).collect();
+  assert_eq!(warnings.len(), 1, "{stderr}");
+  assert!(warnings[0].contains("app.css") && warnings[0].contains("../vendor/alerts.css"), "{stderr}");
+}
