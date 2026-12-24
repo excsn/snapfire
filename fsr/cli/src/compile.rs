@@ -988,6 +988,9 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       *sync = sync_natives.contains(&(module.as_str(), method.as_str()));
     }
   });
+  if !manifest.cached_components.is_empty() {
+    snapfire_fsr::App::from_plan(manifest.clone())?.check_cached_components(&contract)?;
+  }
   let mut composition_files: Vec<(String, Vec<String>)> = Vec::new();
   for component in manifest.components.iter().filter(|c| c.body.owner == snapfire_fsr_ir::Owner::Fsr && c.module.starts_with("routes/")) {
     let Some((file, _)) = component.module.split_once('#') else { continue };

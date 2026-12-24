@@ -1942,3 +1942,28 @@ fn a_cached_component_that_is_not_a_page_or_a_layout_is_refused_at_its_line() {
   assert!(refused.contains("src/Card.tsx#Card"), "{refused}");
   assert!(refused.contains("page's or a layout's"), "{refused}");
 }
+
+#[test]
+fn a_shared_cached_page_whose_loader_reads_the_session_is_refused_by_the_build_naming_the_loader_and_the_key() {
+  let page = "import { cached } from \"@snapfire/fsr/host\";\nexport default cached(function Page({ name }: { name: string }) {\n  return <p>{name}</p>;\n}, { ttl: \"10m\", scope: \"shared\" });\n";
+  let loader = "export async function load({ session }: { session: { name: string } }) {\n  return { name: session.name };\n}\n";
+  let dir = app(&[("routes/layout.tsx", LAYOUT), ("routes/page.tsx", page), ("routes/page.loader.ts", loader)]);
+  let refused = fails(&dir).to_string();
+  assert!(refused.contains("`routes/page.tsx#default` is `cached` with `scope: \"shared\"`"), "{refused}");
+  assert!(refused.contains("the session key `name` in the loader"), "{refused}");
+}
+
+#[test]
+fn a_shared_cached_page_reading_the_identity_prop_is_refused_by_the_build_naming_the_prop() {
+  let page = "import { cached } from \"@snapfire/fsr/host\";\nexport default cached(function Page({ identity }: { identity?: { subject: string } }) {\n  return <p>{identity?.subject}</p>;\n}, { ttl: \"10m\", scope: \"shared\" });\n";
+  let dir = app(&[("routes/layout.tsx", LAYOUT), ("routes/page.tsx", page)]);
+  let refused = fails(&dir).to_string();
+  assert!(refused.contains("the `identity` prop in `routes/page.tsx#default`"), "{refused}");
+}
+
+#[test]
+fn a_subject_cached_page_reading_the_identity_prop_builds() {
+  let page = "import { cached } from \"@snapfire/fsr/host\";\nexport default cached(function Page({ identity }: { identity?: { subject: string } }) {\n  return <p>{identity?.subject}</p>;\n}, { ttl: \"10m\", scope: \"subject\" });\n";
+  let dir = app(&[("routes/layout.tsx", LAYOUT), ("routes/page.tsx", page)]);
+  build(&dir, &Options::default()).unwrap_or_else(|e| panic!("{e}"));
+}

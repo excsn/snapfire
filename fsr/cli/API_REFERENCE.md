@@ -1373,6 +1373,7 @@ Contracts and lowering:
 * `Lower(LowerError)`: transparent, from `snapfire_fsr_lower`.
 * `Uncacheable { function: String, reads: String }`: a `cached` function, by id, whose `BodyReach` memo is `Refused`, `reads` naming each read no key can carry.
 * `UncachedComponent { at: String, module: String }`: a component marked `cached` that is not a page's or a layout's, which the render memo cannot keep. `at` is `file:line`.
+* `Bind(snapfire_fsr::BindError)`: what `AppBuilder::check_cached_components` refuses of the plan the build wrote, a `shared` cached page or layout that reads the visitor, with the message the host gives at boot.
 * `DerivedTwice { key: String, first: String, second: String }` and `DeriveCycle { keys: Vec<String> }`.
 * `ServerIsland { module: String, reason: String }`: a component that cannot be an island in server mode.
 * `HostInBrowser { file: String, line: u32 }`: a file the browser loads importing `@snapfire/fsr/host`.

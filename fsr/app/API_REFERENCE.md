@@ -204,6 +204,8 @@ Routes and plan files:
 
 Building:
 
+* `pub fn check_cached_components(&self, contract: &Contract) -> Result<(), BindError>`: the `UnsharedComponent` check `build` runs, over the rows added so far and `contract`, without binding anything. `fsr build` runs it over the plan it writes.
+  * A call to an extension the builder was not given and a call through a client not named with `bearer_services` count as reading nothing of the visitor.
 * `pub fn build(self) -> Result<App, BindError>`
   * A module passed to `native_module` must declare a name (`NativeUnnamed`). A module registered with `native` under a name other than the one it declares is refused (`NativeName`).
   * Every body and component is checked before anything binds. An extension nothing registers is `UnknownExtension`. A native module nothing registers is `UnknownNative`. A method the registered module's `Native::methods` does not list is `UnknownNativeMethod`. A call that does not fit the method's `Native::signature` is `NativeCallMismatch`. That covers an argument the method does not take, a required one left out and an async method called with `native-sync`. A site's process taking a new shell runs the same check, so a shell whose plan calls the linked shell crate differently is refused before it swaps in. A test host registers a stand-in for each native its plan calls.

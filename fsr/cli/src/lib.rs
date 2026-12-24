@@ -120,6 +120,9 @@ pub enum BuildError {
   Uncacheable { function: String, reads: String },
   #[error("{at}: `{module}` is `cached`, but the render memo keeps only a page's or a layout's component; put the policy on the page or the layout that renders it")]
   UncachedComponent { at: String, module: String },
+  /// What the host would refuse of the plan at boot, found by the build: a page or a layout marked `cached` with `scope: "shared"` that reads the visitor.
+  #[error(transparent)]
+  Bind(#[from] snapfire_fsr::BindError),
   #[error("{document}: {error}")]
   Import { document: String, error: ImportError },
   #[error("`{key}` is derived in both {first} and {second}; the browser keeps whichever registers last")]

@@ -785,6 +785,33 @@ impl AppBuilder {
     }
   }
 
+  /// Refuses what `build` refuses of the plan's pages and layouts marked `cached`: one with `scope: "shared"` whose render reads anything per visitor, as [`BindError::UnsharedComponent`] naming each read. `fsr build` runs it over the plan it writes. A call to an extension this builder was not given counts as reading nothing of the visitor. So does a call through a client the builder was not told carries the session's token.
+  pub fn check_cached_components(&self, contract: &Contract) -> Result<(), BindError> {
+    if self.cached_components.is_empty() {
+      return Ok(());
+    }
+    let mut within = reach::Within::new().contract(contract).extensions(&self.extensions).bearer(&self.bearer_services);
+    if let Some(consts) = self.consts.as_deref() {
+      within = within.consts(consts);
+    }
+    let reaches: HashMap<String, reach::BodyReach> = self
+      .lowered_sources
+      .iter()
+      .map(|(name, body)| {
+        let meta = self.lowered_metas.iter().find(|(m, _)| m == name).map(|(_, meta)| meta.body());
+        (name.clone(), reach::BodyReach::of(body, meta, &within))
+      })
+      .collect();
+    let lowered = |name: &String| reaches.contains_key(name) && !self.claimed.iter().any(|(claimed, _)| claimed == name);
+    let source_class = |name: &String| if lowered(name) { reaches[name].class() } else { Static::Dynamic };
+    let mut reads = Reads::new();
+    for plan in self.routes.plans() {
+      subtree_reads(plan, &source_class, &self.lowered_components, &self.island_reads, &mut reads);
+    }
+    let by_module: HashMap<&str, &snapfire_fsr_runtime::CachePolicy> = self.cached_components.iter().map(|entry| (entry.module.as_str(), &entry.policy)).collect();
+    policies_by_key(self.routes.plans(), &by_module, &reads, &reaches, &lowered, &self.lowered_components).map(|_| ())
+  }
+
   /// Each `cached` function the plan names that a lowered body calls, by id, keyed by what its body reads. Refused when one reads what no key can carry.
   fn cached_functions(&self, services: &Services) -> Result<HashMap<String, FunctionEntry>, BindError> {
     let mut functions = HashMap::new();
@@ -1413,29 +1440,8 @@ impl AppBuilder {
         derived_sources(&mut entry.store_keys, &derives);
       }
     }
-    let mut render_policies: HashMap<String, snapfire_fsr_runtime::CachePolicy> = HashMap::new();
-    {
-      let unfixed_source = |name: &String| -> Vec<String> {
-        match reaches.get(name).filter(|_| lowered(name)) {
-          Some(reach) => reach.unfixed().map(|read| format!("{read} in the loader `{name}`")).collect(),
-          None => vec![format!("the loader `{name}`, which the host cannot see into")],
-        }
-      };
-      let all = resolved.iter().map(|(_, plan, _)| plan).chain(intercepts.plans.values().flatten()).chain(not_found.iter());
-      for plan in all {
-        policy_nodes(plan, &mut |node| {
-          let (Some(key), Some(policy)) = (&node.cache_key, component_policies.get(node.module.to_string().as_str())) else { return Ok(()) };
-          if policy.scope() == snapfire_fsr_runtime::CacheScope::Shared && reads.get(&subtree_shape(node)).is_none_or(|r| r.class != Static::Fixed) {
-            let mut why = Vec::new();
-            unshared_reads(node, &unfixed_source, &self.lowered_components, &mut why);
-            why.dedup();
-            return Err(BindError::UnsharedComponent { module: node.module.to_string(), reads: why.join(", ") });
-          }
-          render_policies.insert(key.0.clone(), (*policy).clone());
-          Ok(())
-        })?;
-      }
-    }
+    let all = resolved.iter().map(|(_, plan, _)| plan).chain(intercepts.plans.values().flatten()).chain(not_found.iter());
+    let render_policies = policies_by_key(all, &component_policies, &reads, &reaches, &lowered, &self.lowered_components)?;
     let seeders: HashMap<String, Option<Vec<String>>> = self
       .lowered_stores
       .iter()
@@ -1970,6 +1976,38 @@ fn plan_modules(node: &PlanNode) -> Vec<String> {
     out.extend(plan_modules(child));
   }
   out
+}
+
+/// The policy of every node under `plans` whose page or layout is marked `cached`, by plan `cache_key`. Refuses a `shared` one whose subtree reads anything per visitor, naming each read.
+fn policies_by_key<'p>(
+  plans: impl Iterator<Item = &'p PlanNode>,
+  by_module: &HashMap<&str, &snapfire_fsr_runtime::CachePolicy>,
+  reads: &Reads,
+  reaches: &HashMap<String, reach::BodyReach>,
+  lowered: &dyn Fn(&String) -> bool,
+  components: &[(String, Component)],
+) -> Result<HashMap<String, snapfire_fsr_runtime::CachePolicy>, BindError> {
+  let unfixed_source = |name: &String| -> Vec<String> {
+    match reaches.get(name).filter(|_| lowered(name)) {
+      Some(reach) => reach.unfixed().map(|read| format!("{read} in the loader `{name}`")).collect(),
+      None => vec![format!("the loader `{name}`, which the host cannot see into")],
+    }
+  };
+  let mut out = HashMap::new();
+  for plan in plans {
+    policy_nodes(plan, &mut |node| {
+      let (Some(key), Some(policy)) = (&node.cache_key, by_module.get(node.module.to_string().as_str())) else { return Ok(()) };
+      if policy.scope() == snapfire_fsr_runtime::CacheScope::Shared && reads.get(&subtree_shape(node)).is_none_or(|r| r.class != Static::Fixed) {
+        let mut why = Vec::new();
+        unshared_reads(node, &unfixed_source, components, &mut why);
+        why.dedup();
+        return Err(BindError::UnsharedComponent { module: node.module.to_string(), reads: why.join(", ") });
+      }
+      out.insert(key.0.clone(), (*policy).clone());
+      Ok(())
+    })?;
+  }
+  Ok(out)
 }
 
 /// Calls `f` with `node` and every node under it.
