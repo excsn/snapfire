@@ -57,7 +57,11 @@ fn encoding_negotiation_only_admits_what_exists() {
   let host = app();
   let response = get(&host, "/dash/servers?__payload&enc=json", None);
   assert_eq!(response.status(), 200);
-  assert!(text(response).starts_with(&format!("V {{\"fmt\":{},\"enc\":\"json\"}}", snapfire_fsr_payload::FORMAT_VERSION)));
+  let payload = text(response);
+  assert!({
+    let head = format!("V {{\"fmt\":{},\"enc\":\"json\",\"ver\":\"", snapfire_fsr_payload::FORMAT_VERSION);
+    payload.strip_prefix(head.as_str()).and_then(|rest| rest.split_once("\"}\nN ")).is_some_and(|(ver, _)| ver.len() == 16 && ver.bytes().all(|b| b.is_ascii_hexdigit()))
+  }, "{payload}");
   let response = get(&host, "/dash/servers?__payload&enc=cbor", None);
   assert_eq!(response.status(), 406);
   assert!(text(response).contains("unsupported payload encoding `cbor`"));

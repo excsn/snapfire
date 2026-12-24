@@ -34,7 +34,10 @@ fn payload_mode_serves_wire_rows() {
   let host = app();
   let payload = block_on(host.render_to_string("/dash/servers", RenderMode::Payload, SessionCell::default())).unwrap();
 
-  assert!(payload.starts_with(&format!("V {{\"fmt\":{},\"enc\":\"json\"}}\nN ", snapfire_fsr_payload::FORMAT_VERSION)), "version row then tree row: {payload}");
+  assert!({
+    let head = format!("V {{\"fmt\":{},\"enc\":\"json\",\"ver\":\"", snapfire_fsr_payload::FORMAT_VERSION);
+    payload.strip_prefix(head.as_str()).and_then(|rest| rest.split_once("\"}\nN ")).is_some_and(|(ver, _)| ver.len() == 16 && ver.bytes().all(|b| b.is_ascii_hexdigit()))
+  }, "version row with the document version, then tree row: {payload}");
   assert!(payload.contains("[\"c\",{\"m\":\"components/ServerChart.tsx#default\""), "island rides as a client row");
   assert!(payload.contains("\"$\":\"ta\""), "typed array props survive the JSON-backed template context");
 }

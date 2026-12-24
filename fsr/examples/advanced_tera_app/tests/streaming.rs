@@ -18,7 +18,10 @@ fn chunks(path: &str, mode: RenderMode) -> Vec<String> {
 fn slow_route_streams_wire_rows() {
   let rows = chunks("/slow/servers", RenderMode::Payload);
   assert_eq!(rows.len(), 2, "tree row then one resolution: {rows:?}");
-  assert!(rows[0].starts_with(&format!("V {{\"fmt\":{},\"enc\":\"json\"}}\nN ", snapfire_fsr_payload::FORMAT_VERSION)));
+  assert!({
+    let head = format!("V {{\"fmt\":{},\"enc\":\"json\",\"ver\":\"", snapfire_fsr_payload::FORMAT_VERSION);
+    rows[0].strip_prefix(head.as_str()).and_then(|rest| rest.split_once("\"}\nN ")).is_some_and(|(ver, _)| ver.len() == 16 && ver.bytes().all(|b| b.is_ascii_hexdigit()))
+  }, "version row with the document version, then tree row: {}", rows[0]);
   assert!(rows[0].contains("[\"p\",1,"), "Pending slot in the tree: {}", rows[0]);
   assert!(rows[0].contains("loading latency"), "fallback rendered from the loading template");
   assert!(rows[1].starts_with("S 1 "));
