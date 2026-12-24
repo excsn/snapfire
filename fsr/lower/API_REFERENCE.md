@@ -467,6 +467,8 @@ A route module split by `extract_route` or `lower_route`. `#[non_exhaustive]`.
 * `pub const TRANSFORMED: &[&str]`: `mdx` and `md`.
 * `pub fn is_transformed(file: &str) -> bool`: for a path, a `file#export` id or a variant id `file~<hash>`. A transformed file is never foreign.
 * `pub fn is_foreign(module: &str) -> bool`: whether a file or a `file#export` module is in a language the build does not read.
+* `pub fn component_sheet(file: &str) -> Option<String>`: the stylesheet the plugin compiling `file` writes beside it, `Card.vue.css` for `Card.vue`. `None` when no plugin's language holds `file`. The sheet exists only when the component has a style block.
+* `pub fn sheet_component(sheet: &str) -> Option<&str>`: the component whose plugin writes `sheet`, `Card.vue` for `Card.vue.css`.
 * `pub fn files_under(dir: &Path) -> Vec<String>`: every file under `dir`, relative and `/`-separated. A directory named `node_modules` or starting with `.` is left out.
 * `pub const TEMPLATE_SOURCES: &[&str]`: `@snapfire/fsr/template`, `@snapfire/fsr/client/react`, `@snapfire/fsr/client/vue` and `@snapfire/fsr/client/jsx-runtime`, the modules `Island`, `island`, `Slot` and `Link` are read from.
 * `pub const CLIENT_SOURCE: &str = "@snapfire/fsr/client"`: where `action` comes from.

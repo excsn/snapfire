@@ -1390,6 +1390,7 @@ Components and islands:
 * `IslandImports { module: String, adapter: String, missing: String, remedy: String }`: the first registered module whose adapter the import map cannot supply, with the specifiers it lacks.
 * `IslandImports` also covers a module importing a value from `@snapfire/fsr/template` with that specifier unmapped. `remedy` names the `fsr use` direction that writes the line, empty when no direction maps it.
 * `Plugin(String)`: a framework plugin that started and then failed a describe batch.
+* `UnbuiltStylesheet { href: String, file: String }`: a stylesheet `[document] styles` links under the bundle's route with no `file` in the application. A component's sheet whose component is there is not one.
 * `ElementName { file: String }`: a file under `elements/` whose name is not a custom element tag.
 * `ElementTemplate { module: String, reason: String }`: an element template with state or a handler. Also a root `<template>` that cannot be its shadow root.
 * `Strict(String)`: what `Options::strict` refused, one line per `client` or `foreign` cause, then each `plugins` row.

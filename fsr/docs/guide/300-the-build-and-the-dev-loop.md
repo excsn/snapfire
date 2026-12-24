@@ -27,6 +27,15 @@ Not every route module is in it. A template the `--verbose` report marks `static
 
 A `.vue` file under `src/` is compiled by a plugin, `snapfirec-vue` on `PATH`, which snapfirec spawns once and keeps for the build; the file becomes a module and a scoped stylesheet beside it. The build's banner names the plugin and says how many of its files the plugin cache answered. Chapter 104 covers it in full.
 
+Three kinds of stylesheet compile with the modules: every `.css` under `styles/`, a stylesheet a module imports for its effect and a stylesheet `[document] styles` links under the public path. The last is for a sheet kept beside the code it styles that no module imports:
+
+```toml
+[document]
+styles = ["/static/css/site.css", "/static/js/app/src/ui/wall.css"]
+```
+
+The build reads `/static/js/app/src/ui/wall.css` as `src/ui/wall.css` and compiles it. When that file is not there the build fails and names both the link and the file. `/static/css/site.css` is not under the public path, so the build leaves it alone.
+
 The bundle's own facts file, `dist/.snapfire-build.json`, is what the host reads to infer the public path, the entry script and the component stylesheets the bundle holds, so the two tools share a file instead of configuration. Which documents link a component's sheet the plan says: `fsr build` names under each layout and page the sheets its module reaches.
 
 A host started before any build finds no facts file. It boots and serves no bundle: its report has no `static /static/js/app` row and every URL under that prefix is a 404, a stylesheet `[document] styles` links there included. Run `fsr build` first. `fsr dev` builds before it serves.

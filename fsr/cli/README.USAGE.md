@@ -1059,6 +1059,21 @@ fsr check app
 dev = true
 ```
 
+A stylesheet outside `styles/` that no module imports is compiled when `[document] styles` links it under the bundle's route. The path after the route is the file under the app directory:
+
+```toml
+[document]
+styles = ["/static/css/site.css", "/static/js/app/src/ui/wall.css"]
+```
+
+`build` compiles `src/ui/wall.css` to `dist/src/ui/wall.css`. `/static/css/site.css` is outside the bundle's route and a URL on another origin is too, so the build leaves both alone. A link under the route with no file behind it fails the build:
+
+```
+`[document] styles` links `/static/js/app/src/ui/wall.css` from the bundle, but the application has no `src/ui/wall.css`; add the stylesheet or drop the link
+```
+
+A link to a component's own sheet, `/static/js/app/src/ui/Card.vue.css`, needs only `src/ui/Card.vue`, since the plugin writes the sheet.
+
 ## Building Strictly
 
 A component that does not lower still works: it renders in the browser alone, as a `client` row for TSX or a `foreign` row for a `.vue` or `.svelte` file. The page around it is still server-rendered. Its markup is missing from the document until the bundle runs, which costs the content in the HTML and a shift when it appears. Strict mode makes that a build error instead, naming each cause and the components it leaves in the browser:

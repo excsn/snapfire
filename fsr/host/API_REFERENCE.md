@@ -312,6 +312,7 @@ The configuration the host reads.
 * `title: Text` (default empty).
 * `title_template: Option<Text>`: how a route's title is written, with `{page}` the route's title and `{title}` the document's. Absent, the route's title is used as given.
 * `entry: Option<String>`, `import_map: Option<String>` and `styles: Option<Vec<String>>`: the entry module, the import map and the stylesheet URLs linked in order. Each is inferred when absent.
+* `written_styles: Vec<String>`: `styles` as the configuration wrote it, before the host added the sheets of `styles/` and of the components the last build compiled. Empty when the configuration wrote none. Not a configuration key.
 * `shell: String` (default `shell#document`).
 * `origin: Option<String>`.
 * `module_preload: bool` (default false): whether the head carries a `<link rel="modulepreload">` for every module the page fetches before the first island can mount.
@@ -380,6 +381,8 @@ The bundle's own facts, read from `dist/.snapfire-build.json`.
 * `served_url(&self, url: &str) -> String`: `url`'s minified twin, then its hashed name. Outside development the host names every bundle URL this way: the entry, the stylesheets, the preload links and the import map's values.
 * `hashed_modules(&self) -> Vec<(String, String)>`: each served module's own URL against its hashed one. Outside development the host adds these to the import map.
 * Outside development a hashed name answers with `Cache-Control: public, max-age=31536000, immutable`. A hashed name the bundle no longer holds is 404. The output's plain name answers `no-cache` whatever `static_max_age` says.
+* `pub fn config::bundle_file<'a>(route: &str, url: &'a str) -> Option<&'a str>`: the application file `url` names under the bundle served at `route`, `src/ui/wall.css` for `/static/js/app/src/ui/wall.css`, without its query or fragment. `None` outside the bundle.
+* `pub fn config::bundle_url(route: &str, file: &str) -> String`: the URL the bundle served at `route` answers `file` at.
 * `pub fn config::is_module_extension(ext: &str) -> bool`: whether the compiler writes a module under `ext`, `js` or a framework component's own extension.
 
 ### PublicValue

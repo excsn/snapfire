@@ -296,11 +296,18 @@ From the app directory, each reported at boot under `inferred`:
 | the image policy, the font CSS and the preloads in the head | `generated/assets.json`, which `fsr build` writes from the images the components import and the fonts directory |
 | the component stylesheets in `document.styles` | the build facts' `styles`, the sheets a compiler plugin wrote beside its components, linked after the document's own; a sheet the plan names under a route's layout or page is linked on that route's documents instead |
 | the named theme sheets in `document.styles` | every `.css` the build facts list under the styles directory's `themes/`, which `fsr build` writes for the named themes, linked after the directory's own sheets in name order |
-
-The build facts are read from `dist/` or, failing that, from whichever directory a `[[static]]` root already points at, since an application that writes its own root for the browser tree keeps the bundle elsewhere: a project rendering through Tera has `js/dist`, whose component stylesheets would otherwise never reach the head. The report names the directory it read.
 | `clients.<name>.document` | `clients/<name>.openapi.json`; `clients/<name>.proto` or `clients/<name>.graphql` when only that exists |
 
+The build facts are read from `dist/` or, failing that, from whichever directory a `[[static]]` root already points at, since an application that writes its own root for the browser tree keeps the bundle elsewhere: a project rendering through Tera has `js/dist`, whose component stylesheets would otherwise never reach the head. The report names the directory it read.
+
 Anything written in the file wins over the inference. `[[static]]` entries add roots the conventions do not cover, with `dir` relative to the app directory.
+
+A `styles` list written in `[document]` is linked as written, with the component stylesheets of the build facts added after it. `fsr build` compiles a stylesheet the list links under the bundle's route and fails when the application has no such file:
+
+```toml
+[document]
+styles = ["/static/css/site.css", "/static/js/app/src/ui/wall.css"]   # the build compiles app/src/ui/wall.css
+```
 
 With no build facts in either place the host still boots and serves no bundle. The report is where to see it. A host that found the facts has these rows and one that did not has none of them:
 
