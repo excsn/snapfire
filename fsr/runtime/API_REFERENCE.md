@@ -74,6 +74,8 @@ The request pipeline of SnapFire FSR: matching, resolution, data sources, evalua
   * [`NoLoadCache`](#noloadcache)
   * [`WarmLoads`](#warmloads)
   * [`MemoryLoadCache`](#memoryloadcache)
+  * [`CachePolicy`](#cachepolicy)
+  * [`CacheScope`](#cachescope)
 * [11. Request Context](#11-request-context)
   * [`RequestCtx`](#requestctx)
   * [`Identity`](#identity)
@@ -130,6 +132,7 @@ The request pipeline of SnapFire FSR: matching, resolution, data sources, evalua
   * [`AssembleError`](#assembleerror)
   * [`ActionError`](#actionerror)
   * [`ServiceError`](#serviceerror)
+  * [`CachePolicyError`](#cachepolicyerror)
 
 ## 1. Matching
 
@@ -758,6 +761,26 @@ A `HashMap` behind a `parking_lot::Mutex`. Unbounded, no expiry. `Default`.
 * `new() -> Self`
 * `snapshot(&self) -> HashMap<String, CachedLoad>`
 
+### CachePolicy
+
+How long an answer may be reused, the tags a write drops it under and who may share it. `Debug`, `Clone`, `PartialEq`, `Eq`. Built only through `new` or `parse`, so a `stale` window always has `Shared` scope.
+
+* `pub fn new<I, S>(ttl: Duration, stale: Option<Duration>, tags: I, scope: CacheScope) -> Result<Self, CachePolicyError>` where `I: IntoIterator<Item = S>`, `S: Into<String>`: `StaleScope` when `stale` is set and `scope` is not `Shared`.
+* `pub fn parse<I, S>(ttl: &str, stale: Option<&str>, tags: I, scope: CacheScope) -> Result<Self, CachePolicyError>`: `ttl` and `stale` in the `snapfire_fsr_core::parse_duration` spelling (`30s`, `5m`, `2h`, `1d` or plain seconds), then `new`.
+* `pub fn ttl(&self) -> Duration`
+* `pub fn stale(&self) -> Option<Duration>`: the window after `ttl` in which the last answer is served while a refresh runs.
+* `pub fn tags(&self) -> &[String]`: in the order given.
+* `pub fn scope(&self) -> CacheScope`
+
+### CacheScope
+
+Who a cached answer may be served to. `Debug`, `Clone`, `Copy`, `Default`, `PartialEq`, `Eq`, `Hash`. `#[non_exhaustive]`.
+
+* `Private`, the default: an identified call neither reads nor writes the cache.
+* `Shared`: every call reads one entry, identified or not.
+* `Subject`: one entry per identity subject.
+* `pub fn as_str(&self) -> &'static str`: `private`, `shared` or `subject`.
+
 ## 11. Request Context
 
 ### RequestCtx
@@ -1290,3 +1313,11 @@ What fails a request. `Debug`, `thiserror::Error`, `#[non_exhaustive]`.
 * `pub struct ServiceError { pub kind: FailureKind, pub service: String, pub method: String, pub message: String }`
 * `Display` is ``{service}.{method} failed ({kind}): {message}``.
 * `new(kind: FailureKind, service: impl Into<String>, method: impl Into<String>, message: impl Into<String>) -> Self`
+
+### CachePolicyError
+
+Returned by `CachePolicy::new` and `CachePolicy::parse`. `Debug`, `Clone`, `PartialEq`, `Eq`, `thiserror::Error`, `#[non_exhaustive]`.
+
+* `Ttl(String)`: ``ttl `{0}` is not a duration``.
+* `Stale(String)`: ``stale `{0}` is not a duration``.
+* `StaleScope`: `stale` on a scope other than `Shared`.

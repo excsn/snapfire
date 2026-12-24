@@ -1,5 +1,6 @@
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
+use snapfire_fsr_runtime::{CachePolicy, CachePolicyError, CacheScope};
 
 pub use snapfire_fsr_core::record::{Field, Type, TypeDef, Types, Variant};
 pub use snapfire_fsr_core::TypedElement;
@@ -23,6 +24,16 @@ impl Scope {
       Self::Private => "private",
       Self::Shared => "shared",
       Self::Subject => "subject",
+    }
+  }
+}
+
+impl From<Scope> for CacheScope {
+  fn from(scope: Scope) -> Self {
+    match scope {
+      Scope::Private => CacheScope::Private,
+      Scope::Shared => CacheScope::Shared,
+      Scope::Subject => CacheScope::Subject,
     }
   }
 }
@@ -76,6 +87,11 @@ impl Freshness {
   pub fn stale(mut self, window: impl Into<String>) -> Self {
     self.stale = Some(window.into());
     self
+  }
+
+  /// The policy every cache reads, with `ttl` and `stale` parsed.
+  pub fn policy(&self) -> Result<CachePolicy, CachePolicyError> {
+    CachePolicy::parse(&self.ttl, self.stale.as_deref(), self.tags.iter().cloned(), self.scope.into())
   }
 }
 

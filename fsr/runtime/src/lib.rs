@@ -13,6 +13,7 @@ pub mod resolver;
 pub mod response;
 pub mod natives;
 pub mod paths;
+pub mod policy;
 pub mod reads;
 pub mod segments;
 pub mod services;
@@ -51,6 +52,7 @@ pub trait CallState: Clone + Send + Sync + 'static {}
 impl<T: Clone + Send + Sync + 'static> CallState for T {}
 pub use services::{ServiceCaller, ServiceError, ServiceHandle};
 pub use paths::Paths;
+pub use policy::{CachePolicy, CachePolicyError, CacheScope};
 pub use reads::{subtree_shape, Reads, Static, SubtreeReads, DOCUMENT_PROP, PATH_PROP};
 pub use store::{Contribution, Seeds, contribution_order, merge_contributions, pending_keys};
 pub use stream::{FILL_SCRIPT, fragment_html, html_stream, contributions_to_json, meta_to_json, segments_from_json, segments_to_json, wire_stream};

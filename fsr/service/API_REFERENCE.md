@@ -177,6 +177,7 @@ How long a method's answer holds. `Default`. `#[non_exhaustive]`: build one with
 * `pub fn per_subject(self) -> Self`
 * `pub fn scope(self, scope: Scope) -> Self`
 * `pub fn stale(self, window: impl Into<String>) -> Self`
+* `pub fn policy(&self) -> Result<CachePolicy, CachePolicyError>`: the `snapfire_fsr_runtime::CachePolicy` the data cache reads, through `CachePolicy::parse`. `CachePolicyError::StaleScope` when `stale` is set on a scope other than `Shared`.
 
 ### `Scope`
 
@@ -186,6 +187,7 @@ Who a cached answer may be served to. `Copy`, `Default`. `#[non_exhaustive]`.
 * `Shared`: every call reads one entry, identified or not.
 * `Subject`: one entry per identity subject. Anonymous calls share one more.
 * `pub fn as_str(&self) -> &'static str`
+* `impl From<Scope> for snapfire_fsr_runtime::CacheScope`: the variant of the same name.
 
 ### `Service`
 
@@ -876,9 +878,7 @@ How the registry maps them onto `FailureKind`:
 
 Returned by `DataCache::from_contract` and `ServicesBuilder::try_build`. `Debug`, `std::error::Error`. `#[non_exhaustive]`.
 
-* `Ttl { method: String, ttl: String }`: ``{method}: cache.ttl `{ttl}` is not a duration``.
-* `Stale { method: String, stale: String }`: ``{method}: cache.stale `{stale}` is not a duration``.
-* `StaleScope { method: String }`: `stale` on a scope other than `Shared`.
+* `Policy { method: String, error: CachePolicyError }`: ``{method}: cache.{error}``. The method's `Freshness::policy` refused it.
 * `Build { method: String, error: String }`: `fibre_cache` refused the policy.
 
 ### `ImportError`

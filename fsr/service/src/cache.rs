@@ -11,28 +11,23 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
 
 use fibre_cache::{AsyncCache, CacheBuilder};
 use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
 use parking_lot::RwLock;
 use snapfire_fsr_core::{CanonicalKey, Value, ValueMap};
-use snapfire_fsr_runtime::{FailureKind, ServiceError};
+use snapfire_fsr_runtime::{CachePolicy, CachePolicyError, CacheScope, FailureKind, ServiceError};
 
 use crate::call::Call;
-use crate::contract::{Contract, Freshness, Scope};
+use crate::contract::{Contract, Freshness};
 use crate::interceptor::{Chain, Interceptor, Next};
 
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum DataCacheError {
-  #[error("{method}: cache.ttl `{ttl}` is not a duration")]
-  Ttl { method: String, ttl: String },
-  #[error("{method}: cache.stale `{stale}` is not a duration")]
-  Stale { method: String, stale: String },
-  #[error("{method}: cache.stale needs scope = \"shared\", since a background refresh carries no identity")]
-  StaleScope { method: String },
+  #[error("{method}: cache.{error}")]
+  Policy { method: String, error: CachePolicyError },
   #[error("{method}: {error}")]
   Build { method: String, error: String },
 }
@@ -68,15 +63,15 @@ pub struct Loaded(pub Result<Value, ServiceError>);
 /// A cache is built on its first use rather than with the registry, since
 /// `fibre_cache` binds its background tasks to the runtime that is current
 /// when it is built and a host is built before any runtime runs.
-struct Policy {
+struct Cached {
   freshness: Freshness,
-  ttl: Duration,
+  policy: CachePolicy,
   path: String,
   build: Box<dyn Fn() -> Result<AsyncCache<CallKey, Loaded>, DataCacheError> + Send + Sync>,
   cache: OnceLock<Option<AsyncCache<CallKey, Loaded>>>,
 }
 
-impl Policy {
+impl Cached {
   fn cache(&self) -> Option<&AsyncCache<CallKey, Loaded>> {
     self
       .cache
@@ -113,7 +108,7 @@ impl Continuation {
 }
 
 struct Inner {
-  policies: OnceLock<HashMap<String, Arc<Policy>>>,
+  policies: OnceLock<HashMap<String, Arc<Cached>>>,
   writers: OnceLock<HashMap<String, Vec<String>>>,
   generations: RwLock<HashMap<String, u64>>,
   continuation: OnceLock<Continuation>,
@@ -151,16 +146,9 @@ impl DataCache {
           writers.insert(path.clone(), m.writes.clone());
         }
         let Some(freshness) = &m.cache else { continue };
-        let ttl = snapfire_fsr_core::parse_duration(&freshness.ttl).ok_or_else(|| DataCacheError::Ttl { method: path.clone(), ttl: freshness.ttl.clone() })?;
-        let stale = match &freshness.stale {
-          Some(text) => {
-            if freshness.scope != Scope::Shared {
-              return Err(DataCacheError::StaleScope { method: path.clone() });
-            }
-            Some(snapfire_fsr_core::parse_duration(text).ok_or_else(|| DataCacheError::Stale { method: path.clone(), stale: text.clone() })?)
-          }
-          None => None,
-        };
+        let policy = freshness.policy().map_err(|error| DataCacheError::Policy { method: path.clone(), error })?;
+        let ttl = policy.ttl();
+        let stale = policy.stale();
         let loader_of = cache.clone();
         let build_path = path.clone();
         let build = move || {
@@ -194,7 +182,7 @@ impl DataCache {
           }
           builder.build_async().map_err(|e| DataCacheError::Build { method: build_path.clone(), error: e.to_string() })
         };
-        policies.insert(path.clone(), Arc::new(Policy { freshness: freshness.clone(), ttl, path, build: Box::new(build), cache: OnceLock::new() }));
+        policies.insert(path.clone(), Arc::new(Cached { freshness: freshness.clone(), policy, path, build: Box::new(build), cache: OnceLock::new() }));
       }
     }
     let _ = cache.inner.policies.set(policies);
@@ -245,17 +233,17 @@ impl DataCache {
     }
   }
 
-  fn key_for(&self, call: &Call, policy: &Policy, subject: Option<&str>) -> CallKey {
+  fn key_for(&self, call: &Call, policy: &CachePolicy, subject: Option<&str>) -> CallKey {
     let mut key = CanonicalKey::new();
     key.push_str(&call.service).push_str(&call.method);
     match subject {
       None => key.push_u64(0),
       Some(subject) => key.push_u64(1).push_str(subject),
     };
-    key.push_u64(policy.freshness.tags.len() as u64);
+    key.push_u64(policy.tags().len() as u64);
     {
       let generations = self.inner.generations.read();
-      for tag in &policy.freshness.tags {
+      for tag in policy.tags() {
         key.push_str(tag).push_u64(generations.get(tag).copied().unwrap_or(0));
       }
     }
@@ -278,33 +266,33 @@ impl Interceptor for DataCache {
         result
       });
     }
-    let Some(policy) = self.inner.policies.get().and_then(|p| p.get(&path)).cloned() else { return next.run(call) };
-    let subject = match policy.freshness.scope {
-      Scope::Private => {
+    let Some(cached) = self.inner.policies.get().and_then(|p| p.get(&path)).cloned() else { return next.run(call) };
+    let subject = match cached.policy.scope() {
+      CacheScope::Private => {
         if call.identity.is_some() {
           return next.run(call);
         }
         None
       }
-      Scope::Shared => None,
-      Scope::Subject => call.identity.as_ref().map(|i| i.subject.clone()),
+      CacheScope::Subject => call.identity.as_ref().map(|i| i.subject.clone()),
+      _ => None,
     };
-    let key = self.key_for(&call, &policy, subject.as_deref());
+    let key = self.key_for(&call, &cached.policy, subject.as_deref());
     let inner = self.inner.clone();
     Box::pin(async move {
-      let Some(cache) = policy.cache() else { return next.run(call).await };
+      let Some(cache) = cached.cache() else { return next.run(call).await };
       if let Some(loaded) = cache.fetch(&key).await {
         if let Ok(value) = &loaded.0 {
           inner.hits.fetch_add(1, Ordering::Relaxed);
           tracing::Span::current().record("cache", "hit");
-          if policy.freshness.stale.is_some() {
+          if cached.policy.stale().is_some() {
             let _ = cache.fetch_with(&key).await;
           }
           return Ok(value.clone());
         }
       }
       inner.misses.fetch_add(1, Ordering::Relaxed);
-      if policy.freshness.stale.is_some() {
+      if cached.policy.stale().is_some() {
         let loaded = cache.fetch_with(&key).await;
         if let Ok(value) = &loaded.0 {
           tracing::Span::current().record("cache", "stale");
@@ -314,7 +302,7 @@ impl Interceptor for DataCache {
       tracing::Span::current().record("cache", "miss");
       let result = next.run(call).await;
       if let Ok(value) = &result {
-        cache.insert_with_ttl(key, Loaded(Ok(value.clone())), 1, policy.ttl).await;
+        cache.insert_with_ttl(key, Loaded(Ok(value.clone())), 1, cached.policy.ttl()).await;
       }
       result
     })
