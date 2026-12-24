@@ -122,6 +122,19 @@ fn a_body_test_names_the_path_locale_and_origin_of_its_context() {
   assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
 }
 
+/// DEFECTS 1.332.
+#[test]
+fn a_body_test_calls_a_meta_typed_metactx_with_its_data_alone_or_with_params_and_query() {
+  let Some(checker) = checker("a_body_test_calls_a_meta_typed_metactx_with_its_data_alone_or_with_params_and_query") else { return };
+  let loader = "import type { Ctx, DataOf, MetaCtx } from \"@snapfire/fsr/host\";\n\nexport async function load(ctx: Ctx<\"/\">) {\n  return { greeting: \"hello\", name: \"Drill\", path: ctx.path };\n}\n\nexport const meta = ({ data, query }: MetaCtx<DataOf<typeof load>>) => ({ title: query?.tab === \"sold\" ? \"Sold\" : data.name });\n";
+  let body = "import { load, meta } from \"@routes/page.loader\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"the title is the tool's name, called with data alone\", async () => {\n  const c = ctx({});\n  const data = await load(c);\n  const head = meta({ data });\n  expect(head.title).toEqual(\"Drill\");\n});\n\ntest(\"the title is the tool's name, called with params and query\", async () => {\n  const c = ctx({});\n  const data = await load(c);\n  const head = meta({ data, params: c.params, query: c.query });\n  expect(head.title).toEqual(\"Drill\");\n});\n";
+  let root = project("typed-meta-call", &[("routes/page.loader.ts", loader), ("tests/page.test.ts", body)]);
+  let app = root.join("app");
+  let typecheck = Typecheck::beside(&app).checker(Some(checker));
+  let summary = snapfire_fsr_cli::test::run(&app, &Options::beside(&app), &typecheck, None).unwrap_or_else(|e| panic!("{e}"));
+  assert_eq!((summary.passed, summary.failed), (2, 0), "{summary}");
+}
+
 /// DEFECTS 1.319: a module the import map names by a path, in the vendor tree and not in the vendor manifest, is typed from the declaration beside its file.
 #[test]
 fn a_module_the_import_map_names_by_a_path_typechecks_against_the_declaration_beside_its_file() {
