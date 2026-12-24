@@ -1075,9 +1075,13 @@ impl HostBuilder {
     if let Some(contract) = app_contract {
       app = app.contract(contract);
     }
-    let (live, cache_row): (Arc<dyn NodeCache>, Option<(u64, String)>) = match (config.cache_ttl()?, &config.cache) {
-      (Some(ttl), Some(section)) => (Arc::new(FibreCache::bounded(section.capacity, ttl)), Some((section.capacity, section.ttl.clone()))),
-      _ => (Arc::new(NoCache), None),
+    let (live, live_loads, cache_row): (Arc<dyn NodeCache>, Arc<dyn LoadCache>, Option<(u64, String)>) = match (config.cache_ttl()?, &config.cache) {
+      (Some(ttl), Some(section)) => (
+        Arc::new(FibreCache::bounded(section.capacity, ttl)),
+        Arc::new(FibreLoadCache::bounded(section.capacity, ttl)),
+        Some((section.capacity, section.ttl.clone())),
+      ),
+      _ => (Arc::new(NoCache), Arc::new(NoLoadCache), None),
     };
     let locales = match &config.locales {
       Some(section) => Locales::from_section(section).map_err(|e| {
@@ -1114,12 +1118,13 @@ impl HostBuilder {
     let prerender_stale = prerendered.as_deref().is_some_and(|dir| written_by_another(dir, &build));
     // Development renders live, so its loads and renders come from the sources rather than the directory's memo.
     let memo_from_dir = !prerender_stale && !config.dev();
-    let warm = Arc::new(WarmLoads::new(
+    let warm = Arc::new(WarmLoads::with_live(
       prerendered
         .as_ref()
         .filter(|_| memo_from_dir)
         .map(|dir| warm_from_file(&dir.join(LOADS_FILE)))
         .unwrap_or_default(),
+      live_loads,
     ));
     let warmed_count = warm.len();
     app = app.loads(warm.clone());

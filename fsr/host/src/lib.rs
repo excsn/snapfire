@@ -88,8 +88,8 @@ use snapfire_fsr_ir::HandlerRef;
 use snapfire_fsr_plan::{Child as PlanChild, Manifest, Node as PlanFileNode, RouteEntry, RowOwner, renumber};
 use snapfire_fsr_runtime::ActionHandler;
 use snapfire_fsr_runtime::{
-  ActionError, Address, AssembleError, CsrfHandle, DataSource, Evaluator, FibreCache, Head, Identity, LoadError, Locale,
-  CacheEntry, Chunk, IslandEvent, Matcher, Metadata, NoCache, NodeCache, Origin, RequestCtx, Resolver, SessionCell, WarmLoads, WarmRenders, assemble_shared, assemble_under_shared, html_stream,
+  ActionError, Address, AssembleError, CsrfHandle, DataSource, Evaluator, FibreCache, FibreLoadCache, Head, Identity, LoadCache, LoadError, Locale,
+  CacheEntry, Chunk, IslandEvent, Matcher, Metadata, NoCache, NoLoadCache, NodeCache, Origin, RequestCtx, Resolver, SessionCell, WarmLoads, WarmRenders, assemble_shared, assemble_under_shared, html_stream,
   parse_query, wire_stream,
 };
 use snapfire_fsr_service::{

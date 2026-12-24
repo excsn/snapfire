@@ -614,7 +614,14 @@ impl Session {
         let loaded = source.load(ctx).await;
         tracing::Span::current().record("fibre.outcome", if loaded.is_ok() { "ok" } else { "failed" });
         if let (Some(key), Ok(data)) = (&memo, &loaded) {
-          runtime.loads.put(key.clone(), crate::cache::CachedLoad::new(data.clone(), ctx.taints.held_in(data))).await;
+          let keep = runtime.load_keyer.keep(source_id);
+          if keep != crate::data::Keep::Never {
+            let load = crate::cache::CachedLoad::new(data.clone(), ctx.taints.held_in(data));
+            match keep {
+              crate::data::Keep::For(ttl) => runtime.loads.put_for(key.clone(), load, ttl).await,
+              _ => runtime.loads.put(key.clone(), load).await,
+            }
+          }
         }
         Ok::<_, AssembleError>((node_id, loaded))
       };

@@ -418,7 +418,8 @@ The bundle's own facts, read from `dist/.snapfire-build.json`.
 `[cache]`. Absent, nothing is cached.
 
 * `pub struct config::CacheSection { pub capacity: u64, pub ttl: String, pub data: Option<DataCacheSection> }`.
-* `capacity` (default 1000) and `ttl` (default `1m`). When the section is present, `build` installs `FibreCache::bounded(capacity, ttl)` on the app.
+* `capacity` (default 1000) and `ttl` (default `1m`). When the section is present, `build` installs `FibreCache::bounded(capacity, ttl)` on the app as the render memo and `FibreLoadCache::bounded(capacity, ttl)` behind the warmed loads as the load memo.
+* A request keeps a load of a `warmable` source unless the loader calls a method the data cache does not answer or a native module. The entry lives for the shortest `ttl` of the cached methods it calls, at most `ttl`. A write to one of their tags is a miss. A reload builds a new load memo and a prerender empties it.
 * `data`: present and not `enabled = false`, `build` installs the service layer's `DataCache` over every method whose contract declares `cache`. Absent, no method is cached.
 * `pub fn data_cache(&self) -> Option<&DataCacheSection>`: `data` when it turns the data cache on.
 

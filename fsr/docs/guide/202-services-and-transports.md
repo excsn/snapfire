@@ -53,6 +53,10 @@ enabled = true
 
 The section needs at least one key, so an empty `[cache.data]` is refused at boot. The report lists every cached method with its policy, `cached github.getRepo ttl 24h shared, stale 7d`. A call's trace span says `cache: hit` or `cache: miss`. A failure is never cached and a failed refresh keeps the last answer. So a backend that goes down keeps serving what it said last until the stale window ends.
 
+A policy can name `tags`. A method that names a tag in `writes` drops every answer cached under it once its call succeeds. `Host::invalidate_tags` drops them from Rust.
+
+With `[cache]` on as well, loaders are memoized too. A loader that reads nothing of the request and calls only cached methods runs once and the next request in the same locale is answered without running it. One that reads the identity is kept for anonymous visitors only. The entry lives for the shortest `ttl` among the methods it calls. A write to one of their tags makes the next request run the loader again. A loader that reads the request, calls a method with no `cache` policy or calls a native module runs on every request. A reload starts the memo empty.
+
 ## Fields that stay on the server
 
 A field the browser must never see is marked on the contract, by the service that owns it. An OpenAPI property says it with `x-sf-server-only`:

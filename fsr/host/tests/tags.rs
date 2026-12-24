@@ -154,3 +154,84 @@ async fn a_write_to_a_tag_makes_the_next_request_run_the_loader_that_read_under_
   assert_eq!(loader_runs(), 2, "the write moved catalog, so the loader ran again");
   assert_eq!(cache.misses(), 2, "and its call missed the data cache");
 }
+
+const LIVE_PLAN: &str = r#"(plan 2)
+(route / (node 0 routes/index/page.tsx#default (source index)))
+(route /live (node 0 routes/live/page.tsx#default (source live)))
+(source index lowered (module routes/page.loader.ts) (body (ret (obj (items (call cat list))))))
+(source live lowered (module routes/live/page.loader.ts) (body (ret (obj (n (session count)) (items (call cat recent))))))
+(action index.pay lowered (module routes/actions.ts) (body (ret (call ledger pay))))
+"#;
+const LIVE_CONTRACT: &str = r#"{ "services": {
+  "cat": { "methods": {
+    "list": { "params": [], "returns": { "list": "str" }, "cache": { "ttl": "5m", "scope": "shared", "tags": ["catalog"] } },
+    "recent": { "params": [], "returns": { "list": "str" } } } },
+  "ledger": { "methods": { "pay": { "params": [], "returns": "str", "writes": ["catalog"] } } } } }"#;
+
+fn live_app() -> PathBuf {
+  let dir = dir("live");
+  write_plan(&dir, &snapfire_fsr_plan::Manifest::from_text(LIVE_PLAN).unwrap());
+  std::fs::write(dir.join("generated/contracts/app.json"), LIVE_CONTRACT).unwrap();
+  std::fs::write(
+    dir.join("fsr.common.toml"),
+    "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"app-key\"\n\n[cache]\ncapacity = 100\nttl = \"1m\"\n\n[cache.data]\ncapacity = 50\n",
+  )
+  .unwrap();
+  dir
+}
+
+#[tokio::test]
+async fn under_cache_a_fixed_loader_runs_once_across_requests_and_again_after_its_tag_moves() {
+  let transport = Arc::new(Recording::over(
+    MockTransport::new()
+      .returns("cat.list", Value::seq(vec![Value::str("socks")]))
+      .returns("cat.recent", Value::seq(vec![Value::str("hats")]))
+      .returns("ledger.pay", Value::str("paid")),
+  ));
+  let host = Host::from(live_app().join("fsr.common.toml")).unwrap().services_over(transport.clone()).build().unwrap();
+  let services = host.services();
+  let cache = services.data_cache().unwrap();
+  let index_runs = || cache.hits() + cache.misses();
+  let render = |path: &'static str| host.render_to_string(path, RenderMode::Html, SessionCell::default());
+
+  render("/").await.unwrap();
+  render("/").await.unwrap();
+  assert_eq!(index_runs(), 1, "the second request is answered by the load memo");
+
+  host.call_action("index.pay", SessionCell::default(), Value::Null).await.unwrap();
+  render("/").await.unwrap();
+  assert_eq!(index_runs(), 2, "the write moved catalog, so the loader ran again");
+  render("/").await.unwrap();
+  assert_eq!(index_runs(), 2, "and its new answer is kept");
+
+  host.invalidate_tags(["catalog"]);
+  render("/").await.unwrap();
+  assert_eq!(index_runs(), 3, "an explicit invalidation moves the same generation");
+}
+
+#[tokio::test]
+async fn under_cache_a_dynamic_loader_runs_on_every_request() {
+  let transport = Arc::new(Recording::over(MockTransport::new().returns("cat.list", Value::seq(vec![])).returns("cat.recent", Value::seq(vec![Value::str("hats")]))));
+  let host = Host::from(live_app().join("fsr.common.toml")).unwrap().services_over(transport.clone()).build().unwrap();
+  let live_runs = || transport.calls().iter().filter(|(p, _, _)| p == "cat.recent").count();
+  for _ in 0..3 {
+    host.render_to_string("/live", RenderMode::Html, SessionCell::default()).await.unwrap();
+  }
+  assert_eq!(live_runs(), 3);
+}
+
+#[tokio::test]
+async fn under_cache_a_fixed_loader_calling_an_uncached_method_runs_on_every_request() {
+  const PLAN: &str = r#"(plan 2)
+(route / (node 0 routes/index/page.tsx#default (source index)))
+(source index lowered (module routes/page.loader.ts) (body (ret (obj (items (call cat recent))))))
+"#;
+  let dir = live_app();
+  write_plan(&dir, &snapfire_fsr_plan::Manifest::from_text(PLAN).unwrap());
+  let transport = Arc::new(Recording::over(MockTransport::new().returns("cat.recent", Value::seq(vec![Value::str("hats")]))));
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport.clone()).build().unwrap();
+  for _ in 0..2 {
+    host.render_to_string("/", RenderMode::Html, SessionCell::default()).await.unwrap();
+  }
+  assert_eq!(transport.calls().len(), 2, "an answer the contract does not let anyone keep is not kept by the load memo either");
+}

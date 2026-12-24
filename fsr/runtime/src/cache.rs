@@ -288,6 +288,15 @@ mod tests {
 pub trait LoadCache: Send + Sync {
   fn get(&self, key: &str) -> BoxFuture<'_, Option<CachedLoad>>;
   fn put(&self, key: String, load: CachedLoad) -> BoxFuture<'_, ()>;
+
+  /// `put`, gone after `ttl` when that is shorter than the memo's own lifetime. A memo with no expiry keeps it as `put` does.
+  fn put_for(&self, key: String, load: CachedLoad, ttl: Duration) -> BoxFuture<'_, ()> {
+    let _ = ttl;
+    self.put(key, load)
+  }
+
+  /// Drops every entry a request wrote.
+  fn clear(&self) {}
 }
 
 /// A load's data with the values marked server only that it holds, each with its reason. A hit marks them again for the request it answers, so a cached answer is refused wherever the load that made it would have been.
@@ -316,26 +325,35 @@ impl LoadCache for NoLoadCache {
   }
 }
 
-/// What a build warmed. A request never writes to it, so a source the build
-/// did not reach costs a load per request and nothing grows unbounded; a
-/// rebuild is what refreshes it, the same contract a prerendered document
-/// keeps. `replace` is that rebuild: a warm pass swaps the whole map in
-/// before it renders anything, so a document is never written from the
-/// generation before it.
-#[derive(Default)]
+/// What a build warmed, in front of the memo requests write. A request never
+/// writes the warmed entries; a rebuild is what refreshes them, the same
+/// contract a prerendered document keeps. `replace` is that rebuild: a warm
+/// pass swaps the whole map in before it renders anything, so a document is
+/// never written from the generation before it. It empties `live` too.
 pub struct WarmLoads {
   entries: parking_lot::RwLock<HashMap<String, Data>>,
+  live: Arc<dyn LoadCache>,
+}
+
+impl Default for WarmLoads {
+  fn default() -> Self {
+    Self::new(HashMap::new())
+  }
 }
 
 impl WarmLoads {
+  /// Over `NoLoadCache`, so a request keeps nothing.
   pub fn new(entries: HashMap<String, Data>) -> Self {
-    Self {
-      entries: parking_lot::RwLock::new(entries),
-    }
+    Self::with_live(entries, Arc::new(NoLoadCache))
+  }
+
+  pub fn with_live(entries: HashMap<String, Data>, live: Arc<dyn LoadCache>) -> Self {
+    Self { entries: parking_lot::RwLock::new(entries), live }
   }
 
   pub fn replace(&self, entries: HashMap<String, Data>) {
     *self.entries.write() = entries;
+    self.live.clear();
   }
 
   pub fn len(&self) -> usize {
@@ -349,11 +367,22 @@ impl WarmLoads {
 
 impl LoadCache for WarmLoads {
   fn get(&self, key: &str) -> BoxFuture<'_, Option<CachedLoad>> {
-    Box::pin(ready(self.entries.read().get(key).cloned().map(|data| CachedLoad::new(data, Vec::new()))))
+    if let Some(data) = self.entries.read().get(key).cloned() {
+      return Box::pin(ready(Some(CachedLoad::new(data, Vec::new()))));
+    }
+    self.live.get(key)
   }
 
-  fn put(&self, _key: String, _load: CachedLoad) -> BoxFuture<'_, ()> {
-    Box::pin(ready(()))
+  fn put(&self, key: String, load: CachedLoad) -> BoxFuture<'_, ()> {
+    self.live.put(key, load)
+  }
+
+  fn put_for(&self, key: String, load: CachedLoad, ttl: Duration) -> BoxFuture<'_, ()> {
+    self.live.put_for(key, load, ttl)
+  }
+
+  fn clear(&self) {
+    self.live.clear();
   }
 }
 
@@ -462,5 +491,55 @@ impl LoadCache for MemoryLoadCache {
   fn put(&self, key: String, load: CachedLoad) -> BoxFuture<'_, ()> {
     self.entries.lock().insert(key, load);
     Box::pin(ready(()))
+  }
+
+  fn clear(&self) {
+    self.entries.lock().clear();
+  }
+}
+
+/// `fibre_cache`-backed load memo: sharded, TinyLFU-bounded, every entry gone
+/// after `ttl` or the shorter lifetime `put_for` names.
+pub struct FibreLoadCache {
+  cache: fibre_cache::Cache<String, CachedLoad>,
+  ttl: Duration,
+}
+
+impl FibreLoadCache {
+  /// The same shards, maintenance and timer tick as `FibreCache::bounded`,
+  /// with the janitor on that tick too, so a read stops answering an entry
+  /// within a hundredth of `ttl` of its deadline.
+  pub fn bounded(capacity: u64, ttl: Duration) -> Self {
+    let cache = fibre_cache::CacheBuilder::default()
+      .capacity(capacity)
+      .time_to_live(ttl)
+      .timer_tick_duration(timer_tick(ttl))
+      .janitor_tick_interval(timer_tick(ttl))
+      .maintenance_chance(MAINTENANCE_EVERY_INSERT)
+      .shards(SHARDS)
+      .build()
+      .expect("fibre_cache build");
+    Self { cache, ttl }
+  }
+}
+
+impl LoadCache for FibreLoadCache {
+  fn get(&self, key: &str) -> BoxFuture<'_, Option<CachedLoad>> {
+    let hit = self.cache.fetch(key).map(|arc| (*arc).clone());
+    Box::pin(ready(hit))
+  }
+
+  fn put(&self, key: String, load: CachedLoad) -> BoxFuture<'_, ()> {
+    self.cache.insert(key, load, 1);
+    Box::pin(ready(()))
+  }
+
+  fn put_for(&self, key: String, load: CachedLoad, ttl: Duration) -> BoxFuture<'_, ()> {
+    self.cache.insert_with_ttl(key, load, 1, ttl.min(self.ttl));
+    Box::pin(ready(()))
+  }
+
+  fn clear(&self) {
+    self.cache.clear();
   }
 }

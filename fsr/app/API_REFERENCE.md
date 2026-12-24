@@ -152,6 +152,7 @@ Rendering:
 * `pub fn cache(self, cache: Arc<dyn NodeCache>) -> Self`
 * `pub fn loads(self, loads: Arc<dyn LoadCache>) -> Self`: where a `warmable` source's load is kept. Without one nothing is memoized.
 * A `warmable` source's load key is its id and locale, plus `|anon` when it reads the identity or calls a cached method whose scope is not `shared`, plus the fingerprint of the current generations of every tag its cached service calls read under, found through the module constants it reaches. A write to one of those tags is a miss.
+* `LoadKeyer::keep` for such a source is `Keep::Never` when it calls a method the services' data cache does not answer or a native module, else `Keep::For` the shortest `ttl` of its cached calls, else `Keep::Memo`.
 * `pub fn slot_order(self, slot_order: Vec<String>) -> Self`: the slot names that settle a store key two parallel slots both seed, the later winning. `[store] slot_order` in the configuration.
 
 Services, contract and the body environment:

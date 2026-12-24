@@ -1602,23 +1602,35 @@ fn reads_param(body: &snapfire_fsr_ir::Body) -> bool {
   found
 }
 
-/// What a source's service calls tie its load to: the tags of the cached
-/// methods it calls and whether one of them answers an identified call for
-/// itself. Read from the body and the module constants it reaches, every
-/// branch counted.
-#[derive(Default)]
+/// What a source's calls tie its load to: the tags of the cached methods it
+/// calls, whether one of them answers an identified call for itself and how
+/// long a request may keep the load. A call to a method the data cache does
+/// not answer or to the application's own Rust keeps nothing; otherwise the
+/// shortest `ttl` of its cached calls bounds the entry. Read from the body and
+/// the module constants it reaches, every branch counted.
 struct LoadReads {
   tags: Vec<String>,
   identified: bool,
+  keep: snapfire_fsr_runtime::Keep,
 }
 
 impl LoadReads {
   fn of(body: &snapfire_fsr_ir::Body, meta: Option<&snapfire_fsr_ir::Body>, consts: Option<&snapfire_fsr_ir::ast::Consts>, services: &Services) -> Self {
-    let mut reads = Self::default();
-    for (service, method) in service_calls(body, meta, consts) {
-      let Some(policy) = services.cache_policy(&service, &method) else { continue };
+    use snapfire_fsr_runtime::Keep;
+    let calls = load_calls(body, meta, consts);
+    let mut reads = Self { tags: Vec::new(), identified: false, keep: if calls.native { Keep::Never } else { Keep::Memo } };
+    for (service, method) in calls.services {
+      let Some(policy) = services.cache_policy(&service, &method) else {
+        reads.keep = Keep::Never;
+        continue;
+      };
       reads.tags.extend(policy.tags().iter().cloned());
       reads.identified |= policy.scope() != snapfire_fsr_runtime::CacheScope::Shared;
+      reads.keep = match reads.keep {
+        Keep::Memo => Keep::For(policy.ttl()),
+        Keep::For(ttl) => Keep::For(ttl.min(policy.ttl())),
+        other => other,
+      };
     }
     reads.tags.sort();
     reads.tags.dedup();
@@ -1626,22 +1638,29 @@ impl LoadReads {
   }
 
   fn is_empty(&self) -> bool {
-    self.tags.is_empty() && !self.identified
+    self.tags.is_empty() && !self.identified && self.keep == snapfire_fsr_runtime::Keep::Memo
   }
 }
 
-/// Every `service.method` a body calls, through the module constants it reaches.
-fn service_calls(body: &snapfire_fsr_ir::Body, meta: Option<&snapfire_fsr_ir::Body>, consts: Option<&snapfire_fsr_ir::ast::Consts>) -> std::collections::BTreeSet<(String, String)> {
-  fn see(e: &Expr, calls: &mut std::collections::BTreeSet<(String, String)>, reached: &mut Vec<String>) {
+#[derive(Default)]
+struct LoadCalls {
+  services: std::collections::BTreeSet<(String, String)>,
+  native: bool,
+}
+
+/// Every `service.method` a body calls and whether it calls a native module, through the module constants it reaches.
+fn load_calls(body: &snapfire_fsr_ir::Body, meta: Option<&snapfire_fsr_ir::Body>, consts: Option<&snapfire_fsr_ir::ast::Consts>) -> LoadCalls {
+  fn see(e: &Expr, calls: &mut LoadCalls, reached: &mut Vec<String>) {
     match e {
       Expr::Call { service, method, .. } => {
-        calls.insert((service.clone(), method.clone()));
+        calls.services.insert((service.clone(), method.clone()));
       }
+      Expr::NativeCall { .. } => calls.native = true,
       Expr::Const(name) => reached.push(name.clone()),
       _ => {}
     }
   }
-  let mut calls = std::collections::BTreeSet::new();
+  let mut calls = LoadCalls::default();
   let mut reached: Vec<String> = Vec::new();
   body_visit(body, &mut |e| see(e, &mut calls, &mut reached));
   if let Some(meta) = meta {
@@ -1694,6 +1713,10 @@ impl snapfire_fsr_runtime::LoadKeyer for ClassKeyer {
       key.push_str(&format!("|tags={:016x}", generations.fingerprint()));
     }
     Some(key)
+  }
+
+  fn keep(&self, source: &snapfire_fsr_core::DataSourceId) -> snapfire_fsr_runtime::Keep {
+    self.reads.get(&source.0).map_or(snapfire_fsr_runtime::Keep::Memo, |reads| reads.keep)
   }
 }
 

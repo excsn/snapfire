@@ -19,6 +19,7 @@ The request pipeline of SnapFire FSR: matching, resolution, data sources, evalua
   * [`DataSource`](#datasource)
   * [`DataSources`](#datasources)
   * [`LoadKeyer`](#loadkeyer)
+  * [`Keep`](#keep)
   * [`NoLoadKey`](#noloadkey)
 * [4. Evaluation](#4-evaluation)
   * [`Chunk`](#chunk)
@@ -74,6 +75,7 @@ The request pipeline of SnapFire FSR: matching, resolution, data sources, evalua
   * [`NoLoadCache`](#noloadcache)
   * [`WarmLoads`](#warmloads)
   * [`MemoryLoadCache`](#memoryloadcache)
+  * [`FibreLoadCache`](#fibreloadcache)
   * [`CachePolicy`](#cachepolicy)
   * [`CacheScope`](#cachescope)
   * [`Tags`](#tags)
@@ -221,7 +223,16 @@ Source id to implementation, in insertion order. `Default`.
 How much of the request a source reads. A load with a key may be answered from the `LoadCache`.
 
 * `pub trait LoadKeyer: Send + Sync { fn key(&self, source: &DataSourceId, ctx: &RequestCtx) -> Option<String>; }`: `None` means never memoize.
+* `fn keep(&self, source: &DataSourceId) -> Keep`: how long a request may keep a load it ran under a key. Default `Keep::Memo`. Asked only on a miss that loaded.
 * The key must name everything the source reads. A key that leaves something out serves one request's data to another.
+
+### Keep
+
+How long a request may keep a load it ran. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`. `#[non_exhaustive]`.
+
+* `Never`: nothing is put. The next request runs the loader again.
+* `Memo`: `LoadCache::put`.
+* `For(Duration)`: `LoadCache::put_for` with that lifetime.
 
 ### NoLoadKey
 
@@ -731,6 +742,8 @@ Memoizes a source's loaded data under the key its `LoadKeyer` composed.
 * `pub trait LoadCache: Send + Sync`
 * `fn get(&self, key: &str) -> BoxFuture<'_, Option<CachedLoad>>`
 * `fn put(&self, key: String, load: CachedLoad) -> BoxFuture<'_, ()>`
+* `fn put_for(&self, key: String, load: CachedLoad, ttl: Duration) -> BoxFuture<'_, ()>`: `put`, gone after `ttl` when that is shorter than the memo's own lifetime. Default `put`.
+* `fn clear(&self)`: drops every entry a request wrote. Default does nothing.
 * A miss puts the data with `ctx.taints.held_in(&data)`. A hit adds the entry's `taints` to the request's list before the data is used.
 
 ### CachedLoad
@@ -747,13 +760,14 @@ A load's data with the values marked server only that it holds. `Debug`, `Clone`
 
 ### WarmLoads
 
-A `LoadCache` holding what a build warmed. `Default`.
+A `LoadCache` holding what a build warmed, in front of a live one. `Default`.
 
-* `new(entries: HashMap<String, Data>) -> Self`
-* `replace(&self, entries: HashMap<String, Data>)`: swaps the whole map. The only way in.
-* `len(&self) -> usize`
+* `new(entries: HashMap<String, Data>) -> Self`: over `NoLoadCache`.
+* `with_live(entries: HashMap<String, Data>, live: Arc<dyn LoadCache>) -> Self`
+* `replace(&self, entries: HashMap<String, Data>)`: swaps the whole map and clears `live`. The only way into the warmed entries.
+* `len(&self) -> usize`: the warmed entries.
 * `is_empty(&self) -> bool`
-* `put` does nothing. `get` answers an entry with no `taints`: the host never warms a load whose data holds a marked value.
+* `get` answers a warmed entry with no `taints`, else asks `live`. The host never warms a load whose data holds a marked value. `put`, `put_for` and `clear` reach `live` alone.
 
 ### MemoryLoadCache
 
@@ -761,6 +775,15 @@ A `HashMap` behind a `parking_lot::Mutex`. Unbounded, no expiry. `Default`.
 
 * `new() -> Self`
 * `snapshot(&self) -> HashMap<String, CachedLoad>`
+* `put_for` keeps the entry as `put` does. `clear` empties it.
+
+### FibreLoadCache
+
+A `LoadCache` over `fibre_cache`: four shards, TinyLFU-bounded, every entry gone after the memo's lifetime.
+
+* `bounded(capacity: u64, ttl: Duration) -> Self`: the wheel tick and the janitor tick are a hundredth of `ttl`, between 10 ms and 1 s. A read stops answering an entry within one tick of its deadline.
+* `put_for` lives for the shorter of its `ttl` and the memo's.
+* `clear` empties it.
 
 ### CachePolicy
 

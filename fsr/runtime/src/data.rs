@@ -1,6 +1,7 @@
 use snapfire_fsr_core::ext::FailureKind;
 use std::future::Future;
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
@@ -97,6 +98,24 @@ impl DataSources {
 /// than guessing.
 pub trait LoadKeyer: Send + Sync {
   fn key(&self, source: &DataSourceId, ctx: &RequestCtx) -> Option<String>;
+
+  /// How long a request may keep a load of `source` it ran under a key.
+  fn keep(&self, source: &DataSourceId) -> Keep {
+    let _ = source;
+    Keep::Memo
+  }
+}
+
+/// How long a request may keep a load it ran. A warm pass keeps what it loads whatever this says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Keep {
+  /// Not at all: the next request runs the loader again.
+  Never,
+  /// As long as the load memo keeps anything.
+  Memo,
+  /// No longer than this, nor than the memo's own lifetime.
+  For(Duration),
 }
 
 /// Memoizes nothing, which is what a runtime built by hand gets.

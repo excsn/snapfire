@@ -860,3 +860,68 @@ fn a_load_answered_from_the_load_cache_marks_nothing_its_data_does_not_hold() {
   assert_eq!(runs.load(Ordering::Relaxed), 1);
   assert!(second.taints.is_empty(), "{:?}", second.taints.marked());
 }
+
+struct Keeping(snapfire_fsr_runtime::Keep);
+
+impl snapfire_fsr_runtime::LoadKeyer for Keeping {
+  fn key(&self, source: &DataSourceId, _ctx: &RequestCtx) -> Option<String> {
+    Some(source.0.clone())
+  }
+
+  fn keep(&self, _source: &DataSourceId) -> snapfire_fsr_runtime::Keep {
+    self.0
+  }
+}
+
+fn counting_runtime(runs: Arc<AtomicU32>, keyer: Keeping, loads: Arc<dyn snapfire_fsr_runtime::LoadCache>) -> Arc<Runtime> {
+  let mut sources = DataSources::new();
+  sources.insert_fn("account", move |_ctx: RequestCtx| {
+    runs.fetch_add(1, Ordering::Relaxed);
+    async move { Ok(ValueMap::default()) }
+  });
+  let mut evaluators = Evaluators::new();
+  evaluators.register(|m: &ModuleId| m.path == "page.tera", Arc::new(CountingEval(Arc::new(AtomicU32::new(0)))));
+  Runtime::builder().sources(sources).evaluators(evaluators).load_keyer(Arc::new(keyer)).loads(loads).build()
+}
+
+fn load_twice(rt: &Arc<Runtime>) {
+  for _ in 0..2 {
+    block_on(assemble(rt, &loading_leaf(), &RequestCtx::anonymous(Params::new()), &Node::raw(""))).unwrap();
+  }
+}
+
+#[test]
+fn a_load_its_keyer_says_never_to_keep_runs_on_every_request() {
+  let runs = Arc::new(AtomicU32::new(0));
+  let loads = Arc::new(snapfire_fsr_runtime::MemoryLoadCache::new());
+  load_twice(&counting_runtime(Arc::clone(&runs), Keeping(snapfire_fsr_runtime::Keep::Never), loads.clone()));
+  assert_eq!(runs.load(Ordering::Relaxed), 2);
+  assert!(loads.snapshot().is_empty());
+}
+
+#[test]
+fn a_load_kept_for_a_while_is_gone_once_that_while_has_passed() {
+  let runs = Arc::new(AtomicU32::new(0));
+  let loads = Arc::new(snapfire_fsr_runtime::FibreLoadCache::bounded(100, Duration::from_secs(1)));
+  let rt = counting_runtime(Arc::clone(&runs), Keeping(snapfire_fsr_runtime::Keep::For(Duration::from_millis(50))), loads);
+  load_twice(&rt);
+  assert_eq!(runs.load(Ordering::Relaxed), 1, "the second request is a hit");
+  std::thread::sleep(Duration::from_millis(200));
+  load_twice(&rt);
+  assert_eq!(runs.load(Ordering::Relaxed), 2, "the entry outlived the shorter lifetime it was put under, so it expired");
+}
+
+#[test]
+fn warm_loads_answer_a_request_from_the_live_memo_behind_them_and_a_replace_empties_it() {
+  let runs = Arc::new(AtomicU32::new(0));
+  let live = Arc::new(snapfire_fsr_runtime::MemoryLoadCache::new());
+  let warm = Arc::new(snapfire_fsr_runtime::WarmLoads::with_live(std::collections::HashMap::new(), live.clone()));
+  let rt = counting_runtime(Arc::clone(&runs), Keeping(snapfire_fsr_runtime::Keep::Memo), warm.clone());
+  load_twice(&rt);
+  assert_eq!(runs.load(Ordering::Relaxed), 1, "the request wrote the live memo behind the warmed entries");
+  assert_eq!(live.snapshot().len(), 1);
+  warm.replace(std::collections::HashMap::new());
+  assert!(live.snapshot().is_empty(), "a rebuild drops every live entry");
+  load_twice(&rt);
+  assert_eq!(runs.load(Ordering::Relaxed), 2);
+}
