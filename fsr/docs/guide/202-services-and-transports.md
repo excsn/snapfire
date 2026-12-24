@@ -55,7 +55,19 @@ The section needs at least one key, so an empty `[cache.data]` is refused at boo
 
 A policy can name `tags`. A method that names a tag in `writes` drops every answer cached under it once its call succeeds. `Host::invalidate_tags` drops them from Rust.
 
-With `[cache]` on as well, loaders are memoized too. A loader that reads nothing of the request and calls only cached methods runs once and the next request in the same locale is answered without running it. One that reads the identity is kept for anonymous visitors only. The entry lives for the shortest `ttl` among the methods it calls. A write to one of their tags makes the next request run the loader again. A loader that reads the request, calls a method with no `cache` policy or calls a native module runs on every request. A reload starts the memo empty.
+With `[cache]` on as well, loaders are memoized too. A loader runs once and the next request in the same locale that agrees on what the loader reads is answered without running it. What it reads is found in its body, its `meta` and every module constant and helper they reach.
+
+A loader may read these and still be memoized, with a memo entry per value:
+
+- a query key such as `ctx.query.q` or the whole query
+- a route parameter or all of them
+- the path, the document's path, the host and an intercepted navigation's address
+- the identity, which keeps the entry for anonymous visitors only
+- a call to a cached method
+
+So a search loader reading `q` runs once per distinct `q`. A query key it does not read changes nothing. The entry lives for the shortest `ttl` among the methods it calls. A write to one of their tags makes the next request run the loader again.
+
+A loader that reads the session, a store key, the clock (`Date.now()`) or randomness (`crypto.randomUUID()`) runs on every request. So does one that calls a method whose contract names `writes`, a native module or an extension it cannot see into. A loader that calls a method with no `cache` policy runs on every request too. A reload starts the memo empty.
 
 ## Fields that stay on the server
 

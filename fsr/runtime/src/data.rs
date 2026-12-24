@@ -89,9 +89,10 @@ impl DataSources {
 }
 
 /// How much of the request a source reads, so a load may be answered from a
-/// memo shared across requests that agree on exactly that much. `None` is
-/// "never memoize": the source reads params, the query, the session or the
-/// clock and no two requests can be assumed to agree.
+/// memo shared across requests that agree on exactly that much. A key carries
+/// the value of every request part the source reads. `None` is "never
+/// memoize": the source reads something no key can carry, such as the session
+/// or the clock.
 ///
 /// The key must be complete. A source keyed without something it reads
 /// serves one request's data to another, so a keyer widens to `None` rather

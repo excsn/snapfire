@@ -224,7 +224,7 @@ How much of the request a source reads. A load with a key may be answered from t
 
 * `pub trait LoadKeyer: Send + Sync { fn key(&self, source: &DataSourceId, ctx: &RequestCtx) -> Option<String>; }`: `None` means never memoize.
 * `fn keep(&self, source: &DataSourceId) -> Keep`: how long a request may keep a load it ran under a key. Default `Keep::Memo`. Asked only on a miss that loaded.
-* The key must name everything the source reads. A key that leaves something out serves one request's data to another.
+* The key must carry the value of every request part the source reads, such as a query key or a route parameter. A key that leaves one out serves one request's data to another.
 
 ### Keep
 

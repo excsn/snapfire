@@ -672,3 +672,18 @@ fn a_native_call_that_no_longer_fits_the_linked_method_refuses_to_start_naming_w
   let why = refused("(native-sync text flush)");
   assert!(why.contains("text.flush") && why.contains("async"), "{why}");
 }
+
+const THROUGH_CONST: &str = r#"(plan 7)
+(route /search (node 0 routes/search/page.tsx#default (source search)))
+(route /fixed (node 0 routes/fixed/page.tsx#default (source fixed)))
+(source search lowered (module routes/search/page.loader.ts) (body (ret (obj (q (const src/search.ts#TERM))))))
+(source fixed lowered (module routes/fixed/page.loader.ts) (body (ret (obj (n 1)))))
+(const src/search.ts#TERM (query q))
+"#;
+
+#[test]
+fn a_loader_reading_the_query_through_a_module_constant_is_neither_warmed_nor_prerendered() {
+  let app = App::from_manifest(THROUGH_CONST).unwrap().build().unwrap();
+  assert_eq!(app.report.prerenderable, vec!["/fixed".to_owned()], "{}", app.report);
+  assert_eq!(app.report.warmable, vec!["fixed".to_owned()], "{}", app.report);
+}

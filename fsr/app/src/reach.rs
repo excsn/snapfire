@@ -1,0 +1,423 @@
+//! What a lowered body reads: the request parts by name, the identity and the
+//! session, the clock and randomness, store keys, service calls and the calls
+//! it cannot see into. Module constants and the helpers they hold are
+//! followed. A loader's memo key and a function memo's are read from it.
+
+use std::collections::{BTreeSet, HashSet};
+
+use snapfire_fsr_ir::ast::Consts;
+use snapfire_fsr_ir::{body_visit, Body, Expr, Extensions, Reach, Stmt};
+use snapfire_fsr_runtime::{RequestCtx, Static};
+use snapfire_fsr_service::Contract;
+
+/// What a walk looks a body's names up in. Each part left out reads as empty.
+#[derive(Clone, Copy, Default)]
+pub struct Within<'a> {
+  consts: Option<&'a Consts>,
+  contract: Option<&'a Contract>,
+  extensions: Option<&'a Extensions>,
+  bearer: &'a [String],
+}
+
+impl<'a> Within<'a> {
+  pub fn new() -> Self {
+    Self::default()
+  }
+
+  /// The module constants a `const` read is followed into.
+  pub fn consts(mut self, consts: &'a Consts) -> Self {
+    self.consts = Some(consts);
+    self
+  }
+
+  /// The contract that says which methods write tags.
+  pub fn contract(mut self, contract: &'a Contract) -> Self {
+    self.contract = Some(contract);
+    self
+  }
+
+  /// The extensions an `ext` call is answered by, the standard library included.
+  pub fn extensions(mut self, extensions: &'a Extensions) -> Self {
+    self.extensions = Some(extensions);
+    self
+  }
+
+  /// The services whose calls carry the session's token.
+  pub fn bearer(mut self, services: &'a [String]) -> Self {
+    self.bearer = services;
+    self
+  }
+}
+
+/// One thing a body reads.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum Read {
+  Query(String),
+  QueryAll,
+  Param(String),
+  ParamsAll,
+  Path,
+  /// The path of the page the document shows, the path matched outside an intercept.
+  Document,
+  Host,
+  /// An intercepted navigation's own request.
+  Address,
+  /// `identity` and the path read under it: `subject`, `claims` and what is below.
+  Identity(Vec<String>),
+  Session(String),
+  SessionWrite,
+  /// `now`, `Date.now()`, `performance.now()` and `Temporal.Now`.
+  Clock,
+  /// `crypto.random`, `crypto.randomUUID()` and `id.new`.
+  Random,
+  Store(String),
+  Call(Call),
+  Native { module: String, method: String },
+  /// A standard member that reads the machine it runs on, such as `file.read` or `system.env`.
+  Machine { module: String, name: String },
+  /// An application extension, `module.name`, registered past render reach or not registered.
+  Extension(String),
+  /// A loader's input. A `meta` body's input is its loader's data, which is not a read.
+  Input,
+}
+
+/// A `service.method` a body calls.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub struct Call {
+  pub service: String,
+  pub method: String,
+  /// The contract names tags the method drops.
+  pub writes: bool,
+  /// The service carries the session's token.
+  pub bearer: bool,
+}
+
+impl Call {
+  pub fn new(service: impl Into<String>, method: impl Into<String>) -> Self {
+    Self { service: service.into(), method: method.into(), writes: false, bearer: false }
+  }
+
+  pub fn writes(mut self, writes: bool) -> Self {
+    self.writes = writes;
+    self
+  }
+
+  pub fn bearer(mut self, bearer: bool) -> Self {
+    self.bearer = bearer;
+    self
+  }
+}
+
+/// A request part a memo key carries the value of.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum Part {
+  Query(String),
+  QueryAll,
+  Param(String),
+  ParamsAll,
+  Path,
+  Document,
+  Host,
+  Address,
+}
+
+/// Whether a body can be memoized.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Memo {
+  Keyed(MemoKey),
+  /// The reads no key can carry, in `Read` order.
+  Refused(Vec<Read>),
+}
+
+/// The request parts a memoized body's key carries.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MemoKey {
+  parts: Vec<Part>,
+  anonymous: bool,
+}
+
+impl MemoKey {
+  pub fn parts(&self) -> &[Part] {
+    &self.parts
+  }
+
+  /// The key carries a value of the request, so a load for nobody in particular does not answer it.
+  pub fn reads_request(&self) -> bool {
+    !self.parts.is_empty()
+  }
+
+  /// The body reads the identity, so only a request with none is keyed.
+  pub fn anonymous(&self) -> bool {
+    self.anonymous
+  }
+
+  /// The same key, for an anonymous request only.
+  pub fn for_anonymous(mut self) -> Self {
+    self.anonymous = true;
+    self
+  }
+
+  /// The parts' values in `ctx`, each length-prefixed, `|anon` first for an anonymous-only key. `None` for an anonymous-only key and a request with an identity.
+  pub fn of(&self, ctx: &RequestCtx) -> Option<String> {
+    if self.anonymous && ctx.session.identity().is_some() {
+      return None;
+    }
+    let mut key = String::new();
+    if self.anonymous {
+      key.push_str("|anon");
+    }
+    for part in &self.parts {
+      match part {
+        Part::Query(name) => {
+          key.push_str("|q.");
+          key.push_str(name);
+          value(&mut key, ctx.query.get(name).map(String::as_str));
+        }
+        Part::QueryAll => {
+          key.push_str("|q*");
+          pairs(&mut key, &ctx.query);
+        }
+        Part::Param(name) => {
+          key.push_str("|p.");
+          key.push_str(name);
+          value(&mut key, ctx.params.get(name).map(String::as_str));
+        }
+        Part::ParamsAll => {
+          key.push_str("|p*");
+          pairs(&mut key, &ctx.params);
+        }
+        Part::Path => {
+          key.push_str("|path");
+          value(&mut key, Some(&ctx.path));
+        }
+        Part::Document => {
+          key.push_str("|doc");
+          value(&mut key, Some(ctx.document.as_deref().unwrap_or(&ctx.path)));
+        }
+        Part::Host => {
+          key.push_str("|host");
+          value(&mut key, ctx.host.as_deref());
+        }
+        Part::Address => {
+          key.push_str("|addr");
+          match &ctx.address {
+            None => value(&mut key, None),
+            Some(address) => {
+              value(&mut key, Some(&address.path));
+              pairs(&mut key, &address.params);
+              pairs(&mut key, &address.query);
+            }
+          }
+        }
+      }
+    }
+    Some(key)
+  }
+}
+
+fn value(key: &mut String, value: Option<&str>) {
+  match value {
+    None => key.push_str("=-"),
+    Some(value) => {
+      key.push_str(&format!("={}:", value.len()));
+      key.push_str(value);
+    }
+  }
+}
+
+fn pairs(key: &mut String, params: &snapfire_fsr_core::Params) {
+  let mut sorted: Vec<(&String, &String)> = params.iter().collect();
+  sorted.sort();
+  key.push_str(&format!("={}", sorted.len()));
+  for (name, v) in sorted {
+    key.push_str(&format!(":{}:", name.len()));
+    key.push_str(name);
+    value(key, Some(v));
+  }
+}
+
+const CLOCK: [(&str, &str); 3] = [("time", "now"), ("time", "monotonic"), ("temporal", "now")];
+const RANDOM: [(&str, &str); 3] = [("crypto", "random"), ("crypto", "uuid"), ("id", "new")];
+
+/// Everything a body reads, its `meta` and the module constants either reaches included.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct BodyReach {
+  reads: BTreeSet<Read>,
+}
+
+impl BodyReach {
+  pub fn of(body: &Body, meta: Option<&Body>, within: &Within<'_>) -> Self {
+    let mut walk = Walk { within, reads: BTreeSet::new(), reached: Vec::new(), seen: HashSet::new() };
+    walk.body(body, true);
+    if let Some(meta) = meta {
+      walk.body(meta, false);
+    }
+    Self { reads: walk.reads }
+  }
+
+  /// Every read, in `Read` order.
+  pub fn reads(&self) -> impl Iterator<Item = &Read> {
+    self.reads.iter()
+  }
+
+  /// Every service call, by service and method.
+  pub fn calls(&self) -> impl Iterator<Item = &Call> {
+    self.reads.iter().filter_map(|read| match read {
+      Read::Call(call) => Some(call),
+      _ => None,
+    })
+  }
+
+  /// `Fixed` when a prerender can answer the body: a route parameter, the path
+  /// and the calls it cannot see into count as nothing. `Anonymous` when the
+  /// identity and calls through a bearer service are its only other reads.
+  /// `Dynamic` otherwise.
+  pub fn class(&self) -> Static {
+    self.reads.iter().fold(Static::Fixed, |class, read| {
+      class.max(match read {
+        Read::Param(_) | Read::Path | Read::Document | Read::Native { .. } | Read::Extension(_) => Static::Fixed,
+        Read::Call(call) => if call.bearer { Static::Anonymous } else { Static::Fixed },
+        Read::Identity(_) => Static::Anonymous,
+        _ => Static::Dynamic,
+      })
+    })
+  }
+
+  /// `Refused` naming the session, a store key, the clock, randomness, the
+  /// input, a call to a method that writes and every call it cannot see into.
+  /// `Keyed` otherwise, by every request part it reads and for an anonymous
+  /// request alone when it reads the identity or calls a bearer service.
+  pub fn memo(&self) -> Memo {
+    let refused: Vec<Read> = self
+      .reads
+      .iter()
+      .filter(|read| match read {
+        Read::Session(_) | Read::SessionWrite | Read::Clock | Read::Random | Read::Store(_) | Read::Native { .. } | Read::Machine { .. } | Read::Extension(_) | Read::Input => true,
+        Read::Call(call) => call.writes,
+        _ => false,
+      })
+      .cloned()
+      .collect();
+    if !refused.is_empty() {
+      return Memo::Refused(refused);
+    }
+    let parts = self
+      .reads
+      .iter()
+      .filter_map(|read| match read {
+        Read::Query(name) => Some(Part::Query(name.clone())),
+        Read::QueryAll => Some(Part::QueryAll),
+        Read::Param(name) => Some(Part::Param(name.clone())),
+        Read::ParamsAll => Some(Part::ParamsAll),
+        Read::Path => Some(Part::Path),
+        Read::Document => Some(Part::Document),
+        Read::Host => Some(Part::Host),
+        Read::Address => Some(Part::Address),
+        _ => None,
+      })
+      .collect();
+    let anonymous = self.reads.iter().any(|read| matches!(read, Read::Identity(_)) || matches!(read, Read::Call(call) if call.bearer));
+    Memo::Keyed(MemoKey { parts, anonymous })
+  }
+}
+
+struct Walk<'w, 'a> {
+  within: &'w Within<'a>,
+  reads: BTreeSet<Read>,
+  reached: Vec<String>,
+  seen: HashSet<String>,
+}
+
+impl Walk<'_, '_> {
+  fn body(&mut self, body: &Body, input_is_request: bool) {
+    let mut found = Vec::new();
+    if writes_session(body) {
+      found.push(Read::SessionWrite);
+    }
+    body_visit(body, &mut |e| see(e, self.within, input_is_request, &mut found, &mut self.reached));
+    self.reads.extend(found);
+    while let Some(name) = self.reached.pop() {
+      if !self.seen.insert(name.clone()) {
+        continue;
+      }
+      let Some(expr) = self.within.consts.and_then(|consts| consts.get(&name)) else { continue };
+      let mut found = Vec::new();
+      let mut reached = Vec::new();
+      expr.visit(&mut |e| see(e, self.within, input_is_request, &mut found, &mut reached));
+      self.reads.extend(found);
+      self.reached.append(&mut reached);
+    }
+  }
+}
+
+fn see(e: &Expr, within: &Within<'_>, input_is_request: bool, found: &mut Vec<Read>, reached: &mut Vec<String>) {
+  let read = match e {
+    Expr::Query(name) => Read::Query(name.clone()),
+    Expr::QueryAll => Read::QueryAll,
+    Expr::Param(name) => Read::Param(name.clone()),
+    Expr::ParamsAll => Read::ParamsAll,
+    Expr::Path => Read::Path,
+    Expr::Document => Read::Document,
+    Expr::Host => Read::Host,
+    Expr::Address => Read::Address,
+    Expr::Identity(path) => Read::Identity(path.clone()),
+    Expr::Session(key) => Read::Session(key.clone()),
+    Expr::Store(key) => Read::Store(key.clone()),
+    Expr::Now => Read::Clock,
+    Expr::Input if input_is_request => Read::Input,
+    Expr::Call { service, method, .. } => Read::Call(Call {
+      service: service.clone(),
+      method: method.clone(),
+      writes: within.contract.and_then(|contract| contract.method(service, method)).is_some_and(|m| !m.writes.is_empty()),
+      bearer: within.bearer.contains(service),
+    }),
+    Expr::NativeCall { module, method, .. } => Read::Native { module: module.clone(), method: method.clone() },
+    Expr::Ext { module, name, .. } => match ext_read(module, name, within) {
+      Some(read) => read,
+      None => return,
+    },
+    Expr::Const(name) => {
+      reached.push(name.clone());
+      return;
+    }
+    Expr::Block(body) if writes_session(body) => Read::SessionWrite,
+    _ => return,
+  };
+  found.push(read);
+}
+
+/// An `ext` call's read: a standard member by its table, an application's by the reach it was registered with.
+fn ext_read(module: &str, name: &str, within: &Within<'_>) -> Option<Read> {
+  let full = format!("{module}.{name}");
+  let standard = snapfire_fsr_ir::standard_reach(module, name);
+  let reach = within.extensions.and_then(|extensions| extensions.get(&full)).map(|ext| ext.reach).or(standard);
+  match reach {
+    Some(Reach::Render) => None,
+    Some(reach) if Some(reach) == standard => {
+      if !snapfire_fsr_ir::reads_request(module, name) {
+        None
+      } else if CLOCK.contains(&(module, name)) {
+        Some(Read::Clock)
+      } else if RANDOM.contains(&(module, name)) {
+        Some(Read::Random)
+      } else {
+        Some(Read::Machine { module: module.to_owned(), name: name.to_owned() })
+      }
+    }
+    _ => Some(Read::Extension(full)),
+  }
+}
+
+fn writes_session(body: &Body) -> bool {
+  body.iter().any(|stmt| match stmt {
+    Stmt::SessionSet { .. } | Stmt::SessionDelete { .. } | Stmt::SessionExtend { .. } => true,
+    Stmt::If { then, r#else, .. } => writes_session(then) || writes_session(r#else),
+    Stmt::ForOf { body, .. } => writes_session(body),
+    Stmt::While { body, step, .. } => writes_session(body) || writes_session(step),
+    Stmt::Try { body, handler, finally, .. } => writes_session(body) || handler.as_ref().is_some_and(|h| writes_session(h)) || writes_session(finally),
+    _ => false,
+  })
+}

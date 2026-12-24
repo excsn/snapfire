@@ -20,9 +20,17 @@ Binds a plan file and Rust registrations into an `App` or refuses with a `BindEr
 * [4. The Report](#4-the-report)
   * [`Owner`](#owner)
   * [`Report`](#report)
-* [5. Re-exports](#5-re-exports)
+* [5. Body Reach](#5-body-reach)
+  * [`Within`](#within)
+  * [`BodyReach`](#bodyreach)
+  * [`Read`](#read)
+  * [`Call`](#call)
+  * [`Memo`](#memo)
+  * [`MemoKey`](#memokey)
+  * [`Part`](#part)
+* [6. Re-exports](#6-re-exports)
   * [`ext`](#ext)
-* [6. Error Handling](#6-error-handling)
+* [7. Error Handling](#7-error-handling)
   * [`BindError`](#binderror)
 
 ## 1. The Application
@@ -61,7 +69,8 @@ Classification constraints:
 * A pattern with a parameter is in `prerenderable` or `prerenderable_anonymous` only when `paths` holds it.
 * An identity read is `identity`, a page or layout's `identity` prop or a call to a service named with `AppBuilder::bearer_services`. A route that reads `csrf_token` is in neither list.
 * A lowered `meta` that reads only the identity classes its route the same way. One that reads more keeps its route out of both lists.
-* `warmable` uses the same classification per source. A source that reads `path` or a route parameter is excluded.
+* A source's class is `BodyReach::class` of its body and `meta`, every module constant they reach followed.
+* `warmable` holds every lowered source whose `BodyReach::memo` is `Keyed` with a key that reads no request part.
 * `renderable` covers routes not in `prerenderable` that have no parameter or have `paths`.
 * A `renderable` subtree is an outermost node with a `cache_key`, whose `SubtreeReads` class is `Fixed`, with no deferred descendant, that reads no store key a source outside the subtree seeds.
 
@@ -150,9 +159,11 @@ Rendering:
 * `pub fn covers(&self, module: &ModuleId) -> bool`: whether an evaluator registered so far answers `module`.
 * `pub fn frameworks(self, frameworks: snapfire_fsr_ir::Frameworks) -> Self`: the frameworks the application vendors. `from_manifest` reads them from the plan's `frameworks`. With none set, every lowered component is written as plain markup.
 * `pub fn cache(self, cache: Arc<dyn NodeCache>) -> Self`
-* `pub fn loads(self, loads: Arc<dyn LoadCache>) -> Self`: where a `warmable` source's load is kept. Without one nothing is memoized.
-* A `warmable` source's load key is its id and locale, plus `|anon` when it reads the identity or calls a cached method whose scope is not `shared`, plus the fingerprint of the current generations of every tag its cached service calls read under, found through the module constants it reaches. A write to one of those tags is a miss.
-* `LoadKeyer::keep` for such a source is `Keep::Never` when it calls a method the services' data cache does not answer or a native module, else `Keep::For` the shortest `ttl` of its cached calls, else `Keep::Memo`.
+* `pub fn loads(self, loads: Arc<dyn LoadCache>) -> Self`: where a memoized load is kept. Without one nothing is memoized.
+* A lowered source is memoized when its `BodyReach::memo` is `Keyed`. Its load key is its id, its locale and `MemoKey::of` the request, plus the fingerprint of the current generations of every tag its cached service calls read under. A write to one of those tags is a miss.
+* A source calling a cached method whose scope is not `shared` is keyed for an anonymous request only, as one reading the identity is.
+* A source whose `memo` is `Refused` has no load key.
+* `LoadKeyer::keep` for a memoized source is `Keep::Never` when it calls a method the services' data cache does not answer, else `Keep::For` the shortest `ttl` of its cached calls, else `Keep::Memo`.
 * `pub fn slot_order(self, slot_order: Vec<String>) -> Self`: the slot names that settle a store key two parallel slots both seed, the later winning. `[store] slot_order` in the configuration.
 
 Services, contract and the body environment:
@@ -278,13 +289,89 @@ What was bound. `Debug`, `Clone`, `Default`, `PartialEq`, `Eq`, `Display`. `#[no
 * `islands`, then `scripts`. A computed `src` prints as the instruction to name its origin in `[document.csp] script-src`.
 * With `compiled` set, each lowered source, action, handler and middleware row prints `lowered, compiled` or `lowered, interpreted`.
 
-## 5. Re-exports
+## 5. Body Reach
+
+`snapfire_fsr::reach`: what a lowered body reads and whether it can be memoized.
+
+### `Within`
+
+What a walk looks a body's names up in. `Clone`, `Copy`, `Default`. Each part left out reads as empty.
+
+* `pub fn new() -> Self`
+* `pub fn consts(self, consts: &'a Consts) -> Self`: the module constants a `const` read is followed into, transitively.
+* `pub fn contract(self, contract: &'a Contract) -> Self`: the contract whose `writes` marks a call as writing.
+* `pub fn extensions(self, extensions: &'a Extensions) -> Self`: the extensions an `ext` call is answered by. A member registered with a reach other than its standard one is an application extension.
+* `pub fn bearer(self, services: &'a [String]) -> Self`: the services whose calls carry the session's token.
+
+### `BodyReach`
+
+Everything a body reads, its `meta` and every module constant either reaches included. `Debug`, `Clone`, `PartialEq`, `Eq`, `Default`.
+
+* `pub fn of(body: &Body, meta: Option<&Body>, within: &Within<'_>) -> Self`: a `meta` body's input is its loader's data and is not a read.
+* `pub fn reads(&self) -> impl Iterator<Item = &Read>`: in `Read` order.
+* `pub fn calls(&self) -> impl Iterator<Item = &Call>`: by service and method.
+* `pub fn class(&self) -> Static`: `Fixed` when every read is a route parameter, the path, the document's path, a service call through no bearer service, a native call or an application extension. `Anonymous` when the identity and calls through a bearer service are the only other reads. `Dynamic` otherwise.
+* `pub fn memo(&self) -> Memo`: `Refused` when the body reads the session, writes it, reads a store key, the clock, randomness, a loader's input, a standard member that reads the machine, an application extension, a native module or calls a method that writes tags. `Keyed` otherwise.
+
+### `Read`
+
+One thing a body reads. `Debug`, `Clone`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Hash`. `#[non_exhaustive]`.
+
+* `Query(String)`, `QueryAll`, `Param(String)`, `ParamsAll`, `Path`, `Document`, `Host`, `Address`: request parts.
+* `Identity(Vec<String>)`: `identity` and the path read under it.
+* `Session(String)`, `SessionWrite`
+* `Clock`: `now`, `time.now`, `time.monotonic` and `temporal.now`.
+* `Random`: `crypto.random`, `crypto.uuid` and `id.new`.
+* `Store(String)`
+* `Call(Call)`
+* `Native { module: String, method: String }`
+* `Machine { module: String, name: String }`: a standard member past render reach that reads the machine, such as `file.read` or `system.env`.
+* `Extension(String)`: an application extension, `module.name`, registered past render reach or not registered.
+* `Input`: a loader's input.
+
+### `Call`
+
+A `service.method` a body calls. `Debug`, `Clone`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Hash`. `#[non_exhaustive]`.
+
+* `pub service: String`, `pub method: String`
+* `pub writes: bool`: the contract names tags the method drops.
+* `pub bearer: bool`: the service is one of `Within::bearer`.
+* `pub fn new(service: impl Into<String>, method: impl Into<String>) -> Self`: neither writing nor bearer.
+* `pub fn writes(self, writes: bool) -> Self`, `pub fn bearer(self, bearer: bool) -> Self`
+
+### `Memo`
+
+Whether a body can be memoized. `Debug`, `Clone`, `PartialEq`, `Eq`.
+
+* `Keyed(MemoKey)`
+* `Refused(Vec<Read>)`: every read no key can carry, in `Read` order.
+
+### `MemoKey`
+
+The request parts a memoized body's key carries. `Debug`, `Clone`, `PartialEq`, `Eq`, `Default`.
+
+* `pub fn parts(&self) -> &[Part]`: in `Part` order.
+* `pub fn reads_request(&self) -> bool`: `parts` is not empty.
+* `pub fn anonymous(&self) -> bool`: the body reads the identity or calls a bearer service.
+* `pub fn for_anonymous(self) -> Self`: the same key, for an anonymous request only.
+* `pub fn of(&self, ctx: &RequestCtx) -> Option<String>`: `|anon` for an anonymous-only key, then each part's value in `ctx`. `None` for an anonymous-only key and a request with an identity.
+  * Each value is length-prefixed, so two different values never write the same text. An absent query key or parameter differs from an empty one.
+  * `QueryAll`, `ParamsAll` and the address's params and query are written sorted by name.
+
+### `Part`
+
+A request part a memo key carries the value of. `Debug`, `Clone`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Hash`. `#[non_exhaustive]`.
+
+* `Query(String)`, `QueryAll`, `Param(String)`, `ParamsAll`, `Path`, `Document`, `Host`, `Address`
+* `Document` is `ctx.document`, else `ctx.path`. `Host` and `Address` write `-` when the request has none.
+
+## 6. Re-exports
 
 ### `ext`
 
 `snapfire_fsr_core::ext`, re-exported as `ext`, with `Ambient`, `Catalogs`, `Fail`, `FailureKind` and `Reach` at the crate root.
 
-## 6. Error Handling
+## 7. Error Handling
 
 ### `BindError`
 

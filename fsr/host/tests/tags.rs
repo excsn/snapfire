@@ -235,3 +235,30 @@ async fn under_cache_a_fixed_loader_calling_an_uncached_method_runs_on_every_req
   }
   assert_eq!(transport.calls().len(), 2, "an answer the contract does not let anyone keep is not kept by the load memo either");
 }
+
+#[tokio::test]
+async fn under_cache_a_loader_reading_a_query_key_runs_once_per_distinct_value() {
+  const PLAN: &str = r#"(plan 2)
+(route / (node 0 routes/index/page.tsx#default (source index)))
+(source index lowered (module routes/page.loader.ts) (body (ret (obj (q (query q)) (items (call cat list))))))
+"#;
+  let dir = live_app();
+  write_plan(&dir, &snapfire_fsr_plan::Manifest::from_text(PLAN).unwrap());
+  let transport = Arc::new(Recording::over(MockTransport::new().returns("cat.list", Value::seq(vec![Value::str("socks")]))));
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport.clone()).build().unwrap();
+  let services = host.services();
+  let cache = services.data_cache().unwrap();
+  let index_runs = || cache.hits() + cache.misses();
+  let render = |path: &'static str| host.render_to_string(path, RenderMode::Html, SessionCell::default());
+
+  render("/?q=a").await.unwrap();
+  render("/?q=a").await.unwrap();
+  assert_eq!(index_runs(), 1, "the second request for q=a is answered by the load memo");
+  render("/?q=b").await.unwrap();
+  assert_eq!(index_runs(), 2, "q=b is a load of its own");
+  render("/?q=a&page=2").await.unwrap();
+  render("/?q=b").await.unwrap();
+  assert_eq!(index_runs(), 2, "a key the loader does not read changes nothing");
+  render("/").await.unwrap();
+  assert_eq!(index_runs(), 3, "no q is a value of its own");
+}

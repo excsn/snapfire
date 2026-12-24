@@ -3,6 +3,7 @@
 //! everything; or a registration per name it wants to own in Rust.
 
 pub mod plan;
+pub mod reach;
 pub mod routes;
 
 use std::future::Future;
@@ -1090,32 +1091,31 @@ impl AppBuilder {
       }
     }
 
-    let statics: HashMap<String, Static> = self
-      .lowered_sources
-      .iter()
-      .map(|(name, body)| {
-        let meta = self.lowered_metas.iter().find(|(m, _)| m == name).map(|(_, meta)| meta.body());
-        (name.clone(), classify(body, meta, &self.bearer_services))
-      })
-      .collect();
+    let services = self.services.take().unwrap_or_else(|| Services::builder().build());
+    let reaches: HashMap<String, reach::BodyReach> = {
+      let mut within = reach::Within::new().contract(services.contract()).extensions(&self.extensions).bearer(&self.bearer_services);
+      if let Some(consts) = self.consts.as_deref() {
+        within = within.consts(consts);
+      }
+      self
+        .lowered_sources
+        .iter()
+        .map(|(name, body)| {
+          let meta = self.lowered_metas.iter().find(|(m, _)| m == name).map(|(_, meta)| meta.body());
+          (name.clone(), reach::BodyReach::of(body, meta, &within))
+        })
+        .collect()
+    };
+    let statics: HashMap<String, Static> = reaches.iter().map(|(name, reach)| (name.clone(), reach.class())).collect();
     let fixed_sources: Vec<String> = statics.iter().filter(|(_, class)| **class == Static::Fixed).map(|(name, _)| name.clone()).collect();
     let anonymous_sources: Vec<String> = statics.iter().filter(|(_, class)| **class != Static::Dynamic).map(|(name, _)| name.clone()).collect();
-    let params_read: HashMap<String, Vec<String>> = self.lowered_sources.iter().map(|(name, body)| (name.clone(), snapfire_fsr_ir::body_params_read(body))).collect();
-    let path_readers: HashSet<String> = self
-      .lowered_sources
+    let params_read: HashMap<String, ParamsRead> = reaches.iter().map(|(name, reach)| (name.clone(), ParamsRead::of(reach))).collect();
+    let mut load_keys: HashMap<String, LoadEntry> = reaches
       .iter()
-      .filter(|(_, body)| reads_path(body) || reads_param(body))
-      .map(|(name, _)| name.clone())
-      .collect();
-    let services = self.services.take().unwrap_or_else(|| Services::builder().build());
-    let load_reads: HashMap<String, LoadReads> = self
-      .lowered_sources
-      .iter()
-      .map(|(name, body)| {
-        let meta = self.lowered_metas.iter().find(|(m, _)| m == name).map(|(_, meta)| meta.body());
-        (name.clone(), LoadReads::of(body, meta, self.consts.as_deref(), &services))
+      .filter_map(|(name, reach)| match reach.memo() {
+        reach::Memo::Keyed(key) => Some((name.clone(), LoadEntry::of(key, reach, &services))),
+        reach::Memo::Refused(_) => None,
       })
-      .filter(|(_, reads)| !reads.is_empty())
       .collect();
     let mut compiled: Vec<String> = Vec::new();
     for (name, body) in std::mem::take(&mut self.lowered_sources) {
@@ -1277,7 +1277,11 @@ impl AppBuilder {
       if !lowered(&name) {
         continue;
       }
-      if classify(&body, None, &self.bearer_services) != Static::Fixed {
+      let mut within = reach::Within::new().contract(services.contract()).extensions(&self.extensions).bearer(&self.bearer_services);
+      if let Some(consts) = self.consts.as_deref() {
+        within = within.consts(consts);
+      }
+      if reach::BodyReach::of(&body, None, &within).class() != Static::Fixed {
         return Err(BindError::PathsReadRequest { loader: name });
       }
       let on: Vec<&String> = resolved.iter().filter(|(_, plan, _)| declared_sources(plan).contains(&name)).map(|(pattern, _, _)| pattern).collect();
@@ -1292,17 +1296,8 @@ impl AppBuilder {
         paths.insert(pattern.clone(), enumerated.clone());
       }
     }
-    let warm_fixed: HashSet<String> = fixed_sources
-      .iter()
-      .filter(|n| lowered(n) && !path_readers.contains(*n))
-      .cloned()
-      .collect();
-    let warm_anonymous: HashSet<String> = anonymous_sources
-      .iter()
-      .filter(|n| lowered(n) && !path_readers.contains(*n) && !warm_fixed.contains(*n))
-      .cloned()
-      .collect();
-    let mut warmable: Vec<String> = warm_fixed.iter().chain(&warm_anonymous).cloned().collect();
+    load_keys.retain(|name, _| lowered(name));
+    let mut warmable: Vec<String> = load_keys.iter().filter(|(_, entry)| !entry.key.reads_request()).map(|(name, _)| name.clone()).collect();
     warmable.sort();
     let prerenderable: Vec<String> = resolved
       .iter()
@@ -1443,10 +1438,8 @@ impl AppBuilder {
             })))
           .collect(),
       )
-      .load_keyer(Arc::new(ClassKeyer {
-        fixed: warm_fixed,
-        anonymous: warm_anonymous,
-        reads: load_reads,
+      .load_keyer(Arc::new(ReachKeyer {
+        sources: load_keys,
         tags: services.tags().clone(),
       }));
     if let Some(cache) = self.cache {
@@ -1575,148 +1568,96 @@ impl ActionHandler for CheckedInput {
   }
 }
 
-/// A body reading `Expr::Path` or `Expr::Document`. A prerendered route has one path, so the
-/// classification calls that fixed; a memo is keyed by the source rather than
-/// the route and one layout source answers every path beneath it, so a
-/// source reading the path is never memoized.
-fn reads_path(body: &snapfire_fsr_ir::Body) -> bool {
-  let mut found = false;
-  body_visit(body, &mut |e| {
-    if matches!(e, Expr::Path | Expr::Document) {
-      found = true;
-    }
-  });
-  found
-}
-
-/// A body reading a route parameter. A prerender of a route with `paths`
-/// renders each parameter set once, so the classification calls that fixed;
-/// the memo is keyed by the source alone, so such a source is never memoized.
-fn reads_param(body: &snapfire_fsr_ir::Body) -> bool {
-  let mut found = false;
-  body_visit(body, &mut |e| {
-    if matches!(e, Expr::Param(_)) {
-      found = true;
-    }
-  });
-  found
-}
-
-/// What a source's calls tie its load to: the tags of the cached methods it
-/// calls, whether one of them answers an identified call for itself and how
-/// long a request may keep the load. A call to a method the data cache does
-/// not answer or to the application's own Rust keeps nothing; otherwise the
-/// shortest `ttl` of its cached calls bounds the entry. Read from the body and
-/// the module constants it reaches, every branch counted.
-struct LoadReads {
+/// A memoizable source's key parts and what its cached calls tie its load to:
+/// the tags of the cached methods it calls, whether one of them answers an
+/// identified call for itself and how long a request may keep the load. A
+/// call to a method the data cache does not answer keeps nothing; otherwise
+/// the shortest `ttl` of its cached calls bounds the entry.
+struct LoadEntry {
+  key: reach::MemoKey,
   tags: Vec<String>,
-  identified: bool,
   keep: snapfire_fsr_runtime::Keep,
 }
 
-impl LoadReads {
-  fn of(body: &snapfire_fsr_ir::Body, meta: Option<&snapfire_fsr_ir::Body>, consts: Option<&snapfire_fsr_ir::ast::Consts>, services: &Services) -> Self {
+impl LoadEntry {
+  fn of(key: reach::MemoKey, reach: &reach::BodyReach, services: &Services) -> Self {
     use snapfire_fsr_runtime::Keep;
-    let calls = load_calls(body, meta, consts);
-    let mut reads = Self { tags: Vec::new(), identified: false, keep: if calls.native { Keep::Never } else { Keep::Memo } };
-    for (service, method) in calls.services {
-      let Some(policy) = services.cache_policy(&service, &method) else {
-        reads.keep = Keep::Never;
+    let mut entry = Self { key, tags: Vec::new(), keep: Keep::Memo };
+    let mut identified = false;
+    for call in reach.calls() {
+      let Some(policy) = services.cache_policy(&call.service, &call.method) else {
+        entry.keep = Keep::Never;
         continue;
       };
-      reads.tags.extend(policy.tags().iter().cloned());
-      reads.identified |= policy.scope() != snapfire_fsr_runtime::CacheScope::Shared;
-      reads.keep = match reads.keep {
+      entry.tags.extend(policy.tags().iter().cloned());
+      identified |= policy.scope() != snapfire_fsr_runtime::CacheScope::Shared;
+      entry.keep = match entry.keep {
         Keep::Memo => Keep::For(policy.ttl()),
         Keep::For(ttl) => Keep::For(ttl.min(policy.ttl())),
         other => other,
       };
     }
-    reads.tags.sort();
-    reads.tags.dedup();
-    reads
-  }
-
-  fn is_empty(&self) -> bool {
-    self.tags.is_empty() && !self.identified && self.keep == snapfire_fsr_runtime::Keep::Memo
+    if identified {
+      entry.key = entry.key.for_anonymous();
+    }
+    entry.tags.sort();
+    entry.tags.dedup();
+    entry
   }
 }
 
-#[derive(Default)]
-struct LoadCalls {
-  services: std::collections::BTreeSet<(String, String)>,
-  native: bool,
-}
-
-/// Every `service.method` a body calls and whether it calls a native module, through the module constants it reaches.
-fn load_calls(body: &snapfire_fsr_ir::Body, meta: Option<&snapfire_fsr_ir::Body>, consts: Option<&snapfire_fsr_ir::ast::Consts>) -> LoadCalls {
-  fn see(e: &Expr, calls: &mut LoadCalls, reached: &mut Vec<String>) {
-    match e {
-      Expr::Call { service, method, .. } => {
-        calls.services.insert((service.clone(), method.clone()));
-      }
-      Expr::NativeCall { .. } => calls.native = true,
-      Expr::Const(name) => reached.push(name.clone()),
-      _ => {}
-    }
-  }
-  let mut calls = LoadCalls::default();
-  let mut reached: Vec<String> = Vec::new();
-  body_visit(body, &mut |e| see(e, &mut calls, &mut reached));
-  if let Some(meta) = meta {
-    body_visit(meta, &mut |e| see(e, &mut calls, &mut reached));
-  }
-  let mut seen: HashSet<String> = HashSet::new();
-  while let Some(name) = reached.pop() {
-    if !seen.insert(name.clone()) {
-      continue;
-    }
-    if let Some(expr) = consts.and_then(|consts| consts.get(&name)) {
-      let mut found = Vec::new();
-      expr.visit(&mut |e| see(e, &mut calls, &mut found));
-      reached.append(&mut found);
-    }
-  }
-  calls
-}
-
-/// Keys a load by what its source was seen to read. A `Fixed` source reads
-/// nothing of the request, so its locale alone separates two loads; an
-/// `Anonymous` source reads the identity or calls through a client carrying
-/// its token, so only the anonymous case is shared and a signed-in request
-/// loads for itself. A source calling a cached method that answers an
-/// identified call for itself is keyed as `Anonymous` is. The generations of
-/// the tags its cached calls read under are folded in, so a write to one of
-/// them is a miss.
-struct ClassKeyer {
-  fixed: HashSet<String>,
-  anonymous: HashSet<String>,
-  reads: HashMap<String, LoadReads>,
+/// Keys a load by its source, its locale and the value of every request part
+/// its `BodyReach` reads, plus the generations of the tags its cached calls
+/// read under, so a write to one of them is a miss. A source reading the
+/// identity or calling a method that answers an identified call for itself
+/// is keyed for an anonymous request alone.
+struct ReachKeyer {
+  sources: HashMap<String, LoadEntry>,
   tags: snapfire_fsr_runtime::Tags,
 }
 
-impl snapfire_fsr_runtime::LoadKeyer for ClassKeyer {
+impl snapfire_fsr_runtime::LoadKeyer for ReachKeyer {
   fn key(&self, source: &snapfire_fsr_core::DataSourceId, ctx: &RequestCtx) -> Option<String> {
-    let suffix = ctx.locale.key_suffix();
-    let reads = self.reads.get(&source.0);
-    let identified = reads.is_some_and(|reads| reads.identified);
-    let mut key = if self.fixed.contains(&source.0) && !identified {
-      format!("{}{suffix}", source.0)
-    } else if (self.fixed.contains(&source.0) || self.anonymous.contains(&source.0)) && ctx.session.identity().is_none() {
-      format!("{}{suffix}|anon", source.0)
-    } else {
-      return None;
-    };
-    if let Some(reads) = reads.filter(|reads| !reads.tags.is_empty()) {
+    let entry = self.sources.get(&source.0)?;
+    let parts = entry.key.of(ctx)?;
+    let mut key = format!("{}{}{parts}", source.0, ctx.locale.key_suffix());
+    if !entry.tags.is_empty() {
       let mut generations = snapfire_fsr_core::CanonicalKey::new();
-      self.tags.fold(&mut generations, &reads.tags);
+      self.tags.fold(&mut generations, &entry.tags);
       key.push_str(&format!("|tags={:016x}", generations.fingerprint()));
     }
     Some(key)
   }
 
   fn keep(&self, source: &snapfire_fsr_core::DataSourceId) -> snapfire_fsr_runtime::Keep {
-    self.reads.get(&source.0).map_or(snapfire_fsr_runtime::Keep::Memo, |reads| reads.keep)
+    self.sources.get(&source.0).map_or(snapfire_fsr_runtime::Keep::Memo, |entry| entry.keep)
+  }
+}
+
+/// The route parameters a source reads: each by name or all of them.
+enum ParamsRead {
+  All,
+  Named(Vec<String>),
+}
+
+impl ParamsRead {
+  fn of(reach: &reach::BodyReach) -> Self {
+    let mut named = Vec::new();
+    for read in reach.reads() {
+      match read {
+        reach::Read::ParamsAll => return Self::All,
+        reach::Read::Param(name) => named.push(name.clone()),
+        _ => {}
+      }
+    }
+    Self::Named(named)
+  }
+
+  fn contains(&self, name: &str) -> bool {
+    match self {
+      Self::All => true,
+      Self::Named(names) => names.iter().any(|n| n == name),
+    }
   }
 }
 
@@ -1724,7 +1665,7 @@ impl snapfire_fsr_runtime::LoadKeyer for ClassKeyer {
 /// source reads, so a layout survives a navigation that changes a parameter
 /// it never looks at; a leaf keeps `DefaultKeyer`'s full key.
 struct ReadsKeyer {
-  reads: HashMap<String, Vec<String>>,
+  reads: HashMap<String, ParamsRead>,
 }
 
 impl snapfire_fsr_runtime::SegmentKeyer for ReadsKeyer {
@@ -1746,45 +1687,6 @@ impl snapfire_fsr_runtime::SegmentKeyer for ReadsKeyer {
     }
     key
   }
-}
-
-/// True when a lowered page or layout on the plan reads the `identity` or
-/// `csrf_token` prop the assembler injects, which a render for nobody cannot
-/// supply.
-/// `Static::Fixed` when the body reads nothing of the request, `Anonymous`
-/// when its only request reads are `identity` and calls through a service in
-/// `bearer`, `Dynamic` otherwise. A route parameter is not a request read: a
-/// prerender supplies it and `reads_param` keeps such a source out of the
-/// memo. A `meta` body's input is the loader's data, which is not the request.
-fn classify(body: &snapfire_fsr_ir::Body, meta: Option<&snapfire_fsr_ir::Body>, bearer: &[String]) -> Static {
-  fn writes_session(body: &snapfire_fsr_ir::Body) -> bool {
-    body.iter().any(|stmt| match stmt {
-      snapfire_fsr_ir::Stmt::SessionSet { .. } | snapfire_fsr_ir::Stmt::SessionDelete { .. } | snapfire_fsr_ir::Stmt::SessionExtend { .. } => true,
-      snapfire_fsr_ir::Stmt::If { then, r#else, .. } => writes_session(then) || writes_session(r#else),
-      snapfire_fsr_ir::Stmt::ForOf { body, .. } => writes_session(body),
-      _ => false,
-    })
-  }
-  fn reads(body: &snapfire_fsr_ir::Body, input_is_request: bool, bearer: &[String]) -> Static {
-    let mut class = Static::Fixed;
-    body_visit(body, &mut |e| {
-      let read = match e {
-        Expr::Query(_) | Expr::ParamsAll | Expr::QueryAll | Expr::Session(_) | Expr::Store(_) | Expr::Now | Expr::Host | Expr::Address => Static::Dynamic,
-        Expr::Input if input_is_request => Static::Dynamic,
-        Expr::Identity(_) => Static::Anonymous,
-        Expr::Call { service, .. } if bearer.contains(service) => Static::Anonymous,
-        Expr::Ext { module, name, .. } if snapfire_fsr_ir::reads_request(module, name) => Static::Dynamic,
-        _ => Static::Fixed,
-      };
-      class = class.max(read);
-    });
-    if writes_session(body) { Static::Dynamic } else { class }
-  }
-  let mut class = reads(body, true, bearer);
-  if let Some(meta) = meta {
-    class = class.max(reads(meta, false, bearer));
-  }
-  class
 }
 
 /// `Static::Dynamic` when a page or layout on the plan reads its
