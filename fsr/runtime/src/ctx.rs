@@ -284,6 +284,8 @@ pub struct RequestCtx {
   pub after: AfterHandle,
   /// The values marked as server only, `taint(value, why)`. A clone shares the list.
   pub taints: snapfire_fsr_core::ext::Taints,
+  /// What a `cached` function answered before, which a call reads first. Unbound by default, where every call runs.
+  pub memo: crate::memo::FunctionMemo,
 }
 
 /// The work a request left to run once its response is written. The host takes it when the response body is finished or dropped and spawns each piece.
@@ -355,6 +357,7 @@ impl RequestCtx {
       next: None,
       after: AfterHandle::default(),
       taints: snapfire_fsr_core::ext::Taints::default(),
+      memo: crate::memo::FunctionMemo::default(),
     }
   }
 

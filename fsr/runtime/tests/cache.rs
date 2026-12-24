@@ -935,3 +935,21 @@ fn a_render_entry_is_gone_soon_after_its_lifetime() {
   std::thread::sleep(Duration::from_millis(300));
   assert_eq!(block_on(cache.get("page|a")), None, "an entry put for 100 ms answers 300 ms later");
 }
+
+#[test]
+fn a_function_answer_is_gone_after_the_shorter_of_its_policy_ttl_and_the_memos_and_a_clear_drops_every_one() {
+  use snapfire_fsr_runtime::{CachedCall, CallMemo, FibreCallMemo};
+  let memo = FibreCallMemo::bounded(100, Duration::from_millis(400));
+  memo.put("short".to_owned(), CachedCall::new(Value::Int(1), Vec::new()), Duration::from_millis(50));
+  memo.put("long".to_owned(), CachedCall::new(Value::Int(2), Vec::new()), Duration::from_secs(3600));
+  memo.put("kept".to_owned(), CachedCall::new(Value::Int(3), Vec::new()), Duration::from_secs(3600));
+  assert_eq!(memo.get("short").map(|call| call.value), Some(Value::Int(1)));
+  std::thread::sleep(Duration::from_millis(200));
+  assert_eq!(memo.get("short"), None, "its own ttl passed");
+  assert_eq!(memo.get("long").map(|call| call.value), Some(Value::Int(2)));
+  std::thread::sleep(Duration::from_millis(400));
+  assert_eq!(memo.get("long"), None, "the memo's own ttl bounds a longer policy");
+  memo.put("kept".to_owned(), CachedCall::new(Value::Int(3), Vec::new()), Duration::from_secs(3600));
+  memo.clear();
+  assert_eq!(memo.get("kept"), None);
+}

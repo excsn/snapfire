@@ -79,6 +79,12 @@ The request pipeline of SnapFire FSR: matching, resolution, data sources, evalua
   * [`CachePolicy`](#cachepolicy)
   * [`CacheScope`](#cachescope)
   * [`Tags`](#tags)
+  * [`FunctionMemo`](#functionmemo)
+  * [`FunctionKeyer`](#functionkeyer)
+  * [`CallMemo`](#callmemo)
+  * [`CachedCall`](#cachedcall)
+  * [`FibreCallMemo`](#fibrecallmemo)
+  * [`MemoryCallMemo`](#memorycallmemo)
 * [11. Request Context](#11-request-context)
   * [`RequestCtx`](#requestctx)
   * [`Identity`](#identity)
@@ -815,6 +821,54 @@ The host's one tag registry: a generation per cache tag, 0 until something moves
 * `pub fn fold(&self, key: &mut CanonicalKey, tags: &[String])`: pushes the count of `tags`, then each tag and its current generation, in the order given.
 * A memo that folds a tag into its key stops reaching every entry under it once the tag moves. The data cache and the app's load keys fold the tags of the cached methods they read.
 
+### FunctionMemo
+
+What a request's `cached` functions read their answers from: a `FunctionKeyer` with a `CallMemo`. `Clone` shares the store. `Default` is unbound, where every call runs. `Debug`.
+
+* `pub fn new(keyer: Arc<dyn FunctionKeyer>, store: Arc<dyn CallMemo>) -> Self`
+* `pub fn is_bound(&self) -> bool`
+* `pub fn key(&self, function: &str, args: &[Value], ctx: &RequestCtx) -> Option<(String, Duration)>`: the keyer's answer; `None` unbound.
+* `pub fn get(&self, key: &str) -> Option<CachedCall>`
+* `pub fn put(&self, key: String, call: CachedCall, ttl: Duration)`: nothing unbound.
+* `pub fn clear(&self)`
+
+### FunctionKeyer
+
+`Send + Sync`. Composes the key one call of a `cached` function is kept under.
+
+* `fn key(&self, function: &str, args: &[Value], ctx: &RequestCtx) -> Option<(String, Duration)>`: `function` is the id spelled `path#function@fingerprint`; the answer is the key and how long the entry is kept. `None` keeps nothing for this call: a function the keyer does not know or a request its policy shares no answer with.
+
+### CallMemo
+
+`Send + Sync`. Where function answers are kept, by key.
+
+* `fn get(&self, key: &str) -> Option<CachedCall>`
+* `fn put(&self, key: String, call: CachedCall, ttl: Duration)`: kept for the shorter of `ttl` and the store's own lifetime.
+* `fn clear(&self)`: drops every entry.
+
+### CachedCall
+
+A function's answer with the server-only marks it holds, each `(string, why)`. A hit marks them again on the request it answers. `Debug`, `Clone`, `PartialEq`. `#[non_exhaustive]`.
+
+* `pub value: Value`
+* `pub taints: Vec<(String, String)>`
+* `pub fn new(value: Value, taints: Vec<(String, String)>) -> Self`
+
+### FibreCallMemo
+
+A `CallMemo` over `fibre_cache`, the shards and ticks of `FibreLoadCache`.
+
+* `pub fn bounded(capacity: u64, ttl: Duration) -> Self`
+* `put` keeps an entry for the shorter of its `ttl` and the store's.
+
+### MemoryCallMemo
+
+A `HashMap` behind a `parking_lot::Mutex`. Unbounded, no expiry: for a test. `Default`.
+
+* `pub fn new() -> Self`
+* `pub fn len(&self) -> usize`
+* `pub fn is_empty(&self) -> bool`
+
 ## 11. Request Context
 
 ### RequestCtx
@@ -842,6 +896,7 @@ Everything a loader or action may know about the request. `Clone`, `Default`, `#
 * `pub next: Option<NextHandle>`: set while a middleware runs. `None` everywhere else.
 * `pub after: AfterHandle`
 * `pub taints: Taints`: the values `taint(value, why)` marked as server only. A clone shares the list.
+* `pub memo: FunctionMemo`: what a `cached` function's call reads first. Unbound by default, where every call runs.
 * `anonymous(params: Params) -> Self`: `params` and every other field empty or unbound.
 * `identity_value(&self) -> Option<Value>`: the session identity as a `Value::Map` of `subject` and `claims`.
 * A clone shares the session cell, the CSRF handle, the redirect cell and the after queue.

@@ -168,14 +168,14 @@ impl FibreCache {
   }
 }
 
-const SHARDS: usize = 4;
+pub(crate) const SHARDS: usize = 4;
 const TICK_MIN: Duration = Duration::from_millis(10);
 const TICK_MAX: Duration = Duration::from_secs(1);
 /// `maintenance_chance` is `1 / n` per insert; 1 is every insert.
-const MAINTENANCE_EVERY_INSERT: u32 = 1;
+pub(crate) const MAINTENANCE_EVERY_INSERT: u32 = 1;
 
 /// A hundredth of the TTL, clamped, so expiry lands within a percent of when it was asked for.
-fn timer_tick(ttl: Duration) -> Duration {
+pub(crate) fn timer_tick(ttl: Duration) -> Duration {
   (ttl / 100).clamp(TICK_MIN, TICK_MAX)
 }
 
