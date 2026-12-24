@@ -3,7 +3,7 @@
 
 use proptest::prelude::*;
 use proptest::strategy::BoxedStrategy;
-use snapfire_fsr_core::{parse_duration, Fingerprint, Value, ValueMap, ValueSeq};
+use snapfire_fsr_core::{parse_duration, CanonicalKey, Fingerprint, Value, ValueMap, ValueSeq};
 
 fn text() -> BoxedStrategy<String> {
   prop_oneof![
@@ -148,6 +148,19 @@ proptest! {
   fn equality_and_the_fingerprint_agree(a in scalar(), b in scalar(), same in any::<bool>()) {
     let b = if same { respelled(&a) } else { b };
     prop_assert_eq!(a == b, a.fingerprint() == b.fingerprint(), "{:?} against {:?}", a, b);
+  }
+
+  /// The canonical key is the bytes the fingerprint hashes, so a memo that hashes and a cache that compares bytes key one value alike.
+  #[test]
+  fn the_canonical_key_hashes_to_the_fingerprint(v in value()) {
+    prop_assert_eq!(CanonicalKey::of(&v).fingerprint(), v.fingerprint(), "{:?}", v);
+  }
+
+  /// Two scalars are equal exactly when their canonical keys are.
+  #[test]
+  fn equality_and_the_canonical_key_agree(a in scalar(), b in scalar(), same in any::<bool>()) {
+    let b = if same { respelled(&a) } else { b };
+    prop_assert_eq!(a == b, CanonicalKey::of(&a) == CanonicalKey::of(&b), "{:?} against {:?}", a, b);
   }
 
   /// A duration is answered or refused, never a panic and never a wrap. A

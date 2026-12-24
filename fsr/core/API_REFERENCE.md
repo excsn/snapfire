@@ -43,6 +43,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`ModuleId`](#moduleid)
 * [6. Fingerprinting](#6-fingerprinting)
   * [`Fingerprint`](#fingerprint)
+  * [`CanonicalKey`](#canonicalkey)
 * [7. Extensions](#7-extensions)
   * [`Reach`](#reach)
   * [`Ambient`](#ambient)
@@ -472,10 +473,34 @@ Canonical rules:
 * Every string, byte string, sequence, map and typed array is prefixed with its length as an 8-byte little-endian `u64`.
 * Every variant has its own type tag. `Str` and `Bytes` of the same bytes differ, a `TypedArray` and a `Seq` of the same numbers differ, `Int` and `F64` of the same magnitude differ and the two `RefKind`s under one id differ.
 * Optional fields write a presence byte. An absent `Variant` payload differs from a `Null` one.
-* `Value::Map(m).fingerprint()` writes the `Map` type tag before the entries. `m.fingerprint()` writes the entries alone, so the two differ.
-* `PlanNode` and `ValueMap` write no leading type tag. `Value` and `Node` always do.
+* `F64` and `F32` hash their bits, so `0.0` and `-0.0` differ.
+* `m.fingerprint()` and `Value::Map(m).fingerprint()` are equal: both write the `Map` type tag before the entries.
+* `PlanNode` writes no leading type tag. `Value` and `Node` always do.
 * `NodeId` is inside a plan's digest and `SlotId` is inside a `Pending` node's digest.
 * Integers are little-endian. The digest is not portable to a big-endian target.
+
+### `CanonicalKey`
+
+The canonical encoding of a value as bytes, for a key compared byte for byte rather than by hash. Its bytes are the ones `Fingerprint` hashes for a `Value`, so the canonical rules above hold for it. `Clone`, `Debug`, `Default`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Hash`.
+
+* `pub fn new() -> CanonicalKey`: an empty key.
+* `pub fn of(value: &Value) -> CanonicalKey`
+* `pub fn push_value(&mut self, value: &Value) -> &mut Self`
+* `pub fn push_map(&mut self, map: &ValueMap) -> &mut Self`: the bytes of `Value::Map` over `map`, type tag included.
+* `pub fn push_str(&mut self, s: &str) -> &mut Self`: the length as an 8-byte little-endian `u64`, then the bytes.
+* `pub fn push_u64(&mut self, n: u64) -> &mut Self`: 8 bytes, little-endian.
+* `pub fn as_bytes(&self) -> &[u8]`
+* `pub fn fingerprint(&self) -> u64`: xxh3-64 of the bytes. `CanonicalKey::of(v).fingerprint() == v.fingerprint()` for every `Value`.
+* A key of several parts is the parts' encodings one after another. Parts pushed in a fixed order give an unambiguous key.
+
+```rust
+use snapfire_fsr_core::{CanonicalKey, Fingerprint, Value};
+
+let args = Value::seq(vec![Value::int(1), Value::str("wool")]);
+let mut key = CanonicalKey::new();
+key.push_str("catalog").push_str("list").push_value(&args);
+assert_eq!(CanonicalKey::of(&args).fingerprint(), args.fingerprint());
+```
 
 ## 7. Extensions
 

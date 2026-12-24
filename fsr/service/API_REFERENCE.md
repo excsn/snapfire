@@ -30,7 +30,7 @@ The typed service boundary for SnapFire FSR: the contract artifact, its checking
   * [`Refresher`](#refresher)
   * [`TraceInterceptor`](#traceinterceptor)
   * [`DataCache`](#datacache)
-  * [`cache::canonical`](#cachecanonical)
+  * [`cache::CallKey`](#cachecallkey)
 * [5. Transports](#5-transports)
   * [`Transport`](#transport)
   * [`LocalTransport`](#localtransport)
@@ -399,15 +399,14 @@ The interceptor `ServicesBuilder::data_cache` installs. `Clone` shares the cache
 * `pub fn hits(&self) -> u64`
 * `pub fn misses(&self) -> u64`
 * `pub fn invalidate_tags<I, S>(&self, tags: I)` where `I: IntoIterator<Item = S>`, `S: AsRef<str>`
-* A key is the service, the method, the subject under `Subject` scope, the current generation of each of the policy's tags and the canonical arguments.
+* A key is a `CanonicalKey` of the service, the method, the subject under `Subject` scope, the current generation of each of the policy's tags and the arguments. The arguments are encoded as `Fingerprint` hashes them, so two calls share an entry exactly when their arguments fingerprint equal.
 * A successful call to a method with `writes` moves each tag's generation on, so entries under it are no longer reached.
 * A miss runs the caller's own call, credentials included. A `stale` refresh runs as a fresh `Call` with no identity or credentials.
 * A failed call is never stored. A failed refresh keeps the last answer.
 
-### `cache::canonical`
+### `cache::CallKey`
 
-* `pub fn canonical(value: &Value, out: &mut String)`: a deterministic rendering of `value`, maps by sorted key.
-* `pub struct cache::CallKey { pub service: String, pub method: String, pub args: ValueMap, .. }`: a cache key. `Clone`, `Debug`, `PartialEq`, `Eq`, `Hash` over the canonical form. `#[non_exhaustive]`.
+* `pub struct cache::CallKey { pub service: String, pub method: String, pub args: ValueMap, .. }`: a cache key. `Clone`, `Debug`, `PartialEq`, `Eq`, `Hash` over its `CanonicalKey`. `#[non_exhaustive]`.
 * `pub struct cache::Loaded(pub Result<Value, ServiceError>)`: a cached entry.
 
 ## 5. Transports

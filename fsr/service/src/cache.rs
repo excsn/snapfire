@@ -17,7 +17,7 @@ use fibre_cache::{AsyncCache, CacheBuilder};
 use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
 use parking_lot::RwLock;
-use snapfire_fsr_core::{Value, ValueMap};
+use snapfire_fsr_core::{CanonicalKey, Value, ValueMap};
 use snapfire_fsr_runtime::{FailureKind, ServiceError};
 
 use crate::call::Call;
@@ -38,19 +38,19 @@ pub enum DataCacheError {
 }
 
 /// Service, method, the arguments and, under `subject` scope, who asked; the
-/// tag generations at the time of the call are part of `canonical`.
+/// tag generations at the time of the call are part of `key`.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct CallKey {
   pub service: String,
   pub method: String,
   pub args: ValueMap,
-  canonical: String,
+  key: CanonicalKey,
 }
 
 impl PartialEq for CallKey {
   fn eq(&self, other: &Self) -> bool {
-    self.canonical == other.canonical
+    self.key == other.key
   }
 }
 
@@ -58,66 +58,7 @@ impl Eq for CallKey {}
 
 impl Hash for CallKey {
   fn hash<H: Hasher>(&self, state: &mut H) {
-    self.canonical.hash(state);
-  }
-}
-
-/// A deterministic rendering of a value: maps by sorted key, so two calls
-/// with the same arguments in another order share an entry.
-pub fn canonical(value: &Value, out: &mut String) {
-  match value {
-    Value::Null => out.push_str("null"),
-    Value::Undefined => out.push_str("undefined"),
-    Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-    Value::Int(n) => out.push_str(&n.to_string()),
-    Value::UInt(n) => out.push_str(&n.to_string()),
-    Value::F32(f) => out.push_str(&f.to_string()),
-    Value::F64(f) => out.push_str(&f.to_string()),
-    Value::Str(s) => {
-      out.push('"');
-      out.push_str(&s.replace('\\', "\\\\").replace('"', "\\\""));
-      out.push('"');
-    }
-    Value::Bytes(b) => {
-      out.push_str("b:");
-      for byte in b {
-        out.push_str(&format!("{byte:02x}"));
-      }
-    }
-    Value::TypedArray(a) => out.push_str(&format!("{a:?}")),
-    Value::Seq(items) => {
-      out.push('[');
-      for (i, item) in items.iter().enumerate() {
-        if i > 0 {
-          out.push(',');
-        }
-        canonical(item, out);
-      }
-      out.push(']');
-    }
-    Value::Map(map) => {
-      let mut keys: Vec<&_> = map.keys().collect();
-      keys.sort();
-      out.push('{');
-      for (i, key) in keys.iter().enumerate() {
-        if i > 0 {
-          out.push(',');
-        }
-        out.push_str(key);
-        out.push(':');
-        canonical(map.get(key.as_str()).expect("a key of this map"), out);
-      }
-      out.push('}');
-    }
-    Value::Variant { tag, payload } => {
-      out.push_str(tag);
-      if let Some(payload) = payload {
-        out.push('(');
-        canonical(payload, out);
-        out.push(')');
-      }
-    }
-    Value::Ref { kind, id } => out.push_str(&format!("{kind:?}:{id}")),
+    self.key.hash(state);
   }
 }
 
@@ -305,19 +246,21 @@ impl DataCache {
   }
 
   fn key_for(&self, call: &Call, policy: &Policy, subject: Option<&str>) -> CallKey {
-    let mut canonical = format!("{}.{}|{}|", call.service, call.method, subject.unwrap_or(""));
+    let mut key = CanonicalKey::new();
+    key.push_str(&call.service).push_str(&call.method);
+    match subject {
+      None => key.push_u64(0),
+      Some(subject) => key.push_u64(1).push_str(subject),
+    };
+    key.push_u64(policy.freshness.tags.len() as u64);
     {
       let generations = self.inner.generations.read();
       for tag in &policy.freshness.tags {
-        canonical.push_str(tag);
-        canonical.push('=');
-        canonical.push_str(&generations.get(tag).copied().unwrap_or(0).to_string());
-        canonical.push(';');
+        key.push_str(tag).push_u64(generations.get(tag).copied().unwrap_or(0));
       }
     }
-    canonical.push('|');
-    self::canonical(&Value::Map(call.args.clone()), &mut canonical);
-    CallKey { service: call.service.clone(), method: call.method.clone(), args: call.args.clone(), canonical }
+    key.push_map(&call.args);
+    CallKey { service: call.service.clone(), method: call.method.clone(), args: call.args.clone(), key }
   }
 }
 
