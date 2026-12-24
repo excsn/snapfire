@@ -1861,3 +1861,17 @@ fn a_client_document_cannot_take_the_name_of_a_contract_file_the_build_writes_fo
     std::fs::remove_dir_all(&dir).unwrap();
   }
 }
+
+#[test]
+fn the_plan_names_each_function_a_loader_calls_with_its_fingerprint() {
+  let dir = app(&[
+    ("routes/layout.tsx", LAYOUT),
+    ("routes/page.tsx", PAGE),
+    ("routes/page.loader.ts", "function total(a: number, b: number): number {\n  return a + b;\n}\nexport async function load() {\n  return { sum: total(1, 2) };\n}\n"),
+  ]);
+  let built = build(&dir, &Options::default()).unwrap();
+  let total = built.manifest.functions.iter().find(|f| f.path == "total").unwrap_or_else(|| panic!("no id for total: {:?}", built.manifest.functions));
+  assert_eq!(total.module, "routes/page.loader.ts");
+  let text = built.files.iter().find(|(n, _)| n == "generated/plan.sexp").map(|(_, t)| t.clone()).unwrap();
+  assert!(text.contains(&format!("(function routes/page.loader.ts total {:016x})", total.fingerprint)), "{text}");
+}

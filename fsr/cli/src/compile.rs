@@ -954,7 +954,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   }
   let mut social = social_images(app, &routes_dir, &resolver)?;
   social.extend(generated_heads);
-  let mut manifest = Manifest::new(entries).with_heads(social).with_images(generated_images).with_sources(sources).with_actions(actions).with_components(components).with_clients(clients).with_not_found(not_found).with_handlers(handlers).with_middleware(middleware).with_intercepts(intercepts).with_consts(set.consts.clone()).with_frameworks(frameworks.clone()).with_theme(theme_body, theme_entries);
+  let mut manifest = Manifest::new(entries).with_heads(social).with_images(generated_images).with_sources(sources).with_actions(actions).with_components(components).with_clients(clients).with_not_found(not_found).with_handlers(handlers).with_middleware(middleware).with_intercepts(intercepts).with_consts(set.consts.clone()).with_functions(set.functions().to_vec()).with_frameworks(frameworks.clone()).with_theme(theme_body, theme_entries);
   manifest.reads = reads;
   #[cfg(feature = "mdx")]
   if options.site.is_some() {
