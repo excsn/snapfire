@@ -56,7 +56,7 @@ pub trait CallState: Clone + Send + Sync + 'static {}
 impl<T: Clone + Send + Sync + 'static> CallState for T {}
 pub use services::{ServiceCaller, ServiceError, ServiceHandle};
 pub use paths::Paths;
-pub use policy::{CachePolicy, CachePolicyError, CacheScope};
+pub use policy::{CachePolicy, CachePolicyError, CacheScope, RenderPolicies};
 pub use tags::Tags;
 pub use refresh::{Refresher, Spawn};
 pub use reads::{subtree_shape, Reads, Static, SubtreeReads, DOCUMENT_PROP, PATH_PROP};

@@ -65,6 +65,27 @@ fn a_cached_functions_policy_rides_its_function_row() {
 }
 
 #[test]
+fn a_cached_components_policy_rides_its_own_row() {
+  use snapfire_fsr_runtime::{CachePolicy, CacheScope};
+  let policy = CachePolicy::parse("10m", Some("1m"), ["catalog"], CacheScope::Shared).unwrap();
+  let manifest = Manifest::new(vec![RouteEntry { pattern: "/".to_owned(), plan: Node::from_plan(&sample()) }]).with_cached_components(vec![snapfire_fsr_plan::CachedComponent::new("routes/page.tsx#default", policy.clone())]);
+  let text = manifest.to_sexpr();
+  let row: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+  assert!(row.contains("(cached-component routes/page.tsx#default (cache (ttl 10m) (stale 1m) (scope shared) (tags \"catalog\")))"), "{text}");
+  let back = Manifest::from_text(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
+  assert_eq!(back.cached_components, [snapfire_fsr_plan::CachedComponent::new("routes/page.tsx#default", policy)]);
+  assert_eq!(back, manifest);
+}
+
+#[test]
+fn a_cached_component_row_of_another_shape_is_refused() {
+  for row in ["(cached-component routes/page.tsx#default)", "(cached-component routes/page.tsx#default (ttl 5m))", "(cached-component routes/page.tsx#default (cache (ttl 5m) (scope session)))", "(cached-component (cache (ttl 5m) (scope shared)))"] {
+    let err = Manifest::from_text(&format!("(plan 8)\n{row}\n")).unwrap_err();
+    assert!(err.to_string().contains("cache"), "{row}: {err}");
+  }
+}
+
+#[test]
 fn a_function_row_whose_cache_is_not_a_policy_is_refused() {
   for cache in ["(cache)", "(cache (ttl 5m))", "(cache (ttl five) (scope shared))", "(cache (ttl 5m) (stale 1m) (scope subject))", "(cache (ttl 5m) (scope session))", "(cache (ttl 5m) (scope shared) (colour red))"] {
     let err = Manifest::from_text(&format!("(plan 8)\n(function src/a.ts f 00c0ffee00c0ffee {cache})\n")).unwrap_err();
@@ -191,4 +212,13 @@ fn a_site_s_reads_carry_its_name_like_every_other_module() {
   let site = manifest.namespaced("shop", "/shop", "shell#document");
   assert_eq!(site.reads.get("shop:src/ui/Box.vue#default"), Some(&vec!["cart/count".to_owned()]), "{:?}", site.reads);
   assert_eq!(site.reads.len(), 1);
+}
+
+#[test]
+fn a_site_s_cached_components_carry_its_name_like_the_nodes_that_render_them() {
+  use snapfire_fsr_runtime::{CachePolicy, CacheScope};
+  let policy = CachePolicy::parse("10m", None, Vec::<String>::new(), CacheScope::Private).unwrap();
+  let manifest = Manifest::new(Vec::new()).with_cached_components(vec![snapfire_fsr_plan::CachedComponent::new("routes/page.tsx#default", policy.clone())]);
+  let site = manifest.namespaced("shop", "/shop", "shell#document");
+  assert_eq!(site.cached_components, [snapfire_fsr_plan::CachedComponent::new("shop:routes/page.tsx#default", policy)]);
 }

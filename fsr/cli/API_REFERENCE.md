@@ -1372,6 +1372,7 @@ Contracts and lowering:
 * `UnknownHandlerInput { handler: String, name: String }`: a handler input type no schema declares.
 * `Lower(LowerError)`: transparent, from `snapfire_fsr_lower`.
 * `Uncacheable { function: String, reads: String }`: a `cached` function, by id, whose `BodyReach` memo is `Refused`, `reads` naming each read no key can carry.
+* `UncachedComponent { at: String, module: String }`: a component marked `cached` that is not a page's or a layout's, which the render memo cannot keep. `at` is `file:line`.
 * `DerivedTwice { key: String, first: String, second: String }` and `DeriveCycle { keys: Vec<String> }`.
 * `ServerIsland { module: String, reason: String }`: a component that cannot be an island in server mode.
 * `HostInBrowser { file: String, line: u32 }`: a file the browser loads importing `@snapfire/fsr/host`.

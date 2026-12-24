@@ -97,6 +97,9 @@ pub fn manifest_to_sx(manifest: &Manifest) -> Vec<Sx> {
     }
     out.push(form("function", rest));
   }
+  for entry in &manifest.cached_components {
+    out.push(form("cached-component", vec![sym(entry.module.clone()), cache_to_sx(&entry.policy)]));
+  }
   out
 }
 
@@ -128,7 +131,7 @@ fn duration_text(duration: std::time::Duration) -> String {
 }
 
 fn cache_from_sx(items: &[Sx]) -> Res<snapfire_fsr_runtime::CachePolicy> {
-  let shape = || err("a function's cache is `(cache (ttl <duration>) (stale <duration>)? (scope private|shared|subject) (tags \"tag\" ...)?)`");
+  let shape = || err("a cache is `(cache (ttl <duration>) (stale <duration>)? (scope private|shared|subject) (tags \"tag\" ...)?)`");
   let mut ttl = None;
   let mut stale = None;
   let mut scope = None;
@@ -150,7 +153,7 @@ fn cache_from_sx(items: &[Sx]) -> Res<snapfire_fsr_runtime::CachePolicy> {
     }
   }
   let (Some(ttl), Some(scope)) = (ttl, scope) else { return Err(shape()) };
-  snapfire_fsr_runtime::CachePolicy::parse(&ttl, stale.as_deref(), tags, scope).map_err(|e| err(format!("a function's cache: {e}")))
+  snapfire_fsr_runtime::CachePolicy::parse(&ttl, stale.as_deref(), tags, scope).map_err(|e| err(format!("a cache: {e}")))
 }
 
 fn component_to_sx(entry: &ComponentEntry) -> Sx {
@@ -254,6 +257,7 @@ pub fn manifest_from_forms(forms: impl IntoIterator<Item = Res<Sx>>) -> Res<Mani
     themes: Vec::new(),
     functions: Vec::new(),
     cached: Vec::new(),
+    cached_components: Vec::new(),
   };
   let mut versioned = false;
   for sx in forms {
@@ -413,6 +417,13 @@ pub fn manifest_from_forms(forms: impl IntoIterator<Item = Res<Sx>>) -> Res<Mani
           manifest.cached.push(crate::CachedFunction::new(id.clone(), cache_from_sx(as_list(cache)?)?));
         }
         manifest.functions.push(id);
+      }
+      "cached-component" => {
+        let [_, module, cache] = items else { return Err(err("a cached component is `(cached-component module (cache ...))`")) };
+        if head_of(cache)? != "cache" {
+          return Err(err("a cached component is `(cached-component module (cache ...))`"));
+        }
+        manifest.cached_components.push(crate::CachedComponent::new(as_sym(module)?, cache_from_sx(as_list(cache)?)?));
       }
       other => return Err(err(format!("`{other}` is not a plan form"))),
     }

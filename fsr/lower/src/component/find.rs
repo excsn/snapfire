@@ -173,9 +173,9 @@ pub(super) fn react_export(parsed: &Parsed, expr: &js::Expression) -> Option<Str
   }
 }
 
-/// The function `memo(f)` or `forwardRef(f)` wraps, through any nesting of the two.
+/// The function `memo(f)`, `forwardRef(f)` or `cached(f, policy)` wraps, through any nesting of them.
 pub(super) fn unwrapped<'a>(parsed: &'a Parsed<'a>, call: &'a js::CallExpression<'a>) -> Option<Found<'a>> {
-  if !matches!(react_export(parsed, &call.callee).as_deref(), Some("memo" | "forwardRef")) {
+  if !matches!(react_export(parsed, &call.callee).as_deref(), Some("memo" | "forwardRef")) && !parsed.names_server(&call.callee, "cached") {
     return None;
   }
   match crate::meaning::bare(crate::syntax::arg_expr(call.arguments.first()?)) {

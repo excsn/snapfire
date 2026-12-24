@@ -20,6 +20,7 @@ Turns the TypeScript an FSR application runs on the server into the IR trees `sn
   * [lower_functions](#lower_functions)
   * [LoweredFunction](#loweredfunction)
   * [CachedFunction](#cachedfunction)
+  * [CachedComponent](#cachedcomponent)
   * [mdx_component_map](#mdx_component_map)
   * [MappedValue](#mappedvalue)
   * [declares_unexported](#declares_unexported)
@@ -222,6 +223,13 @@ Turns the TypeScript an FSR application runs on the server into the IR trees `sn
 * `f` lowers to `Expr::Lambda` over `fn`'s parameters whose body is `Expr::Memo { id, f: function, args }`, so every call of `f` is a memo call under `id`.
 * Refused at the file and line: a policy that is not an object literal, a field that is not a literal, a field the policy does not take, a policy `CachePolicy::parse` refuses, a first argument that is not a function, a rest parameter and `cached` called anywhere but a module-level `const`'s initialiser.
 
+### CachedComponent
+
+* `pub struct CachedComponent { pub module: String, pub policy: CachePolicy, pub at: String }`. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
+* A component declared as `export default cached(function Page() { ... }, policy)`, as a `const` holding such a call or as `export default` naming that `const`. It lowers as the component `cached` wraps.
+* `module` is `file#export`. `policy` is read as a `CachedFunction`'s is. `at` is the call's `file:line`.
+* Recorded for any component the set lowers. The render memo keeps only a page's or a layout's, which `fsr build` checks.
+
 ### mdx_component_map
 
 * `pub fn mdx_component_map(file: &str, source: &str) -> Result<Vec<(String, MappedValue)>, LowerError>`: the keys of the object `useMDXComponents` returns in `mdx-components.tsx`, in order.
@@ -358,6 +366,7 @@ Bodies:
 * A function's `id.path` is its binding's name, `default` for an `export default` function and the dotted path down the object for one held in an object, `format.price`.
 * `functions(&self) -> &[FunctionId]`: the id of every module-level function the set lowered, a body's helpers included, in the order first lowered. A function lowered two ways has an id for each.
 * `cached(&self) -> &[CachedFunction]`: each `cached` function a body the set lowered calls, in the order first lowered. Each id is in `functions` too.
+* `cached_components(&self) -> &[CachedComponent]`: each component a lowered module marks `cached(Component, policy)`, in the order first lowered.
 * Each body lowerer follows the module-level names the body calls through the same resolution a component uses. A name that cannot be followed is the residue the free functions give.
 * `lower_images(&mut self, file: &str) -> Result<Option<Body>, LowerError>`: a card image module's `images` export, else its `generateImageMetadata`, a function of the context. `None` when it has neither.
 * `image_exports(&mut self, file: &str) -> Result<ImageExports, LowerError>`: a card image module's literal `size`, `alt` and `contentType` exports. A non-literal one is a `Residue`.

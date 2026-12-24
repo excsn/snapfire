@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use fibre_cache::{EvictionListener, EvictionReason};
 use futures_util::future::{BoxFuture, ready};
@@ -19,11 +19,23 @@ pub struct CacheEntry {
   /// The fingerprint of what the memoized subtree rendered, kept so a hit
   /// carries the same digest a miss would have produced.
   pub digest: u64,
+  /// When a policy with a `stale` window stops answering it fresh; `None` answers it fresh until it is gone.
+  pub fresh_until: Option<Instant>,
 }
 
 impl CacheEntry {
   pub fn new(node: Node, segments: Vec<SegmentInfo>, digest: u64) -> Self {
-    Self { node, segments, digest }
+    Self { node, segments, digest, fresh_until: None }
+  }
+
+  pub fn fresh_until(mut self, at: Instant) -> Self {
+    self.fresh_until = Some(at);
+    self
+  }
+
+  /// Past its `ttl` and inside its `stale` window: served, with a render run behind it.
+  pub fn is_stale(&self) -> bool {
+    self.fresh_until.is_some_and(|at| Instant::now() >= at)
   }
 }
 
@@ -34,6 +46,11 @@ impl CacheEntry {
 pub trait NodeCache: Send + Sync {
   fn get(&self, key: &str) -> BoxFuture<'_, Option<CacheEntry>>;
   fn put(&self, key: String, entry: CacheEntry) -> BoxFuture<'_, ()>;
+  /// `put` under a component's own policy: fresh for `ttl` or the cache's own lifetime, whichever is shorter, then answered stale for `stale` more. Default: `put` with `fresh_until` set `ttl` from now, which the assembler reads as a miss past it when the policy names no `stale`.
+  fn put_for(&self, key: String, entry: CacheEntry, ttl: Duration, stale: Option<Duration>) -> BoxFuture<'_, ()> {
+    let _ = stale;
+    self.put(key, entry.fresh_until(Instant::now() + ttl))
+  }
   /// Removes every entry whose plan `cache_key` matches and says how many
   /// went. Tags are keys, revalidation is invalidation.
   fn invalidate(&self, cache_key: &str) -> BoxFuture<'_, usize>;
@@ -105,6 +122,8 @@ type Index = Arc<Mutex<HashMap<String, HashSet<String>>>>;
 pub struct FibreCache {
   cache: fibre_cache::Cache<String, CacheEntry>,
   index: Index,
+  /// The lifetime `bounded` gave every entry, which caps a policy's `ttl`.
+  ttl: Option<Duration>,
 }
 
 /// Keeps the side index in step with what the cache still holds.
@@ -131,12 +150,13 @@ impl FibreCache {
     Self {
       cache,
       index: Index::default(),
+      ttl: None,
     }
   }
 
   /// `new` over a cache whose builder carried `listener`.
   pub fn with_index(cache: fibre_cache::Cache<String, CacheEntry>, index: Index) -> Self {
-    Self { cache, index }
+    Self { cache, index, ttl: None }
   }
 
   /// An index and the listener that keeps it exact, for a cache the caller
@@ -191,7 +211,7 @@ fn bounded_cache(capacity: u64, ttl: Duration, shards: Option<usize>) -> FibreCa
   if let Some(shards) = shards {
     builder = builder.shards(shards);
   }
-  FibreCache::with_index(builder.build().expect("fibre_cache build"), index)
+  FibreCache { ttl: Some(ttl), ..FibreCache::with_index(builder.build().expect("fibre_cache build"), index) }
 }
 
 fn plan_key_of(composed: &str) -> &str {
@@ -215,6 +235,18 @@ impl NodeCache for FibreCache {
     Box::pin(ready(()))
   }
 
+  fn put_for(&self, key: String, entry: CacheEntry, ttl: Duration, stale: Option<Duration>) -> BoxFuture<'_, ()> {
+    let fresh = self.ttl.map_or(ttl, |own| ttl.min(own));
+    self
+      .index
+      .lock()
+      .entry(plan_key_of(&key).to_owned())
+      .or_default()
+      .insert(key.clone());
+    self.cache.insert_with_ttl(key, entry.fresh_until(Instant::now() + fresh), 1, fresh + stale.unwrap_or_default());
+    Box::pin(ready(()))
+  }
+
   fn invalidate(&self, cache_key: &str) -> BoxFuture<'_, usize> {
     let keys = self.index.lock().remove(cache_key).unwrap_or_default();
     for key in &keys {
@@ -230,11 +262,7 @@ mod tests {
   use futures::executor::block_on;
 
   fn entry() -> CacheEntry {
-    CacheEntry {
-      node: Node::raw("x"),
-      segments: Vec::new(),
-      digest: 0,
-    }
+    CacheEntry::new(Node::raw("x"), Vec::new(), 0)
   }
 
   #[test]
@@ -454,6 +482,13 @@ impl NodeCache for WarmRenders {
       return Box::pin(ready(()));
     }
     self.live.put(key, entry)
+  }
+
+  fn put_for(&self, key: String, entry: CacheEntry, ttl: Duration, stale: Option<Duration>) -> BoxFuture<'_, ()> {
+    if self.recording() {
+      return Box::pin(ready(()));
+    }
+    self.live.put_for(key, entry, ttl, stale)
   }
 
   fn invalidate(&self, cache_key: &str) -> BoxFuture<'_, usize> {

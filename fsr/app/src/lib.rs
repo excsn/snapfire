@@ -30,6 +30,8 @@ pub enum BindError {
   Plan(#[from] snapfire_fsr_plan::PlanError),
   #[error("`{function}` is `cached` and reads {reads}, which no memo key can carry; take the read out of the function or drop `cached`")]
   Uncacheable { function: String, reads: String },
+  #[error("`{module}` is `cached` with `scope: \"shared\"` and its render reads {reads}, so one render cannot serve everyone; take the read out or drop the scope")]
+  UnsharedComponent { module: String, reads: String },
   #[error("the generated image at `{0}` cannot be routed: {1}")]
   Image(String, String),
   #[error("`{0}` is claimed by the plan file and by Rust; mark the Rust one as an override")]
@@ -589,6 +591,8 @@ pub struct AppBuilder {
   refresher: snapfire_fsr_runtime::Refresher,
   /// The plan's `cached` functions with their policies.
   cached: Vec<snapfire_fsr_plan::CachedFunction>,
+  /// The plan's pages and layouts marked `cached`, with their policies.
+  cached_components: Vec<snapfire_fsr_plan::CachedComponent>,
   slot_order: Vec<String>,
   derives: Vec<snapfire_fsr_plan::DeriveEntry>,
   extensions: Extensions,
@@ -673,6 +677,7 @@ impl App {
       calls: None,
       refresher: snapfire_fsr_runtime::Refresher::default(),
       cached: Vec::new(),
+      cached_components: Vec::new(),
       slot_order: Vec::new(),
       derives: Vec::new(),
       frameworks: snapfire_fsr_ir::Frameworks::default(),
@@ -747,6 +752,7 @@ impl AppBuilder {
     }
     self.island_reads.extend(std::mem::take(&mut parsed.reads));
     self.cached.append(&mut parsed.cached);
+    self.cached_components.append(&mut parsed.cached_components);
     self.derives.append(&mut parsed.derives);
     for row in parsed.actions.iter_mut().filter(|row| row.owner == RowOwner::Lowered) {
       if let Some(body) = prepared(row.body.take()) {
@@ -1373,10 +1379,13 @@ impl AppBuilder {
     load_keys.retain(|name, _| lowered(name));
     let mut warmable: Vec<String> = load_keys.iter().filter(|(_, entry)| !entry.key.reads_request()).map(|(name, _)| name.clone()).collect();
     warmable.sort();
+    let component_policies: HashMap<&str, &snapfire_fsr_runtime::CachePolicy> = self.cached_components.iter().map(|entry| (entry.module.as_str(), &entry.policy)).collect();
+    let keeps_own_policy = |plan: &PlanNode| plan_modules(plan).iter().any(|module| component_policies.contains_key(module.as_str()));
     let prerenderable: Vec<String> = resolved
       .iter()
       .filter(|(pattern, plan, _)| {
-        (!pattern.contains('{') || paths.contains_key(pattern))
+        !keeps_own_policy(plan)
+          && (!pattern.contains('{') || paths.contains_key(pattern))
           && declared_sources(plan).iter().all(|name| fixed_sources.contains(name) && lowered(name))
           && plan_reads_request_props(plan, &self.lowered_components) == Static::Fixed
       })
@@ -1385,7 +1394,8 @@ impl AppBuilder {
     let prerenderable_anonymous: Vec<String> = resolved
       .iter()
       .filter(|(pattern, plan, _)| {
-        (!pattern.contains('{') || paths.contains_key(pattern))
+        !keeps_own_policy(plan)
+          && (!pattern.contains('{') || paths.contains_key(pattern))
           && !prerenderable.contains(pattern)
           && declared_sources(plan).iter().all(|name| anonymous_sources.contains(name) && lowered(name))
           && plan_reads_request_props(plan, &self.lowered_components) != Static::Dynamic
@@ -1403,6 +1413,29 @@ impl AppBuilder {
         derived_sources(&mut entry.store_keys, &derives);
       }
     }
+    let mut render_policies: HashMap<String, snapfire_fsr_runtime::CachePolicy> = HashMap::new();
+    {
+      let unfixed_source = |name: &String| -> Vec<String> {
+        match reaches.get(name).filter(|_| lowered(name)) {
+          Some(reach) => reach.unfixed().map(|read| format!("{read} in the loader `{name}`")).collect(),
+          None => vec![format!("the loader `{name}`, which the host cannot see into")],
+        }
+      };
+      let all = resolved.iter().map(|(_, plan, _)| plan).chain(intercepts.plans.values().flatten()).chain(not_found.iter());
+      for plan in all {
+        policy_nodes(plan, &mut |node| {
+          let (Some(key), Some(policy)) = (&node.cache_key, component_policies.get(node.module.to_string().as_str())) else { return Ok(()) };
+          if policy.scope() == snapfire_fsr_runtime::CacheScope::Shared && reads.get(&subtree_shape(node)).is_none_or(|r| r.class != Static::Fixed) {
+            let mut why = Vec::new();
+            unshared_reads(node, &unfixed_source, &self.lowered_components, &mut why);
+            why.dedup();
+            return Err(BindError::UnsharedComponent { module: node.module.to_string(), reads: why.join(", ") });
+          }
+          render_policies.insert(key.0.clone(), (*policy).clone());
+          Ok(())
+        })?;
+      }
+    }
     let seeders: HashMap<String, Option<Vec<String>>> = self
       .lowered_stores
       .iter()
@@ -1414,7 +1447,7 @@ impl AppBuilder {
         continue;
       }
       let on_route = declared_sources(plan);
-      renderable_subtrees(plan, pattern, &on_route, &seeders, &reads, &mut renderable);
+      renderable_subtrees(plan, pattern, &on_route, &seeders, &reads, &render_policies, &mut renderable);
     }
     let actions = self
       .actions
@@ -1499,6 +1532,8 @@ impl AppBuilder {
     let mut runtime = Runtime::builder()
       .sources(self.sources)
       .evaluators(self.evaluators)
+      .policies(snapfire_fsr_runtime::RenderPolicies::new(render_policies, services.tags().clone()))
+      .refresher(self.refresher.clone())
       .reads(reads)
       .heads(heads)
       .keyer(Arc::new(ReadsKeyer { reads: params_read }))
@@ -1928,16 +1963,58 @@ fn subtree_reads(node: &snapfire_fsr_core::PlanNode, source_class: &dyn Fn(&Stri
   out
 }
 
+/// Every module `node` and the nodes under it render.
+fn plan_modules(node: &PlanNode) -> Vec<String> {
+  let mut out = vec![node.module.to_string()];
+  for (_, child) in &node.children {
+    out.extend(plan_modules(child));
+  }
+  out
+}
+
+/// Calls `f` with `node` and every node under it.
+fn policy_nodes(node: &PlanNode, f: &mut dyn FnMut(&PlanNode) -> Result<(), BindError>) -> Result<(), BindError> {
+  f(node)?;
+  for (_, child) in &node.children {
+    policy_nodes(child, f)?;
+  }
+  Ok(())
+}
+
+/// Each read under `node` that keeps its render from serving everyone: what its loaders read past the route and what its components read of the request.
+fn unshared_reads(node: &PlanNode, unfixed_source: &dyn Fn(&String) -> Vec<String>, components: &[(String, Component)], out: &mut Vec<String>) {
+  if let Some(source) = &node.data_source {
+    out.extend(unfixed_source(&source.0));
+  }
+  let module = node.module.to_string();
+  match components.iter().find(|(name, _)| *name == module) {
+    None => out.push(format!("`{module}`, which the host cannot see into")),
+    Some((_, component)) => {
+      for prop in ["identity", "csrf_token", "csp_nonce", "action_failure", "action_notice"] {
+        if component.reads_prop(prop) {
+          out.push(format!("the `{prop}` prop in `{module}`"));
+        }
+      }
+    }
+  }
+  for (_, child) in &node.children {
+    unshared_reads(child, unfixed_source, components, out);
+  }
+}
+
 /// The outermost subtrees under `node` a build can render ahead of a request:
 /// one with a memo key, a `Fixed` class, no deferred descendant and no store
 /// key read that a source outside it seeds, since the build renders it with
 /// its own seeds alone and the key must match a request's.
-fn renderable_subtrees(node: &PlanNode, pattern: &str, on_route: &[String], seeders: &HashMap<String, Option<Vec<String>>>, reads: &Reads, out: &mut Vec<(String, PlanNode)>) {
+fn renderable_subtrees(node: &PlanNode, pattern: &str, on_route: &[String], seeders: &HashMap<String, Option<Vec<String>>>, reads: &Reads, policies: &HashMap<String, snapfire_fsr_runtime::CachePolicy>, out: &mut Vec<(String, PlanNode)>) {
   fn has_deferred(node: &PlanNode) -> bool {
     node.children.iter().any(|(_, c)| c.deferred || has_deferred(c))
   }
+  fn has_policy(node: &PlanNode, policies: &HashMap<String, snapfire_fsr_runtime::CachePolicy>) -> bool {
+    node.cache_key.as_ref().is_some_and(|key| policies.contains_key(&key.0)) || node.children.iter().any(|(_, c)| has_policy(c, policies))
+  }
   let entry = reads.get(&subtree_shape(node));
-  if node.cache_key.is_some() && entry.is_some_and(|r| r.class == Static::Fixed) && !has_deferred(node) {
+  if node.cache_key.is_some() && entry.is_some_and(|r| r.class == Static::Fixed) && !has_deferred(node) && !has_policy(node, policies) {
     let inside = declared_sources(node);
     let seeded_outside = entry.unwrap().store_keys.iter().any(|key| {
       on_route.iter().filter(|source| !inside.contains(source)).any(|source| match seeders.get(source) {
@@ -1952,7 +2029,7 @@ fn renderable_subtrees(node: &PlanNode, pattern: &str, on_route: &[String], seed
     }
   }
   for (_, child) in &node.children {
-    renderable_subtrees(child, pattern, on_route, seeders, reads, out);
+    renderable_subtrees(child, pattern, on_route, seeders, reads, policies, out);
   }
 }
 

@@ -131,3 +131,54 @@ fn a_cached_function_with_a_rest_parameter_is_refused() {
   let refused = residue(lib);
   assert!(refused.contains("rest parameter"), "{refused}");
 }
+
+const PAGE: &str = "routes/page.tsx";
+
+fn page_set(page: &str) -> ComponentSet {
+  ComponentSet::new(std::path::Path::new("")).provide(PAGE, page)
+}
+
+#[test]
+fn a_page_wrapped_in_cached_lowers_as_its_component_with_the_policy_and_the_line_recorded() {
+  let page = "import { cached } from \"@snapfire/fsr/host\";\n\nexport default cached(function Page({ title }: { title: string }) {\n  return <h1>{title}</h1>;\n}, { ttl: \"10m\", tags: [\"catalog\"] });\n";
+  let mut set = page_set(page);
+  set.lower("routes/page.tsx#default").unwrap_or_else(|e| panic!("{e}"));
+  let [entry] = set.cached_components() else { panic!("{:?}", set.cached_components()) };
+  assert_eq!(entry.module, "routes/page.tsx#default");
+  assert_eq!(entry.policy.ttl(), std::time::Duration::from_secs(600));
+  assert_eq!(entry.policy.tags(), ["catalog"]);
+  assert_eq!(entry.policy.scope(), CacheScope::Private);
+  assert_eq!(entry.at, "routes/page.tsx:3");
+  assert!(set.components.iter().any(|(module, _)| module == "routes/page.tsx#default"), "the component it wraps is lowered");
+  assert!(set.cached().is_empty(), "a cached component is not a cached function");
+}
+
+#[test]
+fn a_const_wrapped_in_cached_and_exported_by_default_carries_its_policy() {
+  let page = "import { cached } from \"@snapfire/fsr/host\";\n\nconst Page = cached(({ title }: { title: string }) => <h1>{title}</h1>, { ttl: \"1m\", scope: \"shared\", stale: \"5m\" });\n\nexport default Page;\n";
+  let mut set = page_set(page);
+  set.lower("routes/page.tsx#default").unwrap_or_else(|e| panic!("{e}"));
+  let [entry] = set.cached_components() else { panic!("{:?}", set.cached_components()) };
+  assert_eq!(entry.policy.scope(), CacheScope::Shared);
+  assert_eq!(entry.policy.stale(), Some(std::time::Duration::from_secs(300)));
+  assert_eq!(entry.at, "routes/page.tsx:3");
+}
+
+#[test]
+fn a_component_policy_that_is_not_a_literal_is_refused_at_its_line() {
+  let page = "import { cached } from \"@snapfire/fsr/host\";\n\nconst policy = { ttl: \"5m\" };\n\nexport default cached(function Page() {\n  return <p>hi</p>;\n}, policy);\n";
+  let refused = match page_set(page).lower("routes/page.tsx#default") {
+    Ok(()) => panic!("lowered"),
+    Err(LowerError::Residue(residue)) => residue.to_string(),
+    Err(other) => panic!("{other}"),
+  };
+  assert!(refused.contains("routes/page.tsx:7"), "{refused}");
+  assert!(refused.contains("object literal"), "{refused}");
+}
+
+#[test]
+fn a_component_without_cached_records_no_policy() {
+  let mut set = page_set("export default function Page() {\n  return <p>hi</p>;\n}\n");
+  set.lower("routes/page.tsx#default").unwrap_or_else(|e| panic!("{e}"));
+  assert!(set.cached_components().is_empty());
+}

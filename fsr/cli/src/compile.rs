@@ -961,7 +961,18 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     }
   }
   let cached = set.cached().iter().map(|entry| snapfire_fsr_plan::CachedFunction::new(entry.id.clone(), entry.policy.clone())).collect();
-  let mut manifest = Manifest::new(entries).with_heads(social).with_images(generated_images).with_sources(sources).with_actions(actions).with_components(components).with_clients(clients).with_not_found(not_found).with_handlers(handlers).with_middleware(middleware).with_intercepts(intercepts).with_consts(set.consts.clone()).with_functions(set.functions().to_vec()).with_cached(cached).with_frameworks(frameworks.clone()).with_theme(theme_body, theme_entries);
+  let mut kept = std::collections::HashSet::new();
+  for node in entries.iter().chain(&intercepts).map(|entry| &entry.plan).chain(not_found.as_ref()) {
+    memo_keyed(node, &mut kept);
+  }
+  let mut cached_components = Vec::new();
+  for entry in set.cached_components() {
+    if !kept.contains(entry.module.as_str()) {
+      return Err(BuildError::UncachedComponent { at: entry.at.clone(), module: entry.module.clone() });
+    }
+    cached_components.push(snapfire_fsr_plan::CachedComponent::new(entry.module.clone(), entry.policy.clone()));
+  }
+  let mut manifest = Manifest::new(entries).with_heads(social).with_images(generated_images).with_sources(sources).with_actions(actions).with_components(components).with_clients(clients).with_not_found(not_found).with_handlers(handlers).with_middleware(middleware).with_intercepts(intercepts).with_consts(set.consts.clone()).with_functions(set.functions().to_vec()).with_cached(cached).with_cached_components(cached_components).with_frameworks(frameworks.clone()).with_theme(theme_body, theme_entries);
   manifest.reads = reads;
   #[cfg(feature = "mdx")]
   if options.site.is_some() {
@@ -1403,4 +1414,14 @@ fn pascal(id: &str) -> String {
     }
   }
   out
+}
+
+/// The module of every node under `node` the render memo keeps: a page or a layout.
+fn memo_keyed<'n>(node: &'n snapfire_fsr_plan::Node, out: &mut std::collections::HashSet<&'n str>) {
+  if node.cache_key.is_some() {
+    out.insert(node.module.as_str());
+  }
+  for child in &node.children {
+    memo_keyed(&child.node, out);
+  }
 }

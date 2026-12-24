@@ -373,6 +373,10 @@ fn every_manifest() -> Manifest {
       snapfire_fsr_core::FunctionId::new("src/lib/totals.ts", "total", 0x0123_4567_89ab_cdef),
       snapfire_fsr_runtime::CachePolicy::parse("5m", Some("90s"), ["catalog", "@shared"], snapfire_fsr_runtime::CacheScope::Shared).unwrap(),
     )],
+    cached_components: vec![snapfire_fsr_plan::CachedComponent::new(
+      "routes/page.tsx#default",
+      snapfire_fsr_runtime::CachePolicy::parse("10m", None, ["catalog"], snapfire_fsr_runtime::CacheScope::Private).unwrap(),
+    )],
   }
 }
 
@@ -597,6 +601,7 @@ fn manifest() -> BoxedStrategy<Manifest> {
       themes: Vec::new(),
       functions: functions.into_iter().map(|(module, path, fingerprint)| snapfire_fsr_core::FunctionId::new(module, path, fingerprint)).collect(),
       cached: Vec::new(),
+      cached_components: Vec::new(),
     })
     .boxed()
 }
@@ -755,6 +760,7 @@ fn a_format_7_plan_still_reads() {
 fn forget_functions(manifest: &mut Manifest) {
   manifest.functions.clear();
   manifest.cached.clear();
+  manifest.cached_components.clear();
   manifest.consts.retain(|_, expr| !matches!(expr, Expr::Memo { .. }));
 }
 

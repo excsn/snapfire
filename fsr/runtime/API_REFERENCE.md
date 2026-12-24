@@ -78,6 +78,7 @@ The request pipeline of SnapFire FSR: matching, resolution, data sources, evalua
   * [`FibreLoadCache`](#fibreloadcache)
   * [`CachePolicy`](#cachepolicy)
   * [`CacheScope`](#cachescope)
+  * [`RenderPolicies`](#renderpolicies)
   * [`Tags`](#tags)
   * [`FunctionMemo`](#functionmemo)
   * [`FunctionKeyer`](#functionkeyer)
@@ -320,6 +321,8 @@ The pipeline shared across requests. `#[non_exhaustive]`.
 * `pub stores: HashMap<String, Arc<dyn Seeds>>`: by data source id.
 * `pub reads: Reads`: by `subtree_shape`. A subtree with no entry reads everything.
 * `pub derives: Vec<Derived>`: in `derive_order`.
+* `pub policies: RenderPolicies`: the policy of each subtree whose page or layout is marked `cached`, by plan `cache_key`.
+* `pub refresher: Refresher`: where a stale subtree is rendered again while the stale render is served.
 * `builder() -> RuntimeBuilder`
 * `new(sources: DataSources, evaluators: Evaluators) -> Arc<Self>`: the builder's defaults otherwise.
 * `with_keyer(sources: DataSources, evaluators: Evaluators, keyer: Arc<dyn SegmentKeyer>) -> Arc<Self>`
@@ -341,8 +344,10 @@ From `Runtime::builder()`. Each method takes and returns `self`.
 * `slot_order(self, slot_order: Vec<String>) -> Self`
 * `derives(self, derives: Vec<Derived>) -> Self`: kept in `derive_order`. Every render applies them after the contributions merge and adds them to the pending keys by `derived_pending`.
 * `reads(self, reads: Reads) -> Self`
+* `policies(self, policies: RenderPolicies) -> Self`
+* `refresher(self, refresher: Refresher) -> Self`: without one a stale render is a miss.
 * `build(self) -> Arc<Runtime>`
-* Defaults: `DataSources::new()`, `Evaluators::new()`, `DefaultKeyer`, `NoCache`, `NoLoadKey`, `NoLoadCache`, no metadata, head rows, listers, seeds or derives, an empty slot order and an empty `Reads`.
+* Defaults: `DataSources::new()`, `Evaluators::new()`, `DefaultKeyer`, `NoCache`, `NoLoadKey`, `NoLoadCache`, no metadata, head rows, listers, seeds or derives, an empty slot order, an empty `Reads`, no policies and an unbound `Refresher`.
 
 ### Static
 
@@ -443,6 +448,13 @@ Render memo key, composed per plan node that carries a `cache_key`:
 * `store`: the store's fingerprint, whole for a `Dynamic` subtree or one with no reads entry, else over the keys `store_keys` names.
 * `keys`: the pending keys the subtree reads, joined by `,`.
 * No key is composed when the node has no `cache_key` or when the runtime's `NodeCache::keeps` is false.
+
+A subtree whose `cache_key` has a policy in `Runtime::policies`:
+
+* Its key ends in the generations of the policy's tags, folded by `Tags::fold`. A write to one of them is a miss.
+* Under `Private` scope a request with an identity composes no key. Under `Subject` scope `subject` is the session's subject whatever the subtree's class. `Shared` keeps the class's rule.
+* It is kept with `NodeCache::put_for` under the policy's `ttl` and `stale`.
+* A hit on a stale entry is served and the node renders again in the background through `Runtime::refresher`, one render per key at a time. The new render replaces the entry. With no refresher bound a stale entry is a miss.
 * No key is composed when the subtree holds a `deferred` descendant or a recorded load failure.
 * No key is composed for a `Dynamic` subtree that reads a CSP nonce or an action failure the context carries. A subtree with no reads entry counts as reading both.
 
@@ -690,10 +702,13 @@ The sidecar emitted beside the payload tree. `Debug`, `Clone`, `PartialEq`, `#[n
 
 What a render memo hit restores. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
 
-* `pub struct CacheEntry { pub node: Node, pub segments: Vec<SegmentInfo>, pub digest: u64 }`
+* `pub struct CacheEntry { pub node: Node, pub segments: Vec<SegmentInfo>, pub digest: u64, pub fresh_until: Option<Instant> }`
 * `segments`: the subtree's child segments.
 * `digest`: the subtree's own fingerprint.
-* `new(node: Node, segments: Vec<SegmentInfo>, digest: u64) -> Self`
+* `fresh_until`: when a policy with a `stale` window stops answering it fresh. `None` answers it fresh until it is gone.
+* `new(node: Node, segments: Vec<SegmentInfo>, digest: u64) -> Self`: `fresh_until` is `None`.
+* `fresh_until(self, at: Instant) -> Self`
+* `is_stale(&self) -> bool`: past `fresh_until`.
 
 ### NodeCache
 
@@ -702,6 +717,7 @@ Memoizes evaluated subtrees.
 * `pub trait NodeCache: Send + Sync`
 * `fn get(&self, key: &str) -> BoxFuture<'_, Option<CacheEntry>>`: `key` is the composed key from `assemble`.
 * `fn put(&self, key: String, entry: CacheEntry) -> BoxFuture<'_, ()>`
+* `fn put_for(&self, key: String, entry: CacheEntry, ttl: Duration, stale: Option<Duration>) -> BoxFuture<'_, ()>`: under a component's own policy, fresh for the shorter of `ttl` and the cache's own lifetime, then stale for `stale` more. Default: `put` with `fresh_until` set `ttl` from now. Past `fresh_until` an entry whose policy names no `stale` is a miss.
 * `fn invalidate(&self, cache_key: &str) -> BoxFuture<'_, usize>`: takes the plan's `cache_key`. It must remove every composed key made from it and answer how many went.
 * `fn keeps(&self) -> bool`: whether a `put` can answer a later `get`. Defaults to `true`. A cache that keeps nothing is never given a key.
 
@@ -729,13 +745,15 @@ Backed by `fibre_cache`: sharded, TinyLFU-bounded and TTL-expiring. A side index
 * `bounded_sharded(capacity: u64, ttl: Duration, shards: usize) -> Self`: `bounded` with the shard count given. `fibre_cache` rounds `shards` up to a power of two. Capacity is accounted across all shards.
 * `bounded` and `bounded_sharded` install the listener. They panic if `fibre_cache` refuses the configuration.
 * Every entry is inserted with a cost of 1, so `capacity` counts entries.
+* `put_for` keeps an entry fresh for the shorter of its `ttl` and the lifetime `bounded` gave, then for its `stale` window. Over a cache from `new` or `with_index` the `ttl` is not capped.
 
 ### WarmRenders
 
 A `NodeCache` holding what a build rendered, in front of a live one.
 
 * `new(entries: HashMap<String, CacheEntry>, live: Arc<dyn NodeCache>) -> Self`
-* `get` answers from the build's entries first and from `live` after. `put` and `invalidate` reach `live` alone.
+* `get` answers from the build's entries first and from `live` after. `put`, `put_for` and `invalidate` reach `live` alone.
+* While it records, `put_for` keeps nothing, so a subtree with its own policy is never one of the build's entries.
 * `record(&self, on: bool)`: while on, every `get` misses and every `put` lands in the build's entries.
 * `replace(&self, entries: HashMap<String, CacheEntry>)`: swaps the whole map.
 * `entries(&self) -> HashMap<String, CacheEntry>`: a copy.
@@ -812,6 +830,15 @@ Who a cached answer may be served to. `Debug`, `Clone`, `Copy`, `Default`, `Part
 * `Shared`: every call reads one entry, identified or not.
 * `Subject`: one entry per identity subject.
 * `pub fn as_str(&self) -> &'static str`: `private`, `shared` or `subject`.
+
+### RenderPolicies
+
+The policy of every subtree whose page or layout the application marked `cached(Component, policy)`, by plan `cache_key`, with the `Tags` registry whose generations their memo keys fold. `Clone`, `Default`, `Debug`.
+
+* `pub fn new(by_key: HashMap<String, CachePolicy>, tags: Tags) -> Self`
+* `pub fn get(&self, cache_key: &str) -> Option<&CachePolicy>`: `None` keeps the subtree as the render memo keeps any.
+* `pub fn is_empty(&self) -> bool`
+* `pub fn tags(&self) -> &Tags`
 
 ### Tags
 

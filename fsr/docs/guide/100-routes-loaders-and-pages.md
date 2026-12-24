@@ -439,6 +439,24 @@ The id is the function's file, its name and a hash of its lowered body. A change
 
 Answers are kept under `[cache]`, in a store bounded by `capacity` that keeps nothing past its `ttl` (chapter 200). Without `[cache]`, `cached` calls the function every time. So does `fsr test`, so a mock sees every call a spec makes.
 
+## Keeping a page's render
+
+The same `cached` wraps a page's or a layout's component, so the render memo keeps its render under a policy of its own:
+
+```tsx
+import { cached } from "@snapfire/fsr/host";
+
+export default cached(function Catalog({ products }: { products: Product[] }) {
+  return <ul>{products.map((p) => <li key={p.id}>{p.name}</li>)}</ul>;
+}, { ttl: "10m", tags: ["catalog"], scope: "shared" });
+```
+
+Under `[cache]` the render memo already keeps a page's render, keyed by its data and what it reads of the request, for the one `[cache] ttl`. A policy says how the render of that page and of everything it renders inside it is kept. It is kept for the policy's `ttl`, at most `[cache] ttl`. A write to one of its `tags`, by a method that `writes` it or by `invalidate_tags`, makes the next request render it again. Its scope says who shares it: with no scope a signed-in visitor's request renders it every time, `"subject"` keeps one render per signed-in subject and `"shared"` keeps one for everyone. `stale` serves the last render past `ttl` while the page renders again behind it.
+
+The host refuses at boot a `shared` page whose render reads the visitor, naming the read: the `identity` or `csrf_token` prop, a loader reading the session or the query and a module it cannot see into. A page without `cached` is kept as before.
+
+The loader still runs on every request the load memo does not answer, since a render is keyed by the data it rendered. Only a page's or a layout's default export can carry a policy. The build refuses `cached` around any other component, naming the file and the line. A route that renders a `cached` page or layout is not prerendered, so its render lives by its policy.
+
 ## Client navigation
 
 Links are ordinary anchors. With navigation enabled, a same-origin click fetches the destination's payload rather than a new document. Every region of a page carries a segment key, the module plus the parameters and query that produced it and a digest of what it rendered; the client walks the old and new payloads together, keeping every region whose digest is unchanged and replacing the rest. A region that did not change keeps its DOM and its island state, whatever its key became, which is what lets a four-pane page change one pane on a click. The shell survives every click, since its module and inputs never change; a page's own region is replaced when its module or its parameters do, which is what a click from the catalog into a product asks for.

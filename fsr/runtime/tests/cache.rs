@@ -1005,3 +1005,16 @@ fn a_refresher_runs_one_refresh_per_key_at_a_time_and_none_without_a_spawn() {
   assert_eq!(runs.load(Ordering::SeqCst), 1);
   assert!(!refresher.is_refreshing("k"), "a finished refresh lets the next one run");
 }
+
+#[test]
+fn a_render_put_under_a_policy_is_fresh_for_the_shorter_ttl_then_stale_then_gone_and_stays_indexed() {
+  let entry = CacheEntry::new(Node::raw("<p>one</p>"), Vec::new(), 0);
+  let cache = FibreCache::bounded(64, Duration::from_millis(100));
+  block_on(cache.put_for("page|a".to_owned(), entry, Duration::from_secs(3600), Some(Duration::from_millis(400))));
+  assert_eq!(cache.indexed("page"), 1, "a policy's entry is invalidated by its plan key like any other");
+  assert!(block_on(cache.get("page|a")).is_some_and(|hit| !hit.is_stale()));
+  std::thread::sleep(Duration::from_millis(200));
+  assert!(block_on(cache.get("page|a")).is_some_and(|hit| hit.is_stale()), "fresh for the cache's 100 ms, then stale");
+  std::thread::sleep(Duration::from_millis(500));
+  assert_eq!(block_on(cache.get("page|a")), None, "gone past its stale window");
+}

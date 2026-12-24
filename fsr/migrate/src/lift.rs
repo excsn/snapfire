@@ -20,8 +20,8 @@ pub(crate) fn passes() -> Vec<Box<dyn Pass>> {
   vec![Box::new(RouteLift), Box::new(ComponentLift), Box::new(crate::meta::GeneratedMeta)]
 }
 
-/// The default export of `module` when it is a function: its declaration
-/// and its name.
+/// The default export of `module` when it is a function or the function a
+/// `cached(...)` default export wraps: its declaration and its name.
 pub(crate) fn default_function<'p, 'a>(parsed: &'p Parsed<'a>) -> Option<(&'p js::Function<'a>, Option<String>)> {
   let mut named = None;
   for item in parsed.body() {
@@ -29,6 +29,11 @@ pub(crate) fn default_function<'p, 'a>(parsed: &'p Parsed<'a>) -> Option<(&'p js
     match &e.declaration {
       ExportDefaultDeclarationKind::FunctionDeclaration(f) => return Some((f, f.id.as_ref().map(|i| i.name.to_string()))),
       ExportDefaultDeclarationKind::Identifier(i) => named = Some(i.name.to_string()),
+      ExportDefaultDeclarationKind::CallExpression(call) if matches!(&call.callee, Expression::Identifier(callee) if callee.name == "cached") => match call.arguments.first().map(argument) {
+        Some(Expression::FunctionExpression(f)) => return Some((f, f.id.as_ref().map(|i| i.name.to_string()))),
+        Some(Expression::Identifier(i)) => named = Some(i.name.to_string()),
+        _ => {}
+      },
       _ => {}
     }
   }

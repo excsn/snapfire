@@ -60,6 +60,9 @@ impl Manifest {
     for id in self.functions.iter_mut().chain(self.cached.iter_mut().map(|entry| &mut entry.id)) {
       prefix_string(&mut id.module, prefix);
     }
+    for entry in &mut self.cached_components {
+      prefix_string(&mut entry.module, prefix);
+    }
     for row in &mut self.components {
       placements(&mut row.body.render, prefix);
     }

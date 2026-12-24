@@ -108,6 +108,10 @@ pub struct Runtime {
   pub reads: Reads,
   /// The derived store keys, in [`derive_order`].
   pub derives: Vec<Derived>,
+  /// The policy of each subtree whose page or layout is marked `cached`, by plan `cache_key`.
+  pub policies: crate::policy::RenderPolicies,
+  /// Where a stale subtree is rendered again while the stale render is served.
+  pub refresher: crate::refresh::Refresher,
 }
 
 pub struct RuntimeBuilder {
@@ -124,9 +128,23 @@ pub struct RuntimeBuilder {
   reads: Reads,
   slot_order: Vec<String>,
   derives: Vec<Derived>,
+  policies: crate::policy::RenderPolicies,
+  refresher: crate::refresh::Refresher,
 }
 
 impl RuntimeBuilder {
+  /// The policy of each subtree whose page or layout is marked `cached`, by plan `cache_key`: its entries live for the policy's `ttl`, fold the generations of its tags into their keys and follow its scope.
+  pub fn policies(mut self, policies: crate::policy::RenderPolicies) -> Self {
+    self.policies = policies;
+    self
+  }
+
+  /// Where a subtree past its policy's `ttl` and inside its `stale` window is rendered again while the stale render is served. Without one a stale render is a miss.
+  pub fn refresher(mut self, refresher: crate::refresh::Refresher) -> Self {
+    self.refresher = refresher;
+    self
+  }
+
   /// The store keys the browser's `derive` computes, which every subtree's store is completed with after its seeds merge.
   pub fn derives(mut self, derives: Vec<Derived>) -> Self {
     self.derives = derive_order(derives);
@@ -213,6 +231,8 @@ impl RuntimeBuilder {
       reads: self.reads,
       slot_order: self.slot_order,
       derives: self.derives,
+      policies: self.policies,
+      refresher: self.refresher,
       head_users: parking_lot::Mutex::new(std::collections::HashSet::new()),
     })
   }
@@ -234,6 +254,8 @@ impl Runtime {
       reads: Reads::new(),
       slot_order: Vec::new(),
       derives: Vec::new(),
+      policies: crate::policy::RenderPolicies::default(),
+      refresher: crate::refresh::Refresher::default(),
     }
   }
 
@@ -394,6 +416,7 @@ pub(crate) fn error_node(message: &str) -> Node {
 /// Everything the eager wave produced: resolved data per node and, separately,
 /// the loads that failed. A failure never aborts the wave; the segment it
 /// belongs to degrades to its error node instead.
+#[derive(Clone)]
 struct Loaded {
   data: HashMap<u32, Data>,
   failed: HashMap<u32, LoadError>,
@@ -514,6 +537,7 @@ fn promising_nodes<'p>(
 
 /// The store a subtree renders from: what the segments around it already
 /// seeded plus its own, merged by position and completed by the derived keys.
+#[derive(Clone)]
 struct Seeded {
   contributions: Vec<Contribution>,
   merged: Data,
@@ -773,7 +797,7 @@ impl Session {
     all.extend(own.iter().cloned());
     let seeded = Seeded::new(&self.ctx, all, &self.runtime.slot_order, &self.runtime.derives);
     let mut pending = Vec::new();
-    let (node, children, _used_head, digest, _key) = self.build(plan, &path, &loaded, &mut pending, &meta, &seeded).await?;
+    let (node, children, _used_head, digest, _key) = self.build(plan, &path, &loaded, &mut pending, &meta, &seeded, false).await?;
     let failed = loaded.failed.get(&page_of(plan).id.0).map(|e| e.kind);
     Ok((node, pending, children, meta, own, digest, failed))
   }
@@ -901,10 +925,15 @@ impl Session {
     if class == Static::Dynamic && self.carries_one_off(reads) {
       return None;
     }
+    let policy = self.runtime.policies.get(&plan_key.0);
+    if policy.is_some_and(|p| p.scope() == crate::policy::CacheScope::Private) && self.ctx.session.identity().is_some() {
+      return None;
+    }
     let mut pairs: Vec<String> = self.ctx_of(node.id.0).params.iter().map(|(k, v)| format!("{k}={v}")).collect();
     pairs.sort_unstable();
-    let subject = match class {
-      Static::Fixed => "-".to_owned(),
+    let subject = match (class, policy.map(|p| p.scope())) {
+      (_, Some(crate::policy::CacheScope::Subject)) => self.ctx.session.identity().map(|i| i.subject).unwrap_or_else(|| "-".to_owned()),
+      (Static::Fixed, _) => "-".to_owned(),
       _ => self.ctx.session.identity().map(|i| i.subject).unwrap_or_else(|| "-".to_owned()),
     };
     let csrf = match class {
@@ -926,6 +955,9 @@ impl Session {
     key.push_u64(pending.len() as u64);
     for read in &pending {
       key.push_str(read);
+    }
+    if let Some(policy) = policy {
+      self.runtime.policies.tags().fold(&mut key, policy.tags());
     }
     Some(format!("{}|{:016x}", plan_key.0, key.fingerprint()))
   }
@@ -1040,7 +1072,7 @@ impl Session {
             ))
           } else {
             let (child_node, grandchildren, child_used_head, digest, own_key) =
-              self.build(child, &child_path, loaded, out_pending, meta, seeded).await?;
+              self.build(child, &child_path, loaded, out_pending, meta, seeded, false).await?;
             segments.push(SegmentInfo {
               key: own_key.unwrap_or(key),
               digest,
@@ -1097,6 +1129,26 @@ impl Session {
     })
   }
 
+  /// Whether `node`'s policy names a `stale` window, so an entry past its `ttl` is served while it renders again. Past `ttl` without one an entry is a miss.
+  fn serves_stale(&self, node: &PlanNode) -> bool {
+    node.cache_key.as_ref().and_then(|key| self.runtime.policies.get(&key.0)).is_some_and(|policy| policy.stale().is_some())
+  }
+
+  /// Renders `node` again in the background and keeps the render under `key`, the stale entry served meanwhile. `false` when nothing can run it, so the request renders it in place.
+  fn render_behind(self: &Arc<Self>, node: &PlanNode, plan_path: &[String], loaded: &Loaded, meta: &Meta, seeded: &Seeded, key: &str) -> bool {
+    let session = self.clone();
+    let (node, plan_path, loaded, meta, seeded) = (node.clone(), plan_path.to_vec(), loaded.clone(), meta.clone(), seeded.clone());
+    self.runtime.refresher.refresh(
+      key.to_owned(),
+      Box::pin(async move {
+        let mut pending = Vec::new();
+        if let Err(error) = session.build(&node, &plan_path, &loaded, &mut pending, &meta, &seeded, true).await {
+          tracing::warn!(target: "fsr::cache", module = %node.module, "the render behind a stale entry failed, keeping it: {error}");
+        }
+      }),
+    )
+  }
+
   fn build<'a>(
     self: &'a Arc<Self>,
     node: &'a PlanNode,
@@ -1105,6 +1157,7 @@ impl Session {
     out_pending: &'a mut Vec<PendingResolution>,
     meta: &'a Meta,
     seeded: &'a Seeded,
+    fresh: bool,
   ) -> BoxFuture<'a, Result<(Node, Vec<SegmentInfo>, bool, u64, Option<String>), AssembleError>> {
     Box::pin(async move {
       if let Some(failure) = loaded.failed.get(&node.id.0) {
@@ -1121,9 +1174,9 @@ impl Session {
       let cache_key = if keeps && !places_head { self.cache_key_for(node, loaded, seeded, shape, reads) } else { None };
       let render = tracing::info_span!(target: "fsr::trace", "render", module = %node.module, cache = tracing::field::Empty);
       let _rendering = render.enter();
-      if let Some(key) = &cache_key {
-        if let Some(entry) = self.runtime.cache.get(key).await {
-          render.record("cache", "hit");
+      if let Some(key) = cache_key.as_ref().filter(|_| !fresh) {
+        if let Some(entry) = self.runtime.cache.get(key).await.filter(|entry| !entry.is_stale() || (self.serves_stale(node) && self.render_behind(node, plan_path, loaded, meta, seeded, key))) {
+          render.record("cache", if entry.is_stale() { "stale" } else { "hit" });
           tracing::debug!(target: "fsr::cache", key = %key, "hit");
           return Ok((entry.node, entry.segments, false, entry.digest, None));
         }
@@ -1218,7 +1271,7 @@ impl Session {
               ));
             } else {
               let (child_node, grandchildren, child_used_head, child_digest, own_key) =
-                self.build(child, &child_path, loaded, out_pending, meta, seeded).await?;
+                self.build(child, &child_path, loaded, out_pending, meta, seeded, false).await?;
               used_head |= child_used_head;
               let idx = parts.len();
               parts.push(child_node);
@@ -1259,18 +1312,11 @@ impl Session {
       }
       if let Some(key) = cache_key {
         if !used_head {
-          self
-            .runtime
-            .cache
-            .put(
-              key,
-              CacheEntry {
-                node: out.clone(),
-                segments: segments.clone(),
-                digest,
-              },
-            )
-            .await;
+          let entry = CacheEntry::new(out.clone(), segments.clone(), digest);
+          match node.cache_key.as_ref().and_then(|plan_key| self.runtime.policies.get(&plan_key.0)) {
+            Some(policy) => self.runtime.cache.put_for(key, entry, policy.ttl(), policy.stale()).await,
+            None => self.runtime.cache.put(key, entry).await,
+          }
         }
       }
       Ok((out, segments, used_head, digest, None))

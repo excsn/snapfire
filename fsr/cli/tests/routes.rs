@@ -1914,3 +1914,31 @@ fn a_cached_function_taking_the_query_builds_since_its_arguments_are_its_key() {
   let built = build(&dir, &Options::default()).unwrap_or_else(|e| panic!("{e}"));
   assert_eq!(built.manifest.cached.len(), 1);
 }
+
+#[test]
+fn the_plan_carries_a_cached_pages_policy_on_a_row_of_its_own() {
+  let page = "import { cached } from \"@snapfire/fsr/host\";\nexport default cached(function Page() {\n  return <p>page</p>;\n}, { ttl: \"10m\", tags: [\"catalog\"], scope: \"shared\" });\n";
+  let dir = app(&[("routes/layout.tsx", LAYOUT), ("routes/page.tsx", page)]);
+  let built = build(&dir, &Options::default()).unwrap_or_else(|e| panic!("{e}"));
+  let [entry] = built.manifest.cached_components.as_slice() else { panic!("{:?}", built.manifest.cached_components) };
+  assert_eq!(entry.module, "routes/page.tsx#default");
+  assert_eq!(entry.policy.ttl(), std::time::Duration::from_secs(600));
+  assert!(built.manifest.cached.is_empty(), "a cached page is not a cached function");
+  let text = built.files.iter().find(|(n, _)| n == "generated/plan.sexp").map(|(_, t)| t.clone()).unwrap();
+  let folded = text.split_whitespace().collect::<Vec<_>>().join(" ");
+  assert!(folded.contains("(cached-component routes/page.tsx#default (cache (ttl 10m) (scope shared) (tags \"catalog\")))"), "{text}");
+  assert!(built.manifest.components.iter().any(|c| c.module == "routes/page.tsx#default"), "the page it wraps is lowered");
+}
+
+#[test]
+fn a_cached_component_that_is_not_a_page_or_a_layout_is_refused_at_its_line() {
+  let card = "import { cached } from \"@snapfire/fsr/host\";\n\nexport const Card = cached(function Card() {\n  return <b>card</b>;\n}, { ttl: \"10m\" });\n";
+  let page = "import { Card } from \"../src/Card\";\nexport default function Page() {\n  return <p><Card /></p>;\n}\n";
+  let dir = app(&[("routes/layout.tsx", LAYOUT), ("routes/page.tsx", page)]);
+  std::fs::create_dir_all(dir.join("src")).unwrap();
+  std::fs::write(dir.join("src/Card.tsx"), card).unwrap();
+  let refused = fails(&dir).to_string();
+  assert!(refused.contains("src/Card.tsx:3"), "{refused}");
+  assert!(refused.contains("src/Card.tsx#Card"), "{refused}");
+  assert!(refused.contains("page's or a layout's"), "{refused}");
+}

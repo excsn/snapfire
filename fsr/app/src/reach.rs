@@ -84,6 +84,18 @@ pub enum Read {
   Cached(String),
 }
 
+impl Read {
+  /// How much of the request this read alone ties a body to.
+  pub fn class(&self) -> Static {
+    match self {
+      Read::Param(_) | Read::Path | Read::Document | Read::Native { .. } | Read::Extension(_) | Read::Cached(_) => Static::Fixed,
+      Read::Call(call) => if call.bearer { Static::Anonymous } else { Static::Fixed },
+      Read::Identity(_) => Static::Anonymous,
+      _ => Static::Dynamic,
+    }
+  }
+}
+
 impl std::fmt::Display for Read {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     match self {
@@ -326,14 +338,12 @@ impl BodyReach {
   /// identity and calls through a bearer service are its only other reads.
   /// `Dynamic` otherwise.
   pub fn class(&self) -> Static {
-    self.reads.iter().fold(Static::Fixed, |class, read| {
-      class.max(match read {
-        Read::Param(_) | Read::Path | Read::Document | Read::Native { .. } | Read::Extension(_) | Read::Cached(_) => Static::Fixed,
-        Read::Call(call) => if call.bearer { Static::Anonymous } else { Static::Fixed },
-        Read::Identity(_) => Static::Anonymous,
-        _ => Static::Dynamic,
-      })
-    })
+    self.reads.iter().fold(Static::Fixed, |class, read| class.max(read.class()))
+  }
+
+  /// Every read that makes the body more than `Fixed`, in `Read` order.
+  pub fn unfixed(&self) -> impl Iterator<Item = &Read> {
+    self.reads.iter().filter(|read| read.class() != Static::Fixed)
   }
 
   /// `Refused` naming the session, a store key, the clock, randomness, the

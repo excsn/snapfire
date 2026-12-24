@@ -90,3 +90,35 @@ impl CachePolicy {
     self.scope
   }
 }
+
+/// The policy of every subtree whose page or layout the application marked `cached(Component, policy)`, by plan `cache_key`, with the tags registry whose generations their memo keys fold.
+#[derive(Clone, Default)]
+pub struct RenderPolicies {
+  by_key: std::collections::HashMap<String, CachePolicy>,
+  tags: crate::Tags,
+}
+
+impl RenderPolicies {
+  pub fn new(by_key: std::collections::HashMap<String, CachePolicy>, tags: crate::Tags) -> Self {
+    Self { by_key, tags }
+  }
+
+  /// The policy of the subtree under the plan `cache_key`; `None` keeps it as the render memo keeps any subtree.
+  pub fn get(&self, cache_key: &str) -> Option<&CachePolicy> {
+    self.by_key.get(cache_key)
+  }
+
+  pub fn is_empty(&self) -> bool {
+    self.by_key.is_empty()
+  }
+
+  pub fn tags(&self) -> &crate::Tags {
+    &self.tags
+  }
+}
+
+impl std::fmt::Debug for RenderPolicies {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_struct("RenderPolicies").field("by_key", &self.by_key).finish()
+  }
+}

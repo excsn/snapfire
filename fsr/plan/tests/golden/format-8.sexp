@@ -391,3 +391,4 @@
   0123456789abcdef
   (cache (ttl 5m) (stale 90s) (scope shared) (tags "catalog" "@shared")))
 (function src/lib/format.ts format.price 0000000000000000)
+(cached-component routes/page.tsx#default (cache (ttl 10m) (scope private) (tags "catalog")))

@@ -280,6 +280,17 @@ pub struct CachedFunction {
   pub function: Expr,
 }
 
+/// A component the application marked `cached(Component, policy)`: its
+/// module, the policy the build read off the call and where the call is,
+/// `file:line`.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct CachedComponent {
+  pub module: String,
+  pub policy: snapfire_fsr_runtime::CachePolicy,
+  pub at: String,
+}
+
 /// Every module-level function `source` declares, lowered with its id. [`component::ComponentSet::lower_functions`] says which.
 pub fn lower_functions(file: &str, source: &str) -> Result<Vec<LoweredFunction>, LowerError> {
   component::ComponentSet::new(std::path::Path::new("")).provide(file, source).lower_functions(file)

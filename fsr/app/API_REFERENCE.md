@@ -50,7 +50,7 @@ Fields:
 * `pub not_found: Option<PlanNode>`: rendered with status 404 for a path the matcher does not match.
 * `pub intercepts: Intercepts`: the plan file's intercept trees, one per `page.<slot>.tsx`, under their route's pattern.
 * `pub lowered: Option<Arc<IrEvaluator>>`: the lowered components and their interpreter. `None` when nothing was lowered.
-* `pub prerenderable: Vec<String>`: patterns whose every source is lowered and reads nothing of the request, in route order.
+* `pub prerenderable: Vec<String>`: patterns whose every source is lowered and reads nothing of the request, in route order. A route rendering a page or a layout marked `cached` is never in it or in `prerenderable_anonymous`, since its render lives by its own policy.
 * `pub prerenderable_anonymous: Vec<String>`: the other patterns whose every source is lowered and whose only request reads are the identity, in route order.
 * `pub paths: HashMap<String, Arc<dyn Paths>>`: by pattern, the `IrPaths` of every route with a parameter whose lowered page loader exports `paths`.
 * `pub patterns: Vec<String>`: every route's pattern, indexed by the `EntryId` the matcher answers with.
@@ -74,7 +74,7 @@ Classification constraints:
 * A source's class is `BodyReach::class` of its body and `meta`, every module constant they reach followed.
 * `warmable` holds every lowered source whose `BodyReach::memo` is `Keyed` with a key that reads no request part.
 * `renderable` covers routes not in `prerenderable` that have no parameter or have `paths`.
-* A `renderable` subtree is an outermost node with a `cache_key`, whose `SubtreeReads` class is `Fixed`, with no deferred descendant, that reads no store key a source outside the subtree seeds.
+* A `renderable` subtree is an outermost node with a `cache_key`, whose `SubtreeReads` class is `Fixed`, with no deferred descendant and no page or layout marked `cached` in it, that reads no store key a source outside the subtree seeds.
 
 Methods:
 
@@ -168,6 +168,8 @@ Rendering:
   * A call's key is the function's id, the locale, the value of each `MemoKey` part, the subject under `Subject` scope, the arguments' canonical bytes and the generations of its tags: its policy's and those of the cached methods it calls. It is kept for its policy's `ttl`.
   * Under `Private` scope an identified call is not kept. Under `Shared` scope a function that reads the identity or calls a bearer service or a method that answers an identified call for itself is kept for anonymous calls only. `Subject` scope keys every call by its subject.
   * A loader that calls a `cached` function folds the function's tags into its load key and is kept no longer than the function's `ttl`.
+  * The refresher also renders a stale page or layout again behind its stale render.
+* Each plan `cached-component` row gives the subtree of every node rendering that module its policy, `RuntimeBuilder::policies` keyed by the node's `cache_key`, over the services' `Tags`. One under `Shared` scope whose subtree is not `Fixed` is `BindError::UnsharedComponent`, naming each read that ties it to the request: what its loaders read past the route, an `identity`, `csrf_token`, `csp_nonce`, `action_failure` or `action_notice` prop and a module the host cannot see into.
 * A lowered source is memoized when its `BodyReach::memo` is `Keyed`. Its load key is its id, its locale and `MemoKey::of` the request, plus the fingerprint of the current generations of every tag its cached service calls read under. A write to one of those tags is a miss.
 * A source calling a cached method whose scope is not `shared` is keyed for an anonymous request only, as one reading the identity is.
 * A source whose `memo` is `Refused` has no load key.
@@ -320,7 +322,8 @@ Everything a body reads, its `meta` and every module constant either reaches inc
 * `pub fn cached(&self) -> impl Iterator<Item = &str>`: the id of every `cached` function the body calls.
 * `pub fn reads(&self) -> impl Iterator<Item = &Read>`: in `Read` order.
 * `pub fn calls(&self) -> impl Iterator<Item = &Call>`: by service and method.
-* `pub fn class(&self) -> Static`: `Fixed` when every read is a route parameter, the path, the document's path, a service call through no bearer service, a native call, an application extension or a `cached` function. `Anonymous` when the identity and calls through a bearer service are the only other reads. `Dynamic` otherwise.
+* `pub fn unfixed(&self) -> impl Iterator<Item = &Read>`: every read whose own `class` is not `Fixed`, in `Read` order.
+* `pub fn class(&self) -> Static`: the most of each read's `Read::class`. `Fixed` when every read is a route parameter, the path, the document's path, a service call through no bearer service, a native call, an application extension or a `cached` function. `Anonymous` when the identity and calls through a bearer service are the only other reads. `Dynamic` otherwise.
 * `pub fn memo(&self) -> Memo`: `Refused` when the body reads the session, writes it, reads a store key, the clock, randomness, a loader's input, a standard member that reads the machine, an application extension, a native module or calls a method that writes tags. `Keyed` otherwise.
 
 ### `Read`
@@ -340,6 +343,7 @@ One thing a body reads. `Debug`, `Clone`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`
 * `Input`: a loader's input.
 * `Cached(String)`: a `cached` function the body calls, by id. What the function reads is read too.
 * `Display` names the read for a message: ``the session key `user` ``, `the clock`, ``the query key `q` ``, ``the cached function `<id>` ``.
+* `pub fn class(&self) -> Static`: how much of the request this read alone ties a body to. `Fixed` for a route parameter, the path, the document's path, a native call, an application extension, a `cached` function and a call through no bearer service. `Anonymous` for the identity and a call through a bearer service. `Dynamic` otherwise.
 
 ### `named`
 
@@ -396,6 +400,7 @@ A request part a memo key carries the value of. `Debug`, `Clone`, `PartialEq`, `
 
 * `Plan(PlanError)`: the plan file did not read. `Display` is the inner error's.
 * `Uncacheable { function: String, reads: String }`: the `cached` function `function`, its id, reads what no memo key can carry, `reads` naming each.
+* `UnsharedComponent { module: String, reads: String }`: a page or a layout `cached` under `Shared` scope whose render reads the request, `reads` naming each read.
 * `Image(String, String)`: a generated image's pattern the matcher refused, with the reason.
 * `Claimed(String)`: a source or a route pattern claimed by the plan file and by Rust without an override.
 * `ActionClaimed(String)`: an action lowered by the file and bound in Rust without an override.

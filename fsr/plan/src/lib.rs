@@ -41,7 +41,8 @@ pub mod sexpr;
 /// Format 8 adds `function` rows: the id of each module-level function a
 /// lowered body calls, which a format 7 reader refuses by name. A row for a
 /// `cached` function ends in a `cache` section holding its policy. A body
-/// calls one through the `memo` expression.
+/// calls one through the `memo` expression. A `cached-component` row holds the
+/// policy of a page or a layout the application marked `cached`.
 ///
 /// Raise this only for a change to a format a published release of this crate
 /// already writes. A change to the format since the last publish is part of
@@ -136,6 +137,22 @@ pub struct Manifest {
   pub functions: Vec<FunctionId>,
   /// Each `cached` function with its policy. Every id here is in `functions` too.
   pub cached: Vec<CachedFunction>,
+  /// Each page or layout marked `cached(Component, policy)`, by module, with its policy.
+  pub cached_components: Vec<CachedComponent>,
+}
+
+/// A page's or a layout's component the application marked `cached(Component, policy)`: its module and the policy the render memo keeps its subtree under.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CachedComponent {
+  pub module: String,
+  pub policy: snapfire_fsr_runtime::CachePolicy,
+}
+
+impl CachedComponent {
+  pub fn new(module: impl Into<String>, policy: snapfire_fsr_runtime::CachePolicy) -> Self {
+    Self { module: module.into(), policy }
+  }
 }
 
 /// A module-level function the application marked `cached(fn, policy)`, with
@@ -519,7 +536,7 @@ impl Node {
 
 impl Manifest {
   pub fn new(routes: Vec<RouteEntry>) -> Self {
-    Self { version: FORMAT_VERSION, routes, sources: Vec::new(), actions: Vec::new(), components: Vec::new(), clients: Vec::new(), consts: Consts::new(), not_found: None, handlers: Vec::new(), middleware: None, intercepts: Vec::new(), frameworks: Default::default(), reads: Default::default(), derives: Vec::new(), heads: Vec::new(), sheets: Vec::new(), images: Vec::new(), theme: None, themes: Vec::new(), functions: Vec::new(), cached: Vec::new() }
+    Self { version: FORMAT_VERSION, routes, sources: Vec::new(), actions: Vec::new(), components: Vec::new(), clients: Vec::new(), consts: Consts::new(), not_found: None, handlers: Vec::new(), middleware: None, intercepts: Vec::new(), frameworks: Default::default(), reads: Default::default(), derives: Vec::new(), heads: Vec::new(), sheets: Vec::new(), images: Vec::new(), theme: None, themes: Vec::new(), functions: Vec::new(), cached: Vec::new(), cached_components: Vec::new() }
   }
 
   /// The constants bodies read by name.
@@ -616,6 +633,12 @@ impl Manifest {
       }
     }
     self.cached = cached;
+    self
+  }
+
+  /// The pages and layouts marked `cached` and their policies.
+  pub fn with_cached_components(mut self, cached: Vec<CachedComponent>) -> Self {
+    self.cached_components = cached;
     self
   }
 
