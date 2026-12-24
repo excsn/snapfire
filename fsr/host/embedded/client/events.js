@@ -408,10 +408,12 @@ function formOf(el) {
     const named = el.getAttribute("form");
     return named ? el.ownerDocument.getElementById(named) : el.closest("form");
 }
+const FORM_METHODS = globalThis.HTMLFormElement?.prototype ?? globalThis.HTMLElement?.prototype;
+const REQUEST_SUBMIT = FORM_METHODS?.requestSubmit;
+const RESET = FORM_METHODS?.reset;
 function submitForm(form, submitter) {
-    const request = form.requestSubmit;
-    if (typeof request === "function") {
-        request.call(form, submitter);
+    if (typeof REQUEST_SUBMIT === "function") {
+        REQUEST_SUBMIT.call(form, submitter);
         return;
     }
     const event = construct("submit", "Event", {
@@ -475,7 +477,7 @@ function activate(el) {
     if (!form) return;
     const type = typeOf(button);
     if (type === "submit" || type === "image") submitForm(form, button);
-    else if (type === "reset") form.reset?.();
+    else if (type === "reset" && typeof RESET === "function") RESET.call(form);
 }
 function click(el, init = {}) {
     const revert = preActivate(el);

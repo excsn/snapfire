@@ -854,6 +854,50 @@ test("constraint validation stops a submit as a browser's does", () => {
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+/// DEFECTS 1.328.
+#[test]
+fn a_click_submits_or_resets_a_form_whatever_the_spec_put_on_its_members() {
+  let spec = r#"import { expect, fireEvent, test, userEvent } from "@snapfire/fsr/client/testing";
+
+test("a submit button's click fires submit past a replaced requestSubmit", async () => {
+  document.body.innerHTML = '<form id="f"><input name="n" value="a"><button id="go">Go</button><button id="clear" type="reset">Clear</button></form>';
+  const form = document.getElementById("f") as HTMLFormElement;
+  const seen: string[] = [];
+  form.addEventListener("submit", (e) => { e.preventDefault(); seen.push(`submit:${(e as SubmitEvent).submitter?.id}`); });
+  form.addEventListener("reset", () => seen.push("reset"));
+  Object.defineProperty(form, "requestSubmit", { value: () => seen.push("requestSubmit"), configurable: true });
+  Object.defineProperty(form, "reset", { value: () => seen.push("reset()"), configurable: true });
+  await fireEvent.click(document.getElementById("go")!);
+  await userEvent.click(document.getElementById("go")!);
+  await fireEvent.click(document.getElementById("clear")!);
+  expect(seen).toEqual(["submit:go", "submit:go", "reset"]);
+});
+
+test("a click fires submit past a requestSubmit replaced on the prototype", async () => {
+  document.body.innerHTML = '<form id="f"><input name="n" required><button id="go">Go</button></form>';
+  const form = document.getElementById("f") as HTMLFormElement;
+  const seen: string[] = [];
+  form.addEventListener("submit", (e) => { e.preventDefault(); seen.push("submit"); });
+  const proto = Object.getPrototypeOf(form) as { requestSubmit: unknown };
+  const kept = proto.requestSubmit;
+  proto.requestSubmit = () => seen.push("requestSubmit");
+  try {
+    await fireEvent.click(document.getElementById("go")!);
+    expect(seen, "an invalid form is still held back").toEqual([]);
+    (form.querySelector("input") as HTMLInputElement).value = "a";
+    await fireEvent.click(document.getElementById("go")!);
+    expect(seen).toEqual(["submit"]);
+  } finally {
+    proto.requestSubmit = kept;
+  }
+});
+"#;
+  let dir = app(&[("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"), ("tests/activation.spec.ts", spec)]);
+  let (failed, passed, summary) = run_within_a_minute(&dir);
+  assert_eq!((failed, passed), (0, 2), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 /// GAPS 9.98.
 #[test]
 fn a_spec_tests_a_helper_only_a_loader_imports() {

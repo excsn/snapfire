@@ -139,11 +139,15 @@ function formOf(el: Element): Element | null {
   return named ? el.ownerDocument.getElementById(named) : el.closest("form");
 }
 
-/** Submits `form` as a browser's activation does: through `requestSubmit`, which validates it first, where the DOM has one. */
+/** The DOM's own form methods, taken when this module loads. A browser's activation never reads a form's members, so a spec that replaces `requestSubmit` or `reset` on a form or its prototype still sees the click submit or reset it. */
+const FORM_METHODS = ((globalThis as unknown as { HTMLFormElement?: { prototype: object } }).HTMLFormElement?.prototype ?? globalThis.HTMLElement?.prototype) as Partial<Pick<HTMLFormElement, "requestSubmit" | "reset">> | undefined;
+const REQUEST_SUBMIT = FORM_METHODS?.requestSubmit;
+const RESET = FORM_METHODS?.reset;
+
+/** Submits `form` as a browser's activation does: through the DOM's `requestSubmit`, which validates it first, where the DOM has one. */
 function submitForm(form: Element, submitter: Element | null): void {
-  const request = (form as HTMLFormElement).requestSubmit;
-  if (typeof request === "function") {
-    request.call(form, submitter as HTMLElement | null);
+  if (typeof REQUEST_SUBMIT === "function") {
+    REQUEST_SUBMIT.call(form as HTMLFormElement, submitter as HTMLElement | null);
     return;
   }
   const event = construct("submit", "Event", { bubbles: true, cancelable: true });
@@ -203,7 +207,7 @@ function activate(el: Element): void {
   if (!form) return;
   const type = typeOf(button);
   if (type === "submit" || type === "image") submitForm(form, button);
-  else if (type === "reset") (form as HTMLFormElement).reset?.();
+  else if (type === "reset" && typeof RESET === "function") RESET.call(form as HTMLFormElement);
 }
 
 /** Dispatches a click with a browser's default action around it. False when a listener cancelled it. */
