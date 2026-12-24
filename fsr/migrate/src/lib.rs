@@ -34,6 +34,7 @@ mod stats;
 mod style_ansi;
 mod syntax;
 mod unused;
+mod use_cache;
 mod vitest;
 mod which;
 mod workspace;

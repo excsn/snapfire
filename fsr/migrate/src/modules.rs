@@ -15,7 +15,7 @@ use crate::syntax::{argument, import_specifiers, is_script, jsx_ident, key_value
 use crate::{Pass, Report, Tree};
 
 pub(crate) fn passes() -> Vec<Box<dyn Pass>> {
-  vec![Box::new(Links), Box::new(CatchErrors), Box::new(Images), Box::new(Fonts), Box::new(crate::head::Head), Box::new(Stylesheets), Box::new(crate::actions::ServerActions)]
+  vec![Box::new(Links), Box::new(CatchErrors), Box::new(Images), Box::new(Fonts), Box::new(crate::head::Head), Box::new(Stylesheets), Box::new(crate::actions::ServerActions), Box::new(crate::use_cache::UseCache)]
 }
 
 fn scripts(tree: &Tree) -> Vec<String> {
