@@ -307,7 +307,7 @@ fn rows() -> &'static [(&'static str, &'static str, Construct)] {
     }
     rows.push((CLIENT_ROOT, "localeTag", Construct::StdMember(Side::Client, "intl", "localeTag")));
     rows.push(("@snapfire/fsr", "native", Construct::Std("native")));
-    for server in ["action", "fail", "notice", "redirect", "after", "taint"] {
+    for server in ["action", "fail", "notice", "redirect", "after", "taint", "cached"] {
       rows.push((HOST_ROOT, server, Construct::Server(server)));
     }
     let react_hooks: Vec<(&'static str, Construct)> = LIBRARY.iter().filter(|(m, _, c)| *m == "react" && matches!(c, Construct::Hook(_))).map(|(_, e, c)| (*e, *c)).collect();

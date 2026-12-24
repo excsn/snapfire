@@ -64,6 +64,16 @@ impl ComponentSet {
       return Ok(Some((read, key)));
     }
     let Some(item) = find_value(&parsed, name) else { return Ok(None) };
+    if let Global::Const(init) = &item {
+      if let js::Expression::CallExpression(call) = crate::strip_parens(init) {
+        if parsed.names_server(&call.callee, "cached") {
+          self.resolving.push(key.clone());
+          let wrapped = self.cached_global(file, name, &parsed, call);
+          self.resolving.pop();
+          return wrapped.map(|expr| Some((expr, key)));
+        }
+      }
+    }
     if matches!(item, Global::Function(..)) && name.starts_with(|c: char| c.is_ascii_uppercase()) {
       if let Ok((module, _)) = self.component_module(file, name) {
         match self.lower(&module) {

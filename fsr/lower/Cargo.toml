@@ -16,6 +16,7 @@ readme = "README.md"
 [dependencies]
 snapfire_fsr_core.workspace = true
 snapfire_fsr_ir.workspace = true
+snapfire_fsr_runtime.workspace = true
 snapfire_fsr_service.workspace = true
 snapfire_compiler_wire = { path = "../../compiler/wire", version = "0.5.0" }
 serde.workspace = true

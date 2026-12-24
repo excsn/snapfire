@@ -30,6 +30,7 @@ use snapfire_fsr_ir::Body;
 
 mod block;
 mod body;
+mod cached;
 mod classes;
 mod control;
 mod derive;
@@ -165,6 +166,8 @@ pub struct ComponentSet {
   recursive: Vec<String>,
   /// The id of every module-level function the set lowered, in the order they were first lowered.
   functions: Vec<snapfire_fsr_core::FunctionId>,
+  /// Each `cached` function a lowered body calls, in the order they were first lowered.
+  cached: Vec<crate::CachedFunction>,
   /// Modules that are layouts: their `children` is the child segment, placed
   /// inside `<sf-s>` so the browser can adopt it without reconciling it.
   pub layouts: Vec<String>,
@@ -361,7 +364,7 @@ impl Transformed {
 
 impl ComponentSet {
   pub fn new(app: &Path) -> Self {
-    Self { app: app.to_path_buf(), reaches: Vec::new(), sources: HashMap::new(), assets: Rc::new(NoAssets), rewrite_images: true, heads: HashMap::new(), provided: HashMap::new(), vendored: HashMap::new(), consts: Consts::new(), defaults: SessionDefaults::new(), components: Vec::new(), failed: HashMap::new(), resolving: Vec::new(), recursive: Vec::new(), functions: Vec::new(), layouts: Vec::new(), slots: Vec::new(), rewrites: Vec::new(), pure: HashMap::new(), natives: Vec::new(), remaining: Vec::new(), foreign: Vec::new(), mounted: Vec::new(), described: HashMap::new(), meanings: HashMap::new(), meaning_in_progress: Vec::new(), meaning_leaned: Vec::new(), foreign_residue: Vec::new(), browser_only: Vec::new(), survey: false, surveyed: Vec::new(), surveying: false, undescribed: HashMap::new(), scripts_only: HashMap::new(), cyclic: false, stateless: HashMap::new(), moving_props: HashSet::new(), keys: HashMap::new(), elements: Rc::default(), transform: None, variants: HashMap::new(), placement_kinds: HashMap::new(), prop_kinds: HashMap::new(), relied: HashMap::new(), browser_texts: Vec::new(), lowering_component: false, module_lets: Vec::new(), continuations: Vec::new(), fn_exports: Vec::new(), fn_names: Vec::new(), fn_files: Vec::new(), classes: Rc::default(), classes_lowered: HashSet::new(), class_graphs: HashSet::new(), aliases: HashMap::new(), parses: std::cell::RefCell::new(HashMap::new()), positional: HashSet::new() }
+    Self { app: app.to_path_buf(), reaches: Vec::new(), sources: HashMap::new(), assets: Rc::new(NoAssets), rewrite_images: true, heads: HashMap::new(), provided: HashMap::new(), vendored: HashMap::new(), consts: Consts::new(), defaults: SessionDefaults::new(), components: Vec::new(), failed: HashMap::new(), resolving: Vec::new(), recursive: Vec::new(), functions: Vec::new(), cached: Vec::new(), layouts: Vec::new(), slots: Vec::new(), rewrites: Vec::new(), pure: HashMap::new(), natives: Vec::new(), remaining: Vec::new(), foreign: Vec::new(), mounted: Vec::new(), described: HashMap::new(), meanings: HashMap::new(), meaning_in_progress: Vec::new(), meaning_leaned: Vec::new(), foreign_residue: Vec::new(), browser_only: Vec::new(), survey: false, surveyed: Vec::new(), surveying: false, undescribed: HashMap::new(), scripts_only: HashMap::new(), cyclic: false, stateless: HashMap::new(), moving_props: HashSet::new(), keys: HashMap::new(), elements: Rc::default(), transform: None, variants: HashMap::new(), placement_kinds: HashMap::new(), prop_kinds: HashMap::new(), relied: HashMap::new(), browser_texts: Vec::new(), lowering_component: false, module_lets: Vec::new(), continuations: Vec::new(), fn_exports: Vec::new(), fn_names: Vec::new(), fn_files: Vec::new(), classes: Rc::default(), classes_lowered: HashSet::new(), class_graphs: HashSet::new(), aliases: HashMap::new(), parses: std::cell::RefCell::new(HashMap::new()), positional: HashSet::new() }
   }
 
   /// Where an imported image or font is looked up, and whether a plain
@@ -462,6 +465,11 @@ impl ComponentSet {
   /// has an id for each.
   pub fn functions(&self) -> &[snapfire_fsr_core::FunctionId] {
     &self.functions
+  }
+
+  /// Each `cached` function a body this set lowered calls, with its policy, in the order they were first lowered. Every id here is in [`Self::functions`] too.
+  pub fn cached(&self) -> &[crate::CachedFunction] {
+    &self.cached
   }
 
   /// Every module-level function `file` declares, exported or not, lowered

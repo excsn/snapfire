@@ -266,6 +266,7 @@ impl<'a> Lowerer<'a> {
           "redirect" if self.parsed.names_server(&call.callee, "redirect") => self.redirect_to(call),
           "after" if self.parsed.names_server(&call.callee, "after") => self.after_of(call),
           "notice" if self.parsed.names_server(&call.callee, "notice") => Err(self.residue(call.span, "`notice` inside an expression; it is a statement")),
+          "cached" if self.parsed.names_server(&call.callee, "cached") => Err(self.residue(call.span, "`cached` wraps a function where a module-level `const` declares it: `export const search = cached(async (term: string) => ..., { ttl: \"5m\" })`")),
           "taint" if self.parsed.names_server(&call.callee, "taint") => {
             self.check_reach(call.span, "taint", snapfire_fsr_ir::Reach::Body)?;
             Ok(Expr::Ext { module: "server".to_owned(), name: "taint".to_owned(), args: self.plain_args(call)? })

@@ -19,6 +19,7 @@ Turns the TypeScript an FSR application runs on the server into the IR trees `sn
   * [LoweredHandler](#loweredhandler)
   * [lower_functions](#lower_functions)
   * [LoweredFunction](#loweredfunction)
+  * [CachedFunction](#cachedfunction)
   * [mdx_component_map](#mdx_component_map)
   * [MappedValue](#mappedvalue)
   * [declares_unexported](#declares_unexported)
@@ -213,6 +214,14 @@ Turns the TypeScript an FSR application runs on the server into the IR trees `sn
 * `body` is an `Expr::Lambda` or an `Expr::Fix` around one when the function calls itself. Each helper it calls is inlined in it.
 * `id.fingerprint` is `snapfire_fsr_ir::function_fingerprint(&body, consts)` over the set's `consts`.
 
+### CachedFunction
+
+* `pub struct CachedFunction { pub id: FunctionId, pub policy: CachePolicy, pub function: Expr }`. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
+* A module-level `const f = cached(fn, policy)`: `function` is `fn` lowered, an `Expr::Lambda` or an `Expr::Fix` around one. `id` is `f`'s file and name with `function_fingerprint(&function, consts)`.
+* `policy` is read off the call: an object literal of `ttl`, `stale`, `scope` (`"shared"` or `"subject"`, `Private` when absent) and `tags`, each a string literal or an array of them, checked with `CachePolicy::parse`.
+* `f` lowers to `Expr::Lambda` over `fn`'s parameters whose body is `Expr::Memo { id, f: function, args }`, so every call of `f` is a memo call under `id`.
+* Refused at the file and line: a policy that is not an object literal, a field that is not a literal, a field the policy does not take, a policy `CachePolicy::parse` refuses, a first argument that is not a function, a rest parameter and `cached` called anywhere but a module-level `const`'s initialiser.
+
 ### mdx_component_map
 
 * `pub fn mdx_component_map(file: &str, source: &str) -> Result<Vec<(String, MappedValue)>, LowerError>`: the keys of the object `useMDXComponents` returns in `mdx-components.tsx`, in order.
@@ -348,6 +357,7 @@ Bodies:
 * `lower_functions(&mut self, file: &str) -> Result<Vec<LoweredFunction>, LowerError>`: a function declaration, a `const` holding an arrow or a function expression, an `export default` function and each function held in a module-level object literal. A function that does not lower is left out.
 * A function's `id.path` is its binding's name, `default` for an `export default` function and the dotted path down the object for one held in an object, `format.price`.
 * `functions(&self) -> &[FunctionId]`: the id of every module-level function the set lowered, a body's helpers included, in the order first lowered. A function lowered two ways has an id for each.
+* `cached(&self) -> &[CachedFunction]`: each `cached` function a body the set lowered calls, in the order first lowered. Each id is in `functions` too.
 * Each body lowerer follows the module-level names the body calls through the same resolution a component uses. A name that cannot be followed is the residue the free functions give.
 * `lower_images(&mut self, file: &str) -> Result<Option<Body>, LowerError>`: a card image module's `images` export, else its `generateImageMetadata`, a function of the context. `None` when it has neither.
 * `image_exports(&mut self, file: &str) -> Result<ImageExports, LowerError>`: a card image module's literal `size`, `alt` and `contentType` exports. A non-literal one is a `Residue`.

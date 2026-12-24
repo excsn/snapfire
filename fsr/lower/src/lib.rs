@@ -267,6 +267,19 @@ pub struct LoweredFunction {
   pub body: Expr,
 }
 
+/// A module-level `const` the application marked `cached(fn, policy)`: the
+/// id of the function it wraps, the policy the build read off the call and
+/// the function as lowered, which every call of the `const` applies through
+/// an [`Expr::Memo`] under that id.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct CachedFunction {
+  pub id: snapfire_fsr_core::FunctionId,
+  pub policy: snapfire_fsr_runtime::CachePolicy,
+  /// An [`Expr::Lambda`] or an [`Expr::Fix`] around one.
+  pub function: Expr,
+}
+
 /// Every module-level function `source` declares, lowered with its id. [`component::ComponentSet::lower_functions`] says which.
 pub fn lower_functions(file: &str, source: &str) -> Result<Vec<LoweredFunction>, LowerError> {
   component::ComponentSet::new(std::path::Path::new("")).provide(file, source).lower_functions(file)
