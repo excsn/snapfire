@@ -302,6 +302,16 @@ The build facts are read from `dist/` or, failing that, from whichever directory
 
 Anything written in the file wins over the inference. `[[static]]` entries add roots the conventions do not cover, with `dir` relative to the app directory.
 
+With no build facts in either place the host still boots and serves no bundle. The report is where to see it. A host that found the facts has these rows and one that did not has none of them:
+
+```
+static    /static/js/app         /srv/shop/app/dist
+inferred  static /static/js/app from dist/.snapfire-build.json
+          document.entry from dist/.snapfire-build.json
+```
+
+Without them no entry script is linked and every URL under `/static/js/app` is a 404. A link the configuration writes itself still goes out and fails: a stylesheet in `[document] styles` or a font under `[fonts] base`. The browser console reports the font as a CORS error, since the 404 carries no `Access-Control-Allow-Origin`. `fsr build` and `fsr dev` both write the file.
+
 A root that holds a single-page application names the file that answers the paths it routes itself:
 
 ```toml
