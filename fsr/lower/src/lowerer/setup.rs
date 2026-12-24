@@ -249,6 +249,41 @@ let m = m_expr.as_member_expression().expect("matched as a member");
     root_named(name)
   }
 
+  /// What `root` reads as a whole. `name` is the field and `through_ctx` whether the body wrote it as `ctx.<name>`, which a refusal spells back.
+  pub(crate) fn root_whole(&self, root: Root, name: &str, through_ctx: bool, span: Span) -> Lowered<Expr> {
+    let prefix = if through_ctx { "ctx." } else { "" };
+    match root {
+      Root::Input => Ok(Expr::Input),
+      Root::Now => Ok(Expr::Now),
+      Root::Locale => Ok(Expr::Locale),
+      Root::Locales => Ok(Expr::Locales),
+      Root::Path => Ok(Expr::Path),
+      Root::Host => Ok(Expr::Host),
+      Root::Origin => Ok(Expr::Origin),
+      Root::Address => Ok(Expr::Address),
+      Root::Identity => Ok(Expr::Identity(Vec::new())),
+      Root::Params => Ok(Expr::ParamsAll),
+      Root::Query => Ok(Expr::QueryAll),
+      Root::Session | Root::Config => Err(self.residue(span, format!("`{prefix}{name}` as a whole; read one of its fields"))),
+      Root::Services => Err(self.residue(span, format!("`{prefix}services` as a value; call a method on it"))),
+      Root::Native => Err(self.residue(span, format!("`{prefix}native` as a value; call a method on it"))),
+      Root::Ctx => Err(self.residue(span, "`ctx` as a value; read one of its fields")),
+      Root::Next => Err(self.residue(span, "`next` as a value; call it")),
+    }
+  }
+
+  /// The read of key `name` of `root`. `None` for a root that is not read by key.
+  pub(crate) fn root_keyed(&mut self, root: Root, name: String) -> Option<Expr> {
+    Some(match root {
+      Root::Params => Expr::Param(name),
+      Root::Query => Expr::Query(name),
+      Root::Session => self.session_read(name),
+      Root::Identity => Expr::Identity(vec![name]),
+      Root::Config => Expr::Config(name),
+      _ => return None,
+    })
+  }
+
   /// Each binding `var` declares, with the locals a destructuring holds its parts in.
   pub(crate) fn declarations_into(&mut self, var: &js::VariableDeclaration, out: &mut Vec<Stmt>) -> Lowered<()> {
     for decl in &var.declarations {

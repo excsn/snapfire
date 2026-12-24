@@ -282,22 +282,7 @@ impl<'a> Lowerer<'a> {
       return Ok(Expr::lit_str(*key));
     }
     match self.root_of(id) {
-      Some(Root::Input) => Ok(Expr::Input),
-      Some(Root::Now) => Ok(Expr::Now),
-      Some(Root::Locale) => Ok(Expr::Locale),
-      Some(Root::Locales) => Ok(Expr::Locales),
-      Some(Root::Path) => Ok(Expr::Path),
-      Some(Root::Host) => Ok(Expr::Host),
-      Some(Root::Origin) => Ok(Expr::Origin),
-      Some(Root::Address) => Ok(Expr::Address),
-      Some(Root::Identity) => Ok(Expr::Identity(Vec::new())),
-      Some(Root::Params) => Ok(Expr::ParamsAll),
-      Some(Root::Query) => Ok(Expr::QueryAll),
-      Some(Root::Session | Root::Config) => Err(self.residue(id.span, format!("`{name}` as a whole; read one of its fields"))),
-      Some(Root::Services) => Err(self.residue(id.span, "`services` as a value; call a method on it")),
-      Some(Root::Native) => Err(self.residue(id.span, "`native` as a value; call a method on it")),
-      Some(Root::Ctx) => Err(self.residue(id.span, "`ctx` as a value; read one of its fields")),
-      Some(Root::Next) => Err(self.residue(id.span, "`next` as a value; call it")),
+      Some(root) => self.root_whole(root, name, false, id.span),
       None => match name {
         "undefined" => Ok(Expr::Lit(Lit::Undefined)),
         "Infinity" => Ok(Expr::Arith(ArithOp::Div, Box::new(Expr::Lit(Lit::Float(1.0))), Box::new(Expr::Lit(Lit::Float(0.0))))),
@@ -427,42 +412,22 @@ impl<'a> Lowerer<'a> {
       }
       if !self.scope.iter().any(|(n, _)| n == id.name.as_str()) {
         match self.root_of(id) {
-          Some(Root::Params) => {
-            let Ok(name) = prop(self)? else { return Err(self.residue(member.span(), "a computed param name")) };
-            return Ok(Expr::Param(name));
-          }
-          Some(Root::Query) => {
-            let Ok(name) = prop(self)? else { return Err(self.residue(member.span(), "a computed query key")) };
-            return Ok(Expr::Query(name));
-          }
-          Some(Root::Session) => {
-            let Ok(name) = prop(self)? else { return Err(self.residue(member.span(), "a computed session key")) };
-            return Ok(self.session_read(name));
-          }
-          Some(Root::Identity) => {
-            let Ok(name) = prop(self)? else { return Err(self.residue(member.span(), "a computed identity field")) };
-            return Ok(Expr::Identity(vec![name]));
-          }
-          Some(Root::Config) => {
-            let Ok(name) = prop(self)? else { return Err(self.residue(member.span(), "a computed config key")) };
-            return Ok(Expr::Config(name));
+          Some(root @ (Root::Params | Root::Query | Root::Session | Root::Identity | Root::Config)) => {
+            let computed = match root {
+              Root::Params => "a computed param name",
+              Root::Query => "a computed query key",
+              Root::Session => "a computed session key",
+              Root::Identity => "a computed identity field",
+              _ => "a computed config key",
+            };
+            let Ok(name) = prop(self)? else { return Err(self.residue(member.span(), computed)) };
+            return Ok(self.root_keyed(root, name).expect("a root read by key"));
           }
           Some(Root::Ctx) => {
             let Ok(name) = prop(self)? else { return Err(self.residue(member.span(), "a computed context field")) };
-            return match name.as_str() {
-              "input" => Ok(Expr::Input),
-              "now" => Ok(Expr::Now),
-              "locale" => Ok(Expr::Locale),
-              "locales" => Ok(Expr::Locales),
-              "path" => Ok(Expr::Path),
-              "host" => Ok(Expr::Host),
-              "origin" => Ok(Expr::Origin),
-              "address" => Ok(Expr::Address),
-              "identity" => Ok(Expr::Identity(Vec::new())),
-              "params" | "query" | "session" | "config" => Err(self.residue(member.span(), format!("`ctx.{name}` as a whole; read one of its fields"))),
-              "services" => Err(self.residue(member.span(), "`ctx.services` as a value; call a method on it")),
-              "native" => Err(self.residue(member.span(), "`ctx.native` as a value; call a method on it")),
-              _ => Err(self.residue(member.span(), format!("`{name}` is not a field of the context"))),
+            return match self.root_named(&name) {
+              Some(root) => self.root_whole(root, &name, true, member.span()),
+              None => Err(self.residue(member.span(), format!("`{name}` is not a field of the context"))),
             };
           }
           Some(Root::Services) => return Err(self.residue(member.span(), "a service as a value; call a method on it")),
@@ -476,14 +441,10 @@ impl<'a> Lowerer<'a> {
       if let js::Expression::Identifier(id) = inner.object() {
         if !self.scope.iter().any(|(n, _)| n == id.name.as_str()) {
           if let Some(Root::Ctx) = self.root_of(id) {
-            let via = self.member_name(inner);
-            let Ok(name) = prop(self)? else { return Err(self.residue(member.span(), "a computed context field")) };
-            match via.as_deref() {
-              Some("params") => return Ok(Expr::Param(name)),
-              Some("query") => return Ok(Expr::Query(name)),
-              Some("session") => return Ok(self.session_read(name)),
-              Some("identity") => return Ok(Expr::Identity(vec![name])),
-              _ => {}
+            let root = self.member_name(inner).and_then(|via| self.root_named(&via));
+            if let Some(root @ (Root::Params | Root::Query | Root::Session | Root::Identity | Root::Config)) = root {
+              let Ok(name) = prop(self)? else { return Err(self.residue(member.span(), "a computed context field")) };
+              return Ok(self.root_keyed(root, name).expect("a root read by key"));
             }
           }
           if let Some(Root::Identity) = self.root_of(id) {
