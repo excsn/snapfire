@@ -24,4 +24,4 @@ enabled = true
 version = "7.0.2"
 
 [trace]
-inline = ["/featured", "/featured-stale"]
+inline = ["/featured", "/featured-stale", "/warm-start"]

@@ -36,8 +36,9 @@ Open `http://127.0.0.1:8260/`. In production set `RELEASE_ENV=production` and a 
 | Its render expires after its own `ttl` | Wait 4 seconds and reload `/featured` | `cache miss` and the same run, since the data is kept for a minute | the same policy, `featuredPick`'s `{ ttl: "1m" }` in `src/catalog.ts` |
 | A write to its tag renders it again | Press Restock on `/`, then open `/featured` | `cache miss` and the same run | the page's `tags: ["catalog"]` |
 | A `stale` page serves its last render while it renders again | Wait 3 seconds on `/featured-stale` and reload, then reload again | `cache stale`, then `cache hit` on the new render | `routes/featured-stale/page.tsx`, `{ ttl: "3s", stale: "1m" }` |
+| A `shared` page with a `stale` window is prerendered | Start the production build and open `/warm-start` first, then reload | `cache stale` from the build's render, then `cache hit` on the render made behind it. Under `fsr dev` the first load is `cache miss` | `routes/warm-start/page.tsx`, `{ ttl: "3s", stale: "1m", scope: "shared" }`, `[server] prerender` in `config/fsr.production.toml` |
 
-A server render cannot read the clock, so two renders of the same data are the same markup and a page cannot stamp its own render. The two cached pages show what the render memo did instead. `[trace] inline` in `config/fsr.common.toml` has the host write each request's trace at the end of those pages. `src/ui/RenderTrace.tsx` reads the page's `render` span and prints its `cache` field.
+A server render cannot read the clock, so two renders of the same data are the same markup and a page cannot stamp its own render. The cached pages show what the render memo did instead. `[trace] inline` in `config/fsr.common.toml` has the host write each request's trace at the end of those pages. `src/ui/RenderTrace.tsx` reads the page's `render` span and prints its `cache` field.
 
 The layout's data is the second the page was served. Two loads inside one second are a layout hit, which answers the page with it, so the trace then shows no render of the page at all.
 
@@ -53,6 +54,8 @@ The counters live in `src/backend.rs`, an in-process `catalog` service. A method
 | `app/routes/stale/` | the quote with its stale window |
 | `app/routes/featured/page.tsx` | a page wrapped in `cached` with its own ttl and tag |
 | `app/routes/featured-stale/page.tsx` | a page wrapped in `cached` with a stale window |
+| `app/routes/warm-start/page.tsx` | a `shared` page with a stale window, which the production build renders ahead of any request |
+| `src/main.rs` | the host, which runs `Host::prerender` into `[server] prerender` before it serves when the configuration names one, as production's does |
 | `app/src/ui/RenderTrace.tsx` | the island that prints the render span's `cache` field from the inline trace |
 | `app/routes/layout.loader.ts` | the clock, read on every load |
 | `app/clients/catalog.openapi.json` | the contract: `search` is cached for a minute under `catalog` and `restock` writes `catalog` |

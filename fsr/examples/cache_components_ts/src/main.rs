@@ -19,6 +19,9 @@ async fn main() -> std::io::Result<()> {
     .and_then(|builder| builder.build())
     .map_err(std::io::Error::other)?;
   let host = Arc::new(host);
+  if let Some(out) = host.report().prerender.clone() {
+    host.prerender(&out).await.map_err(std::io::Error::other)?;
+  }
   print!("{}", host.report());
   let listen = host.listen().to_owned();
   println!("cache components on http://{listen}/");

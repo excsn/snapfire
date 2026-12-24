@@ -2,6 +2,7 @@
 [server]
 dev = false
 static_max_age = 3600
+prerender = "dist/prerender"
 
 [session]
 secure = true

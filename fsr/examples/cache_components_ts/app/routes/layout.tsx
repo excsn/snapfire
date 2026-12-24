@@ -11,6 +11,7 @@ export default function ShopLayout({ children, served }: { children: ReactNode; 
           <a href="/stale">Stale quote</a>
           <a href="/featured">Cached page</a>
           <a href="/featured-stale">Stale page</a>
+          <a href="/warm-start">Prerendered page</a>
         </nav>
         <p className="served">
           Page served at <strong>{served}</strong> UTC
