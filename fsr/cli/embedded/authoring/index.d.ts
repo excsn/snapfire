@@ -81,5 +81,16 @@ export function after(work: () => unknown): void;
 /** Marks `value` as server only for the rest of the request and answers it unchanged. A string needs at least 8 characters; for an object or an array every string of 8 or more characters it holds is marked. A response to the browser that would carry a marked string, whole or inside a longer one, is refused with a 500 naming `why`. */
 export function taint<T>(value: T, why: string): T;
 
+/** How long a `cached` function's answer is kept and who may share it, spelled as a contract method's cache: durations such as `"30s"`, `"5m"` or `"1h"`. A write to one of `tags` drops the answer. `scope` is `"shared"` for one answer every caller reads, `"subject"` for one per signed-in subject; with neither, an anonymous call reads the one answer and a signed-in call runs. `stale` needs `scope: "shared"`. */
+export interface CachePolicy {
+  ttl: string;
+  tags?: string[];
+  scope?: "shared" | "subject";
+  stale?: string;
+}
+
+/** `fn` with its answers kept by its arguments, the request values it reads and the generations of `policy.tags`, under `[cache]`; without `[cache]` it runs on every call. Written where a module-level `const` declares it, with `policy` an object literal. The build refuses a function that reads the clock, randomness, the session, the store, a native module or a method that writes. A change to the function starts it from nothing. So does a rebuild. */
+export function cached<F extends (...args: any[]) => unknown>(fn: F, policy: CachePolicy): F;
+
 /** Declares an action. The type argument names the input type the build emits into the contract. */
 export function action<Input = void, Out = unknown>(body: (ctx: ActionCtx<Input>) => Promise<Out>): (ctx: ActionCtx<Input>) => Promise<Out>;

@@ -911,8 +911,8 @@ fn an_action_imports_redirect_from_the_module_it_imports_action_from() {
   ]);
   let built = build(&dir, &Options::default()).unwrap();
   let fsr = &built.files.iter().find(|(name, _)| name == "generated/host.ts").unwrap().1;
-  assert!(fsr.contains("import { action as declare, after, fail, notice, redirect, taint } from \"@snapfire/fsr/authoring\";"), "{fsr}");
-  assert!(fsr.contains("\nexport { after, fail, notice, redirect, taint };\n"), "{fsr}");
+  assert!(fsr.contains("import { action as declare, after, cached, fail, notice, redirect, taint } from \"@snapfire/fsr/authoring\";"), "{fsr}");
+  assert!(fsr.contains("\nexport { after, cached, fail, notice, redirect, taint };\n"), "{fsr}");
 }
 
 #[test]
@@ -1874,4 +1874,43 @@ fn the_plan_names_each_function_a_loader_calls_with_its_fingerprint() {
   assert_eq!(total.module, "routes/page.loader.ts");
   let text = built.files.iter().find(|(n, _)| n == "generated/plan.sexp").map(|(_, t)| t.clone()).unwrap();
   assert!(text.contains(&format!("(function routes/page.loader.ts total {:016x})", total.fingerprint)), "{text}");
+}
+
+const CACHED_LOADER: &str = "import { search } from \"../src/lib/search\";\nexport async function load({ query }: { query: { q?: string } }) {\n  return { found: await search(query.q ?? \"\") };\n}\n";
+
+fn cached_app(lib: &str) -> PathBuf {
+  let dir = app(&[("routes/layout.tsx", LAYOUT), ("routes/page.tsx", PAGE), ("routes/page.loader.ts", CACHED_LOADER)]);
+  std::fs::create_dir_all(dir.join("src/lib")).unwrap();
+  std::fs::write(dir.join("src/lib/search.ts"), lib).unwrap();
+  dir
+}
+
+#[test]
+fn the_plan_carries_a_cached_functions_policy_on_its_function_row() {
+  let dir = cached_app("import { cached } from \"@snapfire/fsr/host\";\nexport const search = cached(async (term: string) => term.toUpperCase(), { ttl: \"5m\", tags: [\"catalog\"], scope: \"shared\" });\n");
+  let built = build(&dir, &Options::default()).unwrap_or_else(|e| panic!("{e}"));
+  let [entry] = built.manifest.cached.as_slice() else { panic!("{:?}", built.manifest.cached) };
+  assert_eq!((entry.id.module.as_str(), entry.id.path.as_str()), ("src/lib/search.ts", "search"));
+  assert_eq!(entry.policy.ttl(), std::time::Duration::from_secs(300));
+  assert!(built.manifest.functions.contains(&entry.id));
+  let text = built.files.iter().find(|(n, _)| n == "generated/plan.sexp").map(|(_, t)| t.clone()).unwrap();
+  let folded = text.split_whitespace().collect::<Vec<_>>().join(" ");
+  assert!(folded.contains(&format!("(function src/lib/search.ts search {:016x} (cache (ttl 5m) (scope shared) (tags \"catalog\")))", entry.id.fingerprint)), "{text}");
+  assert!(folded.contains(&format!("(memo \"{}\"", entry.id)), "{text}");
+}
+
+#[test]
+fn a_cached_function_reading_the_clock_is_refused_naming_the_function_and_the_read() {
+  let dir = cached_app("import { cached } from \"@snapfire/fsr/host\";\nexport const search = cached(async (term: string) => term + Date.now(), { ttl: \"5m\" });\n");
+  let refused = fails(&dir).to_string();
+  assert!(refused.contains("src/lib/search.ts#search"), "{refused}");
+  assert!(refused.contains("the clock"), "{refused}");
+}
+
+#[test]
+fn a_cached_function_taking_the_query_builds_since_its_arguments_are_its_key() {
+  let dir = cached_app("import { cached } from \"@snapfire/fsr/host\";\nimport type { Ctx } from \"@snapfire/fsr/host\";\nexport const search = cached(async (query: Ctx[\"query\"]) => String(query.q ?? \"\"), { ttl: \"5m\" });\n");
+  std::fs::write(dir.join("routes/page.loader.ts"), "import { search } from \"../src/lib/search\";\nimport type { Ctx } from \"@snapfire/fsr/host\";\nexport async function load({ query }: Ctx) {\n  return { found: await search(query) };\n}\n").unwrap();
+  let built = build(&dir, &Options::default()).unwrap_or_else(|e| panic!("{e}"));
+  assert_eq!(built.manifest.cached.len(), 1);
 }

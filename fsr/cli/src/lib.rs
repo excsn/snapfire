@@ -116,6 +116,8 @@ pub enum BuildError {
   ClaimedPattern { pattern: String, first: String, second: String },
   #[error(transparent)]
   Lower(#[from] LowerError),
+  #[error("`{function}` is `cached` and reads {reads}, which no memo key can carry; take the read out of the function or drop `cached`")]
+  Uncacheable { function: String, reads: String },
   #[error("{document}: {error}")]
   Import { document: String, error: ImportError },
   #[error("`{key}` is derived in both {first} and {second}; the browser keeps whichever registers last")]
