@@ -1,0 +1,7 @@
+{
+  "listShelf": { "products": [{ "sku": "tea", "name": "Assam tea", "stock": 3 }, { "sku": "jam", "name": "Damson jam", "stock": 5 }], "run": 1, "at": "09:00:00" },
+  "search": { "q": "tea", "products": [{ "sku": "tea", "name": "Assam tea", "stock": 3 }], "run": 1, "at": "09:00:00" },
+  "quote": { "pence": 355, "run": 1, "at": "09:00:00" },
+  "featured": { "product": { "sku": "tea", "name": "Assam tea", "stock": 3 }, "run": 1, "at": "09:00:00" },
+  "restock": { "sku": "tea", "name": "Assam tea", "stock": 4 }
+}

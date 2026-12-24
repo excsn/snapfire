@@ -1,0 +1,115 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Catalog", "version": "1.0.0" },
+  "paths": {
+    "/shelf": {
+      "get": {
+        "operationId": "listShelf",
+        "responses": {
+          "200": {
+            "description": "every product with its stock, the backend's run count for this method and when it ran",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Shelf" } } }
+          }
+        }
+      }
+    },
+    "/search": {
+      "get": {
+        "operationId": "search",
+        "parameters": [{ "name": "q", "in": "query", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "the products whose name holds q",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Found" } } }
+          }
+        },
+        "x-sf-cache": { "ttl": "1m", "tags": ["catalog"], "scope": "shared" }
+      }
+    },
+    "/quote": {
+      "get": {
+        "operationId": "quote",
+        "responses": {
+          "200": {
+            "description": "today's price of tea, worked out slowly",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Quote" } } }
+          }
+        }
+      }
+    },
+    "/featured": {
+      "get": {
+        "operationId": "featured",
+        "responses": {
+          "200": {
+            "description": "the product the shop is featuring",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Featured" } } }
+          }
+        }
+      }
+    },
+    "/restock/{sku}": {
+      "post": {
+        "operationId": "restock",
+        "parameters": [{ "name": "sku", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "the product with its new stock",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Product" } } }
+          }
+        },
+        "x-sf-writes": ["catalog"]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Product": {
+        "type": "object",
+        "required": ["sku", "name", "stock"],
+        "properties": {
+          "sku": { "type": "string" },
+          "name": { "type": "string" },
+          "stock": { "type": "number" }
+        }
+      },
+      "Shelf": {
+        "type": "object",
+        "required": ["products", "run", "at"],
+        "properties": {
+          "products": { "type": "array", "items": { "$ref": "#/components/schemas/Product" } },
+          "run": { "type": "number" },
+          "at": { "type": "string" }
+        }
+      },
+      "Found": {
+        "type": "object",
+        "required": ["q", "products", "run", "at"],
+        "properties": {
+          "q": { "type": "string" },
+          "products": { "type": "array", "items": { "$ref": "#/components/schemas/Product" } },
+          "run": { "type": "number" },
+          "at": { "type": "string" }
+        }
+      },
+      "Quote": {
+        "type": "object",
+        "required": ["pence", "run", "at"],
+        "properties": {
+          "pence": { "type": "number" },
+          "run": { "type": "number" },
+          "at": { "type": "string" }
+        }
+      },
+      "Featured": {
+        "type": "object",
+        "required": ["product", "run", "at"],
+        "properties": {
+          "product": { "$ref": "#/components/schemas/Product" },
+          "run": { "type": "number" },
+          "at": { "type": "string" }
+        }
+      }
+    }
+  }
+}

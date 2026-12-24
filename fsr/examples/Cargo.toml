@@ -3,6 +3,7 @@ resolver = "2"
 members = [
   "advanced_tera_app",
   "arrivals_react_ts",
+  "cache_components_ts",
   "portal_react_ts/sites/billing",
   "portal_react_ts/sites/reports",
   "chat_react_ts",

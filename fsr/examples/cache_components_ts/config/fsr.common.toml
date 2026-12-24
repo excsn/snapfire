@@ -1,0 +1,24 @@
+[app]
+dir = "app"
+
+[server]
+listen = "127.0.0.1:8260"
+
+[document]
+title = "Cache components"
+
+[session]
+ttl = "1h"
+
+[clients.catalog]
+transport = "mock"
+
+[cache]
+capacity = 500
+ttl = "5m"
+
+[cache.data]
+enabled = true
+
+[typecheck]
+version = "7.0.2"

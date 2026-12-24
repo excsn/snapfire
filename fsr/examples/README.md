@@ -1,6 +1,6 @@
 # FSR examples
 
-Twenty-seven applications and three conformance apps. They are one cargo workspace of their own, separate from the workspace that builds the framework, so every crate here resolves the way a crate outside this repository would.
+Twenty-eight applications and three conformance apps. They are one cargo workspace of their own, separate from the workspace that builds the framework, so every crate here resolves the way a crate outside this repository would.
 
 Each has a `README.md` saying what it shows and where. They are grouped by what renders in the browser. Within a group, read them in order, since each one shows something the earlier ones do not.
 
@@ -16,6 +16,7 @@ Each has a `README.md` saying what it shows and where. They are grouped by what 
 | [trails_pwa_react_ts](trails_pwa_react_ts/README.md) | Four walking trails to read on the way | `[pwa]`: the manifest written from config, the host's worker keeping what a visitor opened for when the network fails, an offline route, the `online` and `updateReady` store keys a header island reads |
 | [handbook_react_ts](handbook_react_ts/README.md) | A documentation site with no server at all | A different build of the same framework: every route is fixed, so the binary writes the whole site to `site/` and exits and anything can serve it |
 | [arrivals_react_ts](arrivals_react_ts/README.md) | An arrivals board over services that stall on purpose | Streaming where you can see it: the board goes out rendered with a skeleton per panel and each parallel slot fills as its service answers |
+| [cache_components_ts](cache_components_ts/README.md) | A corner shop whose every cached answer prints its run and stamp | `cached` functions under `[cache]`: an answer kept until its ttl, dropped by an action that writes its tag, a loader memoized per value of `q` and a `stale` window answering at once while it refreshes, each visible as a run counter that does not move on a hit |
 | [chat_react_ts](chat_react_ts/README.md) | Rooms, messages and who said what | The server talking to a page nobody asked: an action keeps a message, the host publishes the room's topic and every window following it revalidates, with the topic itself behind an authorisation rule |
 | [wave_react_ts](wave_react_ts/README.md) | Google Wave: blips nested in blips, presence and everyone's typing visible before it is kept | Updates pushed from the server: a WebSocket per topic whose rows land in the store, beside actions and `live` for everything durable |
 | [conference_react_ts](conference_react_ts/README.md) | A one-day conference programme | The application with no Rust in it: routes, loaders and actions in TypeScript alone, compiled to a plan the stock host reads at boot, over a service that is an OpenAPI document and a file of canned answers |

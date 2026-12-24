@@ -1,0 +1,32 @@
+:root {
+  --paper: #fbf8f2;
+  --ink: #2b2620;
+  --dim: #7a7064;
+  --rule: #e4dccf;
+  --accent: #9a4b1c;
+}
+
+* { box-sizing: border-box; }
+
+body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+
+.shop { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+.shop header { border-bottom: 1px solid var(--rule); padding-bottom: 0.75rem; margin-bottom: 1.25rem; }
+.shop h1 { margin: 0; font-size: 1.5rem; }
+.shop nav { display: flex; gap: 1rem; margin: 0.4rem 0; }
+.shop nav a { color: var(--accent); }
+.served { margin: 0; color: var(--dim); font-size: 0.85rem; }
+
+.panel h2 { margin: 0 0 0.5rem; font-size: 1.15rem; }
+.explain { color: var(--dim); }
+.run { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+.run strong { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); }
+.notice { background: #eef6e8; border: 1px solid #c9dfb8; padding: 0.4rem 0.6rem; border-radius: 4px; }
+
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--rule); }
+td.stock { font-variant-numeric: tabular-nums; }
+form { margin: 0; }
+button { font: inherit; padding: 0.2rem 0.7rem; border: 1px solid var(--accent); background: white; color: var(--accent); border-radius: 4px; cursor: pointer; }
+input { font: inherit; padding: 0.2rem 0.4rem; }
+.words a { margin-right: 0.5rem; color: var(--accent); }
