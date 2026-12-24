@@ -2098,6 +2098,41 @@ mod tests {
     std::fs::remove_dir_all(app.parent().unwrap()).unwrap();
   }
 
+  /// DEFECTS 1.330.
+  #[test]
+  fn a_key_that_ends_in_a_slash_names_a_folder_and_is_typed_as_its_package() {
+    let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-types-prefix-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    crate::new::create(&root, crate::new::NewOptions::default().fetch(false)).unwrap();
+    let app = root.join("app");
+    let layout = Layout::of(&app).unwrap();
+    let base = layout.base.trim_end_matches('/');
+    let map = format!("{{ \"imports\": {{ \"acme_ui/\": \"{base}/acme_ui/\", \"excsn/sun-ui/alert\": \"{base}/excsn/sun-ui/core/alert.min.js\" }} }}");
+    std::fs::write(app.join(&layout.importmap), map).unwrap();
+    let vendor = app.join(&layout.vendor);
+    std::fs::create_dir_all(vendor.join("acme_ui")).unwrap();
+    std::fs::write(vendor.join("acme_ui/gauge.js"), "export function gauge() {}\n").unwrap();
+    std::fs::write(vendor.join("acme_ui/gauge.d.ts"), "export declare function gauge(): void;\n").unwrap();
+    std::fs::create_dir_all(vendor.join("excsn/sun-ui/core")).unwrap();
+    std::fs::write(vendor.join("excsn/sun-ui/core/alert.min.js"), "export function show() {}\n").unwrap();
+    std::fs::write(vendor.join("excsn/sun-ui/core/alert.d.ts"), "export declare function show(): void;\n").unwrap();
+    let types = app.join(&layout.types).join("acme_ui");
+    std::fs::create_dir_all(&types).unwrap();
+    std::fs::write(types.join("index.d.ts"), "export {};\n").unwrap();
+    std::fs::write(types.join("gauge.d.ts"), "export declare function gauge(): void;\n").unwrap();
+
+    let disk: Vec<String> = vendor::disk_modules(&app, &layout).unwrap().into_iter().map(|m| m.specifier).collect();
+    assert_eq!(disk, vec!["excsn/sun-ui/alert".to_owned()], "a folder was read as a file");
+    let (registry, asked) = recording_registry();
+    fetch_missing_from(&app, &registry).unwrap();
+    assert_eq!(*asked.lock(), Vec::<String>::new(), "a registry was asked for a package with declarations under types");
+    assert_eq!(Declarations::read(&app).unwrap().missing(), Vec::<String>::new());
+    let tsconfig = tsconfig(&app, false, false, false, &[]).unwrap();
+    let types = layout.types.trim_end_matches('/');
+    assert!(tsconfig.contains(&format!("\"acme_ui/*\": [\"./{types}/acme_ui/*\"]")), "acme_ui/* is not mapped to its declarations:\n{tsconfig}");
+    std::fs::remove_dir_all(&root).unwrap();
+  }
+
   /// A registry on loopback answering `beta` 1.0.0 with its declarations, recording the path and `authorization` header of every request.
   fn beta_registry() -> (String, std::sync::Arc<parking_lot::Mutex<Vec<(String, Option<String>)>>>) {
     use std::io::{Read, Write};

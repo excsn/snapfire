@@ -173,7 +173,7 @@ fn bare_keys(app: &Path, layout: &Layout) -> Result<Vec<String>, BuildError> {
   Ok(map.get("imports").and_then(|v| v.as_object()).map(|imports| imports.keys().filter(|k| !k.starts_with('/') && !k.starts_with('.')).cloned().collect()).unwrap_or_default())
 }
 
-/// An import map key that names a file in the vendor tree for a module the vendor manifest does not record, where the package npm would cut the key to is not itself a key: `excsn/sun-ui` when no key is `excsn`. No registry is asked for it: its declaration is the `.d.ts` beside its file.
+/// An import map key that names a file in the vendor tree for a module the vendor manifest does not record, where the package npm would cut the key to is not itself a key: `excsn/sun-ui` when no key is `excsn`. No registry is asked for it: its declaration is the `.d.ts` beside its file. A key that ends in `/` names a folder and is a package, typed from the types directory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct DiskModule {
@@ -190,7 +190,7 @@ pub fn disk_modules(app: &Path, layout: &Layout) -> Result<Vec<DiskModule>, Buil
   let base = format!("{}/", layout.base.trim_end_matches('/'));
   let mut out = Vec::new();
   for (specifier, url) in imports {
-    if specifier.starts_with('/') || specifier.starts_with('.') || package_of(specifier).starts_with("@snapfire/") {
+    if specifier.starts_with('/') || specifier.starts_with('.') || specifier.ends_with('/') || package_of(specifier).starts_with("@snapfire/") {
       continue;
     }
     let Some(file) = url.as_str().and_then(|url| url.strip_prefix(&base)) else { continue };
