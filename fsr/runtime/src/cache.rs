@@ -422,6 +422,11 @@ impl LoadCache for WarmLoads {
 /// first and `live` after, and a `put` or an `invalidate` reaches `live`
 /// alone. `replace` swaps the whole map in, the way `WarmLoads::replace`
 /// does, so a build starts from nothing.
+///
+/// A `put_for` while recording is kept only when its policy names a `stale`
+/// window. It is kept already stale. Off, a `put_for` drops the build's entry
+/// under its key before it reaches `live`, so the render a request made
+/// replaces the build's.
 pub struct WarmRenders {
   entries: parking_lot::RwLock<HashMap<String, CacheEntry>>,
   live: Arc<dyn NodeCache>,
@@ -486,7 +491,17 @@ impl NodeCache for WarmRenders {
 
   fn put_for(&self, key: String, entry: CacheEntry, ttl: Duration, stale: Option<Duration>) -> BoxFuture<'_, ()> {
     if self.recording() {
+      if stale.is_some() {
+        self.entries.write().insert(key, entry.fresh_until(Instant::now()));
+        self.held.store(true, std::sync::atomic::Ordering::SeqCst);
+      }
       return Box::pin(ready(()));
+    }
+    if self.held.load(std::sync::atomic::Ordering::Acquire) {
+      let mut entries = self.entries.write();
+      if entries.remove(&key).is_some() {
+        self.held.store(!entries.is_empty(), std::sync::atomic::Ordering::SeqCst);
+      }
     }
     self.live.put_for(key, entry, ttl, stale)
   }

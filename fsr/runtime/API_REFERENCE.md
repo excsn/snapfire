@@ -753,7 +753,8 @@ A `NodeCache` holding what a build rendered, in front of a live one.
 
 * `new(entries: HashMap<String, CacheEntry>, live: Arc<dyn NodeCache>) -> Self`
 * `get` answers from the build's entries first and from `live` after. `put`, `put_for` and `invalidate` reach `live` alone.
-* While it records, `put_for` keeps nothing, so a subtree with its own policy is never one of the build's entries.
+* While it records, `put_for` keeps an entry only when its policy names a `stale` window. It keeps it with `fresh_until` set to now, so the first `get` answers it stale.
+* While it does not record, `put_for` removes the build's entry under the same key before it reaches `live`, so a request's render replaces the build's.
 * `record(&self, on: bool)`: while on, every `get` misses and every `put` lands in the build's entries.
 * `replace(&self, entries: HashMap<String, CacheEntry>)`: swaps the whole map.
 * `entries(&self) -> HashMap<String, CacheEntry>`: a copy.

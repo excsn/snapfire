@@ -2043,7 +2043,9 @@ fn unshared_reads(node: &PlanNode, unfixed_source: &dyn Fn(&String) -> Vec<Strin
 /// The outermost subtrees under `node` a build can render ahead of a request:
 /// one with a memo key, a `Fixed` class, no deferred descendant and no store
 /// key read that a source outside it seeds, since the build renders it with
-/// its own seeds alone and the key must match a request's.
+/// its own seeds alone and the key must match a request's. A subtree with a
+/// render policy below its root is left out. So is one whose own policy is
+/// not `shared` with a `stale` window, since only a stale entry ends.
 fn renderable_subtrees(node: &PlanNode, pattern: &str, on_route: &[String], seeders: &HashMap<String, Option<Vec<String>>>, reads: &Reads, policies: &HashMap<String, snapfire_fsr_runtime::CachePolicy>, out: &mut Vec<(String, PlanNode)>) {
   fn has_deferred(node: &PlanNode) -> bool {
     node.children.iter().any(|(_, c)| c.deferred || has_deferred(c))
@@ -2051,8 +2053,10 @@ fn renderable_subtrees(node: &PlanNode, pattern: &str, on_route: &[String], seed
   fn has_policy(node: &PlanNode, policies: &HashMap<String, snapfire_fsr_runtime::CachePolicy>) -> bool {
     node.cache_key.as_ref().is_some_and(|key| policies.contains_key(&key.0)) || node.children.iter().any(|(_, c)| has_policy(c, policies))
   }
+  let own = node.cache_key.as_ref().and_then(|key| policies.get(&key.0));
+  let kept_as_built = own.is_none_or(|policy| policy.scope() == snapfire_fsr_runtime::CacheScope::Shared && policy.stale().is_some()) && !node.children.iter().any(|(_, c)| has_policy(c, policies));
   let entry = reads.get(&subtree_shape(node));
-  if node.cache_key.is_some() && entry.is_some_and(|r| r.class == Static::Fixed) && !has_deferred(node) && !has_policy(node, policies) {
+  if node.cache_key.is_some() && entry.is_some_and(|r| r.class == Static::Fixed) && !has_deferred(node) && kept_as_built {
     let inside = declared_sources(node);
     let seeded_outside = entry.unwrap().store_keys.iter().any(|key| {
       on_route.iter().filter(|source| !inside.contains(source)).any(|source| match seeders.get(source) {

@@ -162,3 +162,99 @@ fn a_shared_cached_page_whose_loader_reads_the_session_is_refused_at_boot_naming
   };
   assert!(refused.contains("the session key `user` in the loader `index`"), "{refused}");
 }
+
+const ROUTES: &str = r#"(plan 8)
+(route /warm (node 0 routes/warm/page.tsx#default (source warm) (cache-key routes/warm/page.tsx#default)))
+(route /kept (node 0 routes/kept/page.tsx#default (source kept) (cache-key routes/kept/page.tsx#default)))
+(route /mine (node 0 routes/mine/page.tsx#default (source mine) (cache-key routes/mine/page.tsx#default)))
+(route /plain (node 0 routes/plain/page.tsx#default (source plain) (cache-key routes/plain/page.tsx#default)))
+(source warm lowered (module routes/warm/page.loader.ts) (body (ret (obj (title "hats")))))
+(source kept lowered (module routes/kept/page.loader.ts) (body (ret (obj (title "hats")))))
+(source mine lowered (module routes/mine/page.loader.ts) (body (ret (obj (title "hats")))))
+(source plain lowered (module routes/plain/page.loader.ts) (body (ret (obj (title "hats")))))
+(component routes/warm/page.tsx#default (owner react) (render (el p () {(now)})))
+(component routes/kept/page.tsx#default (owner react) (render (el p () {(now)})))
+(component routes/mine/page.tsx#default (owner react) (render (el p () {(now)})))
+(component routes/plain/page.tsx#default (owner react) (render (el p () {(now)})))
+(cached-component routes/warm/page.tsx#default (cache (ttl 1h) (stale 1h) (scope shared) (tags "catalog")))
+(cached-component routes/kept/page.tsx#default (cache (ttl 1h) (scope shared)))
+(cached-component routes/mine/page.tsx#default (cache (ttl 1h) (scope subject)))
+"#;
+
+#[test]
+fn the_build_renders_a_shared_cached_page_with_a_stale_window_and_leaves_every_other_cached_page_out() {
+  let host = host(ROUTES);
+  let report = host.report();
+  assert_eq!(report.app.renderable, vec![("/warm".to_owned(), "routes/warm/page.tsx#default".to_owned())], "{report}");
+  assert_eq!(report.app.prerenderable, vec!["/plain".to_owned()], "no cached page is written as a document: {report}");
+  assert!(report.app.prerenderable_anonymous.is_empty(), "{report}");
+}
+
+/// `app` with `dev` off, so a boot reads the prerender directory.
+fn production(plan: &str) -> PathBuf {
+  let dir = app(plan);
+  let config = dir.join("fsr.common.toml");
+  let text = std::fs::read_to_string(&config).unwrap().replacen("[server]\n", "[server]\ndev = false\n", 1);
+  std::fs::write(&config, text).unwrap();
+  dir
+}
+
+fn booted(dir: &std::path::Path, out: &std::path::Path) -> Host {
+  let transport = Arc::new(MockTransport::new().returns("ledger.pay", Value::str("paid")));
+  Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport).prerendered(out).build().unwrap_or_else(|e| panic!("{e}"))
+}
+
+async fn stamp_of(host: &Host, path: &str) -> String {
+  tokio::time::sleep(Duration::from_millis(5)).await;
+  let page = host.render_to_string(path, RenderMode::Html, SessionCell::default()).await.unwrap_or_else(|e| panic!("{e}"));
+  let start = page.find("<p>").unwrap_or_else(|| panic!("{page}")) + 3;
+  let end = start + page[start..].find("</p>").unwrap();
+  page[start..end].to_owned()
+}
+
+/// Prerenders `dir` into `out` and answers what the build wrote to its renders file.
+async fn prerendered(dir: &std::path::Path, out: &std::path::Path) -> String {
+  booted(dir, out).prerender(out).await.unwrap_or_else(|e| panic!("{e}"));
+  std::fs::read_to_string(out.join(snapfire_fsr_host::RENDERS_FILE)).unwrap_or_else(|e| panic!("no renders file: {e}"))
+}
+
+fn scratch(name: &str) -> PathBuf {
+  let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+  snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cached-components-{name}-{}-{nanos}", std::process::id()))
+}
+
+#[tokio::test]
+async fn the_first_request_after_a_boot_is_answered_by_the_builds_render_served_stale_and_a_later_one_by_the_render_behind_it() {
+  let out = scratch("warm");
+  let dir = production(ROUTES);
+  let renders = prerendered(&dir, &out).await;
+  assert!(renders.contains("routes/warm/page.tsx#default|"), "{renders}");
+  assert!(!renders.contains("routes/kept/page.tsx#default|"), "{renders}");
+
+  let host = booted(&dir, &out);
+  assert_eq!(host.report().rendered, 1, "{}", host.report());
+  let first = stamp_of(&host, "/warm").await;
+  assert!(renders.contains(&first), "the first request is the build's render: {first} not in {renders}");
+  let deadline = std::time::Instant::now() + Duration::from_secs(5);
+  let mut next = stamp_of(&host, "/warm").await;
+  while next == first && std::time::Instant::now() < deadline {
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    next = stamp_of(&host, "/warm").await;
+  }
+  assert_ne!(next, first, "the build's render was stale, so a render ran behind it and replaced it inside its hour of ttl");
+  assert_eq!(stamp_of(&host, "/warm").await, next, "the render behind it is kept and served fresh");
+  let _ = std::fs::remove_dir_all(&out);
+}
+
+#[tokio::test]
+async fn a_tag_write_before_the_first_request_after_a_boot_renders_that_request_fresh() {
+  let out = scratch("warm-tag");
+  let dir = production(ROUTES);
+  let renders = prerendered(&dir, &out).await;
+  let host = booted(&dir, &out);
+  host.invalidate_tags(["catalog"]);
+  let first = stamp_of(&host, "/warm").await;
+  assert!(!renders.contains(&first), "the write moved catalog past the build's render: {first} in {renders}");
+  assert_eq!(stamp_of(&host, "/warm").await, first, "and the fresh render is kept");
+  let _ = std::fs::remove_dir_all(&out);
+}

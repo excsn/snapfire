@@ -48,7 +48,9 @@ pub(crate) fn written_by_another(dir: &Path, build: &str) -> bool {
 
 /// Beside `loads.json`: every subtree a build rendered ahead of a request,
 /// under the memo key a request composes for it, which a boot reads into the
-/// render memo in front of whatever `[cache]` configured.
+/// render memo in front of whatever `[cache]` configured. An entry marked
+/// `stale` is a page or a layout `cached` with a `stale` window, which a boot
+/// reads as already stale.
 pub const RENDERS_FILE: &str = "renders.json";
 
 pub(crate) fn renders_to_json(entries: &HashMap<String, CacheEntry>) -> String {
@@ -63,6 +65,7 @@ pub(crate) fn renders_to_json(entries: &HashMap<String, CacheEntry>) -> String {
           "node": snapfire_fsr_payload::node_to_row_json(&entry.node),
           "segments": entry.segments.iter().map(snapfire_fsr_runtime::segments_to_json).collect::<Vec<_>>(),
           "digest": format!("{:016x}", entry.digest),
+          "stale": entry.fresh_until.is_some(),
         }),
       )
     })
@@ -91,7 +94,8 @@ pub(crate) fn renders_from_file(path: &Path) -> HashMap<String, CacheEntry> {
         segments.push(snapfire_fsr_runtime::segments_from_json(item)?);
       }
       let digest = json.get("digest").and_then(|d| d.as_str()).and_then(|d| u64::from_str_radix(d, 16).ok()).ok_or_else(|| fail("a render needs a hex `digest`"))?;
-      Ok(CacheEntry::new(node, segments, digest))
+      let entry = CacheEntry::new(node, segments, digest);
+      Ok(if json.get("stale").and_then(|s| s.as_bool()) == Some(true) { entry.fresh_until(std::time::Instant::now()) } else { entry })
     };
     match read() {
       Ok(entry) => {

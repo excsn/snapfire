@@ -50,7 +50,7 @@ Fields:
 * `pub not_found: Option<PlanNode>`: rendered with status 404 for a path the matcher does not match.
 * `pub intercepts: Intercepts`: the plan file's intercept trees, one per `page.<slot>.tsx`, under their route's pattern.
 * `pub lowered: Option<Arc<IrEvaluator>>`: the lowered components and their interpreter. `None` when nothing was lowered.
-* `pub prerenderable: Vec<String>`: patterns whose every source is lowered and reads nothing of the request, in route order. A route rendering a page or a layout marked `cached` is never in it or in `prerenderable_anonymous`, since its render lives by its own policy.
+* `pub prerenderable: Vec<String>`: patterns whose every source is lowered and reads nothing of the request, in route order. A route rendering a page or a layout marked `cached` is never in it or in `prerenderable_anonymous`, since a document is served without reaching the render memo and its render lives by its own policy.
 * `pub prerenderable_anonymous: Vec<String>`: the other patterns whose every source is lowered and whose only request reads are the identity, in route order.
 * `pub paths: HashMap<String, Arc<dyn Paths>>`: by pattern, the `IrPaths` of every route with a parameter whose lowered page loader exports `paths`.
 * `pub patterns: Vec<String>`: every route's pattern, indexed by the `EntryId` the matcher answers with.
@@ -74,7 +74,7 @@ Classification constraints:
 * A source's class is `BodyReach::class` of its body and `meta`, every module constant they reach followed.
 * `warmable` holds every lowered source whose `BodyReach::memo` is `Keyed` with a key that reads no request part.
 * `renderable` covers routes not in `prerenderable` that have no parameter or have `paths`.
-* A `renderable` subtree is an outermost node with a `cache_key`, whose `SubtreeReads` class is `Fixed`, with no deferred descendant and no page or layout marked `cached` in it, that reads no store key a source outside the subtree seeds.
+* A `renderable` subtree is an outermost node with a `cache_key`, whose `SubtreeReads` class is `Fixed`, with no deferred descendant and no page or layout marked `cached` below its root, that reads no store key a source outside the subtree seeds. Its root may be marked `cached` only under `Shared` scope with a `stale` window. The build's render of it is then its first entry, already stale.
 
 Methods:
 
