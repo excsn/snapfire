@@ -203,3 +203,10 @@ async fn under_cache_a_cached_function_past_its_ttl_and_its_stale_window_runs_be
   assert!(page.contains("v2"), "{page}");
   assert_eq!(ran(&count), 2);
 }
+
+#[test]
+fn a_loader_kept_no_longer_than_a_cached_function_is_not_warmed_by_the_build() {
+  let (host, _) = host(&plan(CALLS_RECENT, "\"hats\"", "(cache (ttl 5m) (scope shared))"), CACHE);
+  let warmable = &host.report().app.warmable;
+  assert!(!warmable.iter().any(|source| source == "index"), "a warmed load is kept for the life of the process, past the function's ttl: {warmable:?}");
+}

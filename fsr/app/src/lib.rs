@@ -1404,7 +1404,8 @@ impl AppBuilder {
       }
     }
     load_keys.retain(|name, _| lowered(name));
-    let mut warmable: Vec<String> = load_keys.iter().filter(|(_, entry)| !entry.key.reads_request()).map(|(name, _)| name.clone()).collect();
+    // A warmed load is kept for the life of the process, so a load that reaches a cached answer is left to the live memo.
+    let mut warmable: Vec<String> = load_keys.iter().filter(|(_, entry)| !entry.key.reads_request() && !entry.timed).map(|(name, _)| name.clone()).collect();
     warmable.sort();
     let component_policies: HashMap<&str, &snapfire_fsr_runtime::CachePolicy> = self.cached_components.iter().map(|entry| (entry.module.as_str(), &entry.policy)).collect();
     let keeps_own_policy = |plan: &PlanNode| plan_modules(plan).iter().any(|module| component_policies.contains_key(module.as_str()));
@@ -1698,13 +1699,16 @@ struct LoadEntry {
   key: reach::MemoKey,
   tags: Vec<String>,
   keep: snapfire_fsr_runtime::Keep,
+  /// Whether it reaches a cached function or a cached method, whose answer has a lifetime the load may not outlive.
+  timed: bool,
 }
 
 impl LoadEntry {
   fn of(key: reach::MemoKey, reach: &reach::BodyReach, services: &Services, functions: &HashMap<String, FunctionEntry>) -> Self {
     use snapfire_fsr_runtime::Keep;
-    let mut entry = Self { key, tags: Vec::new(), keep: Keep::Memo };
+    let mut entry = Self { key, tags: Vec::new(), keep: Keep::Memo, timed: false };
     for function in reach.cached().filter_map(|id| functions.get(id)) {
+      entry.timed = true;
       entry.tags.extend(function.tags.iter().cloned());
       entry.keep = match entry.keep {
         Keep::Memo => Keep::For(function.policy.ttl()),
@@ -1718,6 +1722,7 @@ impl LoadEntry {
         entry.keep = Keep::Never;
         continue;
       };
+      entry.timed = true;
       entry.tags.extend(policy.tags().iter().cloned());
       identified |= policy.scope() != snapfire_fsr_runtime::CacheScope::Shared;
       entry.keep = match entry.keep {

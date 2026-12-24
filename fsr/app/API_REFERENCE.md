@@ -72,7 +72,7 @@ Classification constraints:
 * An identity read is `identity`, a page or layout's `identity` prop or a call to a service named with `AppBuilder::bearer_services`. A route that reads `csrf_token` is in neither list.
 * A lowered `meta` that reads only the identity classes its route the same way. One that reads more keeps its route out of both lists.
 * A source's class is `BodyReach::class` of its body and `meta`, every module constant they reach followed.
-* `warmable` holds every lowered source whose `BodyReach::memo` is `Keyed` with a key that reads no request part.
+* `warmable` holds every lowered source whose `BodyReach::memo` is `Keyed` with a key that reads no request part and that reaches no cached function or cached method. A warmed load is kept for the life of the process, so a load whose answers have a lifetime is left to the live load memo.
 * `renderable` covers routes not in `prerenderable` that have no parameter or have `paths`.
 * A `renderable` subtree is an outermost node with a `cache_key`, whose `SubtreeReads` class is `Fixed`, with no deferred descendant and no page or layout marked `cached` below its root, that reads no store key a source outside the subtree seeds. Its root may be marked `cached` only under `Shared` scope with a `stale` window. The build's render of it is then its first entry, already stale.
 
