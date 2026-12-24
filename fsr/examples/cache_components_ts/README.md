@@ -32,6 +32,14 @@ Open `http://127.0.0.1:8260/`. In production set `RELEASE_ENV=production` and a 
 | A write to its tag drops it | Press Restock on `/` | A new run at once, with the new stock and a notice | `routes/actions.ts`, `restock`'s `x-sf-writes` in `clients/catalog.openapi.json` |
 | A loader is memoized per value of the query key it reads | Visit `/search?q=tea`, then `?q=jam`, then `?q=tea` again | Tea and jam each run once and each shows its own stamp again | `routes/search/page.loader.ts`, `search`'s `x-sf-cache` |
 | `stale` serves the last answer while it refreshes | Wait 3 seconds on `/stale` and reload, then reload again | The first reload answers in a few ms with the old stamp. The next shows a new run | `src/catalog.ts` `teaQuote`, `{ ttl: "3s", stale: "1m" }` |
+| A `cached` page keeps its render | Reload `/featured` | `cache hit`, with the same run | `routes/featured/page.tsx`, `{ ttl: "4s", tags: ["catalog"], scope: "shared" }` |
+| Its render expires after its own `ttl` | Wait 4 seconds and reload `/featured` | `cache miss` and the same run, since the data is kept for a minute | the same policy, `featuredPick`'s `{ ttl: "1m" }` in `src/catalog.ts` |
+| A write to its tag renders it again | Press Restock on `/`, then open `/featured` | `cache miss` and the same run | the page's `tags: ["catalog"]` |
+| A `stale` page serves its last render while it renders again | Wait 3 seconds on `/featured-stale` and reload, then reload again | `cache stale`, then `cache hit` on the new render | `routes/featured-stale/page.tsx`, `{ ttl: "3s", stale: "1m" }` |
+
+A server render cannot read the clock, so two renders of the same data are the same markup and a page cannot stamp its own render. The two cached pages show what the render memo did instead. `[trace] inline` in `config/fsr.common.toml` has the host write each request's trace at the end of those pages. `src/ui/RenderTrace.tsx` reads the page's `render` span and prints its `cache` field.
+
+The layout's data is the second the page was served. Two loads inside one second are a layout hit, which answers the page with it, so the trace then shows no render of the page at all.
 
 The counters live in `src/backend.rs`, an in-process `catalog` service. A method's count only moves when a call reaches it, so a cache hit never changes it. The quote takes 800 ms on purpose, which is how a stale answer can be told apart from a fresh one by its time alone.
 
@@ -39,10 +47,13 @@ The counters live in `src/backend.rs`, an in-process `catalog` service. A method
 
 | Piece | What it is |
 | --- | --- |
-| `app/src/catalog.ts` | the two `cached` functions, each declared as a module-level `const` with its policy as a literal |
+| `app/src/catalog.ts` | the three `cached` functions, each declared as a module-level `const` with its policy as a literal |
 | `app/routes/page.tsx` | the shelf, its run and stamp and a native form per product that posts to `$root.restock` |
 | `app/routes/search/` | a loader that reads `q` and calls `catalog.search` |
 | `app/routes/stale/` | the quote with its stale window |
+| `app/routes/featured/page.tsx` | a page wrapped in `cached` with its own ttl and tag |
+| `app/routes/featured-stale/page.tsx` | a page wrapped in `cached` with a stale window |
+| `app/src/ui/RenderTrace.tsx` | the island that prints the render span's `cache` field from the inline trace |
 | `app/routes/layout.loader.ts` | the clock, read on every load |
 | `app/clients/catalog.openapi.json` | the contract: `search` is cached for a minute under `catalog` and `restock` writes `catalog` |
 | `config/fsr.common.toml` | `[cache]` turns on the function memo and the load memo. `[cache.data]` answers `search` from memory |
@@ -50,4 +61,4 @@ The counters live in `src/backend.rs`, an in-process `catalog` service. A method
 
 ## Tests
 
-`cargo test -p cache_components_ts` renders the pages against the real backend: the shelf runs once until a restock writes its tag, it runs again past its ttl and the search page runs once per value of `q`.
+`cargo test -p cache_components_ts` renders the pages against the real backend: the shelf runs once until a restock writes its tag, it runs again past its ttl, the search page runs once per value of `q` and a restock leaves `featuredPick`'s answer in place, since it names no tag.

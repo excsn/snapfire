@@ -9,6 +9,8 @@ export default function ShopLayout({ children, served }: { children: ReactNode; 
           <a href="/">Shelf</a>
           <a href="/search?q=tea">Search</a>
           <a href="/stale">Stale quote</a>
+          <a href="/featured">Cached page</a>
+          <a href="/featured-stale">Stale page</a>
         </nav>
         <p className="served">
           Page served at <strong>{served}</strong> UTC

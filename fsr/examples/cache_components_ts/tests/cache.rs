@@ -58,3 +58,13 @@ async fn the_search_page_runs_once_per_value_of_q() {
   let jam = page(&host, "/search?q=jam").await;
   assert!(jam.contains("Damson jam") && !jam.contains("Assam tea"), "{jam}");
 }
+
+#[tokio::test]
+async fn the_cached_page_keeps_its_data_across_a_restock_while_its_loader_answer_lives() {
+  let (host, runs) = shop();
+  page(&host, "/featured").await;
+  host.call_action("$root.restock", SessionCell::default(), restock("tea")).await.unwrap_or_else(|e| panic!("{e}"));
+  let after = page(&host, "/featured").await;
+  assert_eq!(runs.featured(), 1, "featuredPick names no tag, so the restock leaves its answer");
+  assert!(after.contains("<strong class=\"count\">1</strong>"), "{after}");
+}
