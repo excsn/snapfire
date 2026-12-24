@@ -409,6 +409,36 @@ A loader that calls `taint` can still be warmed and prerendered. A cached load k
 
 A field a service owns is marked on its contract instead, with `x-sf-server-only` in OpenAPI or `(snapfire.fsr.server_only)` in proto (chapter 202). Every value read from it is marked without a call in the body.
 
+## Keeping a function's answer
+
+`cached(fn, policy)` from `@snapfire/fsr/host` keeps what `fn` answers, so a second call with the same arguments is answered without running it. It is written where a module-level `const` declares the function:
+
+```ts
+import { cached } from "@snapfire/fsr/host";
+import type { Ctx } from "@snapfire/fsr/host";
+
+export const topSellers = cached(async (services: Ctx["services"], category: string) => {
+  const orders = await services.shop.orders({ category });
+  return orders.toSorted((a, b) => b.count - a.count).slice(0, 10);
+}, { ttl: "5m", tags: ["orders"], scope: "shared" });
+```
+
+A loader, an action or a route handler calls it like any other function:
+
+```ts
+export async function load({ services, query }: Ctx) {
+  return { sellers: await topSellers(services, query.category ?? "all") };
+}
+```
+
+The policy is spelled the way a contract method's cache is (chapter 202). `ttl` is how long an answer is kept. A write to one of `tags`, by a method that `writes` it or by `invalidate_tags`, drops every answer kept under it. `scope: "shared"` keeps one answer that every caller reads. `scope: "subject"` keeps one per signed-in subject. With no scope, an anonymous call reads the one answer and a signed-in call runs the function. The build reads the policy as written, so it is an object literal of string literals. It refuses one the cache cannot read, naming the file and the line.
+
+An answer is kept by the function's id, its arguments and the locale. The build refuses a function whose answer could not be keyed, naming the read: the clock, randomness, the session, a store key, the application's own Rust, a standard member that reads the machine or a method that writes. A function that calls a service through a client carrying the session's token keeps answers for anonymous calls only, unless its scope is `subject`.
+
+The id is the function's file, its name and a hash of its lowered body. A change to the function or to a helper or constant it reads gives it a new id, so it never reads an answer its old body kept. A rebuild starts every function from nothing.
+
+Answers are kept under `[cache]`, in a store bounded by `capacity` that keeps nothing past its `ttl` (chapter 200). Without `[cache]`, `cached` calls the function every time. So does `fsr test`, so a mock sees every call a spec makes.
+
 ## Client navigation
 
 Links are ordinary anchors. With navigation enabled, a same-origin click fetches the destination's payload rather than a new document. Every region of a page carries a segment key, the module plus the parameters and query that produced it and a digest of what it rendered; the client walks the old and new payloads together, keeping every region whose digest is unchanged and replacing the rest. A region that did not change keeps its DOM and its island state, whatever its key became, which is what lets a four-pane page change one pane on a click. The shell survives every click, since its module and inputs never change; a page's own region is replaced when its module or its parameters do, which is what a click from the catalog into a product asks for.
