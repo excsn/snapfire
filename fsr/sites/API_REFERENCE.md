@@ -93,7 +93,7 @@ One row of the `[sites]` table, resolved.
 
 ## 2. The Deploy Tree
 
-Constants in `layout`: `CONFIG = "config"`, `APP = "app"`, `SERVE = "serve"`, `GENERATED = "generated"`, `LAYER = "bundle.toml"`.
+Constants in `layout`: `CONFIG = "config"`, `APP = "app"`, `SERVE = "serve"`, `GENERATED = "generated"`, `LAYER = "fsr.bundle.toml"`.
 
 ### Layout
 
@@ -108,8 +108,8 @@ Where a deploy tree puts each file it ships.
 Destinations:
 
 * `config/`: the whole configuration directory when the project has one apart from `root`, else each of `config.sources` by file name.
-* Overlays: with the whole directory, every other `.toml` or `.yaml` in it except `app` and `bundle` is read as an overlay and the files it names are placed too. `Overlay` when one does not load.
-* `config/bundle.toml`: generated, unless the configuration directory already holds one. It sets `[app] dir = "app"`, `[server] plan`, `contracts`, `prerender` and `dev = false`, `[document] import_map`, `entry` and `styles`, each `[clients.<name>] document` and `responses` and every `[[static]]` route against `../serve/<route>`.
+* Overlays: with the whole directory, every other `fsr.<stem>.toml` or `fsr.<stem>.yaml` in it except `fsr.common` and `fsr.bundle` is read as an overlay and the files it names are placed too. `Overlay` when one does not load.
+* `config/fsr.bundle.toml`: generated, unless the configuration directory already holds one. It sets `[app] dir = "app"`, `[server] plan`, `contracts`, `prerender` and `dev = false`, `[document] import_map`, `entry` and `styles`, each `[clients.<name>] document` and `responses` and every `[[static]]` route against `../serve/<route>`.
 * `app/generated/<file name>`: the plan, `plan.sexp` when `server.plan` has no file name.
 * `app/generated/contracts`: the contracts.
 * `app/generated/prerender`: `server.prerender`.
@@ -185,7 +185,7 @@ The `.snapfire-site.json` at an artifact's root. Constants in `artifact`, the tw
 
 * `pack(dir: &Path, version: &str, out: &Path) -> Result<Manifest, ArtifactError>`: writes the artifact at `dir` to `out` as a gzipped tar laid out as a deploy tree, with its manifest at the archive root. Entries carry no timestamp and no owner. Packing the same tree twice gives the same bytes.
 * A site carries `app/generated/shell.built.json` and a shell `app/generated/shell.json` when its build wrote one, so the shell contract is checked wherever the two meet.
-* Refuses with `PlainSecrets`, before writing anything, when a configuration file it ships holds a secret in plain text (`config::plain_secrets_in`). `config/development.toml` is not checked.
+* Refuses with `PlainSecrets`, before writing anything, when a configuration file it ships holds a secret in plain text (`config::plain_secrets_in`). `config/fsr.development.toml` is not checked.
 * Refuses with `AbsentStatics`, before writing anything, when a `[[static]]` row names a directory that does not exist (`Config::absent_statics`). An empty directory packs.
 
 ### unpack
@@ -375,7 +375,7 @@ The stock host over an application with no crate of its own, in module `serve`. 
 
 ### serve::project_root
 
-* `project_root(app: &Path) -> PathBuf`: the directory beside `app` when it holds `config/`, `app.toml` or `app.yaml`, else `app`.
+* `project_root(app: &Path) -> PathBuf`: the directory beside `app` when it holds `config/`, `fsr.common.toml` or `fsr.common.yaml`, else `app`.
 
 ### serve::host_of
 
@@ -433,7 +433,7 @@ The stock host over an application with no crate of its own, in module `serve`. 
 * `Collides(String)`: a destination one configuration file places from two sources.
 * `NoConfig`: the configuration was read from no file.
 * `Io(PathBuf, std::io::Error)`
-* `Layer(String)`: the generated `bundle.toml` failed to serialize.
+* `Layer(String)`: the generated `fsr.bundle.toml` failed to serialize.
 * `Disagree(String, String, String)`: a destination two configuration files place from different sources, with both file names.
 * `Overlay(String, String)`: an overlay under `config/` that does not load, with the reason.
 

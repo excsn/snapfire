@@ -40,7 +40,7 @@ fn a_next_app_becomes_a_project_whose_routes_are_its_own() {
   routes.sort();
   assert_eq!(routes, ["layout.tsx", "page.loader.ts", "page.tsx"]);
   assert_eq!(std::fs::read_to_string(to.join("app/routes/page.loader.ts")).unwrap(), "export const meta = () => ({ title: \"Home\" });\n");
-  assert!(std::fs::read_to_string(to.join("config/app.toml")).unwrap().contains("[fonts.inter]\nfamily = \"Inter\""));
+  assert!(std::fs::read_to_string(to.join("config/fsr.common.toml")).unwrap().contains("[fonts.inter]\nfamily = \"Inter\""));
   assert!(!to.join("app/src/node_modules").exists() && !to.join("app/src/.next").exists());
   assert_eq!(migrated.report.packages.keys().collect::<Vec<_>>(), ["clsx"]);
   std::fs::remove_dir_all(&dir).unwrap();
@@ -61,7 +61,7 @@ fn an_ink_big_text_font_comes_from_the_cfonts_package_installed_above_the_applic
   );
   let to = dir.join("fsr");
   run(&from, &to, false, None).unwrap();
-  assert!(std::fs::read_to_string(to.join("config/app.toml")).unwrap().contains("runs = \"terminal\""), "an Ink application is migrated to a terminal program");
+  assert!(std::fs::read_to_string(to.join("config/fsr.common.toml")).unwrap().contains("runs = \"terminal\""), "an Ink application is migrated to a terminal program");
   assert!(!to.join("app/routes/layout.tsx").exists() && !to.join("app/vendor").exists(), "no web scaffold and no vendored React");
   assert_eq!(std::fs::read_to_string(to.join("app/fonts/block.json")).unwrap(), font);
   assert!(!to.join("app/fonts/tiny.json").exists() && !to.join(".cfonts").exists());

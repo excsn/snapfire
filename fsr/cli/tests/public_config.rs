@@ -15,7 +15,7 @@ fn project(tag: &str, files: &[(&str, &str)]) -> PathBuf {
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-public-config-{}-{tag}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   create(&root, NewOptions::default().fetch(false)).unwrap();
-  let toml = root.join("config/app.toml");
+  let toml = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&toml).unwrap();
   std::fs::write(&toml, format!("{text}\n[public]\nenvironment = \"production\"\nsite_name = \"Gift <Cards>\"\n")).unwrap();
   for (path, text) in files {

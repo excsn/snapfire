@@ -46,7 +46,7 @@ fn app() -> PathBuf {
   std::fs::create_dir_all(dir.join("generated")).unwrap();
   std::fs::write(dir.join("generated/plan.sexp"), "(plan 2)\n").unwrap();
   std::fs::write(dir.join(TOOLS_FILE), TOOLS).unwrap();
-  std::fs::write(dir.join("app.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"test-key\"\n").unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"test-key\"\n").unwrap();
   dir
 }
 
@@ -64,7 +64,7 @@ fn a_native_module_answers_the_methods_a_body_may_call() {
 
 #[tokio::test]
 async fn a_module_registered_without_a_name_answers_under_the_one_it_declares() {
-  let host = Host::from(app().join("app.toml")).unwrap().native_module(Arc::new(SizeCatalog)).native_module(Arc::new(WordList)).build().unwrap();
+  let host = Host::from(app().join("fsr.common.toml")).unwrap().native_module(Arc::new(SizeCatalog)).native_module(Arc::new(WordList)).build().unwrap();
   let answer = host.tools().answer(json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"catalog_list","arguments":{}}})).await.unwrap();
   assert_eq!(answer["result"]["content"][0]["text"], Json::from("\"sizes\""), "{answer}");
   let answer = host.tools().answer(json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"word_list_count","arguments":{}}})).await.unwrap();
@@ -73,12 +73,12 @@ async fn a_module_registered_without_a_name_answers_under_the_one_it_declares() 
 
 #[test]
 fn a_module_registered_under_a_name_it_does_not_declare_is_refused() {
-  let why = match Host::from(app().join("app.toml")).unwrap().native("size_catalog", Arc::new(SizeCatalog)).build() {
+  let why = match Host::from(app().join("fsr.common.toml")).unwrap().native("size_catalog", Arc::new(SizeCatalog)).build() {
     Ok(_) => panic!("built"),
     Err(e) => e.to_string(),
   };
   assert!(why.contains("`catalog`") && why.contains("`size_catalog`"), "{why}");
-  Host::from(app().join("app.toml")).unwrap().native("catalog", Arc::new(SizeCatalog)).build().unwrap();
+  Host::from(app().join("fsr.common.toml")).unwrap().native("catalog", Arc::new(SizeCatalog)).build().unwrap();
 }
 
 #[derive(Clone, Default)]

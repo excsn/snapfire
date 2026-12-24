@@ -50,7 +50,7 @@ fn built(tag: &str, toml: &str) -> (PathBuf, Built) {
   std::fs::write(app.join("fonts/Inter-Regular.woff2"), fixture("Inter-Regular.woff2")).unwrap();
   std::fs::write(app.join("fonts/Inter-Bold.woff2"), fixture("Inter-Bold.woff2")).unwrap();
   std::fs::write(app.join("routes/page.tsx"), PAGE).unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let mut text = std::fs::read_to_string(&config).unwrap();
   text.push_str(toml);
   std::fs::write(&config, text).unwrap();
@@ -184,7 +184,7 @@ fn tagged(strip: &str) -> (PathBuf, Built) {
   std::fs::create_dir_all(app.join("src/img")).unwrap();
   std::fs::write(app.join("src/img/photo.jpg"), commented(&fixture("photo.jpg"))).unwrap();
   std::fs::write(app.join("routes/page.tsx"), TAGGED_PAGE).unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let mut text = std::fs::read_to_string(&config).unwrap();
   text.push_str(&format!("\n[images]\nwidths = [80]\n{strip}"));
   std::fs::write(&config, text).unwrap();
@@ -260,7 +260,7 @@ fn an_unknown_fallback_and_a_key_naming_no_file_are_refused_by_name() {
   std::fs::create_dir_all(app.join("fonts")).unwrap();
   std::fs::write(app.join("fonts/Inter-Regular.woff2"), fixture("Inter-Regular.woff2")).unwrap();
   let sections = |toml: &str| {
-    let config = root.join("config/app.toml");
+    let config = root.join("config/fsr.common.toml");
     let base: String = std::fs::read_to_string(&config).unwrap().lines().take_while(|l| !l.starts_with("[fonts")).collect::<Vec<_>>().join("\n");
     std::fs::write(&config, format!("{base}\n{toml}\n")).unwrap();
     assets::Sections::of(&app)
@@ -368,7 +368,7 @@ fn fonts_add_keeps_the_providers_family_when_the_file_names_another() {
   assets::add_from(&app, "google:Display Sans@400", &base).unwrap();
   assert_eq!(std::fs::read_to_string(app.join("fonts/DisplaySans-400-latin.woff2.family")).unwrap().trim(), "Display Sans");
 
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let toml = std::fs::read_to_string(&config).unwrap();
   std::fs::write(&config, format!("{toml}\n[fonts.display]\nfamily = \"Display Sans\"\n")).unwrap();
   let (fonts, _) = assets::fonts(&app, "/static/js/app", &assets::Sections::of(&app)).unwrap();

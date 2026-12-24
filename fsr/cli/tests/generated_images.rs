@@ -51,7 +51,7 @@ fn project(tag: &str, files: &[(&str, &str)]) -> PathBuf {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, text).unwrap();
   }
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap().replacen("[document]\n", "[document]\norigin = \"https://board.example\"\n", 1);
   std::fs::write(&config, text).unwrap();
   root
@@ -213,7 +213,7 @@ fn a_module_listing_its_images_names_each_in_the_head_and_draws_each_at_its_id()
 fn a_prerender_writes_each_pages_images_and_production_serves_them() {
   let paths = format!("{LOADER}\nexport const paths = () => [{{ id: \"roof\" }}];\n");
   let root = project("prerender", &[("routes/notice/[id]/page.tsx", PAGE), ("routes/notice/[id]/page.loader.ts", &paths), ("routes/notice/[id]/opengraph-image.tsx", IMAGE)]);
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap().replacen("[server]\n", "[server]\nprerender = \"dist/prerender\"\n", 1);
   std::fs::write(&config, text).unwrap();
   let host = boot(&root);
@@ -246,7 +246,7 @@ fn a_font_entry_names_the_scripts_its_faces_draw_and_an_unknown_one_refuses_the_
     let root = project("scripts", &[("routes/page.tsx", PAGE), ("routes/opengraph-image.tsx", "export default function Image() {\n  return <div>Ơ</div>;\n}\n")]);
     std::fs::create_dir_all(root.join("app/fonts")).unwrap();
     std::fs::write(root.join("app/fonts/Fraunces-vietnamese.woff2"), &woff2).unwrap();
-    let config = root.join("config/app.toml");
+    let config = root.join("config/fsr.common.toml");
     let text = std::fs::read_to_string(&config).unwrap() + &format!("\n[fonts.serif]\nfamily = \"Fraunces\"\nscripts = {scripts}\n");
     std::fs::write(&config, text).unwrap();
     let app = root.join("app");
@@ -386,7 +386,7 @@ fn a_card_draws_an_image_one_of_the_apps_static_roots_serves() {
     let dir = root.join("content/portraits");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("ada.png"), portrait_png()).unwrap();
-    let config = root.join("config/app.toml");
+    let config = root.join("config/fsr.common.toml");
     let text = format!("{}\n[[static]]\nroute = \"/content\"\ndir = \"{}\"\n", std::fs::read_to_string(&config).unwrap(), root.join("content").display());
     std::fs::write(&config, text).unwrap();
   });
@@ -408,7 +408,7 @@ fn a_card_draws_a_webp_one_of_the_apps_static_roots_serves() {
     let dir = root.join("content/portraits");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("ada.webp"), portrait_webp()).unwrap();
-    let config = root.join("config/app.toml");
+    let config = root.join("config/fsr.common.toml");
     let text = format!("{}\n[[static]]\nroute = \"/content\"\ndir = \"{}\"\n", std::fs::read_to_string(&config).unwrap(), root.join("content").display());
     std::fs::write(&config, text).unwrap();
   });
@@ -427,7 +427,7 @@ fn a_card_kept_in_production_is_drawn_again_when_the_static_file_it_shows_change
   let file = root.join("content/portraits/ada.png");
   std::fs::create_dir_all(file.parent().unwrap()).unwrap();
   std::fs::write(&file, portrait_png()).unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = format!("{}\n[[static]]\nroute = \"/content\"\ndir = \"{}\"\n", std::fs::read_to_string(&config).unwrap(), root.join("content").display());
   std::fs::write(&config, text).unwrap();
   boot(&root);
@@ -476,7 +476,7 @@ fn remote_portrait_card(tag: &str, origin: &str, table: &str) -> Vec<u8> {
   let loader = format!("export async function load() {{\n  return {{ portrait: \"{origin}/portraits/ada.png\" }};\n}}\n");
   let image = portrait_card("{ portrait }: { portrait: string }", "<img src={portrait} width={80} height={40} />");
   about_card(tag, &[("routes/about/opengraph-image.tsx", &image), ("routes/about/opengraph-image.loader.ts", &loader)], |root| {
-    let config = root.join("config/app.toml");
+    let config = root.join("config/fsr.common.toml");
     let text = format!("{}\n{table}\n", std::fs::read_to_string(&config).unwrap());
     std::fs::write(&config, text).unwrap();
   })

@@ -31,7 +31,7 @@ fn program(root: &Path, key: &str, body: &str) {
   std::fs::create_dir_all(root.join("prog/src")).unwrap();
   std::fs::write(root.join("prog/Cargo.toml"), "[package]\nname = \"prog\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n").unwrap();
   std::fs::write(root.join("prog/src/main.rs"), format!("fn main() {{\n{body}\n}}\n")).unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap();
   std::fs::write(&config, format!("[build]\n{key} = [\"prog\"]\n\n{text}")).unwrap();
 }
@@ -119,8 +119,8 @@ fn every_save_of_a_mounted_site_s_importer_landing_while_it_compiles_behind_buil
   let site = scratch.join("site");
   create(&shell, NewOptions::default().fetch(false).shell(true)).unwrap();
   create(&site, NewOptions::default().fetch(false).site(Some(SiteScaffold::new("/docs".to_owned()).into(Some(shell.clone()))))).unwrap();
-  listen_on(&shell.join("config/app.toml"), port);
-  listen_on(&site.join("config/app.toml"), free_port());
+  listen_on(&shell.join("config/fsr.common.toml"), port);
+  listen_on(&site.join("config/fsr.common.toml"), free_port());
   program(&shell, "before", "");
   let app = site.join("app");
   for n in 1..=5 {
@@ -171,8 +171,8 @@ fn saves_while_a_program_runs_are_each_built_and_served(tag: &str, key: &str) {
   let site = scratch.join("site");
   create(&shell, NewOptions::default().fetch(false).shell(true)).unwrap();
   create(&site, NewOptions::default().fetch(false).site(Some(SiteScaffold::new("/docs".to_owned()).into(Some(shell.clone()))))).unwrap();
-  listen_on(&shell.join("config/app.toml"), port);
-  listen_on(&site.join("config/app.toml"), free_port());
+  listen_on(&shell.join("config/fsr.common.toml"), port);
+  listen_on(&site.join("config/fsr.common.toml"), free_port());
   program(&shell, key, "  std::thread::sleep(std::time::Duration::from_millis(1500));");
   let app = site.join("app");
   for n in 1..=4 {
@@ -223,7 +223,7 @@ fn a_build_program_that_rewrites_a_watched_file_on_every_run_is_stopped() {
   let scratch = Scratch::new("cli-dev-writers-program");
   let root = scratch.join("project");
   create(&root, NewOptions::default().fetch(false)).unwrap();
-  listen_on(&root.join("config/app.toml"), free_port());
+  listen_on(&root.join("config/fsr.common.toml"), free_port());
   program(
     &root,
     "before",
@@ -239,7 +239,7 @@ fn a_server_that_rewrites_a_watched_file_each_time_it_boots_is_stopped() {
   let root = scratch.join("project");
   create(&root, NewOptions::default().fetch(false)).unwrap();
   let port = free_port();
-  listen_on(&root.join("config/app.toml"), port);
+  listen_on(&root.join("config/fsr.common.toml"), port);
   std::fs::create_dir_all(root.join("src")).unwrap();
   std::fs::write(root.join("Cargo.toml"), "[package]\nname = \"booter\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n").unwrap();
   std::fs::write(

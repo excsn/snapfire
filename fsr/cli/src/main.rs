@@ -592,7 +592,7 @@ enum SitesCommand {
     /// Installs without pinning the mount to the hash.
     #[arg(long)]
     no_pin: bool,
-    /// Writes the pin into `config/<layer>.toml`, created when absent, instead of `app.toml`.
+    /// Writes the pin into `config/fsr.<layer>.toml`, created when absent, instead of `fsr.common.toml`.
     #[arg(long)]
     layer: Option<String>,
   },
@@ -602,7 +602,7 @@ enum SitesCommand {
     shell_dir: PathBuf,
     /// Pins only this mount.
     name: Option<String>,
-    /// Writes the pin into `config/<layer>.toml`, created when absent, instead of `app.toml`.
+    /// Writes the pin into `config/fsr.<layer>.toml`, created when absent, instead of `fsr.common.toml`.
     #[arg(long)]
     layer: Option<String>,
   },

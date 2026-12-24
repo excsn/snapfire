@@ -56,7 +56,7 @@ fn host_fetching(name: &str, base: &str, origins: &[&str]) -> (Host, std::path::
   let loader = format!("export async function load() {{\n  const response = await fetch(\"{base}/item\", {{ headers: {{ accept: \"application/json\" }} }});\n  if (!response.ok) return {{ shown: `status ${{response.status}}` }};\n  const data = await response.json();\n  return {{ shown: data.name }};\n}}\n");
   std::fs::write(root.join("app/routes/page.tsx"), PAGE).unwrap();
   std::fs::write(root.join("app/routes/page.loader.ts"), loader).unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let listed: Vec<String> = origins.iter().map(|origin| format!("\"{origin}\"")).collect();
   let mut text = std::fs::read_to_string(&config).unwrap();
   text.push_str(&format!("\n[fetch]\norigins = [{}]\n", listed.join(", ")));

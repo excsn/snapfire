@@ -39,7 +39,7 @@ fn app(spec_file: &str, spec: &str) -> PathBuf {
     (spec_file, spec),
   ];
   std::fs::create_dir_all(root.join("config")).unwrap();
-  std::fs::write(root.join("config/app.toml"), "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"body-mocks-key\"\nttl = \"1h\"\n\n[clients.shop]\nbase_url = \"http://127.0.0.1:9\"\n").unwrap();
+  std::fs::write(root.join("config/fsr.common.toml"), "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"body-mocks-key\"\nttl = \"1h\"\n\n[clients.shop]\nbase_url = \"http://127.0.0.1:9\"\n").unwrap();
   for (name, source) in files {
     let path = dir.join(name);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();

@@ -58,7 +58,7 @@ The generated `Ctx<"/product/{id}">` knows the route's parameters, so a loader c
 
 ## Metadata
 
-Metadata comes from the route's data. There is no head component and nothing is rendered to find the title. A loader module may export `meta`, a function of the data `load` returned and the document's `<title>` and description meta come from it, over the title in `app.toml`.
+Metadata comes from the route's data. There is no head component and nothing is rendered to find the title. A loader module may export `meta`, a function of the data `load` returned and the document's `<title>` and description meta come from it, over the title in `fsr.common.toml`.
 
 ```ts
 export const meta = ({ data }: MetaCtx<DataOf<typeof load>>) => ({
@@ -67,7 +67,7 @@ export const meta = ({ data }: MetaCtx<DataOf<typeof load>>) => ({
 });
 ```
 
-`[document] title_template` in `app.toml` writes a route's title around the application's, `"{page} · {title}"`, so the `meta` above returns `data.product.name` alone and every route stops repeating the suffix. A route whose title should stand alone, a sign-in page, returns `absolute: true` beside it. Both the title and the template take a message key with a literal fallback, `title = { key = "document.title", default = "Shopping" }`, read from the catalog of the request's locale, so a route with no `meta` is titled in the reader's language.
+`[document] title_template` in `fsr.common.toml` writes a route's title around the application's, `"{page} · {title}"`, so the `meta` above returns `data.product.name` alone and every route stops repeating the suffix. A route whose title should stand alone, a sign-in page, returns `absolute: true` beside it. Both the title and the template take a message key with a literal fallback, `title = { key = "document.title", default = "Shopping" }`, read from the catalog of the request's locale, so a route with no `meta` is titled in the reader's language.
 
 The innermost route with a `meta` wins, so a layout's loader can set a default a page's overrides. JSON-LD adds up instead: `jsonLd(JSON.stringify({ "@type": "TechArticle", headline: data.title }))` in a page stays beside the blocks its layouts write. A block they both write is written once. A client-side navigation retitles the document from the payload and replaces its `head` rows, so a page's Open Graph tags and JSON-LD follow it and leave with it. A page behind `loading.tsx` does both the moment its data arrives, since the meta rides with the streamed segment. Reading `params`, `query`, `session` or `now` inside `meta` is allowed and marks the route dynamic the way it would in `load`.
 
@@ -79,7 +79,7 @@ Every island on a page is its own React root, so islands share no context and no
 export const store = ({ data }: { data: { cartCount: bigint } }) => ({ "cart/count": Number(data.cartCount) });
 ```
 
-Every segment on the route may export one. The store is the merge of what each segment seeded, by position: a page wins a key its layout also sets and two parallel slots at one level settle a shared key by slot name, the later name winning, so the result is the same on every load whichever slot's loader finished first. `[store] slot_order` in `config/app.toml` overrides that tie: a list of slot names, `content` for the page, the later winning, with any slot it leaves out losing to the ones it names. A shell's list governs every site it mounts, since the browser has one store. A segment's seed leaves with the segment: a page that seeds nothing inherits nothing from the page before it and an intercept's seed goes when the intercept closes. The seed reaches the browser in the document, so a component reading a key is rendered from the same value on the server; a navigation carries it in the payload and a streamed segment carries its own ahead of its markup when it resolves. A `store` export names its keys as literal strings, since it runs before any component and has no imports to follow.
+Every segment on the route may export one. The store is the merge of what each segment seeded, by position: a page wins a key its layout also sets and two parallel slots at one level settle a shared key by slot name, the later name winning, so the result is the same on every load whichever slot's loader finished first. `[store] slot_order` in `config/fsr.common.toml` overrides that tie: a list of slot names, `content` for the page, the later winning, with any slot it leaves out losing to the ones it names. A shell's list governs every site it mounts, since the browser has one store. A segment's seed leaves with the segment: a page that seeds nothing inherits nothing from the page before it and an intercept's seed goes when the intercept closes. The seed reaches the browser in the document, so a component reading a key is rendered from the same value on the server; a navigation carries it in the payload and a streamed segment carries its own ahead of its markup when it resolves. A `store` export names its keys as literal strings, since it runs before any component and has no imports to follow.
 
 A `store` seed is authoritative: an action's answer revalidates the route, every seeded key is seeded again and a value an island wrote in the browser is replaced. A key the visitor owns, a quantity they stepped or a size they picked, goes under `defaults` instead. It has the same shape as `store` and the server renders the first paint from it the same way, but in the browser it sits under an island's write, so the visitor's choice survives the route seeding again and the server's value takes the key only while nothing in the browser holds it:
 
@@ -182,7 +182,7 @@ A source reading `ctx.host` is never prerendered, since its value depends on whi
 
 ## Deployment values
 
-`ctx.config` is `[public]` from the configuration: the values a deployment sets and a body needs, an analytics id, a feature switch, a support address. `app.toml` declares each key with the value development runs under and an overlay sets the deployment's own. The declaration types the read: a string is `string`, an integer `bigint`, a float `number`, a boolean `boolean`. A key the section does not declare is not a field of `ctx.config`, so a misspelling is a type error at build rather than a null at runtime. `fsr doctor` reports a plan reading a key the deployment's configuration lacks.
+`ctx.config` is `[public]` from the configuration: the values a deployment sets and a body needs, an analytics id, a feature switch, a support address. `fsr.common.toml` declares each key with the value development runs under and an overlay sets the deployment's own. The declaration types the read: a string is `string`, an integer `bigint`, a float `number`, a boolean `boolean`. A key the section does not declare is not a field of `ctx.config`, so a misspelling is a type error at build rather than a null at runtime. `fsr doctor` reports a plan reading a key the deployment's configuration lacks.
 
 ```toml
 [public]

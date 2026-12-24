@@ -153,7 +153,7 @@ pub(crate) fn source_path(path: &str, root: &str, report: &mut Report) -> Option
   }
   if path.split('/').any(|p| p.starts_with('.') || p == "node_modules") {
     if file.starts_with(".env") {
-      report.note(".env*", 0, "environment files are not carried over; a value a page reads goes under `[public]` in `config/app.toml`");
+      report.note(".env*", 0, "environment files are not carried over; a value a page reads goes under `[public]` in `config/fsr.common.toml`");
     }
     return None;
   }
@@ -251,7 +251,7 @@ fn unwrap_document(tree: &mut Tree, path: String, report: &mut Report) {
     match name {
       "html" => {
         if let Some(lang) = attribute(&element.opening_element, "lang").filter(|l| l != "en") {
-          report.note(&path, parsed.line(element.span), format!("`<html lang=\"{lang}\">`: FSR writes `lang` from the request's locale, `[locales]` in `config/app.toml`"));
+          report.note(&path, parsed.line(element.span), format!("`<html lang=\"{lang}\">`: FSR writes `lang` from the request's locale, `[locales]` in `config/fsr.common.toml`"));
         }
         edits.replace(open, "<>");
         if let Some(close) = close {
@@ -343,7 +343,7 @@ impl Pass for Metadata {
                 let Some((k, value)) = key_value(part) else { continue };
                 match k {
                   "default" if literal(value) => fields.push(format!("title: {}", &text[parsed.range(value.span())])),
-                  "template" => report.note(&path, line, format!("the title template {} goes in `config/app.toml` as `[document] title_template`, `%s` written `{{page}}`", &text[parsed.range(value.span())])),
+                  "template" => report.note(&path, line, format!("the title template {} goes in `config/fsr.common.toml` as `[document] title_template`, `%s` written `{{page}}`", &text[parsed.range(value.span())])),
                   "absolute" => report.note(&path, line, "an absolute title is `absolute: true` beside the title in `meta`"),
                   _ => {}
                 }

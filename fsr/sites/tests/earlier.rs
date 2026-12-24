@@ -21,7 +21,7 @@ fn site(at: &Path, files: &[(&str, &str)]) {
   let plan = "(plan 2)\n(route / (node 0 shell#document (slot content (node 1 routes/index/page.tsx#default))))\n";
   let manifest = snapfire_fsr_plan::Manifest::from_text(plan).unwrap().namespaced("billing", "/billing", "shell#document");
   std::fs::write(at.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
-  std::fs::write(at.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n[[static]]\nroute = \"/billing/static/js/app\"\ndir = \"bundle\"\n").unwrap();
+  std::fs::write(at.join("fsr.common.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n[[static]]\nroute = \"/billing/static/js/app\"\ndir = \"bundle\"\n").unwrap();
   for (name, body) in files {
     std::fs::write(at.join("app/bundle").join(name), body).unwrap();
   }
@@ -30,7 +30,7 @@ fn site(at: &Path, files: &[(&str, &str)]) {
 fn shell(root: &Path, version: &str) {
   std::fs::create_dir_all(root.join("app/generated")).unwrap();
   std::fs::write(root.join("app/generated/plan.sexp"), snapfire_fsr_plan::Manifest::from_text("(plan 2)\n(route / (node 0 shell#document (slot content (node 1 routes/index/page.tsx#default))))\n").unwrap().to_sexpr()).unwrap();
-  std::fs::write(root.join("app.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[sites]\nroot = \"sites\"\n[sites.billing]\nartifact = \"billing@{version}\"\n")).unwrap();
+  std::fs::write(root.join("fsr.common.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[sites]\nroot = \"sites\"\n[sites.billing]\nartifact = \"billing@{version}\"\n")).unwrap();
 }
 
 async fn get(host: &Host, path: &str) -> (u16, String) {

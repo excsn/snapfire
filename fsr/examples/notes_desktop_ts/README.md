@@ -5,13 +5,13 @@ A notes reader that runs in a desktop window. The loader reads the notes under `
 | It shows | Where |
 | --- | --- |
 | A loader listing and reading files | `file.list` and `file.read` in `routes/page.loader.ts` |
-| The directories a host may read | `[files] roots` in `config/app.toml` |
+| The directories a host may read | `[files] roots` in `config/fsr.common.toml` |
 | A path outside those directories refused, with the reason on the page | `/?path=/etc/hosts` |
 | The system's open dialog | `openFile` in `src/picker.tsx` |
 | A link handed to the system's browser | `openExternal` in `src/picker.tsx` |
-| The window's name and menu | `[desktop] name` in `config/app.toml` |
+| The window's name and menu | `[desktop] name` in `config/fsr.common.toml` |
 | A file opened from Finder shown as the note | `onOpenFiles` in `src/picker.tsx` |
-| The app `fsr package` writes | `[desktop] identifier` and `[[desktop.documents]]` in `config/app.toml` |
+| The app `fsr package` writes | `[desktop] identifier` and `[[desktop.documents]]` in `config/fsr.common.toml` |
 
 ## Run it
 

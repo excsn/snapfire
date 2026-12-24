@@ -8,7 +8,7 @@ fn project(config: &str, page: &str) -> std::path::PathBuf {
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-terminal-run-{}-{n}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   std::fs::create_dir_all(root.join("config")).unwrap();
-  std::fs::write(root.join("config/app.toml"), config).unwrap();
+  std::fs::write(root.join("config/fsr.common.toml"), config).unwrap();
   std::fs::create_dir_all(root.join("app/routes")).unwrap();
   std::fs::write(root.join("app/routes/page.tsx"), page).unwrap();
   root.join("app")

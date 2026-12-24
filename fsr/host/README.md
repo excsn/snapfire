@@ -6,7 +6,7 @@
 
 The server that runs a SnapFire FSR application.
 
-Point it at a project and it serves what `fsr build` produced: pages, actions, route handlers, static files and sessions. Configuration comes from `config/app.toml` and the overlay files for each deployment. Environment variables override any value. Whatever you leave out is inferred from the app directory.
+Point it at a project and it serves what `fsr build` produced: pages, actions, route handlers, static files and sessions. Configuration comes from `config/fsr.common.toml` and the overlay files for each deployment. Environment variables override any value. Whatever you leave out is inferred from the app directory.
 
 It is a `tower::Service` over the `http` crate's types. You can serve it with the hyper listener it carries, nest it in an axum router or reach it from actix.
 
@@ -68,12 +68,12 @@ async fn main() -> std::io::Result<()> {
 
 ## What to reach for
 
-The host reads `config/app.toml` first. Then it reads one overlay file each for the values of `RELEASE_ENV`, `APP_ENV`, `APP_REGION` and `<APP_ENV>-<APP_REGION>`, such as `config/production.toml`. Any of them may be `.yaml` instead of `.toml`. A later file overrides an earlier one. `C5_` environment variables override all of them.
+The host reads `config/fsr.common.toml` first. Then it reads one overlay file each for the values of `RELEASE_ENV`, `APP_ENV`, `APP_REGION` and `<APP_ENV>-<APP_REGION>`, such as `config/fsr.production.toml`. Any of them may be `.yaml` instead of `.toml`. A later file overrides an earlier one. `C5_` environment variables override all of them.
 
 | Problem | Piece |
 | --- | --- |
 | Start from a project root, its `config/` or one file | `Host::from`, `Host::from_cwd` |
-| Override a setting per deployment | `config/<RELEASE_ENV>.toml`, `config/<APP_ENV>.toml`, `config/<APP_REGION>.toml` or a variable such as `C5_SERVER__LISTEN` |
+| Override a setting per deployment | `config/fsr.<RELEASE_ENV>.toml`, `config/fsr.<APP_ENV>.toml`, `config/fsr.<APP_REGION>.toml` or a variable such as `C5_SERVER__LISTEN` |
 | Load a configuration file the overlays do not cover | `Loader::at(root).extra(path)`, then `Host::from(loader)` |
 | Keep `session.key` or a bearer key out of the file in the clear | A `.c5encval` value with its key under `config/private_keys` or in `C5_SECRETKEY_<name>`. `fsr secrets seal` writes one sealed to a group key with X25519 beside ML-KEM-768, so a packed shell carries it closed. `Loader::secrets` changes how it decrypts |
 | Reload the application after a deploy | `Host::reload`. It rereads through the loader `Host::from` kept or calls the builder's `reloader` |

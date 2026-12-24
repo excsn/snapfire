@@ -64,12 +64,12 @@ fn app(config: &str) -> PathBuf {
   std::fs::create_dir_all(dir.join("generated")).unwrap();
   std::fs::write(dir.join("generated/plan.sexp"), "(plan 2)\n").unwrap();
   std::fs::write(dir.join(TOOLS_FILE), TOOLS).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"test-key\"\n\n[desktop]\nname = \"Shouter\"\n{config}")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"test-key\"\n\n[desktop]\nname = \"Shouter\"\n{config}")).unwrap();
   dir
 }
 
 fn host(config: &str) -> Arc<Host> {
-  Arc::new(Host::from(app(config).join("app.toml")).unwrap().native("words", Arc::new(Words)).build().unwrap())
+  Arc::new(Host::from(app(config).join("fsr.common.toml")).unwrap().native("words", Arc::new(Words)).build().unwrap())
 }
 
 async fn ask(host: &Host, message: Json) -> Option<Json> {
@@ -336,7 +336,7 @@ async fn a_tool_the_build_read_as_fn_is_answered_like_an_async_one() {
     r#"{"tools":[{"name":"words_whisper","module":"words","method":"whisper","description":"Whispers a word.","inputSchema":{"type":"object","properties":{"word":{"type":"string"}},"required":["word"]}}]}"#,
   )
   .unwrap();
-  let host = Host::from(dir.join("app.toml")).unwrap().native("words", Arc::new(Words)).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().native("words", Arc::new(Words)).build().unwrap();
   let answer = host.tools().call_tool("words_whisper", json!({"word":"HEY"})).await.unwrap();
   assert_eq!(answer["isError"], false, "{answer}");
   assert_eq!(answer["structuredContent"], json!({"text":"hey","error":""}));
@@ -352,7 +352,7 @@ const PATH_TOOLS: &str = r#"{"tools":[
 fn path_host(config: &str) -> Arc<Host> {
   let dir = app(config);
   std::fs::write(dir.join(TOOLS_FILE), PATH_TOOLS).unwrap();
-  Arc::new(Host::from(dir.join("app.toml")).unwrap().native("words", Arc::new(Words)).build().unwrap())
+  Arc::new(Host::from(dir.join("fsr.common.toml")).unwrap().native("words", Arc::new(Words)).build().unwrap())
 }
 
 fn shut_folder(name: &str) -> (PathBuf, PathBuf) {
@@ -422,7 +422,7 @@ const GUIDED_TOOLS: &str = r#"{"tools":[
 fn guided_host(config: &str) -> Arc<Host> {
   let dir = app(config);
   std::fs::write(dir.join(TOOLS_FILE), GUIDED_TOOLS).unwrap();
-  Arc::new(Host::from(dir.join("app.toml")).unwrap().native("words", Arc::new(Words)).build().unwrap())
+  Arc::new(Host::from(dir.join("fsr.common.toml")).unwrap().native("words", Arc::new(Words)).build().unwrap())
 }
 
 #[tokio::test]
@@ -523,7 +523,7 @@ async fn the_guide_ends_with_a_tools_chapter_listing_what_is_offered() {
 async fn a_guide_with_its_own_tools_chapter_keeps_it() {
   let dir = app("");
   std::fs::write(dir.join(TOOLS_FILE), r#"{"tools":[],"guide":[{"title":"Tools","text":"Our own."}]}"#).unwrap();
-  let host = Arc::new(Host::from(dir.join("app.toml")).unwrap().native("words", Arc::new(Words)).build().unwrap());
+  let host = Arc::new(Host::from(dir.join("fsr.common.toml")).unwrap().native("words", Arc::new(Words)).build().unwrap());
   let answer = ask(&host, json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"guide","arguments":{"chapter":"Tools"}}})).await.unwrap();
   assert_eq!(answer["result"]["structuredContent"], json!({"chapter": "Tools", "text": "Our own."}));
   let titles = ask(&host, json!({"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"guide","arguments":{}}})).await.unwrap();

@@ -21,7 +21,7 @@ fn project(desktop: &str) -> PathBuf {
   let root = scratch("project").join("notes");
   std::fs::create_dir_all(root.join("config")).unwrap();
   std::fs::create_dir_all(root.join("app")).unwrap();
-  std::fs::write(root.join("config/app.toml"), format!("[app]\ndir = \"app\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n{desktop}")).unwrap();
+  std::fs::write(root.join("config/fsr.common.toml"), format!("[app]\ndir = \"app\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n{desktop}")).unwrap();
   root
 }
 
@@ -134,7 +134,7 @@ fn the_app_is_laid_out_from_the_plist_template_the_icon_and_the_tree_beside_it()
   std::fs::create_dir_all(out.join(package::TREE).join("app/generated")).unwrap();
   std::fs::write(out.join(package::TREE).join("app/generated/plan.sexp"), "(plan 2)").unwrap();
   std::fs::create_dir_all(out.join(package::TREE).join("config")).unwrap();
-  std::fs::write(out.join(package::TREE).join("config/app.toml"), "[app]\n").unwrap();
+  std::fs::write(out.join(package::TREE).join("config/fsr.common.toml"), "[app]\n").unwrap();
   let binary = out.join("built-binary");
   std::fs::write(&binary, b"#!/bin/sh\n").unwrap();
   #[cfg(unix)]

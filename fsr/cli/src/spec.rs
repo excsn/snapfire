@@ -734,10 +734,10 @@ struct StaticEntry {
   dir: String,
 }
 
-/// The `[[static]]` routes of `config/app.toml` beside the app, so the client library resolves the way the host serves it.
+/// The `[[static]]` routes of `config/fsr.common.toml` beside the app, so the client library resolves the way the host serves it.
 fn static_roots(app: &Path) -> Result<Vec<(String, PathBuf)>, BuildError> {
   let Some(config_dir) = app.parent().map(|p| p.join("config")) else { return Ok(Vec::new()) };
-  let path = config_dir.join("app.toml");
+  let path = config_dir.join("fsr.common.toml");
   let Ok(text) = std::fs::read_to_string(&path) else { return Ok(Vec::new()) };
   let parsed: AppToml = toml::from_str(&text).map_err(|e| BuildError::Dev(format!("{}: {e}", path.display())))?;
   Ok(parsed.statics.into_iter().map(|s| (s.route, config_dir.join(s.dir))).collect())
@@ -1355,7 +1355,7 @@ impl FetchHooks {
   /// A route rendered by the host under the current ctx: the document; the wire payload when the query carries `__payload`; one segment as markup when it carries `__fragment`. A payload is intercepted the way the host would when the navigator says where it comes from.
   async fn page(&self, method: String, path: String, query: String, target: String, headers: Vec<(String, String)>) -> FetchResponse {
     let Some(host) = self.host.clone() else {
-      let message = format!("fsr test answers POST /_sf/action/<id>, and GET of a route when config/app.toml is beside the app; not {method} {path}");
+      let message = format!("fsr test answers POST /_sf/action/<id>, and GET of a route when config/fsr.common.toml is beside the app; not {method} {path}");
       return json_response(404, serde_json::json!({ "kind": "not_found", "message": message }));
     };
     if method != "GET" {

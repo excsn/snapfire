@@ -1,6 +1,6 @@
 # handbook_react_ts
 
-A documentation site with no server, written mostly in MDX. Four routes, no backend, nothing on any plan that reads the request, so every route is fixed and the whole site is files. It has no `src/main.rs`, since it has no app to serve. Its Rust is two programs `config/app.toml` names. `contents/`, the `[build] before`, runs ahead of the app build and writes `app/src/chapters.ts`, the chapter list, from each doc page's `title` and `order`. `generate/`, the `[build] after`, runs once the app is built: it builds the host, writes every route and every static root into `site/` and exits. What serves the directory afterwards is not its business.
+A documentation site with no server, written mostly in MDX. Four routes, no backend, nothing on any plan that reads the request, so every route is fixed and the whole site is files. It has no `src/main.rs`, since it has no app to serve. Its Rust is two programs `config/fsr.common.toml` names. `contents/`, the `[build] before`, runs ahead of the app build and writes `app/src/chapters.ts`, the chapter list, from each doc page's `title` and `order`. `generate/`, the `[build] after`, runs once the app is built: it builds the host, writes every route and every static root into `site/` and exits. What serves the directory afterwards is not its business.
 
 It exists to prove that a different deployment is a different build of the same framework rather than a different framework: the routes, the loaders, the layout and the islands are written exactly as the storefront's are.
 

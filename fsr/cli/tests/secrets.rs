@@ -35,7 +35,7 @@ fn a_sealed_value_written_into_a_configuration_opens_with_the_group_key() {
   let app = dir.join("app");
   std::fs::create_dir_all(app.join("config/private_keys")).unwrap();
   std::fs::create_dir_all(app.join("app")).unwrap();
-  std::fs::write(app.join("config/app.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n{toml}")).unwrap();
+  std::fs::write(app.join("config/fsr.common.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n{toml}")).unwrap();
   std::fs::copy(dir.join("group.key"), app.join("config/private_keys/group.txt")).unwrap();
   let config = snapfire_fsr_host::config::Config::load(&app).unwrap();
   assert_eq!(config.session.key.as_ref().map(snapfire_fsr_host::config::Secret::expose), Some("from-the-group"));
@@ -49,7 +49,7 @@ fn a_sealed_value_without_its_key_names_the_key_it_could_not_open() {
   let app = dir.join("app");
   std::fs::create_dir_all(app.join("app")).unwrap();
   std::fs::create_dir_all(app.join("config")).unwrap();
-  std::fs::write(app.join("config/app.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n{toml}")).unwrap();
+  std::fs::write(app.join("config/fsr.common.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n{toml}")).unwrap();
   let why = snapfire_fsr_host::config::Config::load(&app).err().map(|e| e.to_string()).unwrap_or_default();
   assert!(why.contains("`session.key` does not decrypt: it is sealed for the key `group`") && why.contains("C5_SECRETKEY_GROUP") && why.contains("config/private_keys/group.txt"), "{why}");
 }
@@ -68,7 +68,7 @@ fn a_path_with_no_table_or_a_public_key_that_is_not_one_is_refused() {
 fn sealing_into_a_file_replaces_the_key_under_its_table_and_keeps_the_rest() {
   let dir = root("into");
   secrets::keygen(&dir.join("group.key")).unwrap();
-  let file = dir.join("production.toml");
+  let file = dir.join("fsr.production.toml");
   std::fs::write(&file, "[server]\ndev = false\n\n[session]\nsecure = true\nkey = \"placeholder\"\n").unwrap();
   secrets::seal_into(&dir.join("group.key.pub"), "group", "session.key", b"v", &file).unwrap();
   let text = std::fs::read_to_string(&file).unwrap();
@@ -85,7 +85,7 @@ fn a_project_holding_a_sealed_value_builds_and_packs_where_the_key_is_not() {
   secrets::keygen(&dir.join("group.key")).unwrap();
   let shell = dir.join("portal");
   snapfire_fsr_cli::new::create(&shell, snapfire_fsr_cli::new::NewOptions::default().fetch(false).shell(true)).unwrap();
-  secrets::seal_into(&dir.join("group.key.pub"), "group", "session.key", b"sealed", &shell.join("config/app.toml")).unwrap();
+  secrets::seal_into(&dir.join("group.key.pub"), "group", "session.key", b"sealed", &shell.join("config/fsr.common.toml")).unwrap();
   snapfire_fsr_cli::build(&shell.join("app"), &snapfire_fsr_cli::Options::beside(&shell.join("app"))).unwrap_or_else(|e| panic!("{e}"));
   let packed = snapfire_fsr_cli::sites::pack(&shell, "1.0.0", Some(&dir)).unwrap_or_else(|e| panic!("{e}"));
   assert!(packed.out.is_file());

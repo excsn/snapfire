@@ -18,7 +18,7 @@ fn app(toml: &str) -> PathBuf {
   std::fs::create_dir_all(dir.join("app/public")).unwrap();
   std::fs::write(dir.join("app/public/app.css"), "a{}\n").unwrap();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     // a case that opens `[document]` supplies the title, since the table may
     // appear only once
     {
@@ -108,7 +108,7 @@ fn a_static_root_outside_the_project_is_written_inside_the_output() {
 
   // The tree names the moved path back, so the host resolves it from the
   // application directory the tree carries.
-  let layer = std::fs::read_to_string(out.join("config/bundle.toml")).unwrap();
+  let layer = std::fs::read_to_string(out.join("config/fsr.bundle.toml")).unwrap();
   assert!(layer.contains(r#"dir = "../serve/static/js""#), "{layer}");
 }
 
@@ -136,7 +136,7 @@ fn the_host_loads_the_configuration_the_bundle_wrote() {
   bundle::run(&dir, &out).expect("bundles");
   assert!(out.join("serve/static/icons/favicon.ico").is_file(), "the icon did not move");
 
-  let layer = std::fs::read_to_string(out.join("config/bundle.toml")).unwrap();
+  let layer = std::fs::read_to_string(out.join("config/fsr.bundle.toml")).unwrap();
   assert!(!layer.contains("document.head"), "an inferred value was written into the tree: {layer}");
 
   let bundled = Config::load(&out).expect("the host loads the tree it was handed");

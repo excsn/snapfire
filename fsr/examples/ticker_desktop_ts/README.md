@@ -61,7 +61,7 @@ ticker: connection 0 showed word Int(3) 2 ms after it was pushed
 
 ## Develop it in the window
 
-`config/app.toml` says `serve = "scheme"`, so `fsr dev` opens the same window a packaged app has while it rebuilds on every change:
+`config/fsr.common.toml` says `serve = "scheme"`, so `fsr dev` opens the same window a packaged app has while it rebuilds on every change:
 
 ```sh
 cd ticker_desktop_ts
@@ -79,7 +79,7 @@ cargo run -p ticker_desktop_ts -- tools
 cargo run -p ticker_desktop_ts -- call ticker_pushed
 ```
 
-`--mcp` serves them to an AI client over standard input and output. A packaged `Ticker.app` also has them as AppleScript commands and Shortcuts actions, since `config/app.toml` sets `[desktop] shortcuts`:
+`--mcp` serves them to an AI client over standard input and output. A packaged `Ticker.app` also has them as AppleScript commands and Shortcuts actions, since `config/fsr.common.toml` sets `[desktop] shortcuts`:
 
 ```applescript
 tell application "Ticker" to look

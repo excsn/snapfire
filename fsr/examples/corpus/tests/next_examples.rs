@@ -33,12 +33,12 @@ fn app_of(root: &Path, name: &str, migrated: &Tree, config: &[String], scratch: 
   let _ = std::fs::remove_dir_all(&dir);
   copy(&root.join("template/app"), &dir.join("app"));
   std::fs::create_dir_all(dir.join("config")).unwrap();
-  let mut toml = std::fs::read_to_string(root.join("template/app.toml")).unwrap();
+  let mut toml = std::fs::read_to_string(root.join("template/fsr.common.toml")).unwrap();
   for table in config {
     toml.push('\n');
     toml.push_str(table);
   }
-  std::fs::write(dir.join("config/app.toml"), toml).unwrap();
+  std::fs::write(dir.join("config/fsr.common.toml"), toml).unwrap();
   for (path, bytes) in migrated.iter() {
     let target = dir.join(path);
     std::fs::create_dir_all(target.parent().unwrap()).unwrap();

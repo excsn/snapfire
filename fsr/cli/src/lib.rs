@@ -130,7 +130,7 @@ pub enum BuildError {
   ServerIsland { module: String, reason: String },
   #[error("{file}:{line} imports `@snapfire/fsr/host` and the browser loads this file; a host member runs only in a host. Read the value in the route's loader `page.loader.ts` from `@snapfire/fsr/host` and pass it to the page as a prop. A member `@snapfire/fsr/client` also has is imported from there")]
   HostInBrowser { file: String, line: u32 },
-  #[error("{file} draws with FSR's Ink, which runs only in a terminal; a terminal program says so with `runs = \"terminal\"` under `[app]` in config/app.toml")]
+  #[error("{file} draws with FSR's Ink, which runs only in a terminal; a terminal program says so with `runs = \"terminal\"` under `[app]` in config/fsr.common.toml")]
   TerminalUndeclared { file: String },
   #[error("`{module}` is a .{ext} component, but this fsr has no client adapter that mounts one")]
   NoAdapter { module: String, ext: String },

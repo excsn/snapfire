@@ -12,7 +12,7 @@ use snapfire_fsr_test_internal::Scratch;
 fn project(scratch: &Scratch, port: u16) -> PathBuf {
   let root = scratch.join("project");
   create(&root, NewOptions::default().fetch(false)).unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap();
   let mut lines: Vec<String> = text.lines().filter(|line| !line.trim_start().starts_with("listen")).map(str::to_owned).collect();
   match lines.iter().position(|line| line.trim() == "[server]") {

@@ -2,7 +2,7 @@
 
 fn listing() -> toml::Table {
   let guide = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.USAGE.md")).unwrap();
-  let section = guide.split("## Writing config/app.toml").nth(1).expect("the configuration chapter");
+  let section = guide.split("## Writing config/fsr.common.toml").nth(1).expect("the configuration chapter");
   let block = section.split("```toml\n").nth(1).and_then(|rest| rest.split("\n```").next()).expect("its listing");
   block.parse().unwrap_or_else(|e| panic!("the listing is TOML: {e}"))
 }

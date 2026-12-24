@@ -385,7 +385,7 @@ impl Pass for Fonts {
         let Statement::ImportDeclaration(import) = item else { continue };
         let module = lossy(import.source.value);
         if module == "next/font/local" {
-          report.note(&path, parsed.line(import.span), "a local font is `[fonts.<key>]` with `files` in `config/app.toml`, the files under `app/fonts/`");
+          report.note(&path, parsed.line(import.span), "a local font is `[fonts.<key>]` with `files` in `config/fsr.common.toml`, the files under `app/fonts/`");
           continue;
         }
         if module != "next/font/google" {

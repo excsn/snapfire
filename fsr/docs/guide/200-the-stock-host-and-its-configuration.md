@@ -19,20 +19,20 @@ snapfire_fsr_host::actix::serve(Arc::new(host), ("127.0.0.1", 8080)).await
 
 ## The configuration ladder
 
-Configuration is TOML or YAML under `config/`, read as a ladder of files where a later one overrides an earlier one; the ladder is chosen by three environment variables rather than by listing files:
+Configuration is TOML or YAML under `config/`, read as a ladder of files where a later one overrides an earlier one. Every file FSR reads is named `fsr.<stem>`. The ladder is chosen by three environment variables rather than by listing files:
 
 | Stem | From |
 | --- | --- |
-| `app` | always |
+| `common` | always |
 | `development` | `RELEASE_ENV`, default `development` |
 | `local` | `APP_ENV`, default `local` |
 | `<region>` | `APP_REGION`, when set |
 | `<env>-<region>` | both, when the region is set |
 | `bundle` | always, last |
 
-For each stem the host reads `<stem>.toml` then `<stem>.yaml`, whichever exist, in that order, then lets `C5_`-prefixed environment variables override any key with `__` as the separator. A file that is absent is simply not on the ladder, so a checkout with only `app.toml` runs while a deployment adds `production.toml` and `production-eu.yaml` without touching the base. The report lists every file it read under `config`, in order, so you can see which files were read. A secret goes in the same files as a c5store `.c5encval` (`fsr secrets seal` writes one sealed with X25519 beside ML-KEM-768, the `x25519_mlkem768` decryptor), the decryptor, the key name and the ciphertext, which `c5cli` writes into TOML, YAML or JSON; the host decrypts it while loading with the key of that name from `config/private_keys` or from `C5_SECRETKEY_<NAME>`. A Rust host changes where keys come from through `Loader::secrets`.
+For each stem the host reads `fsr.<stem>.toml` then `fsr.<stem>.yaml`, whichever exist, in that order, then lets `C5_`-prefixed environment variables override any key with `__` as the separator. A file without the `fsr.` prefix is never read. A file that is absent is simply not on the ladder, so a checkout with only `fsr.common.toml` runs while a deployment adds `fsr.production.toml` and `fsr.production-eu.yaml` without touching the base. The report lists every file it read under `config`, in order, so you can see which files were read. A secret goes in the same files as a c5store `.c5encval` (`fsr secrets seal` writes one sealed with X25519 beside ML-KEM-768, the `x25519_mlkem768` decryptor), the decryptor, the key name and the ciphertext, which `c5cli` writes into TOML, YAML or JSON; the host decrypts it while loading with the key of that name from `config/private_keys` or from `C5_SECRETKEY_<NAME>`. A Rust host changes where keys come from through `Loader::secrets`.
 
-`bundle.toml` is the last rung and a project does not write one. `fsr bundle` writes it into the deploy tree it produces, naming the paths that moved when the files were laid out; chapter 303 covers what it holds. It loads after every deployment overlay because the overlays describe a deployment while `bundle.toml` describes the directory layout, which no deployment overlay sets.
+`fsr.bundle.toml` is the last rung and a project does not write one. `fsr bundle` writes it into the deploy tree it produces, naming the paths that moved when the files were laid out; chapter 303 covers what it holds. It loads after every deployment overlay because the overlays describe a deployment while `fsr.bundle.toml` describes the directory layout, which no deployment overlay sets.
 
 The host reads these sections. `[server]` names the listen address, the plan file and the contracts directory. `[document]` names the title and the template a route's title is written into, each a literal or a message key with its fallback, the shell, the entry script, the import map, the stylesheets, which build of the client a page loads, whether the head carries a preload link per module, plus the Content-Security-Policy. `[session]` holds the signing key, the store (`memory`, `cookie` or `service`), the TTL, the capacity and whether the cookie is secure. `[auth]` names how visitors sign in: one `provider` (`file`, `service`, `oidc` or `passkey`) or several `[[auth.methods]]`, a `second_factor` and the login page; a binary needs the host's `auth` feature for it, plus `oidc` or `passkey` for those methods, which `fsr serve` carries. `[cache]` turns on the render memo with a capacity and a lifetime; without it nothing is cached. `[cache.data]` with `enabled = true` also answers a service method from memory for as long as its contract says (chapter 202). `server.dev` turns the live refresh on or off; absent, it is on whenever `RELEASE_ENV` is unset or `development`. `[locales]` names the locales the host serves and formats in, the default that goes unprefixed, whether a chosen prefix is remembered in a cookie and what a formatter gets for a locale outside the list (chapter 100). `[clients.<name>]` gives each service its document and base URL. `[[static]]` maps a route to a directory. `[[route]]` declares a pattern the application registers in Rust, so the doctor and anything else reading the configuration know the deployment answers it; a declaration nothing registered shows on the boot report, which the stock host prints for every one since it registers no Rust route. `server.static_max_age` says how long a browser may keep what one answers. `[pwa]` has the host write the web app manifest and a worker that keeps pages for offline reading. `[public]` holds the deployment's own values, the one section whose keys the application names.
 
@@ -197,10 +197,10 @@ analytics_id = ""
 support = "help@example.com"
 ```
 
-`app.toml` declares every key with the value development runs under, which is also what types the read. An overlay sets the deployment's own:
+`fsr.common.toml` declares every key with the value development runs under, which is also what types the read. An overlay sets the deployment's own:
 
 ```toml
-# config/app.sfo1.toml
+# config/fsr.sfo1.toml
 [public]
 analytics_id = "G-65TR8XV7YE"
 ```
@@ -218,7 +218,7 @@ A component, a helper or a module-level constant reads it the way a loader reads
 
 The values are public in the plain sense: a loader returns them, a page renders them, a store seeds the browser with them, every document carries them. A secret does not go in `[public]`. Put it in a `[clients]` credential or somewhere the application's own Rust reads. The boot report lists every key with its value on a `public` row. `fsr doctor` reports a body reading a key the section does not declare.
 
-**A section the host does not own is left alone.** An application that runs the host inside itself hands it one branch of its own store, `Config::from_store_at(&store.branch("fsr"), root)` and keeps the rest of `config/` for itself. Its rungs are named after the same deployment axes, so the application and the host share one `local.yaml`. The host reads the sections it names and leaves every other top-level key where it is, listing them on the report's `ignored` row so a misspelt section is still visible; `fsr bundle` and `fsr doctor` read the directory the same way. A key it does not know inside a section it owns is still an error.
+**A section the host does not own is left alone.** An application that runs the host inside itself hands it one branch of its own store, `Config::from_store_at(&store.branch("fsr"), root)` and keeps the rest of `config/` for itself. The application's own files keep their own names beside FSR's, so `fsr` commands never read them. The host reads the sections it names and leaves every other top-level key where it is, listing them on the report's `ignored` row so a misspelt section is still visible; `fsr bundle` and `fsr doctor` read the directory the same way. A key it does not know inside a section it owns is still an error.
 
 ## The boot report
 
@@ -226,4 +226,4 @@ Boot prints the application's report, every route, source, action and rendered m
 
 ## The lab
 
-Start the storefront and read the `config` rows: one file, `config/app.toml`. Add `config/development.toml` containing only `[document]` with `title = "Deals"` and start again. The report lists both files and the tab reads Deals; nothing else changed, since the ladder merged one key. Now set `APP_ENV=staging` and start once more: `development.toml` is still read, since it is the release environment's file; a `staging.toml` would be next on the ladder if it existed. Remove the file when you are done.
+Start the storefront and read the `config` rows: one file, `config/fsr.common.toml`. Add `config/fsr.development.toml` containing only `[document]` with `title = "Deals"` and start again. The report lists both files and the tab reads Deals; nothing else changed, since the ladder merged one key. Now set `APP_ENV=staging` and start once more: `fsr.development.toml` is still read, since it is the release environment's file; a `fsr.staging.toml` would be next on the ladder if it existed. Remove the file when you are done.

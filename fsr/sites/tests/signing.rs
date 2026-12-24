@@ -25,7 +25,7 @@ fn site(root: &Path) -> PathBuf {
   std::fs::create_dir_all(at.join("app/generated")).unwrap();
   let manifest = snapfire_fsr_plan::Manifest::from_text(&format!("(plan 2)\n{}\n", route("/"))).unwrap().namespaced("billing", "/billing", "shell#document");
   std::fs::write(at.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
-  std::fs::write(at.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"b\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n").unwrap();
+  std::fs::write(at.join("fsr.common.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"b\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n").unwrap();
   at
 }
 
@@ -35,7 +35,7 @@ fn shell(root: &Path, sites_keys: &str, row_keys: &str) -> PathBuf {
   std::fs::create_dir_all(at.join("app/generated")).unwrap();
   let manifest = snapfire_fsr_plan::Manifest::from_text(&format!("(plan 2)\n{}\n", route("/"))).unwrap();
   std::fs::write(at.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
-  std::fs::write(at.join("app.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"s\"\n[sites]\nroot = \"sites\"\n{sites_keys}\n[sites.billing]\nartifact = \"billing@1.0.0\"\n{row_keys}\n")).unwrap();
+  std::fs::write(at.join("fsr.common.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"s\"\n[sites]\nroot = \"sites\"\n{sites_keys}\n[sites.billing]\nartifact = \"billing@1.0.0\"\n{row_keys}\n")).unwrap();
   at
 }
 

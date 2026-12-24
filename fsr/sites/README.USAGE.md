@@ -85,7 +85,7 @@ for row in laid.rows()? {
 
 Configuration lands under `config/`, everything the host reads at boot under `app/` and each static root under `serve/` at the route it answers. None of those is the path the file had in the project, which is what lets a site point a static root at a build outside its own directory and still pack. A destination that is not a plain relative path is an error rather than a write, so a route that climbs is refused.
 
-The paths that moved are named back in a generated `config/bundle.toml`, the last file the host's configuration ladder loads. That makes the layout idempotent: laying a tree out again yields the same tree, which is why `Listing::of` works on a working tree and on the artifact copied out of it and gets the same hash.
+The paths that moved are named back in a generated `config/fsr.bundle.toml`, the last file the host's configuration ladder loads. That makes the layout idempotent: laying a tree out again yields the same tree, which is why `Listing::of` works on a working tree and on the artifact copied out of it and gets the same hash.
 
 `Placement::required` marks what the host will not start without, which is what `fsr doctor` reports on before a bundle is written.
 

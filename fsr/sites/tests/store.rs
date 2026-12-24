@@ -23,7 +23,7 @@ fn shell(root: &Path, sites: &str) {
   let manifest = snapfire_fsr_plan::Manifest::from_text(PLAN).unwrap();
   std::fs::write(root.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
   std::fs::write(
-    root.join("app.toml"),
+    root.join("fsr.common.toml"),
     format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[sites]\nroot = \"sites\"\n{sites}"),
   )
   .unwrap();
@@ -38,7 +38,7 @@ fn packed(store: &Path, version: &str) {
     .namespaced("billing", "/billing", "shell#document");
   std::fs::write(at.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
   std::fs::write(
-    at.join("app.toml"),
+    at.join("fsr.common.toml"),
     "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n",
   )
   .unwrap();
@@ -93,7 +93,7 @@ fn a_store_without_a_root_refuses_to_load() {
   let root = dir("rootless");
   std::fs::create_dir_all(root.join("app/generated")).unwrap();
   std::fs::write(
-    root.join("app.toml"),
+    root.join("fsr.common.toml"),
     "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[sites]\nstore = \"archives\"\n",
   )
   .unwrap();

@@ -198,7 +198,7 @@ The route pattern as the type argument gives `params` its fields; without it `pa
 
 ### Titling the Document
 
-A loader module may export `meta` beside `load`, a function of the data `load` returned, giving the document its title and description. The innermost route with one wins over its layouts and over the title in `app.toml`.
+A loader module may export `meta` beside `load`, a function of the data `load` returned, giving the document its title and description. The innermost route with one wins over its layouts and over the title in `fsr.common.toml`.
 
 ```ts
 export const meta = ({ data }: MetaCtx<DataOf<typeof load>>) => ({ title: `${data.product.name} · Shopping` });
@@ -538,7 +538,7 @@ The host writes the answer as `<html data-sf-theme="ocean" data-sf-scheme="dark"
 
 ## Signing In
 
-The host owns the flow and the application owns the page. `[auth]` in `config/app.toml` names the provider and the login route; `config/auth.toml` holds the `file` provider's accounts and `bearer` on a client says its calls carry the token the callback stored.
+The host owns the flow and the application owns the page. `[auth]` in `config/fsr.common.toml` names the provider and the login route; `config/auth.toml` holds the `file` provider's accounts and `bearer` on a client says its calls carry the token the callback stored.
 
 ```toml
 [auth]
@@ -617,7 +617,7 @@ Put the document under `clients/` named after the service. Every operation becom
 app/clients/shopping.openapi.json      services.shopping.listProducts, getProduct, placeOrder
 ```
 
-An operation may say how long its answer holds with `x-sf-cache` and a mutating one which tags it drops with `x-sf-writes`; with `[cache.data]` and `enabled = true` under it in `config/app.toml` the host answers the method from memory and the report lists it under `cached`. `scope` is `private` unless the operation says `shared` or `subject`, so a signed-in user's call is never served someone else's answer by default.
+An operation may say how long its answer holds with `x-sf-cache` and a mutating one which tags it drops with `x-sf-writes`; with `[cache.data]` and `enabled = true` under it in `config/fsr.common.toml` the host answers the method from memory and the report lists it under `cached`. `scope` is `private` unless the operation says `shared` or `subject`, so a signed-in user's call is never served someone else's answer by default.
 
 ```json
 "get": { "operationId": "listProducts", "x-sf-cache": { "ttl": "30s", "tags": ["catalog"], "scope": "shared", "stale": "2m" } }
@@ -822,7 +822,7 @@ The build reads the React version back from `vendor/.fsr-vendor.json` and writes
 
 ## Adopting a Direction
 
-`fsr new` writes a bare application: no framework is vendored, the import map is empty and the layout imports its placements from `@snapfire/fsr/template`. The host names each FSR module the bundle imports in the map it serves, so an application's map lists only the packages it vendors. Its `config/app.toml` starts with a strict policy in `[document.csp_report_only]`, which the browser reports against and never enforces. Renaming the table to `[document.csp]` enforces it. A site scaffold writes none, since a mounted site's document is its shell's. Beside it, `config/development.toml` sets `server.dev = true`; the host reads it while `RELEASE_ENV` is `development`, its default, so `fsr build` on a developer's machine is readable and the host signs sessions with a key it generates at boot. `config/production.toml` is read under `RELEASE_ENV=production`: `server.dev = false`, `session.secure = true` and `session.key = "replace-this-with-a-generated-key"`, which the host refuses until `C5_SESSION__KEY` or a secret replaces it. No key is written in the clear anywhere. A direction is added to that application when it is wanted, by `fsr use`. A second one is added the same way later. Each run vendors the framework the direction pins, fetches its declarations and regenerates, then prints what the application changes by hand.
+`fsr new` writes a bare application: no framework is vendored, the import map is empty and the layout imports its placements from `@snapfire/fsr/template`. The host names each FSR module the bundle imports in the map it serves, so an application's map lists only the packages it vendors. Its `config/fsr.common.toml` starts with a strict policy in `[document.csp_report_only]`, which the browser reports against and never enforces. Renaming the table to `[document.csp]` enforces it. A site scaffold writes none, since a mounted site's document is its shell's. Beside it, `config/fsr.development.toml` sets `server.dev = true`; the host reads it while `RELEASE_ENV` is `development`, its default, so `fsr build` on a developer's machine is readable and the host signs sessions with a key it generates at boot. `config/fsr.production.toml` is read under `RELEASE_ENV=production`: `server.dev = false`, `session.secure = true` and `session.key = "replace-this-with-a-generated-key"`, which the host refuses until `C5_SESSION__KEY` or a secret replaces it. No key is written in the clear anywhere. A direction is added to that application when it is wanted, by `fsr use`. A second one is added the same way later. Each run vendors the framework the direction pins, fetches its declarations and regenerates, then prints what the application changes by hand.
 
 ```sh
 fsr new shop
@@ -959,7 +959,7 @@ app/generated/contracts          read by the host
 app/generated/plan.sexp          read by the host
 app/importmap.json               read by the host
 config                           read by the host
-config/bundle.toml               read by the host
+config/fsr.bundle.toml               read by the host
 
 74 files, 402911 bytes under dist
 place beside it: the binary, the logging configuration
@@ -980,7 +980,7 @@ The tree has one directory a web server is pointed at, `serve/`, with everything
 
 Both lists come from what the host itself reads, so neither is a copy list to keep in step. That covers files no setting names: `app/clients/` because each service document is imported at boot; `app/locales/` because the host reads that directory by name and an application whose catalogs did not ship serves message keys; each `.tera` template at its path under `app/` because the host loads every one at boot, partials included.
 
-Moving a file means the configuration no longer describes where it is, so the bundle writes `config/bundle.toml` and the host loads it last, after every environment overlay. It names the moved paths, plus the settings the host would otherwise infer from directories the tree no longer has under its application directory: `document.entry` from the build facts, `styles` from `styles/`, the favicon links from `icons/`.
+Moving a file means the configuration no longer describes where it is, so the bundle writes `config/fsr.bundle.toml` and the host loads it last, after every environment overlay. It names the moved paths, plus the settings the host would otherwise infer from directories the tree no longer has under its application directory: `document.entry` from the build facts, `styles` from `styles/`, the favicon links from `icons/`.
 
 ```toml
 [app]
@@ -999,7 +999,7 @@ dir = "../serve/static/js/app"
 route = "/static/js/app"
 ```
 
-Because destinations are derived, bundling a tree reproduces it byte for byte, which is what lets a site artifact be verified against the hash of the bundle that produced it. `config/` ships whole, since a tree is deployed under a `RELEASE_ENV` the bundle need not have run under. The tree is laid out for every file in it: a client document, a mock's responses, a prerender directory, an import map or a static root that only `mock.toml` or `staging.toml` names ships too. A layer that does not load stops the bundle and is named, as are two layers that send different files to one path. The binary and the logging file are what a deploy places beside it:
+Because destinations are derived, bundling a tree reproduces it byte for byte, which is what lets a site artifact be verified against the hash of the bundle that produced it. `config/` ships whole, since a tree is deployed under a `RELEASE_ENV` the bundle need not have run under. The tree is laid out for every file in it: a client document, a mock's responses, a prerender directory, an import map or a static root that only `fsr.mock.toml` or `fsr.staging.toml` names ships too. A layer that does not load stops the bundle and is named, as are two layers that send different files to one path. The binary and the logging file are what a deploy places beside it:
 
 ```sh
 fsr bundle app --out dist
@@ -1346,7 +1346,7 @@ icons = "assets/icons"
 A `[site]` section in the configuration beside the app makes the build a site's: every id the build emits carries `<name>:`, every route pattern sits under `at` and the islands registry, the generated call sites and the contract carry the same spelling, so two sites can hold the same files and be mounted by one shell. `fsr build`, `check`, `dev`, `test`, `serve` and `prerender` all read the section beside the app.
 
 ```toml
-# config/app.toml beside the site's app
+# config/fsr.common.toml beside the site's app
 [site]
 name = "billing"
 at = "/billing"
@@ -1390,11 +1390,11 @@ Mounting is the host's: a `[sites]` table in the shell's configuration names eac
 
 A mount may pin the artifact's content hash, so a pinned mount refuses bytes the table did not mean.
 
-Once a shell is running somewhere, `fsr sites list <shell> --host <url>` puts the table beside what each instance is actually serving, marked `ok`, `lags` or `absent`. `fsr sites reload --host <url>` tells it to read the table again. Both repeat `--host` for a fleet, ask one instance at a time and stop at the first refusal, since a refusal says what was published is bad. `--all` carries on. Credentials are forwarded with `--header "Name: Value"` or `$FSR_SITES_HEADER` and never invented, because `/__fsr/` is guarded by whatever sits in front of the host rather than by the framework. `fsr sites install` writes that pin for the version it just installed, since that is the one moment when computing the hash and meaning to ship it are the same act; `--no-pin` leaves the table alone. `fsr sites pin <shell> [<name>]` writes or replaces it later, which is what a deliberate upgrade needs. Both take `--layer <name>` to write the pin into `config/<name>.toml`, created when absent, instead of `app.toml`: the committed table stays unpinned and the pin lives in the layer of the deployment that installed the artifact, which the host and the doctor read through the configuration ladder like any other setting. Only a `name@version` artifact is pinned: a mount naming a path is a linked working tree that changes on every build, so a pin there would be stale by the next one.
+Once a shell is running somewhere, `fsr sites list <shell> --host <url>` puts the table beside what each instance is actually serving, marked `ok`, `lags` or `absent`. `fsr sites reload --host <url>` tells it to read the table again. Both repeat `--host` for a fleet, ask one instance at a time and stop at the first refusal, since a refusal says what was published is bad. `--all` carries on. Credentials are forwarded with `--header "Name: Value"` or `$FSR_SITES_HEADER` and never invented, because `/__fsr/` is guarded by whatever sits in front of the host rather than by the framework. `fsr sites install` writes that pin for the version it just installed, since that is the one moment when computing the hash and meaning to ship it are the same act; `--no-pin` leaves the table alone. `fsr sites pin <shell> [<name>]` writes or replaces it later, which is what a deliberate upgrade needs. Both take `--layer <name>` to write the pin into `config/fsr.<name>.toml`, created when absent, instead of `fsr.common.toml`: the committed table stays unpinned and the pin lives in the layer of the deployment that installed the artifact, which the host and the doctor read through the configuration ladder like any other setting. Only a `name@version` artifact is pinned: a mount naming a path is a linked working tree that changes on every build, so a pin there would be stale by the next one.
 
 ## Serving Without a Rust Project
 
-`serve` builds the stock host over the app and listens until stopped. It is for development. A deployment runs `fsr-server`, which `fsr bundle` puts in the tree; [Deploying an application with no crate](#deploying-an-application-with-no-crate) has the steps. The configuration is `config/app.toml` beside the app or an `app.toml` inside it with `[app] dir = "."`; `--listen` overrides `server.listen`. `dev` runs the same host when no `Cargo.toml` wraps the app, watching `config/` in place of `src/`. A change under the app regenerates and rebundles, then the running server reloads its tables in place, so open sessions survive a page edit; it restarts only when the reload is refused, as a changed `[session]` is.
+`serve` builds the stock host over the app and listens until stopped. It is for development. A deployment runs `fsr-server`, which `fsr bundle` puts in the tree; [Deploying an application with no crate](#deploying-an-application-with-no-crate) has the steps. The configuration is `config/fsr.common.toml` beside the app or an `fsr.common.toml` inside it with `[app] dir = "."`; `--listen` overrides `server.listen`. `dev` runs the same host when no `Cargo.toml` wraps the app, watching `config/` in place of `src/`. A change under the app regenerates and rebundles, then the running server reloads its tables in place, so open sessions survive a page edit; it restarts only when the reload is refused, as a changed `[session]` is.
 
 The host's own events go to the project's `fibre_logging.yaml`, beside `config/`, when there is one, else warnings and errors to stderr: a card property the renderer leaves out, a card that did not draw. A file that does not load is named on stderr and the fallback takes over. `dev` runs `serve`, so it logs the same way.
 
@@ -1423,7 +1423,7 @@ Both print a second banner line, `fsr traces on <addr>/__fsr/traces`, when the h
 To serve with no backend at all, an overlay names a client's transport as `mock` and `clients/<name>.mock.json` holds the responses, an object of method name to value with `{"$fail": {"kind": "unavailable", "message": "..."}}` for a failure. `APP_ENV=mock fsr serve app` picks the overlay up through the configuration ladder and the report `--verbose` prints shows `mock` and the file beside the client. A bundle carries the responses file whether or not it was made under that overlay.
 
 ```toml
-# config/mock.toml
+# config/fsr.mock.toml
 [clients.fleet]
 transport = "mock"
 ```
@@ -1565,7 +1565,7 @@ dist/macos/
 
 The help folder holds `index.html`, the page the Help menu's `{ role: "help" }` item opens. A folder of `*.lproj` folders gives one book per language, each with its own `index.html`. `Info.plist` names the book in `CFBundleHelpBookFolder` and `CFBundleHelpBookName`.
 
-The packaged app runs in production unless `RELEASE_ENV` says otherwise. It answers through `app://localhost` with no port, as `[desktop] serve = "scheme"` does. Its session key is one the machine makes on first launch and keeps in `~/Library/Application Support/<name>/session.toml`, so a `production.toml` that still holds the placeholder key does not stop it. The tree carries what `fsr bundle` carries: a `[files]` root is not in it.
+The packaged app runs in production unless `RELEASE_ENV` says otherwise. It answers through `app://localhost` with no port, as `[desktop] serve = "scheme"` does. Its session key is one the machine makes on first launch and keeps in `~/Library/Application Support/<name>/session.toml`, so a `fsr.production.toml` that still holds the placeholder key does not stop it. The tree carries what `fsr bundle` carries: a `[files]` root is not in it.
 
 Check a package with the system's own tools:
 
@@ -1631,7 +1631,7 @@ Run `fsr package app` before `release_app check`, which fails when the app was b
 
 ## Running a Terminal App
 
-Terminal mode is experimental. With the `terminal` feature, `fsr dev` runs an app whose `config/app.toml` has `runs = "terminal"` under `[app]` in this terminal instead of serving it; `--terminal` asks for the terminal on any app. `fsr new --terminal` writes that line and an Ink root page. `fsr migrate` writes it for an Ink application. A root page that imports from `@snapfire/fsr/terminal/ink` in an app without it is refused by the build, naming the line. `fsr run app` runs the program once with no watcher, its own arguments after `--`; a refused page ends the run with the reason instead of waiting for an edit. `fsr build` and `fsr check` lower such an app as the terminal does, with no browser half, so its generated types follow its loader. `fsr check` typechecks it against FSR's declarations of its terminal modules, which the binary writes under `types/@snapfire/fsr/terminal/`, and against React's own from `fsr types`; a Box or Text prop the terminal does not draw is a type error. The page is an Ink component: `Box`, `Text`, `Spacer`, `Newline` and `useInput` come from `@snapfire/fsr/terminal/ink`, FSR's own Ink; an import from `ink` is refused with that module named. `fsr migrate` writes it in place of `ink`. No Node runs and nothing is served.
+Terminal mode is experimental. With the `terminal` feature, `fsr dev` runs an app whose `config/fsr.common.toml` has `runs = "terminal"` under `[app]` in this terminal instead of serving it; `--terminal` asks for the terminal on any app. `fsr new --terminal` writes that line and an Ink root page. `fsr migrate` writes it for an Ink application. A root page that imports from `@snapfire/fsr/terminal/ink` in an app without it is refused by the build, naming the line. `fsr run app` runs the program once with no watcher, its own arguments after `--`; a refused page ends the run with the reason instead of waiting for an edit. `fsr build` and `fsr check` lower such an app as the terminal does, with no browser half, so its generated types follow its loader. `fsr check` typechecks it against FSR's declarations of its terminal modules, which the binary writes under `types/@snapfire/fsr/terminal/`, and against React's own from `fsr types`; a Box or Text prop the terminal does not draw is a type error. The page is an Ink component: `Box`, `Text`, `Spacer`, `Newline` and `useInput` come from `@snapfire/fsr/terminal/ink`, FSR's own Ink; an import from `ink` is refused with that module named. `fsr migrate` writes it in place of `ink`. No Node runs and nothing is served.
 
 ```sh
 cargo install snapfire_fsr_cli --features terminal
@@ -1934,7 +1934,7 @@ highlight = true
 
 ## Serving Locales
 
-A `[locales]` section in `config/app.toml` names the locales, spelled as the application wants to read them and the default, which serves unprefixed. Every other locale serves under its tag: `/fr_FR/about` is `/about` in French, the prefix matched in any case or separator and stripped before the route matches. A request without a prefix follows the cookie, then `Accept-Language`, then the default; `remember = true` writes the cookie when a prefix chose the locale, so an unprefixed link from a French page stays French. The default may be prefixed too, `/en_US/about`, which renders `/about` with a canonical link pointing at it.
+A `[locales]` section in `config/fsr.common.toml` names the locales, spelled as the application wants to read them and the default, which serves unprefixed. Every other locale serves under its tag: `/fr_FR/about` is `/about` in French, the prefix matched in any case or separator and stripped before the route matches. A request without a prefix follows the cookie, then `Accept-Language`, then the default; `remember = true` writes the cookie when a prefix chose the locale, so an unprefixed link from a French page stays French. The default may be prefixed too, `/en_US/about`, which renders `/about` with a canonical link pointing at it.
 
 ```toml
 [locales]
@@ -2326,7 +2326,7 @@ export default function Help({ watching }: { watching: number }) {
 
 The build lowers each call to the plan and Rust answers it from ICU4X or from the catalog for `t`; the bundle's copy calls `Intl` or reads the table the document carried. A call whose inputs are props only is hoisted like a helper call, so the browser reads the server's value and calls nothing. Under `fsr test` the engine's `Intl`, `toLocaleString`, `toLocaleDateString` and `localeCompare` answer through the same Rust, so a spec sees the server's text.
 
-`file` resolves a relative path against the application and reaches only the directories `[files] roots` names in `config/app.toml`; a path outside them is refused with the key named. A terminal program has no roots and resolves against its working directory:
+`file` resolves a relative path against the application and reaches only the directories `[files] roots` names in `config/fsr.common.toml`; a path outside them is refused with the key named. A terminal program has no roots and resolves against its working directory:
 
 ```toml
 [files]

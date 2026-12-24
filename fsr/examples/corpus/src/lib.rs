@@ -44,7 +44,7 @@ pub fn app_of(root: &Path, example: &Path, scratch: &Path) -> PathBuf {
   let _ = std::fs::remove_dir_all(&dir);
   copy(&root.join("template/app"), &dir.join("app"));
   std::fs::create_dir_all(dir.join("config")).unwrap();
-  std::fs::copy(root.join("template/app.toml"), dir.join("config/app.toml")).unwrap();
+  std::fs::copy(root.join("template/fsr.common.toml"), dir.join("config/fsr.common.toml")).unwrap();
   copy(example, &dir.join("app/src"));
   // react.dev's TypeScript examples carry an `App.js` shim, `export default App = AppTSX;`, that throws in a module.
   if dir.join("app/src/App.tsx").exists() {

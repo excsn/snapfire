@@ -8,7 +8,7 @@ A file posted to an action, twice: once by a form the browser submits natively a
 | An action reading a file's name, type and length | `routes/actions.ts` |
 | A form that posts a file with no JavaScript at all | `<form encType="multipart/form-data">` in `routes/page.tsx` |
 | The same action called from the page with a `FormData` | `upload("$root.deposit", data)` in the `Deposit` island |
-| A part refused before the body runs | `max_upload` in `config/app.toml` |
+| A part refused before the body runs | `max_upload` in `config/fsr.common.toml` |
 | A type the application refuses itself | `ACCEPTED` in `routes/actions.ts` |
 | A `fail` that lands back on the form rather than on a page of JSON | the empty-file guard in `routes/actions.ts`, read as `action_failure` in `routes/page.tsx` |
 | The per-kind error boundary | `routes/error.not-found.tsx` beside `routes/error.tsx` |

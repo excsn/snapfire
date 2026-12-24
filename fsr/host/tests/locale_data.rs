@@ -36,12 +36,12 @@ fn app_dir() -> PathBuf {
   std::fs::create_dir_all(dir.join("generated")).unwrap();
   let plan = snapfire_fsr_plan::Manifest::from_text(PLAN).unwrap().to_sexpr();
   std::fs::write(dir.join("generated/plan.sexp"), plan).unwrap();
-  std::fs::write(dir.join("app.toml"), CONFIG).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), CONFIG).unwrap();
   dir
 }
 
 fn refusal(dir: &std::path::Path) -> String {
-  Host::from(dir.join("app.toml")).and_then(|builder| builder.build()).map(|_| ()).unwrap_err().to_string()
+  Host::from(dir.join("fsr.common.toml")).and_then(|builder| builder.build()).map(|_| ()).unwrap_err().to_string()
 }
 
 fn cut(locales: &[&str], default: &str, unlisted: Unlisted) -> Vec<u8> {
@@ -85,7 +85,7 @@ fn a_host_formats_from_the_data_cut_for_its_locales_and_refuses_any_other() {
   assert!(IntlData::current().unwrap().cut().is_none(), "a refused file is not installed");
 
   std::fs::write(&file, cut(&["fr-FR", "en"], "fr-FR", Unlisted::Error)).unwrap();
-  let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
   let held = IntlData::current().unwrap().cut().cloned().unwrap();
   assert_eq!((held.locales, held.default, held.unlisted), (vec!["fr-FR".to_owned(), "en".to_owned()], "fr-FR".to_owned(), Unlisted::Error));
   drop(host);

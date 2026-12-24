@@ -47,12 +47,12 @@ impl SessionStore for RedisSessions {
   }
 }
 
-let host = Host::from("app.toml")?.session_store(Arc::new(RedisSessions { pool })).build()?;
+let host = Host::from("fsr.common.toml")?.session_store(Arc::new(RedisSessions { pool })).build()?;
 ```
 
 The record holds the tokens in custody, so a store off the machine encrypts what it writes. `SessionRecord::encode` and `SessionRecord::decode` give the record as one JSON string to keep. Set the key's expiry from the record's end so the store drops a session when the cookie does. The session crate's guide has the record's fields.
 
-The signing key is a secret, so it does not belong in `app.toml`. The storefront keeps a development key there with a name that says so; a deployment puts the real one in the YAML overlay the configuration ladder reads, encrypted.
+The signing key is a secret, so it does not belong in `fsr.common.toml`. The storefront keeps a development key there with a name that says so; a deployment puts the real one in the YAML overlay the configuration ladder reads, encrypted.
 
 ## Custody
 

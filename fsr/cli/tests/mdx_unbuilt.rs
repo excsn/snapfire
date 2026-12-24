@@ -15,7 +15,7 @@ fn project(config: &str, files: &[(&str, &str)]) -> PathBuf {
   let app = root.join("app");
   std::fs::create_dir_all(app.join("routes")).unwrap();
   std::fs::create_dir_all(root.join("config")).unwrap();
-  std::fs::write(root.join("config/app.toml"), format!("[app]\ndir = \"app\"\n\n{config}")).unwrap();
+  std::fs::write(root.join("config/fsr.common.toml"), format!("[app]\ndir = \"app\"\n\n{config}")).unwrap();
   for (name, source) in files {
     let path = app.join(name);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();

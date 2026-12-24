@@ -9,7 +9,7 @@ use snapfire_fsr_cli::doctor;
 
 static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// A minimal application: an `app.toml`, a plan and whatever else a case adds.
+/// A minimal application: an `fsr.common.toml`, a plan and whatever else a case adds.
 fn app(toml: &str, files: &[(&str, &str)]) -> PathBuf {
   let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
   let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -19,7 +19,7 @@ fn app(toml: &str, files: &[(&str, &str)]) -> PathBuf {
   // a case that opens `[document]` itself supplies the title, since the table
   // may appear only once
   let document = if toml.contains("[document]") { "" } else { "[document]\ntitle = \"t\"\n" };
-  std::fs::write(dir.join("app.toml"), format!("[app]\ndir = \"app\"\n[session]\nkey = \"k\"\n{document}{toml}")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("[app]\ndir = \"app\"\n[session]\nkey = \"k\"\n{document}{toml}")).unwrap();
   std::fs::write(dir.join("app/generated/plan.sexp"), PLAN).unwrap();
   for (name, source) in files {
     let path = dir.join(name);
@@ -201,13 +201,13 @@ fn the_client_the_binary_serves_needs_no_file_under_a_static_root() {
   assert_eq!(findings(&own), vec!["vendor"], "{}", report(&own));
 }
 
-/// A tree laid out the way `fsr bundle` writes one: the configuration under `config/` with `bundle.toml` serving the vendored files from `serve/`.
+/// A tree laid out the way `fsr bundle` writes one: the configuration under `config/` with `fsr.bundle.toml` serving the vendored files from `serve/`.
 fn deploy_tree(files: &[(&str, &str)]) -> PathBuf {
   let dir = app("", &[]);
-  std::fs::remove_file(dir.join("app.toml")).unwrap();
+  std::fs::remove_file(dir.join("fsr.common.toml")).unwrap();
   let config = "[app]\ndir = \"app\"\n[session]\nkey = \"k\"\n[document]\ntitle = \"t\"\nimport_map = \"importmap.json\"\n";
   let bundle = "[[static]]\ndir = \"../serve/static/js/vendor\"\nroute = \"/static/js/vendor\"\n";
-  for (name, source) in [("config/app.toml", config), ("config/bundle.toml", bundle), ("app/importmap.json", r#"{"imports":{"react":"/static/js/vendor/react/react.js"}}"#)].iter().chain(files) {
+  for (name, source) in [("config/fsr.common.toml", config), ("config/fsr.bundle.toml", bundle), ("app/importmap.json", r#"{"imports":{"react":"/static/js/vendor/react/react.js"}}"#)].iter().chain(files) {
     let path = dir.join(name);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, source).unwrap();
@@ -286,13 +286,13 @@ fn shell(sites_toml: &str, site_toml: &str, site_files: &[(&str, &str)]) -> Path
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-doctor-shell-{}-{n}-{nanos}", std::process::id()));
   std::fs::create_dir_all(root.join("app/generated")).unwrap();
   std::fs::create_dir_all(root.join("app/routes")).unwrap();
-  std::fs::write(root.join("app.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[sites]\nroot = \"sites\"\n{sites_toml}")).unwrap();
+  std::fs::write(root.join("fsr.common.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[sites]\nroot = \"sites\"\n{sites_toml}")).unwrap();
   std::fs::write(root.join("app/generated/plan.sexp"), PLAN).unwrap();
 
   let site = root.join("sites/billing/1.0.0");
   std::fs::create_dir_all(site.join("app/generated")).unwrap();
   std::fs::create_dir_all(site.join("app/routes")).unwrap();
-  std::fs::write(site.join("app.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"b\"\n[session]\nkey = \"k\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n{site_toml}")).unwrap();
+  std::fs::write(site.join("fsr.common.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"b\"\n[session]\nkey = \"k\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n{site_toml}")).unwrap();
   std::fs::write(site.join("app/generated/plan.sexp"), PLAN).unwrap();
   for (name, source) in site_files {
     let path = site.join(name);
@@ -733,8 +733,8 @@ fn production() -> doctor::DoctorOptions {
 
 #[test]
 fn the_deployment_doctor_is_named_is_the_ladder_it_checks() {
-  let dir = app("", &[("production.toml", "[server]\nlisten = 5\n")]);
-  assert!(doctor::run(&dir).is_ok(), "development does not read production.toml");
+  let dir = app("", &[("fsr.production.toml", "[server]\nlisten = 5\n")]);
+  assert!(doctor::run(&dir).is_ok(), "development does not read fsr.production.toml");
   let error = doctor::run_with(&dir, &production()).expect_err("production's overlay is wrong").to_string();
   assert!(error.contains("server"), "{error}");
   std::fs::remove_dir_all(&dir).unwrap();
@@ -742,7 +742,7 @@ fn the_deployment_doctor_is_named_is_the_ladder_it_checks() {
 
 #[test]
 fn a_value_the_files_leave_to_the_environment_is_expected_and_missing_only_at_runtime() {
-  let dir = app("", &[("production.toml", "[session]\nkey = \"replace-this-with-a-generated-key\"\n")]);
+  let dir = app("", &[("fsr.production.toml", "[session]\nkey = \"replace-this-with-a-generated-key\"\n")]);
   let ci = doctor::run_with(&dir, &production()).expect("runs");
   assert!(ci.is_clean(), "{ci}");
   assert_eq!(ci.expected, ["session.key: the files hold the placeholder; this deployment needs C5_SESSION__KEY when it starts"], "{ci}");
@@ -754,7 +754,7 @@ fn a_value_the_files_leave_to_the_environment_is_expected_and_missing_only_at_ru
 
 #[test]
 fn a_value_a_file_of_the_deployment_sets_is_neither_expected_nor_missing() {
-  let dir = app("", &[("production.toml", "[session]\nkey = \"a-real-key-for-production\"\n")]);
+  let dir = app("", &[("fsr.production.toml", "[session]\nkey = \"a-real-key-for-production\"\n")]);
   let ci = doctor::run_with(&dir, &production()).expect("runs");
   assert!(ci.is_clean() && ci.expected.is_empty(), "{ci}");
   let runtime = doctor::run_with(&dir, &production().runtime(true)).expect("runs");
@@ -775,7 +775,7 @@ fn a_section_one_edit_from_the_hosts_own_is_reported_as_a_misspelling() {
 #[test]
 fn a_secret_this_machine_cannot_decrypt_is_expected_and_the_deployment_refuses_it_at_runtime() {
   let secret = "[session.key]\n\".c5encval\" = [\"ecies_x25519\", \"absent_key\", \"AAAA\"]\n";
-  let dir = app("", &[("production.toml", secret)]);
+  let dir = app("", &[("fsr.production.toml", secret)]);
   let ci = doctor::run_with(&dir, &production()).expect("a check machine without the key still runs");
   assert!(ci.is_clean(), "{ci}");
   assert_eq!(ci.expected, ["session.key: encrypted in the files; this deployment needs the key that decrypts it when it starts"], "{ci}");

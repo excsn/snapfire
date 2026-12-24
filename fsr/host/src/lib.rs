@@ -196,7 +196,7 @@ pub enum HostError {
   Io(PathBuf, std::io::Error),
   #[error("{0}: {1}")]
   Config(PathBuf, String),
-  #[error("no configuration under {0}: expected `config/`, or `app.toml` beside it")]
+  #[error("no configuration under {0}: expected `config/`, or `fsr.common.toml` beside it")]
   NoConfig(PathBuf),
   #[error("{0}")]
   Sitemap(String),

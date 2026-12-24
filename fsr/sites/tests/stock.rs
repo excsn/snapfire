@@ -12,7 +12,7 @@ fn project(tag: &str, extra: &str) -> std::path::PathBuf {
 (route / (node 0 shell#document))
 "#;
   std::fs::write(root.join("app/generated/plan.sexp"), snapfire_fsr_plan::Manifest::from_text(plan).unwrap().to_sexpr()).unwrap();
-  std::fs::write(root.join("app.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n{extra}")).unwrap();
+  std::fs::write(root.join("fsr.common.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n{extra}")).unwrap();
   root
 }
 

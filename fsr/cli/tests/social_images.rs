@@ -30,7 +30,7 @@ fn project(tag: &str, files: &[(&str, &[u8])]) -> PathBuf {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, bytes).unwrap();
   }
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap().replacen("[document]\n", "[document]\norigin = \"https://shop.example\"\n", 1);
   std::fs::write(&config, text).unwrap();
   root

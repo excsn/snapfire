@@ -1,5 +1,5 @@
 //! `config/`, loaded through c5store in the order `config_paths` gives so
-//! deployment overlays layer over `app.toml` and `C5_` environment variables
+//! deployment overlays layer over `fsr.common.toml` and `C5_` environment variables
 //! win, `.c5encval` values decrypted with the keys under `private_keys`, plus
 //! what the host infers from the app directory so the file only carries
 //! deployment facts. `Loader` is how one is read and what a reload rereads.
@@ -1031,7 +1031,7 @@ fn default_session_max_bytes() -> u64 {
   snapfire_fsr_session::DEFAULT_MAX_BYTES as u64
 }
 
-/// The `session.key` the `fsr new` scaffold writes into `config/production.toml`. A host refuses to
+/// The `session.key` the `fsr new` scaffold writes into `config/fsr.production.toml`. A host refuses to
 /// start while the key holds it.
 pub const SESSION_KEY_PLACEHOLDER: &str = "replace-this-with-a-generated-key";
 
@@ -2137,7 +2137,7 @@ pub fn host_sections() -> &'static [&'static str] {
 /// the host reads, any other top-level table the application's own. A value
 /// the deployment's environment may set instead of a file carries
 /// `x-runtime`, the `C5_` variable that sets it. An editor validates
-/// `app.toml` and its overlays against it; nothing in the host reads it.
+/// `fsr.common.toml` and its overlays against it; nothing in the host reads it.
 /// The dotted path of every key in `document`, one configuration file as JSON, that the schema types `Secret` and that holds plain text rather than a `.c5encval` value. `SESSION_KEY_PLACEHOLDER` is not a secret and is skipped. A packer refuses to ship any of them; the values themselves are never returned.
 pub fn plain_secrets(document: &serde_json::Value) -> Vec<String> {
   let schema = config_schema();
@@ -2294,7 +2294,7 @@ pub fn config_schema() -> serde_json::Value {
   serde_json::json!({
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "SnapFire FSR configuration",
-    "description": "app.toml and its overlays merged; a top-level table the host does not read is the application's own.",
+    "description": "fsr.common.toml and its overlays merged; a top-level table the host does not read is the application's own.",
     "type": "object",
     "properties": serde_json::Map::from_iter(sections.into_iter().map(|(name, schema)| (name.to_owned(), schema))),
     "additionalProperties": true,
@@ -2347,10 +2347,13 @@ impl Default for Deployment {
   }
 }
 
-/// The files a configuration directory contributes, in loading order: `app`, `<release_env>`, `<app_env>`, `<region>`, `<app_env>-<region>` and `bundle`, each as `.toml` then `.yaml`, keeping only those that exist. Any other file in the directory is ignored. `bundle.toml` is what `fsr bundle` writes to name the paths a deploy tree moved, so it loads last and no deployment overlay displaces it.
+/// The prefix of every configuration file FSR reads, as in `fsr.common.toml`. A file without it is never read, so an application that embeds FSR keeps its own files beside them.
+pub const PREFIX: &str = "fsr.";
+
+/// The files a configuration directory contributes, in loading order: `fsr.common`, `fsr.<release_env>`, `fsr.<app_env>`, `fsr.<region>`, `fsr.<app_env>-<region>` and `fsr.bundle`, each as `.toml` then `.yaml`, keeping only those that exist. Any other file in the directory is ignored. `fsr.bundle.toml` is what `fsr bundle` writes to name the paths a deploy tree moved, so it loads last and no deployment overlay displaces it.
 pub fn config_paths(dir: &Path, deployment: &Deployment) -> Vec<PathBuf> {
   let mut stems = vec![
-    "app".to_owned(),
+    "common".to_owned(),
     deployment.release_env.clone(),
     deployment.app_env.clone(),
   ];
@@ -2368,7 +2371,7 @@ pub fn config_paths(dir: &Path, deployment: &Deployment) -> Vec<PathBuf> {
       continue;
     }
     for ext in ["toml", "yaml"] {
-      let file = dir.join(format!("{stem}.{ext}"));
+      let file = dir.join(format!("{PREFIX}{stem}.{ext}"));
       if file.is_file() {
         paths.push(file);
       }
@@ -2405,7 +2408,7 @@ pub fn locate(path: &Path) -> Result<Located, HostError> {
   locate_with(path, &Deployment::from_env())
 }
 
-/// `path` is one of four things: a project root holding `config/`; a `config/` directory; a directory holding `app.toml` or `app.yaml`; a single configuration file. A directory contributes the files `config_paths` names; a file is loaded alone. A file's project root is its directory or the parent when that directory is named `config`.
+/// `path` is one of four things: a project root holding `config/`; a `config/` directory; a directory holding `fsr.common.toml` or `fsr.common.yaml`; a single configuration file. A directory contributes the files `config_paths` names; a file is loaded alone. A file's project root is its directory or the parent when that directory is named `config`.
 pub fn locate_with(path: &Path, deployment: &Deployment) -> Result<Located, HostError> {
   if path.is_file() {
     let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -2438,7 +2441,7 @@ pub fn locate_with(path: &Path, deployment: &Deployment) -> Result<Located, Host
       root: path.parent().map(Path::to_path_buf).unwrap_or_default(),
     });
   }
-  if ["app.toml", "app.yaml"].iter().any(|name| path.join(name).is_file()) {
+  if ["fsr.common.toml", "fsr.common.yaml"].iter().any(|name| path.join(name).is_file()) {
     return Ok(Located {
       sources: config_paths(path, deployment),
       dir: path.to_path_buf(),

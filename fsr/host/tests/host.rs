@@ -1,6 +1,6 @@
 //! The stock host over a small application written to a temporary directory:
 //! a plan with one lowered loader and one lowered action, a contract, a
-//! static root and an `app.toml`.
+//! static root and an `fsr.common.toml`.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -240,7 +240,7 @@ fn app_dir() -> PathBuf {
   std::fs::write(dir.join("public/app.js"), "console.log('hello')").unwrap();
   std::fs::write(dir.join("importmap.json"), r#"{"imports":{}}"#).unwrap();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     r#"
 [app]
 dir = "."
@@ -277,7 +277,7 @@ fn rand_suffix() -> u128 {
 fn host() -> (Arc<Host>, Arc<Recording>) {
   let transport =
     Arc::new(Recording::over(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a"), Value::str("b")]))));
-  let host = Host::from(app_dir().join("app.toml"))
+  let host = Host::from(app_dir().join("fsr.common.toml"))
     .unwrap()
     .services_over(transport.clone())
     .build()
@@ -402,7 +402,7 @@ async fn the_import_map_names_the_client_modules_the_bundle_imports() {
       std::fs::create_dir_all(dir.join("dist")).unwrap();
       std::fs::write(dir.join("dist/.snapfire-build.json"), format!(r#"{{"version":2,"publicPath":"/static/js/app/","entries":[],"externals":{externals},"outputs":[]}}"#)).unwrap();
     }
-    let host = Arc::new(Host::from(dir.join("app.toml")).unwrap().services_over(Arc::new(MockTransport::new())).build().unwrap());
+    let host = Arc::new(Host::from(dir.join("fsr.common.toml")).unwrap().services_over(Arc::new(MockTransport::new())).build().unwrap());
     let html = host.render_to_string("/", RenderMode::Html, SessionCell::default()).await.unwrap();
     let response = host.handle(Request::get("/static/js/fsr/desktop.js").body(Bytes::new()).unwrap()).await;
     let status = response.status();
@@ -583,9 +583,9 @@ async fn an_idle_connection_does_not_hold_a_shutdown_and_a_stuck_one_is_cut_at_t
   tokio::time::timeout(std::time::Duration::from_secs(2), server).await.expect("a keep-alive connection between requests closes at once").unwrap().unwrap();
 
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), toml.replacen("[server]\n", "[server]\nshutdown_grace = 1\n", 1)).unwrap();
-  let host = Arc::new(Host::from(dir.join("app.toml")).unwrap().services_over(Arc::new(MockTransport::new())).build().unwrap());
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml.replacen("[server]\n", "[server]\nshutdown_grace = 1\n", 1)).unwrap();
+  let host = Arc::new(Host::from(dir.join("fsr.common.toml")).unwrap().services_over(Arc::new(MockTransport::new())).build().unwrap());
   let (addr, fire, server) = served_until(host).await;
   let mut stuck = tokio::net::TcpStream::connect(addr).await.unwrap();
   stuck.write_all(b"GET /hello/hyper HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n\r\na").await.unwrap();
@@ -599,8 +599,8 @@ async fn an_idle_connection_does_not_hold_a_shutdown_and_a_stuck_one_is_cut_at_t
 /// `app_dir` with `lines` added under `[server]`.
 fn server_with(lines: &str) -> PathBuf {
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), toml.replacen("[server]\n", &format!("[server]\n{lines}\n"), 1)).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml.replacen("[server]\n", &format!("[server]\n{lines}\n"), 1)).unwrap();
   dir
 }
 
@@ -618,7 +618,7 @@ async fn health_and_ready_answer_ok_before_anything_else_and_an_empty_path_turns
   }
 
   let dir = server_with("health = \"/livez\"\nready = \"\"");
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(Arc::new(MockTransport::new())).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(Arc::new(MockTransport::new())).build().unwrap();
   assert_eq!(host.handle(Request::get("/livez").body(Bytes::new()).unwrap()).await.status(), StatusCode::OK);
   assert_eq!(host.handle(Request::get("/ready").body(Bytes::new()).unwrap()).await.status(), StatusCode::NOT_FOUND);
 }
@@ -626,7 +626,7 @@ async fn health_and_ready_answer_ok_before_anything_else_and_an_empty_path_turns
 #[test]
 fn a_probe_path_an_app_route_also_takes_is_refused_at_boot() {
   let dir = server_with("health = \"/where\"");
-  let Err(e) = Host::from(dir.join("app.toml")).unwrap().services_over(Arc::new(MockTransport::new())).build() else { panic!("the host booted") };
+  let Err(e) = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(Arc::new(MockTransport::new())).build() else { panic!("the host booted") };
   assert!(e.to_string().contains("route /where is also `server.health`"), "{e}");
 }
 
@@ -738,7 +738,7 @@ async fn http2_is_off_until_the_configuration_asks_for_it() {
 async fn http2_serves_a_prior_knowledge_client_beside_http1() {
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
   let host = Arc::new(
-    Host::from(app_dir().join("app.toml"))
+    Host::from(app_dir().join("fsr.common.toml"))
       .unwrap()
       .services_over(transport)
       .http2(true)
@@ -814,10 +814,10 @@ async fn call_action_runs_the_lowered_body_against_a_given_session() {
 fn a_missing_session_key_refuses_a_host_outside_development_and_a_development_host_makes_one() {
   for dev in [false, true] {
     let dir = app_dir();
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
     let toml = toml.replacen("key = \"test-key\"\n", "", 1).replace("[server]\n", &format!("[server]\ndev = {dev}\n"));
-    std::fs::write(dir.join("app.toml"), toml).unwrap();
-    let builder = Host::from(dir.join("app.toml")).expect("the configuration loads without a key");
+    std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
+    let builder = Host::from(dir.join("fsr.common.toml")).expect("the configuration loads without a key");
     assert_eq!(builder.config().session.key, None);
     match (dev, builder.build()) {
       (false, Err(e)) => assert!(e.to_string().contains("session.key") && e.to_string().contains("C5_SESSION__KEY"), "{e}"),
@@ -831,15 +831,15 @@ fn a_missing_session_key_refuses_a_host_outside_development_and_a_development_ho
 fn an_unknown_key_refuses_to_start() {
   let dir = app_dir();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     "[session]\nkey = \"k\"\n[server]\nlisten = \"x\"\nport = 1\n",
   )
   .unwrap();
-  let err = Host::from(dir.join("app.toml")).unwrap_err();
+  let err = Host::from(dir.join("fsr.common.toml")).unwrap_err();
   assert!(err.to_string().contains("port"), "an unknown key names itself: {err}");
 
-  std::fs::write(dir.join("app.toml"), "[session]\nkey = \"k\"\n[nonsense]\nx = 1\n").unwrap();
-  let err = Host::from(dir.join("app.toml")).unwrap_err();
+  std::fs::write(dir.join("fsr.common.toml"), "[session]\nkey = \"k\"\n[nonsense]\nx = 1\n").unwrap();
+  let err = Host::from(dir.join("fsr.common.toml")).unwrap_err();
   assert!(
     !err.to_string().contains("nonsense") && err.to_string().contains("plan"),
     "a section the host does not own is not an error; the boot goes on to the plan: {err}"
@@ -849,12 +849,12 @@ fn an_unknown_key_refuses_to_start() {
 #[test]
 fn a_declared_route_nothing_registers_is_named_by_the_report() {
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[[route]]\npattern = \"/about\"\n")).unwrap();
-  let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[[route]]\npattern = \"/about\"\n")).unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
   assert_eq!(host.report().unanswered_routes, vec!["/about".to_owned()]);
   assert!(host.report().to_string().contains("/about                 declared by [[route]], registered by nothing here"), "{}", host.report());
-  let host = Host::from(dir.join("app.toml")).unwrap().route("/about", snapfire_fsr::Plan::of("shell#document")).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().route("/about", snapfire_fsr::Plan::of("shell#document")).build().unwrap();
   assert!(host.report().unanswered_routes.is_empty());
   assert!(host.report().app.routes.iter().any(|(pattern, _)| pattern == "/about"), "{:?}", host.report().app.routes);
 }
@@ -887,7 +887,7 @@ async fn axum_nests_the_host_under_a_prefix() {
 fn the_environment_overrides_the_file_and_the_report_says_where_config_came_from() {
   let dir = app_dir();
   unsafe { std::env::set_var("C5_SERVER__LISTEN", "127.0.0.1:9") };
-  let host = Host::from(dir.join("app.toml"))
+  let host = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .services_over(Arc::new(MockTransport::new()))
     .build()
@@ -901,7 +901,7 @@ fn the_environment_overrides_the_file_and_the_report_says_where_config_came_from
 fn the_environment_sets_a_key_whose_name_holds_an_underscore() {
   let dir = app_dir();
   unsafe { std::env::set_var("C5_SERVER__STATIC_MAX_AGE", "77") };
-  let config = snapfire_fsr_host::Config::load(dir.join("app.toml"));
+  let config = snapfire_fsr_host::Config::load(dir.join("fsr.common.toml"));
   unsafe { std::env::remove_var("C5_SERVER__STATIC_MAX_AGE") };
   assert_eq!(config.unwrap().server.static_max_age, Some(77));
 }
@@ -933,8 +933,8 @@ fn a_project_root_with_a_config_directory_infers_the_rest_from_the_app() {
   )
   .unwrap();
   std::fs::write(app.join("clients/shop.openapi.json"), r#"{"openapi":"3.0.0","info":{"title":"shop","version":"1"},"paths":{"/items":{"get":{"operationId":"list","responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"type":"array","items":{"type":"string"}}}}}}}}}}"#).unwrap();
-  std::fs::write(root.join("config/app.toml"), "[server]\nlisten = \"127.0.0.1:0\"\n[document]\ntitle = \"Inferred\"\n[session]\nkey = \"k\"\n[clients.shop]\nbase_url = \"http://127.0.0.1:1\"\n").unwrap();
-  std::fs::write(root.join("config/local.toml"), "[document]\ntitle = \"Layered\"\n").unwrap();
+  std::fs::write(root.join("config/fsr.common.toml"), "[server]\nlisten = \"127.0.0.1:0\"\n[document]\ntitle = \"Inferred\"\n[session]\nkey = \"k\"\n[clients.shop]\nbase_url = \"http://127.0.0.1:1\"\n").unwrap();
+  std::fs::write(root.join("config/fsr.local.toml"), "[document]\ntitle = \"Layered\"\n").unwrap();
 
   let host = Host::from(&root).unwrap().build().unwrap();
   let report = host.report().to_string();
@@ -1000,7 +1000,7 @@ fn every_example_configuration_validates_against_the_schema_and_a_misspelt_key_d
   let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples");
   let mut checked = 0;
   for entry in std::fs::read_dir(&examples).unwrap().flatten() {
-    let file = entry.path().join("config/app.toml");
+    let file = entry.path().join("config/fsr.common.toml");
     let Ok(text) = std::fs::read_to_string(&file) else { continue };
     let config: serde_json::Value = serde_json::to_value(toml::from_str::<toml::Value>(&text).unwrap()).unwrap();
     let errors: Vec<String> = validator.iter_errors(&config).map(|e| format!("{} at {}", e, e.instance_path())).collect();
@@ -1019,7 +1019,7 @@ fn a_section_the_host_reads_is_never_listed_as_left_to_the_application() {
 
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-host-store-section-{}-{}", std::process::id(), rand_suffix()));
   std::fs::create_dir_all(root.join("config")).unwrap();
-  std::fs::write(root.join("config/app.toml"), "[session]\nkey = \"k\"\n[store]\nslot_order = [\"content\"]\n[metrics]\non = true\n").unwrap();
+  std::fs::write(root.join("config/fsr.common.toml"), "[session]\nkey = \"k\"\n[store]\nslot_order = [\"content\"]\n[metrics]\non = true\n").unwrap();
   let config = Loader::at(&root).deployment(Deployment::default()).config().unwrap();
   assert_eq!(config.store.slot_order, ["content"]);
   assert_eq!(config.ignored, ["metrics"], "[store] is the host's own");
@@ -1032,7 +1032,7 @@ fn a_loaded_configuration_is_development_by_the_deployment_it_was_loaded_for() {
 
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-host-deployment-{}-{}", std::process::id(), rand_suffix()));
   std::fs::create_dir_all(root.join("config")).unwrap();
-  std::fs::write(root.join("config/app.toml"), "[document]\ntitle = \"App\"\n").unwrap();
+  std::fs::write(root.join("config/fsr.common.toml"), "[document]\ntitle = \"App\"\n").unwrap();
   let production = Loader::at(&root).deployment(Deployment::default().release_env("production".to_owned())).config().unwrap();
   assert!(!production.dev(), "loaded for production, whatever RELEASE_ENV this process has");
   assert_eq!(production.runtime_values(), [RuntimeValue::new("session.key", ValueState::Missing)]);
@@ -1052,18 +1052,18 @@ fn a_config_directory_loads_the_deployment_ladder_in_order_and_nothing_else() {
   let dir = root.join("config");
   std::fs::create_dir_all(&dir).unwrap();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     "[session]\nkey = \"k\"\nttl = \"1h\"\n[document]\ntitle = \"App\"\n",
   )
   .unwrap();
   std::fs::write(
-    dir.join("staging.toml"),
+    dir.join("fsr.staging.toml"),
     "[document]\ntitle = \"Staging\"\n[session]\nttl = \"2h\"\n",
   )
   .unwrap();
-  std::fs::write(dir.join("local.yaml"), "document:\n  title: Local\n").unwrap();
-  std::fs::write(dir.join("eu.toml"), "[session]\nttl = \"3h\"\n").unwrap();
-  std::fs::write(dir.join("local-eu.toml"), "[session]\nttl = \"4h\"\n").unwrap();
+  std::fs::write(dir.join("fsr.local.yaml"), "document:\n  title: Local\n").unwrap();
+  std::fs::write(dir.join("fsr.eu.toml"), "[session]\nttl = \"3h\"\n").unwrap();
+  std::fs::write(dir.join("fsr.local-eu.toml"), "[session]\nttl = \"4h\"\n").unwrap();
   std::fs::write(dir.join("aaa.toml"), "[document]\ntitle = \"Alphabetical\"\n").unwrap();
   std::fs::write(dir.join("zzz.toml"), "[session]\nttl = \"9h\"\n").unwrap();
   std::fs::write(root.join("override.toml"), "[document]\ntitle = \"Extra\"\n").unwrap();
@@ -1075,7 +1075,7 @@ fn a_config_directory_loads_the_deployment_ladder_in_order_and_nothing_else() {
     .collect();
   assert_eq!(
     names,
-    ["app.toml", "staging.toml", "local.yaml", "eu.toml", "local-eu.toml"]
+    ["fsr.common.toml", "fsr.staging.toml", "fsr.local.yaml", "fsr.eu.toml", "fsr.local-eu.toml"]
   );
 
   let config = Loader::at(&root).deployment(deployment.clone()).config().unwrap();
@@ -1090,7 +1090,7 @@ fn a_config_directory_loads_the_deployment_ladder_in_order_and_nothing_else() {
   assert_eq!(config.document.title.literal(), "Local");
   assert_eq!(
     config.session.ttl, "1h",
-    "no region and no development.toml, so app.toml's value stands"
+    "no region and no fsr.development.toml, so fsr.common.toml's value stands"
   );
 
   let config = Loader::at(&root).deployment(deployment).extra("../override.toml").config().unwrap();
@@ -1103,13 +1103,43 @@ fn a_config_directory_loads_the_deployment_ladder_in_order_and_nothing_else() {
   std::fs::remove_dir_all(&root).unwrap();
 }
 
+#[test]
+fn a_config_directory_reads_only_files_named_fsr() {
+  use snapfire_fsr_host::config::{Deployment, Loader, config_paths};
+
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-host-fsr-names-{}-{}", std::process::id(), rand_suffix()));
+  let dir = root.join("config");
+  std::fs::create_dir_all(&dir).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), "[session]\nkey = \"k\"\nttl = \"1h\"\n[document]\ntitle = \"App\"\n").unwrap();
+  std::fs::write(dir.join("fsr.development.toml"), "[session]\nttl = \"2h\"\n").unwrap();
+  std::fs::write(dir.join("fsr.local.yaml"), "document:\n  title: Local\n").unwrap();
+  std::fs::write(dir.join("fsr.sfo1.toml"), "[session]\nttl = \"3h\"\n").unwrap();
+  std::fs::write(dir.join("fsr.bundle.toml"), "[session]\nttl = \"5h\"\n").unwrap();
+  std::fs::write(dir.join("common.yaml"), "fsr:\n  .provider: file\n").unwrap();
+  std::fs::write(dir.join("development.yaml"), "server:\n  dev: true\n").unwrap();
+  std::fs::write(dir.join("local.yaml"), "clients:\n  xd_api:\n    http: {}\n").unwrap();
+  std::fs::write(dir.join("sfo1.yaml"), "site: lab\n").unwrap();
+  std::fs::write(dir.join("development.toml"), "[document]\ntitle = \"Unprefixed\"\n").unwrap();
+
+  let deployment = Deployment::default().region(Some("sfo1".to_owned()));
+  let names: Vec<String> = config_paths(&dir, &deployment).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+  assert_eq!(names, ["fsr.common.toml", "fsr.development.toml", "fsr.local.yaml", "fsr.sfo1.toml", "fsr.bundle.toml"]);
+
+  let config = Loader::at(&root).deployment(deployment).config().unwrap();
+  assert_eq!(config.document.title.literal(), "Local");
+  assert_eq!(config.session.ttl, "5h");
+  assert!(config.clients.is_empty());
+
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
 #[tokio::test]
 async fn a_cache_section_installs_the_render_memo_and_the_report_says_so() {
   let dir = app_dir();
-  let base = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("{base}\n[cache]\nttl = \"5m\"\n")).unwrap();
+  let base = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{base}\n[cache]\nttl = \"5m\"\n")).unwrap();
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(dir.join("app.toml"))
+  let host = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .services_over(transport)
     .build()
@@ -1139,8 +1169,8 @@ async fn a_cache_section_installs_the_render_memo_and_the_report_says_so() {
   );
   assert_eq!(host.invalidate("routes/hello/page.tsx#default").await, 0);
 
-  std::fs::write(dir.join("app.toml"), format!("{base}\n[cache]\nttl = \"soon\"\n")).unwrap();
-  let Err(err) = Host::from(dir.join("app.toml"))
+  std::fs::write(dir.join("fsr.common.toml"), format!("{base}\n[cache]\nttl = \"soon\"\n")).unwrap();
+  let Err(err) = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .services_over(Arc::new(MockTransport::new()))
     .build()
@@ -1167,7 +1197,7 @@ async fn development_documents_carry_the_refresh_script_and_the_host_announces_c
 
   let dir = app_dir();
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(dir.join("app.toml"))
+  let host = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .services_over(transport)
     .build()
@@ -1253,7 +1283,7 @@ async fn a_development_document_carries_the_bundle_id_the_last_build_left_until_
   std::fs::write(dir.join("dist/.snapfire-build.json"), "{\"outputs\":[\"main.js\"]}").unwrap();
   std::fs::write(dir.join("dist/main.js"), "one").unwrap();
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(transport).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport).build().unwrap();
   let id = |html: &str| html.split("var b=\"").nth(1).and_then(|rest| rest.split('"').next()).unwrap().to_owned();
   let first = id(&host.render_to_string("/hello/norm", RenderMode::Html, SessionCell::default()).await.unwrap());
   std::fs::write(dir.join("dist/main.js"), "two").unwrap();
@@ -1270,21 +1300,21 @@ async fn a_development_document_and_every_dev_event_name_the_documents_styleshee
 
   let dir = app_dir();
   let styled = |styles: &str| {
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
     let toml = match toml.find("\nstyles = ") {
       Some(at) => format!("{}{}", &toml[..at], &toml[at..].splitn(2, ']').nth(1).unwrap()),
       None => toml,
     };
-    std::fs::write(dir.join("app.toml"), toml.replace("entry = \"/static/app.js\"", &format!("entry = \"/static/app.js\"\nstyles = {styles}"))).unwrap();
+    std::fs::write(dir.join("fsr.common.toml"), toml.replace("entry = \"/static/app.js\"", &format!("entry = \"/static/app.js\"\nstyles = {styles}"))).unwrap();
   };
   styled(r#"["/static/a.css"]"#);
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
   let reload_from = dir.clone();
   let reload_with = transport.clone();
-  let host = Host::from(dir.join("app.toml"))
+  let host = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .services_over(transport)
-    .reloader(move || Host::from(reload_from.join("app.toml")).map(|b| b.services_over(reload_with.clone())))
+    .reloader(move || Host::from(reload_from.join("fsr.common.toml")).map(|b| b.services_over(reload_with.clone())))
     .build()
     .unwrap();
   let html = host.render_to_string("/hello/norm", RenderMode::Html, SessionCell::default()).await.unwrap();
@@ -1313,7 +1343,7 @@ async fn type_errors_reach_every_open_document_beside_a_build_that_landed() {
 
   let dir = app_dir();
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(transport).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport).build().unwrap();
   let html = host.render_to_string("/hello/norm", RenderMode::Html, SessionCell::default()).await.unwrap();
   assert!(html.contains("sf-dev-types"), "the document can show type errors: {html}");
   let mut body = host.handle(Request::get("/__fsr/events").body(Bytes::new()).unwrap()).await.into_body();
@@ -1346,7 +1376,7 @@ async fn a_refused_build_reaches_every_open_document_and_the_next_build_clears_i
 
   let dir = app_dir();
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(transport).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport).build().unwrap();
   let html = host.render_to_string("/hello/norm", RenderMode::Html, SessionCell::default()).await.unwrap();
   assert!(html.contains("sf-dev-error"), "the document can show a refusal: {html}");
   let mut body = host.handle(Request::get("/__fsr/events").body(Bytes::new()).unwrap()).await.into_body();
@@ -1369,14 +1399,14 @@ async fn a_refused_build_reaches_every_open_document_and_the_next_build_clears_i
 #[tokio::test]
 async fn dev_off_in_the_configuration_drops_the_script_and_the_endpoints() {
   let dir = app_dir();
-  let base = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let base = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     base.replace("[server]\n", "[server]\ndev = false\n"),
   )
   .unwrap();
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(dir.join("app.toml"))
+  let host = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .services_over(transport)
     .build()
@@ -1507,7 +1537,7 @@ async fn a_soft_navigation_is_intercepted_when_its_origin_shares_the_declaring_l
 fn localised_dir() -> PathBuf {
   let dir = app_dir();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     r#"
 [app]
 dir = "."
@@ -1551,7 +1581,7 @@ async fn a_source_reads_the_path_the_request_carried() {
 
 fn localised() -> Arc<Host> {
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(localised_dir().join("app.toml"))
+  let host = Host::from(localised_dir().join("fsr.common.toml"))
     .unwrap()
     .services_over(transport)
     .middleware(|ctx, input| async move {
@@ -1865,7 +1895,7 @@ async fn an_action_runs_in_the_locale_of_the_document_that_called_it() {
 async fn prerender_writes_every_client_url_the_documents_import_map_names() {
   let out = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-host-prerender-hashed-{}-{}", std::process::id(), rand_suffix()));
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(production(localised_dir()).join("app.toml")).unwrap().services_over(transport).prerendered(&out).build().unwrap();
+  let host = Host::from(production(localised_dir()).join("fsr.common.toml")).unwrap().services_over(transport).prerendered(&out).build().unwrap();
   host.prerender(&out).await.unwrap();
   let html = std::fs::read_to_string(out.join("index.html")).unwrap();
   let mut rest = html.as_str();
@@ -1884,7 +1914,7 @@ async fn prerender_writes_every_client_url_the_documents_import_map_names() {
 async fn prerender_writes_the_names_a_minified_client_is_loaded_by() {
   let out = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-host-prerender-min-{}-{}", std::process::id(), rand_suffix()));
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(production(localised_dir()).join("app.toml")).unwrap().services_over(transport).prerendered(&out).build().unwrap();
+  let host = Host::from(production(localised_dir()).join("fsr.common.toml")).unwrap().services_over(transport).prerendered(&out).build().unwrap();
   assert!(host.report().to_string().contains("modules, minified,"), "{}", host.report());
   host.prerender(&out).await.unwrap();
   let dir = out.join("static/js/fsr");
@@ -1905,7 +1935,7 @@ async fn prerender_writes_the_names_a_minified_client_is_loaded_by() {
 async fn prerender_writes_every_locale_and_the_edge_serves_each_from_its_own_directory() {
   let out = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-host-prerender-{}-{}", std::process::id(), rand_suffix()));
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(production(localised_dir()).join("app.toml"))
+  let host = Host::from(production(localised_dir()).join("fsr.common.toml"))
     .unwrap()
     .services_over(transport)
     .prerendered(&out)
@@ -1980,9 +2010,9 @@ async fn prerender_writes_every_locale_and_the_edge_serves_each_from_its_own_dir
 async fn a_prerendered_page_is_answered_from_what_the_host_holds_not_read_from_disk_per_request() {
   let out = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-host-prerender-held-{}-{}", std::process::id(), rand_suffix()));
   let transport = || Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(production(localised_dir()).join("app.toml")).unwrap().services_over(transport()).prerendered(&out).build().unwrap();
+  let host = Host::from(production(localised_dir()).join("fsr.common.toml")).unwrap().services_over(transport()).prerendered(&out).build().unwrap();
   host.prerender(&out).await.unwrap();
-  let booted = Host::from(production(localised_dir()).join("app.toml")).unwrap().services_over(transport()).prerendered(&out).build().unwrap();
+  let booted = Host::from(production(localised_dir()).join("fsr.common.toml")).unwrap().services_over(transport()).prerendered(&out).build().unwrap();
   std::fs::remove_file(out.join("index.html")).unwrap();
   std::fs::remove_file(out.join("fr_FR/index.html")).unwrap();
 
@@ -1999,11 +2029,11 @@ async fn a_prerendered_page_is_answered_from_what_the_host_holds_not_read_from_d
 fn a_bad_locales_section_refuses_to_start() {
   let dir = app_dir();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     "[app]\ndir = \".\"\n[session]\nkey = \"k\"\n[locales]\nsupported = [\"en\"]\ndefault = \"fr\"\n",
   )
   .unwrap();
-  let err = match Host::from(dir.join("app.toml")).unwrap().build() {
+  let err = match Host::from(dir.join("fsr.common.toml")).unwrap().build() {
     Ok(_) => panic!("a default outside the supported locales started"),
     Err(e) => e.to_string(),
   };
@@ -2038,7 +2068,7 @@ fn identified_dir(users: &str) -> PathBuf {
   std::fs::write(dir.join("clients/shop.openapi.json"), SHOP_OPENAPI).unwrap();
   std::fs::write(dir.join("auth.toml"), users).unwrap();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     r#"
 [app]
 dir = "."
@@ -2083,7 +2113,7 @@ password = "builder"
 
 fn identified() -> (Arc<Host>, Arc<Recording>) {
   let transport = Arc::new(Recording::over(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")]))));
-  let host = Host::from(identified_dir(USERS).join("app.toml"))
+  let host = Host::from(identified_dir(USERS).join("fsr.common.toml"))
     .unwrap()
     .services_over(transport.clone())
     .build()
@@ -2335,7 +2365,7 @@ async fn return_to_never_leaves_the_origin_and_the_routes_are_never_prefixed() {
 #[test]
 fn the_auth_section_and_the_users_file_are_checked() {
   let dir = identified_dir("");
-  let err = Host::from(dir.join("app.toml"))
+  let err = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .build()
     .err()
@@ -2345,13 +2375,13 @@ fn the_auth_section_and_the_users_file_are_checked() {
 
   let dir = identified_dir(USERS);
   std::fs::write(
-    dir.join("app.toml"),
-    std::fs::read_to_string(dir.join("app.toml"))
+    dir.join("fsr.common.toml"),
+    std::fs::read_to_string(dir.join("fsr.common.toml"))
       .unwrap()
       .replace("provider = \"file\"", "provider = \"carrier-pigeon\""),
   )
   .unwrap();
-  let err = Host::from(dir.join("app.toml"))
+  let err = Host::from(dir.join("fsr.common.toml"))
     .err()
     .expect("an unknown provider is an error")
     .to_string();
@@ -2360,10 +2390,10 @@ fn the_auth_section_and_the_users_file_are_checked() {
 
 fn formed_dir() -> PathBuf {
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml"))
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml"))
     .unwrap()
     .replace("ttl = \"10m\"", "ttl = \"10m\"\ncsrf = \"always\"");
-  std::fs::write(dir.join("app.toml"), toml).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
   dir
 }
 
@@ -2395,7 +2425,7 @@ fn formed() -> Arc<Host> {
 }
 
 fn formed_over(transport: Arc<dyn snapfire_fsr_service::Transport>) -> Arc<Host> {
-  let host = Host::from(formed_dir().join("app.toml"))
+  let host = Host::from(formed_dir().join("fsr.common.toml"))
     .unwrap()
     .services_over(transport)
     .action("remember", |ctx, input| async move {
@@ -2419,7 +2449,7 @@ fn formed_over(transport: Arc<dyn snapfire_fsr_service::Transport>) -> Arc<Host>
 #[tokio::test]
 async fn a_write_is_verified_by_where_the_browser_says_it_came_from() {
   let dir = server_with("trusted_origins = [\"https://pay.example\"]");
-  let host = Host::from(dir.join("app.toml"))
+  let host = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .services_over(Arc::new(MockTransport::new().returns("shop.list", Value::seq(Vec::new()))))
     .action("remember", |_ctx, input| async move { Ok(input) })
@@ -2499,7 +2529,7 @@ async fn a_form_posts_an_action_with_its_token_and_lands_back_on_the_referer() {
 #[tokio::test]
 async fn an_action_that_redirects_sends_a_form_there_and_tells_a_json_caller_where() {
   let host = Arc::new(
-    Host::from(formed_dir().join("app.toml"))
+    Host::from(formed_dir().join("fsr.common.toml"))
       .unwrap()
       .services_over(Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![]))))
       .action("away", |ctx, _input| async move {
@@ -2587,7 +2617,7 @@ fn mocked_dir(responses: &str, transport: &str) -> PathBuf {
   std::fs::write(dir.join("clients/shop.openapi.json"), SHOP_OPENAPI).unwrap();
   std::fs::write(dir.join("clients/shop.mock.json"), responses).unwrap();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     format!(
       r#"
 [app]
@@ -2613,7 +2643,7 @@ transport = "{transport}"
 
 #[tokio::test]
 async fn a_mock_client_answers_from_its_responses_file_and_reaches_nothing() {
-  let host = Host::from(mocked_dir(r#"{"list": ["socks", "hat"]}"#, "mock").join("app.toml"))
+  let host = Host::from(mocked_dir(r#"{"list": ["socks", "hat"]}"#, "mock").join("fsr.common.toml"))
     .unwrap()
     .build()
     .unwrap();
@@ -2647,7 +2677,7 @@ async fn a_mock_response_can_be_a_failure_and_the_transport_name_is_checked() {
       r#"{"list": {"$fail": {"kind": "unavailable", "message": "the shop is closed"}}}"#,
       "mock",
     )
-    .join("app.toml"),
+    .join("fsr.common.toml"),
   )
   .unwrap()
   .build()
@@ -2659,7 +2689,7 @@ async fn a_mock_response_can_be_a_failure_and_the_transport_name_is_checked() {
     "the failure reached the render: {html}"
   );
 
-  let error = Host::from(mocked_dir("{}", "smtp").join("app.toml"))
+  let error = Host::from(mocked_dir("{}", "smtp").join("fsr.common.toml"))
     .err()
     .expect("an unknown transport is refused")
     .to_string();
@@ -2783,7 +2813,7 @@ fn remote_dir() -> PathBuf {
   std::fs::write(dir.join("clients/shop.openapi.json"), SHOP_OPENAPI).unwrap();
   std::fs::write(dir.join("clients/identity.openapi.json"), IDENTITY_OPENAPI).unwrap();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     r#"
 [app]
 dir = "."
@@ -2820,7 +2850,7 @@ base_url = "http://127.0.0.1:1"
 #[tokio::test]
 async fn sessions_and_sign_in_live_behind_the_identity_client() {
   let identity = Arc::new(IdentityService::default());
-  let host = Host::from(remote_dir().join("app.toml"))
+  let host = Host::from(remote_dir().join("fsr.common.toml"))
     .unwrap()
     .services_over(identity.clone())
     .build()
@@ -2930,11 +2960,11 @@ async fn sessions_and_sign_in_live_behind_the_identity_client() {
 #[test]
 fn a_service_store_or_provider_needs_a_client_that_exists() {
   let dir = remote_dir();
-  let text = std::fs::read_to_string(dir.join("app.toml"))
+  let text = std::fs::read_to_string(dir.join("fsr.common.toml"))
     .unwrap()
     .replace("client = \"identity\"\n\n[auth]", "client = \"vault\"\n\n[auth]");
-  std::fs::write(dir.join("app.toml"), text).unwrap();
-  let error = Host::from(dir.join("app.toml"))
+  std::fs::write(dir.join("fsr.common.toml"), text).unwrap();
+  let error = Host::from(dir.join("fsr.common.toml"))
     .err()
     .expect("a client that is not declared is refused")
     .to_string();
@@ -2957,7 +2987,7 @@ fn cached_dir() -> PathBuf {
   write_plan(&dir, WHO_PLAN);
   std::fs::write(dir.join("clients/shop.openapi.json"), CACHED_OPENAPI).unwrap();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     r#"
 [app]
 dir = "."
@@ -2993,7 +3023,7 @@ async fn a_cached_method_answers_renders_from_memory_until_a_write_or_a_drop() {
       .returns("shop.list", Value::seq(vec![Value::str("socks")]))
       .returns("shop.add", Value::Null)),
   );
-  let host = Host::from(cached_dir().join("app.toml"))
+  let host = Host::from(cached_dir().join("fsr.common.toml"))
     .unwrap()
     .services_over(transport.clone())
     .build()
@@ -3029,12 +3059,12 @@ async fn a_cached_method_answers_renders_from_memory_until_a_write_or_a_drop() {
 #[test]
 fn without_cache_data_no_method_is_cached_whatever_the_contract_says() {
   let dir = cached_dir();
-  let text = std::fs::read_to_string(dir.join("app.toml"))
+  let text = std::fs::read_to_string(dir.join("fsr.common.toml"))
     .unwrap()
     .replace("[cache.data]\ncapacity = 50\n", "");
-  std::fs::write(dir.join("app.toml"), text).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), text).unwrap();
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("socks")])));
-  let host = Host::from(dir.join("app.toml"))
+  let host = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .services_over(transport.clone())
     .build()
@@ -3049,10 +3079,10 @@ async fn a_reload_swaps_the_tables_in_place_and_keeps_the_sessions() {
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
   let reload_from = dir.clone();
   let reload_with = transport.clone();
-  let host = Host::from(dir.join("app.toml"))
+  let host = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .services_over(transport.clone())
-    .reloader(move || Host::from(reload_from.join("app.toml")).map(|b| b.services_over(reload_with.clone())))
+    .reloader(move || Host::from(reload_from.join("fsr.common.toml")).map(|b| b.services_over(reload_with.clone())))
     .build()
     .unwrap();
 
@@ -3084,8 +3114,8 @@ async fn a_reload_swaps_the_tables_in_place_and_keeps_the_sessions() {
   );
 
   write_plan(&dir, &PLAN.replace("\"hi \"", "\"hey \""));
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), toml.replace("Test <app>", "Reloaded")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml.replace("Test <app>", "Reloaded")).unwrap();
   let response = host
     .handle(Request::post("/__fsr/reload").body(Bytes::new()).unwrap())
     .await;
@@ -3116,7 +3146,7 @@ async fn a_reload_swaps_the_tables_in_place_and_keeps_the_sessions() {
     .await;
   assert_eq!(body_of(response).await, "5", "the session outlived the reload");
 
-  std::fs::write(dir.join("app.toml"), toml.replace("ttl = \"10m\"", "ttl = \"11m\"")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml.replace("ttl = \"10m\"", "ttl = \"11m\"")).unwrap();
   let refused = host.reload().unwrap_err().to_string();
   assert!(
     refused.contains("`session`") && refused.contains("restart"),
@@ -3152,7 +3182,7 @@ fn the_inferred_entry_is_a_url_under_the_route_however_the_public_path_is_writte
     )
     .unwrap();
     std::fs::write(
-      dir.join("app.toml"),
+      dir.join("fsr.common.toml"),
       "[app]\ndir = \".\"\n[server]\nlisten = \"127.0.0.1:0\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n",
     )
     .unwrap();
@@ -3178,7 +3208,7 @@ fn a_bundle_carrying_a_server_module_refuses_to_start() {
   std::fs::create_dir_all(dir.join("dist")).unwrap();
   let build = |facts: &str| {
     std::fs::write(dir.join("dist/.snapfire-build.json"), facts).unwrap();
-    Host::from(dir.join("app.toml"))
+    Host::from(dir.join("fsr.common.toml"))
       .and_then(|b| b.build())
       .map(|_| ())
       .map_err(|e| e.to_string())
@@ -3214,9 +3244,9 @@ fn site_dir() -> PathBuf {
   std::fs::write(dir.join("styles/site.css"), "body{}").unwrap();
   std::fs::create_dir_all(dir.join("vendor/react")).unwrap();
   std::fs::write(dir.join("vendor/react/react.js"), "react").unwrap();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     toml + "\n[site]\nname = \"shop\"\nat = \"/shop\"\n",
   )
   .unwrap();
@@ -3227,7 +3257,7 @@ fn site_dir() -> PathBuf {
 async fn a_site_serves_standalone_under_its_prefix_with_its_ids_prefixed() {
   let dir = site_dir();
   let transport = Arc::new(Recording::over(MockTransport::new().returns("shop:shop.list", Value::seq(vec![Value::str("a")]))));
-  let host = Host::from(dir.join("app.toml"))
+  let host = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .services_over(transport.clone())
     .build()
@@ -3282,15 +3312,15 @@ fn site_over_shell() -> PathBuf {
   std::fs::write(dir.join("shell/app/generated/shell.json"), r#"{"version":1,"store":{},"imports":{},"frameworks":{}}"#).unwrap();
   std::fs::create_dir_all(dir.join("shell/app/vendor/react")).unwrap();
   std::fs::write(dir.join("shell/app/vendor/react/react.bundle.mjs"), "shell react").unwrap();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), toml + "shell = \"shell/app/generated/shell.json\"\n").unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml + "shell = \"shell/app/generated/shell.json\"\n").unwrap();
   dir
 }
 
 #[tokio::test]
 async fn a_site_running_alone_serves_the_shell_vendor_tree() {
   let dir = site_over_shell();
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(Arc::new(MockTransport::new())).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(Arc::new(MockTransport::new())).build().unwrap();
   let report = host.report().to_string();
   assert!(report.contains("static /static/js/vendor from the shell's vendor/"), "{report}");
 
@@ -3312,12 +3342,12 @@ async fn a_mounted_site_never_carries_the_shell_vendor_tree() {
 #[test]
 fn a_bad_site_section_refuses_to_start() {
   let dir = site_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), toml.replace("at = \"/shop\"", "at = \"shop/\"")).unwrap();
-  let e = Host::from(dir.join("app.toml")).map(|_| ()).unwrap_err().to_string();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml.replace("at = \"/shop\"", "at = \"shop/\"")).unwrap();
+  let e = Host::from(dir.join("fsr.common.toml")).map(|_| ()).unwrap_err().to_string();
   assert!(e.contains("site.at"), "{e}");
-  std::fs::write(dir.join("app.toml"), toml.replace("name = \"shop\"", "name = \"Shop\"")).unwrap();
-  let e = Host::from(dir.join("app.toml")).map(|_| ()).unwrap_err().to_string();
+  std::fs::write(dir.join("fsr.common.toml"), toml.replace("name = \"shop\"", "name = \"Shop\"")).unwrap();
+  let e = Host::from(dir.join("fsr.common.toml")).map(|_| ()).unwrap_err().to_string();
   assert!(e.contains("site.name"), "{e}");
 }
 
@@ -3355,7 +3385,7 @@ fn shell_with(site: &std::path::Path) -> Arc<Host> {
       .returns("shop:shop.list", Value::seq(vec![Value::str("b")])),
   );
   let mount = snapfire_fsr_host::Mount::new("shop", "dev", "deadbeef", false, snapfire_fsr_host::Loader::at(site).load().unwrap());
-  let host = Host::from(shell_dir().join("app.toml"))
+  let host = Host::from(shell_dir().join("fsr.common.toml"))
     .unwrap()
     .services_over(transport)
     .middleware(|ctx, input| async move {
@@ -3380,9 +3410,9 @@ async fn a_mounted_site_serves_under_the_shells_root_layout_with_its_own_middlew
   let mut plan = read_plan(&site);
   plan.middleware = Some(body(SITE_MIDDLEWARE));
   write_manifest(&site, &plan);
-  let toml = std::fs::read_to_string(site.join("app.toml")).unwrap();
+  let toml = std::fs::read_to_string(site.join("fsr.common.toml")).unwrap();
   std::fs::write(
-    site.join("app.toml"),
+    site.join("fsr.common.toml"),
     toml.replace(
       "entry = \"/static/app.js\"",
       "entry = \"/shop/static/js/app/src/main.js\"",
@@ -3522,7 +3552,7 @@ async fn a_mounted_sites_middleware_reads_the_constants_its_plan_declares() {
 fn a_mount_is_refused_when_its_name_differs_it_carries_engine_rows_or_the_shell_is_a_site() {
   let site = site_dir();
   let mount = snapfire_fsr_host::Mount::new("billing", "dev", "-", false, snapfire_fsr_host::Loader::at(&site).load().unwrap());
-  let e = Host::from(app_dir().join("app.toml"))
+  let e = Host::from(app_dir().join("fsr.common.toml"))
     .unwrap()
     .mount(mount)
     .build()
@@ -3536,7 +3566,7 @@ fn a_mount_is_refused_when_its_name_differs_it_carries_engine_rows_or_the_shell_
   plan.sources[0].export = Some("load".to_owned());
   write_manifest(&site, &plan);
   let mount = snapfire_fsr_host::Mount::new("shop", "dev", "-", false, snapfire_fsr_host::Loader::at(&site).load().unwrap());
-  let e = Host::from(app_dir().join("app.toml"))
+  let e = Host::from(app_dir().join("fsr.common.toml"))
     .unwrap()
     .mount(mount)
     .build()
@@ -3546,13 +3576,13 @@ fn a_mount_is_refused_when_its_name_differs_it_carries_engine_rows_or_the_shell_
   assert!(e.contains("engine-owned rows shop:index"), "{e}");
 
   let shell = app_dir();
-  let toml = std::fs::read_to_string(shell.join("app.toml")).unwrap();
+  let toml = std::fs::read_to_string(shell.join("fsr.common.toml")).unwrap();
   std::fs::write(
-    shell.join("app.toml"),
+    shell.join("fsr.common.toml"),
     toml + "\n[sites]\nroot = \"sites\"\n[sites.shop]\nartifact = \"shop@1\"\n[site]\nname = \"x\"\nat = \"/x\"\n",
   )
   .unwrap();
-  let e = Host::from(shell.join("app.toml")).map(|_| ()).unwrap_err().to_string();
+  let e = Host::from(shell.join("fsr.common.toml")).map(|_| ()).unwrap_err().to_string();
   assert!(e.contains("cannot mount sites"), "{e}");
 }
 
@@ -3568,7 +3598,7 @@ const FILES_PLAN: &str = r#"(plan 2)
 (source secret
   lowered
   (module routes/secret/page.loader.ts)
-  (body (ret (obj (text (ext file read "app.toml"))))))
+  (body (ret (obj (text (ext file read "fsr.common.toml"))))))
 "#;
 
 #[tokio::test]
@@ -3577,7 +3607,7 @@ async fn a_loader_reads_a_file_under_the_configured_roots_relative_to_the_app_an
   write_plan(&dir, FILES_PLAN);
   std::fs::create_dir_all(dir.join("content")).unwrap();
   std::fs::write(dir.join("content/a.md"), "# From the content root").unwrap();
-  let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
   let read = host.render_to_string("/", RenderMode::Payload, SessionCell::default()).await.unwrap();
   assert!(read.contains("# From the content root"), "{read}");
   let refused = host.render_to_string("/secret", RenderMode::Html, SessionCell::default()).await.unwrap();
@@ -3586,7 +3616,7 @@ async fn a_loader_reads_a_file_under_the_configured_roots_relative_to_the_app_an
 
   let unconfigured = app_dir();
   write_plan(&unconfigured, FILES_PLAN);
-  let host = Host::from(unconfigured.join("app.toml")).unwrap().build().unwrap();
+  let host = Host::from(unconfigured.join("fsr.common.toml")).unwrap().build().unwrap();
   let refused = host.render_to_string("/", RenderMode::Html, SessionCell::default()).await.unwrap();
   assert!(refused.contains("no `[files] roots`"), "{refused}");
 }
@@ -3604,7 +3634,7 @@ const EXT_PLAN: &str = r#"(plan 2)
 async fn a_registered_native_pair_answers_a_lowered_body_and_an_unregistered_one_refuses_to_build() {
   let dir = app_dir();
   write_plan(&dir, EXT_PLAN);
-  let err = Host::from(dir.join("app.toml"))
+  let err = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .build()
     .err()
@@ -3615,7 +3645,7 @@ async fn a_registered_native_pair_answers_a_lowered_body_and_an_unregistered_one
     "{err}"
   );
 
-  let host = Host::from(dir.join("app.toml"))
+  let host = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .extension("fmt.pretty", snapfire_fsr_ir::Reach::Render, |ambient, args| {
       Ok(Value::str(format!("{}:{}", ambient.bcp47(), args.len())))
@@ -3651,14 +3681,14 @@ async fn a_keyed_title_and_template_read_the_catalog_of_the_request_locale() {
   std::fs::create_dir_all(dir.join("locales")).unwrap();
   std::fs::write(dir.join("locales/en.toml"), "[document]\ntitle = \"Shop\"\ntemplate = \"{page} · {title}\"\n").unwrap();
   std::fs::write(dir.join("locales/fr.toml"), "[document]\ntitle = \"Boutique\"\ntemplate = \"{title} : {page}\"\n").unwrap();
-  let toml = std::fs::read_to_string(dir.join("app.toml"))
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml"))
     .unwrap()
     .replace(
       "title = \"Test <app>\"",
       "title = { key = \"document.title\", default = \"Test <app>\" }\ntitle_template = { key = \"document.template\", default = \"{page} - {title}\" }",
     )
     .replace("[session]", "[locales]\nsupported = [\"en\", \"fr\", \"de\"]\ndefault = \"en\"\n\n[session]");
-  std::fs::write(dir.join("app.toml"), toml).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
   write_plan(
     &dir,
     r#"(plan 2)
@@ -3681,7 +3711,7 @@ async fn a_keyed_title_and_template_read_the_catalog_of_the_request_locale() {
   (meta (ret (obj (title "Sign in") (absolute #t)))))
 "#,
   );
-  let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
   let render = |path: &'static str| async { host.render_to_string(path, RenderMode::Html, SessionCell::default()).await.unwrap() };
   assert!(render("/").await.contains("<title>Shop</title>"), "the key under the default locale");
   assert!(render("/fr/").await.contains("<title>Boutique</title>"), "the key under the request's locale");
@@ -3695,7 +3725,7 @@ async fn a_keyed_title_and_template_read_the_catalog_of_the_request_locale() {
 
   std::fs::remove_file(dir.join("locales/en.toml")).unwrap();
   std::fs::remove_file(dir.join("locales/fr.toml")).unwrap();
-  let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
   let html = host.render_to_string("/named", RenderMode::Html, SessionCell::default()).await.unwrap();
   assert!(html.contains("<title>Nozzle - Test &lt;app&gt;</title>"), "without catalogs both keys fall back to their literals: {html}");
 }
@@ -3724,7 +3754,7 @@ async fn catalogs_under_locales_reach_the_document_the_payload_and_t() {
         (n (ext i18n t "items" (obj (count 2.0))))))))
 "#,
   );
-  let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
   assert_eq!(host.report().catalogs, vec![("en".to_owned(), 4)]);
   assert!(
     host.report().to_string().contains("catalogs  en 4 keys"),
@@ -3782,7 +3812,7 @@ async fn catalogs_under_locales_reach_the_document_the_payload_and_t() {
 
 #[test]
 fn a_host_lists_its_route_patterns_for_whoever_files_reports_by_route() {
-  let host = Host::from(production(identified_dir(USERS)).join("app.toml")).unwrap().build().unwrap();
+  let host = Host::from(production(identified_dir(USERS)).join("fsr.common.toml")).unwrap().build().unwrap();
   let mut patterns = host.route_patterns();
   patterns.sort();
   assert_eq!(patterns, vec!["/".to_owned(), "/login".to_owned(), "/who".to_owned()]);
@@ -3792,7 +3822,7 @@ fn a_host_lists_its_route_patterns_for_whoever_files_reports_by_route() {
 async fn a_route_reading_only_the_identity_prerenders_for_anonymous_visitors_and_renders_live_for_a_signed_in_one() {
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
   let out = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-host-prerender-{}-{}", std::process::id(), rand_suffix()));
-  let host = Host::from(production(identified_dir(USERS)).join("app.toml"))
+  let host = Host::from(production(identified_dir(USERS)).join("fsr.common.toml"))
     .unwrap()
     .services_over(transport)
     .prerendered(&out)
@@ -3886,11 +3916,11 @@ mod tls {
     let dir = production(app_dir());
     std::fs::create_dir_all(dir.join("certs")).unwrap();
     put(&dir, pair);
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap().replace(
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap().replace(
       "listen = \"127.0.0.1:0\"",
       &format!("listen = \"127.0.0.1:0\"\nhttp2 = true\n\n[server.tls]\ndir = \"certs\"\nreload = \"{reload}\""),
     );
-    std::fs::write(dir.join("app.toml"), toml).unwrap();
+    std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
     dir
   }
 
@@ -3902,7 +3932,7 @@ mod tls {
   fn served(dir: &std::path::Path) -> Arc<Host> {
     let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
     Arc::new(
-      Host::from(dir.join("app.toml"))
+      Host::from(dir.join("fsr.common.toml"))
         .unwrap()
         .services_over(transport)
         .build()
@@ -4031,7 +4061,7 @@ mod tls {
   async fn a_certificate_that_is_not_there_is_a_configuration_error() {
     let dir = app_with_tls("a", "hup");
     std::fs::remove_file(dir.join("certs/cert.pem")).unwrap();
-    let error = match Host::from(dir.join("app.toml")).unwrap().build() {
+    let error = match Host::from(dir.join("fsr.common.toml")).unwrap().build() {
       Ok(_) => panic!("the build should have refused it"),
       Err(e) => e.to_string(),
     };
@@ -4041,7 +4071,7 @@ mod tls {
   #[tokio::test]
   async fn the_reload_signal_is_checked() {
     let dir = app_with_tls("a", "sigterm");
-    let error = match Host::from(dir.join("app.toml")).unwrap().build() {
+    let error = match Host::from(dir.join("fsr.common.toml")).unwrap().build() {
       Ok(_) => panic!("the build should have refused it"),
       Err(e) => e.to_string(),
     };
@@ -4112,7 +4142,7 @@ async fn live_needs_topics_and_publishing_to_nobody_costs_nothing() {
 #[tokio::test]
 async fn a_topic_rule_decides_who_may_follow_what() {
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(app_dir().join("app.toml"))
+  let host = Host::from(app_dir().join("fsr.common.toml"))
     .unwrap()
     .services_over(transport)
     .topics(|topic, session, identity| match topic.strip_prefix("room/") {
@@ -4174,7 +4204,7 @@ async fn a_socket_opens_through_the_actix_binding() {
   let saw_left = left.clone();
   let dir = app_dir();
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(dir.join("app.toml"))
+  let host = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .services_over(transport)
     .socket(move |who, on| match on {
@@ -4246,7 +4276,7 @@ async fn a_socket_is_refused_without_a_handler_a_topic_or_the_rule_s_blessing() 
   assert_eq!(response.status(), StatusCode::NOT_FOUND, "no handler, no socket");
 
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(app_dir().join("app.toml"))
+  let host = Host::from(app_dir().join("fsr.common.toml"))
     .unwrap()
     .services_over(transport)
     .topics(|topic, _, _| topic == "wave/1")
@@ -4295,7 +4325,7 @@ async fn a_pipe_is_a_socket_in_the_registry_carried_by_whoever_holds_it() {
   let left = Arc::new(AtomicBool::new(false));
   let saw_left = left.clone();
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(app_dir().join("app.toml"))
+  let host = Host::from(app_dir().join("fsr.common.toml"))
     .unwrap()
     .services_over(transport)
     .topics(|topic, _, _| topic == "wave/1")
@@ -4341,7 +4371,7 @@ fn stalling_host(left: Arc<parking_lot::Mutex<Vec<u64>>>) -> Arc<Host> {
   use snapfire_fsr_host::socket::{On, Reply};
 
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(app_dir().join("app.toml"))
+  let host = Host::from(app_dir().join("fsr.common.toml"))
     .unwrap()
     .services_over(transport)
     .socket(move |who, on| {
@@ -4509,18 +4539,18 @@ async fn an_application_with_no_document_section_still_renders_a_document() {
   // fallback to `Default` drops: the empty module then matches no evaluator
   // and the document shell never runs, so the response is a bare fragment.
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   let stripped: String = toml
     .lines()
     .filter(|line| !line.starts_with("[document]") && !line.starts_with("title =") && !line.starts_with("entry ="))
     .collect::<Vec<_>>()
     .join("\n");
-  std::fs::write(dir.join("app.toml"), stripped).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), stripped).unwrap();
 
-  let config = snapfire_fsr_host::config::Config::load(&dir.join("app.toml")).unwrap();
+  let config = snapfire_fsr_host::config::Config::load(&dir.join("fsr.common.toml")).unwrap();
   assert_eq!(config.document.shell, "shell#document");
 
-  let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
   let html = host
     .render_to_string("/", RenderMode::Html, SessionCell::default())
     .await
@@ -4556,7 +4586,7 @@ async fn a_warmed_load_answers_a_route_the_layout_keeps_dynamic() {
   assert!(warmed.get("console.layout").is_none(), "{warmed}");
 
   let moved = Arc::new(Recording::over(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("moved on")]))));
-  let warm = Host::from(production(app_dir()).join("app.toml"))
+  let warm = Host::from(production(app_dir()).join("fsr.common.toml"))
     .unwrap()
     .services_over(moved.clone())
     .prerendered(&out)
@@ -4610,7 +4640,7 @@ async fn a_source_reading_the_request_is_never_warmed() {
   );
 
   let moved = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("moved on")])));
-  let warm = Host::from(app_dir().join("app.toml"))
+  let warm = Host::from(app_dir().join("fsr.common.toml"))
     .unwrap()
     .services_over(moved)
     .prerendered(&out)
@@ -4628,7 +4658,7 @@ async fn a_source_reading_the_request_is_never_warmed() {
 async fn a_second_warm_pass_writes_documents_from_the_loads_it_just_took() {
   let app = production(app_dir());
   let out = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-host-warm-{}-{}", std::process::id(), rand_suffix()));
-  let first = Host::from(app.join("app.toml"))
+  let first = Host::from(app.join("fsr.common.toml"))
     .unwrap()
     .services_over(Arc::new(
       MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("first")])),
@@ -4639,7 +4669,7 @@ async fn a_second_warm_pass_writes_documents_from_the_loads_it_just_took() {
   first.prerender(&out).await.unwrap();
   assert!(first.prerendered("/", RenderMode::Html).unwrap().contains("first"));
 
-  let second = Host::from(app.join("app.toml"))
+  let second = Host::from(app.join("fsr.common.toml"))
     .unwrap()
     .services_over(Arc::new(
       MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("second")])),
@@ -4660,7 +4690,7 @@ async fn a_second_warm_pass_writes_documents_from_the_loads_it_just_took() {
 #[tokio::test]
 async fn a_source_reading_the_identity_is_warmed_for_anonymous_visitors_alone() {
   let out = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-host-warm-{}-{}", std::process::id(), rand_suffix()));
-  let host = Host::from(identified_dir(USERS).join("app.toml"))
+  let host = Host::from(identified_dir(USERS).join("fsr.common.toml"))
     .unwrap()
     .services_over(Arc::new(
       MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])),
@@ -4687,16 +4717,16 @@ fn host_reading_host(listed: &[&str]) -> Arc<Host> {
   write_plan(&dir, &PLAN.replace("(here (path))", "(here (host))"));
   if !listed.is_empty() {
     let quoted: Vec<String> = listed.iter().map(|h| format!("\"{h}\"")).collect();
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap().replace(
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap().replace(
       "listen = \"127.0.0.1:0\"",
       &format!("listen = \"127.0.0.1:0\"\nhosts = [{}]", quoted.join(", ")),
     );
-    std::fs::write(dir.join("app.toml"), toml).unwrap();
+    std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
   }
   let transport =
     Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a"), Value::str("b")])));
   Arc::new(
-    Host::from(dir.join("app.toml"))
+    Host::from(dir.join("fsr.common.toml"))
       .unwrap()
       .services_over(transport)
       .build()
@@ -4760,9 +4790,9 @@ async fn a_source_reading_the_host_is_neither_memoized_nor_prerendered() {
 fn host_with_origin(origin: Option<&str>) -> Arc<Host> {
   let dir = app_dir();
   if let Some(origin) = origin {
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
     let toml = toml.replace("title = \"Test <app>\"", &format!("title = \"Test <app>\"\norigin = \"{origin}\""));
-    std::fs::write(dir.join("app.toml"), toml).unwrap();
+    std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
   }
   let mut plan = snapfire_fsr_plan::Manifest::from_text(PLAN).unwrap();
   let link = |attrs: &[(&str, &str)]| {
@@ -4780,7 +4810,7 @@ fn host_with_origin(origin: Option<&str>) -> Arc<Host> {
   let transport =
     Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a"), Value::str("b")])));
   Arc::new(
-    Host::from(dir.join("app.toml"))
+    Host::from(dir.join("fsr.common.toml"))
       .unwrap()
       .services_over(transport)
       .build()
@@ -4834,11 +4864,11 @@ fn an_origin_that_is_not_a_scheme_and_a_host_refuses_to_start() {
     ("https://example.com/", "carries a path"),
   ] {
     let dir = app_dir();
-    let toml = std::fs::read_to_string(dir.join("app.toml"))
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml"))
       .unwrap()
       .replace("title = \"Test <app>\"", &format!("title = \"Test <app>\"\norigin = \"{written}\""));
-    std::fs::write(dir.join("app.toml"), toml).unwrap();
-    let err = match Host::from(dir.join("app.toml")).unwrap().build() {
+    std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
+    let err = match Host::from(dir.join("fsr.common.toml")).unwrap().build() {
       Ok(_) => panic!("`{written}` must be refused"),
       Err(e) => e,
     };
@@ -4852,13 +4882,13 @@ fn an_origin_that_is_not_a_scheme_and_a_host_refuses_to_start() {
 #[tokio::test]
 async fn the_locale_canonical_is_absolute_once_an_origin_is_configured() {
   let dir = localised_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml"))
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml"))
     .unwrap()
     .replace("title = \"Test <app>\"", "title = \"Test <app>\"\norigin = \"https://example.com\"");
-  std::fs::write(dir.join("app.toml"), toml).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
   let transport =
     Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a"), Value::str("b")])));
-  let host = Host::from(dir.join("app.toml"))
+  let host = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .services_over(transport)
     .build()
@@ -4874,19 +4904,19 @@ async fn the_locale_canonical_is_absolute_once_an_origin_is_configured() {
   );
 }
 
-/// `app_dir()` with `extra` appended to its `app.toml`.
+/// `app_dir()` with `extra` appended to its `fsr.common.toml`.
 fn app_dir_with(extra: &str) -> PathBuf {
   let dir = app_dir();
-  let mut toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let mut toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   toml.push_str(extra);
-  std::fs::write(dir.join("app.toml"), toml).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
   dir
 }
 
 /// `dir` with `server.dev` off, as a deployment boots it: only then does the
 /// host answer from its prerender directory unasked.
 fn production(dir: PathBuf) -> PathBuf {
-  let file = dir.join("app.toml");
+  let file = dir.join("fsr.common.toml");
   let text = std::fs::read_to_string(&file).unwrap();
   let text = if text.contains("[server]\n") { text.replacen("[server]\n", "[server]\ndev = false\n", 1) } else { format!("{text}\n[server]\ndev = false\n") };
   std::fs::write(&file, text).unwrap();
@@ -4895,7 +4925,7 @@ fn production(dir: PathBuf) -> PathBuf {
 
 fn host_at(dir: &std::path::Path) -> Result<Host, snapfire_fsr_host::HostError> {
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a"), Value::str("b")])));
-  Host::from(dir.join("app.toml"))?.services_over(transport).build()
+  Host::from(dir.join("fsr.common.toml"))?.services_over(transport).build()
 }
 
 #[tokio::test]
@@ -4976,7 +5006,7 @@ async fn a_site_alone_answers_the_root_favicon_from_under_its_prefix() {
   std::fs::create_dir_all(dir.join("icons")).unwrap();
   std::fs::write(dir.join("icons/favicon.ico"), b"shop").unwrap();
   let transport = Arc::new(MockTransport::new());
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(transport).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport).build().unwrap();
   assert!(host.report().to_string().contains("/favicon.ico from /shop/static/icons/favicon.ico"), "{}", host.report());
   let response = host.handle(Request::get("/favicon.ico").body(Bytes::new()).unwrap()).await;
   assert_eq!(response.status(), StatusCode::OK);
@@ -5006,8 +5036,8 @@ async fn an_app_with_icons_links_no_empty_one() {
 #[tokio::test]
 async fn empty_icon_false_turns_the_empty_icon_off() {
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), toml.replace("title = \"Test <app>\"", "title = \"Test <app>\"\nempty_icon = false")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml.replace("title = \"Test <app>\"", "title = \"Test <app>\"\nempty_icon = false")).unwrap();
   let host = host_at(&dir).unwrap();
   let html = host.render_to_string("/", RenderMode::Html, SessionCell::default()).await.unwrap();
   assert!(!html.contains("data:,"), "{html}");
@@ -5122,7 +5152,7 @@ fn shelved() -> Arc<Host> {
   write_plan(&dir, SHELF_PLAN);
   let transport =
     Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("drill"), Value::str("saw")])));
-  let host = Host::from(dir.join("app.toml"))
+  let host = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .services_over(transport)
     .build()
@@ -5137,9 +5167,9 @@ async fn a_streamed_documents_scripts_are_all_hashed_into_the_policy() {
   use sha2::Digest;
   let dir = app_dir();
   write_plan(&dir, SHELF_PLAN);
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[document.csp]\ndefault-src = [\"'self'\"]\n")).unwrap();
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("drill")])))).build().unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[document.csp]\ndefault-src = [\"'self'\"]\n")).unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("drill")])))).build().unwrap();
   let response = host.handle(Request::get("/shelf").body(Bytes::new()).unwrap()).await;
   let policy = response.headers().get("content-security-policy").and_then(|v| v.to_str().ok()).expect("a policy").to_owned();
   let html = body_of(response).await;
@@ -5249,7 +5279,7 @@ async fn the_middleware_sees_a_payload_asked_for_with_an_empty_value() {
   let dir = app_dir();
   write_plan(&dir, SHELF_PLAN);
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("drill")])));
-  let host = Host::from(dir.join("app.toml"))
+  let host = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .services_over(transport)
     .middleware(|ctx, input| async move {
@@ -5772,7 +5802,7 @@ fn blog_dir() -> PathBuf {
 #[tokio::test]
 async fn a_route_with_paths_is_prerendered_once_per_set_per_locale() {
   let out = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-host-prerender-{}-{}", std::process::id(), rand_suffix()));
-  let host = Host::from(production(blog_dir()).join("app.toml")).unwrap().prerendered(&out).build().unwrap();
+  let host = Host::from(production(blog_dir()).join("fsr.common.toml")).unwrap().prerendered(&out).build().unwrap();
   assert_eq!(host.prerenderable(), vec!["/blog".to_owned(), "/blog/{slug}".to_owned()], "{}", host.report());
   assert_eq!(host.prerenderable_anonymous(), vec!["/me/{slug}".to_owned()]);
   assert!(host.report().to_string().contains("/blog/{slug}") && host.report().to_string().contains("per paths"), "{}", host.report());
@@ -5801,7 +5831,7 @@ async fn a_route_with_paths_is_prerendered_once_per_set_per_locale() {
 #[tokio::test]
 async fn an_identified_visitor_on_an_expanded_anonymous_route_renders_live() {
   let out = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-host-prerender-{}-{}", std::process::id(), rand_suffix()));
-  let host = Host::from(production(blog_dir()).join("app.toml")).unwrap().prerendered(&out).build().unwrap();
+  let host = Host::from(production(blog_dir()).join("fsr.common.toml")).unwrap().prerendered(&out).build().unwrap();
   host.prerender(&out).await.unwrap();
   let host = Arc::new(host);
 
@@ -5834,7 +5864,7 @@ async fn an_identified_visitor_on_an_expanded_anonymous_route_renders_live() {
 async fn a_set_dropped_from_paths_leaves_no_file_behind() {
   let out = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-host-prerender-{}-{}", std::process::id(), rand_suffix()));
   let dir = blog_dir();
-  let host = Host::from(dir.join("app.toml")).unwrap().prerendered(&out).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().prerendered(&out).build().unwrap();
   host.prerender(&out).await.unwrap();
   assert!(out.join("blog/world/index.html").is_file());
   std::fs::write(out.join("blog/keep.txt"), "mine").unwrap();
@@ -5842,7 +5872,7 @@ async fn a_set_dropped_from_paths_leaves_no_file_behind() {
   let mut plan = snapfire_fsr_plan::Manifest::from_text(BLOG_PLAN).unwrap();
   plan.sources[1].paths = Some(body(r#"(ret (arr (: (obj (slug "hello")))))"#));
   write_manifest(&dir, &plan);
-  let host = Host::from(dir.join("app.toml")).unwrap().prerendered(&out).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().prerendered(&out).build().unwrap();
   host.prerender(&out).await.unwrap();
   assert!(out.join("blog/hello/index.html").is_file());
   assert!(!out.join("blog/world").exists(), "the dropped set's directory is gone");
@@ -5882,7 +5912,7 @@ async fn a_build_renders_a_fixed_page_under_a_session_reading_layout_and_a_boot_
   let out = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-host-prerender-{}-{}", std::process::id(), rand_suffix()));
   let dir = production(identified_dir(USERS));
   write_plan(&dir, CONSOLE_PLAN);
-  let host = Host::from(dir.join("app.toml")).unwrap().prerendered(&out).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().prerendered(&out).build().unwrap();
   assert!(host.prerenderable().is_empty(), "the layout reads the session: {}", host.report());
   let report = host.report().to_string();
   assert!(report.contains("render    /help") && report.contains("routes/help/page.tsx#default not rendered"), "{report}");
@@ -5893,7 +5923,7 @@ async fn a_build_renders_a_fixed_page_under_a_session_reading_layout_and_a_boot_
   assert!(renders.contains("routes/help/page.tsx#default|") && renders.contains("ident=-|csrf=-|"), "keyed for everyone: {renders}");
 
   std::fs::write(out.join(snapfire_fsr_host::RENDERS_FILE), renders.replace("<h1>Help</h1>", "<h1>Help from the build</h1>")).unwrap();
-  let host = Host::from(dir.join("app.toml")).unwrap().prerendered(&out).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().prerendered(&out).build().unwrap();
   assert_eq!(host.report().rendered, 2, "one entry per locale: {}", host.report());
   let response = host.handle(Request::get("/help").body(Bytes::new()).unwrap()).await;
   assert!(response.headers().get("x-sf-prerendered").is_none(), "the document is rendered live");
@@ -5904,12 +5934,12 @@ async fn a_build_renders_a_fixed_page_under_a_session_reading_layout_and_a_boot_
   let snapfire_fsr_ir::Tmpl::Element { tag, .. } = &mut plan.components[1].body.render else { panic!("the page renders an element") };
   *tag = "h2".to_owned();
   write_manifest(&dir, &plan);
-  let host = Host::from(dir.join("app.toml")).unwrap().prerendered(&out).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().prerendered(&out).build().unwrap();
   assert_eq!(host.report().rendered, 0, "another build's renders are not read: {}", host.report());
   let html = body_of(host.handle(Request::get("/help").body(Bytes::new()).unwrap()).await).await;
   assert!(html.contains("<h2>Help</h2>"), "the changed plan renders live: {html}");
 
-  let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
   let html = body_of(host.handle(Request::get("/help").body(Bytes::new()).unwrap()).await).await;
   assert!(html.contains("<h2>Help</h2>"), "without the directory the page renders live: {html}");
   let _ = std::fs::remove_dir_all(&out);
@@ -5934,14 +5964,14 @@ async fn a_template_route_is_rendered_by_the_stock_host_from_the_file_under_the_
   std::fs::write(dir.join("templates/nav.tera"), "<nav>{{ title }}</nav>").unwrap();
   std::fs::write(dir.join("routes/board/page.tera"), "{% include \"templates/nav.tera\" %}<h1>{{ title }}</h1><ul>{% for item in items %}<li>{{ item }}</li>{% endfor %}</ul>").unwrap();
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a"), Value::str("b")])));
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(transport).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport).build().unwrap();
   let response = host.handle(Request::get("/board").body(Bytes::new()).unwrap()).await;
   assert_eq!(response.status(), StatusCode::OK);
   let html = body_of(response).await;
   assert!(html.contains("<nav>Board</nav><h1>Board</h1><ul><li>a</li><li>b</li></ul>"), "the loader's object is the template's context and a partial resolves by its path: {html}");
 
   std::fs::remove_file(dir.join("routes/board/page.tera")).unwrap();
-  let err = Host::from(dir.join("app.toml")).unwrap().build().err().expect("refused");
+  let err = Host::from(dir.join("fsr.common.toml")).unwrap().build().err().expect("refused");
   assert!(matches!(err, snapfire_fsr_host::HostError::TemplateMissing(ref m) if m == "routes/board/page.tera#default"), "{err}");
 }
 
@@ -5950,7 +5980,7 @@ async fn a_template_route_is_rendered_by_the_stock_host_from_the_file_under_the_
 async fn a_plan_naming_a_template_is_refused_without_the_feature() {
   let dir = app_dir();
   write_plan(&dir, BOARD_PLAN);
-  let err = Host::from(dir.join("app.toml")).unwrap().build().err().expect("refused");
+  let err = Host::from(dir.join("fsr.common.toml")).unwrap().build().err().expect("refused");
   assert!(matches!(err, snapfire_fsr_host::HostError::Uncovered(ref m) if m == "routes/board/page.tera#default"), "{err}");
 }
 
@@ -5983,7 +6013,7 @@ mod rust_service {
   #[test]
   fn a_rust_service_agreeing_with_the_contracts_directory_serves_under_its_name() {
     let dir = super::app_dir();
-    let host = Host::from(dir.join("app.toml")).unwrap().service(Arc::new(Shop)).build().unwrap();
+    let host = Host::from(dir.join("fsr.common.toml")).unwrap().service(Arc::new(Shop)).build().unwrap();
     let report = host.report().to_string();
     assert!(report.contains("services  shop                   rust        host::rust_service::Shop"), "{report}");
     let handle = host.services().bind_anonymous();
@@ -6000,7 +6030,7 @@ mod rust_service {
       r#"{ "services": { "wrong_shop": { "methods": { "list": { "params": [], "returns": { "list": "str" } } } } } }"#,
     )
     .unwrap();
-    let err = match Host::from(dir.join("app.toml")).unwrap().service(Arc::new(WrongShop)).build() {
+    let err = match Host::from(dir.join("fsr.common.toml")).unwrap().service(Arc::new(WrongShop)).build() {
       Ok(_) => panic!("a differing contract boots"),
       Err(e) => e,
     };
@@ -6024,10 +6054,10 @@ mod csrf_schemes {
 
   fn formed_with(scheme_lines: &str) -> Arc<Host> {
     let dir = formed_dir();
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap().replace("csrf = \"always\"", &format!("csrf = \"always\"\n{scheme_lines}"));
-    std::fs::write(dir.join("app.toml"), toml).unwrap();
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap().replace("csrf = \"always\"", &format!("csrf = \"always\"\n{scheme_lines}"));
+    std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
     let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-    Arc::new(Host::from(dir.join("app.toml")).unwrap().services_over(transport).build().unwrap())
+    Arc::new(Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport).build().unwrap())
   }
 
   fn post(cookie: &str, token: &str) -> Request<Bytes> {
@@ -6054,7 +6084,7 @@ mod csrf_schemes {
   async fn a_scheme_on_the_builder_wins_over_the_configuration() {
     let dir = formed_dir();
     let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-    let host = Host::from(dir.join("app.toml")).unwrap().services_over(transport).csrf(Arc::new(PerSession::new())).build().unwrap();
+    let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport).csrf(Arc::new(PerSession::new())).build().unwrap();
     let response = host.handle(Request::get("/").body(Bytes::new()).unwrap()).await;
     let cookie = cookie_of(&response);
     let token = field(&body_of(response).await, "csrf_token").unwrap();
@@ -6080,9 +6110,9 @@ mod csrf_schemes {
   #[test]
   fn a_scheme_name_the_host_does_not_know_refuses_to_start() {
     let dir = formed_dir();
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap().replace("csrf = \"always\"", "csrf = \"always\"\ncsrf_scheme = \"rotating\"");
-    std::fs::write(dir.join("app.toml"), toml).unwrap();
-    let err = match Host::from(dir.join("app.toml")) {
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap().replace("csrf = \"always\"", "csrf = \"always\"\ncsrf_scheme = \"rotating\"");
+    std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
+    let err = match Host::from(dir.join("fsr.common.toml")) {
       Ok(_) => panic!("an unknown scheme booted"),
       Err(e) => e.to_string(),
     };
@@ -6093,10 +6123,10 @@ mod csrf_schemes {
 #[tokio::test]
 async fn signing_in_rotates_the_csrf_token() {
   let dir = identified_dir(USERS);
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap().replace("csrf = \"identified\"", "csrf = \"always\"");
-  std::fs::write(dir.join("app.toml"), toml).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap().replace("csrf = \"identified\"", "csrf = \"always\"");
+  std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(transport).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport).build().unwrap();
 
   let response = host.handle(Request::get("/").body(Bytes::new()).unwrap()).await;
   let cookie = cookie_of(&response);
@@ -6134,8 +6164,8 @@ mod secrets {
 
   fn encrypted_dir() -> PathBuf {
     let dir = app_dir();
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-    std::fs::write(dir.join("app.toml"), toml.replace("key = \"test-key\"", ENCRYPTED_KEY)).unwrap();
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+    std::fs::write(dir.join("fsr.common.toml"), toml.replace("key = \"test-key\"", ENCRYPTED_KEY)).unwrap();
     dir
   }
 
@@ -6144,7 +6174,7 @@ mod secrets {
     let dir = encrypted_dir();
     std::fs::create_dir_all(dir.join("private_keys")).unwrap();
     std::fs::write(dir.join("private_keys/app.txt"), "unused by base64").unwrap();
-    let builder = Host::from(dir.join("app.toml")).unwrap();
+    let builder = Host::from(dir.join("fsr.common.toml")).unwrap();
     assert_eq!(builder.config().session.key.as_ref().map(snapfire_fsr_host::config::Secret::expose), Some("test-key"));
     builder.build().unwrap();
   }
@@ -6155,8 +6185,8 @@ mod secrets {
     let sealed = group.sealing_key().seal(b"c5encval", b"sealed-key").unwrap();
     let value = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, sealed);
     let dir = app_dir();
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-    std::fs::write(dir.join("app.toml"), toml.replace("key = \"test-key\"", &format!(r#"key = {{ ".c5encval" = ["x25519_mlkem768", "{name}", "{value}"] }}"#))).unwrap();
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+    std::fs::write(dir.join("fsr.common.toml"), toml.replace("key = \"test-key\"", &format!(r#"key = {{ ".c5encval" = ["x25519_mlkem768", "{name}", "{value}"] }}"#))).unwrap();
     (dir, group)
   }
 
@@ -6165,7 +6195,7 @@ mod secrets {
     let (dir, group) = sealed_dir("group");
     std::fs::create_dir_all(dir.join("private_keys")).unwrap();
     std::fs::write(dir.join("private_keys/group.txt"), group.to_text().as_bytes()).unwrap();
-    let builder = Host::from(dir.join("app.toml")).unwrap();
+    let builder = Host::from(dir.join("fsr.common.toml")).unwrap();
     assert_eq!(builder.config().session.key.as_ref().map(snapfire_fsr_host::config::Secret::expose), Some("sealed-key"));
   }
 
@@ -6174,7 +6204,7 @@ mod secrets {
     let (dir, group) = sealed_dir("fleet");
     let seeds = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, group.to_text().strip_prefix(fibre_crypt::seal::SECRET_PREFIX).unwrap()).unwrap();
     unsafe { std::env::set_var("C5_SECRETKEY_FLEET", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, seeds)) };
-    let builder = Host::from(dir.join("app.toml")).unwrap();
+    let builder = Host::from(dir.join("fsr.common.toml")).unwrap();
     assert_eq!(builder.config().session.key.as_ref().map(snapfire_fsr_host::config::Secret::expose), Some("sealed-key"));
   }
 
@@ -6183,7 +6213,7 @@ mod secrets {
     let (dir, _) = sealed_dir("group");
     std::fs::create_dir_all(dir.join("private_keys")).unwrap();
     std::fs::write(dir.join("private_keys/group.txt"), fibre_crypt::seal::OpeningKey::generate().unwrap().to_text().as_bytes()).unwrap();
-    let err = match Host::from(dir.join("app.toml")) {
+    let err = match Host::from(dir.join("fsr.common.toml")) {
       Ok(_) => panic!("loaded with the wrong key"),
       Err(e) => e.to_string(),
     };
@@ -6193,7 +6223,7 @@ mod secrets {
   #[test]
   fn a_value_with_no_key_to_decrypt_it_fails_the_load() {
     let dir = encrypted_dir();
-    let err = match Host::from(dir.join("app.toml")) {
+    let err = match Host::from(dir.join("fsr.common.toml")) {
       Ok(_) => panic!("loaded without a key"),
       Err(e) => e.to_string(),
     };
@@ -6207,9 +6237,9 @@ mod secrets {
     std::fs::create_dir_all(&elsewhere).unwrap();
     std::fs::write(elsewhere.join("app.txt"), "unused by base64").unwrap();
     let keys = elsewhere.clone();
-    let loader = Loader::at(dir.join("app.toml")).secrets(move |s| s.secret_keys_path = Some(keys.clone()));
+    let loader = Loader::at(dir.join("fsr.common.toml")).secrets(move |s| s.secret_keys_path = Some(keys.clone()));
     assert_eq!(loader.config().unwrap().session.key.as_ref().map(snapfire_fsr_host::config::Secret::expose), Some("test-key"));
-    assert!(Loader::at(dir.join("app.toml")).config().is_err(), "the default key directory does not exist");
+    assert!(Loader::at(dir.join("fsr.common.toml")).config().is_err(), "the default key directory does not exist");
   }
 
   #[test]
@@ -6220,11 +6250,11 @@ mod secrets {
     let keys = shell.join("keys");
     std::fs::create_dir_all(&keys).unwrap();
     std::fs::write(keys.join("app.txt"), "unused by base64").unwrap();
-    let loader = Loader::at(shell.join("app.toml"))
+    let loader = Loader::at(shell.join("fsr.common.toml"))
       .extra("extra.toml")
       .secrets(move |s| s.secret_keys_path = Some(keys.clone()));
     assert_eq!(loader.config().unwrap().document.title.literal(), "Extra");
-    let mounted = loader.mount(site.join("app.toml")).config().unwrap();
+    let mounted = loader.mount(site.join("fsr.common.toml")).config().unwrap();
     assert_eq!(mounted.session.key.as_ref().map(snapfire_fsr_host::config::Secret::expose), Some("test-key"));
     assert_eq!(mounted.document.title.literal(), "Test <app>");
   }
@@ -6236,7 +6266,7 @@ mod reload_paths {
   #[test]
   fn a_host_with_no_reloader_rereads_its_artifact() {
     let dir = app_dir();
-    let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+    let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
     let patterns = |host: &Host| host.report().app.routes.iter().map(|r| r.0.clone()).collect::<Vec<_>>();
     assert!(!patterns(&host).contains(&"/reread".to_owned()));
     write_plan(&dir, &format!("{PLAN}(route /reread (node 0 shell#document (slot content (node 1 routes/feed/page.tsx#default))))\n"));
@@ -6255,7 +6285,7 @@ mod reload_paths {
   #[test]
   fn a_host_from_an_artifact_in_memory_refuses_to_reload_by_name() {
     let dir = app_dir();
-    let config = snapfire_fsr_host::Config::load(dir.join("app.toml")).unwrap();
+    let config = snapfire_fsr_host::Config::load(dir.join("fsr.common.toml")).unwrap();
     let host = Host::from_config(config).unwrap().build().unwrap();
     let e = host.reload().unwrap_err().to_string();
     assert!(e.contains("in memory") && e.contains("reloader"), "{e}");
@@ -6280,8 +6310,8 @@ mod key_rotation {
   }
 
   fn with_session(dir: &std::path::Path, session: &str) {
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-    std::fs::write(dir.join("app.toml"), toml.replace("key = \"test-key\"", session)).unwrap();
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+    std::fs::write(dir.join("fsr.common.toml"), toml.replace("key = \"test-key\"", session)).unwrap();
   }
 
   async fn get_with(host: &Host, cookie: &str) -> http::Response<snapfire_fsr_host::Body> {
@@ -6323,28 +6353,28 @@ mod key_rotation {
     let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
     let reload_from = dir.clone();
     let reload_with = transport.clone();
-    let host = Host::from(dir.join("app.toml"))
+    let host = Host::from(dir.join("fsr.common.toml"))
       .unwrap()
       .services_over(transport)
-      .reloader(move || Host::from(reload_from.join("app.toml")).map(|b| b.services_over(reload_with.clone())))
+      .reloader(move || Host::from(reload_from.join("fsr.common.toml")).map(|b| b.services_over(reload_with.clone())))
       .build()
       .unwrap();
     assert!(session_cookie_of(&get_with(&host, &cookie_under(b"a", "s1")).await).is_none());
 
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-    std::fs::write(dir.join("app.toml"), toml.replace("key = \"a\"", "key = \"b\"\nprevious_keys = [\"a\"]")).unwrap();
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+    std::fs::write(dir.join("fsr.common.toml"), toml.replace("key = \"a\"", "key = \"b\"\nprevious_keys = [\"a\"]")).unwrap();
     host.reload().expect("a changed key list is a rotation, not a refused reload");
     let reset = session_cookie_of(&get_with(&host, &cookie_under(b"a", "s1")).await).expect("moved to b");
     assert_eq!(HmacCodec::new(b"b").decode(&reset), Some(SessionId("s1".to_owned())));
 
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-    std::fs::write(dir.join("app.toml"), toml.replace("previous_keys = [\"a\"]\n", "")).unwrap();
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+    std::fs::write(dir.join("fsr.common.toml"), toml.replace("previous_keys = [\"a\"]\n", "")).unwrap();
     host.reload().unwrap();
     assert!(session_cookie_of(&get_with(&host, &cookie_under(b"a", "s1")).await).is_none(), "a retired key opens fresh");
     assert!(session_cookie_of(&get_with(&host, &format!("sf_session={reset}")).await).is_none(), "b is current");
 
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-    std::fs::write(dir.join("app.toml"), toml.replace("ttl = \"10m\"", "ttl = \"11m\"")).unwrap();
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+    std::fs::write(dir.join("fsr.common.toml"), toml.replace("ttl = \"10m\"", "ttl = \"11m\"")).unwrap();
     let e = host.reload().unwrap_err().to_string();
     assert!(e.contains("session"), "the rest of [session] still refuses a reload: {e}");
   }
@@ -6354,7 +6384,7 @@ mod key_rotation {
     let dir = app_dir();
     let ring = Arc::new(Keyring::new(b"k1"));
     let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-    let host = Host::from(dir.join("app.toml")).unwrap().services_over(transport).keyring(ring.clone()).build().unwrap();
+    let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport).keyring(ring.clone()).build().unwrap();
     assert!(session_cookie_of(&get_with(&host, &cookie_under(b"k1", "s1")).await).is_none());
     assert!(session_cookie_of(&get_with(&host, &cookie_under(b"test-key", "s1")).await).is_none(), "the configured key is not on the ring");
     ring.rotate(b"k2");
@@ -6376,7 +6406,7 @@ mod key_rotation {
     let dir = app_dir();
     with_session(&dir, "key = \"test-key\"\ncsrf = \"always\"");
     let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-    let host = Host::from(dir.join("app.toml")).unwrap().services_over(transport).codec(Arc::new(Plain)).build().unwrap();
+    let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport).codec(Arc::new(Plain)).build().unwrap();
     let response = host.handle(Request::get("/hello/x").body(Bytes::new()).unwrap()).await;
     let minted = session_cookie_of(&response).expect("csrf = always establishes the fresh session");
     assert!(minted.starts_with("plain:"), "{minted}");
@@ -6436,7 +6466,7 @@ fn csp_app(policy: &str, dev: bool) -> PathBuf {
 fn csp_host(policy: &str, dev: bool) -> Arc<Host> {
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
   Arc::new(
-    Host::from(csp_app(policy, dev).join("app.toml"))
+    Host::from(csp_app(policy, dev).join("fsr.common.toml"))
       .unwrap()
       .services_over(transport)
       .build()
@@ -6460,7 +6490,7 @@ async fn each_live_response_carries_a_fresh_nonce_its_policy_names() {
   for (dev, cache) in [(false, ""), (true, ""), (false, "\n[cache]\nttl = \"1m\"\n"), (true, "\n[cache]\nttl = \"1m\"\n")] {
     let dir = csp_app(&format!("[document.csp]\nscript-src = [\"'self'\"]\n{cache}"), dev);
     write_plan(&dir, NONCE_PLAN);
-    let host = Host::from(dir.join("app.toml")).unwrap().services_over(Arc::new(MockTransport::new())).build().unwrap();
+    let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(Arc::new(MockTransport::new())).build().unwrap();
     let mut seen = Vec::new();
     for _ in 0..2 {
       let response = host.handle(Request::get("/nonce").body(Bytes::new()).unwrap()).await;
@@ -6493,7 +6523,7 @@ async fn a_function_form_action_carries_reacts_replay_script_which_the_policy_na
   use sha2::Digest;
   let dir = csp_app("[document.csp]\nscript-src = [\"'self'\"]\n", false);
   write_plan(&dir, FORM_ACTION_PLAN);
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(Arc::new(MockTransport::new())).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(Arc::new(MockTransport::new())).build().unwrap();
   let response = host.handle(Request::get("/form").body(Bytes::new()).unwrap()).await;
   let policy = response.headers().get(header::CONTENT_SECURITY_POLICY).and_then(|v| v.to_str().ok()).expect("a policy").to_owned();
   let html = body_of(response).await;
@@ -6556,13 +6586,13 @@ async fn the_document_carries_the_slot_order_the_store_merges_by() {
   let html = host.render_to_string("/", RenderMode::Html, SessionCell::default()).await.unwrap();
   assert!(!html.contains("data-sf-slot-order"), "nothing configured, nothing carried: {html}");
   let twice = tuned_app_with(false, "", "", "[store]\nslot_order = [\"modal\", \"modal\"]");
-  let err = Host::from(twice.join("app.toml")).err().map(|e| e.to_string()).unwrap_or_default();
+  let err = Host::from(twice.join("fsr.common.toml")).err().map(|e| e.to_string()).unwrap_or_default();
   assert!(err.contains("store.slot_order names `modal` twice"), "{err}");
 }
 
 #[test]
 fn the_build_section_reads_a_target_and_lib_and_refuses_what_tsc_or_snapfirec_cannot_use() {
-  let read = |toml: &str| snapfire_fsr_host::config::Config::load(tuned_app_with(false, "", "", toml).join("app.toml"));
+  let read = |toml: &str| snapfire_fsr_host::config::Config::load(tuned_app_with(false, "", "", toml).join("fsr.common.toml"));
   let config = read("[build]\ntarget = \"es2023\"\nlib = [\"es2023\", \"dom\"]").unwrap();
   let build = config.build.expect("the section is read");
   assert_eq!(build.target.as_deref(), Some("es2023"));
@@ -6581,7 +6611,7 @@ fn the_build_section_reads_a_target_and_lib_and_refuses_what_tsc_or_snapfirec_ca
 
 #[test]
 fn the_build_section_reads_before_and_after_in_order_and_refuses_a_key_it_does_not_take() {
-  let read = |toml: &str| snapfire_fsr_host::config::Config::load(tuned_app_with(false, "", "", toml).join("app.toml"));
+  let read = |toml: &str| snapfire_fsr_host::config::Config::load(tuned_app_with(false, "", "", toml).join("fsr.common.toml"));
   let build = read("[build]\nbefore = [\"contents\"]\nafter = [\"generate\", \"sitemap\"]").unwrap().build.expect("the section is read");
   assert_eq!(build.before, ["contents"]);
   assert_eq!(build.after, ["generate", "sitemap"]);
@@ -6641,7 +6671,7 @@ async fn a_development_document_lists_its_policy_violations_and_a_production_one
   assert!(!html.contains("securitypolicyviolation"), "{html}");
 }
 
-/// An app.toml with `dev` pinned and extra `[server]` or `[document]` keys,
+/// An fsr.common.toml with `dev` pinned and extra `[server]` or `[document]` keys,
 /// so a test never depends on `RELEASE_ENV`.
 fn tuned_app(dev: bool, server: &str, document: &str) -> PathBuf {
   tuned_app_with(dev, server, document, "")
@@ -6651,18 +6681,18 @@ fn tuned_app(dev: bool, server: &str, document: &str) -> PathBuf {
 /// to follow every bare key of the table it belongs to.
 fn tuned_app_with(dev: bool, server: &str, document: &str, tables: &str) -> PathBuf {
   let dir = app_dir();
-  let base = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let base = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   let base = base
     .replace("listen = \"127.0.0.1:0\"", &format!("listen = \"127.0.0.1:0\"\ndev = {dev}\n{server}"))
     .replace("entry = \"/static/app.js\"", &format!("entry = \"/static/app.js\"\n{document}"));
-  std::fs::write(dir.join("app.toml"), format!("{base}\n{tables}\n")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{base}\n{tables}\n")).unwrap();
   dir
 }
 
 fn tuned_host(dir: &std::path::Path) -> Arc<Host> {
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
   Arc::new(
-    Host::from(dir.join("app.toml"))
+    Host::from(dir.join("fsr.common.toml"))
       .unwrap()
       .services_over(transport)
       .build()
@@ -6796,9 +6826,9 @@ fn preload_app(dev: bool, tables: &str) -> PathBuf {
   let dir = tuned_app_with(dev, "", "module_preload = true", tables);
   // The graph is keyed on paths under the bundle's public path, so an entry
   // outside it matches nothing.
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     toml.replace("entry = \"/static/app.js\"", "entry = \"/static/js/app/src/main.js\""),
   )
   .unwrap();
@@ -6968,8 +6998,8 @@ async fn a_host_outside_development_names_the_client_by_its_content() {
 #[tokio::test]
 async fn the_client_s_hashed_names_are_immutable_and_its_plain_names_revalidate_whatever_the_lifetime() {
   let dir = preload_app(false, "");
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), toml.replace("dev = false\n", "dev = false\nstatic_max_age = 120\n")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml.replace("dev = false\n", "dev = false\nstatic_max_age = 120\n")).unwrap();
   let host = tuned_host(&dir);
   let html = host.render_to_string("/", RenderMode::Html, SessionCell::default()).await.unwrap();
   let index = mapped(&html, "@snapfire/fsr/client").to_owned();
@@ -7072,9 +7102,9 @@ fn multipart_body(boundary: &str, parts: &[(&str, Option<&str>, &str, &[u8])]) -
 #[tokio::test]
 async fn a_multipart_text_part_reaches_an_action_conformed_like_a_form_field() {
   let dir = app_dir();
-  let mut toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let mut toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   toml = toml.replace("[session]\nkey = \"test-key\"", "[session]\ncsrf = \"always\"\nkey = \"test-key\"");
-  std::fs::write(dir.join("app.toml"), toml).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
   let host = host_at(&dir).unwrap();
 
   let opened = host.handle(Request::get("/").body(Bytes::new()).unwrap()).await;
@@ -7138,9 +7168,9 @@ async fn a_multipart_text_part_reaches_an_action_conformed_like_a_form_field() {
 #[tokio::test]
 async fn a_part_over_max_upload_is_refused_before_the_body_runs() {
   let dir = app_dir();
-  let mut toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let mut toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   toml = toml.replace("[server]\nlisten", "[server]\nmax_upload = 8\nlisten");
-  std::fs::write(dir.join("app.toml"), toml).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
   let host = host_at(&dir).unwrap();
   let body = multipart_body(
     "xbound",
@@ -7197,9 +7227,9 @@ async fn a_multipart_body_that_is_not_one_is_refused_as_invalid() {
 #[tokio::test]
 async fn a_form_post_that_fails_gets_its_page_back_with_the_failure_on_it() {
   let dir = app_dir();
-  let mut toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let mut toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   toml = toml.replace("[session]\nkey = \"test-key\"", "[session]\ncsrf = \"always\"\nkey = \"test-key\"");
-  std::fs::write(dir.join("app.toml"), toml).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
 
   // A guard the input always trips, so the action fails rather than returning.
   let mut plan = snapfire_fsr_plan::Manifest::from_text(PLAN).unwrap();
@@ -7270,9 +7300,9 @@ async fn a_form_post_that_fails_gets_its_page_back_with_the_failure_on_it() {
 #[tokio::test]
 async fn a_form_caller_naming_json_gets_the_failure_as_json_rather_than_the_redirect() {
   let dir = app_dir();
-  let mut toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let mut toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   toml = toml.replace("[session]\nkey = \"test-key\"", "[session]\ncsrf = \"always\"\nkey = \"test-key\"");
-  std::fs::write(dir.join("app.toml"), toml).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
   let mut plan = snapfire_fsr_plan::Manifest::from_text(PLAN).unwrap();
   plan.actions[1].body = Some(body(r#"(guard #t invalid "no") (ret 0)"#));
   write_manifest(&dir, &plan);
@@ -7340,7 +7370,7 @@ async fn the_import_map_hash_widens_script_src_without_narrowing_it() {
 #[test]
 fn the_asset_sections_fill_their_defaults_when_absent() {
   let dir = app_dir();
-  let config = snapfire_fsr_host::config::Config::load(&dir.join("app.toml")).unwrap();
+  let config = snapfire_fsr_host::config::Config::load(&dir.join("fsr.common.toml")).unwrap();
   assert_eq!(config.dirs.styles, "styles");
   assert_eq!(config.dirs.fonts, "fonts");
   assert_eq!(config.dirs.images, "images");
@@ -7362,11 +7392,11 @@ fn dirs_move_where_the_styles_and_icons_are_read_from_and_the_routes_stay() {
   std::fs::create_dir_all(dir.join("assets/icons")).unwrap();
   std::fs::write(dir.join("assets/css/site.css"), "body{}").unwrap();
   std::fs::write(dir.join("assets/icons/favicon.svg"), "<svg/>").unwrap();
-  let mut toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let mut toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   toml.push_str("\n[dirs]\nstyles = \"assets/css\"\nicons = \"assets/icons\"\n");
-  std::fs::write(dir.join("app.toml"), toml).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
 
-  let config = snapfire_fsr_host::config::Config::load(&dir.join("app.toml")).unwrap();
+  let config = snapfire_fsr_host::config::Config::load(&dir.join("fsr.common.toml")).unwrap();
   assert_eq!(config.document.styles.as_deref(), Some(&["/static/css/site.css".to_owned()][..]));
   assert!(config.statics.iter().any(|s| s.route == "/static/css" && s.dir == "assets/css"), "{:?}", config.statics);
   assert!(config.statics.iter().any(|s| s.route == "/static/icons" && s.dir == "assets/icons"), "{:?}", config.statics);
@@ -7378,10 +7408,10 @@ fn dirs_move_where_the_styles_and_icons_are_read_from_and_the_routes_stay() {
 #[test]
 fn the_images_section_is_read_and_its_mistakes_are_named() {
   let dir = app_dir();
-  let base = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let base = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   let load = |extra: &str| {
-    std::fs::write(dir.join("app.toml"), format!("{base}\n{extra}\n")).unwrap();
-    snapfire_fsr_host::config::Config::load(&dir.join("app.toml"))
+    std::fs::write(dir.join("fsr.common.toml"), format!("{base}\n{extra}\n")).unwrap();
+    snapfire_fsr_host::config::Config::load(&dir.join("fsr.common.toml"))
   };
 
   let config = load("[images]\nwidths = [320, 640]\nformats = [\"webp\"]\nquality = { webp = 70 }\nrewrite = false\nbase = \"https://cdn.example.com/static\"\n\n[images.sources.cms]\ntemplate = \"https://img.example.com/{src}?w={width}&auto=format\"\n").unwrap();
@@ -7408,10 +7438,10 @@ fn the_images_section_is_read_and_its_mistakes_are_named() {
 #[test]
 fn the_image_origins_and_the_asset_origin_are_read_and_their_mistakes_are_named() {
   let dir = app_dir();
-  let base = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let base = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   let load = |extra: &str| {
-    std::fs::write(dir.join("app.toml"), format!("{base}\n{extra}\n")).unwrap();
-    snapfire_fsr_host::config::Config::load(&dir.join("app.toml"))
+    std::fs::write(dir.join("fsr.common.toml"), format!("{base}\n{extra}\n")).unwrap();
+    snapfire_fsr_host::config::Config::load(&dir.join("fsr.common.toml"))
   };
 
   let config = load("[images]\norigins = [\"https://cdn.example.com\", \"http://127.0.0.1:10111\"]\n\n[assets]\norigin = \"https://art.example.com\"\n").unwrap();
@@ -7443,10 +7473,10 @@ async fn the_image_origins_and_the_asset_origin_widen_img_src() {
 #[test]
 fn the_fonts_section_is_read_by_key_and_its_mistakes_are_named() {
   let dir = app_dir();
-  let base = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let base = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   let load = |extra: &str| {
-    std::fs::write(dir.join("app.toml"), format!("{base}\n{extra}\n")).unwrap();
-    snapfire_fsr_host::config::Config::load(&dir.join("app.toml"))
+    std::fs::write(dir.join("fsr.common.toml"), format!("{base}\n{extra}\n")).unwrap();
+    snapfire_fsr_host::config::Config::load(&dir.join("fsr.common.toml"))
   };
 
   let config = load("[fonts]\nbase = \"https://cdn.example.com/fonts\"\n\n[fonts.sans]\nfamily = \"Inter\"\nfallback = \"Arial\"\ndisplay = \"swap\"\npreload = true\nvariable = \"--font-body\"\n\n[fonts.mono]\nfamily = \"JetBrains Mono\"\n\n[fonts.display]\nremote = \"https://fonts.googleapis.com/css2?family=Fraunces\"\n").unwrap();
@@ -7496,7 +7526,7 @@ const ASSETS_MANIFEST: &str = r#"{
 async fn the_assets_manifest_puts_the_policy_the_font_css_and_the_preloads_in_the_head() {
   let dir = csp_app("[document.csp]\ndefault-src = [\"'self'\"]", false);
   std::fs::write(dir.join("generated/assets.json"), ASSETS_MANIFEST).unwrap();
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])))).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])))).build().unwrap();
   let response = host.handle(Request::get("/").body(Bytes::new()).unwrap()).await;
   let policy = response.headers().get(header::CONTENT_SECURITY_POLICY).unwrap().to_str().unwrap().to_owned();
   let html = body_of(response).await;
@@ -7524,7 +7554,7 @@ async fn a_file_rewritten_in_the_second_it_was_served_is_served_again_in_develop
     std::fs::File::options().write(true).open(&css).unwrap().set_modified(second).unwrap();
   };
   write("a { color: red }");
-  let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
   let first = host.handle(Request::get("/static/app.css").body(Bytes::new()).unwrap()).await;
   assert_eq!(first.status(), StatusCode::OK);
   let validators: Vec<(header::HeaderName, String)> = [(header::LAST_MODIFIED, header::IF_MODIFIED_SINCE), (header::ETAG, header::IF_NONE_MATCH)]
@@ -7548,7 +7578,7 @@ async fn a_hashed_static_name_is_immutable_and_a_plain_one_revalidates() {
   std::fs::write(dir.join("public/hero.0a1b2c3d.640.avif"), b"avif").unwrap();
   std::fs::write(dir.join("public/hero.png"), b"png").unwrap();
   std::fs::write(dir.join("public/notes.v2.min.js"), b"js").unwrap();
-  let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
   async fn cache(host: &Host, path: &str) -> Option<String> {
     let response = host.handle(Request::get(path).body(Bytes::new()).unwrap()).await;
     assert_eq!(response.status(), StatusCode::OK, "{path}");
@@ -7577,7 +7607,7 @@ async fn a_components_head_rows_reach_the_document_of_every_page_rendering_it() 
   (head link "rel" "preload" "as" "image" "imagesrcset" "/static/js/app/img/hero.0a1b2c3d.640.avif 640w" "imagesizes" "100vw" "fetchpriority" "high"))"#,
   )];
   write_manifest(&dir, &plan);
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])))).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])))).build().unwrap();
   let html = body_of(host.handle(Request::get("/").body(Bytes::new()).unwrap()).await).await;
   let head = html.split("</head>").next().unwrap();
   assert!(head.contains("<link rel=\"preload\" as=\"image\" imagesrcset=\"/static/js/app/img/hero.0a1b2c3d.640.avif 640w\" imagesizes=\"100vw\" fetchpriority=\"high\">"), "{head}");
@@ -7594,7 +7624,7 @@ async fn a_template_writes_a_picture_and_the_fonts_from_the_manifest() {
   std::fs::create_dir_all(dir.join("routes/board")).unwrap();
   std::fs::write(dir.join("routes/board/page.tera"), "{{ fsr_picture(src=\"src/img/hero.png\", alt=\"The harbour\", priority=true) }}{{ fsr_picture(src=\"src/img/logo.svg\", alt=\"logo\", class=\"mark\") }}<footer>{{ fsr_fonts() }}</footer>").unwrap();
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(transport).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport).build().unwrap();
   let html = body_of(host.handle(Request::get("/board").body(Bytes::new()).unwrap()).await).await;
   assert!(html.contains("<picture><source type=\"image/avif\" srcset=\"https://cdn.example.com/static/js/app/src/img/hero.0a1b2c3d.640.avif 640w, https://cdn.example.com/static/js/app/src/img/hero.0a1b2c3d.1600.avif 1600w\" sizes=\"(max-width: 1600px) 100vw, 1600px\"><source type=\"image/webp\" srcset=\"https://cdn.example.com/static/js/app/src/img/hero.0a1b2c3d.640.webp 640w\" sizes=\"(max-width: 1600px) 100vw, 1600px\"><img src=\"https://cdn.example.com/static/js/app/src/img/hero.0a1b2c3d.png\" width=\"1600\" height=\"900\" alt=\"The harbour\" loading=\"eager\" decoding=\"async\" fetchpriority=\"high\"></picture>"), "{html}");
   assert!(html.contains("<img src=\"/static/js/app/src/img/logo.9f9f9f9f.svg\" width=\"120\" height=\"40\" alt=\"logo\" class=\"mark\" loading=\"lazy\" decoding=\"async\">"), "{html}");
@@ -7602,7 +7632,7 @@ async fn a_template_writes_a_picture_and_the_fonts_from_the_manifest() {
   assert!(html.contains("<style data-sf-fonts=\"\">@font-face{font-family:\"Inter\";"), "{html}");
 
   std::fs::write(dir.join("routes/board/page.tera"), "{{ fsr_picture(src=\"src/img/absent.png\") }}").unwrap();
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])))).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])))).build().unwrap();
   let response = host.handle(Request::get("/board").body(Bytes::new()).unwrap()).await;
   assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR, "an image the build did not see fails the render rather than writing a broken picture");
 }
@@ -7612,11 +7642,11 @@ fn traced_host(dev: bool, trace_section: &str) -> (Host, snapfire_fsr_host::trac
   let (layer, traces) = fibre_tracing::layer();
   let guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(layer));
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   let toml = toml.replace("[server]\n", &format!("[server]\ndev = {dev}\n"));
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n{trace_section}")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n{trace_section}")).unwrap();
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(transport).traces(Some(traces.clone())).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport).traces(Some(traces.clone())).build().unwrap();
   (host, traces, guard)
 }
 
@@ -7728,8 +7758,8 @@ async fn an_inlined_page_behind_a_loading_boundary_is_sent_before_its_loader_ans
   let dir = app_dir();
   let plan = SHELF_PLAN.replace(r#"(body (ret (obj (day "Monday"))))"#, "(body (ret (obj (day (call shop list)))))").replace("(body (ret (obj (tools (call shop list)))))", r#"(body (ret (obj (tools "none"))))"#);
   write_plan(&dir, &plan);
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[trace]\ninline = [\"/shelf\"]\n")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[trace]\ninline = [\"/shelf\"]\n")).unwrap();
   let gate = Arc::new(tokio::sync::Semaphore::new(0));
   let held = gate.clone();
   let transport = Arc::new(snapfire_fsr_service::LocalTransport::new().method("shop.list", move |_| {
@@ -7739,7 +7769,7 @@ async fn an_inlined_page_behind_a_loading_boundary_is_sent_before_its_loader_ans
       Ok(Value::seq(vec![Value::str("Monday")]))
     }
   }));
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(transport).traces(Some(traces)).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport).traces(Some(traces)).build().unwrap();
 
   let mut body = host.handle(Request::get("/shelf").body(Bytes::new()).unwrap()).await.into_body();
   let first = tokio::time::timeout(std::time::Duration::from_secs(5), body.frame()).await.expect("the document is sent while its loader is still running");
@@ -7785,7 +7815,7 @@ async fn a_trace_span_names_its_parent_so_calls_from_concurrent_loaders_sit_unde
     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     Ok(Value::seq(vec![Value::str("drill")]))
   }));
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(transport).traces(Some(traces.clone())).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport).traces(Some(traces.clone())).build().unwrap();
   let response = host.handle(Request::get("/shelf").body(Bytes::new()).unwrap()).await;
   assert_eq!(response.status(), 200);
   body_of(response).await;
@@ -7856,27 +7886,27 @@ async fn trace_paths_are_route_patterns_so_the_root_is_the_home_page_alone() {
 #[test]
 fn a_trace_entry_that_is_not_a_route_pattern_is_refused() {
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[trace]\ninline = [\"/{{\"]\n")).unwrap();
-  let err = Host::from(dir.join("app.toml")).err().expect("refused").to_string();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[trace]\ninline = [\"/{{\"]\n")).unwrap();
+  let err = Host::from(dir.join("fsr.common.toml")).err().expect("refused").to_string();
   assert!(err.contains("trace.inline `/{` is not a route pattern"), "{err}");
 }
 
 #[test]
 fn a_trace_inline_entry_that_is_not_a_path_is_refused() {
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[trace]\ninline = [\"docs\"]\n")).unwrap();
-  let err = Host::from(dir.join("app.toml")).err().expect("refused").to_string();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[trace]\ninline = [\"docs\"]\n")).unwrap();
+  let err = Host::from(dir.join("fsr.common.toml")).err().expect("refused").to_string();
   assert!(err.contains("trace.inline `docs` must be a path"), "{err}");
 }
 
 #[test]
 fn a_trace_expose_entry_that_is_not_a_path_is_refused() {
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[trace]\nexpose = [\"docs\"]\n")).unwrap();
-  let err = Host::from(dir.join("app.toml")).err().expect("refused").to_string();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[trace]\nexpose = [\"docs\"]\n")).unwrap();
+  let err = Host::from(dir.join("fsr.common.toml")).err().expect("refused").to_string();
   assert!(err.contains("trace.expose `docs` must be a path"), "{err}");
 }
 
@@ -7884,22 +7914,22 @@ fn a_trace_expose_entry_that_is_not_a_path_is_refused() {
 fn an_application_runs_on_the_web_unless_its_app_section_says_terminal() {
   use snapfire_fsr_host::config::{Config, Runs};
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  assert_eq!(Config::load(dir.join("app.toml")).unwrap().runs, Runs::Web);
-  std::fs::write(dir.join("app.toml"), toml.replacen("[app]\n", "[app]\nruns = \"terminal\"\n", 1)).unwrap();
-  assert_eq!(Config::load(dir.join("app.toml")).unwrap().runs, Runs::Terminal);
-  std::fs::write(dir.join("app.toml"), toml.replacen("[app]\n", "[app]\nruns = \"window\"\n", 1)).unwrap();
-  let err = Config::load(dir.join("app.toml")).unwrap_err().to_string();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  assert_eq!(Config::load(dir.join("fsr.common.toml")).unwrap().runs, Runs::Web);
+  std::fs::write(dir.join("fsr.common.toml"), toml.replacen("[app]\n", "[app]\nruns = \"terminal\"\n", 1)).unwrap();
+  assert_eq!(Config::load(dir.join("fsr.common.toml")).unwrap().runs, Runs::Terminal);
+  std::fs::write(dir.join("fsr.common.toml"), toml.replacen("[app]\n", "[app]\nruns = \"window\"\n", 1)).unwrap();
+  let err = Config::load(dir.join("fsr.common.toml")).unwrap_err().to_string();
   assert!(err.contains("window"), "{err}");
 }
 
 #[test]
 fn the_hosts_fsr_add_fetches_from_are_read_from_the_vendor_section() {
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  assert_eq!(snapfire_fsr_host::config::Config::load(dir.join("app.toml")).unwrap().vendor, None);
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[vendor]\nhosts = [\"https://esm.internal\", \"https://esm.sh\"]\n")).unwrap();
-  let config = snapfire_fsr_host::config::Config::load(dir.join("app.toml")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  assert_eq!(snapfire_fsr_host::config::Config::load(dir.join("fsr.common.toml")).unwrap().vendor, None);
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[vendor]\nhosts = [\"https://esm.internal\", \"https://esm.sh\"]\n")).unwrap();
+  let config = snapfire_fsr_host::config::Config::load(dir.join("fsr.common.toml")).unwrap();
   assert_eq!(config.vendor.map(|v| v.hosts), Some(vec!["https://esm.internal".to_owned(), "https://esm.sh".to_owned()]));
 }
 
@@ -7908,20 +7938,20 @@ fn the_hosts_fsr_add_fetches_from_are_read_from_the_vendor_section() {
 fn a_registry_its_token_variable_and_sources_are_read_from_the_vendor_section() {
   use snapfire_fsr_host::config::VendorSource;
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     format!("{toml}\n[vendor]\nregistry = \"https://npm.acme.test\"\ntoken_env = \"ACME_NPM_TOKEN\"\n\n[vendor.sources]\n\"beta\" = \"disk\"\n\"htmx.org\" = \"npm\"\n\"@acme/\" = {{ registry = \"https://npm.scoped.test\", token_env = \"SCOPED_TOKEN\" }}\n"),
   )
   .unwrap();
-  let vendor = snapfire_fsr_host::config::Config::load(dir.join("app.toml")).unwrap().vendor.unwrap();
+  let vendor = snapfire_fsr_host::config::Config::load(dir.join("fsr.common.toml")).unwrap().vendor.unwrap();
   assert_eq!(vendor.registry.as_deref(), Some("https://npm.acme.test"));
   assert_eq!(vendor.token_env.as_deref(), Some("ACME_NPM_TOKEN"));
   assert_eq!(vendor.sources.get("beta"), Some(&VendorSource::Disk), "{:?}", vendor.sources);
   assert_eq!(vendor.sources.get("htmx.org"), Some(&VendorSource::Npm), "a key with a dot is one name: {:?}", vendor.sources);
   assert_eq!(vendor.sources.get("@acme/"), Some(&VendorSource::Registry { registry: "https://npm.scoped.test".to_owned(), token_env: Some("SCOPED_TOKEN".to_owned()) }), "{:?}", vendor.sources);
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[vendor.sources]\n\"beta\" = \"elsewhere\"\n")).unwrap();
-  let refused = snapfire_fsr_host::config::Config::load(dir.join("app.toml")).unwrap_err().to_string();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[vendor.sources]\n\"beta\" = \"elsewhere\"\n")).unwrap();
+  let refused = snapfire_fsr_host::config::Config::load(dir.join("fsr.common.toml")).unwrap_err().to_string();
   assert!(refused.contains("elsewhere"), "{refused}");
 }
 
@@ -7929,20 +7959,20 @@ fn a_registry_its_token_variable_and_sources_are_read_from_the_vendor_section() 
 #[test]
 fn a_config_error_names_the_file_that_wrote_the_key_and_its_path() {
   let dir = app_dir();
-  std::fs::write(dir.join("local.yaml"), "clients:\n  shop:\n    http:\n      host: \"\"\n").unwrap();
+  std::fs::write(dir.join("fsr.local.yaml"), "clients:\n  shop:\n    http:\n      host: \"\"\n").unwrap();
   let refused = snapfire_fsr_host::config::Config::load(&dir).unwrap_err().to_string();
-  assert!(refused.contains("local.yaml"), "the error names the file that wrote the key: {refused}");
-  assert!(!refused.contains("app.toml:"), "and not the first file found: {refused}");
+  assert!(refused.contains("fsr.local.yaml"), "the error names the file that wrote the key: {refused}");
+  assert!(!refused.contains("fsr.common.toml:"), "and not the first file found: {refused}");
   assert!(refused.contains("clients.shop.http"), "and the key's path: {refused}");
 }
 
 #[test]
 fn a_desktop_name_is_read_from_its_section_and_absent_without_one() {
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  assert_eq!(snapfire_fsr_host::config::Config::load(dir.join("app.toml")).unwrap().desktop, None);
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[desktop]\nname = \"Uploads\"\n")).unwrap();
-  let config = snapfire_fsr_host::config::Config::load(dir.join("app.toml")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  assert_eq!(snapfire_fsr_host::config::Config::load(dir.join("fsr.common.toml")).unwrap().desktop, None);
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[desktop]\nname = \"Uploads\"\n")).unwrap();
+  let config = snapfire_fsr_host::config::Config::load(dir.join("fsr.common.toml")).unwrap();
   assert_eq!(config.desktop.and_then(|d| d.name).as_deref(), Some("Uploads"));
 }
 
@@ -7950,12 +7980,12 @@ fn a_desktop_name_is_read_from_its_section_and_absent_without_one() {
 fn a_desktop_window_serves_over_loopback_with_cookies_in_memory_unless_the_section_says_otherwise() {
   use snapfire_fsr_host::config::{Config, DesktopCookies, DesktopServe};
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[desktop]\nname = \"Uploads\"\n")).unwrap();
-  let desktop = Config::load(dir.join("app.toml")).unwrap().desktop.unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[desktop]\nname = \"Uploads\"\n")).unwrap();
+  let desktop = Config::load(dir.join("fsr.common.toml")).unwrap().desktop.unwrap();
   assert_eq!((desktop.serve, desktop.cookies), (DesktopServe::Loopback, DesktopCookies::Memory));
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[desktop]\nserve = \"scheme\"\ncookies = \"disk\"\n")).unwrap();
-  let desktop = Config::load(dir.join("app.toml")).unwrap().desktop.unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[desktop]\nserve = \"scheme\"\ncookies = \"disk\"\n")).unwrap();
+  let desktop = Config::load(dir.join("fsr.common.toml")).unwrap().desktop.unwrap();
   assert_eq!((desktop.serve, desktop.cookies), (DesktopServe::Scheme, DesktopCookies::Disk));
 }
 
@@ -7963,10 +7993,10 @@ fn a_desktop_window_serves_over_loopback_with_cookies_in_memory_unless_the_secti
 fn a_desktop_package_reads_its_identifier_icon_version_minimum_and_document_types() {
   use snapfire_fsr_host::config::{Config, DocumentRole};
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   let section = "\n[desktop]\nname = \"Notes\"\nidentifier = \"com.example.notes\"\nicon = \"icon.png\"\nversion = \"1.2.3\"\nminimum_macos = \"13.0\"\n\n[[desktop.documents]]\nname = \"Note\"\nextensions = [\"md\", \"txt\"]\n\n[[desktop.documents]]\nname = \"Image\"\nextensions = [\"png\"]\nrole = \"editor\"\n";
-  std::fs::write(dir.join("app.toml"), format!("{toml}{section}")).unwrap();
-  let desktop = Config::load(dir.join("app.toml")).unwrap().desktop.unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}{section}")).unwrap();
+  let desktop = Config::load(dir.join("fsr.common.toml")).unwrap().desktop.unwrap();
   assert_eq!(desktop.identifier.as_deref(), Some("com.example.notes"));
   assert_eq!(desktop.icon.as_deref(), Some("icon.png"));
   assert_eq!(desktop.version.as_deref(), Some("1.2.3"));
@@ -7979,9 +8009,9 @@ fn a_desktop_package_reads_its_identifier_icon_version_minimum_and_document_type
 #[test]
 fn a_desktop_key_the_section_does_not_take_is_refused() {
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[desktop]\nidentifer = \"com.example.notes\"\n")).unwrap();
-  let err = snapfire_fsr_host::config::Config::load(dir.join("app.toml")).err().expect("refused").to_string();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[desktop]\nidentifer = \"com.example.notes\"\n")).unwrap();
+  let err = snapfire_fsr_host::config::Config::load(dir.join("fsr.common.toml")).err().expect("refused").to_string();
   assert!(err.contains("desktop.identifer"), "{err}");
 }
 
@@ -7989,7 +8019,7 @@ fn packaged_app(root: &std::path::Path) -> PathBuf {
   let tree = root.join("Notes.app/Contents/Resources").join(snapfire_fsr_host::config::PACKAGED_TREE);
   std::fs::create_dir_all(tree.join("config")).unwrap();
   std::fs::create_dir_all(root.join("Notes.app/Contents/MacOS")).unwrap();
-  std::fs::write(tree.join("config/app.toml"), "[app]\ndir = \"app\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n").unwrap();
+  std::fs::write(tree.join("config/fsr.common.toml"), "[app]\ndir = \"app\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n").unwrap();
   tree
 }
 
@@ -8026,9 +8056,9 @@ fn a_packaged_loader_reads_the_bundles_tree_in_production_and_the_development_pa
 #[test]
 fn a_desktop_serve_the_window_cannot_use_is_refused() {
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[desktop]\nserve = \"pipe\"\n")).unwrap();
-  let err = snapfire_fsr_host::config::Config::load(dir.join("app.toml")).err().expect("refused").to_string();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[desktop]\nserve = \"pipe\"\n")).unwrap();
+  let err = snapfire_fsr_host::config::Config::load(dir.join("fsr.common.toml")).err().expect("refused").to_string();
   assert!(err.contains("desktop") && err.contains("pipe"), "{err}");
 }
 
@@ -8082,8 +8112,8 @@ async fn a_development_host_or_an_unminified_bundle_serves_the_readable_one() {
 
 fn hashed_app(dev: bool) -> PathBuf {
   let dir = minified_app(dev, true);
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), toml.replace("[server]\n", "[server]\nstatic_max_age = 3600\n")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml.replace("[server]\n", "[server]\nstatic_max_age = 3600\n")).unwrap();
   for (path, body) in [
     ("src/main.js", "import './shared.js';"),
     ("src/main.min.js", "import'./shared.min.js';"),
@@ -8142,8 +8172,8 @@ fn deployed_app() -> PathBuf {
   std::fs::rename(dir.join("dist"), &served).unwrap();
   std::fs::create_dir_all(dir.join("dist")).unwrap();
   std::fs::copy(served.join(".snapfire-build.json"), dir.join("dist/.snapfire-build.json")).unwrap();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[[static]]\nroute = \"/static/js/app\"\ndir = \"serve/static/js/app\"\n")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[[static]]\nroute = \"/static/js/app\"\ndir = \"serve/static/js/app\"\n")).unwrap();
   dir
 }
 
@@ -8198,8 +8228,8 @@ async fn a_compiled_component_is_served_as_a_module_under_its_source_name() {
 #[tokio::test]
 async fn a_mounted_site_s_minified_bundle_is_served_by_a_shell_outside_development() {
   let site = site_dir();
-  let toml = std::fs::read_to_string(site.join("app.toml")).unwrap();
-  std::fs::write(site.join("app.toml"), toml.replace("entry = \"/static/app.js\"", "entry = \"/shop/static/js/app/src/main.js\"")).unwrap();
+  let toml = std::fs::read_to_string(site.join("fsr.common.toml")).unwrap();
+  std::fs::write(site.join("fsr.common.toml"), toml.replace("entry = \"/static/app.js\"", "entry = \"/shop/static/js/app/src/main.js\"")).unwrap();
   std::fs::create_dir_all(site.join("dist")).unwrap();
   std::fs::write(
     site.join("dist/.snapfire-build.json"),
@@ -8208,11 +8238,11 @@ async fn a_mounted_site_s_minified_bundle_is_served_by_a_shell_outside_developme
   )
   .unwrap();
   let shell = shell_dir();
-  let toml = std::fs::read_to_string(shell.join("app.toml")).unwrap();
-  std::fs::write(shell.join("app.toml"), toml.replace("[server]\n", "[server]\ndev = false\n")).unwrap();
+  let toml = std::fs::read_to_string(shell.join("fsr.common.toml")).unwrap();
+  std::fs::write(shell.join("fsr.common.toml"), toml.replace("[server]\n", "[server]\ndev = false\n")).unwrap();
   let transport = Arc::new(MockTransport::new().returns("shop:shop.list", Value::seq(vec![Value::str("b")])));
   let mount = snapfire_fsr_host::Mount::new("shop", "dev", "deadbeef", false, snapfire_fsr_host::Loader::at(&site).load().unwrap());
-  let host = Host::from(shell.join("app.toml")).unwrap().services_over(transport).mount(mount).build().unwrap();
+  let host = Host::from(shell.join("fsr.common.toml")).unwrap().services_over(transport).mount(mount).build().unwrap();
 
   let html = body_of(host.handle(Request::get("/shop/").body(Bytes::new()).unwrap()).await).await;
   assert!(html.contains(r#"<script type="module" src="/shop/static/js/app/src/main.min.js"></script>"#), "{html}");
@@ -8223,10 +8253,10 @@ async fn a_mounted_site_s_minified_bundle_is_served_by_a_shell_outside_developme
 #[test]
 fn a_session_key_left_at_the_scaffold_s_placeholder_refuses_to_start() {
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   let toml = toml.replacen("key = \"test-key\"", &format!("key = \"{}\"", snapfire_fsr_host::config::SESSION_KEY_PLACEHOLDER), 1);
-  std::fs::write(dir.join("app.toml"), toml).unwrap();
-  let err = Host::from(dir.join("app.toml")).unwrap().build().err().expect("refused");
+  std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
+  let err = Host::from(dir.join("fsr.common.toml")).unwrap().build().err().expect("refused");
   assert!(err.to_string().contains("placeholder"), "{err}");
 }
 
@@ -8302,7 +8332,7 @@ async fn a_path_no_public_file_answers_reaches_the_routes() {
   assert!(body_of(response).await.contains("<html"), "the root page, not the directory");
   let response = host.handle(Request::get("/static/app.js").body(Bytes::new()).unwrap()).await;
   assert_eq!(&body_of(response).await, "console.log('hello')", "a prefix root still answers its own files");
-  for path in ["/.well-known", "/../app.toml", "/%2e%2e/app.toml", "/nothing.txt"] {
+  for path in ["/.well-known", "/../fsr.common.toml", "/%2e%2e/fsr.common.toml", "/nothing.txt"] {
     let response = host.handle(Request::get(path).body(Bytes::new()).unwrap()).await;
     let status = response.status();
     let body = body_of(response).await;
@@ -8331,24 +8361,24 @@ async fn a_public_directory_a_written_root_already_serves_is_not_served_again_at
 #[test]
 fn an_empty_data_cache_table_is_refused_with_how_to_turn_it_on() {
   let dir = app_dir_with("\n[cache]\nttl = \"1m\"\n\n[cache.data]\n");
-  let error = snapfire_fsr_host::config::Config::load(&dir.join("app.toml")).unwrap_err().to_string();
+  let error = snapfire_fsr_host::config::Config::load(&dir.join("fsr.common.toml")).unwrap_err().to_string();
   assert!(error.contains("[cache.data]") && error.contains("enabled = true"), "{error}");
 }
 
 #[test]
 fn the_data_cache_is_on_with_enabled_true_and_off_with_enabled_false() {
   let on = app_dir_with("\n[cache]\nttl = \"1m\"\n\n[cache.data]\nenabled = true\n");
-  let config = snapfire_fsr_host::config::Config::load(&on.join("app.toml")).unwrap();
+  let config = snapfire_fsr_host::config::Config::load(&on.join("fsr.common.toml")).unwrap();
   assert!(config.cache.expect("the cache section is read").data_cache().is_some());
   let off = app_dir_with("\n[cache]\nttl = \"1m\"\n\n[cache.data]\nenabled = false\ncapacity = 50\n");
-  let config = snapfire_fsr_host::config::Config::load(&off.join("app.toml")).unwrap();
+  let config = snapfire_fsr_host::config::Config::load(&off.join("fsr.common.toml")).unwrap();
   assert!(config.cache.expect("the cache section is read").data_cache().is_none());
 }
 
 #[test]
 fn a_store_the_application_loaded_itself_turns_the_data_cache_on_with_enabled() {
   let dir = app_dir_with("\n[cache]\nttl = \"1m\"\n\n[cache.data]\nenabled = true\n");
-  let (store, _mgr) = c5store::create_c5store(vec![dir.join("app.toml")], None).unwrap();
+  let (store, _mgr) = c5store::create_c5store(vec![dir.join("fsr.common.toml")], None).unwrap();
   let config = snapfire_fsr_host::config::Config::from_store_at(&store, &dir).unwrap();
   assert!(config.cache.expect("the cache section is read").data_cache().is_some());
 }
@@ -8356,7 +8386,7 @@ fn a_store_the_application_loaded_itself_turns_the_data_cache_on_with_enabled() 
 #[tokio::test]
 async fn an_action_whose_session_write_is_over_max_bytes_is_refused_and_nothing_is_saved() {
   let dir = app_dir();
-  let file = dir.join("app.toml");
+  let file = dir.join("fsr.common.toml");
   let toml = std::fs::read_to_string(&file).unwrap().replacen("ttl = \"10m\"", "ttl = \"10m\"\nmax_bytes = 4", 1);
   std::fs::write(&file, toml).unwrap();
   let host = Host::from(file).unwrap().build().unwrap();
@@ -8407,7 +8437,7 @@ fn credential_dir(base: &str, credential: &str, secrets: &str) -> PathBuf {
   write_plan(&dir, WHO_PLAN);
   std::fs::write(dir.join("clients/shop.openapi.json"), SHOP_OPENAPI).unwrap();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     format!("[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\ndev = true\n\n[document]\ntitle = \"t\"\n\n[session]\nkey = \"test-key\"\n\n{secrets}\n[clients.shop]\nbase_url = \"{base}\"\ncredential = {credential}\n"),
   )
   .unwrap();
@@ -8419,18 +8449,18 @@ fn a_client_credential_goes_out_as_the_header_or_the_query_parameter_it_names() 
   let rt = tokio::runtime::Runtime::new().unwrap();
   let secret = "[secrets.shop]\nvalue = \"app-secret\"\n";
   let (base, seen) = record(1, r#"["a"]"#);
-  let host = Host::from(credential_dir(&base, r#"{ secret = "shop", header = "x-api-key" }"#, secret).join("app.toml")).unwrap().build().unwrap();
+  let host = Host::from(credential_dir(&base, r#"{ secret = "shop", header = "x-api-key" }"#, secret).join("fsr.common.toml")).unwrap().build().unwrap();
   let response = rt.block_on(host.handle(Request::get("/who").body(Bytes::new()).unwrap()));
   assert_eq!(response.status(), StatusCode::OK);
   assert!(seen.lock()[0].1.contains(&"x-api-key: app-secret".to_owned()), "{:?}", seen.lock());
 
   let (base, seen) = record(1, r#"["a"]"#);
-  let host = Host::from(credential_dir(&base, r#"{ secret = "shop", query = "key" }"#, secret).join("app.toml")).unwrap().build().unwrap();
+  let host = Host::from(credential_dir(&base, r#"{ secret = "shop", query = "key" }"#, secret).join("fsr.common.toml")).unwrap().build().unwrap();
   rt.block_on(host.handle(Request::get("/who").body(Bytes::new()).unwrap()));
   assert_eq!(seen.lock()[0].0.split(' ').nth(1), Some("/list?key=app-secret"), "{:?}", seen.lock());
 
   let (base, seen) = record(1, r#"["a"]"#);
-  let host = Host::from(credential_dir(&base, r#"{ secret = "shop" }"#, secret).join("app.toml")).unwrap().build().unwrap();
+  let host = Host::from(credential_dir(&base, r#"{ secret = "shop" }"#, secret).join("fsr.common.toml")).unwrap().build().unwrap();
   rt.block_on(host.handle(Request::get("/who").body(Bytes::new()).unwrap()));
   assert!(seen.lock()[0].1.contains(&"authorization: bearer app-secret".to_owned()), "a bearer token by default: {:?}", seen.lock());
 }
@@ -8442,7 +8472,7 @@ fn a_graphql_client_posts_its_operation_to_the_endpoint_with_its_credential() {
   let dir = credential_dir(&format!("{base}/graphql"), r#"{ secret = "shop", header = "x-api-key" }"#, "[secrets.shop]\nvalue = \"app-secret\"\n");
   std::fs::remove_file(dir.join("clients/shop.openapi.json")).unwrap();
   std::fs::write(dir.join("clients/shop.graphql"), "type Query {\n  items: [String!]!\n}\n\nquery List {\n  items\n}\n").unwrap();
-  let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
   assert!(host.report().to_string().contains("graphql"), "{}", host.report());
   let response = rt.block_on(host.handle(Request::get("/who").body(Bytes::new()).unwrap()));
   assert_eq!(response.status(), StatusCode::OK);
@@ -8456,7 +8486,7 @@ fn a_credential_is_refused_at_load_when_it_cannot_be_sent_as_written() {
   use snapfire_fsr_host::config::{Deployment, Loader};
   let load = |credential: &str, secrets: &str, deployment: Deployment| {
     let dir = credential_dir("http://127.0.0.1:1", credential, secrets);
-    Loader::at(dir.join("app.toml")).deployment(deployment).config().map(|_| ()).map_err(|e| e.to_string())
+    Loader::at(dir.join("fsr.common.toml")).deployment(deployment).config().map(|_| ()).map_err(|e| e.to_string())
   };
   let declared = "[secrets.shop]\nvalue = \"app-secret\"\n";
   let undeclared = load(r#"{ secret = "nope" }"#, declared, Deployment::default()).unwrap_err();
@@ -8465,15 +8495,15 @@ fn a_credential_is_refused_at_load_when_it_cannot_be_sent_as_written() {
   assert!(both.contains("header or a query parameter"), "{both}");
   let plain = {
     let dir = credential_dir("http://127.0.0.1:1", r#"{ secret = "shop" }"#, declared);
-    std::fs::write(dir.join("production.toml"), "[server]\ndev = false\n").unwrap();
+    std::fs::write(dir.join("fsr.production.toml"), "[server]\ndev = false\n").unwrap();
     Loader::at(&dir).deployment(Deployment::default().release_env("production".to_owned())).config().map(|_| ()).unwrap_err().to_string()
   };
   assert!(plain.contains("secrets.shop.value") && plain.contains("C5_SECRETS__SHOP__VALUE"), "{plain}");
   assert!(load(r#"{ secret = "shop" }"#, declared, Deployment::default()).is_ok(), "development may write a value in its files");
   let session_bearer = {
     let dir = credential_dir("http://127.0.0.1:1", r#"{ secret = "shop" }"#, declared);
-    let text = std::fs::read_to_string(dir.join("app.toml")).unwrap().replace("[clients.shop]\n", "[clients.shop]\nbearer = true\n");
-    std::fs::write(dir.join("app.toml"), text).unwrap();
+    let text = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap().replace("[clients.shop]\n", "[clients.shop]\nbearer = true\n");
+    std::fs::write(dir.join("fsr.common.toml"), text).unwrap();
     Loader::at(&dir).deployment(Deployment::default()).config().map(|_| ()).unwrap_err().to_string()
   };
   assert!(session_bearer.contains("`bearer` already sends"), "{session_bearer}");
@@ -8490,15 +8520,15 @@ fn a_credential_is_refused_at_load_when_it_cannot_be_sent_as_written() {
 fn a_secret_a_client_sends_is_a_runtime_value_and_never_prints() {
   use snapfire_fsr_host::config::{Deployment, Loader, RuntimeValue, ValueState};
   let dir = credential_dir("http://127.0.0.1:1", r#"{ secret = "shop" }"#, "[secrets.shop]\ndescription = \"the shop's API key\"\n");
-  let production = Loader::at(dir.join("app.toml")).deployment(Deployment::default().release_env("production".to_owned())).config().unwrap();
+  let production = Loader::at(dir.join("fsr.common.toml")).deployment(Deployment::default().release_env("production".to_owned())).config().unwrap();
   assert!(production.runtime_values().contains(&RuntimeValue::new("secrets.shop.value", ValueState::Missing)), "{:?}", production.runtime_values());
   assert_eq!(snapfire_fsr_host::config::env_name("secrets.shop.value"), "C5_SECRETS__SHOP__VALUE");
 
   let dir = credential_dir("http://127.0.0.1:1", r#"{ secret = "shop" }"#, "[secrets.shop]\nvalue = \"app-secret\"\n");
-  let development = Loader::at(dir.join("app.toml")).deployment(Deployment::default()).config().unwrap();
+  let development = Loader::at(dir.join("fsr.common.toml")).deployment(Deployment::default()).config().unwrap();
   assert!(development.runtime_values().contains(&RuntimeValue::new("secrets.shop.value", ValueState::Set)));
   assert!(!format!("{development:?}").contains("app-secret"), "a secret's value never prints");
-  let Err(e) = Host::from(credential_dir("http://127.0.0.1:1", r#"{ secret = "shop" }"#, "[secrets.shop]\n").join("app.toml")).unwrap().build() else { panic!("booted without the secret") };
+  let Err(e) = Host::from(credential_dir("http://127.0.0.1:1", r#"{ secret = "shop" }"#, "[secrets.shop]\n").join("fsr.common.toml")).unwrap().build() else { panic!("booted without the secret") };
   assert!(e.to_string().contains("C5_SECRETS__SHOP__VALUE"), "{e}");
 }
 
@@ -8541,8 +8571,8 @@ fn a_record_writes_a_none_as_null_unless_the_field_is_optional() {
 
 fn pwa_app(dev: bool, pwa: &str) -> PathBuf {
   let dir = hashed_app(dev);
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[pwa]\n{pwa}\n")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[pwa]\n{pwa}\n")).unwrap();
   std::fs::create_dir_all(dir.join("icons")).unwrap();
   std::fs::write(dir.join("icons/android-chrome-192x192.png"), [0x89, 0x50, 0x4e, 0x47]).unwrap();
   std::fs::write(dir.join("icons/android-chrome-512x512.png"), [0x89, 0x50, 0x4e, 0x47]).unwrap();
@@ -8647,7 +8677,7 @@ async fn a_pwa_section_serves_the_application_s_own_manifest_and_worker() {
 fn a_pwa_section_naming_a_manifest_file_and_its_fields_or_neither_is_refused() {
   for (pwa, says) in [("file = \"m.json\"\nname = \"Trails\"\n", "either `file` or the manifest's fields"), ("theme_color = \"#000\"\n", "`name`"), ("name = \"Trails\"\ntheme_colour = \"#000\"\n", "`theme_colour`")] {
     let dir = pwa_app(false, pwa);
-    let err = Host::from(dir.join("app.toml")).err().expect("refused").to_string();
+    let err = Host::from(dir.join("fsr.common.toml")).err().expect("refused").to_string();
     assert!(err.contains("pwa") && err.contains(says), "{err}");
   }
 }
@@ -8676,7 +8706,7 @@ fn a_related_app_needs_a_platform_and_an_id_or_a_url_and_prefer_related_needs_on
     ("file = \"m.json\"\n\n[[pwa.related]]\nplatform = \"play\"\nid = \"com.example.trails\"\n".to_owned(), "either `file` or the manifest's fields"),
   ] {
     let dir = pwa_app(false, &pwa);
-    let err = Host::from(dir.join("app.toml")).err().unwrap_or_else(|| panic!("refused: {pwa}")).to_string();
+    let err = Host::from(dir.join("fsr.common.toml")).err().unwrap_or_else(|| panic!("refused: {pwa}")).to_string();
     assert!(err.contains("pwa") && err.contains(says), "{pwa}: {err}");
   }
 }
@@ -8725,10 +8755,10 @@ async fn a_body_reads_the_configured_locales_in_their_declared_order() {
 #[tokio::test]
 async fn a_cookie_only_session_signs_in_with_the_record_sealed_in_the_cookie() {
   let dir = identified_dir(USERS);
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), toml.replace("ttl = \"10m\"", "ttl = \"10m\"\nstore = \"cookie\"")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml.replace("ttl = \"10m\"", "ttl = \"10m\"\nstore = \"cookie\"")).unwrap();
   let transport = Arc::new(Recording::over(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")]))));
-  let host = Host::from(dir.join("app.toml")).unwrap().services_over(transport.clone()).build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport.clone()).build().unwrap();
 
   let response = host.handle(Request::get("/auth/login?return_to=/who").body(Bytes::new()).unwrap()).await;
   let cookie = cookie_of(&response);
@@ -8745,7 +8775,7 @@ async fn a_cookie_only_session_signs_in_with_the_record_sealed_in_the_cookie() {
   let cookie = cookie_of(&response);
   assert!(cookie.starts_with("sf_session=v1.") && !cookie.contains("alice") && !cookie.contains("dev-token"), "{cookie}");
 
-  let rebuilt = Host::from(dir.join("app.toml")).unwrap().services_over(transport.clone()).build().unwrap();
+  let rebuilt = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport.clone()).build().unwrap();
   let html = body_of(rebuilt.handle(Request::get("/who").header(header::COOKIE, &cookie).body(Bytes::new()).unwrap()).await).await;
   assert!(html.contains("alice"), "another host with the same key opens the session: {html}");
   assert_eq!(transport.last_metadata("authorization").as_deref(), Some("Bearer dev-token-alice"), "the custody token rode in the cookie");
@@ -8829,10 +8859,10 @@ mod sign_in_steps {
   fn host() -> (Host, Arc<Steps>) {
     let dir = remote_dir();
     std::fs::write(dir.join("clients/identity.openapi.json"), STEPS_OPENAPI).unwrap();
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-    std::fs::write(dir.join("app.toml"), toml.replace("store = \"service\"\nclient = \"identity\"\n", "")).unwrap();
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+    std::fs::write(dir.join("fsr.common.toml"), toml.replace("store = \"service\"\nclient = \"identity\"\n", "")).unwrap();
     let steps = Arc::new(Steps::default());
-    (Host::from(dir.join("app.toml")).unwrap().services_over(steps.clone()).build().unwrap(), steps)
+    (Host::from(dir.join("fsr.common.toml")).unwrap().services_over(steps.clone()).build().unwrap(), steps)
   }
 
   async fn json_of(response: http::Response<snapfire_fsr_host::Body>) -> serde_json::Value {
@@ -8902,7 +8932,7 @@ mod sign_in_steps {
 fn an_auth_client_that_declares_no_way_to_sign_in_is_refused_at_boot() {
   let dir = remote_dir();
   std::fs::write(dir.join("clients/identity.openapi.json"), IDENTITY_OPENAPI.replace("\"operationId\": \"authenticate\"", "\"operationId\": \"login\"")).unwrap();
-  let error = match Host::from(dir.join("app.toml")).unwrap().build() {
+  let error = match Host::from(dir.join("fsr.common.toml")).unwrap().build() {
     Ok(_) => panic!("a client nobody can sign in through booted"),
     Err(error) => error.to_string(),
   };
@@ -8941,7 +8971,7 @@ mod token_refresh {
   #[tokio::test]
   async fn a_loaders_call_carries_the_token_the_provider_renewed() {
     let transport = Arc::new(Recording::over(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")]))));
-    let host = Host::from(identified_dir(USERS).join("app.toml")).unwrap().services_over(transport.clone()).identity(Arc::new(Expiring)).build().unwrap();
+    let host = Host::from(identified_dir(USERS).join("fsr.common.toml")).unwrap().services_over(transport.clone()).identity(Arc::new(Expiring)).build().unwrap();
     let response = host.handle(Request::get("/auth/login?return_to=/who").body(Bytes::new()).unwrap()).await;
     let cookie = cookie_of(&response);
     let response = host
@@ -9020,10 +9050,10 @@ mod auth_methods {
     let dir = identified_dir(USERS);
     std::fs::create_dir_all(dir.join("clients")).unwrap();
     std::fs::write(dir.join("clients/codes.openapi.json"), CODE_OPENAPI).unwrap();
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
     let toml = toml.replace("[auth]\nprovider = \"file\"\nlogin = \"/login\"\n", auth) + "\n[clients.codes]\nbase_url = \"http://127.0.0.1:1\"\n";
-    std::fs::write(dir.join("app.toml"), toml).unwrap();
-    match Host::from(dir.join("app.toml")).map_err(|e| e.to_string())?.services_over(Arc::new(Codes)).build() {
+    std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
+    match Host::from(dir.join("fsr.common.toml")).map_err(|e| e.to_string())?.services_over(Arc::new(Codes)).build() {
       Ok(host) => Ok(host),
       Err(e) => Err(e.to_string()),
     }
@@ -9100,15 +9130,15 @@ mod oidc_method {
 
   fn dir_with(auth: &str, extra: &str) -> PathBuf {
     let dir = identified_dir(USERS);
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-    std::fs::write(dir.join("app.toml"), toml.replace("[auth]\nprovider = \"file\"\nlogin = \"/login\"\n", auth) + extra).unwrap();
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+    std::fs::write(dir.join("fsr.common.toml"), toml.replace("[auth]\nprovider = \"file\"\nlogin = \"/login\"\n", auth) + extra).unwrap();
     dir
   }
 
   #[tokio::test]
   async fn in_development_an_oidc_method_without_its_secret_is_a_stand_in_over_the_users_table() {
     let dir = dir_with("[auth]\nprovider = \"oidc\"\npreset = \"google\"\nclient_id = \"app\"\nclient_secret = \"google\"\n", "\n[secrets.google]\ndescription = \"the Google client secret\"\n");
-    let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+    let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
     assert!(host.report().to_string().contains("oidc google, a stand-in until secrets.google has a value"), "{}", host.report());
     assert!(host.report().brief().to_string().contains("oidc google, a stand-in until secrets.google has a value"), "the brief report fsr dev prints names the stand-in: {}", host.report().brief());
     let response = host.handle(Request::get("/auth/login?return_to=/who").header(header::ACCEPT, "application/json").body(Bytes::new()).unwrap()).await;
@@ -9119,9 +9149,9 @@ mod oidc_method {
   #[test]
   fn outside_development_an_oidc_method_without_its_secret_is_refused() {
     let dir = dir_with("[auth]\nprovider = \"oidc\"\npreset = \"google\"\nclient_id = \"app\"\nclient_secret = \"google\"\n", "\n[secrets.google]\ndescription = \"the Google client secret\"\n");
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-    std::fs::write(dir.join("app.toml"), toml.replace("[server]\n", "[server]\ndev = false\n")).unwrap();
-    let error = match Host::from(dir.join("app.toml")).unwrap().build() {
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+    std::fs::write(dir.join("fsr.common.toml"), toml.replace("[server]\n", "[server]\ndev = false\n")).unwrap();
+    let error = match Host::from(dir.join("fsr.common.toml")).unwrap().build() {
       Ok(_) => panic!("booted without the client secret"),
       Err(error) => error.to_string(),
     };
@@ -9132,9 +9162,9 @@ mod oidc_method {
   async fn with_its_secret_an_oidc_method_sends_the_browser_to_the_issuer() {
     let issuer = discovery_only().await;
     let dir = dir_with(&format!("[auth]\nprovider = \"oidc\"\nissuer = \"{issuer}\"\nclient_id = \"app\"\nclient_secret = \"idp\"\n"), "\n[secrets.idp]\nvalue = \"shh\"\n");
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-    std::fs::write(dir.join("app.toml"), toml.replace("[document]\n", "[document]\norigin = \"https://shop.example\"\n")).unwrap();
-    let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+    std::fs::write(dir.join("fsr.common.toml"), toml.replace("[document]\n", "[document]\norigin = \"https://shop.example\"\n")).unwrap();
+    let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
     let response = host.handle(Request::get("/auth/login?return_to=/who").body(Bytes::new()).unwrap()).await;
     let to = location(&response);
     assert!(to.starts_with(&format!("{issuer}/authorize?")), "{to}");
@@ -9143,7 +9173,7 @@ mod oidc_method {
 
   #[test]
   fn an_oidc_method_names_its_issuer_and_client() {
-    let refused = |auth: &str| match Host::from(dir_with(auth, "").join("app.toml")) {
+    let refused = |auth: &str| match Host::from(dir_with(auth, "").join("fsr.common.toml")) {
       Ok(_) => panic!("{auth} loaded"),
       Err(e) => e.to_string(),
     };
@@ -9159,10 +9189,10 @@ mod passkey_method {
 
   fn host(auth: &str) -> Host {
     let dir = identified_dir(USERS);
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
     let toml = toml.replace("[auth]\nprovider = \"file\"\nlogin = \"/login\"\n", auth).replace("[document]\n", "[document]\norigin = \"https://shop.example\"\n");
-    std::fs::write(dir.join("app.toml"), toml).unwrap();
-    Host::from(dir.join("app.toml")).unwrap().build().unwrap()
+    std::fs::write(dir.join("fsr.common.toml"), toml).unwrap();
+    Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap()
   }
 
   async fn json(host: &Host, request: Request<Bytes>) -> (String, serde_json::Value) {
@@ -9210,9 +9240,9 @@ mod passkey_method {
   fn passkeys_as_the_only_way_in_are_refused() {
     let refused = |auth: &str| {
       let dir = identified_dir(USERS);
-      let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-      std::fs::write(dir.join("app.toml"), toml.replace("[auth]\nprovider = \"file\"\nlogin = \"/login\"\n", auth)).unwrap();
-      Host::from(dir.join("app.toml")).err().map(|e| e.to_string()).unwrap_or_default()
+      let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+      std::fs::write(dir.join("fsr.common.toml"), toml.replace("[auth]\nprovider = \"file\"\nlogin = \"/login\"\n", auth)).unwrap();
+      Host::from(dir.join("fsr.common.toml")).err().map(|e| e.to_string()).unwrap_or_default()
     };
     let alone = refused("[auth]\nprovider = \"passkey\"\nstore = \"data/passkeys\"\n");
     assert!(alone.contains("a passkey needs another method"), "{alone}");
@@ -9225,10 +9255,10 @@ mod passkey_method {
   fn a_passkey_method_names_a_store_outside_the_configuration() {
     let refused = |store: &str| {
       let dir = identified_dir(USERS);
-      let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+      let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
       let auth = format!("[auth]\nlogin = \"/login\"\n\n[[auth.methods]]\nname = \"password\"\nprovider = \"file\"\n\n[[auth.methods]]\nname = \"passkey\"\nprovider = \"passkey\"\n{store}");
-      std::fs::write(dir.join("app.toml"), toml.replace("[auth]\nprovider = \"file\"\nlogin = \"/login\"\n", &auth)).unwrap();
-      Host::from(dir.join("app.toml")).err().map(|e| e.to_string()).unwrap_or_default()
+      std::fs::write(dir.join("fsr.common.toml"), toml.replace("[auth]\nprovider = \"file\"\nlogin = \"/login\"\n", &auth)).unwrap();
+      Host::from(dir.join("fsr.common.toml")).err().map(|e| e.to_string()).unwrap_or_default()
     };
     let unnamed = refused("");
     assert!(unnamed.contains("a passkey method needs `store`"), "{unnamed}");
@@ -9239,9 +9269,9 @@ mod passkey_method {
   #[test]
   fn a_passkey_method_with_an_unknown_verification_is_refused() {
     let dir = identified_dir(USERS);
-    let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-    std::fs::write(dir.join("app.toml"), toml.replace("[auth]\nprovider = \"file\"\nlogin = \"/login\"\n", "[auth]\nlogin = \"/login\"\n\n[[auth.methods]]\nname = \"password\"\nprovider = \"file\"\n\n[[auth.methods]]\nname = \"passkey\"\nprovider = \"passkey\"\nverification = \"sometimes\"\n")).unwrap();
-    let error = Host::from(dir.join("app.toml")).err().map(|e| e.to_string()).unwrap_or_default();
+    let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+    std::fs::write(dir.join("fsr.common.toml"), toml.replace("[auth]\nprovider = \"file\"\nlogin = \"/login\"\n", "[auth]\nlogin = \"/login\"\n\n[[auth.methods]]\nname = \"password\"\nprovider = \"file\"\n\n[[auth.methods]]\nname = \"passkey\"\nprovider = \"passkey\"\nverification = \"sometimes\"\n")).unwrap();
+    let error = Host::from(dir.join("fsr.common.toml")).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(error.contains("verification is `required` or `preferred`"), "{error}");
   }
 }
@@ -9253,7 +9283,7 @@ fn session_cookies(response: &http::Response<snapfire_fsr_host::Body>) -> usize 
 #[tokio::test]
 async fn a_session_write_after_a_middleware_ran_the_route_is_saved() {
   let dir = server_with("");
-  let host = Host::from(dir.join("app.toml"))
+  let host = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .services_over(Arc::new(MockTransport::new().returns("shop.list", Value::seq(Vec::new()))))
     .middleware(|ctx, _input| async move {
@@ -9271,7 +9301,7 @@ async fn a_session_write_after_a_middleware_ran_the_route_is_saved() {
 #[tokio::test]
 async fn a_session_write_before_a_middleware_runs_the_route_is_saved_once() {
   let dir = server_with("");
-  let host = Host::from(dir.join("app.toml"))
+  let host = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .services_over(Arc::new(MockTransport::new().returns("shop.list", Value::seq(Vec::new()))))
     .middleware(|ctx, _input| async move {
@@ -9289,7 +9319,7 @@ async fn headers_a_middleware_sees(server_lines: &str, sent: &[(&str, &str)]) ->
   let dir = server_with(server_lines);
   let seen = Arc::new(parking_lot::Mutex::new(Vec::new()));
   let record = seen.clone();
-  let host = Host::from(dir.join("app.toml"))
+  let host = Host::from(dir.join("fsr.common.toml"))
     .unwrap()
     .services_over(Arc::new(MockTransport::new().returns("shop.list", Value::seq(Vec::new()))))
     .middleware(move |ctx, input| {
@@ -9354,7 +9384,7 @@ async fn failure_after(host: Arc<Host>, between: Option<&str>) -> String {
 
 #[tokio::test]
 async fn a_form_failure_reaches_the_page_through_a_middleware() {
-  let host = Host::from(formed_dir().join("app.toml"))
+  let host = Host::from(formed_dir().join("fsr.common.toml"))
     .unwrap()
     .services_over(Arc::new(MockTransport::new().returns("shop.list", Value::seq(Vec::new()))))
     .middleware(|ctx, _input| async move { route_with(ctx, Vec::new()).await })
@@ -9366,7 +9396,7 @@ async fn a_form_failure_reaches_the_page_through_a_middleware() {
 
 #[tokio::test]
 async fn a_form_failure_waits_for_a_page_past_a_request_that_renders_nothing() {
-  let host = Host::from(formed_dir().join("app.toml"))
+  let host = Host::from(formed_dir().join("fsr.common.toml"))
     .unwrap()
     .services_over(Arc::new(MockTransport::new().returns("shop.list", Value::seq(Vec::new()))))
     .handler("GET", "/ping", |_ctx, _input| async move { Ok(Value::str("pong")) })
@@ -9447,17 +9477,17 @@ async fn a_page_names_the_route_pattern_it_was_served_by() {
 #[test]
 fn time_zones_names_a_source_the_build_holds() {
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[time]\nzones = \"weekly\"\n")).unwrap();
-  let err = Host::from(dir.join("app.toml")).err().expect("refused").to_string();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[time]\nzones = \"weekly\"\n")).unwrap();
+  let err = Host::from(dir.join("fsr.common.toml")).err().expect("refused").to_string();
   assert!(err.contains("time.zones is `compiled` or `system`"), "{err}");
   if !cfg!(feature = "tz_system") {
-    std::fs::write(dir.join("app.toml"), format!("{toml}\n[time]\nzones = \"system\"\n")).unwrap();
-    let err = Host::from(dir.join("app.toml")).err().expect("refused").to_string();
+    std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[time]\nzones = \"system\"\n")).unwrap();
+    let err = Host::from(dir.join("fsr.common.toml")).err().expect("refused").to_string();
     assert!(err.contains("enable the `tz_system` feature"), "{err}");
   }
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[time]\nzones = \"compiled\"\n")).unwrap();
-  assert!(Host::from(dir.join("app.toml")).is_ok());
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[time]\nzones = \"compiled\"\n")).unwrap();
+  assert!(Host::from(dir.join("fsr.common.toml")).is_ok());
 }
 
 /// What the actix binding hands the host for one request, against what the host answers when it is
@@ -9506,12 +9536,12 @@ async fn under_actix_the_body_limit_is_server_max_body() {
 #[test]
 fn needs_names_each_feature_with_what_calls_for_it() {
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   let extra = "\n[time]\nzones = \"compiled\"\n\n[clients.stock]\ndocument = \"clients/stock.proto\"\nbase_url = \"http://127.0.0.1:1\"\n\n[clients.ledger]\ndocument = \"clients/ledger.graphql\"\nbase_url = \"http://127.0.0.1:1\"\n\n[clients.mocked]\ntransport = \"mock\"\n";
-  std::fs::write(dir.join("app.toml"), format!("{toml}{extra}")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}{extra}")).unwrap();
   std::fs::create_dir_all(dir.join("routes/about")).unwrap();
   std::fs::write(dir.join("routes/about/page.tera"), "<p>about</p>").unwrap();
-  let config = snapfire_fsr_host::config::Config::load(dir.join("app.toml")).unwrap();
+  let config = snapfire_fsr_host::config::Config::load(dir.join("fsr.common.toml")).unwrap();
   let needs = snapfire_fsr_host::features::needs(&config, true, false).unwrap();
   let named: Vec<String> = needs.iter().map(|need| need.to_string()).collect();
   for want in ["`tz_compiled` for [time] zones = \"compiled\"", "`grpc` for clients/stock.proto", "`graphql` for clients/ledger.graphql", "`tera` for routes/about/page.tera", "`share_cards` for a card image the plan draws"] {
@@ -9524,7 +9554,7 @@ fn needs_names_each_feature_with_what_calls_for_it() {
 /// A plan that holds a regular expression needs one of the two engines. Either one answers it.
 #[test]
 fn a_plan_with_a_regular_expression_needs_an_engine() {
-  let config = snapfire_fsr_host::config::Config::load(app_dir().join("app.toml")).unwrap();
+  let config = snapfire_fsr_host::config::Config::load(app_dir().join("fsr.common.toml")).unwrap();
   let needs = snapfire_fsr_host::features::needs(&config, false, true).unwrap();
   let need = needs.iter().find(|need| need.feature == "regex_hybrid").expect("a need for an engine");
   assert_eq!(need.to_string(), "`regex_hybrid` or `regex_regress` for a regular expression the plan runs");
@@ -9536,15 +9566,15 @@ fn a_plan_with_a_regular_expression_needs_an_engine() {
 #[test]
 fn regex_sets_the_backtracker_budget_and_refuses_what_it_does_not_take() {
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[regex]\nstep_factor = 8\nstep_ceiling = 1000\nstack_bytes = 4096\n")).unwrap();
-  assert!(Host::from(dir.join("app.toml")).is_ok());
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[regex]\nstep_factor = 8\nstep_ceiling = 1000\nstack_bytes = 4096\n")).unwrap();
+  assert!(Host::from(dir.join("fsr.common.toml")).is_ok());
   assert_eq!(snapfire_fsr_ir::jsregex::limits(), snapfire_fsr_ir::jsregex::Limits { step_factor: 8, step_ceiling: 1000, stack_bytes: 4096 });
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[regex]\nsteps = 1\n")).unwrap();
-  let err = Host::from(dir.join("app.toml")).err().expect("refused").to_string();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[regex]\nsteps = 1\n")).unwrap();
+  let err = Host::from(dir.join("fsr.common.toml")).err().expect("refused").to_string();
   assert!(err.contains("regex.steps is not a key"), "{err}");
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[regex]\nstep_factor = 0\n")).unwrap();
-  let err = Host::from(dir.join("app.toml")).err().expect("refused").to_string();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[regex]\nstep_factor = 0\n")).unwrap();
+  let err = Host::from(dir.join("fsr.common.toml")).err().expect("refused").to_string();
   assert!(err.contains("regex.step_factor is 0"), "{err}");
 }
 
@@ -9552,14 +9582,14 @@ fn regex_sets_the_backtracker_budget_and_refuses_what_it_does_not_take() {
 #[test]
 fn a_host_without_a_feature_the_application_calls_for_refuses_naming_both() {
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[clients.stock]\ndocument = \"clients/stock.proto\"\nbase_url = \"http://127.0.0.1:1\"\n")).unwrap();
-  let refused = Host::from(dir.join("app.toml")).unwrap().build().err().map(|e| e.to_string());
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[clients.stock]\ndocument = \"clients/stock.proto\"\nbase_url = \"http://127.0.0.1:1\"\n")).unwrap();
+  let refused = Host::from(dir.join("fsr.common.toml")).unwrap().build().err().map(|e| e.to_string());
   match snapfire_fsr_host::features::built("grpc") {
     true => assert!(refused.as_deref().is_none_or(|e| !e.contains("built without")), "{refused:?}"),
     false => assert!(refused.as_deref().is_some_and(|e| e.contains("`grpc` for clients/stock.proto")), "{refused:?}"),
   }
-  let handed = Host::from(dir.join("app.toml")).unwrap().services(snapfire_fsr_service::registry::Services::builder().build()).build().err().map(|e| e.to_string());
+  let handed = Host::from(dir.join("fsr.common.toml")).unwrap().services(snapfire_fsr_service::registry::Services::builder().build()).build().err().map(|e| e.to_string());
   assert!(handed.as_deref().is_none_or(|e| !e.contains("built without")), "{handed:?}");
 }
 
@@ -9578,7 +9608,7 @@ fn identified_with_return_to() -> Arc<Host> {
   plan.middleware = Some(body(RETURN_TO_MIDDLEWARE));
   write_manifest(&dir, &plan);
   let transport = Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])));
-  Arc::new(Host::from(dir.join("app.toml")).unwrap().services_over(transport).build().unwrap())
+  Arc::new(Host::from(dir.join("fsr.common.toml")).unwrap().services_over(transport).build().unwrap())
 }
 
 #[tokio::test]
@@ -9643,7 +9673,7 @@ mod file_responses {
     std::fs::write(&path, &bytes).unwrap();
     let served = path.to_string_lossy().into_owned();
     let missing = dir.join("gone.mp4").to_string_lossy().into_owned();
-    let host = Host::from(dir.join("app.toml"))
+    let host = Host::from(dir.join("fsr.common.toml"))
       .unwrap()
       .services_over(Arc::new(MockTransport::new()))
       .handler("GET", "/video", move |_ctx, _input| {
@@ -9737,10 +9767,10 @@ mod file_responses {
 #[test]
 fn a_static_root_whose_directory_is_missing_is_named_by_the_report() {
   let dir = app_dir();
-  let toml = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   std::fs::create_dir_all(dir.join("present")).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("{toml}\n[[static]]\nroute = \"/gone\"\ndir = \"nowhere\"\n\n[[static]]\nroute = \"/here\"\ndir = \"present\"\n")).unwrap();
-  let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[[static]]\nroute = \"/gone\"\ndir = \"nowhere\"\n\n[[static]]\nroute = \"/here\"\ndir = \"present\"\n")).unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
   let report = host.report();
   let absent: Vec<&str> = report.absent_statics.iter().map(|(route, _)| route.as_str()).collect();
   assert_eq!(absent, ["/gone"]);

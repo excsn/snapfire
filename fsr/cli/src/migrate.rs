@@ -75,7 +75,7 @@ pub fn run(from: &Path, to: &Path, fetch: bool, map: Option<&Path>) -> Result<Mi
     written.push(target);
   }
   if !report.config.is_empty() {
-    let config = to.join("config/app.toml");
+    let config = to.join("config/fsr.common.toml");
     let mut toml = std::fs::read_to_string(&config).map_err(|e| BuildError::Io(config.clone(), e))?;
     for table in &report.config {
       toml.push('\n');

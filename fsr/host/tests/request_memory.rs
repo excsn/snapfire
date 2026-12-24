@@ -102,7 +102,7 @@ fn app_dir() -> PathBuf {
   std::fs::write(dir.join("generated/plan.sexp"), plan).unwrap();
   std::fs::write(dir.join("clients/shop.openapi.json"), SHOP_OPENAPI).unwrap();
   std::fs::write(dir.join("clients/shop.mock.json"), r#"{"list": ["socks", "hat"]}"#).unwrap();
-  std::fs::write(dir.join("app.toml"), CONFIG).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), CONFIG).unwrap();
   dir
 }
 
@@ -156,7 +156,7 @@ const SETTLE: std::time::Duration = std::time::Duration::from_secs(5);
 fn a_host_holds_no_more_after_thousands_of_requests_than_after_hundreds() {
   let dir = app_dir();
   let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-  let host = Host::from(dir.join("app.toml")).unwrap().build().unwrap();
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
   let grown: Vec<(&str, isize)> = runtime.block_on(async {
     for kind in KINDS {
       drive(&host, kind, 0, WARM).await;

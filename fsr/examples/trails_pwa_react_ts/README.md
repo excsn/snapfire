@@ -21,7 +21,7 @@ cd /tmp/trails && C5_SESSION__KEY=$(openssl rand -hex 32) RELEASE_ENV=production
 
 | On the page | What does it |
 | --- | --- |
-| The browser offers to install it | `[pwa]` in `config/app.toml` writes `/manifest.webmanifest` from `name`, `short_name`, `theme_color` and `background_color`, with the 192 and 512 icons from `app/icons/`. |
+| The browser offers to install it | `[pwa]` in `config/fsr.common.toml` writes `/manifest.webmanifest` from `name`, `short_name`, `theme_color` and `background_color`, with the 192 and 512 icons from `app/icons/`. |
 | An Install button above the list where the browser has the `<install>` element (Edge 159 does) and a link where it does not | `<install>` in `app/routes/page.tsx`. A browser without the element shows the link inside it. The manifest's `id` is `/`, its `start_url`. `fsr build` says so. |
 | A trail you opened reads the same with the server stopped | The host's worker at `/sw.js` keeps each page and payload it fetched that is not `private`. When the network fails it answers from those. |
 | A trail you never opened shows "No signal" | `offline = "/offline"`: the worker precaches that route and shows it for a page it never kept. |

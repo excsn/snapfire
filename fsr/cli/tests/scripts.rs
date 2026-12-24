@@ -22,7 +22,7 @@ fn project(tag: &str, loader: &str) -> PathBuf {
   let app = root.join("app");
   std::fs::write(app.join("routes/page.tsx"), PAGE).unwrap();
   std::fs::write(app.join("routes/page.loader.ts"), loader).unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap();
   std::fs::write(&config, format!("{text}\n[document.csp]\nscript-src = [\"'self'\"]\n")).unwrap();
   root

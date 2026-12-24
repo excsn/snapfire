@@ -57,7 +57,7 @@ fn app() -> PathBuf {
   std::fs::write(dir.join("generated/plan.sexp"), PLAN).unwrap();
   std::fs::write(dir.join("generated/contracts/shop.json"), CONTRACT).unwrap();
   std::fs::write(dir.join("importmap.json"), r#"{"imports":{}}"#).unwrap();
-  std::fs::write(dir.join("app.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"test-key\"\nttl = \"10m\"\n").unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"test-key\"\nttl = \"10m\"\n").unwrap();
   dir
 }
 
@@ -77,7 +77,7 @@ thread_local! {
 
 fn window(build: impl FnOnce(HostBuilder) -> HostBuilder, limits: PushLimits) -> Window {
   let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
-  let host = Arc::new(build(Host::from(app().join("app.toml")).unwrap()).build().unwrap());
+  let host = Arc::new(build(Host::from(app().join("fsr.common.toml")).unwrap()).build().unwrap());
   let handler = scheme(host.clone(), runtime.handle().clone(), None, false);
   let (emit, scripts) = std::sync::mpsc::channel::<String>();
   let pushes = handler.pushes(move |script| drop(emit.send(script))).expect("a handler over a host carries its pushes").limits(limits);
@@ -962,10 +962,10 @@ struct Served {
 fn serving(build: impl Fn(HostBuilder) -> HostBuilder + 'static) -> Served {
   let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
   let dir = app();
-  let config = std::fs::read_to_string(dir.join("app.toml")).unwrap();
-  std::fs::write(dir.join("app.toml"), config.replace("[session]\n", "[session]\nstore = \"cookie\"\n")).unwrap();
+  let config = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), config.replace("[session]\n", "[session]\nstore = \"cookie\"\n")).unwrap();
   let told = snapfire_fsr_host::window::Attended::new(Some(dir.join("window-cookies.json")), false);
-  let host = Arc::new(build(Host::from(dir.join("app.toml")).unwrap()).attended(told.clone()).build().unwrap());
+  let host = Arc::new(build(Host::from(dir.join("fsr.common.toml")).unwrap()).attended(told.clone()).build().unwrap());
   let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
   let address = listener.local_addr().unwrap();
   let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
@@ -988,7 +988,7 @@ impl Served {
 
   /// Starts a new host on the same address, told what the last one was.
   fn start(&mut self) {
-    let host = Arc::new((self.build)(Host::from(self.dir.join("app.toml")).unwrap()).attended(self.told.clone()).build().unwrap());
+    let host = Arc::new((self.build)(Host::from(self.dir.join("fsr.common.toml")).unwrap()).attended(self.told.clone()).build().unwrap());
     let listener = self.window.runtime.block_on(tokio::net::TcpListener::bind(self.address)).unwrap();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     self.running = Some((stop, self.window.runtime.spawn(host.clone().serve_until(listener, async move { drop(stopped.await) }))));
@@ -1073,7 +1073,7 @@ fn a_host_answers_the_window_it_was_started_for_and_nothing_else_on_those_paths(
     assert_eq!(status(served.address, "POST", path, Some("not-the-token")), unknown, "{path} with another token");
   }
 
-  let unattended = Arc::new(echoing(Host::from(app().join("app.toml")).unwrap()).build().unwrap());
+  let unattended = Arc::new(echoing(Host::from(app().join("fsr.common.toml")).unwrap()).build().unwrap());
   let listener = served.window.runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
   let address = listener.local_addr().unwrap();
   served.window.runtime.spawn(unattended.serve_listener(listener));

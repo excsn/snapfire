@@ -199,8 +199,8 @@ impl Config {
   /// reaches the host only if the store already holds it. Two of those files are
   /// not overlays and a store that omits either is wrong rather than minimal:
   ///
-  /// - `app.toml` is the configuration. Without it there is nothing to load.
-  /// - `bundle.toml`, whenever it exists, which is in a deploy tree and nowhere
+  /// - `fsr.common.toml` is the configuration. Without it there is nothing to load.
+  /// - `fsr.bundle.toml`, whenever it exists, which is in a deploy tree and nowhere
   ///   else. `fsr bundle` writes it to name the paths that moved during layout.
   ///   A host that does not read it resolves every static root to where the file
   ///   sat in the project instead of where the tree put it, so a bundled

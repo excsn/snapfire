@@ -68,7 +68,7 @@ fn app() -> PathBuf {
   let _ = std::fs::remove_dir_all(&root);
   let dir = root.join("app");
   std::fs::create_dir_all(root.join("config")).unwrap();
-  std::fs::write(root.join("config/app.toml"), "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"island-report-key\"\nttl = \"1h\"\n").unwrap();
+  std::fs::write(root.join("config/fsr.common.toml"), "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"island-report-key\"\nttl = \"1h\"\n").unwrap();
   for (name, source) in [
     ("importmap.json", r#"{"imports":{"@snapfire/fsr/client":"/static/js/fsr/index.js"}}"#),
     ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),

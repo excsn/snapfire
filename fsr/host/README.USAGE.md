@@ -1,13 +1,13 @@
 # Usage Guide: snapfire_fsr_host
 
-How to write `config/app.toml`, what the host infers so the file stays short, how to override a setting per deployment, start the host, serve it with hyper, axum or actix, take a name back in Rust and test an application without its backend.
+How to write `config/fsr.common.toml`, what the host infers so the file stays short, how to override a setting per deployment, start the host, serve it with hyper, axum or actix, take a name back in Rust and test an application without its backend.
 
 ## Table of Contents
 
 * [Core Concepts](#core-concepts)
 * [Quick Start](#quick-start)
 * [Laying Out the Project](#laying-out-the-project)
-* [Writing config/app.toml](#writing-configapptoml)
+* [Writing config/fsr.common.toml](#writing-configapptoml)
 * [What the Host Infers](#what-the-host-infers)
 * [Overriding per Deployment](#overriding-per-deployment)
 * [Serving with hyper](#serving-with-hyper)
@@ -57,7 +57,7 @@ How to write `config/app.toml`, what the host infers so the file stays short, ho
 
 * **Project root** is the directory holding `config/`; `Host::from` takes it, a `config/` directory or one file.
 * **App directory** is `[app] dir` under the project root, `app` by default; every path in the configuration and everything inferred resolves against it.
-* **Config directory** is `config/`. The host loads a fixed ladder out of it through c5store, `app.toml` first and the deployment overlays after it, later files overriding earlier ones, then `C5_` environment variables over all of them. A file the ladder does not name is not read.
+* **Config directory** is `config/`. The host loads a fixed ladder out of it through c5store, `fsr.common.toml` first and the deployment overlays after it, later files overriding earlier ones, then `C5_` environment variables over all of them. A file the ladder does not name is not read.
 * **Deployment** is three environment variables: `RELEASE_ENV` (default `development`), `APP_ENV` (default `local`) and `APP_REGION` (unset by default). Each names an overlay file.
 * **Loader** is how an artifact is read: the path, the deployment, extra files and how a `.c5encval` secret decrypts. `Host::from` takes one in place of a path and keeps it, so `reload` reads the same way.
 * **Artifact** is what was read: the configuration, the plan and the contracts. A `Mount` carries one and `Host::from_artifact` builds over one made in memory.
@@ -92,13 +92,13 @@ async fn main() -> std::io::Result<()> {
 ```
 shopping/
   config/
-    app.toml               # deployment facts
-    local.toml             # the APP_ENV overlay, loaded after app.toml
+    fsr.common.toml        # deployment facts
+    fsr.local.toml         # the APP_ENV overlay, loaded after fsr.common.toml
   app/                     # routes, schemas, clients, generated/, dist/, vendor/
   src/main.rs              # optional: the backend, a Rust route, an override
 ```
 
-## Writing config/app.toml
+## Writing config/fsr.common.toml
 
 Only what cannot be inferred: where to listen, how to sign sessions, where each service lives.
 
@@ -355,13 +355,13 @@ The files in `config/` load in this order, each `.toml` then `.yaml`, skipping t
 
 | File | Named by |
 | --- | --- |
-| `app` | always |
-| `<RELEASE_ENV>` | `RELEASE_ENV`, default `development` |
-| `<APP_ENV>` | `APP_ENV`, default `local` |
-| `<APP_REGION>` | `APP_REGION`, no default |
-| `<APP_ENV>-<APP_REGION>` | both |
+| `fsr.common` | always |
+| `fsr.<RELEASE_ENV>` | `RELEASE_ENV`, default `development` |
+| `fsr.<APP_ENV>` | `APP_ENV`, default `local` |
+| `fsr.<APP_REGION>` | `APP_REGION`, no default |
+| `fsr.<APP_ENV>-<APP_REGION>` | both |
 
-So `config/production.toml` is read when `APP_ENV=production` and ignored otherwise; `config/local.toml` is a developer's machine by default. A file with any other name is never read. Every key is also reachable from the environment with the `C5_` prefix and `__` between levels, each level spelled as the key is in upper case, so `C5_SERVER__STATIC_MAX_AGE` sets `server.static_max_age` and a container sets the listen address without a file:
+So `config/fsr.production.toml` is read when `APP_ENV=production` and ignored otherwise; `config/fsr.local.toml` is a developer's machine by default. A file with any other name is never read. Every key is also reachable from the environment with the `C5_` prefix and `__` between levels, each level spelled as the key is in upper case, so `C5_SERVER__STATIC_MAX_AGE` sets `server.static_max_age` and a container sets the listen address without a file:
 
 ```sh
 APP_ENV=production C5_SERVER__LISTEN=0.0.0.0:80 C5_SESSION__KEY=... ./shop
@@ -542,7 +542,7 @@ App::new().app_data(Data::new(host.clone())).default_service(web::to(snapfire_fs
 
 ## Adding a Route in Rust
 
-A route the file system convention does not describe, beside the ones the plan file carries. A pattern the plan already claims is refused unless `route_override` says so. The pattern is declared in `app.toml`, so a reader of the configuration such as `fsr doctor` knows the deployment answers it before the binary runs; the boot report names a declaration nothing registered, which on the stock host is every one.
+A route the file system convention does not describe, beside the ones the plan file carries. A pattern the plan already claims is refused unless `route_override` says so. The pattern is declared in `fsr.common.toml`, so a reader of the configuration such as `fsr doctor` knows the deployment answers it before the binary runs; the boot report names a declaration nothing registered, which on the stock host is every one.
 
 ```toml
 [[route]]
@@ -999,7 +999,7 @@ catalogs  en_US 5 keys, fr_FR 5 keys
 
 An `[auth]` section, with the host built with its `auth` feature (and `oidc` or `passkey` for those methods; `fsr serve` and `fsr dev` carry all three), mounts the identity flow from `snapfire_fsr_auth` on four framework-owned routes, the way the action route is owned. A sign-in is a sequence of steps: the provider answers each one by sending the browser elsewhere, handing the page data to act on or completing. `GET /auth/login` begins one, with `return_to` from the query, else the `Referer`'s path, else `/` and only ever a path on this origin. `method` comes from the query for a provider that offers several. `/auth/callback` takes each answer, a form or JSON `POST` or a `GET` carrying an identity provider's query. `POST /auth/enrol` begins adding a method (a passkey or a linked account) to whoever is signed in. It carries the CSRF token as `_csrf` or `x-sf-csrf`. A browser following links is redirected: to the identity provider, to the application's login page for a step the page presents (the `file` provider's password form is one), to where the flow began on success and back to the login page with `error=denied` and the `return_to` it had on a refusal. A step answered with no flow in progress is a 400. A request whose `Accept` names `application/json` gets each step as JSON instead, `{ "next": "redirect", "to" }`, `{ "next": "present", "kind", "data" }` or `{ "next": "complete", "to" }`, which is how a page runs a passkey ceremony. The login page is the application's own route, since auth never renders; a `GET` of it seeds a sign-in when none is in progress, so a typed URL still posts somewhere. `POST /auth/logout` verifies `_csrf` from the form or `x-sf-csrf` from a fetch, against the session, clears identity and custody, deletes the record and answers 303 `/` with the cookie expiring. None of the four takes a locale prefix.
 
-The `file` provider is `DevProvider::from_toml` over `config/auth.toml`, read beside `app.toml` and never through the ladder, so an overlay cannot merge two tables of accounts:
+The `file` provider is `DevProvider::from_toml` over `config/auth.toml`, read beside `fsr.common.toml` and never through the ladder, so an overlay cannot merge two tables of accounts:
 
 ```toml
 [[users]]
@@ -1208,7 +1208,7 @@ Extend where it is cheap: on sign-in, on a write the application makes anyway or
 
 ## Rotating the Session Key
 
-The cookie is the session id signed under `session.key`. A deployment sets it through `C5_SESSION__KEY` or a `.c5encval` secret rather than in the clear. A development host with no key signs with one it generates at boot, so a restart signs everyone out and a reload in place does not. Any other host refuses to start without a key and refuses `replace-this-with-a-generated-key`, the placeholder `fsr new` writes into `config/production.toml`. A `.c5encval` that does not decrypt is refused when the configuration loads, since c5store stores it as an empty value.
+The cookie is the session id signed under `session.key`. A deployment sets it through `C5_SESSION__KEY` or a `.c5encval` secret rather than in the clear. A development host with no key signs with one it generates at boot, so a restart signs everyone out and a reload in place does not. Any other host refuses to start without a key and refuses `replace-this-with-a-generated-key`, the placeholder `fsr new` writes into `config/fsr.production.toml`. A `.c5encval` that does not decrypt is refused when the configuration loads, since c5store stores it as an empty value.
 
 The host signs with `key` and verifies with `key` and every entry of `previous_keys`, so a rotation is two edits and a wait:
 
@@ -1413,7 +1413,7 @@ assert_eq!(transport.calls().len(), 1);
 A client whose `transport` is `mock` answers every call from a file and opens no connection, so the whole application runs with nothing else started. The contract is still imported from the document, so a method the document does not declare is refused before the file is consulted. An overlay in the configuration ladder is the natural place for it, so `APP_ENV=mock` switches a deployment over and nothing else changes.
 
 ```toml
-# config/mock.toml
+# config/fsr.mock.toml
 [clients.fleet]
 transport = "mock"
 ```
@@ -1664,7 +1664,7 @@ client    src/ui/Stars.tsx:2:17  `.normalize()`, which is not a builtin
 
 ## Error Handling
 
-`HostError` is what `Host::from`, `build` and `render` return. `NoConfig` is a path with no `config/` or `app.toml`, `Config` carries the source and the loading or deserialising error, `Value` names a setting that did not parse, `Bind` is the binding rule from `snapfire_fsr`, `Import` a document that did not import, `NotFound` a path no route matches, `Leak` a bundle under `dist/` carrying a loader, an actions module, a handler or the middleware or importing one, each named with its reason, `Mount` a site that could not be mounted, naming the site and why.
+`HostError` is what `Host::from`, `build` and `render` return. `NoConfig` is a path with no `config/` or `fsr.common.toml`, `Config` carries the source and the loading or deserialising error, `Value` names a setting that did not parse, `Bind` is the binding rule from `snapfire_fsr`, `Import` a document that did not import, `NotFound` a path no route matches, `Leak` a bundle under `dist/` carrying a loader, an actions module, a handler or the middleware or importing one, each named with its reason, `Mount` a site that could not be mounted, naming the site and why.
 
 ```rust
 use snapfire_fsr_host::HostError;

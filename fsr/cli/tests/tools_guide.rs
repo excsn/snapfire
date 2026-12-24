@@ -13,7 +13,7 @@ fn app(tools: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
   std::fs::create_dir_all(dir.join("vendor")).unwrap();
   std::fs::write(dir.join("importmap.json"), r#"{"imports":{"@snapfire/fsr/client/react":"/r","react":"/r","react-dom/client":"/d"}}"#).unwrap();
   std::fs::write(dir.join("vendor/.fsr-vendor.json"), r#"{"packages":{"react":{"version":"18.3.1"},"react-dom":{"version":"18.3.1"}}}"#).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"k\"\n{tools}")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"k\"\n{tools}")).unwrap();
   for (name, source) in [("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n")].iter().chain(files) {
     let path = dir.join(name);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();

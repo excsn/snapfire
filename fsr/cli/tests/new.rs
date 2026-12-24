@@ -20,7 +20,7 @@ fn offline() -> NewOptions {
 fn a_scaffolded_project_builds_with_every_module_lowered() {
   let root = root("builds");
   let created = create(&root, offline()).unwrap();
-  assert!(created.written.iter().any(|p| p.ends_with("config/app.toml")), "{:?}", created.written);
+  assert!(created.written.iter().any(|p| p.ends_with("config/fsr.common.toml")), "{:?}", created.written);
   assert!(created.written.iter().any(|p| p.ends_with("app/src/main.ts")), "{:?}", created.written);
 
   let map = std::fs::read_to_string(root.join("app/importmap.json")).unwrap();
@@ -40,7 +40,7 @@ fn a_scaffolded_project_builds_with_every_module_lowered() {
 fn a_terminal_scaffold_is_an_ink_page_the_configuration_runs_in_a_terminal() {
   let dir = root("terminal");
   let created = create(&dir, offline().terminal(true)).unwrap();
-  let config = std::fs::read_to_string(dir.join("config/app.toml")).unwrap();
+  let config = std::fs::read_to_string(dir.join("config/fsr.common.toml")).unwrap();
   assert!(config.contains("[app]\nruns = \"terminal\""), "{config}");
   assert!(std::fs::read_to_string(dir.join("app/routes/page.tsx")).unwrap().contains("@snapfire/fsr/terminal/ink"));
   for web in ["app/importmap.json", "app/src/main.ts", "app/routes/layout.tsx", "app/styles/app.css"] {
@@ -117,7 +117,7 @@ fn a_body_calls_the_head_helpers_before_anything_is_generated() {
 fn a_shell_is_scaffolded_with_a_table_to_mount_into() {
   let root = root("shell");
   create(&root, offline().shell(true)).unwrap();
-  let toml = std::fs::read_to_string(root.join("config/app.toml")).unwrap();
+  let toml = std::fs::read_to_string(root.join("config/fsr.common.toml")).unwrap();
   assert!(toml.contains("[sites]"), "{toml}");
   assert!(!toml.contains("[site]\n"), "a shell is not a site: {toml}");
 }
@@ -126,7 +126,7 @@ fn a_shell_is_scaffolded_with_a_table_to_mount_into() {
 fn a_site_is_scaffolded_at_the_path_it_is_given() {
   let root = root("site");
   create(&root, offline().site(Some(SiteScaffold::new("/docs".to_owned()).name(None).into(None)))).unwrap();
-  let toml = std::fs::read_to_string(root.join("config/app.toml")).unwrap();
+  let toml = std::fs::read_to_string(root.join("config/fsr.common.toml")).unwrap();
   assert!(toml.contains("[site]"), "{toml}");
   assert!(toml.contains("at = \"/docs\""), "{toml}");
   assert!(!toml.contains("shell = "), "no shell was named: {toml}");
@@ -148,7 +148,7 @@ fn a_site_scaffold_keeps_its_styles_and_links_inside_its_prefix() {
     let text = std::fs::read_to_string(root.join("app/routes").join(page)).unwrap();
     assert!(text.contains("href=\"/docs/\"") && !text.contains("href=\"/\""), "{page}: {text}");
   }
-  let toml = std::fs::read_to_string(root.join("config/app.toml")).unwrap();
+  let toml = std::fs::read_to_string(root.join("config/fsr.common.toml")).unwrap();
   assert!(toml.contains("127.0.0.1:3001") && !toml.contains("[cache]"), "{toml}");
 }
 
@@ -156,7 +156,7 @@ fn a_site_scaffold_keeps_its_styles_and_links_inside_its_prefix() {
 fn an_application_starts_on_a_report_only_policy_and_a_site_on_its_shell_s() {
   let app = root("policy");
   create(&app, offline()).unwrap();
-  let toml = std::fs::read_to_string(app.join("config/app.toml")).unwrap();
+  let toml = std::fs::read_to_string(app.join("config/fsr.common.toml")).unwrap();
   assert!(toml.contains("[document.csp_report_only]") && toml.contains("default-src = [\"'self'\"]"), "{toml}");
   assert!(!toml.lines().any(|l| l.trim() == "[document.csp]"), "nothing is enforced until the table is renamed: {toml}");
   let config = snapfire_fsr_host::config::Config::load(app.join("config")).unwrap();
@@ -164,7 +164,7 @@ fn an_application_starts_on_a_report_only_policy_and_a_site_on_its_shell_s() {
 
   let site = root("policy-site");
   create(&site, offline().site(Some(SiteScaffold::new("/docs".to_owned()).name(None).into(None)))).unwrap();
-  let toml = std::fs::read_to_string(site.join("config/app.toml")).unwrap();
+  let toml = std::fs::read_to_string(site.join("config/fsr.common.toml")).unwrap();
   assert!(!toml.contains("csp"), "a site's document is its shell's: {toml}");
 }
 
@@ -172,7 +172,7 @@ fn an_application_starts_on_a_report_only_policy_and_a_site_on_its_shell_s() {
 fn a_build_names_a_policy_that_turns_the_entry_module_off() {
   let app = root("trap");
   create(&app, offline()).unwrap();
-  let config = app.join("config/app.toml");
+  let config = app.join("config/fsr.common.toml");
   let toml = std::fs::read_to_string(&config).unwrap().replace("[document.csp_report_only]", "[document.csp]");
   std::fs::write(&config, toml.replace("script-src = [\"'self'\"]", "script-src = [\"'self'\", \"'strict-dynamic'\"]")).unwrap();
   let built = build(&app.join("app"), &Options::beside(&app.join("app"))).unwrap();
@@ -195,7 +195,7 @@ fn an_application_scaffold_keeps_the_page_wide_styles() {
   create(&root, offline()).unwrap();
   let css = std::fs::read_to_string(root.join("app/styles/app.css")).unwrap();
   assert!(css.contains("body"), "{css}");
-  let toml = std::fs::read_to_string(root.join("config/app.toml")).unwrap();
+  let toml = std::fs::read_to_string(root.join("config/fsr.common.toml")).unwrap();
   assert!(toml.contains("127.0.0.1:3000") && toml.contains("[cache]"), "{toml}");
   let layout = std::fs::read_to_string(root.join("app/routes/layout.tsx")).unwrap();
   assert!(layout.contains("className=\"shell\"") && layout.contains("href=\"/\""), "{layout}");
@@ -212,8 +212,8 @@ fn into_writes_both_halves_and_the_site_names_the_shell() {
   let linked = created.linked.expect("the project was linked into the shell");
   assert_eq!(linked.name, "docs");
   assert_eq!(linked.artifact, "../docs");
-  assert!(std::fs::read_to_string(shell.join("config/app.toml")).unwrap().contains("[sites.docs]"));
-  let toml = std::fs::read_to_string(site.join("config/app.toml")).unwrap();
+  assert!(std::fs::read_to_string(shell.join("config/fsr.common.toml")).unwrap().contains("[sites.docs]"));
+  let toml = std::fs::read_to_string(site.join("config/fsr.common.toml")).unwrap();
   assert!(toml.contains("shell = \"../portal/app/generated/shell.json\""), "{toml}");
   assert_eq!(toml.matches("[site]").count(), 1, "the section is written once: {toml}");
 }
@@ -281,7 +281,7 @@ fn a_scaffold_is_a_development_build_where_release_env_is_development_and_a_prod
 fn a_configuration_that_does_not_load_fails_the_build() {
   let root = root("broken");
   create(&root, offline()).unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap();
   std::fs::write(&config, text.replacen("[server]\n", "[server]\nnot_a_key = 1\n", 1)).unwrap();
   let app = root.join("app");
@@ -315,12 +315,12 @@ fn a_site_with_tailwind_takes_its_theme_and_utilities_and_leaves_the_reset_to_th
 fn tailwind_in_an_application_that_lists_its_styles_says_to_list_the_new_sheet() {
   let root = root("tailwind-listed");
   create(&root, offline()).unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap().replacen("[document]\n", "[document]\nstyles = [\"/static/css/app.css\"]\n", 1);
   std::fs::write(&config, text).unwrap();
   let adopted = snapfire_fsr_cli::direction::adopt(&root.join("app"), &["tailwind".to_owned()], snapfire_fsr_cli::direction::UseOptions::default().fetch(false).example(false)).unwrap();
   assert!(root.join("app/styles/tailwind.css").is_file());
-  assert!(adopted.edits.iter().any(|(file, line)| file == "config/app.toml" && line.contains("styles/tailwind.css")), "{:?}", adopted.edits);
+  assert!(adopted.edits.iter().any(|(file, line)| file == "config/fsr.common.toml" && line.contains("styles/tailwind.css")), "{:?}", adopted.edits);
 }
 
 #[test]
@@ -328,7 +328,7 @@ fn tailwind_in_an_application_whose_styles_are_inferred_needs_no_edit() {
   let root = root("tailwind-inferred");
   create(&root, offline()).unwrap();
   let adopted = snapfire_fsr_cli::direction::adopt(&root.join("app"), &["tailwind".to_owned()], snapfire_fsr_cli::direction::UseOptions::default().fetch(false).example(false)).unwrap();
-  assert!(!adopted.edits.iter().any(|(file, _)| file == "config/app.toml"), "the document links every styles/*.css: {:?}", adopted.edits);
+  assert!(!adopted.edits.iter().any(|(file, _)| file == "config/fsr.common.toml"), "the document links every styles/*.css: {:?}", adopted.edits);
 }
 
 /// DEFECTS 1.302: given a relative directory, every path `fsr new` prints is relative, the configuration it pins the checker's version in included.
@@ -344,7 +344,7 @@ fn every_path_new_prints_for_a_relative_directory_is_relative() {
   let output = std::process::Command::new(env!("CARGO_BIN_EXE_fsr")).args(["new", "shop"]).current_dir(&dir).env("SNAPFIRETC", &checker).output().unwrap();
   let printed = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
   assert!(output.status.success(), "{printed}");
-  assert!(printed.contains("recorded  typecheck.version = \"7.0.2\" in shop/config/app.toml"), "{printed}");
+  assert!(printed.contains("recorded  typecheck.version = \"7.0.2\" in shop/config/fsr.common.toml"), "{printed}");
   let canonical = dir.canonicalize().unwrap();
   for line in printed.lines() {
     assert!(!line.contains(&*dir.to_string_lossy()) && !line.contains(&*canonical.to_string_lossy()), "an absolute path: {line}\n{printed}");

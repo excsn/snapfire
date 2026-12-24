@@ -56,7 +56,7 @@ fn copy_dir(from: &Path, to: &Path) {
   }
 }
 
-/// Every `config/app.toml` under `root`, a site's beside its shell's; sorted so a shell precedes its sites.
+/// Every `config/fsr.common.toml` under `root`, a site's beside its shell's; sorted so a shell precedes its sites.
 fn configs(root: &Path) -> Vec<PathBuf> {
   let mut found = Vec::new();
   let mut stack = vec![root.to_path_buf()];
@@ -67,8 +67,8 @@ fn configs(root: &Path) -> Vec<PathBuf> {
       if !path.is_dir() || ["target", "node_modules", "deploy", "app"].contains(&name.as_str()) || name.starts_with('.') {
         continue;
       }
-      if path.join("config/app.toml").is_file() {
-        found.push(path.join("config/app.toml"));
+      if path.join("config/fsr.common.toml").is_file() {
+        found.push(path.join("config/fsr.common.toml"));
       }
       stack.push(path);
     }

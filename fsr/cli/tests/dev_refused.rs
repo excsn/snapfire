@@ -18,7 +18,7 @@ fn project(tag: &str, port: u16) -> PathBuf {
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-dev-refused-{}-{tag}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   create(&root, NewOptions::default().fetch(false)).unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap();
   let mut lines: Vec<String> = text.lines().filter(|line| !line.trim_start().starts_with("listen")).map(str::to_owned).collect();
   let server = lines.iter().position(|line| line.trim() == "[server]");
@@ -123,7 +123,7 @@ fn a_server_that_dies_on_start_answers_on_the_apps_port_with_that() {
 fn a_window_served_over_the_scheme_is_shown_the_refusal() {
   let port = free_port();
   let root = project("window", port);
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap();
   std::fs::write(&config, format!("{text}\n[desktop]\nname = \"Refused\"\nserve = \"scheme\"\n")).unwrap();
   let _dev = fsr_dev(&root);

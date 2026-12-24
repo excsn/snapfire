@@ -50,7 +50,7 @@ fn an_application_serving_its_own_client_is_given_the_adapters_lines() {
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-direction-own-client-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   std::fs::create_dir_all(root.join("config")).unwrap();
-  std::fs::write(root.join("config/app.toml"), "[app]\ndir = \"app\"\n\n[[static]]\nroute = \"/static/js/fsr\"\ndir = \"client\"\n").unwrap();
+  std::fs::write(root.join("config/fsr.common.toml"), "[app]\ndir = \"app\"\n\n[[static]]\nroute = \"/static/js/fsr\"\ndir = \"client\"\n").unwrap();
   let app = root.join("app");
   std::fs::create_dir_all(app.join("routes")).unwrap();
   std::fs::write(app.join("importmap.json"), r#"{"imports":{}}"#).unwrap();

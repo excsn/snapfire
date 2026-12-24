@@ -28,10 +28,10 @@ const PAGE: &str = r#"(plan 2)
 fn a_mount_given_for_the_run_puts_a_site_from_a_path_in_the_table_and_the_host_reloads_the_same_way() {
   let shell = dir("shell");
   std::fs::write(shell.join("generated/plan.sexp"), plan(PAGE).to_sexpr()).unwrap();
-  std::fs::write(shell.join("app.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"k\"\n").unwrap();
+  std::fs::write(shell.join("fsr.common.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"k\"\n").unwrap();
   let site = dir("site");
   std::fs::write(site.join("generated/plan.sexp"), plan(PAGE).namespaced("billing", "/billing", "shell#document").to_sexpr()).unwrap();
-  std::fs::write(site.join("app.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"k\"\n\n[site]\nname = \"billing\"\nat = \"/billing\"\n").unwrap();
+  std::fs::write(site.join("fsr.common.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"k\"\n\n[site]\nname = \"billing\"\nat = \"/billing\"\n").unwrap();
 
   let builder = serve::builder_with_mounts(&shell, &[("billing".to_owned(), site.clone())]).unwrap();
   let row = &builder.config().sites.as_ref().unwrap().mounts["billing"];
@@ -42,5 +42,5 @@ fn a_mount_given_for_the_run_puts_a_site_from_a_path_in_the_table_and_the_host_r
   assert!(report.contains("/billing"), "{report}");
   let reloaded = host.reload().unwrap().to_string();
   assert!(reloaded.contains("billing                at /billing from"), "the reloader lays the mount over again: {reloaded}");
-  assert!(!std::fs::read_to_string(shell.join("app.toml")).unwrap().contains("[sites"), "nothing was written into the shell");
+  assert!(!std::fs::read_to_string(shell.join("fsr.common.toml")).unwrap().contains("[sites"), "nothing was written into the shell");
 }

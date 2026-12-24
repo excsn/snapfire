@@ -18,7 +18,7 @@ const SHELL_PLAN: &str = "(plan 2)\n(route / (node 0 shell#document (slot conten
 fn shell(root: &Path) {
   std::fs::create_dir_all(root.join("app/generated")).unwrap();
   std::fs::write(root.join("app/generated/plan.sexp"), snapfire_fsr_plan::Manifest::from_text(SHELL_PLAN).unwrap().to_sexpr()).unwrap();
-  std::fs::write(root.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[sites]\nroot = \"sites\"\n[sites.billing]\nartifact = \"billing@1.0.0\"\n").unwrap();
+  std::fs::write(root.join("fsr.common.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[sites]\nroot = \"sites\"\n[sites.billing]\nartifact = \"billing@1.0.0\"\n").unwrap();
 }
 
 fn site(at: &Path) {
@@ -26,7 +26,7 @@ fn site(at: &Path) {
   let plan = "(plan 2)\n(route / (node 0 shell#document (slot content (node 1 routes/index/page.tsx#default))))\n";
   let manifest = snapfire_fsr_plan::Manifest::from_text(plan).unwrap().namespaced("billing", "/billing", "shell#document");
   std::fs::write(at.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
-  std::fs::write(at.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n[pwa]\nname = \"Billing\"\n").unwrap();
+  std::fs::write(at.join("fsr.common.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n[pwa]\nname = \"Billing\"\n").unwrap();
 }
 
 #[tokio::test]

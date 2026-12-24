@@ -513,7 +513,7 @@ fn the_adapter_the_host_serves_need_not_be_in_the_apps_import_map() {
   vendor_react(&dir, "18.3.1");
   build(&dir, &Options::default()).expect("the host adds `@snapfire/fsr/client/react` to the map it serves");
   std::fs::create_dir_all(project.join("config")).unwrap();
-  std::fs::write(project.join("config/app.toml"), "[[static]]\nroute = \"/static/js/fsr\"\ndir = \"client\"\n").unwrap();
+  std::fs::write(project.join("config/fsr.common.toml"), "[[static]]\nroute = \"/static/js/fsr\"\ndir = \"client\"\n").unwrap();
   assert_eq!(fails(&dir).to_string(), "`routes/page.island0.tsx#default` mounts through `@snapfire/fsr/client/react`, but the import map does not name `@snapfire/fsr/client/react`; `fsr use <app dir> react` writes it");
   std::fs::remove_dir_all(&project).unwrap();
 }
@@ -1647,7 +1647,7 @@ fn the_document_entry_the_configuration_names_is_a_bundle_root() {
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-routes-entry-{}-{n}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   snapfire_fsr_cli::new::create(&root, snapfire_fsr_cli::new::NewOptions::default().fetch(false)).unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap().replacen("[document]\n", "[document]\nentry = \"/static/js/app/src/boot.js\"\n", 1);
   std::fs::write(&config, text).unwrap();
   let app = root.join("app");

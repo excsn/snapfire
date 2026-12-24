@@ -34,7 +34,7 @@ fn project() -> PathBuf {
   std::fs::create_dir_all(app.join("src/media")).unwrap();
   std::fs::write(app.join("src/media/clip.mp4"), b"stands in for an mp4").unwrap();
   std::fs::write(app.join("src/media/clip.vtt"), "WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n").unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap();
   std::fs::write(&config, format!("{text}\n[document.csp]\ndefault-src = [\"'self'\"]\n")).unwrap();
   root

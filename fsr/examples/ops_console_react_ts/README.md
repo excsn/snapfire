@@ -20,12 +20,12 @@ Where the storefront is the first thing to read, this is the second: it exercise
 | An island timed on idle and one timed on visibility | `island(TipList, { when: "idle" })` on the summary, `<Island when="visible">` around the job timeline |
 | A counter held in a nested layout that survives a navigation between the two routes beneath it | `routes/state/layout.tsx`, `routes/state/one/`, `routes/state/two/` |
 | An htmx region in a page under a layout React starts in the browser, whose button stays bound to the node the server wrote | `routes/state/one/page.tsx`, `src/main.ts` |
-| The whole console over a file instead of a backend | `config/mock.toml`, `app/clients/fleet.mock.json`, `APP_ENV=mock` |
-| The fleet's reads cached for seconds on the contract's say-so, an acknowledgement dropping the alerts | `x-sf-cache` and `x-sf-writes` in `app/clients/fleet.openapi.json`, `[cache.data]` in `config/app.toml`, the `cached` rows of the report |
-| Sessions and sign-in behind a service, nothing held by the host | `store = "service"` and `provider = "service"` in `config/app.toml`, `src/backend/identity.rs`, `app/clients/identity.openapi.json`, `tests/identity.rs` |
+| The whole console over a file instead of a backend | `config/fsr.mock.toml`, `app/clients/fleet.mock.json`, `APP_ENV=mock` |
+| The fleet's reads cached for seconds on the contract's say-so, an acknowledgement dropping the alerts | `x-sf-cache` and `x-sf-writes` in `app/clients/fleet.openapi.json`, `[cache.data]` in `config/fsr.common.toml`, the `cached` rows of the report |
+| Sessions and sign-in behind a service, nothing held by the host | `store = "service"` and `provider = "service"` in `config/fsr.common.toml`, `src/backend/identity.rs`, `app/clients/identity.openapi.json`, `tests/identity.rs` |
 | An error boundary on a nested segment | `routes/agents/[id]/error.tsx` |
-| Two locales, the default unprefixed and French under `/fr_FR/`, remembered in a cookie once chosen | `[locales]` in `config/app.toml`, the picker in `src/ui/LanguagePicker.tsx`, `useLocale()` in `routes/help/page.tsx` |
-| A login the host serves over a users file, a guarded route, the identity and the CSRF token as layout props, the token a second defence beside the origin check every write passes (`csrf = "identified"`), a loader whose backend call carries the session's token | `[auth]` in `config/app.toml`, `config/auth.toml`, `routes/login/`, `routes/account/`, the guard in `middleware.ts`, `src/ui/Header.tsx` |
+| Two locales, the default unprefixed and French under `/fr_FR/`, remembered in a cookie once chosen | `[locales]` in `config/fsr.common.toml`, the picker in `src/ui/LanguagePicker.tsx`, `useLocale()` in `routes/help/page.tsx` |
+| A login the host serves over a users file, a guarded route, the identity and the CSRF token as layout props, the token a second defence beside the origin check every write passes (`csrf = "identified"`), a loader whose backend call carries the session's token | `[auth]` in `config/fsr.common.toml`, `config/auth.toml`, `routes/login/`, `routes/account/`, the guard in `middleware.ts`, `src/ui/Header.tsx` |
 | A console that stays up when the fleet's alerts do not answer: the header counts none and the alerts slot says why | `try` and `catch` in `routes/layout.loader.ts` and `routes/slots/alerts/page.loader.ts`, `tests/console.rs`, `app/tests/slots/alerts.test.ts` |
 | Route handlers that answer more than JSON: text, a CSV download with `finally` logging how it went, a 503 with `Retry-After` and a permanent short link | `routes/robots.txt/`, `routes/api/alerts.csv/`, `routes/api/fleet/`, `routes/go/[id]/` |
 | Work after the response: the short link counts the visit with `after` once the redirect is sent; the agent page shows the count | `routes/go/[id]/route.ts`, `routes/agents/[id]/`, `src/backend/fleet.rs`, `tests/go/route.test.ts` |
@@ -45,7 +45,7 @@ fsr dev app
 
 Then open <http://127.0.0.1:8090>. The fleet backend listens on 8091 and the identity service on 8092. Sign in as `alice` / `wonder` or `bob` / `builder`; the accounts are in `config/auth.toml`, which the identity service reads and the host never opens: every sign-in is a call to `authenticate` and every session is a record the service holds, so the host keeps neither in memory.
 
-To run it with no backend at all, `APP_ENV=mock fsr serve app` picks up `config/mock.toml`. That file names the fleet client's transport as `mock`, so the fleet answers from `app/clients/fleet.mock.json`. The identity service is mocked the same way, so any password signs in as alice; sessions fall back to memory, since a canned answer cannot hold them. The report `fsr serve --verbose` prints says so beside each client; acknowledging an alert fails on purpose, since the file records nothing.
+To run it with no backend at all, `APP_ENV=mock fsr serve app` picks up `config/fsr.mock.toml`. That file names the fleet client's transport as `mock`, so the fleet answers from `app/clients/fleet.mock.json`. The identity service is mocked the same way, so any password signs in as alice; sessions fall back to memory, since a canned answer cannot hold them. The report `fsr serve --verbose` prints says so beside each client; acknowledging an alert fails on purpose, since the file records nothing.
 
 ## Try it
 

@@ -77,6 +77,6 @@ The default features cover a web application. Add `--features desktop` for a nat
 | Let one team's site mount under another's shell | `fsr new site --site --at /docs --into shell` or `fsr sites link shell site` |
 | Run an Isolated Site in its own process under a published shell | `fsr sites pack shell --version 1.0.0`, then a `[shell]` row in the site and `fsr sites install` |
 | Sign what a team ships and trust only its key | `fsr sites keygen publisher.key`, `fsr sites pack --sign publisher.key` and `trust` on the row |
-| Ship a shell's session key and credentials inside its artifact | `fsr secrets keygen`, then `fsr secrets seal --to <key>.pub --into config/app.toml` |
+| Ship a shell's session key and credentials inside its artifact | `fsr secrets keygen`, then `fsr secrets seal --to <key>.pub --into config/fsr.common.toml` |
 | Find why a component renders only in the browser | `fsr build app --verbose`, then `fsr ir view` |
 | Run the build from Rust | `build` and `write`, then read the `Report` |

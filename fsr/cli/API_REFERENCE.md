@@ -108,7 +108,7 @@ Feature `web` (on by default) adds `fsr prerender`, `fsr bundle`, `fsr census`, 
 
 * `fsr new <project dir> [--with <direction>]... [--no-fetch] [--shell] [--site --at <path> [--name <name>] [--into <shell dir>]] [--terminal]`
 * `new::create(root: &Path, options: NewOptions) -> Result<Created, BuildError>`.
-* Writes `config/app.toml`, `.gitignore` and under `app/`: an empty import map, an entry module, a root layout, an index page and its loader, a not-found page, an error page and a stylesheet.
+* Writes `config/fsr.common.toml`, `.gitignore` and under `app/`: an empty import map, an entry module, a root layout, an index page and its loader, a not-found page, an error page and a stylesheet.
 * The application vendors no framework. Its layout imports `Link` from `@snapfire/fsr/components` and `Children` from `@snapfire/fsr/template`.
 * Refuses a directory that already holds `app/` or `config/`.
 * `--with <direction>`, repeatable, runs `direction::adopt` over the written project for each name in order. A name outside the direction table is refused before anything is written.
@@ -118,7 +118,7 @@ Feature `web` (on by default) adds `fsr prerender`, `fsr bundle`, `fsr census`, 
 * Unless `--no-fetch`, writes the declarations for every import map package into `app/types/` and runs the generation, which writes `app/generated/` and both tsconfigs. The browser bundle is not built.
 * `--no-fetch` writes the template and the directions' map lines alone and names `fsr add`, `fsr types` and `fsr build` as the next steps.
 * Without `--with`, the `next` lines end with `fsr use <app> react`, marked as wanted only by an application that wants React, with the other directions named.
-* `--terminal` writes `.gitignore`, a `config/app.toml` holding `[app] runs = "terminal"` and an Ink root page under `app/routes/`. It writes no import map, entry module or stylesheet.
+* `--terminal` writes `.gitignore`, a `config/fsr.common.toml` holding `[app] runs = "terminal"` and an Ink root page under `app/routes/`. It writes no import map, entry module or stylesheet.
 * `--terminal` is refused with `--with`, `--shell` or `--site`. Unless `--no-fetch` it writes the declarations. Its `next` lines end with `fsr dev <app>`.
 * `--shell` gives the configuration a `[sites]` table.
 * `--site` gives it a `[site]` section and needs `--at`. `--into` writes both halves of the mount through `sites::link` instead.
@@ -240,7 +240,7 @@ Feature `web` (on by default) adds `fsr prerender`, `fsr bundle`, `fsr census`, 
 * Runs `cargo build --message-format=json-render-diagnostics` when a `Cargo.toml` is beside the shell, then spawns the one binary the build reported.
 * A round that restarts builds the crate before the applications. When `src/` has a `#[service]` and `generated/contracts/rust.linked` is stale, the loop asks the new binary for its contract first and rebuilds every application with the answer. The restart then reuses that build.
 * Watches what the project's build scripts declared with `rerun-if-changed`.
-* With no `Cargo.toml` beside the app, runs `fsr serve` in place of the crate and watches `config/`, `app.toml` and `app.yaml` beside the app instead of `src/`.
+* With no `Cargo.toml` beside the app, runs `fsr serve` in place of the crate and watches `config/`, `fsr.common.toml` and `fsr.common.yaml` beside the app instead of `src/`.
 * A change to the generated files is `POST /__fsr/reload` to `server.listen`. The loop prints the report the host answers with.
 * The process restarts only when the reload is refused, as for a changed `[session]`.
 * After a rebundle alone the loop posts `/__fsr/changed`, best effort. Open development documents refresh on it.
@@ -403,7 +403,7 @@ The checks, by `Finding::check`:
 * Prints the file count, the size and what to place beside the tree.
 * `--verbose` lists each `serve/` directory with the route it serves and each path the host reads first.
 * `bundle::run(app: &Path, out: &Path) -> Result<Bundled, BuildError>`: writes the deploy tree. `--out` defaults to `dist/` beside the project.
-* The layout is `snapfire_fsr_sites::layout`: configuration under `config/`, everything the host reads at boot under `app/`, each `.tera` template at its path there and every static root under `serve/<route>/`. A generated `config/bundle.toml` names the paths that moved.
+* The layout is `snapfire_fsr_sites::layout`: configuration under `config/`, everything the host reads at boot under `app/`, each `.tera` template at its path there and every static root under `serve/<route>/`. A generated `config/fsr.bundle.toml` names the paths that moved.
 * Nothing is written outside `out`.
 * Runs `doctor::run` over the project before writing anything. A finding is `BuildError::Doctor(Report)` and nothing is written.
 * `bundle::run_checked(app: &Path, out: &Path, check: bool) -> Result<Bundled, BuildError>`: the same with the doctor check optional. `--no-doctor` passes `false`.
@@ -428,7 +428,7 @@ The checks, by `Finding::check`:
 
 * `fsr serve <app dir> [--listen <addr>] [--mount <name>=<path>]... [--verbose] [--desktop]`
 * `serve::run(app: &Path, options: ServeOptions) -> Result<(), BuildError>`: the stock host, `snapfire_fsr_host::Host`, over the configuration `serve::project_root` finds. Listens on `--listen` or the configured `server.listen` until the process ends.
-* `serve::project_root` is the directory beside the app when it holds `config/`, `app.toml` or `app.yaml`, else the app itself.
+* `serve::project_root` is the directory beside the app when it holds `config/`, `fsr.common.toml` or `fsr.common.yaml`, else the app itself.
 * Refuses a configuration whose `[app] dir` is not the app given.
 * Prints `HostReport::brief`, then the `fsr server on` line with the bound address. `--verbose` prints the whole `HostReport` instead.
 * Exit 1 on a `BuildError::Serve`.
@@ -476,7 +476,7 @@ The checks, by `Finding::check`:
 * `fsr sites install <shell dir> <archive> [--as <name>] [--keep <n>] [--no-pin] [--layer <layer>]`: `sites::install(shell: &Path, archive: &Path, name: Option<&str>, keep: Option<usize>, pin_it: bool, layer: Option<&str>) -> Result<Installation, BuildError>`.
 * `install` checks the archive's signatures against the row's `trust` and `require_signed` before it unpacks anything, then unpacks into the cache and writes `hash` into the mount that names that exact version.
 * Into an Isolated Site, a site with a `[shell]` row, `install` takes a shell archive into `shell.root` and writes `hash` into the last configuration file that declares `[shell]` when the row names that version. A site archive is refused there and a shell archive is refused under `[sites] root`.
-* `--layer` writes the pin into `config/<layer>.toml`, created when absent, instead of `app.toml`.
+* `--layer` writes the pin into `config/fsr.<layer>.toml`, created when absent, instead of `fsr.common.toml`.
 * `pub struct Installation { pub installed: snapfire_fsr_sites::Installed, pub kind: ArtifactKind, pub named: bool, pub pinned: Option<Pinned> }`. `named` is whether the row already names this version. `pinned` is `None` when nothing names that version yet or `--no-pin` was given. A shell's `Pinned` is named `shell`.
 * `fsr secrets keygen <key file>`: `secrets::keygen(out: &Path) -> Result<Made, BuildError>`. Writes a new X25519 and ML-KEM-768 group key with mode `0600`. Writes its sealing key to `<key file>.pub` and prints the fingerprint. `Made { public: PathBuf, fingerprint: String }`. Refuses a file that exists.
 * `fsr secrets seal --to <key file>.pub --key <name> <path> [--into <file>]`: seals standard input, its trailing newline dropped, to the group as a `.c5encval` naming the `x25519_mlkem768` decryptor and the key `<name>`. `<path>` is the dotted configuration key, such as `session.key`. With `--into` it is written into that file, replacing the key under its table, through `secrets::seal_into(to, key, path, value, into)`. Without, `secrets::seal(to, key, path, value) -> Result<String, BuildError>` prints the table and the key. A host opens it with the group's key from `config/private_keys/<name>.txt` or `C5_SECRETKEY_<NAME>`.

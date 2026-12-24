@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use snapfire_fsr_host::{Host, LIFELINE};
 use snapfire_fsr_test_internal::Scratch;
 
-/// Set on the copy of this test that plays the server: the directory holding its `app.toml`.
+/// Set on the copy of this test that plays the server: the directory holding its `fsr.common.toml`.
 const SERVER: &str = "FSR_HOST_LIFELINE_TEST_SERVER";
 
 const TEST: &str = "a_host_stops_when_its_lifeline_closes";
@@ -17,7 +17,7 @@ const TEST: &str = "a_host_stops_when_its_lifeline_closes";
 #[test]
 fn a_host_stops_when_its_lifeline_closes() {
   if let Some(dir) = std::env::var_os(SERVER) {
-    let _host = Host::from(Path::new(&dir).join("app.toml")).unwrap().build().unwrap();
+    let _host = Host::from(Path::new(&dir).join("fsr.common.toml")).unwrap().build().unwrap();
     println!("built");
     loop {
       std::thread::sleep(Duration::from_secs(60));
@@ -29,7 +29,7 @@ fn a_host_stops_when_its_lifeline_closes() {
   let plan = snapfire_fsr_plan::Manifest::from_text(r#"(plan 2)
 "#).unwrap();
   std::fs::write(dir.join("generated/plan.sexp"), plan.to_sexpr()).unwrap();
-  std::fs::write(dir.join("app.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n").unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n").unwrap();
   let mut server = Command::new(std::env::current_exe().unwrap())
     .args(["--exact", TEST, "--nocapture"])
     .env(SERVER, &dir)
@@ -64,7 +64,7 @@ const GRANT_TEST: &str = "a_host_takes_a_grant_written_on_its_lifeline";
 fn a_host_takes_a_grant_written_on_its_lifeline() {
   use std::io::Write;
   if let Some(dir) = std::env::var_os(GRANTING) {
-    let host = Host::from(Path::new(&dir).join("app.toml")).unwrap().build().unwrap();
+    let host = Host::from(Path::new(&dir).join("fsr.common.toml")).unwrap().build().unwrap();
     println!("built");
     let until = Instant::now() + Duration::from_secs(10);
     while Instant::now() < until {
@@ -81,7 +81,7 @@ fn a_host_takes_a_grant_written_on_its_lifeline() {
   let dir = scratch.join("app");
   std::fs::create_dir_all(dir.join("generated")).unwrap();
   std::fs::write(dir.join("generated/plan.sexp"), snapfire_fsr_plan::Manifest::from_text("(plan 2)\n").unwrap().to_sexpr()).unwrap();
-  std::fs::write(dir.join("app.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n").unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n").unwrap();
   let picked = scratch.join("elsewhere/picked.md");
   std::fs::create_dir_all(picked.parent().unwrap()).unwrap();
   std::fs::write(&picked, "picked").unwrap();

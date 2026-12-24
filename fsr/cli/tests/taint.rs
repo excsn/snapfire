@@ -155,7 +155,7 @@ fn billing(tag: &str, shown: &str) -> (PathBuf, Host) {
   let mock = format!("{{ \"getAccount\": {{ \"plan\": \"professional\", \"key\": \"{SECRET}\" }} }}");
   let loader = format!("import type {{ Ctx }} from \"@snapfire/fsr/host\";\n\nexport async function load({{ services }}: Ctx) {{\n  const account = await services.billing.getAccount({{}});\n  return {{ shown: {shown} }};\n}}\n");
   let root = project(tag, &[("routes/page.tsx", PAGE), ("routes/page.loader.ts", &loader), ("clients/billing.openapi.json", BILLING_OPENAPI), ("clients/billing.mock.json", &mock)]);
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap() + "\n[clients.billing]\ntransport = \"mock\"\n";
   std::fs::write(&config, text).unwrap();
   let host = boot(&root);
@@ -181,7 +181,7 @@ fn a_page_that_shows_the_other_fields_of_a_marked_answer_is_served() {
 }
 
 fn prerendering(root: &std::path::Path) -> Host {
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap().replacen("[server]\n", "[server]\nprerender = \"dist/prerender\"\n", 1);
   std::fs::write(&config, text).unwrap();
   boot(root)

@@ -520,7 +520,7 @@ impl Project {
       Some(cargo) => ["src", "config", "build.rs", "Cargo.toml"].iter().map(|name| cargo.join(name)).collect(),
       None => {
         let root = crate::serve::project_root(&self.shell().dir);
-        ["config", "app.toml", "app.yaml"].iter().map(|name| root.join(name)).collect()
+        ["config", "fsr.common.toml", "fsr.common.yaml"].iter().map(|name| root.join(name)).collect()
       }
     };
     for program in self.programs.before.iter().chain(&self.programs.after) {
@@ -609,7 +609,7 @@ fn shell_under(app: &Path, options: &DevOptions) -> Result<Option<PathBuf>, Buil
   if !given.is_dir() {
     return Err(BuildError::Dev(format!("--under {}: not a directory; a shell's project or the deploy tree `fsr bundle` writes", given.display())));
   }
-  let root = if given.join("config").is_dir() || given.join("app.toml").is_file() { given.clone() } else { crate::serve::project_root(&given) };
+  let root = if given.join("config").is_dir() || given.join("fsr.common.toml").is_file() { given.clone() } else { crate::serve::project_root(&given) };
   Config::read(&root).map_err(|e| BuildError::Dev(format!("--under {}: {e}", given.display())))?;
   Ok(Some(root.canonicalize().unwrap_or(root)))
 }
@@ -2326,10 +2326,10 @@ mod tests {
     let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-dev-{}-{tag}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     crate::new::create(&root, crate::new::NewOptions { fetch: false, ..crate::new::NewOptions::default() }).unwrap();
-    let config = root.join("config/app.toml");
+    let config = root.join("config/fsr.common.toml");
     let text = std::fs::read_to_string(&config).unwrap().replacen("[server]\n", &format!("[server]\n{server}"), 1);
     std::fs::write(&config, text).unwrap();
-    std::fs::remove_file(root.join("config/development.toml")).unwrap();
+    std::fs::remove_file(root.join("config/fsr.development.toml")).unwrap();
     root
   }
 
@@ -2474,7 +2474,7 @@ mod tests {
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("app")).unwrap();
     std::fs::create_dir_all(root.join("config")).unwrap();
-    std::fs::write(root.join("config/app.toml"), "[[static]]\nroute = \"/static/js/fsr\"\ndir = \"client\"\n").unwrap();
+    std::fs::write(root.join("config/fsr.common.toml"), "[[static]]\nroute = \"/static/js/fsr\"\ndir = \"client\"\n").unwrap();
     std::fs::write(root.join("app/importmap.json"), r#"{"imports":{"react":"/v/react.js"}}"#).unwrap();
     let args = args(&app(&root.join("app")));
     let at = args.iter().position(|a| a == "--import-map").expect("--import-map is passed");
@@ -2582,7 +2582,7 @@ mod tests {
     let p = project(Path::new("/p/app"));
     let change = p.classify(&[PathBuf::from("/p/app/routes/index/page.tsx")], &[]);
     assert!(change.apps[0].is_some() && !change.project);
-    let change = p.classify(&[PathBuf::from("/p/src/main.rs"), PathBuf::from("/p/config/app.toml")], &[]);
+    let change = p.classify(&[PathBuf::from("/p/src/main.rs"), PathBuf::from("/p/config/fsr.common.toml")], &[]);
     assert!(change.apps[0] == Some(Vec::new()) && change.project);
     let change = p.classify(&[PathBuf::from("/p/app/.fsr-something"), PathBuf::from("/p/app/importmap.json")], &[]);
     assert!(change.apps[0].is_some());
@@ -2591,8 +2591,8 @@ mod tests {
   #[test]
   fn a_batch_names_only_the_paths_that_rebuild() {
     let p = project(Path::new("/p/app"));
-    let change = p.classify(&[PathBuf::from("/p/app/dist/src/main.js"), PathBuf::from("/p/app/.fsr/bundle/routes/page.tsx"), PathBuf::from("/p/app/routes/index/page.tsx"), PathBuf::from("/p/config/app.toml")], &[]);
-    assert_eq!(change.counted, vec![PathBuf::from("/p/app/routes/index/page.tsx"), PathBuf::from("/p/config/app.toml")]);
+    let change = p.classify(&[PathBuf::from("/p/app/dist/src/main.js"), PathBuf::from("/p/app/.fsr/bundle/routes/page.tsx"), PathBuf::from("/p/app/routes/index/page.tsx"), PathBuf::from("/p/config/fsr.common.toml")], &[]);
+    assert_eq!(change.counted, vec![PathBuf::from("/p/app/routes/index/page.tsx"), PathBuf::from("/p/config/fsr.common.toml")]);
   }
 
   #[test]
@@ -2622,7 +2622,7 @@ mod tests {
     assert!(change.programs && !change.project && change.apps.iter().all(Option::is_none));
     let change = p.classify(&[PathBuf::from("/p/guide/010.md")], &[]);
     assert!(change.project, "undeclared, it is the project's");
-    let change = p.classify(&[PathBuf::from("/p/config/app.toml")], &[PathBuf::from("/p/config")]);
+    let change = p.classify(&[PathBuf::from("/p/config/fsr.common.toml")], &[PathBuf::from("/p/config")]);
     assert!(change.project, "a path the project watches anyway rebuilds the project");
   }
 
@@ -2637,10 +2637,10 @@ mod tests {
   #[test]
   fn a_configuration_change_rebuilds_every_application_whole() {
     let p = with_site(Path::new("/p/app"), Path::new("/p/sites/learn/app"));
-    let change = p.classify(&[PathBuf::from("/p/config/app.toml")], &[]);
+    let change = p.classify(&[PathBuf::from("/p/config/fsr.common.toml")], &[]);
     assert!(change.project);
     assert_eq!(change.apps, vec![Some(Vec::new()), Some(Vec::new())], "every application, no source named, which is a whole build");
-    let change = p.classify(&[PathBuf::from("/p/app/routes/page.tsx"), PathBuf::from("/p/config/production.toml")], &[]);
+    let change = p.classify(&[PathBuf::from("/p/app/routes/page.tsx"), PathBuf::from("/p/config/fsr.production.toml")], &[]);
     assert_eq!(change.apps[0], Some(Vec::new()), "a source saved beside it does not narrow the build");
   }
 
@@ -2965,7 +2965,7 @@ mod tests {
     let _ = std::fs::remove_dir_all(&root);
     let app = root.join("app");
     std::fs::create_dir_all(root.join("config")).unwrap();
-    std::fs::write(root.join("config/app.toml"), "[app]\nruns = \"terminal\"\n").unwrap();
+    std::fs::write(root.join("config/fsr.common.toml"), "[app]\nruns = \"terminal\"\n").unwrap();
     std::fs::create_dir_all(app.join("routes")).unwrap();
     std::fs::write(app.join("routes/page.tsx"), "import { Text } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page() {\n  return <Text>hi</Text>;\n}\n").unwrap();
     std::fs::create_dir_all(app.join("types/react")).unwrap();
@@ -3095,7 +3095,7 @@ mod under_tests {
   fn under_artifact(tag: &str) -> (PathBuf, String) {
     let (shell, site) = shell_and_site(tag);
     let packed = crate::sites::pack(&shell, "1.0.0", Some(&shell.parent().unwrap().to_path_buf())).unwrap();
-    let config = site.join("config/app.toml");
+    let config = site.join("config/fsr.common.toml");
     let text = std::fs::read_to_string(&config).unwrap();
     let without: String = text.lines().filter(|line| !line.starts_with("shell = ")).map(|line| format!("{line}\n")).collect();
     let name = crate::sites::name_from(&shell.file_name().unwrap().to_string_lossy()).unwrap();
@@ -3126,7 +3126,7 @@ mod under_tests {
   #[test]
   fn a_site_under_a_shell_runs_its_own_programs() {
     let (shell, site) = shell_and_site("programs");
-    let config = site.join("config/app.toml");
+    let config = site.join("config/fsr.common.toml");
     let text = std::fs::read_to_string(&config).unwrap();
     std::fs::write(&config, format!("{text}\n[build]\nbefore = [\"contents\"]\n")).unwrap();
     let project = Project::open(&site.join("app"), DevOptions { under: Some(shell.clone()), ..DevOptions::default() }).unwrap();

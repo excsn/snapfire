@@ -11,7 +11,7 @@ fn project(name: &str, desktop: &str) -> std::path::PathBuf {
   let _ = std::fs::remove_dir_all(&root);
   std::fs::create_dir_all(root.join("config")).unwrap();
   std::fs::create_dir_all(root.join("app")).unwrap();
-  std::fs::write(root.join("config/app.toml"), format!("[app]\ndir = \"app\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n{desktop}")).unwrap();
+  std::fs::write(root.join("config/fsr.common.toml"), format!("[app]\ndir = \"app\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n{desktop}")).unwrap();
   root
 }
 
@@ -40,7 +40,7 @@ fn a_machine_keeps_one_session_key_per_app_readable_by_its_owner_alone() {
 fn the_machine_session_key_replaces_a_placeholder_the_app_shipped() {
   use snapfire_fsr_host::config::{Deployment, Loader};
   let root = project("shipped", "");
-  std::fs::write(root.join("config/production.toml"), "[session]\nkey = \"replace-this-with-a-generated-key\"\n").unwrap();
+  std::fs::write(root.join("config/fsr.production.toml"), "[session]\nkey = \"replace-this-with-a-generated-key\"\n").unwrap();
   let machine = snapfire_fsr_desktop::machine_session(&root.join("data")).unwrap();
   let production = Deployment::default().release_env("production".to_owned());
   let shipped = Loader::at(&root).deployment(production.clone()).config().unwrap();

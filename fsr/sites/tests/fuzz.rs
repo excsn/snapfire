@@ -45,7 +45,7 @@ fn no_configuration_places_a_file_outside_the_tree() {
       let text = format!(
         "[app]\ndir = \"app\"\n\n[session]\nkey = \"k\"\n\n[server]\nplan = \"{plan}\"\n\n[document]\nimport_map = \"{map}\"\n\n[[static]]\nroute = \"{route}\"\ndir = \"{dir}\"\n"
       );
-      let _ = std::fs::write(at.join("app.toml"), text);
+      let _ = std::fs::write(at.join("fsr.common.toml"), text);
 
       if let Ok(config) = Config::load(&at) {
         if let Ok(laid) = snapfire_fsr_sites::layout(&at, &config) {

@@ -13,8 +13,8 @@ fi
 failed=()
 echo "== every example crate, its tests and its benches"
 cargo build --workspace --all-targets || failed+=("the examples workspace: a crate, a test or a bench does not compile")
-for config in */config/app.toml conformance/*/config/app.toml; do
-  ex=${config%/config/app.toml}
+for config in */config/fsr.common.toml conformance/*/config/fsr.common.toml; do
+  ex=${config%/config/fsr.common.toml}
   [ -d "$ex/app" ] || continue
   shell_app=$(sed -n 's|^shell = "\(.*\)/generated/shell.json"$|\1|p' "$config")
   if [ -n "$shell_app" ] && [ ! -f "$ex/$shell_app/generated/shell.json" ]; then

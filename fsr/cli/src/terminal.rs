@@ -1265,7 +1265,7 @@ pub fn run(app: &Path, args: &[String]) -> Result<(), BuildError> {
 /// `fsr run`: the terminal program under `app` run once with no watcher; a refused page ends the run with the reason.
 pub fn run_once(app: &Path, args: &[String]) -> Result<(), BuildError> {
   if !crate::is_terminal_app(app) {
-    return Err(BuildError::Dev(format!("{}: `fsr run` runs a terminal program, and this application runs on the web; serve it with `fsr serve`, or say `runs = \"terminal\"` under `[app]` in config/app.toml", app.display())));
+    return Err(BuildError::Dev(format!("{}: `fsr run` runs a terminal program, and this application runs on the web; serve it with `fsr serve`, or say `runs = \"terminal\"` under `[app]` in config/fsr.common.toml", app.display())));
   }
   run_session(app, args, false)
 }

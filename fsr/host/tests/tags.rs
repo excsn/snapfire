@@ -58,7 +58,7 @@ fn site(name: &str, plan: &str, contract: &str) -> PathBuf {
   let contract = snapfire_fsr_service::Contract::from_json(contract).unwrap().namespaced(name);
   std::fs::write(dir.join(format!("generated/contracts/{name}.json")), contract.to_json()).unwrap();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     format!("[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"site-key\"\n\n[site]\nname = \"{name}\"\nat = \"/{name}\"\n"),
   )
   .unwrap();
@@ -70,7 +70,7 @@ fn shell() -> PathBuf {
   write_plan(&dir, &snapfire_fsr_plan::Manifest::from_text(SHELL_PLAN).unwrap());
   std::fs::write(dir.join("generated/contracts/shell.json"), "{}").unwrap();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"shell-key\"\n\n[cache]\ncapacity = 100\nttl = \"1m\"\n\n[cache.data]\ncapacity = 50\n",
   )
   .unwrap();
@@ -87,7 +87,7 @@ async fn a_drop_of_a_shared_tag_in_one_site_reaches_another_sites_cached_answer_
   );
   let a = site("a", A_PLAN, A_CONTRACT);
   let b = site("b", B_PLAN, B_CONTRACT);
-  let host = Host::from(shell().join("app.toml"))
+  let host = Host::from(shell().join("fsr.common.toml"))
     .unwrap()
     .services_over(transport.clone())
     .mount(Mount::new("a", "dev", "-", false, Loader::at(&a).load().unwrap()))

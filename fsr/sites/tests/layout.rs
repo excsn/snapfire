@@ -24,7 +24,7 @@ fn project(name: &str, extra: &str) -> PathBuf {
   let at = dir(name);
   write(&at.join("app/generated/plan.sexp"), "(plan 2)");
   write(
-    &at.join("config/app.toml"),
+    &at.join("config/fsr.common.toml"),
     &format!("[app]\ndir = \"app\"\n\n[session]\nkey = \"k\"\n\n{extra}"),
   );
   at
@@ -167,12 +167,12 @@ fn the_layer_carries_what_inference_found_rather_than_what_was_written() {
 #[test]
 fn the_configuration_directory_ships_whole() {
   let at = project("overlays", "");
-  write(&at.join("config/production.toml"), "[server]\nlisten = \"0.0.0.0:80\"\n");
+  write(&at.join("config/fsr.production.toml"), "[server]\nlisten = \"0.0.0.0:80\"\n");
   let (_, laid) = laid(&at);
   let rows: Vec<String> = laid.rows().unwrap().into_iter().map(|r| r.path).collect();
-  assert!(rows.contains(&"config/app.toml".to_owned()), "{rows:?}");
-  assert!(rows.contains(&"config/production.toml".to_owned()), "{rows:?}");
-  assert!(rows.contains(&"config/bundle.toml".to_owned()), "{rows:?}");
+  assert!(rows.contains(&"config/fsr.common.toml".to_owned()), "{rows:?}");
+  assert!(rows.contains(&"config/fsr.production.toml".to_owned()), "{rows:?}");
+  assert!(rows.contains(&"config/fsr.bundle.toml".to_owned()), "{rows:?}");
 }
 
 /// Laying out a tree yields the tree: its configuration already names tree
@@ -422,12 +422,12 @@ fn every_template_the_host_reads_ships_and_none_it_skips() {
 #[test]
 fn a_client_that_is_mock_only_in_an_overlay_ships_its_responses() {
   let at = project("overlay-mock", "[clients.stub]\nbase_url = \"https://s\"\n");
-  write(&at.join("config/mock.toml"), "[clients.stub]\ntransport = \"mock\"\n");
+  write(&at.join("config/fsr.mock.toml"), "[clients.stub]\ntransport = \"mock\"\n");
   write(&at.join("app/clients/stub.openapi.json"), "{}");
   write(&at.join("app/clients/stub.mock.json"), "{}");
   let (_, laid) = laid(&at);
   let rows: Vec<String> = laid.rows().unwrap().into_iter().map(|r| r.path).collect();
-  assert!(rows.contains(&"config/mock.toml".to_owned()), "{rows:?}");
+  assert!(rows.contains(&"config/fsr.mock.toml".to_owned()), "{rows:?}");
   assert!(rows.contains(&"app/clients/stub.mock.json".to_owned()), "{rows:?}");
   assert!(layer(&laid).contains(r#"responses = "clients/stub.mock.json""#), "{}", layer(&laid));
 }
@@ -435,7 +435,7 @@ fn a_client_that_is_mock_only_in_an_overlay_ships_its_responses() {
 #[test]
 fn a_static_root_only_an_overlay_names_ships_with_its_route() {
   let at = project("overlay-static", "");
-  write(&at.join("config/staging.toml"), "[[static]]\nroute = \"/extra\"\ndir = \"../extra\"\n");
+  write(&at.join("config/fsr.staging.toml"), "[[static]]\nroute = \"/extra\"\ndir = \"../extra\"\n");
   write(&at.join("extra/x.txt"), "x");
   let (_, laid) = laid(&at);
   let rows: Vec<String> = laid.rows().unwrap().into_iter().map(|r| r.path).collect();
@@ -446,21 +446,21 @@ fn a_static_root_only_an_overlay_names_ships_with_its_route() {
 #[test]
 fn two_layers_that_send_different_files_to_one_tree_path_are_refused() {
   let at = project("overlay-disagree", "[[static]]\nroute = \"/x\"\ndir = \"a\"\n");
-  write(&at.join("config/staging.toml"), "[[static]]\nroute = \"/x\"\ndir = \"b\"\n");
+  write(&at.join("config/fsr.staging.toml"), "[[static]]\nroute = \"/x\"\ndir = \"b\"\n");
   write(&at.join("app/a/one.txt"), "1");
   write(&at.join("app/b/one.txt"), "2");
   let config = Config::load(&at).unwrap();
   let e = layout::layout(&at, &config).unwrap_err().to_string();
-  assert!(e.contains("serve/x") && e.contains("app.toml") && e.contains("staging.toml"), "{e}");
+  assert!(e.contains("serve/x") && e.contains("fsr.common.toml") && e.contains("fsr.staging.toml"), "{e}");
 }
 
 #[test]
 fn an_overlay_that_does_not_load_stops_the_layout_and_is_named() {
   let at = project("overlay-broken", "");
-  write(&at.join("config/broken.toml"), "[clients.stub]\nbase_url = 5\n");
+  write(&at.join("config/fsr.broken.toml"), "[clients.stub]\nbase_url = 5\n");
   let config = Config::load(&at).unwrap();
   let e = layout::layout(&at, &config).unwrap_err().to_string();
-  assert!(e.contains("broken.toml"), "{e}");
+  assert!(e.contains("fsr.broken.toml"), "{e}");
 }
 
 #[test]

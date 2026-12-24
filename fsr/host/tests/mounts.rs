@@ -13,7 +13,7 @@ fn shell(table: &str) -> PathBuf {
   std::fs::write(dir.join("generated/plan.sexp"), "(plan 6)\n").unwrap();
   std::fs::write(dir.join("importmap.json"), r#"{"imports":{}}"#).unwrap();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     format!("[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"test-key\"\n\n[sites]\n{table}"),
   )
   .unwrap();

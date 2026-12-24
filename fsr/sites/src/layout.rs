@@ -7,7 +7,7 @@
 //! file outside the directory the bundle owns and a tree is the same shape
 //! whatever layout the project it came from happened to use.
 //!
-//! The paths that moved are named back in a generated `config/bundle.toml`,
+//! The paths that moved are named back in a generated `config/fsr.bundle.toml`,
 //! the last layer `config_paths` loads. It carries the resolved settings
 //! rather than the written ones, so a tree never re-infers from a directory
 //! layout that is no longer the one inference was written for.
@@ -20,7 +20,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
-use snapfire_fsr_host::config::{Config, Deployment, Loader};
+use snapfire_fsr_host::config::{Config, Deployment, Loader, PREFIX};
 
 /// The configuration directory, the one place a tree keeps settings.
 pub const CONFIG: &str = "config";
@@ -30,7 +30,7 @@ pub const APP: &str = "app";
 /// reachable from the network.
 pub const SERVE: &str = "serve";
 /// The generated configuration layer, loaded after every other.
-pub const LAYER: &str = "bundle.toml";
+pub const LAYER: &str = "fsr.bundle.toml";
 /// What the build wrote, under the application directory.
 pub const GENERATED: &str = "generated";
 
@@ -217,16 +217,18 @@ impl Placer {
   }
 }
 
-/// The configuration files in `dir` other than `app` and the tree's own
-/// layer: the overlays a deployment may load, each of which can name files.
-fn overlays(dir: &Path) -> Result<Vec<PathBuf>, LayoutError> {
+/// The `fsr.<stem>` configuration files in `dir` other than `fsr.common` and
+/// the tree's own layer, each with its stem: the overlays a deployment may
+/// load, each of which can name files.
+fn overlays(dir: &Path) -> Result<Vec<(PathBuf, String)>, LayoutError> {
   let mut found = Vec::new();
   for entry in std::fs::read_dir(dir).map_err(|e| LayoutError::Io(dir.to_path_buf(), e))? {
     let path = entry.map_err(|e| LayoutError::Io(dir.to_path_buf(), e))?.path();
     let is_config = path.extension().is_some_and(|ext| ext == "toml" || ext == "yaml");
     let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    if path.is_file() && is_config && stem != "app" && stem != "bundle" {
-      found.push(path);
+    let Some(stem) = stem.strip_prefix(PREFIX) else { continue };
+    if path.is_file() && is_config && stem != "common" && stem != "bundle" {
+      found.push((path.clone(), stem.to_owned()));
     }
   }
   found.sort();
@@ -349,7 +351,7 @@ pub fn layout(root: &Path, config: &Config) -> Result<Layout, LayoutError> {
   }
   let config_dir = config.config_dir();
   let mut written = BTreeSet::new();
-  let base = config.sources.first().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "app.toml".to_owned());
+  let base = config.sources.first().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "fsr.common.toml".to_owned());
   let whole_dir = config_dir != root && config_dir.is_dir();
   if whole_dir {
     placer.place(CONFIG.to_owned(), Source::Path(config_dir.clone()), true, &base)?;
@@ -369,9 +371,8 @@ pub fn layout(root: &Path, config: &Config) -> Result<Layout, LayoutError> {
   layer.app_dir = APP.to_owned();
   place_named(config, &base, true, &mut placer, &mut layer)?;
   if whole_dir {
-    for file in overlays(&config_dir)? {
+    for (file, stem) in overlays(&config_dir)? {
       let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-      let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
       let deployment = Deployment::default().release_env(stem.clone()).app_env(stem).region(None);
       // Read for the paths it names, on a machine that need not hold the
       // deployment's keys, so a secret it cannot decrypt is not a refusal.

@@ -25,7 +25,7 @@ fn project() -> PathBuf {
   create(&root, NewOptions::default().fetch(false)).unwrap();
   std::fs::create_dir_all(root.join("app/routes/about")).unwrap();
   std::fs::write(root.join("app/routes/about/page.tsx"), page("alpha-copy")).unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap().replacen("[server]\n", "[server]\nprerender = \"dist/prerender\"\n", 1);
   std::fs::write(&config, text).unwrap();
   root

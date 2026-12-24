@@ -217,15 +217,15 @@ fn refuse(message: String) -> BuildError {
   BuildError::Sites(message)
 }
 
-/// The configuration file a section is written into: the `app.toml` among the
+/// The configuration file a section is written into: the `fsr.common.toml` among the
 /// sources. A YAML configuration is read but never written.
 fn writable(config: &Config) -> Result<PathBuf, BuildError> {
   config
     .sources
     .iter()
-    .find(|p| p.file_name().is_some_and(|n| n == "app.toml"))
+    .find(|p| p.file_name().is_some_and(|n| n == "fsr.common.toml"))
     .cloned()
-    .ok_or_else(|| refuse(format!("{}: no `app.toml` to write; add the section by hand", config.root.display())))
+    .ok_or_else(|| refuse(format!("{}: no `fsr.common.toml` to write; add the section by hand", config.root.display())))
 }
 
 /// The site's directory name as a site name: what the host's own rule allows,
@@ -508,8 +508,8 @@ pub fn install(shell: &Path, archive: &Path, name: Option<&str>, keep: Option<us
 /// working tree that changes on every build and a pin there would be stale by
 /// the next one.
 ///
-/// `layer` names a configuration file on the ladder, `config/<layer>.toml`,
-/// to write the pin into instead of `app.toml`, created when absent: the
+/// `layer` names a configuration file on the ladder, `config/fsr.<layer>.toml`,
+/// to write the pin into instead of `fsr.common.toml`, created when absent: the
 /// table stays as committed and the pin lives with the deployment that
 /// installed the artifact.
 pub fn pin(shell: &Path, only: Option<&str>, layer: Option<&str>) -> Result<Vec<Pinned>, BuildError> {
@@ -560,7 +560,7 @@ pub fn pin(shell: &Path, only: Option<&str>, layer: Option<&str>) -> Result<Vec<
   Ok(pinned)
 }
 
-/// Writes the hash of the shell `installed` placed into the `[shell]` row, in the last file on the ladder that declares `[shell]`, or into `config/<layer>.toml` when `layer` is given.
+/// Writes the hash of the shell `installed` placed into the `[shell]` row, in the last file on the ladder that declares `[shell]`, or into `config/fsr.<layer>.toml` when `layer` is given.
 fn pin_shell(config: &Config, installed: &snapfire_fsr_sites::Installed, layer: Option<&str>) -> Result<Pinned, BuildError> {
   let row = config.shell.as_ref().ok_or_else(|| refuse(format!("{} has no [shell]", config.root.display())))?;
   let file = match layer {
@@ -580,17 +580,17 @@ fn pin_shell(config: &Config, installed: &snapfire_fsr_sites::Installed, layer: 
   Ok(entry)
 }
 
-/// `config/<layer>.toml` for a pin: a plain name on the ladder, never `app`,
+/// `config/fsr.<layer>.toml` for a pin: a plain name on the ladder, never `common`,
 /// which is the table itself, and never `bundle`, which a deploy tree owns.
 fn layer_file(config: &Config, layer: &str) -> Result<PathBuf, BuildError> {
   let plain = !layer.is_empty() && layer.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
   if !plain {
-    return Err(refuse(format!("`{layer}` is not a layer name; a layer is `config/<name>.toml`, named without the directory or the extension")));
+    return Err(refuse(format!("`{layer}` is not a layer name; a layer is `config/fsr.<name>.toml`, named without the prefix, the directory or the extension")));
   }
-  if layer == "app" || layer == "bundle" {
-    return Err(refuse(format!("`{layer}` is not a layer a pin goes into: `app.toml` is the table itself, written without `--layer`, and `bundle.toml` is a deploy tree's own")));
+  if layer == "common" || layer == "bundle" {
+    return Err(refuse(format!("`{layer}` is not a layer a pin goes into: `fsr.common.toml` is the table itself, written without `--layer`, and `fsr.bundle.toml` is a deploy tree's own")));
   }
-  Ok(config.config_dir().join(format!("{layer}.toml")))
+  Ok(config.config_dir().join(format!("{}{layer}.toml", snapfire_fsr_host::config::PREFIX)))
 }
 
 /// Sets `key = "value"` inside `[header]`, replacing the line when it is there

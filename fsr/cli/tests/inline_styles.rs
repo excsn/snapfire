@@ -27,7 +27,7 @@ fn project(policy: &str) -> PathBuf {
   let _ = std::fs::remove_dir_all(&root);
   create(&root, NewOptions::default().fetch(false)).unwrap();
   std::fs::write(root.join("app/routes/page.tsx"), PAGE).unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap();
   std::fs::write(&config, format!("{text}\n[document.csp]\n{policy}\n")).unwrap();
   root

@@ -68,7 +68,7 @@ fn signed(subject: &str, role: &str) -> Value {
 }
 
 /// The stock host over the mocks. Sessions live in the identity service in
-/// `config/app.toml`; a canned transport cannot hold them, so these tests keep
+/// `config/fsr.common.toml`; a canned transport cannot hold them, so these tests keep
 /// them in memory and `tests/identity.rs` drives the service itself.
 fn console(transport: Arc<dyn snapfire_fsr_service::Transport>) -> Host {
   let store = Arc::new(MemorySessionStore::new(64));

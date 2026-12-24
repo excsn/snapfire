@@ -11,7 +11,7 @@ fn app(files: &[(&str, &str)]) -> PathBuf {
   let dir = root.join("app");
   std::fs::create_dir_all(dir.join("routes")).unwrap();
   std::fs::create_dir_all(root.join("config")).unwrap();
-  std::fs::write(root.join("config/app.toml"), "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"runner-test-key\"\nttl = \"1h\"\n").unwrap();
+  std::fs::write(root.join("config/fsr.common.toml"), "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"runner-test-key\"\nttl = \"1h\"\n").unwrap();
   std::fs::write(dir.join("importmap.json"), r#"{"imports":{"@snapfire/fsr/client":"/static/js/fsr/index.js"}}"#).unwrap();
   for (name, source) in files {
     let path = dir.join(name);
@@ -549,14 +549,14 @@ test("a held offer wins when the app prefers its store app", async () => {
 
 fn mount_news(dir: &std::path::Path, collections: &str) {
   let root = dir.parent().unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let mut text = std::fs::read_to_string(&config).unwrap();
   text.push_str("\n[sites.news]\nartifact = \"sites/news\"\n");
   std::fs::write(&config, text).unwrap();
   let site = root.join("sites/news");
   std::fs::create_dir_all(site.join("config")).unwrap();
   std::fs::create_dir_all(site.join("app/generated")).unwrap();
-  std::fs::write(site.join("config/app.toml"), "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"news-test-key\"\nttl = \"1h\"\n\n[site]\nname = \"news\"\nat = \"/news\"\n").unwrap();
+  std::fs::write(site.join("config/fsr.common.toml"), "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"news-test-key\"\nttl = \"1h\"\n\n[site]\nname = \"news\"\nat = \"/news\"\n").unwrap();
   std::fs::write(site.join("app/generated/collections.json"), collections).unwrap();
 }
 

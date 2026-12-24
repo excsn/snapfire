@@ -4,7 +4,7 @@ use snapfire_fsr_cli::{build, Options};
 
 static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// A project whose `config/app.toml` says `runs = "terminal"`, holding `files` under `app/`.
+/// A project whose `config/fsr.common.toml` says `runs = "terminal"`, holding `files` under `app/`.
 fn app(files: &[(&str, &str)]) -> std::path::PathBuf {
   project("[app]\nruns = \"terminal\"\n", files)
 }
@@ -14,7 +14,7 @@ fn project(config: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-terminal-build-{}-{n}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   std::fs::create_dir_all(root.join("config")).unwrap();
-  std::fs::write(root.join("config/app.toml"), config).unwrap();
+  std::fs::write(root.join("config/fsr.common.toml"), config).unwrap();
   let app = root.join("app");
   for (name, source) in files {
     let path = app.join(name);

@@ -2147,7 +2147,7 @@ mod tests {
     let app = root.join("app");
     let layout = Layout::of(&app).unwrap();
     std::fs::write(app.join(&layout.importmap), r#"{ "imports": { "beta": "https://cdn.test/beta.js" } }"#).unwrap();
-    let config = root.join("config/app.toml");
+    let config = root.join("config/fsr.common.toml");
     let text = std::fs::read_to_string(&config).unwrap();
     std::fs::write(&config, format!("{text}\n{vendor}")).unwrap();
     snapfire_fsr_host::config::Config::load(&root).unwrap_or_else(|e| panic!("the configuration takes {vendor:?}: {e}"));

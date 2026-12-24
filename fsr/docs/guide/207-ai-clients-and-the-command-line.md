@@ -124,7 +124,7 @@ await showCommands({
 });
 ```
 
-`[tools]` in `app.toml` names the server, tells the client what the tools are for and can hand it the app's usage guide. All three are optional:
+`[tools]` in `fsr.common.toml` names the server, tells the client what the tools are for and can hand it the app's usage guide. All three are optional:
 
 ```toml
 [tools]

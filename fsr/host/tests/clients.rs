@@ -21,7 +21,7 @@ fn project(tag: &str, client: &str) -> PathBuf {
   std::fs::create_dir_all(root.join("app/generated")).unwrap();
   std::fs::write(root.join("app/generated/plan.sexp"), "(plan 6)\n").unwrap();
   std::fs::write(root.join("app/clients/shop.openapi.json"), SHOP).unwrap();
-  std::fs::write(root.join("config/app.toml"), format!("[server]\nlisten = \"127.0.0.1:0\"\n[document]\ntitle = \"Clients\"\n[session]\nkey = \"k\"\n[clients.shop]\n{client}")).unwrap();
+  std::fs::write(root.join("config/fsr.common.toml"), format!("[server]\nlisten = \"127.0.0.1:0\"\n[document]\ntitle = \"Clients\"\n[session]\nkey = \"k\"\n[clients.shop]\n{client}")).unwrap();
   root
 }
 

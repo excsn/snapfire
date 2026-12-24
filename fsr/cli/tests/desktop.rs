@@ -42,9 +42,9 @@ fn the_app_name_is_the_configured_one_else_the_project_directory() {
   let project = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-desktop-{}-{nanos}", std::process::id())).join("storefront");
   std::fs::create_dir_all(project.join("app")).unwrap();
   let toml = "[app]\ndir = \"app\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"k\"\n";
-  std::fs::write(project.join("app.toml"), toml).unwrap();
+  std::fs::write(project.join("fsr.common.toml"), toml).unwrap();
   assert_eq!(desktop::name(&project.join("app")), "storefront");
-  std::fs::write(project.join("app.toml"), format!("{toml}\n[desktop]\nname = \"Uploads\"\n")).unwrap();
+  std::fs::write(project.join("fsr.common.toml"), format!("{toml}\n[desktop]\nname = \"Uploads\"\n")).unwrap();
   assert_eq!(desktop::name(&project.join("app")), "Uploads");
 }
 
@@ -257,7 +257,7 @@ fn project(desktop: &str) -> std::path::PathBuf {
   let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
   let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-desktop-dev-{}-{n}", std::process::id()));
   std::fs::create_dir_all(dir.join("app")).unwrap();
-  std::fs::write(dir.join("app.toml"), format!("[app]\ndir = \"app\"\n[server]\nlisten = \"0.0.0.0:8177\"\n[session]\nkey = \"k\"\n[document]\ntitle = \"t\"\n{desktop}")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("[app]\ndir = \"app\"\n[server]\nlisten = \"0.0.0.0:8177\"\n[session]\nkey = \"k\"\n[document]\ntitle = \"t\"\n{desktop}")).unwrap();
   dir
 }
 

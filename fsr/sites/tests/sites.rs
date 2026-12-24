@@ -18,7 +18,7 @@ fn shell(sites: &str) -> PathBuf {
   std::fs::create_dir_all(root.join("app/generated")).unwrap();
   std::fs::write(root.join("app/generated/plan.sexp"), "(plan 2)").unwrap();
   std::fs::write(
-    root.join("app.toml"),
+    root.join("fsr.common.toml"),
     format!("[app]\ndir = \"app\"\n{sites}"),
   )
   .unwrap();
@@ -43,7 +43,7 @@ fn site(at: &Path, name: &str, prefix: &str) {
   std::fs::write(at.join("app/styles/site.css"), ".a{}\n").unwrap();
   std::fs::write(at.join("app/importmap.json"), r#"{"imports":{}}"#).unwrap();
   std::fs::write(
-    at.join("app.toml"),
+    at.join("fsr.common.toml"),
     format!("[app]\ndir = \"app\"\n[site]\nname = \"{name}\"\nat = \"{prefix}\"\n"),
   )
   .unwrap();
@@ -251,8 +251,8 @@ fn a_part_is_where_a_file_lands_rather_than_where_it_came_from() {
   let config = Config::load(&at).unwrap();
   let parts = snapfire_fsr_sites::parts(&at, &config).unwrap();
   let held = |p: &str| parts.contains(&p.to_owned());
-  assert!(held("config/app.toml"), "{parts:?}");
-  assert!(held("config/bundle.toml"), "{parts:?}");
+  assert!(held("config/fsr.common.toml"), "{parts:?}");
+  assert!(held("config/fsr.bundle.toml"), "{parts:?}");
   assert!(held("app/generated/plan.sexp"), "{parts:?}");
   assert!(held("app/importmap.json"), "{parts:?}");
   // A static root is placed under the route it answers, so `dist/` and

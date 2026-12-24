@@ -75,7 +75,7 @@ fn shell(root: &Path) {
   let manifest = snapfire_fsr_plan::Manifest::from_text(&plan()).unwrap();
   std::fs::write(root.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
   std::fs::write(
-    root.join("app.toml"),
+    root.join("fsr.common.toml"),
     "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[sites]\nroot = \"sites\"\n[sites.billing]\nartifact = \"billing@1.0.0\"\n",
   )
   .unwrap();
@@ -95,7 +95,7 @@ fn site(at: &Path, lines: usize) -> String {
   )
   .unwrap();
   std::fs::write(
-    at.join("app.toml"),
+    at.join("fsr.common.toml"),
     "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n",
   )
   .unwrap();

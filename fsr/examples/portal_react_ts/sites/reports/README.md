@@ -4,7 +4,7 @@ A site the portal mounts from its working tree, as it does `blog`. It is built w
 
 | It shows | Where |
 | --- | --- |
-| A client the portal does not carry, declared by the site alone | `[clients.metrics]` in `config/app.toml`, `app/clients/metrics.openapi.json`, `app/clients/metrics.mock.json` |
+| A client the portal does not carry, declared by the site alone | `[clients.metrics]` in `config/fsr.common.toml`, `app/clients/metrics.openapi.json`, `app/clients/metrics.mock.json` |
 | A deferred segment that streams under the portal's header | `app/routes/[id]/loading.tsx` |
 | A GET route handler under the site's prefix | `app/routes/[id]/rows/route.ts` |
 | A store key the portal seeds, read by the layout's island in the browser | `ShellStore["portal/who"]` in `app/src/store.ts` |

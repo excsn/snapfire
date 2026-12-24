@@ -132,7 +132,7 @@ impl DoctorOptions {
 }
 
 /// Runs every check over the application at `app`, which is a directory
-/// holding an `app.toml` or a project root that names one, under the
+/// holding an `fsr.common.toml` or a project root that names one, under the
 /// deployment the environment names.
 pub fn run(app: &Path) -> Result<Report, DoctorError> {
   run_with(app, &DoctorOptions::default())
@@ -384,7 +384,7 @@ fn config_reads(config: &Config, manifest: Option<&Manifest>) -> Vec<Finding> {
       Finding::new(
         "ctx.config",
         format!("a body reads `ctx.config.{key}` while `[public]` does not declare `{key}`, so it always answers null"),
-        format!("declare `{key}` under `[public]` in app.toml and set it per deployment in an overlay"),
+        format!("declare `{key}` under `[public]` in fsr.common.toml and set it per deployment in an overlay"),
       )
     })
     .collect()

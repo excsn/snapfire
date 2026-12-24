@@ -83,7 +83,7 @@ fn a_census_of_a_terminal_application_names_every_component_that_does_not_lower(
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-census-terminal-{}-{nanos}", std::process::id()));
   let dir = root.join("app");
   let files = [
-    ("config/app.toml", "[app]\nruns = \"terminal\"\n"),
+    ("config/fsr.common.toml", "[app]\nruns = \"terminal\"\n"),
     ("app/routes/page.tsx", "import { Box } from \"@snapfire/fsr/terminal/ink\";\nimport { One } from \"../src/One\";\nimport { Two } from \"../src/Two\";\nimport { Fine } from \"../src/Fine\";\n\nexport default function Page() {\n  return (\n    <Box flexDirection=\"column\">\n      <One />\n      <Fine />\n      <Two />\n    </Box>\n  );\n}\n"),
     ("app/src/One.tsx", "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nexport function One() {\n  const [n, setN] = useState(0);\n  useInput(() => {\n    for (;;) {\n      setN(n + 1);\n    }\n  });\n  return <Text>{n}</Text>;\n}\n"),
     ("app/src/Two.tsx", "import { Text } from \"@snapfire/fsr/terminal/ink\";\n\nexport function Two() {\n  return <Text>{missing()}</Text>;\n}\n"),
@@ -113,7 +113,7 @@ fn a_census_of_a_terminal_application_names_every_statement_a_handler_refuses() 
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-census-statements-{}-{nanos}", std::process::id()));
   let dir = root.join("app");
   let files = [
-    ("config/app.toml", "[app]\nruns = \"terminal\"\n"),
+    ("config/fsr.common.toml", "[app]\nruns = \"terminal\"\n"),
     ("app/routes/page.tsx", "import { useState } from \"react\";\nimport { Text, useInput } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Page() {\n  const [n, setN] = useState(0);\n  useInput((input) => {\n    outer: n;\n    const xs = [n];\n    debugger;\n    if (input === \"a\") {\n      missing();\n    }\n    const got = absent();\n    setN(got + xs[0]);\n  });\n  return <Text>{n}</Text>;\n}\n"),
   ];
   for (name, source) in files {

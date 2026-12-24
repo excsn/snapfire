@@ -18,7 +18,7 @@ fn application(root: &Path, config: &str) {
 (route / (node 0 shell#document (slot content (node 1 routes/page.tsx#default))))
 "#;
   std::fs::write(root.join("app/generated/plan.sexp"), snapfire_fsr_plan::Manifest::from_text(plan).unwrap().to_sexpr()).unwrap();
-  std::fs::write(root.join("app.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n{config}")).unwrap();
+  std::fs::write(root.join("fsr.common.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n{config}")).unwrap();
 }
 
 fn free_address() -> String {

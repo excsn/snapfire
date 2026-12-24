@@ -35,7 +35,7 @@ fn project(tag: &str, page: &str, media: &str) -> PathBuf {
   std::fs::create_dir_all(&embeds).unwrap();
   std::fs::write(embeds.join("vimeo-76979871.json"), r#"[{"id":76979871,"thumbnail_large":"https://i.vimeocdn.com/video/452001751-640.jpg","width":1280,"height":720}]"#).unwrap();
   std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/../examples/noticeboard_tera/app/images/board.png"), embeds.join("youtube-dQw4w9WgXcQ.jpg")).unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap();
   std::fs::write(&config, format!("{text}\n[document.csp]\ndefault-src = [\"'self'\"]\n{media}")).unwrap();
   root

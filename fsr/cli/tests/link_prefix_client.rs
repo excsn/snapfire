@@ -10,7 +10,7 @@ fn app(files: &[(&str, &str)]) -> PathBuf {
   let dir = root.join("app");
   std::fs::create_dir_all(dir.join("routes")).unwrap();
   std::fs::create_dir_all(root.join("config")).unwrap();
-  std::fs::write(root.join("config/app.toml"), "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"runner-test-key\"\nttl = \"1h\"\n").unwrap();
+  std::fs::write(root.join("config/fsr.common.toml"), "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"runner-test-key\"\nttl = \"1h\"\n").unwrap();
   std::fs::write(dir.join("importmap.json"), r#"{"imports":{"@snapfire/fsr/client":"/static/js/fsr/index.js","@snapfire/fsr/client/link":"/static/js/fsr/link.js"}}"#).unwrap();
   for (name, source) in files {
     let path = dir.join(name);

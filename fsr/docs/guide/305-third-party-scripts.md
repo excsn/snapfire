@@ -155,16 +155,16 @@ Google's snippet pushes `arguments` and gtag.js checks for exactly that; a rest 
 
 ## A per-deployment id
 
-The deployment owns the id in that module and a deployment's values live in `[public]` in the configuration, chapter 200. Declare it in `app.toml` with the value development runs under, which is also what types it, then let the region's overlay set the real one:
+The deployment owns the id in that module and a deployment's values live in `[public]` in the configuration, chapter 200. Declare it in `fsr.common.toml` with the value development runs under, which is also what types it, then let the region's overlay set the real one:
 
 ```toml
-# config/app.toml
+# config/fsr.common.toml
 [public]
 analytics_id = ""
 ```
 
 ```toml
-# config/app.sfo1.toml
+# config/fsr.sfo1.toml
 [public]
 analytics_id = "G-65TR8XV7YE"
 ```
@@ -233,4 +233,4 @@ A tag reads events. A library that reads the markup, one that wires attributes i
 
 ## The lab
 
-In the storefront, add `[public] analytics_id = ""` to `config/app.toml` and read it in `routes/layout.loader.ts` as above. Boot the host: the report gains a `public` row with the empty value and the page's store seed carries `"site/analytics": ""`. Set it in `config/local.toml` and boot again: the seed carries the value and nothing else changed. Now misspell the key in the loader, `config.analytic_id`, then run `fsr build`: the typecheck refuses it, since `Config` has no such field. Put the misspelling in the overlay instead and run `fsr doctor`: the `ctx.config` check names the key the loader reads that no `[public]` declares.
+In the storefront, add `[public] analytics_id = ""` to `config/fsr.common.toml` and read it in `routes/layout.loader.ts` as above. Boot the host: the report gains a `public` row with the empty value and the page's store seed carries `"site/analytics": ""`. Set it in `config/fsr.local.toml` and boot again: the seed carries the value and nothing else changed. Now misspell the key in the loader, `config.analytic_id`, then run `fsr build`: the typecheck refuses it, since `Config` has no such field. Put the misspelling in the overlay instead and run `fsr doctor`: the `ctx.config` check names the key the loader reads that no `[public]` declares.

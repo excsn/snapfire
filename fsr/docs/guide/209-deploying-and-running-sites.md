@@ -10,7 +10,7 @@ An artifact is a deploy tree: the files the host reads and nothing more, laid ou
 
 The destinations are derived from the configuration rather than copied from the project. So a site whose static root points at a shared build outside its own directory still packs, because the artifact does not record where that directory sat. A hash taken in a working tree is the hash of what a release copied out of it, because laying a tree out again yields the same tree, so a pin made in development holds against the deployed directory.
 
-`fsr sites hash <site>` prints that hash with the parts it covers; `--files` adds every file and digest. A part is a path in the artifact rather than in the project. `fsr sites pin <shell> [<name>]` writes it into the shell's table instead of leaving it to be copied between two files, replacing whatever the mount pinned before and reporting the move. `--layer <name>` writes it into `config/<name>.toml` instead, created when absent, for a table that is committed unpinned and pinned by the deployment that installs its artifacts; the ladder reads the pin from there. Only a `name@version` artifact is pinned: a mount naming a path is a linked working tree that changes on every build, so a pin there would be stale by the next one. `fsr sites pack <site> --version 1.4.2` writes the artifact as a gzipped tar carrying a manifest of every file with its size and sha256. Packing the same tree twice writes the same bytes, so two builders can be compared. The hash is over that listing rather than over the bytes, so a manifest alone yields it and a pin is checked before anything is downloaded.
+`fsr sites hash <site>` prints that hash with the parts it covers; `--files` adds every file and digest. A part is a path in the artifact rather than in the project. `fsr sites pin <shell> [<name>]` writes it into the shell's table instead of leaving it to be copied between two files, replacing whatever the mount pinned before and reporting the move. `--layer <name>` writes it into `config/fsr.<name>.toml` instead, created when absent, for a table that is committed unpinned and pinned by the deployment that installs its artifacts; the ladder reads the pin from there. Only a `name@version` artifact is pinned: a mount naming a path is a linked working tree that changes on every build, so a pin there would be stale by the next one. `fsr sites pack <site> --version 1.4.2` writes the artifact as a gzipped tar carrying a manifest of every file with its size and sha256. Packing the same tree twice writes the same bytes, so two builders can be compared. The hash is over that listing rather than over the bytes, so a manifest alone yields it and a pin is checked before anything is downloaded.
 
 ## How a site reaches the shell
 
@@ -27,7 +27,7 @@ In every shape the site is a Unified Site: it runs inside the shell's process. T
 
 ## Deploying a site version
 
-`[sites] root` is a cache: `<root>/<name>/<version>`, which is where `artifact = "billing@1.4.2"` already resolves. `fsr sites install <shell> billing-1.4.2.tar.gz --keep 3` unpacks into a dot-prefixed staging directory beside the destination, verifies every file against the manifest and the listing against the hash and only then renames it into place. A fetch that dies leaves nothing a mount can see; one that arrives wrong leaves the running version serving and names the file that disagreed. `--keep` sweeps older versions and never the one in use, so a rollback is offline. It then writes the hash of what it placed into the mount that names that version, because installing a version is when you mean to ship it; `--no-pin` leaves the table alone and `--layer <name>` writes it into `config/<name>.toml`. A mount still pointing at the previous version is left as it is, since moving the pointer is a separate decision.
+`[sites] root` is a cache: `<root>/<name>/<version>`, which is where `artifact = "billing@1.4.2"` already resolves. `fsr sites install <shell> billing-1.4.2.tar.gz --keep 3` unpacks into a dot-prefixed staging directory beside the destination, verifies every file against the manifest and the listing against the hash and only then renames it into place. A fetch that dies leaves nothing a mount can see; one that arrives wrong leaves the running version serving and names the file that disagreed. `--keep` sweeps older versions and never the one in use, so a rollback is offline. It then writes the hash of what it placed into the mount that names that version, because installing a version is when you mean to ship it; `--no-pin` leaves the table alone and `--layer <name>` writes it into `config/fsr.<name>.toml`. A mount still pointing at the previous version is left as it is, since moving the pointer is a separate decision.
 
 The shell can also fetch a version itself. `[sites] store` names where a version the cache lacks comes from: a directory of `<name>-<version>.tar.gz` archives against the project root or an `http://` or `https://` URL answering `GET <url>/<name>-<version>.tar.gz`. On boot and on every reload the shell fetches each `name@version` row the cache does not hold, stages it, verifies it the way `install` does and renames it into place before mounting anything. A fetch that fails refuses the mount and names the row, so a reload leaves the running version serving.
 
@@ -59,12 +59,12 @@ A site can also run as an Isolated Site: in a process of its own, built and depl
 fsr sites pack . --version 1.0.0 --out dist/
 ```
 
-The archive holds the shell's plan, contracts, configuration and bundle, with its contract at `app/generated/shell.json`. Packing refuses a shell or a site whose configuration holds a secret in plain text and names the file and the key. `[session] key` and a `[secrets.<name>] value` are secrets. Such a value is set from its `C5_` variable where the artifact runs or written as a `.c5encval` value. Only `config/development.toml` may hold one plain.
+The archive holds the shell's plan, contracts, configuration and bundle, with its contract at `app/generated/shell.json`. Packing refuses a shell or a site whose configuration holds a secret in plain text and names the file and the key. `[session] key` and a `[secrets.<name>] value` are secrets. Such a value is set from its `C5_` variable where the artifact runs or written as a `.c5encval` value. Only `config/fsr.development.toml` may hold one plain.
 
 The site's process names the shell in a `[shell]` row, kept in the configuration layer of the deployment that runs it this way, so `fsr dev` and the mounted site never read it:
 
 ```toml
-# config/standalone.toml, read with APP_ENV=standalone
+# config/fsr.standalone.toml, read with APP_ENV=standalone
 [shell]
 artifact = "portal@1.0.0"
 root = "deploy/shells"
@@ -77,7 +77,7 @@ APP_ENV=standalone C5_SESSION__KEY=... fsr serve app
 
 `fsr sites install` puts a shell archive into `[shell] root` and refuses a site archive there, as a shell's cache refuses a shell archive. When the row names that version, install writes its `hash` into the file that holds the row. With `[shell] store` set, the process fetches a version its cache lacks itself, from a directory of archives or an HTTP URL, as `[sites] store` does for a shell. The process serves the shell's pages and the site's on the site's own `server.listen`. Before it serves, it checks the shell is a shell, matches its pin and still has every store key and framework the site was built against. The shell's secrets come from the site process's environment or are sealed into the shell's configuration for a group key every process of the deployment holds (see below).
 
-A site team without the shell's checkout puts the `[shell]` row in `config/app.toml` and leaves `[site] shell` out. The site's build then compiles against the `app/generated/shell.json` inside the shell version the row names, fetching that version from `[shell] store` when the cache lacks it. The build refuses a shell that fails its pin or its signature. `fsr dev` serves the site under that same installed shell, so it works offline once the build has run. Moving to another shell version is a rebuild, since the site's types and bundle have to match the contract of the shell they run under.
+A site team without the shell's checkout puts the `[shell]` row in `config/fsr.common.toml` and leaves `[site] shell` out. The site's build then compiles against the `app/generated/shell.json` inside the shell version the row names, fetching that version from `[shell] store` when the cache lacks it. The build refuses a shell that fails its pin or its signature. `fsr dev` serves the site under that same installed shell, so it works offline once the build has run. Moving to another shell version is a rebuild, since the site's types and bundle have to match the contract of the shell they run under.
 
 Moving the shell is the same as moving a site. Install the new version, point the row at it and send `SIGHUP`. With `[shell] poll` set, the process notices the move without the signal. A bare `artifact = "portal"` with `[shell] table` takes its version from the table, a path or a URL, like `[sites] table`. The process builds the new shell with the site mounted, runs the site's probes and swaps the tables in place. A request in flight finishes on the old ones and the listener stays open. A shell that is refused leaves the running one serving and the log line names why.
 
@@ -89,7 +89,7 @@ A shell's session key and its clients' credentials travel inside its artifact wh
 
 ```sh
 fsr secrets keygen deploy/group.key
-head -c 32 /dev/urandom | base64 | fsr secrets seal --to deploy/group.key.pub --key group session.key --into config/app.toml
+head -c 32 /dev/urandom | base64 | fsr secrets seal --to deploy/group.key.pub --key group session.key --into config/fsr.common.toml
 fsr sites pack . --version 1.2.0 --out dist/
 ```
 

@@ -16,7 +16,7 @@ fn project(tag: &str, files: &[(&str, &str)], config: &str) -> PathBuf {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, text).unwrap();
   }
-  let at = root.join("config/app.toml");
+  let at = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&at).unwrap().replacen("[document]\n", "[document]\norigin = \"https://board.example\"\n", 1);
   std::fs::write(&at, format!("{text}{config}")).unwrap();
   root

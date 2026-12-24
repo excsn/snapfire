@@ -23,7 +23,7 @@ fn project(tag: &str, logging: Option<&str>) -> PathBuf {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, text).unwrap();
   }
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap().replacen("[document]\n", "[document]\norigin = \"https://board.example\"\n", 1);
   std::fs::write(&config, text).unwrap();
   if let Some(yaml) = logging {
@@ -130,7 +130,7 @@ fn a_port_another_test_took_before_serve_bound_it_is_not_the_one_asked() {
 #[test]
 fn serve_prints_what_needs_attention_and_verbose_prints_the_boot_report() {
   let root = project("brief", None);
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap() + "\n[shop]\nlabel = \"x\"\n";
   std::fs::write(&config, text).unwrap();
   let boot = |args: &[&str]| {
@@ -172,7 +172,7 @@ fn get(listen: &str, path: &str) -> String {
 #[test]
 fn a_production_serve_reads_back_the_trace_of_an_exposed_path() {
   let root = project("expose", None);
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap() + "\n[trace]\nexpose = [\"/notice/{*rest}\"]\n";
   std::fs::write(&config, text).unwrap();
   let (mut child, listen, stdout) = serving(&root, &[("RELEASE_ENV", "production"), ("C5_SESSION__KEY", "a-test-session-key-of-at-least-32-bytes")]);

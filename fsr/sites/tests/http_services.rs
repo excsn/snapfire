@@ -16,7 +16,7 @@ fn project(tag: &str, clients: &str) -> std::path::PathBuf {
   std::fs::write(root.join("app/generated/plan.sexp"), snapfire_fsr_plan::Manifest::from_text(plan).unwrap().to_sexpr()).unwrap();
   std::fs::write(root.join("app/clients/shop.openapi.json"), SHOP).unwrap();
   std::fs::write(root.join("app/clients/shop.mock.json"), r#"{"list":["a"]}"#).unwrap();
-  std::fs::write(root.join("app.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n{clients}")).unwrap();
+  std::fs::write(root.join("fsr.common.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n{clients}")).unwrap();
   root
 }
 

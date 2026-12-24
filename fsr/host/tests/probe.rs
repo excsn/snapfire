@@ -56,7 +56,7 @@ fn shell() -> PathBuf {
   let dir = dir("shell");
   std::fs::write(dir.join("generated/plan.sexp"), snapfire_fsr_plan::Manifest::from_text(SHELL_PLAN).unwrap().to_sexpr()).unwrap();
   std::fs::write(dir.join("generated/contracts/shell.json"), SHELL_CONTRACT).unwrap();
-  std::fs::write(dir.join("app.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"shell-key\"\n").unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"shell-key\"\n").unwrap();
   dir
 }
 
@@ -67,7 +67,7 @@ fn site(probe: &str) -> PathBuf {
   let contract = snapfire_fsr_service::Contract::from_json(SITE_CONTRACT).unwrap().namespaced("billing");
   std::fs::write(dir.join("generated/contracts/billing.json"), contract.to_json()).unwrap();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     format!("[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"site-key\"\n\n[site]\nname = \"billing\"\nat = \"/billing\"\n{probe}"),
   )
   .unwrap();
@@ -82,7 +82,7 @@ fn transport(shop_up: bool, ledger_up: bool) -> Arc<MockTransport> {
 }
 
 fn builder(shell: &std::path::Path, site: Option<&std::path::Path>, transport: Arc<MockTransport>) -> HostBuilder {
-  let mut builder = Host::from(shell.join("app.toml")).unwrap().services_over(transport);
+  let mut builder = Host::from(shell.join("fsr.common.toml")).unwrap().services_over(transport);
   if let Some(site) = site {
     builder = builder.mount(Mount::new("billing", "dev", "-", false, Loader::at(site).load().unwrap()));
   }

@@ -88,7 +88,7 @@ Every import follows the file it names. A relative specifier is rewritten for bo
 | `after` from `next/server` | `after` from `@snapfire/fsr`, written by hand: `fsr migrate` does not rewrite the import yet |
 | `experimental_taintUniqueValue` and `experimental_taintObjectReference` from `react` | `taint(value, why)` from `@snapfire/fsr/host`, written by hand. It marks strings of 8 or more characters, an object's included. The host refuses any response that carries one |
 | `next/image` | `Picture` from `@snapfire/fsr/components` |
-| `next/font/google` | a `[fonts.<key>]` table in `config/app.toml` and a `font-<key>` class over `--font-<key>` |
+| `next/font/google` | a `[fonts.<key>]` table in `config/fsr.common.toml` and a `font-<key>` class over `--font-<key>` |
 | `<html>` and `<body>` in a route layout or in the layout component it re-exports (`export default BaseLayout`) | a fragment and a `<div>`, since the host writes the document |
 | a stylesheet imported for its effect, `import "./globals.css"`, in the app or a workspace package | kept beside the module that imports it, which FSR links on the documents whose route reaches that module, as Next loads it with the route; a package sheet's relative `url()`s bring the files they name. One that uses Tailwind moves under `app/styles/`, which every document links, with each `url()` rewritten to reach its files from there |
 | `next/script`'s `<Script src>` in a page or layout | a `scriptTag` row in the route's `meta` head, `lazyOnload` loading on `idle` |
@@ -297,7 +297,7 @@ A type imported from `@prisma/client` is imported from `@generated/client`, whic
 
 ## Public environment variables
 
-A `process.env.NEXT_PUBLIC_*` read in a page, a layout or a loader becomes a `[public]` key in `config/app.toml`, the prefix dropped and the name lowercased, declared empty for each deployment to set. A page or layout receives it as a prop its loader returns from `config`:
+A `process.env.NEXT_PUBLIC_*` read in a page, a layout or a loader becomes a `[public]` key in `config/fsr.common.toml`, the prefix dropped and the name lowercased, declared empty for each deployment to set. A page or layout receives it as a prop its loader returns from `config`:
 
 ```tsx
 // app/layout.tsx, before
@@ -328,7 +328,7 @@ Each of these is a note naming the line:
 - a redirect from a data function: `middleware.ts` answers `Response.redirect(to, 307)`
 - `useRouter`, `usePathname` and `useSearchParams`: a page receives its params and query from its loader; `navigate` from `@snapfire/fsr/client` moves to another page
 - Next's API routes, which take `(req, res)`: a `route.ts` exports `GET`, `POST` and the rest, each taking the request context
-- a title template: `[document] title_template` in `config/app.toml`
+- a title template: `[document] title_template` in `config/fsr.common.toml`
 - a `<Script>` with inline code or an `onLoad`: a module `src/main.ts` imports, calling `loadScript` (chapter 305)
 - `next/font/local`: `[fonts.<key>]` with `files`
 - a slot's `default`, `template`, `global-error` and an intercepting `(.)` directory

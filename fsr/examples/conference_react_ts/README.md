@@ -90,7 +90,7 @@ The island timings are the one thing the test suite cannot tell apart, since the
 
 ## A service with no backend
 
-`transport = "mock"` in `config/app.toml` is the whole backend story. The host reads `clients/program.mock.json` at boot and answers each method from it, so the application runs against its contract with nothing else running.
+`transport = "mock"` in `config/fsr.common.toml` is the whole backend story. The host reads `clients/program.mock.json` at boot and answers each method from it, so the application runs against its contract with nothing else running.
 
 That constrains the data: a mock is keyed by method and never by arguments, so `listTalks` answers the same list whatever it is asked. The talk page picks its talk out of that list rather than calling `getTalk(id)`, which is why its loader filters and guards:
 
@@ -118,7 +118,7 @@ fsr serve dist/app
 
 Build it and read the report: `fsr build --verbose app` names every source, action and component; each one says `lowered` but `Export`, which says `client`.
 
-Read the cache policy where it lives. `app/generated/contracts/program.json` carries `getConference` and `listTalks` with their ttl and their `program` tag while the other two carry nothing, because the policy is a property of the method rather than of a call site. Deleting `[cache.data]` from `config/app.toml` turns every one of them off without touching a loader.
+Read the cache policy where it lives. `app/generated/contracts/program.json` carries `getConference` and `listTalks` with their ttl and their `program` tag while the other two carry nothing, because the policy is a property of the method rather than of a call site. Deleting `[cache.data]` from `config/fsr.common.toml` turns every one of them off without touching a loader.
 
 Watch the cache work. Load `/` twice, then fetch `/__fsr/traces` and compare the two requests: the `call` span for `getConference` says `cache: miss` the first time and `cache: hit` the second, while `listAnnouncements` says `cache: none` both times because its method carries no policy.
 

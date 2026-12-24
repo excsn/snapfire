@@ -130,7 +130,8 @@ The three environment values that choose the overlay files.
 
 ### config_paths
 
-* `pub fn config::config_paths(dir: &Path, deployment: &Deployment) -> Vec<PathBuf>`: the files under `dir` for the stems `app`, `<release_env>`, `<app_env>`, `<region>` and `<app_env>-<region>`, in that order.
+* `pub fn config::config_paths(dir: &Path, deployment: &Deployment) -> Vec<PathBuf>`: the files under `dir` named `fsr.<stem>` for the stems `common`, `<release_env>`, `<app_env>`, `<region>`, `<app_env>-<region>` and `bundle`, in that order.
+* `pub const config::PREFIX: &str`: `"fsr."`, the prefix of every configuration file the host reads.
 * A repeated stem is read once. Each stem is tried as `.toml` then `.yaml`. Only files that exist are returned.
 
 ### locate
@@ -140,7 +141,7 @@ The three environment values that choose the overlay files.
   * A file is loaded alone. Its directory is the root. When that directory is named `config`, its parent is the root.
   * A directory holding `config/` is the root. Its sources are `config_paths` of `config/`.
   * A directory named `config` is the same, with its parent as the root.
-  * A directory holding `app.toml` or `app.yaml` is both the root and the configuration directory.
+  * A directory holding `fsr.common.toml` or `fsr.common.yaml` is both the root and the configuration directory.
   * Anything else is `NoConfig`.
 
 ### Located

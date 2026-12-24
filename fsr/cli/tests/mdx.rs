@@ -8,7 +8,7 @@ use snapfire_fsr_cli::{build, BuildError, Options};
 
 static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// A project with `config/app.toml` naming `app/`, React in the import map
+/// A project with `config/fsr.common.toml` naming `app/`, React in the import map
 /// and `files` under the app.
 fn project(config: &str, files: &[(&str, &str)]) -> PathBuf {
   let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -17,7 +17,7 @@ fn project(config: &str, files: &[(&str, &str)]) -> PathBuf {
   let app = root.join("app");
   std::fs::create_dir_all(app.join("routes")).unwrap();
   std::fs::create_dir_all(root.join("config")).unwrap();
-  std::fs::write(root.join("config/app.toml"), format!("[app]\ndir = \"app\"\n\n{config}")).unwrap();
+  std::fs::write(root.join("config/fsr.common.toml"), format!("[app]\ndir = \"app\"\n\n{config}")).unwrap();
   std::fs::write(app.join("importmap.json"), r#"{"imports":{"@snapfire/fsr/client/react":"/r","react":"/r","react-dom/client":"/d"}}"#).unwrap();
   std::fs::create_dir_all(app.join("vendor")).unwrap();
   std::fs::write(app.join("vendor/.fsr-vendor.json"), r#"{"packages":{"react":{"version":"19.3.1"},"react-dom":{"version":"19.3.1"}}}"#).unwrap();
@@ -273,7 +273,7 @@ fn shell_and_news(tag: &str, shell_files: &[(&str, &str)], posts: &[(&str, &str)
   create(&shell, NewOptions::default().fetch(false)).unwrap();
   create(&site, NewOptions::default().fetch(false)).unwrap();
   snapfire_fsr_cli::sites::link(&shell, &site, "/news", None).unwrap();
-  let config = site.join("config/app.toml");
+  let config = site.join("config/fsr.common.toml");
   std::fs::write(&config, format!("{}\n[mdx]\nfrontmatter = true\n\n[mdx.collections]\nposts = \"content/posts\"\n", std::fs::read_to_string(&config).unwrap())).unwrap();
   for (root, files) in [(&shell, shell_files), (&site, posts)] {
     for (name, source) in files {

@@ -13,7 +13,7 @@ fn printing_the_configuration_shows_no_secret_value() {
   std::fs::create_dir_all(dir.join("generated")).unwrap();
   std::fs::write(dir.join("generated/plan.sexp"), "(plan 7)\n").unwrap();
   std::fs::write(
-    dir.join("app.toml"),
+    dir.join("fsr.common.toml"),
     format!("[app]\ndir = \".\"\n\n[session]\nkey = \"{KEY}\"\nprevious_keys = [\"{PREVIOUS}\"]\n\n[secrets.cms]\nvalue = \"{CREDENTIAL}\"\n"),
   )
   .unwrap();

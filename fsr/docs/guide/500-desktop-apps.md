@@ -297,8 +297,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 A packaged app is a deployment, so it behaves like one:
 
-- **It runs in production.** `RELEASE_ENV` is `production` unless the environment names another, as it is for `fsr-server`. `config/production.toml` applies.
-- **Its session key is the machine's own.** The scaffold's `production.toml` holds a placeholder key the host refuses. A packaged app makes a key on first launch and keeps it in `~/Library/Application Support/<name>/session.toml`, readable by its owner alone, so no key ships inside the app.
+- **It runs in production.** `RELEASE_ENV` is `production` unless the environment names another, as it is for `fsr-server`. `config/fsr.production.toml` applies.
+- **Its session key is the machine's own.** The scaffold's `fsr.production.toml` holds a placeholder key the host refuses. A packaged app makes a key on first launch and keeps it in `~/Library/Application Support/<name>/session.toml`, readable by its owner alone, so no key ships inside the app.
 - **Its tree is read-only and carries what `fsr bundle` carries** (chapter 303). A `[files]` root is not in it. Anything the app writes belongs outside the app: the user's own folders, a dialog's answer or the app's data directory.
 
 ## The App Sandbox, remembered folders and files

@@ -52,7 +52,7 @@ fn project(cache: bool) -> PathBuf {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, text).unwrap();
   }
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap().replacen("[session]\n", "[session]\ncsrf = \"always\"\ncsrf_scheme = \"session\"\n", 1);
   assert!(text.contains("[cache]"), "a new project carries a render cache: {text}");
   let text = if cache { text } else { text.replace("[cache]", "[cache_off]") };

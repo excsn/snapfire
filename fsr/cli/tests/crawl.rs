@@ -28,7 +28,7 @@ fn project(tag: &str, crawl: &str, extra: &str, files: &[(&str, &str)]) -> PathB
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, text).unwrap();
   }
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap();
   let text = text.replacen("[document]\n", "[document]\norigin = \"https://shop.example\"\n", 1);
   std::fs::write(&config, format!("{text}\n{crawl}\n{extra}")).unwrap();
@@ -125,7 +125,7 @@ fn each_file_is_served_where_its_key_says_and_only_then() {
 #[test]
 fn crawl_without_an_origin_refuses_to_load() {
   let root = project("origin", "[crawl]\nsitemap = \"/sitemap.xml\"\n", "", &[]);
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap().replace("origin = \"https://shop.example\"\n", "");
   std::fs::write(&config, text).unwrap();
   let error = Config::load(&root).err().expect("refused").to_string();

@@ -49,7 +49,7 @@ for command in &report.commands {
 }
 ```
 
-The `Report` says which framework it detected and which passes ran. It lists the notes, the packages the output still imports with the version ranges `package.json` asked for, the commands to run in the migrated project and the tables to add to `config/app.toml`.
+The `Report` says which framework it detected and which passes ran. It lists the notes, the packages the output still imports with the version ranges `package.json` asked for, the commands to run in the migrated project and the tables to add to `config/fsr.common.toml`.
 
 `Report::results(app)` is the text of `migration_results.md` (`RESULTS_FILE`): the notes by file and line, each file in `Report::removed` with why it was left out and the commands to run next. `fsr migrate` writes it at the root of the new project.
 

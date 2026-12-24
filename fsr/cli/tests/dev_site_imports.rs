@@ -21,9 +21,9 @@ fn shell_and_site(scratch: &Scratch, port: u16) -> (PathBuf, PathBuf) {
   let site = scratch.join("site");
   create(&shell, NewOptions::default().fetch(false).shell(true)).unwrap();
   create(&site, NewOptions::default().fetch(false).site(Some(SiteScaffold::new("/docs".to_owned()).into(Some(shell.clone()))))).unwrap();
-  listen_on(&shell.join("config/app.toml"), port);
+  listen_on(&shell.join("config/fsr.common.toml"), port);
   let unused = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-  listen_on(&site.join("config/app.toml"), unused);
+  listen_on(&site.join("config/fsr.common.toml"), unused);
   (shell, site)
 }
 

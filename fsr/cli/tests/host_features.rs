@@ -9,7 +9,7 @@ fn project(tag: &str, cargo: Option<&str>) -> PathBuf {
   let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-features-{tag}-{}-{nanos}", std::process::id()));
   std::fs::create_dir_all(root.join("app")).unwrap();
-  std::fs::write(root.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[server.tls]\ncert = \"cert.pem\"\nkey = \"key.pem\"\n").unwrap();
+  std::fs::write(root.join("fsr.common.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[server.tls]\ncert = \"cert.pem\"\nkey = \"key.pem\"\n").unwrap();
   if let Some(features) = cargo {
     let host = Path::new(HOST).canonicalize().unwrap();
     std::fs::create_dir_all(root.join("src")).unwrap();

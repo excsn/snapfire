@@ -47,7 +47,7 @@ pub enum ArtifactError {
   NotASite(PathBuf),
   #[error("{path}: {message}")]
   Manifest { path: PathBuf, message: String },
-  #[error("plain text in a key that holds a secret, which an artifact never ships: {0}. Set it from its C5_ variable where the artifact runs, or write it as a `.c5encval` value; `config/development.toml` may hold it plain")]
+  #[error("plain text in a key that holds a secret, which an artifact never ships: {0}. Set it from its C5_ variable where the artifact runs, or write it as a `.c5encval` value; `config/fsr.development.toml` may hold it plain")]
   PlainSecrets(String),
   #[error("a `[[static]]` row names a directory that does not exist, so its route would answer 404 for every path: {0}. Build it, create it empty or remove the row")]
   AbsentStatics(String),
@@ -332,7 +332,7 @@ fn plain_secrets(rows: &[crate::layout::Row]) -> Result<(), ArtifactError> {
   for row in rows {
     let shipped = Path::new(&row.path);
     let in_config = shipped.parent().is_some_and(|dir| dir == Path::new("config"));
-    if !in_config || shipped.file_stem().is_some_and(|stem| stem == "development") {
+    if !in_config || shipped.file_stem().is_some_and(|stem| stem == "fsr.development") {
       continue;
     }
     let crate::layout::Source::Path(from) = &row.from else { continue };

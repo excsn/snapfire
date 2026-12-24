@@ -15,7 +15,7 @@ fn site(name: &str) -> PathBuf {
   std::fs::create_dir_all(root.join("app/generated")).unwrap();
   let manifest = snapfire_fsr_plan::Manifest::from_text(PLAN).unwrap().namespaced("billing", "/billing", "shell#document");
   std::fs::write(root.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
-  std::fs::write(root.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n").unwrap();
+  std::fs::write(root.join("fsr.common.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n").unwrap();
   root
 }
 

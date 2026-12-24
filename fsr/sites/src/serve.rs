@@ -12,11 +12,11 @@ use snapfire_fsr_host::{Host, HostBuilder, HostError};
 pub struct ServeError(pub String);
 
 /// Where the host reads its configuration from: the directory beside the app
-/// when it holds `config/` or an `app.toml`, else the app directory itself.
+/// when it holds `config/` or an `fsr.common.toml`, else the app directory itself.
 pub fn project_root(app: &Path) -> PathBuf {
   let app = app.canonicalize().unwrap_or_else(|_| app.to_path_buf());
   match app.parent() {
-    Some(parent) if parent.join("config").is_dir() || parent.join("app.toml").is_file() || parent.join("app.yaml").is_file() => parent.to_path_buf(),
+    Some(parent) if parent.join("config").is_dir() || parent.join("fsr.common.toml").is_file() || parent.join("fsr.common.yaml").is_file() => parent.to_path_buf(),
     _ => app,
   }
 }

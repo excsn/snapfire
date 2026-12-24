@@ -31,7 +31,7 @@ fn project(tag: &str, desktop: &str) -> PathBuf {
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-package-run-{}-{tag}", std::process::id())).join("shop");
   let _ = std::fs::remove_dir_all(&root);
   create(&root, NewOptions::default().fetch(false)).unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap();
   std::fs::write(&config, format!("{text}\n[desktop]\nname = \"Shop\"\nidentifier = \"com.example.shop\"\n{desktop}")).unwrap();
   std::fs::write(root.join("Cargo.toml"), "[package]\nname = \"shop\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n").unwrap();

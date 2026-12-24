@@ -24,7 +24,7 @@ fn project(tag: &str, toml: &str) -> PathBuf {
   std::fs::write(app.join("routes/page.tsx"), PAGE).unwrap();
   std::fs::create_dir_all(app.join("src")).unwrap();
   std::fs::write(app.join("src/Clock.tsx"), CLOCK).unwrap();
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let mut text = std::fs::read_to_string(&config).unwrap();
   text.push_str(toml);
   std::fs::write(&config, text).unwrap();

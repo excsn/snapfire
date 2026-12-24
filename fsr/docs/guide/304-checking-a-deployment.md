@@ -97,7 +97,7 @@ A pin the artifact does not match is reported with what to do about it. The cont
 
 ## Checking one deployment
 
-The configuration a deployment boots with is a ladder of files merged in order: `app.toml`, then the release environment, the application environment, the region and the two together. Doctor merges the ladder the environment names, which on a build machine is usually development. Name the deployment to check its ladder instead:
+The configuration a deployment boots with is a ladder of files merged in order: `fsr.common.toml`, then the release environment, the application environment, the region and the two together. Doctor merges the ladder the environment names, which on a build machine is usually development. Name the deployment to check its ladder instead:
 
 ```sh
 fsr doctor app --env production --app-env eu --region sfo1

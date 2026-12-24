@@ -61,11 +61,11 @@ fn deployed() -> &'static Deployed {
       // The pins `fsr sites install --layer local` writes, for the artifacts this
       // run packed, so the table holds against what the cache holds.
       let billing_hash = snapfire_fsr_sites::hash_dir(&cache.path("billing", "1.0.0")).map_err(|e| e.to_string())?;
-      std::fs::write(root.join("config/local.toml"), format!("[sites.billing]\nhash = \"{billing_hash}\"\n")).map_err(|e| e.to_string())?;
+      std::fs::write(root.join("config/fsr.local.toml"), format!("[sites.billing]\nhash = \"{billing_hash}\"\n")).map_err(|e| e.to_string())?;
       snapfire_fsr_sites::mount_all_with(Host::from(&root).unwrap(), &store).map_err(|e| e.to_string())?.build().map_err(|e| e.to_string())?;
       std::fs::write(markers.join(format!("{key}.fetched")), if cache.holds("status", "1.0.0") { "true" } else { "false" }).map_err(|e| e.to_string())?;
       let status_hash = snapfire_fsr_sites::hash_dir(&cache.path("status", "1.0.0")).map_err(|e| e.to_string())?;
-      std::fs::write(root.join("config/local.toml"), format!("[sites.billing]\nhash = \"{billing_hash}\"\n\n[sites.status]\nhash = \"{status_hash}\"\n")).map_err(|e| e.to_string())
+      std::fs::write(root.join("config/fsr.local.toml"), format!("[sites.billing]\nhash = \"{billing_hash}\"\n\n[sites.status]\nhash = \"{status_hash}\"\n")).map_err(|e| e.to_string())
     })
     .unwrap();
     let fetched = std::fs::read_to_string(markers.join(format!("{key}.fetched"))).is_ok_and(|text| text == "true");

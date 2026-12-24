@@ -189,7 +189,7 @@ pub struct Report {
   pub packages: BTreeMap<String, String>,
   /// Commands to run in the migrated project, in order, each once.
   pub commands: Vec<String>,
-  /// TOML tables for `config/app.toml`, each written whole.
+  /// TOML tables for `config/fsr.common.toml`, each written whole.
   pub config: Vec<String>,
   /// Why the application is not migrated at all, each at the file and line that shows it: a CommonJS file. With any, no pass runs.
   pub refusals: Vec<Note>,

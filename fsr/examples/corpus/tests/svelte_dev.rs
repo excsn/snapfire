@@ -30,7 +30,7 @@ fn app_of(root: &Path, example: &Path, scratch: &Path) -> PathBuf {
   copy(&root.join("../shelf_svelte_ts/app/vendor"), &dir.join("app/vendor"));
   copy(&root.join("template_svelte/app"), &dir.join("app"));
   std::fs::create_dir_all(dir.join("config")).unwrap();
-  std::fs::copy(root.join("template_svelte/app.toml"), dir.join("config/app.toml")).unwrap();
+  std::fs::copy(root.join("template_svelte/fsr.common.toml"), dir.join("config/fsr.common.toml")).unwrap();
   copy(example, &dir.join("app/src"));
   std::fs::create_dir_all(dir.join("app/routes")).unwrap();
   std::fs::write(dir.join("app/routes/page.tsx"), "import { Island } from \"@snapfire/fsr/template\";\nimport App from \"@src/App.svelte\";\n\nexport default function Page() {\n  return (\n    <Island>\n      <App />\n    </Island>\n  );\n}\n").unwrap();

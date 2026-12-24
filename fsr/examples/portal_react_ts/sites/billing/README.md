@@ -4,7 +4,7 @@ A site: an application built with a `[site]` section, so every id it emits is pr
 
 | It shows | Where |
 | --- | --- |
-| The `[site]` section: a name, a prefix and the shell contract it is built against | `config/app.toml` |
+| The `[site]` section: a name, a prefix and the shell contract it is built against | `config/fsr.common.toml` |
 | Routes, loaders, an action and middleware written with literal `/billing` paths, nothing rewritten | `app/routes/`, `app/middleware.ts` |
 | An image imported by a site served under its prefix, alone and mounted, with its variants in the artifact | `app/src/img/ledger.png` placed by `app/routes/page.tsx` |
 | A store key the portal seeds, typed by the shell contract | `ShellStore["portal/who"]` in `app/src/store.ts`, read in `app/routes/layout.tsx` |
@@ -13,7 +13,7 @@ A site: an application built with a `[site]` section, so every id it emits is pr
 | A theme the site forces on its pages, kept over the visitor's pick while the visitor's scheme still applies | `export const theme = { name: "ledger", force: true }` in `app/routes/layout.tsx`, `app/styles/themes/ledger.css` |
 | A row styled from its data through an attribute instead of a class built from the status | `data-status` and `group-data-[status=overdue]:` in `app/routes/page.tsx` |
 | A client of its own, mocked from a file, cached on the contract's say-so | `app/clients/ledger.openapi.json`, `app/clients/ledger.mock.json` |
-| React from the portal's vendor tree when running alone, since the import map names the shell's URLs | `shell` in `config/app.toml`, the `inferred` row naming the shell's `vendor/` |
+| React from the portal's vendor tree when running alone, since the import map names the shell's URLs | `shell` in `config/fsr.common.toml`, the `inferred` row naming the shell's `vendor/` |
 
 ## Run it alone
 

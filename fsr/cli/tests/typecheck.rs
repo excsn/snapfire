@@ -53,7 +53,7 @@ fn pin_records_the_checkers_default_version_once() {
   let app = dir.join("app");
   std::fs::create_dir_all(&app).unwrap();
   std::fs::create_dir_all(dir.join("config")).unwrap();
-  let config = dir.join("config/app.toml");
+  let config = dir.join("config/fsr.common.toml");
   std::fs::write(&config, "[app]\ndir = \"app\"\n\n[server]\nlisten = \"127.0.0.1:8080\"\n").unwrap();
   let checker = dir.join("snapfiretc");
   std::fs::write(&checker, "#!/bin/sh\necho 'snapfiretc 0.4.0 (TypeScript 7.0.2 by default)'\n").unwrap();
@@ -203,7 +203,7 @@ fn check_leaves_the_configuration_as_it_found_it() {
   let dir = root("untouched");
   create(&dir.join("project"), NewOptions::default().fetch(false)).unwrap();
   let app = dir.join("project/app");
-  let config = dir.join("project/config/app.toml");
+  let config = dir.join("project/config/fsr.common.toml");
   let before = std::fs::read_to_string(&config).unwrap();
   assert!(!before.contains("[typecheck]"), "{before}");
   let checker = fake_checker(&dir, r#"{"tsc":"/c/tsc","version":"7.0.2","source":"cache","sha512":null,"pinned":true,"diagnostics":[]}"#);
@@ -269,7 +269,7 @@ fn test_fails_on_a_spec_that_mocks_a_method_the_contract_does_not_declare() {
   let dir = root("test-undeclared");
   create(&dir.join("project"), NewOptions::default().fetch(false)).unwrap();
   let app = dir.join("project/app");
-  let config = dir.join("project/config/app.toml");
+  let config = dir.join("project/config/fsr.common.toml");
   let toml = std::fs::read_to_string(&config).unwrap();
   std::fs::write(&config, format!("{toml}\n[clients.shop]\nbase_url = \"http://127.0.0.1:9\"\n")).unwrap();
   std::fs::create_dir_all(app.join("clients")).unwrap();
@@ -296,15 +296,15 @@ fn pin_names_the_configuration_by_the_path_the_app_was_given() {
   let project = dir.join("project");
   std::fs::create_dir_all(project.join("app")).unwrap();
   std::fs::create_dir_all(project.join("config")).unwrap();
-  std::fs::write(project.join("config/app.toml"), "[app]\ndir = \"app\"\n\n[server]\nlisten = \"127.0.0.1:8080\"\n").unwrap();
+  std::fs::write(project.join("config/fsr.common.toml"), "[app]\ndir = \"app\"\n\n[server]\nlisten = \"127.0.0.1:8080\"\n").unwrap();
   std::os::unix::fs::symlink(&project, dir.join("linked")).unwrap();
   let checker = dir.join("snapfiretc");
   std::fs::write(&checker, "#!/bin/sh\necho 'snapfiretc 0.4.0 (TypeScript 7.0.2 by default)'\n").unwrap();
   std::fs::set_permissions(&checker, std::fs::Permissions::from_mode(0o755)).unwrap();
 
   let pinned = typecheck::pin(&dir.join("linked/app"), Some(&checker)).unwrap();
-  assert_eq!(pinned, Some((dir.join("linked/config/app.toml"), "7.0.2".to_owned())));
-  assert!(std::fs::read_to_string(project.join("config/app.toml")).unwrap().contains("[typecheck]\nversion = \"7.0.2\""));
+  assert_eq!(pinned, Some((dir.join("linked/config/fsr.common.toml"), "7.0.2".to_owned())));
+  assert!(std::fs::read_to_string(project.join("config/fsr.common.toml")).unwrap().contains("[typecheck]\nversion = \"7.0.2\""));
 }
 
 /// What the converted components and svelte2tsx's shims read of `svelte` and `svelte/elements`, standing in for Svelte's own declarations so the test fetches nothing.

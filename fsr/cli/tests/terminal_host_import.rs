@@ -10,7 +10,7 @@ fn project(config: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-terminal-host-import-{}-{n}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   std::fs::create_dir_all(root.join("config")).unwrap();
-  std::fs::write(root.join("config/app.toml"), config).unwrap();
+  std::fs::write(root.join("config/fsr.common.toml"), config).unwrap();
   let app = root.join("app");
   for (name, source) in files {
     let path = app.join(name);

@@ -24,7 +24,7 @@ fn shell(root: &Path, title: &str) -> PathBuf {
   let manifest = snapfire_fsr_plan::Manifest::from_text(&format!("(plan 2)\n{}\n", route("/"))).unwrap();
   std::fs::write(at.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
   std::fs::write(at.join("app/generated/shell.json"), r#"{"version":1,"store":{},"frameworks":{}}"#).unwrap();
-  std::fs::write(at.join("app.toml"), format!("[app]\ndir = \"app\"\nname = \"portal\"\n[document]\ntitle = \"{title}\"\n")).unwrap();
+  std::fs::write(at.join("fsr.common.toml"), format!("[app]\ndir = \"app\"\nname = \"portal\"\n[document]\ntitle = \"{title}\"\n")).unwrap();
   at
 }
 
@@ -35,7 +35,7 @@ fn site(root: &Path, shell_row: &str) -> PathBuf {
   let manifest = snapfire_fsr_plan::Manifest::from_text(&format!("(plan 2)\n{}\n{}\n", route("/"), route("/invoices"))).unwrap().namespaced("billing", "/billing", "shell#document");
   std::fs::write(at.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
   std::fs::write(at.join("app/generated/shell.built.json"), r#"{"version":1,"store":{},"frameworks":{}}"#).unwrap();
-  std::fs::write(at.join("app.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"billing\"\n[server]\nlisten = \"127.0.0.1:0\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n{shell_row}")).unwrap();
+  std::fs::write(at.join("fsr.common.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"billing\"\n[server]\nlisten = \"127.0.0.1:0\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n{shell_row}")).unwrap();
   at
 }
 
@@ -119,8 +119,8 @@ fn a_site_artifact_named_as_the_shell_is_refused() {
 fn a_shell_without_an_app_name_is_refused_with_the_key_to_set() {
   let root = dir("unnamed");
   let shell_dir = shell(&root, "Portal");
-  let text = std::fs::read_to_string(shell_dir.join("app.toml")).unwrap().replace("name = \"portal\"\n", "");
-  std::fs::write(shell_dir.join("app.toml"), text).unwrap();
+  let text = std::fs::read_to_string(shell_dir.join("fsr.common.toml")).unwrap().replace("name = \"portal\"\n", "");
+  std::fs::write(shell_dir.join("fsr.common.toml"), text).unwrap();
   let why = snapfire_fsr_sites::pack(&shell_dir, "1.0.0", &root.join("x.tar.gz")).err().map(|e| e.to_string()).unwrap_or_default();
   assert!(why.contains("[app] name"), "{why}");
   std::fs::remove_dir_all(&root).unwrap();
@@ -196,7 +196,7 @@ fn a_shell_the_cache_lacks_is_fetched_from_the_shell_store() {
 fn packing_refuses_a_secret_written_in_plain_text() {
   let root = dir("secret");
   let shell_dir = shell(&root, "Portal");
-  std::fs::write(shell_dir.join("app.toml"), "[app]\ndir = \"app\"\nname = \"portal\"\n[document]\ntitle = \"p\"\n[session]\nkey = \"plain-signing-key\"\n[secrets.stripe]\nvalue = \"sk_live_plain\"\n").unwrap();
+  std::fs::write(shell_dir.join("fsr.common.toml"), "[app]\ndir = \"app\"\nname = \"portal\"\n[document]\ntitle = \"p\"\n[session]\nkey = \"plain-signing-key\"\n[secrets.stripe]\nvalue = \"sk_live_plain\"\n").unwrap();
   let why = snapfire_fsr_sites::pack(&shell_dir, "1.0.0", &root.join("x.tar.gz")).err().map(|e| e.to_string()).unwrap_or_default();
   assert!(why.contains("session.key") && why.contains("secrets.stripe.value"), "{why}");
   assert!(!why.contains("plain-signing-key") && !why.contains("sk_live_plain"), "{why}");
@@ -208,11 +208,11 @@ fn packing_refuses_a_secret_written_in_plain_text() {
 fn a_development_key_and_an_encrypted_one_pack() {
   let root = dir("devkey");
   let shell_dir = shell(&root, "Portal");
-  std::fs::write(shell_dir.join("app.toml"), "[app]\ndir = \"app\"\nname = \"portal\"\n[document]\ntitle = \"p\"\n").unwrap();
+  std::fs::write(shell_dir.join("fsr.common.toml"), "[app]\ndir = \"app\"\nname = \"portal\"\n[document]\ntitle = \"p\"\n").unwrap();
   std::fs::create_dir_all(shell_dir.join("config")).unwrap();
-  std::fs::rename(shell_dir.join("app.toml"), shell_dir.join("config/app.toml")).unwrap();
-  std::fs::write(shell_dir.join("config/development.toml"), "[session]\nkey = \"dev-only\"\n").unwrap();
-  std::fs::write(shell_dir.join("config/production.toml"), "[session.key]\n\".c5encval\" = [\"ecies_x25519\", \"group\", \"AAAA\"]\n").unwrap();
+  std::fs::rename(shell_dir.join("fsr.common.toml"), shell_dir.join("config/fsr.common.toml")).unwrap();
+  std::fs::write(shell_dir.join("config/fsr.development.toml"), "[session]\nkey = \"dev-only\"\n").unwrap();
+  std::fs::write(shell_dir.join("config/fsr.production.toml"), "[session.key]\n\".c5encval\" = [\"ecies_x25519\", \"group\", \"AAAA\"]\n").unwrap();
   snapfire_fsr_sites::pack(&shell_dir, "1.0.0", &root.join("x.tar.gz")).unwrap_or_else(|e| panic!("{e}"));
   std::fs::remove_dir_all(&root).unwrap();
 }
@@ -240,8 +240,8 @@ fn a_site_s_process_requiring_signatures_takes_only_a_shell_signed_by_a_trusted_
 /// `shell` with a bundle root at `/static/js/app` holding `files`, each a name and its text.
 fn bundled(root: &Path, files: &[(&str, &str)]) -> PathBuf {
   let at = shell(root, "Portal");
-  let text = std::fs::read_to_string(at.join("app.toml")).unwrap();
-  std::fs::write(at.join("app.toml"), format!("{text}[[static]]\nroute = \"/static/js/app\"\ndir = \"bundle\"\n")).unwrap();
+  let text = std::fs::read_to_string(at.join("fsr.common.toml")).unwrap();
+  std::fs::write(at.join("fsr.common.toml"), format!("{text}[[static]]\nroute = \"/static/js/app\"\ndir = \"bundle\"\n")).unwrap();
   let bundle = at.join("app/bundle");
   let _ = std::fs::remove_dir_all(&bundle);
   std::fs::create_dir_all(&bundle).unwrap();
@@ -285,7 +285,7 @@ async fn a_hashed_file_of_an_earlier_shell_version_the_cache_holds_is_still_serv
 fn packing_refuses_a_static_root_whose_directory_is_missing() {
   let root = dir("static");
   let shell_dir = shell(&root, "Portal");
-  std::fs::write(shell_dir.join("app.toml"), "[app]\ndir = \"app\"\nname = \"portal\"\n[document]\ntitle = \"p\"\n[[static]]\nroute = \"/static/docs\"\ndir = \"docs\"\n").unwrap();
+  std::fs::write(shell_dir.join("fsr.common.toml"), "[app]\ndir = \"app\"\nname = \"portal\"\n[document]\ntitle = \"p\"\n[[static]]\nroute = \"/static/docs\"\ndir = \"docs\"\n").unwrap();
   let why = snapfire_fsr_sites::pack(&shell_dir, "1.0.0", &root.join("x.tar.gz")).err().map(|e| e.to_string()).unwrap_or_default();
   assert!(why.contains("/static/docs") && why.contains("docs"), "{why}");
   assert!(!root.join("x.tar.gz").exists());
@@ -298,8 +298,8 @@ fn packing_refuses_a_static_root_whose_directory_is_missing() {
 fn a_site_s_own_process_opens_the_shells_sealed_values_with_the_key_in_its_own_configuration() {
   let root = dir("keys");
   let shell_dir = shell(&root, "Portal");
-  let toml = std::fs::read_to_string(shell_dir.join("app.toml")).unwrap();
-  std::fs::write(shell_dir.join("app.toml"), format!("{toml}[secrets.cms]\nvalue = {{ \".c5encval\" = [\"base64\", \"group\", \"ZnJvbS10aGUtZ3JvdXA=\"] }}\n")).unwrap();
+  let toml = std::fs::read_to_string(shell_dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(shell_dir.join("fsr.common.toml"), format!("{toml}[secrets.cms]\nvalue = {{ \".c5encval\" = [\"base64\", \"group\", \"ZnJvbS10aGUtZ3JvdXA=\"] }}\n")).unwrap();
   let site_dir = site(&root, "[shell]\nartifact = \"portal@1.0.0\"\nroot = \"shells\"\n");
   publish(&shell_dir, "1.0.0", &site_dir);
 

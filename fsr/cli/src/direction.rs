@@ -371,7 +371,7 @@ fn adopt_mdx(app: &Path, adopted: &mut Adopted) -> Result<(), BuildError> {
         adopted.written.push(path);
         let listed = crate::config_beside(app).is_some_and(|config| config.document.styles.is_some() && !config.inferred.iter().any(|row| row.starts_with("document.styles from")));
         if listed {
-          adopted.edits.push(("config/app.toml".to_owned(), format!("[document] styles gains the compiled {styles}/{CODE_SHEET}")));
+          adopted.edits.push(("config/fsr.common.toml".to_owned(), format!("[document] styles gains the compiled {styles}/{CODE_SHEET}")));
         }
       }
     }
@@ -429,7 +429,7 @@ fn adopt_tailwind(app: &Path, adopted: &mut Adopted) -> Result<(), BuildError> {
   adopted.written.push(path);
   let listed = crate::config_beside(app).is_some_and(|config| config.document.styles.is_some() && !config.inferred.iter().any(|row| row.starts_with("document.styles from")));
   if listed {
-    adopted.edits.push(("config/app.toml".to_owned(), format!("[document] styles gains the compiled {}/{TAILWIND_SHEET}", crate::assets::Sections::of(app).dirs.styles)));
+    adopted.edits.push(("config/fsr.common.toml".to_owned(), format!("[document] styles gains the compiled {}/{TAILWIND_SHEET}", crate::assets::Sections::of(app).dirs.styles)));
   }
   Ok(())
 }

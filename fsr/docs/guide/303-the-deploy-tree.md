@@ -15,8 +15,8 @@ dist/
   snapfire_www             the binary
   fibre_logging.yaml
   config/
-    app.toml               and the environment files beside it
-    bundle.toml            written by the bundle, the paths that moved
+    fsr.common.toml               and the environment files beside it
+    fsr.bundle.toml            written by the bundle, the paths that moved
   app/
     generated/             plan.sexp, locale.data and contracts/, read at boot
     clients/               the service documents, imported at boot
@@ -40,9 +40,9 @@ That matters because a project can put files anywhere, but a tree's paths are fi
 
 The same rule is what keeps a bundle inside its own output directory. A destination is built from a route or a fixed name, never joined together out of a configured path, so no setting can place a file above `--out`.
 
-## `config/bundle.toml` names what moved
+## `config/fsr.bundle.toml` names what moved
 
-Once a file moves, the configuration does not describe where it is, so the bundle writes the difference into `config/bundle.toml` and the host loads it last, after `app.toml` and after every environment overlay. Chapter 200 lists that order.
+Once a file moves, the configuration does not describe where it is, so the bundle writes the difference into `config/fsr.bundle.toml` and the host loads it last, after `fsr.common.toml` and after every environment overlay. Chapter 200 lists that order.
 
 ```toml
 [app]
@@ -86,7 +86,7 @@ app/generated/plan.sexp          read by the host
 app/generated/locale.data        read by the host
 app/importmap.json               read by the host
 config                           read by the host
-config/bundle.toml               read by the host
+config/fsr.bundle.toml               read by the host
 
 110 files, 639502 bytes under dist
 place beside it: the binary, the logging configuration
@@ -148,7 +148,7 @@ The tree does not hold the logging configuration, which differs per deployment. 
 cp fibre_logging.production.yaml dist/fibre_logging.yaml
 ```
 
-`config/` does ship, whole. A tree is deployed under a `RELEASE_ENV` the bundle did not necessarily run under, so it carries every environment file in the directory rather than the ones this run happened to load. It is laid out for each of them: a file that only an overlay names, a mock client's responses or a static root a `staging.toml` adds, ships as well. An overlay that does not load stops the bundle and is named. Two overlays sending different files to one tree path are refused the same way.
+`config/` does ship, whole. A tree is deployed under a `RELEASE_ENV` the bundle did not necessarily run under, so it carries every environment file in the directory rather than the ones this run happened to load. It is laid out for each of them: a file that only an overlay names, a mock client's responses or a static root a `fsr.staging.toml` adds, ships as well. An overlay that does not load stops the bundle and is named. Two overlays sending different files to one tree path are refused the same way.
 
 ## Pointing a web server at it
 
@@ -200,9 +200,9 @@ The process still knows those routes, so it answers them when nothing is in fron
 
 Run `fsr bundle app --out /tmp/dist` in the storefront and look at what landed: `find /tmp/dist -name '*.tsx'` finds nothing and `find /tmp/dist/serve -type d` is the static roots the boot report listed.
 
-Read `/tmp/dist/config/bundle.toml` and compare its `[[static]]` entries against the ones in `config/app.toml`: the routes are the same and the directories are not, because the tree's are where the files landed. Then bundle `/tmp/dist` itself into `/tmp/dist2`; `diff -r /tmp/dist /tmp/dist2` comes back empty.
+Read `/tmp/dist/config/fsr.bundle.toml` and compare its `[[static]]` entries against the ones in `config/fsr.common.toml`: the routes are the same and the directories are not, because the tree's are where the files landed. Then bundle `/tmp/dist` itself into `/tmp/dist2`; `diff -r /tmp/dist /tmp/dist2` comes back empty.
 
-Now add a route to `config/app.toml`:
+Now add a route to `config/fsr.common.toml`:
 
 ```toml
 [[static]]

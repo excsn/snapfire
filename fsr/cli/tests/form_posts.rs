@@ -45,7 +45,7 @@ fn project(files: &[(&str, &str)]) -> PathBuf {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, text).unwrap();
   }
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap().replacen("[session]\n", "[session]\ncsrf = \"always\"\ncsrf_scheme = \"session\"\n", 1);
   std::fs::write(&config, text).unwrap();
   root

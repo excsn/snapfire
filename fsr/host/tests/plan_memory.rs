@@ -79,7 +79,7 @@ fn app(root: &Path, lines: usize) -> String {
     r#"{"version":1,"publicPath":"/static/js/app","entries":["src/main.js"],"outputs":["src/main.js"]}"#,
   )
   .unwrap();
-  std::fs::write(root.join("app.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n").unwrap();
+  std::fs::write(root.join("fsr.common.toml"), "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n").unwrap();
   text
 }
 

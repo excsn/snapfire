@@ -21,7 +21,7 @@ fn site(root: &Path, pwa: &str) {
   let plan = "(plan 2)\n(route / (node 0 shell#document (slot content (node 1 routes/index/page.tsx#default))))\n";
   let manifest = snapfire_fsr_plan::Manifest::from_text(plan).unwrap().namespaced("billing", "/billing", "shell#document");
   std::fs::write(root.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
-  std::fs::write(root.join("app.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n[pwa]\nname = \"Billing\"\n{pwa}")).unwrap();
+  std::fs::write(root.join("fsr.common.toml"), format!("[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n[pwa]\nname = \"Billing\"\n{pwa}")).unwrap();
 }
 
 async fn get(host: &Host, path: &str) -> (u16, String) {
@@ -62,8 +62,8 @@ async fn a_site_running_alone_serves_a_manifest_under_its_at_and_reports_its_id(
 fn a_sites_installability_hint_names_the_id_its_manifest_falls_back_to() {
   let root = dir("hint");
   site(&root, "");
-  let toml = std::fs::read_to_string(root.join("app.toml")).unwrap();
-  std::fs::write(root.join("app.toml"), toml.replace("name = \"Billing\"\n", "file = \"own.webmanifest\"\n")).unwrap();
+  let toml = std::fs::read_to_string(root.join("fsr.common.toml")).unwrap();
+  std::fs::write(root.join("fsr.common.toml"), toml.replace("name = \"Billing\"\n", "file = \"own.webmanifest\"\n")).unwrap();
   std::fs::write(root.join("app/own.webmanifest"), r#"{"name":"Billing","icons":[{"src":"/billing/static/icons/a.svg","sizes":"any"}]}"#).unwrap();
   let config = Config::load(&root).unwrap();
   let reported = PwaReport::of(&config, config.pwa.as_ref().unwrap());
@@ -77,8 +77,8 @@ fn a_sites_installability_hint_names_the_id_its_manifest_falls_back_to() {
 async fn a_site_running_alone_serves_its_manifest_and_worker_under_its_at() {
   let root = dir("routes");
   site(&root, "");
-  let toml = std::fs::read_to_string(root.join("app.toml")).unwrap();
-  std::fs::write(root.join("app.toml"), format!("[server]\ndev = false\n{toml}")).unwrap();
+  let toml = std::fs::read_to_string(root.join("fsr.common.toml")).unwrap();
+  std::fs::write(root.join("fsr.common.toml"), format!("[server]\ndev = false\n{toml}")).unwrap();
   let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
 
   let (_, page) = get(&host, "/billing/").await;

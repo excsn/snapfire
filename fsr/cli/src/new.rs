@@ -9,9 +9,9 @@ use crate::{types, BuildError};
 
 const TEMPLATE: &[(&str, &str)] = &[
   (".gitignore", include_str!("../templates/new/gitignore")),
-  ("config/app.toml", include_str!("../templates/new/config/app.toml")),
-  ("config/development.toml", include_str!("../templates/new/config/development.toml")),
-  ("config/production.toml", include_str!("../templates/new/config/production.toml")),
+  ("config/fsr.common.toml", include_str!("../templates/new/config/fsr.common.toml")),
+  ("config/fsr.development.toml", include_str!("../templates/new/config/fsr.development.toml")),
+  ("config/fsr.production.toml", include_str!("../templates/new/config/fsr.production.toml")),
   ("app/importmap.json", include_str!("../templates/new/app/importmap.json")),
   ("app/src/main.ts", include_str!("../templates/new/app/src/main.ts")),
   ("app/routes/layout.tsx", include_str!("../templates/new/app/routes/layout.tsx")),
@@ -25,7 +25,7 @@ const TEMPLATE: &[(&str, &str)] = &[
 /// `fsr new --terminal`: a terminal program, its root page drawn with FSR's Ink, and nothing a browser loads.
 const TERMINAL_TEMPLATE: &[(&str, &str)] = &[
   (".gitignore", include_str!("../templates/new/gitignore")),
-  ("config/app.toml", include_str!("../templates/new_terminal/config/app.toml")),
+  ("config/fsr.common.toml", include_str!("../templates/new_terminal/config/fsr.common.toml")),
   ("app/routes/page.tsx", include_str!("../templates/new_terminal/app/routes/page.tsx")),
 ];
 

@@ -28,7 +28,7 @@ fn shell(root: &Path, routes: &str) {
   let manifest = snapfire_fsr_plan::Manifest::from_text(&plan(routes)).unwrap();
   std::fs::write(root.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
   std::fs::write(
-    root.join("app.toml"),
+    root.join("fsr.common.toml"),
     "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[sites]\nroot = \"sites\"\n[sites.billing]\nartifact = \"billing@1.0.0\"\n",
   )
   .unwrap();
@@ -41,7 +41,7 @@ fn site(at: &Path, routes: &str) {
     .namespaced("billing", "/billing", "shell#document");
   std::fs::write(at.join("app/generated/plan.sexp"), manifest.to_sexpr()).unwrap();
   std::fs::write(
-    at.join("app.toml"),
+    at.join("fsr.common.toml"),
     "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[site]\nname = \"billing\"\nat = \"/billing\"\n",
   )
   .unwrap();
@@ -116,7 +116,7 @@ fn a_sites_reload_picks_up_a_version_the_table_moved_to() {
     &format!("{}\n{}", route("/"), route("/plans")),
   );
   std::fs::write(
-    root.join("app.toml"),
+    root.join("fsr.common.toml"),
     "[app]\ndir = \"app\"\n[document]\ntitle = \"t\"\n[session]\nkey = \"k\"\n[sites]\nroot = \"sites\"\n[sites.billing]\nartifact = \"billing@1.1.0\"\n",
   )
   .unwrap();

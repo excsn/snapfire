@@ -31,7 +31,7 @@ fn a_handler_the_browser_runs_reading_the_host_side_stops_the_build() {
 #[test]
 fn a_body_test_reads_a_file_under_the_configured_roots_as_the_host_does() {
   let root = Scratch::new("files-body-test");
-  root.write("config/app.toml", "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"files-test-key\"\nttl = \"1h\"\n\n[files]\nroots = [\"content\"]\n");
+  root.write("config/fsr.common.toml", "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"files-test-key\"\nttl = \"1h\"\n\n[files]\nroots = [\"content\"]\n");
   root.write("app/importmap.json", r#"{"imports":{"@snapfire/fsr/client":"/static/js/fsr/index.js"}}"#);
   root.write("app/content/a.md", "# A\n");
   root.write("app/routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n");

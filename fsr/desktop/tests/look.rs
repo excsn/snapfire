@@ -19,7 +19,7 @@ fn app() -> PathBuf {
   std::fs::create_dir_all(dir.join("generated/contracts")).unwrap();
   std::fs::write(dir.join("generated/plan.sexp"), PLAN).unwrap();
   std::fs::write(dir.join("importmap.json"), r#"{"imports":{}}"#).unwrap();
-  std::fs::write(dir.join("app.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"test-key\"\nttl = \"10m\"\nstore = \"cookie\"\n").unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), "[app]\ndir = \".\"\n\n[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"test-key\"\nttl = \"10m\"\nstore = \"cookie\"\n").unwrap();
   dir
 }
 
@@ -27,7 +27,7 @@ fn app() -> PathBuf {
 fn attended(runtime: &tokio::runtime::Runtime) -> (Attended, std::net::SocketAddr) {
   let dir = app();
   let told = Attended::new(None, false);
-  let host: Arc<Host> = Arc::new(Host::from(dir.join("app.toml")).unwrap().attended(told.clone()).build().unwrap());
+  let host: Arc<Host> = Arc::new(Host::from(dir.join("fsr.common.toml")).unwrap().attended(told.clone()).build().unwrap());
   let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
   let address = listener.local_addr().unwrap();
   runtime.spawn(host.serve_until(listener, std::future::pending::<()>()));

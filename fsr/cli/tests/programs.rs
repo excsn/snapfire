@@ -33,7 +33,7 @@ fn project(tag: &str, build: &str, programs: &[&str]) -> PathBuf {
     std::fs::write(root.join(name).join("Cargo.toml"), format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n")).unwrap();
     std::fs::write(root.join(name).join("src/main.rs"), main_of(name)).unwrap();
   }
-  let config = root.join("config/app.toml");
+  let config = root.join("config/fsr.common.toml");
   let text = std::fs::read_to_string(&config).unwrap();
   std::fs::write(&config, format!("{text}\n[build]\n{build}\n")).unwrap();
   root
