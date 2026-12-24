@@ -537,7 +537,8 @@ impl LoadCache for MemoryLoadCache {
 /// `fibre_cache`-backed load memo: sharded, TinyLFU-bounded, every entry gone
 /// after `ttl` or the shorter lifetime `put_for` names.
 pub struct FibreLoadCache {
-  cache: fibre_cache::Cache<String, CachedLoad>,
+  /// Each load with when it is gone, read on every `get`, since the store's timer ticks by its own lifetime.
+  cache: fibre_cache::Cache<String, (CachedLoad, Instant)>,
   ttl: Duration,
 }
 
@@ -561,17 +562,18 @@ impl FibreLoadCache {
 
 impl LoadCache for FibreLoadCache {
   fn get(&self, key: &str) -> BoxFuture<'_, Option<CachedLoad>> {
-    let hit = self.cache.fetch(key).map(|arc| (*arc).clone());
+    let hit = self.cache.fetch(key).filter(|kept| Instant::now() < kept.1).map(|kept| kept.0.clone());
     Box::pin(ready(hit))
   }
 
   fn put(&self, key: String, load: CachedLoad) -> BoxFuture<'_, ()> {
-    self.cache.insert(key, load, 1);
+    self.cache.insert(key, (load, Instant::now() + self.ttl), 1);
     Box::pin(ready(()))
   }
 
   fn put_for(&self, key: String, load: CachedLoad, ttl: Duration) -> BoxFuture<'_, ()> {
-    self.cache.insert_with_ttl(key, load, 1, ttl.min(self.ttl));
+    let kept = ttl.min(self.ttl);
+    self.cache.insert_with_ttl(key, (load, Instant::now() + kept), 1, kept);
     Box::pin(ready(()))
   }
 

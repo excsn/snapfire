@@ -137,7 +137,8 @@ impl std::fmt::Debug for FunctionMemo {
 /// `fibre_cache`-backed function memo: sharded, TinyLFU-bounded, every entry
 /// gone after `ttl` or the shorter lifetime `put` names.
 pub struct FibreCallMemo {
-  cache: fibre_cache::Cache<String, CachedCall>,
+  /// Each answer with when it is gone, read on every `get`: the store's timer ticks by its own lifetime, so a shorter policy ttl would otherwise outlive itself by up to a tick.
+  cache: fibre_cache::Cache<String, (CachedCall, Instant)>,
   ttl: Duration,
 }
 
@@ -159,16 +160,18 @@ impl FibreCallMemo {
 
 impl CallMemo for FibreCallMemo {
   fn get(&self, key: &str) -> Option<CachedCall> {
-    self.cache.fetch(key).map(|arc| (*arc).clone())
+    self.cache.fetch(key).filter(|kept| Instant::now() < kept.1).map(|kept| kept.0.clone())
   }
 
   fn put(&self, key: String, call: CachedCall, ttl: Duration) {
-    self.cache.insert_with_ttl(key, call, 1, ttl.min(self.ttl));
+    let kept = ttl.min(self.ttl);
+    self.cache.insert_with_ttl(key, (call, Instant::now() + kept), 1, kept);
   }
 
   fn put_stale(&self, key: String, call: CachedCall, ttl: Duration, stale: Duration) {
+    let now = Instant::now();
     let fresh = ttl.min(self.ttl);
-    self.cache.insert_with_ttl(key, call.fresh_until(Instant::now() + fresh), 1, fresh + stale);
+    self.cache.insert_with_ttl(key, (call.fresh_until(now + fresh), now + fresh + stale), 1, fresh + stale);
   }
 
   fn clear(&self) {

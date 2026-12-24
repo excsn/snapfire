@@ -1018,3 +1018,18 @@ fn a_render_put_under_a_policy_is_fresh_for_the_shorter_ttl_then_stale_then_gone
   std::thread::sleep(Duration::from_millis(500));
   assert_eq!(block_on(cache.get("page|a")), None, "gone past its stale window");
 }
+
+#[test]
+fn a_short_policy_ttl_ends_on_time_under_a_long_memo_lifetime() {
+  use snapfire_fsr_runtime::{CachedCall, CallMemo, FibreCallMemo, FibreLoadCache, LoadCache, CachedLoad};
+  let calls = FibreCallMemo::bounded(100, Duration::from_secs(300));
+  calls.put("plain".to_owned(), CachedCall::new(Value::Int(1), Vec::new()), Duration::from_millis(100));
+  calls.put_stale("stale".to_owned(), CachedCall::new(Value::Int(2), Vec::new()), Duration::from_millis(100), Duration::from_millis(100));
+  let loads = FibreLoadCache::bounded(100, Duration::from_secs(300));
+  block_on(loads.put_for("load".to_owned(), CachedLoad::new(Data::default(), Vec::new()), Duration::from_millis(100)));
+  assert!(calls.get("plain").is_some() && calls.get("stale").is_some() && block_on(loads.get("load")).is_some());
+  std::thread::sleep(Duration::from_millis(350));
+  assert_eq!(calls.get("plain"), None, "a function answer kept for 100 ms answers 350 ms later");
+  assert_eq!(calls.get("stale"), None, "a function answer fresh for 100 ms and stale for 100 more answers 350 ms later");
+  assert_eq!(block_on(loads.get("load")), None, "a load kept for 100 ms answers 350 ms later");
+}
