@@ -3,6 +3,7 @@
 static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 fn app(files: &[(&str, &str)]) -> std::path::PathBuf {
+  snapfire_fsr_test_internal::use_tree_tools();
   let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
   let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-sheets-{}-{n}", std::process::id()));
   let _ = std::fs::remove_dir_all(&dir);

@@ -7,6 +7,7 @@ use snapfire_fsr_test_internal::Scratch;
 const SPEC: &str = "import { expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"the spec runs\", () => {\n  expect(1 + 1).toEqual(2);\n});\n";
 
 fn project(tag: &str, rust_test: Option<&str>) -> Scratch {
+  snapfire_fsr_test_internal::use_tree_tools();
   let root = Scratch::new(tag);
   root.write("config/fsr.common.toml", "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"test-command-key\"\nttl = \"1h\"\n");
   root.write("app/importmap.json", r#"{"imports":{"@snapfire/fsr/client":"/static/js/fsr/index.js"}}"#);

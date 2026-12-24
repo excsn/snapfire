@@ -26,6 +26,7 @@ const LOADER: &str = "export async function load({ services }: Ctx) {\n  const p
 const ACTIONS: &str = "import { action } from \"@snapfire/fsr/host\";\n\nexport const look = action(async ({ services }) => {\n  await services.shop.getProduct({ id: \"1\" });\n  return null;\n});\n";
 
 fn app(spec_file: &str, spec: &str) -> PathBuf {
+  snapfire_fsr_test_internal::use_tree_tools();
   let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-body-mocks-{}-{n}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
