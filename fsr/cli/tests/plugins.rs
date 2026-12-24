@@ -21,9 +21,10 @@ fn copy(from: &Path, to: &Path) {
   }
 }
 
-/// The recipes example's `.vue` files, described by `snapfirec-vue` from `PATH`.
+/// The recipes example's `.vue` files, described by the snapfire root's own `snapfirec-vue`.
 #[test]
 fn a_rebuild_describes_only_the_vue_files_that_changed() {
+  snapfire_fsr_test_internal::use_tree_tools();
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-plugins-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/recipes_vue_ts"), &root);
@@ -44,6 +45,7 @@ fn a_rebuild_describes_only_the_vue_files_that_changed() {
 
 #[test]
 fn a_vue_file_left_foreign_is_printed_without_verbose() {
+  snapfire_fsr_test_internal::use_tree_tools();
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-plugins-foreign-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/recipes_vue_ts"), &root);

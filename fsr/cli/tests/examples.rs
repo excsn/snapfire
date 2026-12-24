@@ -101,7 +101,17 @@ fn needs_its_binary(e: &snapfire_fsr_host::HostError) -> bool {
 }
 
 /// Boots the stock host over `root` and renders `/`. `Ok(None)` when the host refused for something only the application's binary registers.
-fn boot_and_render(root: &Path) -> (Result<Option<String>, String>, Result<(), String>) {
+/// `app` built as `fsr build` builds it, the bundle compiled and its assets placed, answering how many errors its type check found. An application whose crate has a `#[service]` takes its contract from its built binary, which a checkout does not hold: it is lowered and written without the compile and is not booted below.
+fn assembled(app: &Path) -> Result<usize, snapfire_fsr_cli::BuildError> {
+  match snapfire_fsr_cli::dev::emit(app, snapfire_fsr_cli::dev::DevOptions::beside(app)) {
+    Ok(emitted) => Ok(emitted.checked.as_ref().map_or(0, |checked| checked.errors())),
+    Err(snapfire_fsr_cli::BuildError::Linked(_)) => write(app, &build(app, &Options::beside(app))?).map(|_| 0),
+    Err(e) => Err(e),
+  }
+}
+
+/// The second answer holds each path the document at `/` links that neither `serve/` under `root` holds nor the host answers.
+fn boot_and_render(root: &Path) -> (Result<Option<String>, String>, Result<Vec<String>, String>) {
   let host = Config::load(root)
     .map_err(|e| e.to_string())
     .map(|mut config| {
@@ -121,16 +131,34 @@ fn boot_and_render(root: &Path) -> (Result<Option<String>, String>, Result<(), S
     Ok(Err(why)) => return (Ok(Some(why)), Err("not booted".to_owned())),
     Err(e) => return (Err(e), Err("not booted".to_owned())),
   };
-  let rendered = tokio::runtime::Runtime::new()
-    .unwrap()
-    .block_on(host.render_to_string("/", RenderMode::Html, SessionCell::default()))
-    .map(|_| ())
-    .map_err(|e| e.to_string());
+  let runtime = tokio::runtime::Runtime::new().unwrap();
+  let rendered = runtime.block_on(host.render_to_string("/", RenderMode::Html, SessionCell::default())).map_err(|e| e.to_string()).map(|html| {
+    linked(&html).into_iter().filter(|path| !root.join("serve").join(path.trim_start_matches('/')).is_file() && runtime.block_on(host.handle(http::Request::get(path.as_str()).body(bytes::Bytes::new()).unwrap())).status() == http::StatusCode::NOT_FOUND).collect()
+  });
   (Ok(None), rendered)
+}
+
+/// The paths on this origin a document's `<link>` and `<script>` tags name, query and fragment dropped.
+fn linked(html: &str) -> Vec<String> {
+  let mut paths = Vec::new();
+  for (tag, attribute) in [("<link", " href=\""), ("<script", " src=\"")] {
+    for rest in html.split(tag).skip(1) {
+      let element = &rest[..rest.find('>').unwrap_or(rest.len())];
+      let Some(at) = element.find(attribute) else { continue };
+      let value = &element[at + attribute.len()..];
+      let value = &value[..value.find('"').unwrap_or(value.len())];
+      let path = value.split(['?', '#']).next().unwrap_or(value);
+      if path.starts_with('/') && !path.starts_with("//") && !paths.iter().any(|seen| seen == path) {
+        paths.push(path.to_owned());
+      }
+    }
+  }
+  paths
 }
 
 #[test]
 fn every_example_builds_tests_and_boots_from_a_checkout() {
+  snapfire_fsr_test_internal::use_tree_tools();
   let scratch = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-examples-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&scratch);
   let examples = examples();
@@ -162,9 +190,13 @@ fn every_example_builds_tests_and_boots_from_a_checkout() {
       println!("{name}: skipped, it has no app directory; its binary builds its own host");
       continue;
     }
-    let built = match build(&app, &Options::beside(&app)) {
-      Ok(built) => built,
-      Err(e @ snapfire_fsr_cli::BuildError::MdxFeature { .. }) => {
+    match assembled(&app) {
+      Ok(0) => {}
+      Ok(errors) => {
+        failed.push(format!("{name}: its type check found {errors} errors"));
+        continue;
+      }
+      Err(e @ (snapfire_fsr_cli::BuildError::MdxFeature { .. } | snapfire_fsr_cli::BuildError::TerminalFeature(_))) => {
         println!("{name}: skipped, {e}");
         continue;
       }
@@ -172,14 +204,6 @@ fn every_example_builds_tests_and_boots_from_a_checkout() {
         failed.push(format!("{name}: did not build: {e}"));
         continue;
       }
-    };
-    match write(&app, &built) {
-      Ok(_) => {}
-      Err(e @ snapfire_fsr_cli::BuildError::TerminalFeature(_)) => {
-        println!("{name}: skipped, {e}");
-        continue;
-      }
-      Err(e) => panic!("{name}: {e}"),
     }
     if app.join("tests").is_dir() {
       match test::run(&app, &Options::beside(&app), &snapfire_fsr_cli::typecheck::Typecheck::beside(&app), None) {
@@ -224,7 +248,8 @@ fn every_example_builds_tests_and_boots_from_a_checkout() {
     match (&tree_boot, &source_render, &tree_render) {
       (Err(e), _, _) => failed.push(format!("{name}: booted from its sources, not from its tree: {e}")),
       (Ok(Some(why)), _, _) => failed.push(format!("{name}: booted from its sources, not from its tree: {why}")),
-      (Ok(None), Ok(()), Err(e)) => failed.push(format!("{name}: rendered / from its sources, not from its tree: {e}")),
+      (Ok(None), Ok(_), Err(e)) => failed.push(format!("{name}: rendered / from its sources, not from its tree: {e}")),
+      (Ok(None), _, Ok(missing)) if !missing.is_empty() => failed.push(format!("{name}: the document at / links files its tree does not serve: {}", missing.join(", "))),
       _ => {
         booted += 1;
         println!("{name}: booted from its tree, / {}", if source_render.is_ok() { "rendered" } else { "unrendered from either" });

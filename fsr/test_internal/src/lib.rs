@@ -190,6 +190,56 @@ fn checker_from(named: Option<std::ffi::OsString>, built: PathBuf, path: Option<
   path.iter().flat_map(std::env::split_paths).map(|dir| dir.join("snapfiretc")).find(|candidate| candidate.is_file()).unwrap_or(built)
 }
 
+/// The compiler and the plugins the snapfire root builds, each with the directories it is built from, relative to the root.
+const TREE_TOOLS: &[(&str, &[&str])] = &[
+  ("snapfirec", &["compiler/src", "compiler/wire/src", "media/src", "tailwind/src"]),
+  ("snapfirec-vue", &["compiler/vue/src", "compiler/vue/vendor", "compiler/wire/src"]),
+  ("snapfirec-svelte", &["compiler/svelte/src", "compiler/svelte/vendor", "compiler/wire/src"]),
+];
+
+/// Makes this process build with the snapfire root's own compiler and plugins: sets `SNAPFIREC` to its debug `snapfirec` and puts that directory first on `PATH`, where a plugin is found by name. Without it a test runs whatever is installed, and an installed plugin older than a feature skips it with no message.
+///
+/// Panics naming what to build when a tool is missing or older than a file it is built from. Answers the directory.
+pub fn use_tree_tools() -> PathBuf {
+  let root = snapfire_root();
+  let dir = root.join("target/debug");
+  for (tool, sources) in TREE_TOOLS {
+    let sources: Vec<PathBuf> = sources.iter().map(|source| root.join(source)).collect();
+    if let Err(why) = fresh(&dir.join(tool), &sources) {
+      panic!("{why}; run `cargo build -p snapfire_compiler -p snapfire_vue -p snapfire_svelte` in {}", root.display());
+    }
+  }
+  let mut path = vec![dir.clone()];
+  path.extend(std::env::var_os("PATH").iter().flat_map(std::env::split_paths));
+  // SAFETY: nextest runs each test in its own process and a test calls this before it starts a thread.
+  unsafe {
+    std::env::set_var("PATH", std::env::join_paths(path).expect("a path list"));
+    std::env::set_var("SNAPFIREC", dir.join("snapfirec"));
+  }
+  dir
+}
+
+/// Whether `tool` is there and no file under `sources` is newer than it; the reason when it is not.
+fn fresh(tool: &Path, sources: &[PathBuf]) -> Result<(), String> {
+  let built = std::fs::metadata(tool).and_then(|m| m.modified()).map_err(|_| format!("{} is not built", tool.display()))?;
+  let mut newest: Option<(std::time::SystemTime, PathBuf)> = None;
+  let mut pending: Vec<PathBuf> = sources.to_vec();
+  while let Some(path) = pending.pop() {
+    let Ok(meta) = std::fs::metadata(&path) else { continue };
+    if meta.is_dir() {
+      pending.extend(std::fs::read_dir(&path).into_iter().flatten().flatten().map(|entry| entry.path()));
+    } else if let Ok(modified) = meta.modified() {
+      if newest.as_ref().is_none_or(|(at, _)| modified > *at) {
+        newest = Some((modified, path));
+      }
+    }
+  }
+  match newest {
+    Some((modified, source)) if modified > built => Err(format!("{} is older than {}", tool.display(), source.display())),
+    _ => Ok(()),
+  }
+}
+
 /// A response's body as text.
 pub async fn body_of<B>(response: http::Response<B>) -> String
 where
@@ -248,5 +298,50 @@ mod tests {
     sweep_roots_of_dead_processes(&system);
     assert!(!root.exists(), "a root no one holds goes");
     std::fs::remove_dir_all(&system).unwrap();
+  }
+
+  fn at(path: &Path, seconds: u64) {
+    let file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+    file.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(seconds)).unwrap();
+  }
+
+  /// A tool and one source directory under a scratch directory, the tool built at `built` and the source last saved at `saved`.
+  fn tool_and_source(tag: &str, built: Option<u64>, saved: u64) -> (PathBuf, PathBuf, PathBuf) {
+    let dir = scratch_root().join(format!("tree-tools-{tag}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src/inner")).unwrap();
+    std::fs::write(dir.join("src/lib.rs"), "").unwrap();
+    at(&dir.join("src/lib.rs"), 1_000);
+    std::fs::write(dir.join("src/inner/deep.rs"), "").unwrap();
+    at(&dir.join("src/inner/deep.rs"), saved);
+    let tool = dir.join("tool");
+    if let Some(built) = built {
+      std::fs::write(&tool, "").unwrap();
+      at(&tool, built);
+    }
+    (dir.clone(), tool, dir.join("src"))
+  }
+
+  #[test]
+  fn a_tool_newer_than_every_file_it_is_built_from_is_taken() {
+    let (dir, tool, source) = tool_and_source("fresh", Some(3_000), 2_000);
+    assert_eq!(fresh(&tool, &[source]), Ok(()));
+    std::fs::remove_dir_all(dir).unwrap();
+  }
+
+  #[test]
+  fn a_tool_older_than_a_file_it_is_built_from_is_refused_naming_the_file() {
+    let (dir, tool, source) = tool_and_source("stale", Some(1_500), 2_000);
+    let why = fresh(&tool, &[source]).unwrap_err();
+    assert!(why.contains("is older than") && why.ends_with("src/inner/deep.rs"), "{why}");
+    std::fs::remove_dir_all(dir).unwrap();
+  }
+
+  #[test]
+  fn a_tool_that_is_not_built_is_refused() {
+    let (dir, tool, source) = tool_and_source("missing", None, 2_000);
+    let why = fresh(&tool, &[source]).unwrap_err();
+    assert!(why.ends_with("tool is not built"), "{why}");
+    std::fs::remove_dir_all(dir).unwrap();
   }
 }
