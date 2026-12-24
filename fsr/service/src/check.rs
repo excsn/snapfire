@@ -1,6 +1,6 @@
 use snapfire_fsr_core::{Value, ValueMap};
 
-use crate::contract::{Contract, Scope, Type, TypeDef};
+use crate::contract::{Contract, Type, TypeDef};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -89,17 +89,7 @@ impl Contract {
         }
         self.check_type(&method.returns, &format!("{path}()"))?;
         if let Some(cache) = &method.cache {
-          if snapfire_fsr_core::parse_duration(&cache.ttl).is_none() {
-            return Err(ContractError::Cache { path: path.clone(), reason: format!("ttl `{}` is not a duration", cache.ttl) });
-          }
-          if let Some(stale) = &cache.stale {
-            if snapfire_fsr_core::parse_duration(stale).is_none() {
-              return Err(ContractError::Cache { path: path.clone(), reason: format!("stale `{stale}` is not a duration") });
-            }
-            if cache.scope != Scope::Shared {
-              return Err(ContractError::Cache { path: path.clone(), reason: "stale needs scope = \"shared\", since a background refresh carries no identity".to_owned() });
-            }
-          }
+          cache.policy().map_err(|error| ContractError::Cache { path: path.clone(), reason: error.to_string() })?;
         }
       }
     }
