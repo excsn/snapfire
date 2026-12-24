@@ -667,6 +667,37 @@ fn the_development_refresh_script_hears_the_host_over_the_window() {
   assert_eq!(page.json("[t.got, t.thrown]"), serde_json::json!([["refresh"], []]));
 }
 
+#[test]
+fn a_stylesheet_the_build_dropped_is_unlinked_without_being_asked_for_again() {
+  let page = Page::load();
+  page.run(
+    r#"
+    globalThis.URL = class {
+      constructor(h) { const [p, q] = String(h).replace(/^[a-z]+:\/\/[^/]+/, "").split("?"); this.pathname = p; this.params = new Map((q ? q.split("&") : []).map((kv) => kv.split("="))); this.searchParams = { set: (k, v) => this.params.set(k, String(v)) }; }
+      get href() { const q = [...this.params].map(([k, v]) => k + "=" + v).join("&"); return this.pathname + (q ? "?" + q : ""); }
+    };
+    globalThis.EventSource = function () { throw new Error("the page opened an EventSource, which a scheme window cannot carry"); };
+    t.relinked = [];
+    const link = (h) => { let href = h; const l = { rel: "stylesheet", remove() { links.splice(links.indexOf(l), 1); } }; Object.defineProperty(l, "href", { get: () => href, set: (v) => { href = v; t.relinked.push(v); } }); return l; };
+    const links = [link("/static/app.css"), link("/static/alerts.css")];
+    globalThis.addEventListener = () => {};
+    globalThis.document = { addEventListener() {}, querySelectorAll: () => links.slice(), getElementById: () => null };
+    globalThis.location = { href: "app://localhost/", reload() { t.got.push("reload"); } };
+    window.__sf = { refresh() { t.got.push("refresh"); } };
+    window.__sfDesktop.events = () => (t.source = { close() {} });
+    t.links = () => links.map((l) => l.href.split("?")[0]);
+    "#,
+  );
+  let script = snapfire_fsr_host::shell::dev_script("-", &["/static/app.css".to_owned(), "/static/alerts.css".to_owned()], None);
+  page.run(script.strip_prefix("<script>").and_then(|script| script.strip_suffix("</script>")).expect("one script element"));
+  page.run(r#"t.source.onmessage({ data: JSON.stringify({ bundle: "-", boot: 1, generation: 1, styles: ["/static/app.css", "/static/alerts.css"] }) })"#);
+  page.run(r#"t.source.onmessage({ data: JSON.stringify({ bundle: "-", boot: 1, generation: 2, styles: ["/static/app.css"] }) })"#);
+  let relinked: Vec<String> = serde_json::from_value(page.json("t.relinked")).unwrap();
+  assert!(relinked.iter().all(|href| !href.contains("alerts.css")), "the dropped stylesheet is not fetched again: {relinked:?}");
+  assert!(relinked.iter().any(|href| href.starts_with("/static/app.css?__sf=")), "the one that stays is fetched fresh: {relinked:?}");
+  assert_eq!(page.json("[t.links(), t.got, t.thrown]"), serde_json::json!([["/static/app.css"], ["refresh"], []]));
+}
+
 /// The two loaders `/shelf` defers, each held until the test lets it go.
 struct Loaders {
   late: Arc<tokio::sync::Semaphore>,
