@@ -322,3 +322,37 @@ impl std::fmt::Debug for DataCache {
     f.debug_struct("DataCache").field("policies", &policies).field("writers", &writers).finish()
   }
 }
+
+/// A method that `writes` moving its tags on with no data cache installed, so
+/// a load or function memo folding those tags drops what it kept.
+pub(crate) struct Writes {
+  writers: HashMap<String, Vec<String>>,
+  tags: Tags,
+}
+
+impl Writes {
+  /// `None` when no method of `contract` writes.
+  pub(crate) fn of(contract: &Contract, tags: Tags) -> Option<Self> {
+    let writers: HashMap<String, Vec<String>> = contract
+      .services
+      .iter()
+      .flat_map(|(service, def)| def.methods.iter().filter(|(_, m)| !m.writes.is_empty()).map(move |(method, m)| (format!("{service}.{method}"), m.writes.clone())))
+      .collect();
+    (!writers.is_empty()).then_some(Self { writers, tags })
+  }
+}
+
+impl Interceptor for Writes {
+  fn call(&self, call: Call, next: Next) -> BoxFuture<'static, Result<Value, ServiceError>> {
+    let Some(written) = self.writers.get(&format!("{}.{}", call.service, call.method)).cloned() else { return next.run(call) };
+    let tags = self.tags.clone();
+    let run = next.run(call);
+    Box::pin(async move {
+      let result = run.await;
+      if result.is_ok() {
+        tags.invalidate(&written);
+      }
+      result
+    })
+  }
+}

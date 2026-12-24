@@ -124,6 +124,18 @@ async fn a_write_drops_the_tags_it_names_and_so_does_invalidate_tags() {
   assert_eq!(count(&transport, "catalog.list"), 3, "a tag the method does not carry changes nothing");
 }
 
+#[tokio::test]
+async fn a_write_moves_the_tags_it_names_with_no_data_cache_installed() {
+  let transport = mock();
+  let services = Services::builder().contract(contract()).default_transport(transport.clone()).build();
+  assert!(services.data_cache().is_none());
+  let mut add = ValueMap::default();
+  add.insert("name".to_owned(), Value::str("scarf"));
+  services.bind_anonymous().call("catalog", "add", add).await.unwrap();
+  assert_eq!(services.tags().generation("catalog"), 1, "a function or load memo reads the same generation");
+  assert_eq!(services.tags().generation("other"), 0);
+}
+
 /// Fails once, then answers, counting every call.
 struct Flaky {
   calls: AtomicU64,

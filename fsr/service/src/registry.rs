@@ -177,6 +177,11 @@ impl ServicesBuilder {
       }
       None => None,
     };
+    if data_cache.is_none() {
+      if let Some(writes) = crate::cache::Writes::of(&contract, self.tags.clone()) {
+        self.interceptors.push(Arc::new(writes));
+      }
+    }
     let index = self.interceptors.len().saturating_sub(1);
     if self.check_responses {
       self.interceptors.push(Arc::new(CheckAnswer { contract: contract.clone() }));

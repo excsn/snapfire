@@ -296,6 +296,7 @@ A call through a bound handle runs in this order:
 * `pub fn build(self) -> Arc<Services>`: panics on a cache policy `try_build` refuses.
 * `pub fn try_build(self) -> Result<Arc<Services>, DataCacheError>`
 * With `data_cache` set and no method declaring `cache` or `writes`, no cache is installed.
+* With no data cache installed, a successful call of a method that declares `writes` still moves its tags in `tags()`, last in the chain, so a load memo or function memo folding them drops what it kept.
 
 ## 3. Calls and Custody
 
