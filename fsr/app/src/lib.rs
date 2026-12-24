@@ -28,6 +28,8 @@ pub use snapfire_fsr_core::ext::{self, Ambient, Catalogs, Fail, FailureKind, Rea
 pub enum BindError {
   #[error(transparent)]
   Plan(#[from] snapfire_fsr_plan::PlanError),
+  #[error("`{function}` is `cached` and reads {reads}, which no memo key can carry; take the read out of the function or drop `cached`")]
+  Uncacheable { function: String, reads: String },
   #[error("the generated image at `{0}` cannot be routed: {1}")]
   Image(String, String),
   #[error("`{0}` is claimed by the plan file and by Rust; mark the Rust one as an override")]
@@ -269,6 +271,8 @@ pub struct App {
   /// The application's own Rust, by the name a body reaches it under as
   /// `ctx.native.<name>`.
   pub natives: Arc<snapfire_fsr_runtime::Natives>,
+  /// What every request's `cached` functions read their answers from; unbound when the builder was given no store.
+  pub memo: snapfire_fsr_runtime::FunctionMemo,
   pub actions: ActionRegistry,
   /// The handlers of every island a template renders, by module and name.
   pub islands: snapfire_fsr_runtime::IslandRegistry,
@@ -579,6 +583,10 @@ pub struct AppBuilder {
   services: Option<Arc<Services>>,
   cache: Option<Arc<dyn NodeCache>>,
   loads: Option<Arc<dyn LoadCache>>,
+  /// Where a `cached` function's answers are kept; none keeps nothing.
+  calls: Option<Arc<dyn snapfire_fsr_runtime::CallMemo>>,
+  /// The plan's `cached` functions with their policies.
+  cached: Vec<snapfire_fsr_plan::CachedFunction>,
   slot_order: Vec<String>,
   derives: Vec<snapfire_fsr_plan::DeriveEntry>,
   extensions: Extensions,
@@ -660,6 +668,8 @@ impl App {
       services: None,
       cache: None,
       loads: None,
+      calls: None,
+      cached: Vec::new(),
       slot_order: Vec::new(),
       derives: Vec::new(),
       frameworks: snapfire_fsr_ir::Frameworks::default(),
@@ -733,6 +743,7 @@ impl AppBuilder {
       }
     }
     self.island_reads.extend(std::mem::take(&mut parsed.reads));
+    self.cached.append(&mut parsed.cached);
     self.derives.append(&mut parsed.derives);
     for row in parsed.actions.iter_mut().filter(|row| row.owner == RowOwner::Lowered) {
       if let Some(body) = prepared(row.body.take()) {
@@ -763,6 +774,53 @@ impl AppBuilder {
         }
       });
     }
+  }
+
+  /// Each `cached` function the plan names that a lowered body calls, by id, keyed by what its body reads. Refused when one reads what no key can carry.
+  fn cached_functions(&self, services: &Services) -> Result<HashMap<String, FunctionEntry>, BindError> {
+    let mut functions = HashMap::new();
+    if self.cached.is_empty() {
+      return Ok(functions);
+    }
+    let mut bodies: HashMap<String, Expr> = HashMap::new();
+    let mut see = |e: &Expr| {
+      if let Expr::Memo { id, f, .. } = e {
+        bodies.entry(id.clone()).or_insert_with(|| (**f).clone());
+      }
+    };
+    for (_, body) in self.lowered_sources.iter().chain(self.lowered_metas.iter()) {
+      body_visit(body, &mut see);
+    }
+    for (_, _, body) in &self.lowered_actions {
+      body_visit(body, &mut see);
+    }
+    for (_, _, _, _, body) in &self.lowered_handlers {
+      body_visit(body, &mut see);
+    }
+    if let Some(body) = &self.lowered_middleware {
+      body_visit(body, &mut see);
+    }
+    for (_, component) in &self.lowered_components {
+      component.visit(&mut see);
+    }
+    for expr in self.consts.iter().flat_map(|consts| consts.values()) {
+      expr.visit(&mut see);
+    }
+    let mut within = reach::Within::new().contract(services.contract()).extensions(&self.extensions).bearer(&self.bearer_services);
+    if let Some(consts) = self.consts.as_deref() {
+      within = within.consts(consts);
+    }
+    for entry in &self.cached {
+      let id = entry.id.to_string();
+      let Some(function) = bodies.get(&id) else { continue };
+      let reach = reach::BodyReach::of_function(function, &within);
+      let key = match reach.memo() {
+        reach::Memo::Keyed(key) => key,
+        reach::Memo::Refused(reads) => return Err(BindError::Uncacheable { function: id, reads: reach::named(&reads) }),
+      };
+      functions.insert(id, FunctionEntry::of(key, entry.policy.clone(), &reach, services));
+    }
+    Ok(functions)
   }
 
   pub fn source<F, Fut>(mut self, name: impl Into<String>, f: F) -> Self
@@ -951,6 +1009,12 @@ impl AppBuilder {
     self
   }
 
+  /// Where a `cached` function's answers are kept, keyed by its id, its arguments, the request parts it reads and the generations of its tags. Without one every call runs.
+  pub fn function_memo(mut self, store: Arc<dyn snapfire_fsr_runtime::CallMemo>) -> Self {
+    self.calls = Some(store);
+    self
+  }
+
   /// The slot names that settle a store key two parallel slots both seed, the later winning; `[store] slot_order`.
   pub fn slot_order(mut self, slot_order: Vec<String>) -> Self {
     self.slot_order = slot_order;
@@ -1106,6 +1170,7 @@ impl AppBuilder {
         })
         .collect()
     };
+    let functions = Arc::new(self.cached_functions(&services)?);
     let statics: HashMap<String, Static> = reaches.iter().map(|(name, reach)| (name.clone(), reach.class())).collect();
     let fixed_sources: Vec<String> = statics.iter().filter(|(_, class)| **class == Static::Fixed).map(|(name, _)| name.clone()).collect();
     let anonymous_sources: Vec<String> = statics.iter().filter(|(_, class)| **class != Static::Dynamic).map(|(name, _)| name.clone()).collect();
@@ -1113,7 +1178,7 @@ impl AppBuilder {
     let mut load_keys: HashMap<String, LoadEntry> = reaches
       .iter()
       .filter_map(|(name, reach)| match reach.memo() {
-        reach::Memo::Keyed(key) => Some((name.clone(), LoadEntry::of(key, reach, &services))),
+        reach::Memo::Keyed(key) => Some((name.clone(), LoadEntry::of(key, reach, &services, &functions))),
         reach::Memo::Refused(_) => None,
       })
       .collect();
@@ -1468,6 +1533,10 @@ impl AppBuilder {
     }
 
     let images = Images::new(images)?;
+    let memo = match self.calls {
+      Some(store) if !functions.is_empty() => snapfire_fsr_runtime::FunctionMemo::new(Arc::new(ReachFunctions { functions, tags: services.tags().clone() }), store),
+      _ => snapfire_fsr_runtime::FunctionMemo::default(),
+    };
     Ok(App {
       matcher,
       resolver,
@@ -1486,6 +1555,7 @@ impl AppBuilder {
       runtime: runtime.build(),
       services,
       natives: Arc::new(self.natives),
+      memo,
       actions: self.actions,
       islands: self.islands,
       contract: self.contract,
@@ -1569,10 +1639,11 @@ impl ActionHandler for CheckedInput {
 }
 
 /// A memoizable source's key parts and what its cached calls tie its load to:
-/// the tags of the cached methods it calls, whether one of them answers an
-/// identified call for itself and how long a request may keep the load. A
-/// call to a method the data cache does not answer keeps nothing; otherwise
-/// the shortest `ttl` of its cached calls bounds the entry.
+/// the tags of the cached methods and `cached` functions it calls, whether one
+/// of them answers an identified call for itself and how long a request may
+/// keep the load. A call to a method the data cache does not answer keeps
+/// nothing; otherwise the shortest `ttl` of its cached calls and functions
+/// bounds the entry.
 struct LoadEntry {
   key: reach::MemoKey,
   tags: Vec<String>,
@@ -1580,9 +1651,17 @@ struct LoadEntry {
 }
 
 impl LoadEntry {
-  fn of(key: reach::MemoKey, reach: &reach::BodyReach, services: &Services) -> Self {
+  fn of(key: reach::MemoKey, reach: &reach::BodyReach, services: &Services, functions: &HashMap<String, FunctionEntry>) -> Self {
     use snapfire_fsr_runtime::Keep;
     let mut entry = Self { key, tags: Vec::new(), keep: Keep::Memo };
+    for function in reach.cached().filter_map(|id| functions.get(id)) {
+      entry.tags.extend(function.tags.iter().cloned());
+      entry.keep = match entry.keep {
+        Keep::Memo => Keep::For(function.policy.ttl()),
+        Keep::For(ttl) => Keep::For(ttl.min(function.policy.ttl())),
+        other => other,
+      };
+    }
     let mut identified = false;
     for call in reach.calls() {
       let Some(policy) = services.cache_policy(&call.service, &call.method) else {
@@ -1631,6 +1710,73 @@ impl snapfire_fsr_runtime::LoadKeyer for ReachKeyer {
 
   fn keep(&self, source: &snapfire_fsr_core::DataSourceId) -> snapfire_fsr_runtime::Keep {
     self.sources.get(&source.0).map_or(snapfire_fsr_runtime::Keep::Memo, |entry| entry.keep)
+  }
+}
+
+/// A `cached` function's key parts, its policy and the tags it is kept under:
+/// its policy's and those of the cached methods it calls.
+struct FunctionEntry {
+  key: reach::MemoKey,
+  policy: snapfire_fsr_runtime::CachePolicy,
+  tags: Vec<String>,
+}
+
+impl FunctionEntry {
+  fn of(key: reach::MemoKey, policy: snapfire_fsr_runtime::CachePolicy, reach: &reach::BodyReach, services: &Services) -> Self {
+    use snapfire_fsr_runtime::CacheScope;
+    let mut tags = policy.tags().to_vec();
+    let mut identified = false;
+    for call in reach.calls() {
+      if let Some(method) = services.cache_policy(&call.service, &call.method) {
+        tags.extend(method.tags().iter().cloned());
+        identified |= method.scope() != CacheScope::Shared;
+      }
+    }
+    tags.sort();
+    tags.dedup();
+    let key = match policy.scope() {
+      CacheScope::Subject => key.for_any_identity(),
+      _ if identified => key.for_anonymous(),
+      _ => key,
+    };
+    Self { key, policy, tags }
+  }
+}
+
+/// Keys a call of a `cached` function by its id, the locale, the value of every
+/// request part its body reads, the subject under `subject` scope, its
+/// arguments and the generations of its tags. Under `private` scope an
+/// identified call is not kept.
+struct ReachFunctions {
+  functions: Arc<HashMap<String, FunctionEntry>>,
+  tags: snapfire_fsr_runtime::Tags,
+}
+
+impl snapfire_fsr_runtime::FunctionKeyer for ReachFunctions {
+  fn key(&self, function: &str, args: &[snapfire_fsr_core::Value], ctx: &RequestCtx) -> Option<(String, std::time::Duration)> {
+    use snapfire_fsr_runtime::CacheScope;
+    let entry = self.functions.get(function)?;
+    let identity = ctx.session.identity();
+    let subject = match entry.policy.scope() {
+      CacheScope::Shared => None,
+      CacheScope::Subject => identity.map(|identity| identity.subject),
+      _ if identity.is_some() => return None,
+      _ => None,
+    };
+    let parts = entry.key.of(ctx)?;
+    let mut key = snapfire_fsr_core::CanonicalKey::new();
+    key.push_str(function).push_str(&ctx.locale.tag).push_str(&parts);
+    match &subject {
+      Some(subject) => key.push_u64(1).push_str(subject),
+      None => key.push_u64(0),
+    };
+    key.push_u64(args.len() as u64);
+    for arg in args {
+      key.push_value(arg);
+    }
+    self.tags.fold(&mut key, &entry.tags);
+    let hex: String = key.as_bytes().iter().map(|byte| format!("{byte:02x}")).collect();
+    Some((hex, entry.policy.ttl()))
   }
 }
 

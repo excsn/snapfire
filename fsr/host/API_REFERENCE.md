@@ -420,6 +420,7 @@ The bundle's own facts, read from `dist/.snapfire-build.json`.
 * `pub struct config::CacheSection { pub capacity: u64, pub ttl: String, pub data: Option<DataCacheSection> }`.
 * `capacity` (default 1000) and `ttl` (default `1m`). When the section is present, `build` installs `FibreCache::bounded(capacity, ttl)` on the app as the render memo and `FibreLoadCache::bounded(capacity, ttl)` behind the warmed loads as the load memo.
 * A request keeps a load of a `warmable` source unless the loader calls a method the data cache does not answer or a native module. The entry lives for the shortest `ttl` of the cached methods it calls, at most `ttl`. A write to one of their tags is a miss. A reload builds a new load memo and a prerender empties it.
+* `build` also installs `FibreCallMemo::bounded(capacity, ttl)` as the app's `function_memo`, which every request's `RequestCtx::memo` reads. A `cached` function's answer lives for its policy's `ttl`, at most `ttl`. A reload builds a new one, so a rebuild drops every answer. Without `[cache]` every `cached` call runs.
 * `data`: present and not `enabled = false`, `build` installs the service layer's `DataCache` over every method whose contract declares `cache`. Absent, no method is cached.
 * `pub fn data_cache(&self) -> Option<&DataCacheSection>`: `data` when it turns the data cache on.
 
@@ -946,7 +947,7 @@ The running host: the tables a request reads and the sessions, which outlive a r
 * `sockets(&self) -> Arc<socket::Sockets>`, `ws` feature: every open socket, by topic.
 * `pipe(&self, req: Request<Bytes>) -> Result<socket::Pipe, Response<Body>>`, async, `ws` feature: opens the socket `GET /_sf/socket?topic=x` names without a WebSocket handshake. The request goes through the whole edge, so its session and the topic rule are those of a request. A refusal is the response a request would get.
 * `async fn invalidate(&self, plan_key: &str) -> usize`: drops every cached subtree under the plan `cache_key`, a lowered page's or layout's module name. Returns how many went. Zero without `[cache]`.
-* `invalidate_tags<I, S>(&self, tags: I) where I: IntoIterator<Item = S>, S: AsRef<str>`: moves the named tags on in the services' one `Tags` registry, dropping every data cache answer and every load memo entry under them.
+* `invalidate_tags<I, S>(&self, tags: I) where I: IntoIterator<Item = S>, S: AsRef<str>`: moves the named tags on in the services' one `Tags` registry, dropping every data cache answer, every load memo entry and every `cached` function answer under them.
 * `async fn refresh_sitemap(&self) -> Result<(), HostError>`: builds the sitemap again from what the host serves now and swaps it in. Requests meanwhile get the one held. A failed build keeps it and returns `HostError::Sitemap`. `Ok(())` without `[crawl] sitemap`.
 * `async fn call_action(&self, id: &str, session: SessionCell, input: Value) -> Result<Value, ActionError>`: `call_action_in` under the default locale.
 * `async fn call_action_in(&self, id: &str, session: SessionCell, locale: Locale, input: Value) -> Result<Value, ActionError>`: runs the action with `locale` as `ctx.locale`.

@@ -153,3 +153,16 @@ fn a_key_for_a_body_reading_the_identity_is_for_an_anonymous_request_only() {
   assert!(plain.of(&signed_in).is_some(), "a body reading nothing of the identity is keyed for anyone");
   assert!(plain.for_anonymous().of(&signed_in).is_none());
 }
+
+#[test]
+fn a_body_calling_a_cached_function_reads_it_and_what_it_reads() {
+  let id = "src/lib/search.ts#search@00000000000000aa";
+  let reach = reach_of(&format!("(ret (memo \"{id}\" (fn (t) (call cat list)) 1))"), None);
+  assert_eq!(reach.cached().collect::<Vec<_>>(), [id]);
+  assert!(reach.calls().any(|c| c.service == "cat"), "the function's own calls are the body's");
+  assert_eq!(reach.class(), Static::Fixed);
+  assert!(matches!(reach.memo(), Memo::Keyed(_)));
+  let refused = reach_of(&format!("(ret (memo \"{id}\" (fn (t) (concat t (session user) (now))) 1))"), None);
+  let Memo::Refused(reads) = refused.memo() else { panic!("{refused:?}") };
+  assert_eq!(snapfire_fsr::reach::named(&reads), "the session key `user`, the clock");
+}

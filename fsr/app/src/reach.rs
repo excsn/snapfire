@@ -80,6 +80,37 @@ pub enum Read {
   Extension(String),
   /// A loader's input. A `meta` body's input is its loader's data, which is not a read.
   Input,
+  /// A `cached` function the body calls, by its id. What the function reads is read too.
+  Cached(String),
+}
+
+impl std::fmt::Display for Read {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    match self {
+      Read::Query(name) => write!(f, "the query key `{name}`"),
+      Read::QueryAll => f.write_str("the whole query"),
+      Read::Param(name) => write!(f, "the route parameter `{name}`"),
+      Read::ParamsAll => f.write_str("every route parameter"),
+      Read::Path => f.write_str("the path"),
+      Read::Document => f.write_str("the document's path"),
+      Read::Host => f.write_str("the host"),
+      Read::Address => f.write_str("the intercepted navigation's address"),
+      Read::Identity(path) if path.is_empty() => f.write_str("the identity"),
+      Read::Identity(path) => write!(f, "`identity.{}`", path.join(".")),
+      Read::Session(key) => write!(f, "the session key `{key}`"),
+      Read::SessionWrite => f.write_str("a write to the session"),
+      Read::Clock => f.write_str("the clock"),
+      Read::Random => f.write_str("randomness"),
+      Read::Store(key) => write!(f, "the store key `{key}`"),
+      Read::Call(call) if call.writes => write!(f, "`{}.{}`, which writes tags", call.service, call.method),
+      Read::Call(call) => write!(f, "`{}.{}`", call.service, call.method),
+      Read::Native { module, method } => write!(f, "the native call `{module}.{method}`"),
+      Read::Machine { module, name } => write!(f, "`{module}.{name}`, which reads the machine it runs on"),
+      Read::Extension(name) => write!(f, "the extension `{name}`"),
+      Read::Input => f.write_str("the input"),
+      Read::Cached(id) => write!(f, "the cached function `{id}`"),
+    }
+  }
 }
 
 /// A `service.method` a body calls.
@@ -157,6 +188,12 @@ impl MemoKey {
   /// The same key, for an anonymous request only.
   pub fn for_anonymous(mut self) -> Self {
     self.anonymous = true;
+    self
+  }
+
+  /// The same key for every request, identified or not: for a memo whose key carries the subject itself.
+  pub fn for_any_identity(mut self) -> Self {
+    self.anonymous = false;
     self
   }
 
@@ -258,9 +295,22 @@ impl BodyReach {
     Self { reads: walk.reads }
   }
 
+  /// What a lowered function reads, a `cached` one's among them.
+  pub fn of_function(function: &Expr, within: &Within<'_>) -> Self {
+    Self::of(&vec![Stmt::Expr(function.clone())], None, within)
+  }
+
   /// Every read, in `Read` order.
   pub fn reads(&self) -> impl Iterator<Item = &Read> {
     self.reads.iter()
+  }
+
+  /// Every `cached` function the body calls, by id.
+  pub fn cached(&self) -> impl Iterator<Item = &str> {
+    self.reads.iter().filter_map(|read| match read {
+      Read::Cached(id) => Some(id.as_str()),
+      _ => None,
+    })
   }
 
   /// Every service call, by service and method.
@@ -278,7 +328,7 @@ impl BodyReach {
   pub fn class(&self) -> Static {
     self.reads.iter().fold(Static::Fixed, |class, read| {
       class.max(match read {
-        Read::Param(_) | Read::Path | Read::Document | Read::Native { .. } | Read::Extension(_) => Static::Fixed,
+        Read::Param(_) | Read::Path | Read::Document | Read::Native { .. } | Read::Extension(_) | Read::Cached(_) => Static::Fixed,
         Read::Call(call) => if call.bearer { Static::Anonymous } else { Static::Fixed },
         Read::Identity(_) => Static::Anonymous,
         _ => Static::Dynamic,
@@ -322,6 +372,11 @@ impl BodyReach {
     let anonymous = self.reads.iter().any(|read| matches!(read, Read::Identity(_)) || matches!(read, Read::Call(call) if call.bearer));
     Memo::Keyed(MemoKey { parts, anonymous })
   }
+}
+
+/// Each read, named for a message.
+pub fn named(reads: &[Read]) -> String {
+  reads.iter().map(Read::to_string).collect::<Vec<_>>().join(", ")
 }
 
 struct Walk<'w, 'a> {
@@ -375,6 +430,7 @@ fn see(e: &Expr, within: &Within<'_>, input_is_request: bool, found: &mut Vec<Re
       bearer: within.bearer.contains(service),
     }),
     Expr::NativeCall { module, method, .. } => Read::Native { module: module.clone(), method: method.clone() },
+    Expr::Memo { id, .. } => Read::Cached(id.clone()),
     Expr::Ext { module, name, .. } => match ext_read(module, name, within) {
       Some(read) => read,
       None => return,

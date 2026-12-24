@@ -24,6 +24,7 @@ Binds a plan file and Rust registrations into an `App` or refuses with a `BindEr
   * [`Within`](#within)
   * [`BodyReach`](#bodyreach)
   * [`Read`](#read)
+  * [`named`](#named)
   * [`Call`](#call)
   * [`Memo`](#memo)
   * [`MemoKey`](#memokey)
@@ -58,6 +59,7 @@ Fields:
 * `pub runtime: Arc<Runtime>`
 * `pub services: Arc<Services>`
 * `pub natives: Arc<snapfire_fsr_runtime::Natives>`: the application's Rust modules, by the name a body reaches as `ctx.native.<name>`.
+* `pub memo: FunctionMemo`: what every request's `cached` functions read their answers from. Unbound when the builder was given no `function_memo` or the plan names no `cached` function a body calls. A host copies it into each `RequestCtx`.
 * `pub actions: ActionRegistry`
 * `pub islands: snapfire_fsr_runtime::IslandRegistry`: the handlers of every island a template renders, by module and name.
 * `pub contract: Option<Arc<Contract>>`: the contract the plan's type names resolve through.
@@ -160,6 +162,11 @@ Rendering:
 * `pub fn frameworks(self, frameworks: snapfire_fsr_ir::Frameworks) -> Self`: the frameworks the application vendors. `from_manifest` reads them from the plan's `frameworks`. With none set, every lowered component is written as plain markup.
 * `pub fn cache(self, cache: Arc<dyn NodeCache>) -> Self`
 * `pub fn loads(self, loads: Arc<dyn LoadCache>) -> Self`: where a memoized load is kept. Without one nothing is memoized.
+* `pub fn function_memo(self, store: Arc<dyn CallMemo>) -> Self`: where a `cached` function's answers are kept. Without one every call runs.
+  * Each plan `cached` row a body calls is keyed by what the `Expr::Memo`'s function reads, found as `BodyReach::of_function` finds it. A function whose `memo()` is `Refused` is `BindError::Uncacheable`, with or without a store.
+  * A call's key is the function's id, the locale, the value of each `MemoKey` part, the subject under `Subject` scope, the arguments' canonical bytes and the generations of its tags: its policy's and those of the cached methods it calls. It is kept for its policy's `ttl`.
+  * Under `Private` scope an identified call is not kept. Under `Shared` scope a function that reads the identity or calls a bearer service or a method that answers an identified call for itself is kept for anonymous calls only. `Subject` scope keys every call by its subject.
+  * A loader that calls a `cached` function folds the function's tags into its load key and is kept no longer than the function's `ttl`.
 * A lowered source is memoized when its `BodyReach::memo` is `Keyed`. Its load key is its id, its locale and `MemoKey::of` the request, plus the fingerprint of the current generations of every tag its cached service calls read under. A write to one of those tags is a miss.
 * A source calling a cached method whose scope is not `shared` is keyed for an anonymous request only, as one reading the identity is.
 * A source whose `memo` is `Refused` has no load key.
@@ -308,9 +315,11 @@ What a walk looks a body's names up in. `Clone`, `Copy`, `Default`. Each part le
 Everything a body reads, its `meta` and every module constant either reaches included. `Debug`, `Clone`, `PartialEq`, `Eq`, `Default`.
 
 * `pub fn of(body: &Body, meta: Option<&Body>, within: &Within<'_>) -> Self`: a `meta` body's input is its loader's data and is not a read.
+* `pub fn of_function(function: &Expr, within: &Within<'_>) -> Self`: what a lowered function reads, a `cached` one's among them.
+* `pub fn cached(&self) -> impl Iterator<Item = &str>`: the id of every `cached` function the body calls.
 * `pub fn reads(&self) -> impl Iterator<Item = &Read>`: in `Read` order.
 * `pub fn calls(&self) -> impl Iterator<Item = &Call>`: by service and method.
-* `pub fn class(&self) -> Static`: `Fixed` when every read is a route parameter, the path, the document's path, a service call through no bearer service, a native call or an application extension. `Anonymous` when the identity and calls through a bearer service are the only other reads. `Dynamic` otherwise.
+* `pub fn class(&self) -> Static`: `Fixed` when every read is a route parameter, the path, the document's path, a service call through no bearer service, a native call, an application extension or a `cached` function. `Anonymous` when the identity and calls through a bearer service are the only other reads. `Dynamic` otherwise.
 * `pub fn memo(&self) -> Memo`: `Refused` when the body reads the session, writes it, reads a store key, the clock, randomness, a loader's input, a standard member that reads the machine, an application extension, a native module or calls a method that writes tags. `Keyed` otherwise.
 
 ### `Read`
@@ -328,6 +337,12 @@ One thing a body reads. `Debug`, `Clone`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`
 * `Machine { module: String, name: String }`: a standard member past render reach that reads the machine, such as `file.read` or `system.env`.
 * `Extension(String)`: an application extension, `module.name`, registered past render reach or not registered.
 * `Input`: a loader's input.
+* `Cached(String)`: a `cached` function the body calls, by id. What the function reads is read too.
+* `Display` names the read for a message: ``the session key `user` ``, `the clock`, ``the query key `q` ``, ``the cached function `<id>` ``.
+
+### `named`
+
+* `pub fn named(reads: &[Read]) -> String`: each read's `Display`, joined with `, `.
 
 ### `Call`
 
@@ -354,6 +369,7 @@ The request parts a memoized body's key carries. `Debug`, `Clone`, `PartialEq`, 
 * `pub fn reads_request(&self) -> bool`: `parts` is not empty.
 * `pub fn anonymous(&self) -> bool`: the body reads the identity or calls a bearer service.
 * `pub fn for_anonymous(self) -> Self`: the same key, for an anonymous request only.
+* `pub fn for_any_identity(self) -> Self`: the same key for every request, for a memo whose key carries the subject itself.
 * `pub fn of(&self, ctx: &RequestCtx) -> Option<String>`: `|anon` for an anonymous-only key, then each part's value in `ctx`. `None` for an anonymous-only key and a request with an identity.
   * Each value is length-prefixed, so two different values never write the same text. An absent query key or parameter differs from an empty one.
   * `QueryAll`, `ParamsAll` and the address's params and query are written sorted by name.
@@ -378,6 +394,7 @@ A request part a memo key carries the value of. `Debug`, `Clone`, `PartialEq`, `
 `Debug`, `Clone`, `PartialEq`, `Eq`, `std::error::Error`. `#[non_exhaustive]`.
 
 * `Plan(PlanError)`: the plan file did not read. `Display` is the inner error's.
+* `Uncacheable { function: String, reads: String }`: the `cached` function `function`, its id, reads what no memo key can carry, `reads` naming each.
 * `Image(String, String)`: a generated image's pattern the matcher refused, with the reason.
 * `Claimed(String)`: a source or a route pattern claimed by the plan file and by Rust without an override.
 * `ActionClaimed(String)`: an action lowered by the file and bound in Rust without an override.

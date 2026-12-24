@@ -1128,6 +1128,9 @@ impl HostBuilder {
     ));
     let warmed_count = warm.len();
     app = app.loads(warm.clone());
+    if let (Some(ttl), Some(section)) = (config.cache_ttl()?, &config.cache) {
+      app = app.function_memo(Arc::new(snapfire_fsr_runtime::FibreCallMemo::bounded(section.capacity, ttl)));
+    }
     let renders = Arc::new(WarmRenders::new(
       prerendered
         .as_ref()

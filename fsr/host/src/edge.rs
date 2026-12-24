@@ -301,6 +301,7 @@ impl Host {
     ctx.csrf = incoming.csrf;
     ctx.services = services;
     ctx.natives = snapfire_fsr_runtime::NativeHandle::new(t.app.natives.clone());
+    ctx.memo = t.app.memo.clone();
     if let Ok(after) = crate::after::AFTER.try_with(Clone::clone) {
       ctx.after = after;
     }
