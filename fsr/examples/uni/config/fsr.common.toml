@@ -2,7 +2,7 @@
 dir = "."
 
 [server]
-listen = "127.0.0.1:8180"
+listen = "127.0.0.1:32180"
 
 [document]
 title = "Uni desk"

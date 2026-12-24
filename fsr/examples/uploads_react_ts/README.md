@@ -22,7 +22,7 @@ fsr build app
 fsr serve app
 ```
 
-Then open `http://127.0.0.1:8108`.
+Then open `http://127.0.0.1:32108`.
 
 ## What arrives
 

@@ -2,7 +2,7 @@
 dir = "."
 
 [server]
-listen = "127.0.0.1:8080"
+listen = "127.0.0.1:32080"
 
 [document]
 title = "SnapFire FSR"

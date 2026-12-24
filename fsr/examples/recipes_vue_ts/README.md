@@ -12,7 +12,7 @@ What it shows is a second framework fitting the seam. The pages are TypeScript t
 fsr dev app
 ```
 
-`fsr serve app` serves what is already built; `fsr test app` runs the suite. The box is on <http://127.0.0.1:8160/>.
+`fsr serve app` serves what is already built; `fsr test app` runs the suite. The box is on <http://127.0.0.1:32160/>.
 
 ## How it is put together
 

@@ -9,7 +9,7 @@ fsr build gallery_react_ts/app
 cargo run -p gallery_react_ts
 ```
 
-Then open http://127.0.0.1:8200/. The images and fonts are served from `http://localhost:8200/`, which is the same process under its other name: the configuration names it as the base for both, so the markup carries absolute URLs to a second origin the way it would with a CDN in front; the browser fetches the fonts across origins the way it would there too.
+Then open http://127.0.0.1:32200/. The images and fonts are served from `http://localhost:32200/`, which is the same process under its other name: the configuration names it as the base for both, so the markup carries absolute URLs to a second origin the way it would with a CDN in front; the browser fetches the fonts across origins the way it would there too.
 
 ## What is on show
 
@@ -31,4 +31,4 @@ Then open http://127.0.0.1:8200/. The images and fonts are served from `http://l
 
 ## Checking it
 
-`cargo test -p gallery_react_ts` renders both pages in-process and asserts the markup for each row above. In a browser, open the wall with the network panel: the four photos come as AVIF at the column's width from `localhost:8200`, the lead was requested by the preload, Fraunces arrives from the same origin with `unicode-range` splitting the subsets and the captions use the face the stylesheet declared. Click a photo for the zoom and its close icon, which only the browser's build knew about.
+`cargo test -p gallery_react_ts` renders both pages in-process and asserts the markup for each row above. In a browser, open the wall with the network panel: the four photos come as AVIF at the column's width from `localhost:32200`, the lead was requested by the preload, Fraunces arrives from the same origin with `unicode-range` splitting the subsets and the captions use the face the stylesheet declared. Click a photo for the zoom and its close icon, which only the browser's build knew about.

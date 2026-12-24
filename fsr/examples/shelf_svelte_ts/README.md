@@ -12,7 +12,7 @@ The pages are TypeScript templates the build lowers and the host renders, as in 
 fsr dev app
 ```
 
-`fsr serve app` serves what is already built; `fsr test app` runs the suite. The shelf is on <http://127.0.0.1:8165/>.
+`fsr serve app` serves what is already built; `fsr test app` runs the suite. The shelf is on <http://127.0.0.1:32165/>.
 
 Svelte itself is vendored as published, `fsr add --published app svelte@5.57.2`, so `app/vendor/svelte/` holds the package's own tree and the import map names each subpath. `snapfirec-svelte` compiles with that version's compiler, which `fsr` fetches into `app/.fsr/compilers/` and never ships.
 

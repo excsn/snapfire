@@ -2,7 +2,7 @@
 dir = "app"
 
 [server]
-listen = "127.0.0.1:8103"
+listen = "127.0.0.1:32103"
 
 [site]
 name = "status"

@@ -2,7 +2,7 @@
 dir = "app"
 
 [server]
-listen = "127.0.0.1:8108"
+listen = "127.0.0.1:32108"
 max_body = 4194304
 max_upload = 1048576
 

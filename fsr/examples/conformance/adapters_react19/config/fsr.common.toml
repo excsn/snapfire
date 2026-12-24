@@ -1,5 +1,5 @@
 [server]
-listen = "127.0.0.1:8220"
+listen = "127.0.0.1:32220"
 
 [document]
 title = "adapters on React 19"

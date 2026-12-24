@@ -1,5 +1,5 @@
 [server]
-listen = "127.0.0.1:8230"
+listen = "127.0.0.1:32230"
 
 [document]
 title = "lowering"

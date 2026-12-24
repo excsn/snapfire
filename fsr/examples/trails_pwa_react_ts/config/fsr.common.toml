@@ -2,7 +2,7 @@
 dir = "app"
 
 [server]
-listen = "127.0.0.1:8205"
+listen = "127.0.0.1:32205"
 
 [document]
 title = "Trails"

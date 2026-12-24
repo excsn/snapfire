@@ -11,7 +11,7 @@ fsr build wave_react_ts/app
 cargo run -p wave_react_ts
 ```
 
-Open `http://127.0.0.1:8140/` in two windows, name yourself in each, open the same wave in both and start typing in one. The other window shows who is typing. Tick Show what I type in the composer's ⋯ menu and it shows the words as well.
+Open `http://127.0.0.1:32140/` in two windows, name yourself in each, open the same wave in both and start typing in one. The other window shows who is typing. Tick Show what I type in the composer's ⋯ menu and it shows the words as well.
 
 ## One owner of the state
 

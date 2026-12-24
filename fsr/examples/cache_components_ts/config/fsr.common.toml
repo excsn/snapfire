@@ -2,7 +2,7 @@
 dir = "app"
 
 [server]
-listen = "127.0.0.1:8260"
+listen = "127.0.0.1:32260"
 
 [document]
 title = "Cache components"

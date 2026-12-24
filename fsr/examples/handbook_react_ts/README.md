@@ -8,7 +8,7 @@ It exists to prove that a different deployment is a different build of the same 
 
 ```sh
 fsr build app                           # contents/ writes the chapter list, the app builds, then generate/ writes site/
-cd site && python3 -m http.server 8110
+cd site && python3 -m http.server 32110
 ```
 
 `site/` is the whole thing: a document and a payload per route, plus every static root the configuration names copied in, so the client bundle, the vendored React and the stylesheet sit where the documents ask for them. It is written beside the app rather than under it, since one of those roots is `app/dist` itself.

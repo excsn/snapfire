@@ -3,7 +3,7 @@
 dir = "app"
 
 [server]
-listen = "127.0.0.1:8250"
+listen = "127.0.0.1:32250"
 
 [document]
 title = "Ticker"

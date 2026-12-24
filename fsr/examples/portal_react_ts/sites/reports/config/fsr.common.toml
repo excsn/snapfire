@@ -2,7 +2,7 @@
 dir = "app"
 
 [server]
-listen = "127.0.0.1:8104"
+listen = "127.0.0.1:32104"
 
 [site]
 name = "reports"
@@ -11,7 +11,7 @@ shell = "../../app/generated/shell.json"
 
 [document]
 # The portal's origin: a crawler reaches these pages through it.
-origin = "http://127.0.0.1:8100"
+origin = "http://127.0.0.1:32100"
 title = "Reports"
 
 # Served under the prefix, /reports/sitemap.xml, when the site runs alone.

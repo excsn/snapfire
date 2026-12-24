@@ -25,7 +25,7 @@ fsr build ticker_desktop_ts/app
 cargo run -p ticker_desktop_ts
 ```
 
-Open `http://127.0.0.1:8250`. The list grows by a word a second, the line above it counts them and the `clock` line changes every five seconds. Start over sends a row to the backend, which starts the count again for every open page. The panel at the bottom says the backend is counting, then says how many words it had pushed. About this page goes to a second page without loading a new document and the panel fills in again there.
+Open `http://127.0.0.1:32250`. The list grows by a word a second, the line above it counts them and the `clock` line changes every five seconds. Start over sends a row to the backend, which starts the count again for every open page. The panel at the bottom says the backend is counting, then says how many words it had pushed. About this page goes to a second page without loading a new document and the panel fills in again there.
 
 ## Run it in the desktop window
 

@@ -20,6 +20,6 @@ async fn main() -> std::io::Result<()> {
   let host = Arc::new(Host::from(env!("CARGO_MANIFEST_DIR")).and_then(|builder| builder.traces(traces).build()).map_err(std::io::Error::other)?);
   print!("{}", host.report());
   let listen = host.listen().to_owned();
-  println!("gallery on http://{listen}/; its images and fonts are served from http://localhost:8200/, the same process under the other name");
+  println!("gallery on http://{listen}/; its images and fonts are served from http://localhost:32200/, the same process under the other name");
   host.serve(&listen).await
 }

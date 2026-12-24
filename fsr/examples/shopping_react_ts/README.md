@@ -24,7 +24,7 @@ fsr types app
 fsr dev app
 ```
 
-Then open <http://127.0.0.1:8080>. Boot prints the routes, the sources, the actions, the modules rendered on the server, the services and what the host inferred.
+Then open <http://127.0.0.1:32080>. Boot prints the routes, the sources, the actions, the modules rendered on the server, the services and what the host inferred.
 
 Step 2 is the browser build of the client library, which git does not carry. Step 3 is best effort: skip it and the app still runs, the editor just types every import as `any`. There is no `npm install`, because `app/vendor/` holds the runtime modules and is committed.
 
@@ -41,9 +41,9 @@ cargo run                       # the server
 
 | Port | What |
 | --- | --- |
-| 8080 | the FSR host, the only one the browser talks to |
-| 8081 | the shopping service over HTTP, described by `app/clients/shopping.openapi.json` |
-| 8082 | the inventory service over gRPC, described by `app/clients/inventory.proto` |
+| 32080 | the FSR host, the only one the browser talks to |
+| 32081 | the shopping service over HTTP, described by `app/clients/shopping.openapi.json` |
+| 32082 | the inventory service over gRPC, described by `app/clients/inventory.proto` |
 
 The shopping document says how long its answers hold: `listProducts` and `getProduct` carry `x-sf-cache`, shared for thirty seconds under the `catalog` tag, the list with a two-minute stale window and `placeOrder` carries `x-sf-writes: ["catalog"]`, so an order drops both. `[cache.data]` in `config/fsr.common.toml` turns that on and the report lists it under `cached`. The inventory over gRPC says the same in its `.proto`: `getStock` carries `option (snapfire.fsr.cache)`, shared for thirty seconds under the `catalog` tag, so an order drops it with the rest.
 

@@ -9,7 +9,7 @@ fsr build chat_react_ts/app
 cargo run -p chat_react_ts
 ```
 
-Then open `http://127.0.0.1:8130/` in two windows, name yourself in each, open the same room in both and say something in one.
+Then open `http://127.0.0.1:32130/` in two windows, name yourself in each, open the same room in both and say something in one.
 
 ## How it works
 

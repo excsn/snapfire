@@ -3,10 +3,10 @@ dir = "app"
 name = "portal"
 
 [server]
-listen = "127.0.0.1:8100"
+listen = "127.0.0.1:32100"
 
 [document]
-origin = "http://127.0.0.1:8100"
+origin = "http://127.0.0.1:32100"
 title = "Acme portal"
 
 [crawl]
@@ -29,7 +29,7 @@ version = "7.0.2"
 [sites]
 poll = "5s"
 root = "deploy/sites"
-store = "http://127.0.0.1:8199"
+store = "http://127.0.0.1:32199"
 
 [sites.billing]
 artifact = "billing@1.0.0"

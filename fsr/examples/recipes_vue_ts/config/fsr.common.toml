@@ -2,7 +2,7 @@
 dir = "app"
 
 [server]
-listen = "127.0.0.1:8160"
+listen = "127.0.0.1:32160"
 
 [document]
 title = "The Sunday Box"

@@ -16,9 +16,9 @@ async fn main() -> std::io::Result<()> {
     eprintln!("logging disabled: {why}");
   }
 
-  let backend_addr = ("127.0.0.1", 8081);
-  let inventory_addr: std::net::SocketAddr = "127.0.0.1:8082".parse().unwrap();
-  let fsr_addr = ("127.0.0.1", 8080);
+  let backend_addr = ("127.0.0.1", 32081);
+  let inventory_addr: std::net::SocketAddr = "127.0.0.1:32082".parse().unwrap();
+  let fsr_addr = ("127.0.0.1", 32080);
 
   let catalog = backend::Catalog::seed();
   let host = Host::from(env!("CARGO_MANIFEST_DIR"))

@@ -2,7 +2,7 @@
 dir = "app"
 
 [server]
-listen = "127.0.0.1:8200"
+listen = "127.0.0.1:32200"
 
 [document]
 title = "Four evenings"
@@ -16,13 +16,13 @@ version = "7.0.2"
 
 [images]
 widths = [480, 960, 1440]
-base = "http://localhost:8200"
+base = "http://localhost:32200"
 
 [images.sources.picsum]
 template = "https://picsum.photos/id/{src}/{width}/{width}"
 
 [fonts]
-base = "http://localhost:8200"
+base = "http://localhost:32200"
 
 [fonts.display]
 family = "Fraunces"

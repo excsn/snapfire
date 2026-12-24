@@ -2,7 +2,7 @@
 dir = "app"
 
 [server]
-listen = "127.0.0.1:8102"
+listen = "127.0.0.1:32102"
 prerender = "dist/prerender"
 
 [site]

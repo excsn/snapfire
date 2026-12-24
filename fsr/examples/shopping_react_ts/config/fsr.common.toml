@@ -1,9 +1,9 @@
 [server]
-listen = "127.0.0.1:8080"
+listen = "127.0.0.1:32080"
 prerender = "dist/prerender"
 
 [document]
-origin = "http://127.0.0.1:8080"
+origin = "http://127.0.0.1:32080"
 title = "Shopping"
 
 [fonts.sans]
@@ -21,10 +21,10 @@ ttl = "1m"
 capacity = 500
 
 [clients.shopping]
-base_url = "http://127.0.0.1:8081"
+base_url = "http://127.0.0.1:32081"
 
 [clients.inventory]
-base_url = "http://127.0.0.1:8082"
+base_url = "http://127.0.0.1:32082"
 
 [typecheck]
 version = "7.0.2"

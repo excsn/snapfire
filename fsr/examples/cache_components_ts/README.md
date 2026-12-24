@@ -17,7 +17,7 @@ fsr build cache_components_ts/app
 cargo run -p cache_components_ts
 ```
 
-Open `http://127.0.0.1:8260/`. In production set `RELEASE_ENV=production` and a `C5_SESSION__KEY`, then run `cargo run --release -p cache_components_ts`.
+Open `http://127.0.0.1:32260/`. In production set `RELEASE_ENV=production` and a `C5_SESSION__KEY`, then run `cargo run --release -p cache_components_ts`.
 
 | Variable | Default | What it does |
 | --- | --- | --- |

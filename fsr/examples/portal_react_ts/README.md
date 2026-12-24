@@ -60,7 +60,7 @@ Publish status to the store and serve the store:
 
 ```sh
 fsr sites pack sites/status --version 1.0.0 --out deploy/store/status-1.0.0.tar.gz
-python3 -m http.server 8199 --bind 127.0.0.1 --directory deploy/store
+python3 -m http.server 32199 --bind 127.0.0.1 --directory deploy/store
 ```
 
 Any server that answers `GET /<name>-<version>.tar.gz` is a store: nginx over the directory, a bucket, an Artifactory generic repository. `FSR_SITES_STORE_HEADER="Authorization: Bearer <token>"` adds a header to every fetch.
@@ -71,7 +71,7 @@ Then run the portal:
 cargo run -p portal_react_ts
 ```
 
-The first boot logs `fetched status@1.0.0 from http://127.0.0.1:8199` and the report lists the four artifacts under `sites`. Open `http://127.0.0.1:8100/`, sign in as `alice` / `wonder` and follow Billing, Blog, Status and Reports. `GET /__fsr/sites` shows billing and status at `1.0.0` and blog and reports at `path`. Status is now in the cache, so pin it the same way and `fsr doctor .` reports nothing:
+The first boot logs `fetched status@1.0.0 from http://127.0.0.1:32199` and the report lists the four artifacts under `sites`. Open `http://127.0.0.1:32100/`, sign in as `alice` / `wonder` and follow Billing, Blog, Status and Reports. `GET /__fsr/sites` shows billing and status at `1.0.0` and blog and reports at `path`. Status is now in the cache, so pin it the same way and `fsr doctor .` reports nothing:
 
 ```sh
 fsr sites pin . status --layer local
@@ -79,7 +79,7 @@ fsr sites pin . status --layer local
 
 To ship status 1.1.0, pack it into the store and move `[sites.status] artifact` to `status@1.1.0`. The poll notices the row moved, fetches the version and swaps the tables. A request in flight finishes on the old ones.
 
-Before the swap the portal renders the candidate: every route that reads nothing of the request, billing's `probe` list from its own configuration, `/billing/overdue` as a signed-in `probe` among them, then its own `TeamsListed` check from `src/main.rs`. To see a release refused, copy `sites/billing` aside, make `listInvoices` in its `ledger.mock.json` answer `{"$fail": {"kind": "unavailable", "message": "the ledger is down"}}`, pack it as `billing-1.1.0.tar.gz` into the store and move `[sites.billing] artifact` to `billing@1.1.0`. The poll logs `reload refused by a probe: source billing:$root: unavailable the ledger is down`, `/billing` keeps answering from `1.0.0` and `fsr sites list . --host 127.0.0.1:8100` shows the instance lagging behind the table on purpose. Fix the mock, pack `1.1.1` and the next poll swaps it in. `fsr sites reload --host` reads the artifacts the booted table names again, so replacing an installed version's files in place and posting it answers the same reason as a `409`.
+Before the swap the portal renders the candidate: every route that reads nothing of the request, billing's `probe` list from its own configuration, `/billing/overdue` as a signed-in `probe` among them, then its own `TeamsListed` check from `src/main.rs`. To see a release refused, copy `sites/billing` aside, make `listInvoices` in its `ledger.mock.json` answer `{"$fail": {"kind": "unavailable", "message": "the ledger is down"}}`, pack it as `billing-1.1.0.tar.gz` into the store and move `[sites.billing] artifact` to `billing@1.1.0`. The poll logs `reload refused by a probe: source billing:$root: unavailable the ledger is down`, `/billing` keeps answering from `1.0.0` and `fsr sites list . --host 127.0.0.1:32100` shows the instance lagging behind the table on purpose. Fix the mock, pack `1.1.1` and the next poll swaps it in. `fsr sites reload --host` reads the artifacts the booted table names again, so replacing an installed version's files in place and posting it answers the same reason as a `409`.
 
 `cargo test -p portal_react_ts` does the same install and fetch in process, with the store on a free port.
 

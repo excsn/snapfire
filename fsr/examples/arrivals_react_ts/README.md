@@ -20,7 +20,7 @@ The field opens at 07:00 and the schedule runs out before 10:20, where the clock
 To watch the document stream rather than the page settle:
 
 ```sh
-curl -sN http://127.0.0.1:8120/ | cat -u
+curl -sN http://127.0.0.1:32120/ | cat -u
 ```
 
 Three chunks: the board, then the weather, then the gate changes.
@@ -44,7 +44,7 @@ Three chunks: the board, then the weather, then the gate changes.
 **Push** is everything after. A tick publishes `board` on the server, every open `/_sf/live?topics=board` stream hears it and `live()` in the browser calls `refresh()`, which re-runs the loaders and patches the page in place. No polling, no reload and no data on the stream: the topic says only that something changed and the loaders answer what. Watch it directly:
 
 ```sh
-curl -sN "http://127.0.0.1:8120/_sf/live?topics=board"
+curl -sN "http://127.0.0.1:32120/_sf/live?topics=board"
 ```
 
 The browser reconnects the stream itself, so restarting the server picks back up without touching the page.

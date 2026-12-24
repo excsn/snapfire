@@ -5,7 +5,7 @@ The mixed application: a Tera layout holding a React island, a Vue island, a Sve
 What it shows is the seam. A placement carries a module id and nothing else, so the browser dispatches each one to whatever mounter its registry entry names: React for one island, Vue for the next, no mounter at all for a region htmx drives. The server does not know which is which. Neither does the router: it replaces a segment holding a Vue component with one holding a React component and keeps the layout, because a segment is a segment.
 
 ```sh
-cargo run -p uni                      # http://127.0.0.1:8180/board
+cargo run -p uni                      # http://127.0.0.1:32180/board
 ```
 
 The browser side is built separately, as it is in every example with a Rust project:

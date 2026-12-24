@@ -16,9 +16,9 @@ async fn main() -> std::io::Result<()> {
     eprintln!("logging disabled: {why}");
   }
 
-  let fleet_addr = ("127.0.0.1", 8091);
-  let identity_addr = ("127.0.0.1", 8092);
-  let console_addr = ("127.0.0.1", 8090);
+  let fleet_addr = ("127.0.0.1", 32091);
+  let identity_addr = ("127.0.0.1", 32092);
+  let console_addr = ("127.0.0.1", 32090);
 
   let host = Host::from(env!("CARGO_MANIFEST_DIR"))
     .and_then(|builder| ops_console_react_ts::ext::register(builder.traces(traces)).build())

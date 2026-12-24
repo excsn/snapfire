@@ -12,7 +12,7 @@ fsr dev app
 
 That is all of it: no `cargo run`, no `npm install`. `fsr serve app` serves what is already built and `fsr test app` runs the suite.
 
-The programme is on <http://127.0.0.1:8150/>.
+The programme is on <http://127.0.0.1:32150/>.
 
 ## How it is put together
 

@@ -7,7 +7,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 app="$here/dist/macos/Ticker.app"
 binary="$app/Contents/MacOS/ticker_desktop_ts"
 token="exercise-$$"
-port=8250
+port=32250
 
 if [ ! -x "$binary" ]; then
   echo "no packaged app at $app: run \`fsr package app\` in $here first" >&2

@@ -2,7 +2,7 @@
 dir = "app"
 
 [server]
-listen = "127.0.0.1:8240"
+listen = "127.0.0.1:32240"
 
 [document]
 title = "Notes"

@@ -10,7 +10,7 @@ What it shows is FSR with no framework in it at all. The pages are TypeScript te
 fsr dev app
 ```
 
-`fsr serve app` serves what is already built; `fsr test app` runs the suite. The shed is on <http://127.0.0.1:8170/>.
+`fsr serve app` serves what is already built; `fsr test app` runs the suite. The shed is on <http://127.0.0.1:32170/>.
 
 ## How it is put together
 
@@ -83,7 +83,7 @@ fsr serve dist/app
 
 ## The lab
 
-Ask for a fragment by hand: `curl 'http://127.0.0.1:8170/?category=Party&__fragment'`. The answer starts at `<section` and ends with the seed script. Ask for `?__fragment=weather`: the error boundary, alone. Ask for `?__fragment=nope`: 404 and one line saying which slot the route does not have.
+Ask for a fragment by hand: `curl 'http://127.0.0.1:32170/?category=Party&__fragment'`. The answer starts at `<section` and ends with the seed script. Ask for `?__fragment=weather`: the error boundary, alone. Ask for `?__fragment=nope`: 404 and one line saying which slot the route does not have.
 
 Open a tool, open the network panel and click "Reserve it". One POST answered 303, one GET of `/tool/3?__fragment` answered with the fragment and the count in the masthead moved without the masthead being touched.
 

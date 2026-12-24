@@ -2,11 +2,11 @@
 dir = "app"
 
 [server]
-listen = "127.0.0.1:8190"
+listen = "127.0.0.1:32190"
 prerender = "dist/prerender"
 
 [document]
-origin = "http://127.0.0.1:8190"
+origin = "http://127.0.0.1:32190"
 title = "Noticeboard"
 
 [crawl]

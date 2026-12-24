@@ -29,7 +29,7 @@ fsr build app
 fsr serve app --desktop
 ```
 
-Without `--desktop` the same page serves at `http://127.0.0.1:8240`. The notes still read and each button says it runs only in an `fsr --desktop` window.
+Without `--desktop` the same page serves at `http://127.0.0.1:32240`. The notes still read and each button says it runs only in an `fsr --desktop` window.
 
 ## Opening a note
 

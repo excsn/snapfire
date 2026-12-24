@@ -9,7 +9,7 @@ fsr build trails_pwa_react_ts/app
 cargo run -p trails_pwa_react_ts
 ```
 
-Then open http://127.0.0.1:8205/. Development links the manifest and registers no worker, so a rebuild is never hidden behind a cache. To see the worker, run the production shape:
+Then open http://127.0.0.1:32205/. Development links the manifest and registers no worker, so a rebuild is never hidden behind a cache. To see the worker, run the production shape:
 
 ```sh
 fsr bundle app --out /tmp/trails

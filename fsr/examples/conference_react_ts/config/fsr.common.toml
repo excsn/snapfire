@@ -2,7 +2,7 @@
 dir = "app"
 
 [server]
-listen = "127.0.0.1:8150"
+listen = "127.0.0.1:32150"
 
 [document]
 title = "Conference"

@@ -118,35 +118,35 @@ cd shopping_react_ts && fsr dev app
 
 ## Ports
 
-The storefront and the tera application both take 8080, so run one at a time or override with `--listen`.
+The storefront and the tera application both take 32080, so run one at a time or override with `--listen`.
 
 | Port | Application |
 | --- | --- |
-| 8080 | `shopping_react_ts` and `advanced_tera_app` |
-| 8081, 8082 | the storefront's own HTTP and gRPC backends, in the same binary |
-| 8090 to 8092 | `ops_console_react_ts` and its backends |
-| 8100 | `portal_react_ts` |
-| 8101 | `billing_site_react_ts` running alone |
-| 8102 | `blog_site_react_ts` running alone, which has no binary of its own |
-| 8103 | the status site running alone, which has no binary of its own |
-| 8104 | `reports_site_react_ts` running alone |
-| 8108 | `uploads_react_ts`, which has no binary of its own |
-| 8110 | `handbook_react_ts`, only under `fsr dev`. The built site is plain files |
-| 8120 | `arrivals_react_ts` |
-| 8130 | `chat_react_ts` |
-| 8140 | `wave_react_ts` |
-| 8150 | `conference_react_ts`, which has no binary of its own |
-| 8160 | `recipes_vue_ts`, which has no binary of its own |
-| 8165 | `shelf_svelte_ts`, which has no binary of its own |
-| 8170 | `toolshed_web_ts`, which has no binary of its own |
-| 8180 | `uni` |
-| 8190 | `noticeboard_tera`, which has no binary of its own |
-| 8199 | the portal's site store, a file server over `portal_react_ts/deploy/store` |
-| 8205 | `trails_pwa_react_ts` |
-| 8250 | `ticker_desktop_ts` |
-| 8210 | `conformance/adapters_react18` |
-| 8220 | `conformance/adapters_react19` |
-| 8230 | `conformance/lowering` |
+| 32080 | `shopping_react_ts` and `advanced_tera_app` |
+| 32081, 32082 | the storefront's own HTTP and gRPC backends, in the same binary |
+| 32090 to 32092 | `ops_console_react_ts` and its backends |
+| 32100 | `portal_react_ts` |
+| 32101 | `billing_site_react_ts` running alone |
+| 32102 | `blog_site_react_ts` running alone, which has no binary of its own |
+| 32103 | the status site running alone, which has no binary of its own |
+| 32104 | `reports_site_react_ts` running alone |
+| 32108 | `uploads_react_ts`, which has no binary of its own |
+| 32110 | `handbook_react_ts`, only under `fsr dev`. The built site is plain files |
+| 32120 | `arrivals_react_ts` |
+| 32130 | `chat_react_ts` |
+| 32140 | `wave_react_ts` |
+| 32150 | `conference_react_ts`, which has no binary of its own |
+| 32160 | `recipes_vue_ts`, which has no binary of its own |
+| 32165 | `shelf_svelte_ts`, which has no binary of its own |
+| 32170 | `toolshed_web_ts`, which has no binary of its own |
+| 32180 | `uni` |
+| 32190 | `noticeboard_tera`, which has no binary of its own |
+| 32199 | the portal's site store, a file server over `portal_react_ts/deploy/store` |
+| 32205 | `trails_pwa_react_ts` |
+| 32250 | `ticker_desktop_ts` |
+| 32210 | `conformance/adapters_react18` |
+| 32220 | `conformance/adapters_react19` |
+| 32230 | `conformance/lowering` |
 
 ## The portal and its sites
 

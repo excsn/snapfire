@@ -1,5 +1,5 @@
 [server]
-listen = "127.0.0.1:8090"
+listen = "127.0.0.1:32090"
 
 [document]
 title = { key = "document.title", default = "Ops console" }
@@ -29,11 +29,11 @@ client = "identity"
 login = "/login"
 
 [clients.fleet]
-base_url = "http://127.0.0.1:8091"
+base_url = "http://127.0.0.1:32091"
 bearer = true
 
 [clients.identity]
-base_url = "http://127.0.0.1:8092"
+base_url = "http://127.0.0.1:32092"
 
 [typecheck]
 version = "7.0.2"

@@ -10,7 +10,7 @@ use snapfire_fsr_host::Host;
 use snapfire_fsr_sites::{pack, ArchiveStore, Cache, HttpStore};
 
 /// Serves `dir` over HTTP on a free port, the store the configuration's
-/// `http://127.0.0.1:8199` stands for in the README.
+/// `http://127.0.0.1:32199` stands for in the README.
 fn serve(dir: PathBuf) -> String {
   let listener = TcpListener::bind("127.0.0.1:0").unwrap();
   let base = format!("http://{}", listener.local_addr().unwrap());
@@ -341,10 +341,10 @@ async fn the_sitemap_lists_what_an_anonymous_visitor_reaches_across_the_sites() 
   let get = |host: Arc<Host>, path: &'static str| async move { body_of(host.handle(Request::get(path).body(Bytes::new()).unwrap()).await).await };
 
   let robots = get(portal.clone(), "/robots.txt").await;
-  assert!(robots.contains("Disallow: /auth/") && robots.contains("Sitemap: http://127.0.0.1:8100/sitemap.xml"), "{robots}");
+  assert!(robots.contains("Disallow: /auth/") && robots.contains("Sitemap: http://127.0.0.1:32100/sitemap.xml"), "{robots}");
 
   let own = get(portal.clone(), "/sitemap.xml").await;
-  for listed in ["8100/</loc>", "8100/login</loc>", "8100/billing/</loc>", "8100/blog/</loc>", "8100/blog/post/why-a-plan-file</loc>", "8100/status/</loc>", "8100/reports/</loc>", "8100/reports/1</loc>", "8100/reports/3</loc>"] {
+  for listed in ["32100/</loc>", "32100/login</loc>", "32100/billing/</loc>", "32100/blog/</loc>", "32100/blog/post/why-a-plan-file</loc>", "32100/status/</loc>", "32100/reports/</loc>", "32100/reports/1</loc>", "32100/reports/3</loc>"] {
     assert!(own.contains(listed), "{listed}: {own}");
   }
   assert!(!own.contains("/account"), "the portal's middleware turns a signed-out visitor away: {own}");
@@ -364,7 +364,7 @@ async fn a_card_image_is_drawn_for_the_shell_and_each_site_and_named_in_its_page
     ("/reports/1", "/reports/1/opengraph-image.png"),
   ] {
     let html = body_of(get(page, "text/html").await).await;
-    assert!(html.contains(&format!("<meta property=\"og:image\" content=\"http://127.0.0.1:8100{image}?v=")), "{page} names its image: {html}");
+    assert!(html.contains(&format!("<meta property=\"og:image\" content=\"http://127.0.0.1:32100{image}?v=")), "{page} names its image: {html}");
     assert!(html.contains("<meta property=\"og:image:width\" content=\"1200\">"), "{page}: {html}");
     let response = get(image, "image/avif,image/webp,*/*").await;
     assert_eq!(response.status(), StatusCode::OK, "{image}");
@@ -378,14 +378,14 @@ async fn a_card_image_is_drawn_for_the_shell_and_each_site_and_named_in_its_page
 
   for page in ["/blog/", "/blog/tags"] {
     let html = body_of(get(page, "text/html").await).await;
-    assert!(html.contains(&format!("<meta property=\"og:image\" content=\"http://127.0.0.1:8100{}/opengraph-image.png?v=", page.trim_end_matches('/'))), "the blog's root image covers {page}, the post's nearer one stays its own: {html}");
+    assert!(html.contains(&format!("<meta property=\"og:image\" content=\"http://127.0.0.1:32100{}/opengraph-image.png?v=", page.trim_end_matches('/'))), "the blog's root image covers {page}, the post's nearer one stays its own: {html}");
     let image = get(Box::leak(format!("{}/opengraph-image.png", page.trim_end_matches('/')).into_boxed_str()), "*/*").await;
     assert_eq!(image.status(), StatusCode::OK, "{page}: drawn from the image's own loader");
   }
 
   let html = body_of(get("/reports/1", "text/html").await).await;
   for id in ["total", "rows"] {
-    assert!(html.contains(&format!("<meta name=\"twitter:image\" content=\"http://127.0.0.1:8100/reports/1/twitter-image/{id}?v=")), "each listed image named: {html}");
+    assert!(html.contains(&format!("<meta name=\"twitter:image\" content=\"http://127.0.0.1:32100/reports/1/twitter-image/{id}?v=")), "each listed image named: {html}");
   }
   let rows = get("/reports/1/twitter-image/rows", "*/*").await;
   assert_eq!(rows.status(), StatusCode::OK);
