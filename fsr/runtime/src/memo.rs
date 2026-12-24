@@ -4,7 +4,7 @@
 //! request with none calls the function every time.
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use snapfire_fsr_core::Value;
 
@@ -16,11 +16,23 @@ use crate::RequestCtx;
 pub struct CachedCall {
   pub value: Value,
   pub taints: Vec<(String, String)>,
+  /// When a policy with a `stale` window stops answering it fresh; `None` answers it fresh until it is gone.
+  pub fresh_until: Option<Instant>,
 }
 
 impl CachedCall {
   pub fn new(value: Value, taints: Vec<(String, String)>) -> Self {
-    Self { value, taints }
+    Self { value, taints, fresh_until: None }
+  }
+
+  pub fn fresh_until(mut self, at: Instant) -> Self {
+    self.fresh_until = Some(at);
+    self
+  }
+
+  /// Past its `ttl` and inside its `stale` window: served, with a refresh run behind it.
+  pub fn is_stale(&self) -> bool {
+    self.fresh_until.is_some_and(|at| Instant::now() >= at)
   }
 }
 
@@ -29,6 +41,10 @@ pub trait CallMemo: Send + Sync {
   fn get(&self, key: &str) -> Option<CachedCall>;
   /// Kept for `ttl` or the memo's own lifetime, whichever is shorter.
   fn put(&self, key: String, call: CachedCall, ttl: Duration);
+  /// Answered fresh for `ttl` or the memo's own lifetime, whichever is shorter, then answered stale for `stale` more.
+  fn put_stale(&self, key: String, call: CachedCall, ttl: Duration, stale: Duration) {
+    self.put(key, call.fresh_until(Instant::now() + ttl), ttl + stale);
+  }
   /// Drops every entry.
   fn clear(&self);
 }
@@ -36,15 +52,35 @@ pub trait CallMemo: Send + Sync {
 /// The key one call of `function`, its id spelled `path#function@fingerprint`, is kept under for `ctx`, with how long it is kept. `None` when this call is not kept: a function the keyer does not know or a request its policy does not share an answer with.
 pub trait FunctionKeyer: Send + Sync {
   fn key(&self, function: &str, args: &[Value], ctx: &RequestCtx) -> Option<(String, Duration)>;
+
+  /// How long past its `ttl` an answer of `function` is still served while a refresh runs behind it. `None` serves none.
+  fn stale(&self, function: &str) -> Option<Duration> {
+    let _ = function;
+    None
+  }
+}
+
+struct Bound {
+  keyer: Arc<dyn FunctionKeyer>,
+  store: Arc<dyn CallMemo>,
+  refresher: crate::refresh::Refresher,
 }
 
 /// The function memo a request reads. Unbound, every call runs. A clone shares the store.
 #[derive(Clone, Default)]
-pub struct FunctionMemo(Option<Arc<(Arc<dyn FunctionKeyer>, Arc<dyn CallMemo>)>>);
+pub struct FunctionMemo(Option<Arc<Bound>>);
 
 impl FunctionMemo {
   pub fn new(keyer: Arc<dyn FunctionKeyer>, store: Arc<dyn CallMemo>) -> Self {
-    Self(Some(Arc::new((keyer, store))))
+    Self(Some(Arc::new(Bound { keyer, store, refresher: crate::refresh::Refresher::default() })))
+  }
+
+  /// Where a stale answer's refresh runs. Without one a stale answer is a miss and the call runs in place.
+  pub fn refreshing(self, refresher: crate::refresh::Refresher) -> Self {
+    match self.0 {
+      Some(bound) => Self(Some(Arc::new(Bound { keyer: bound.keyer.clone(), store: bound.store.clone(), refresher }))),
+      None => self,
+    }
   }
 
   pub fn is_bound(&self) -> bool {
@@ -52,24 +88,42 @@ impl FunctionMemo {
   }
 
   pub fn key(&self, function: &str, args: &[Value], ctx: &RequestCtx) -> Option<(String, Duration)> {
-    let (keyer, _) = &**self.0.as_ref()?;
-    keyer.key(function, args, ctx)
+    self.0.as_ref()?.keyer.key(function, args, ctx)
+  }
+
+  /// The `stale` window of `function`'s policy.
+  pub fn stale(&self, function: &str) -> Option<Duration> {
+    self.0.as_ref()?.keyer.stale(function)
   }
 
   pub fn get(&self, key: &str) -> Option<CachedCall> {
-    let (_, store) = &**self.0.as_ref()?;
-    store.get(key)
+    self.0.as_ref()?.store.get(key)
   }
 
   pub fn put(&self, key: String, call: CachedCall, ttl: Duration) {
     if let Some(bound) = &self.0 {
-      bound.1.put(key, call, ttl);
+      bound.store.put(key, call, ttl);
+    }
+  }
+
+  /// `put` with a `stale` window after `ttl`.
+  pub fn put_stale(&self, key: String, call: CachedCall, ttl: Duration, stale: Duration) {
+    if let Some(bound) = &self.0 {
+      bound.store.put_stale(key, call, ttl, stale);
+    }
+  }
+
+  /// Runs `work`, the refresh of the stale answer under `key`, in the background unless one is running already. `false` when nothing can run it, so the call runs in place.
+  pub fn refresh(&self, key: String, work: futures_util::future::BoxFuture<'static, ()>) -> bool {
+    match &self.0 {
+      Some(bound) => bound.refresher.refresh(key, work),
+      None => false,
     }
   }
 
   pub fn clear(&self) {
     if let Some(bound) = &self.0 {
-      bound.1.clear();
+      bound.store.clear();
     }
   }
 }
@@ -110,6 +164,11 @@ impl CallMemo for FibreCallMemo {
 
   fn put(&self, key: String, call: CachedCall, ttl: Duration) {
     self.cache.insert_with_ttl(key, call, 1, ttl.min(self.ttl));
+  }
+
+  fn put_stale(&self, key: String, call: CachedCall, ttl: Duration, stale: Duration) {
+    let fresh = ttl.min(self.ttl);
+    self.cache.insert_with_ttl(key, call.fresh_until(Instant::now() + fresh), 1, fresh + stale);
   }
 
   fn clear(&self) {

@@ -139,3 +139,67 @@ fn a_cached_function_reading_the_session_is_refused_at_boot_naming_the_function_
   assert!(refused.contains(ID), "{refused}");
   assert!(refused.contains("the session key `user`"), "{refused}");
 }
+
+/// A `[cache]` ttl of 5 s, whose memos judge expiry to within 50 ms.
+const SHORT_CACHE: &str = "\n[cache]\ncapacity = 100\nttl = \"5s\"\n";
+
+const COUNTED: &str = "(fn (term) (call cat recent (term term)))";
+
+/// A host whose `cat.recent` answers `v1`, `v2` and so on, one more on each call, every call after the first taking 150 ms.
+fn counting_host(plan: &str) -> (Host, Arc<std::sync::atomic::AtomicUsize>) {
+  let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+  let counter = count.clone();
+  let transport = snapfire_fsr_service::LocalTransport::new().method("cat.recent", move |_| {
+    let n = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    async move {
+      if n > 1 {
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+      }
+      Ok(Value::seq(vec![Value::str(format!("v{n}"))]))
+    }
+  });
+  let host = Host::from(app(plan, SHORT_CACHE).join("fsr.common.toml")).unwrap().services_over(Arc::new(transport)).build().unwrap_or_else(|e| panic!("{e}"));
+  (host, count)
+}
+
+fn ran(count: &std::sync::atomic::AtomicUsize) -> usize {
+  count.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Renders `/` until the page holds `text` or five seconds pass, answering the last render.
+async fn until_renders(host: &Host, text: &str) -> String {
+  let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+  loop {
+    let page = render(host, "/").await;
+    if page.contains(text) || std::time::Instant::now() >= deadline {
+      return page;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+  }
+}
+
+#[tokio::test]
+async fn under_cache_a_cached_function_past_its_ttl_inside_its_stale_window_answers_the_last_value_and_refreshes_behind_it() {
+  let (host, count) = counting_host(&plan(COUNTED, "\"socks\"", "(cache (ttl 300ms) (stale 30s) (scope shared))"));
+  assert!(render(&host, "/").await.contains("v1"));
+  tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+  let started = std::time::Instant::now();
+  let stale = render(&host, "/").await;
+  assert!(stale.contains("v1") && !stale.contains("v2"), "the stale answer was served: {stale}");
+  assert!(started.elapsed() < std::time::Duration::from_millis(150), "without waiting on the run behind it: {:?}", started.elapsed());
+  let fresh = until_renders(&host, "v2").await;
+  assert!(fresh.contains("v2"), "the refreshed answer replaced it: {fresh}");
+  assert_eq!(ran(&count), 2, "one refresh ran, however many reads saw the stale answer");
+  render(&host, "/").await;
+  assert_eq!(ran(&count), 2, "and the refreshed answer is fresh");
+}
+
+#[tokio::test]
+async fn under_cache_a_cached_function_past_its_ttl_and_its_stale_window_runs_before_it_answers() {
+  let (host, count) = counting_host(&plan(COUNTED, "\"socks\"", "(cache (ttl 200ms) (stale 200ms) (scope shared))"));
+  assert!(render(&host, "/").await.contains("v1"));
+  tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+  let page = render(&host, "/").await;
+  assert!(page.contains("v2"), "{page}");
+  assert_eq!(ran(&count), 2);
+}

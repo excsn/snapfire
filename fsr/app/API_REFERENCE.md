@@ -163,6 +163,7 @@ Rendering:
 * `pub fn cache(self, cache: Arc<dyn NodeCache>) -> Self`
 * `pub fn loads(self, loads: Arc<dyn LoadCache>) -> Self`: where a memoized load is kept. Without one nothing is memoized.
 * `pub fn function_memo(self, store: Arc<dyn CallMemo>) -> Self`: where a `cached` function's answers are kept. Without one every call runs.
+* `pub fn refresher(self, refresher: Refresher) -> Self`: where a memo entry past its `ttl` and inside its policy's `stale` window is refreshed while the stale one is served. Without one a stale entry is a miss.
   * Each plan `cached` row a body calls is keyed by what the `Expr::Memo`'s function reads, found as `BodyReach::of_function` finds it. A function whose `memo()` is `Refused` is `BindError::Uncacheable`, with or without a store.
   * A call's key is the function's id, the locale, the value of each `MemoKey` part, the subject under `Subject` scope, the arguments' canonical bytes and the generations of its tags: its policy's and those of the cached methods it calls. It is kept for its policy's `ttl`.
   * Under `Private` scope an identified call is not kept. Under `Shared` scope a function that reads the identity or calls a bearer service or a method that answers an identified call for itself is kept for anonymous calls only. `Subject` scope keys every call by its subject.

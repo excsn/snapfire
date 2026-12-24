@@ -85,6 +85,8 @@ The request pipeline of SnapFire FSR: matching, resolution, data sources, evalua
   * [`CachedCall`](#cachedcall)
   * [`FibreCallMemo`](#fibrecallmemo)
   * [`MemoryCallMemo`](#memorycallmemo)
+  * [`Refresher`](#refresher)
+  * [`Spawn`](#spawn)
 * [11. Request Context](#11-request-context)
   * [`RequestCtx`](#requestctx)
   * [`Identity`](#identity)
@@ -826,17 +828,23 @@ The host's one tag registry: a generation per cache tag, 0 until something moves
 What a request's `cached` functions read their answers from: a `FunctionKeyer` with a `CallMemo`. `Clone` shares the store. `Default` is unbound, where every call runs. `Debug`.
 
 * `pub fn new(keyer: Arc<dyn FunctionKeyer>, store: Arc<dyn CallMemo>) -> Self`
+* `pub fn refreshing(self, refresher: Refresher) -> Self`: where a stale answer's refresh runs. Without one a stale answer is a miss and the call runs in place.
 * `pub fn is_bound(&self) -> bool`
 * `pub fn key(&self, function: &str, args: &[Value], ctx: &RequestCtx) -> Option<(String, Duration)>`: the keyer's answer; `None` unbound.
+* `pub fn stale(&self, function: &str) -> Option<Duration>`: the keyer's `stale`; `None` unbound.
 * `pub fn get(&self, key: &str) -> Option<CachedCall>`
 * `pub fn put(&self, key: String, call: CachedCall, ttl: Duration)`: nothing unbound.
+* `pub fn put_stale(&self, key: String, call: CachedCall, ttl: Duration, stale: Duration)`: the store's `put_stale`; nothing unbound.
+* `pub fn refresh(&self, key: String, work: BoxFuture<'static, ()>) -> bool`: the refresher's `refresh`; `false` unbound.
 * `pub fn clear(&self)`
+* A call that reads a stale answer is answered with it while the function runs again with the same arguments for no one in particular: an anonymous session and the request's other parts. Its answer replaces the stale one. A failed refresh keeps it.
 
 ### FunctionKeyer
 
 `Send + Sync`. Composes the key one call of a `cached` function is kept under.
 
 * `fn key(&self, function: &str, args: &[Value], ctx: &RequestCtx) -> Option<(String, Duration)>`: `function` is the id spelled `path#function@fingerprint`; the answer is the key and how long the entry is kept. `None` keeps nothing for this call: a function the keyer does not know or a request its policy shares no answer with.
+* `fn stale(&self, function: &str) -> Option<Duration>`: how long past its `ttl` an answer is still served while a refresh runs. Default `None`.
 
 ### CallMemo
 
@@ -844,6 +852,7 @@ What a request's `cached` functions read their answers from: a `FunctionKeyer` w
 
 * `fn get(&self, key: &str) -> Option<CachedCall>`
 * `fn put(&self, key: String, call: CachedCall, ttl: Duration)`: kept for the shorter of `ttl` and the store's own lifetime.
+* `fn put_stale(&self, key: String, call: CachedCall, ttl: Duration, stale: Duration)`: fresh for the shorter of `ttl` and the store's own lifetime, then answered stale for `stale` more. Default: `put` of the call with `fresh_until` set, kept for `ttl + stale`.
 * `fn clear(&self)`: drops every entry.
 
 ### CachedCall
@@ -852,7 +861,10 @@ A function's answer with the server-only marks it holds, each `(string, why)`. A
 
 * `pub value: Value`
 * `pub taints: Vec<(String, String)>`
-* `pub fn new(value: Value, taints: Vec<(String, String)>) -> Self`
+* `pub fresh_until: Option<Instant>`: when a policy with a `stale` window stops answering it fresh. `None` answers it fresh until it is gone.
+* `pub fn new(value: Value, taints: Vec<(String, String)>) -> Self`: `fresh_until` is `None`.
+* `pub fn fresh_until(self, at: Instant) -> Self`
+* `pub fn is_stale(&self) -> bool`: past `fresh_until`.
 
 ### FibreCallMemo
 
@@ -860,6 +872,7 @@ A `CallMemo` over `fibre_cache`, the shards and ticks of `FibreLoadCache`.
 
 * `pub fn bounded(capacity: u64, ttl: Duration) -> Self`
 * `put` keeps an entry for the shorter of its `ttl` and the store's.
+* `put_stale` keeps it fresh for the shorter of its `ttl` and the store's, then stale for its `stale` window.
 
 ### MemoryCallMemo
 
@@ -868,6 +881,22 @@ A `HashMap` behind a `parking_lot::Mutex`. Unbounded, no expiry: for a test. `De
 * `pub fn new() -> Self`
 * `pub fn len(&self) -> usize`
 * `pub fn is_empty(&self) -> bool`
+
+### Refresher
+
+Runs the refresh of a stale memo entry on a `Spawn`, one per key at a time. `Clone` shares the keys being refreshed. `Default` is unbound, where nothing runs in the background. `Debug`.
+
+* `pub fn new(spawn: Arc<dyn Spawn>) -> Self`
+* `pub fn is_bound(&self) -> bool`
+* `pub fn refresh(&self, key: String, work: BoxFuture<'static, ()>) -> bool`: spawns `work` unless a refresh of `key` is running, in which case `work` is dropped and the answer is `true`. `false` unbound or when the `Spawn` cannot run it, so the caller does the work in place.
+* `pub fn is_refreshing(&self, key: &str) -> bool`
+* A refresh leaves the running set when it finishes or is dropped unfinished.
+
+### Spawn
+
+`Send + Sync`. Runs work in the background.
+
+* `fn spawn(&self, work: BoxFuture<'static, ()>) -> bool`: `false` when nothing can run it now.
 
 ## 11. Request Context
 

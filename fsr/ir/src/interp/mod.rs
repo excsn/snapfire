@@ -435,23 +435,10 @@ impl Interpreter {
     env.apply(lambda, args).await
   }
 
-  /// Runs a body. Session writes land in a draft committed only on success.
-  /// A guard that reads no bound variable and sits before the first statement
-  /// that could write the session runs before anything else, so a call is
-  /// never made for a request a guard would refuse.
-  pub async fn run(&self, body: &Body, ctx: &RequestCtx, input: Option<Value>) -> Result<Outcome, Fail> {
-    self.run_prepared(body, crate::compiled::Program::of(body).as_ref(), ctx, input).await
-  }
-
-  /// [`Self::run`] with `program`, [`crate::compiled::Program::of`] the body, prepared once for every request.
-  pub async fn run_prepared(&self, body: &Body, program: Option<&crate::compiled::Program>, ctx: &RequestCtx, input: Option<Value>) -> Result<Outcome, Fail> {
-    self.run_with(body, program.map_or(Prepared::No, Prepared::Compiled), ctx, input).await
-  }
-
-  /// [`Self::run`] running `body` as `prepared` has it: interpreted, prepared once or compiled into the application.
-  pub async fn run_with(&self, body: &Body, prepared: Prepared<'_>, ctx: &RequestCtx, input: Option<Value>) -> Result<Outcome, Fail> {
+  /// A run's state for `ctx`, before its first statement.
+  fn request_env(&self, ctx: &RequestCtx, input: Option<Value>) -> Env {
     let (data, identity) = ctx.session.snapshot();
-    let mut env = Env {
+    Env {
       store_keys: self.store_keys.clone(),
       ctx: ctx.clone(),
       store: ValueMap::default(),
@@ -518,7 +505,25 @@ impl Interpreter {
       consts: self.consts.clone(),
       functions: self.functions.clone(),
       held: self.held.clone(),
-    };
+    }
+  }
+
+  /// Runs a body. Session writes land in a draft committed only on success.
+  /// A guard that reads no bound variable and sits before the first statement
+  /// that could write the session runs before anything else, so a call is
+  /// never made for a request a guard would refuse.
+  pub async fn run(&self, body: &Body, ctx: &RequestCtx, input: Option<Value>) -> Result<Outcome, Fail> {
+    self.run_prepared(body, crate::compiled::Program::of(body).as_ref(), ctx, input).await
+  }
+
+  /// [`Self::run`] with `program`, [`crate::compiled::Program::of`] the body, prepared once for every request.
+  pub async fn run_prepared(&self, body: &Body, program: Option<&crate::compiled::Program>, ctx: &RequestCtx, input: Option<Value>) -> Result<Outcome, Fail> {
+    self.run_with(body, program.map_or(Prepared::No, Prepared::Compiled), ctx, input).await
+  }
+
+  /// [`Self::run`] running `body` as `prepared` has it: interpreted, prepared once or compiled into the application.
+  pub async fn run_with(&self, body: &Body, prepared: Prepared<'_>, ctx: &RequestCtx, input: Option<Value>) -> Result<Outcome, Fail> {
+    let mut env = self.request_env(ctx, input);
 
     for stmt in body {
       let mut queues = false;

@@ -953,3 +953,55 @@ fn a_function_answer_is_gone_after_the_shorter_of_its_policy_ttl_and_the_memos_a
   memo.clear();
   assert_eq!(memo.get("kept"), None);
 }
+
+#[test]
+fn a_function_answer_put_with_a_stale_window_is_fresh_for_its_ttl_then_stale_then_gone() {
+  use snapfire_fsr_runtime::{CachedCall, CallMemo, FibreCallMemo};
+  let memo = FibreCallMemo::bounded(100, Duration::from_secs(2));
+  memo.put_stale("k".to_owned(), CachedCall::new(Value::Int(1), Vec::new()), Duration::from_millis(100), Duration::from_millis(400));
+  assert!(memo.get("k").is_some_and(|call| !call.is_stale()), "fresh inside its ttl");
+  std::thread::sleep(Duration::from_millis(200));
+  assert!(memo.get("k").is_some_and(|call| call.is_stale() && call.value == Value::Int(1)), "stale past its ttl, inside its window");
+  std::thread::sleep(Duration::from_millis(500));
+  assert_eq!(memo.get("k"), None, "gone past its ttl and its window");
+}
+
+#[test]
+fn a_stale_window_starts_where_the_memos_own_lifetime_cuts_a_longer_ttl() {
+  use snapfire_fsr_runtime::{CachedCall, CallMemo, FibreCallMemo};
+  let memo = FibreCallMemo::bounded(100, Duration::from_millis(100));
+  memo.put_stale("k".to_owned(), CachedCall::new(Value::Int(1), Vec::new()), Duration::from_secs(3600), Duration::from_secs(5));
+  std::thread::sleep(Duration::from_millis(200));
+  assert!(memo.get("k").is_some_and(|call| call.is_stale()), "fresh for the memo's 100 ms, then stale");
+}
+
+#[test]
+fn a_refresher_runs_one_refresh_per_key_at_a_time_and_none_without_a_spawn() {
+  use std::sync::atomic::{AtomicUsize, Ordering};
+  use snapfire_fsr_runtime::{Refresher, Spawn};
+  struct Hold(parking_lot::Mutex<Vec<snapfire_fsr_runtime::BoxFuture<'static, ()>>>);
+  impl Spawn for Hold {
+    fn spawn(&self, work: snapfire_fsr_runtime::BoxFuture<'static, ()>) -> bool {
+      self.0.lock().push(work);
+      true
+    }
+  }
+  assert!(!Refresher::default().refresh("k".to_owned(), Box::pin(async {})), "nothing to run it on");
+  let held = Arc::new(Hold(parking_lot::Mutex::new(Vec::new())));
+  let refresher = Refresher::new(held.clone());
+  let runs = Arc::new(AtomicUsize::new(0));
+  for _ in 0..3 {
+    let runs = runs.clone();
+    assert!(refresher.refresh("k".to_owned(), Box::pin(async move {
+      runs.fetch_add(1, Ordering::SeqCst);
+    })));
+  }
+  assert!(refresher.is_refreshing("k"));
+  let work: Vec<_> = held.0.lock().drain(..).collect();
+  assert_eq!(work.len(), 1, "one refresh for three stale reads");
+  for work in work {
+    block_on(work);
+  }
+  assert_eq!(runs.load(Ordering::SeqCst), 1);
+  assert!(!refresher.is_refreshing("k"), "a finished refresh lets the next one run");
+}

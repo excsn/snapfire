@@ -246,11 +246,11 @@ impl Env {
           values.push(self.eval_sync(arg)?);
         }
         let Some((key, ttl)) = self.memo_key(id, &values) else { return self.apply_sync(f, values) };
-        if let Some(hit) = self.memo_hit(&key) {
+        if let Some(hit) = self.memo_hit(id, &key, ttl, f, &values) {
           return Ok(hit);
         }
         let value = self.apply_sync(f, values)?;
-        self.memo_keep(key, ttl, &value);
+        self.memo_keep(key, ttl, self.ctx.memo.stale(id), &value);
         Ok(value)
       }
       Expr::Builtin { name, args } => self.builtin_sync(name, args),

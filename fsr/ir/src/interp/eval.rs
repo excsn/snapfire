@@ -247,11 +247,11 @@ impl Env {
             values.push(self.eval(arg).await?);
           }
           let Some((key, ttl)) = self.memo_key(id, &values) else { return self.apply(f, values).await };
-          if let Some(hit) = self.memo_hit(&key) {
+          if let Some(hit) = self.memo_hit(id, &key, ttl, f, &values) {
             return Ok(hit);
           }
           let value = self.apply(f, values).await?;
-          self.memo_keep(key, ttl, &value);
+          self.memo_keep(key, ttl, self.ctx.memo.stale(id), &value);
           Ok(value)
         }
         Expr::Builtin { name: Builtin::Overwrite, args } if !args[1].has_call() => self.overwrite(&args[0], &args[1]),

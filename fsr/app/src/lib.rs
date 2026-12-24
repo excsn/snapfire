@@ -585,6 +585,8 @@ pub struct AppBuilder {
   loads: Option<Arc<dyn LoadCache>>,
   /// Where a `cached` function's answers are kept; none keeps nothing.
   calls: Option<Arc<dyn snapfire_fsr_runtime::CallMemo>>,
+  /// Where a stale memo entry's refresh runs; unbound runs none.
+  refresher: snapfire_fsr_runtime::Refresher,
   /// The plan's `cached` functions with their policies.
   cached: Vec<snapfire_fsr_plan::CachedFunction>,
   slot_order: Vec<String>,
@@ -669,6 +671,7 @@ impl App {
       cache: None,
       loads: None,
       calls: None,
+      refresher: snapfire_fsr_runtime::Refresher::default(),
       cached: Vec::new(),
       slot_order: Vec::new(),
       derives: Vec::new(),
@@ -1012,6 +1015,12 @@ impl AppBuilder {
   /// Where a `cached` function's answers are kept, keyed by its id, its arguments, the request parts it reads and the generations of its tags. Without one every call runs.
   pub fn function_memo(mut self, store: Arc<dyn snapfire_fsr_runtime::CallMemo>) -> Self {
     self.calls = Some(store);
+    self
+  }
+
+  /// Where a memo entry past its `ttl` and inside its policy's `stale` window is refreshed while the stale one is served. Without one a stale entry is a miss.
+  pub fn refresher(mut self, refresher: snapfire_fsr_runtime::Refresher) -> Self {
+    self.refresher = refresher;
     self
   }
 
@@ -1534,7 +1543,7 @@ impl AppBuilder {
 
     let images = Images::new(images)?;
     let memo = match self.calls {
-      Some(store) if !functions.is_empty() => snapfire_fsr_runtime::FunctionMemo::new(Arc::new(ReachFunctions { functions, tags: services.tags().clone() }), store),
+      Some(store) if !functions.is_empty() => snapfire_fsr_runtime::FunctionMemo::new(Arc::new(ReachFunctions { functions, tags: services.tags().clone() }), store).refreshing(self.refresher.clone()),
       _ => snapfire_fsr_runtime::FunctionMemo::default(),
     };
     Ok(App {
@@ -1777,6 +1786,10 @@ impl snapfire_fsr_runtime::FunctionKeyer for ReachFunctions {
     self.tags.fold(&mut key, &entry.tags);
     let hex: String = key.as_bytes().iter().map(|byte| format!("{byte:02x}")).collect();
     Some((hex, entry.policy.ttl()))
+  }
+
+  fn stale(&self, function: &str) -> Option<std::time::Duration> {
+    self.functions.get(function)?.policy.stale()
   }
 }
 

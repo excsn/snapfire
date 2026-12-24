@@ -1129,7 +1129,7 @@ impl HostBuilder {
     let warmed_count = warm.len();
     app = app.loads(warm.clone());
     if let (Some(ttl), Some(section)) = (config.cache_ttl()?, &config.cache) {
-      app = app.function_memo(Arc::new(snapfire_fsr_runtime::FibreCallMemo::bounded(section.capacity, ttl)));
+      app = app.function_memo(Arc::new(snapfire_fsr_runtime::FibreCallMemo::bounded(section.capacity, ttl))).refresher(snapfire_fsr_runtime::Refresher::new(Arc::new(TokioSpawn)));
     }
     let renders = Arc::new(WarmRenders::new(
       prerendered
@@ -1660,4 +1660,19 @@ fn unattributed(styles: Vec<String>, bundle: Option<&config::Bundle>, attributed
   let Some(bundle) = bundle else { return styles };
   let linked: std::collections::HashSet<String> = bundle.styles.iter().filter(|style| attributed.contains(*style)).map(|style| format!("{}/{style}", bundle.route)).collect();
   styles.into_iter().filter(|url| !linked.contains(url)).collect()
+}
+
+/// Spawns a stale memo entry's refresh on the tokio runtime the host serves from.
+struct TokioSpawn;
+
+impl snapfire_fsr_runtime::Spawn for TokioSpawn {
+  fn spawn(&self, work: futures_util::future::BoxFuture<'static, ()>) -> bool {
+    match tokio::runtime::Handle::try_current() {
+      Ok(handle) => {
+        handle.spawn(work);
+        true
+      }
+      Err(_) => false,
+    }
+  }
 }
