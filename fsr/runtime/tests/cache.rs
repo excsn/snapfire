@@ -925,3 +925,13 @@ fn warm_loads_answer_a_request_from_the_live_memo_behind_them_and_a_replace_empt
   load_twice(&rt);
   assert_eq!(runs.load(Ordering::Relaxed), 2);
 }
+
+#[test]
+fn a_render_entry_is_gone_soon_after_its_lifetime() {
+  let entry = CacheEntry::new(Node::raw("<p>one</p>"), Vec::new(), 0);
+  let cache = FibreCache::bounded(64, Duration::from_millis(100));
+  block_on(cache.put("page|a".to_owned(), entry.clone()));
+  assert_eq!(block_on(cache.get("page|a")), Some(entry));
+  std::thread::sleep(Duration::from_millis(300));
+  assert_eq!(block_on(cache.get("page|a")), None, "an entry put for 100 ms answers 300 ms later");
+}

@@ -185,6 +185,7 @@ fn bounded_cache(capacity: u64, ttl: Duration, shards: Option<usize>) -> FibreCa
     .capacity(capacity)
     .time_to_live(ttl)
     .timer_tick_duration(timer_tick(ttl))
+    .janitor_tick_interval(timer_tick(ttl))
     .maintenance_chance(MAINTENANCE_EVERY_INSERT)
     .eviction_listener(listener);
   if let Some(shards) = shards {
