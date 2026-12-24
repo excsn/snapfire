@@ -3,7 +3,7 @@ use std::sync::Arc;
 use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
 use snapfire_fsr_core::{Value, ValueMap};
-use snapfire_fsr_runtime::{FailureKind, Identity, ServiceCaller, ServiceError, ServiceHandle};
+use snapfire_fsr_runtime::{CachePolicy, FailureKind, Identity, ServiceCaller, ServiceError, ServiceHandle, Tags};
 
 use crate::cache::{Continuation, DataCache, DataCacheError};
 use crate::call::{Call, Credentials, NoCredentials};
@@ -18,6 +18,7 @@ pub struct Services {
   chains: IndexMap<String, Arc<Chain>>,
   default_chain: Option<Arc<Chain>>,
   data_cache: Option<DataCache>,
+  tags: Tags,
 }
 
 pub struct ServicesBuilder {
@@ -27,6 +28,7 @@ pub struct ServicesBuilder {
   default_transport: Option<Arc<dyn Transport>>,
   check_responses: bool,
   data_capacity: Option<u64>,
+  tags: Tags,
 }
 
 impl Default for ServicesBuilder {
@@ -38,6 +40,7 @@ impl Default for ServicesBuilder {
       default_transport: None,
       check_responses: true,
       data_capacity: None,
+      tags: Tags::new(),
     }
   }
 }
@@ -92,15 +95,23 @@ impl Services {
     self.data_cache.as_ref()
   }
 
-  /// Drops every cached answer under the named tags; nothing without a cache.
+  /// The registry the data cache reads its tag generations from and a `writes` method moves.
+  pub fn tags(&self) -> &Tags {
+    &self.tags
+  }
+
+  /// The policy the data cache answers a method under; `None` without a data cache or for a method it never answers.
+  pub fn cache_policy(&self, service: &str, method: &str) -> Option<&CachePolicy> {
+    self.data_cache.as_ref()?.policy(service, method)
+  }
+
+  /// Moves the named tags on, dropping every memo entry under them.
   pub fn invalidate_tags<I, S>(&self, tags: I)
   where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
   {
-    if let Some(cache) = &self.data_cache {
-      cache.invalidate_tags(tags);
-    }
+    self.tags.invalidate(tags);
   }
 }
 
@@ -141,6 +152,12 @@ impl ServicesBuilder {
     self
   }
 
+  /// The tag registry to share; one of its own otherwise.
+  pub fn tags(mut self, tags: Tags) -> Self {
+    self.tags = tags;
+    self
+  }
+
   pub fn build(self) -> Arc<Services> {
     self.try_build().expect("a contract whose cache policies validate")
   }
@@ -150,7 +167,7 @@ impl ServicesBuilder {
     let contract = Arc::new(self.contract);
     let data_cache = match self.data_capacity {
       Some(capacity) => {
-        let cache = DataCache::from_contract(&contract, capacity)?;
+        let cache = DataCache::with_tags(&contract, capacity, self.tags.clone())?;
         if cache.is_empty() {
           None
         } else {
@@ -177,6 +194,7 @@ impl ServicesBuilder {
       chains,
       default_chain,
       data_cache,
+      tags: self.tags,
     }))
   }
 }

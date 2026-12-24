@@ -113,3 +113,44 @@ async fn a_drop_of_a_shared_tag_in_one_site_reaches_another_sites_cached_answer_
   render().await.unwrap();
   assert_eq!(list_calls(), 2, "the shared tag dropped a's answer");
 }
+
+const MEMO_PLAN: &str = r#"(plan 2)
+(route / (node 0 routes/index/page.tsx#default (source index)))
+(source index lowered (module routes/page.loader.ts) (body (ret (obj (items (call cat list))))))
+"#;
+const MEMO_CONTRACT: &str = r#"{ "services": {
+  "cat": { "methods": { "list": { "params": [], "returns": { "list": "str" }, "cache": { "ttl": "5m", "scope": "shared", "tags": ["catalog"] } } } },
+  "ledger": { "methods": { "pay": { "params": [], "returns": "str", "writes": ["catalog"] } } } } }"#;
+
+#[tokio::test]
+async fn a_write_to_a_tag_makes_the_next_request_run_the_loader_that_read_under_it() {
+  use snapfire_fsr_core::{Node, Params, ValueMap};
+  let transport = Arc::new(MockTransport::new().returns("cat.list", Value::seq(vec![Value::str("socks")])).returns("ledger.pay", Value::str("paid")));
+  let services = snapfire_fsr_service::Services::builder()
+    .contract(snapfire_fsr_service::Contract::from_json(MEMO_CONTRACT).unwrap())
+    .default_transport(transport)
+    .data_cache(10)
+    .build();
+  let app = snapfire_fsr::App::from_manifest(MEMO_PLAN)
+    .unwrap()
+    .services(services)
+    .loads(Arc::new(snapfire_fsr_runtime::MemoryLoadCache::new()))
+    .evaluator(|_: &snapfire_fsr_core::ModuleId| true, Arc::new(snapfire_fsr_runtime::NullEvaluator))
+    .build()
+    .unwrap();
+  let plan = snapfire_fsr_runtime::Resolver::resolve(&app.resolver, snapfire_fsr_runtime::EntryId(0), &Params::new()).unwrap();
+  let cache = app.services.data_cache().unwrap();
+  let loader_runs = || cache.hits() + cache.misses();
+  let render = || async {
+    let mut ctx = snapfire_fsr_runtime::RequestCtx::anonymous(Params::new());
+    ctx.services = app.services.bind_anonymous();
+    snapfire_fsr_runtime::assemble(&app.runtime, &plan, &ctx, &Node::raw("")).await.unwrap();
+  };
+  render().await;
+  render().await;
+  assert_eq!(loader_runs(), 1, "the second request is answered by the load memo");
+  app.services.bind_anonymous().call("ledger", "pay", ValueMap::default()).await.unwrap();
+  render().await;
+  assert_eq!(loader_runs(), 2, "the write moved catalog, so the loader ran again");
+  assert_eq!(cache.misses(), 2, "and its call missed the data cache");
+}

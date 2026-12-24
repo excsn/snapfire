@@ -271,7 +271,9 @@ Named clients over transports, built once per process and shared as an `Arc`. No
 * `pub fn bind_with_taints(self: &Arc<Self>, identity: Option<Identity>, credentials: Arc<dyn Credentials>, taints: Taints) -> ServiceHandle`: `bind`, marking in `taints` every string `Contract::server_only` finds in an answer. A cached answer is marked too. `bind` marks into a list of its own that nothing reads.
 * `pub fn bind_anonymous(self: &Arc<Self>) -> ServiceHandle`: `bind(None, Arc::new(NoCredentials))`.
 * `pub fn data_cache(&self) -> Option<&DataCache>`: the cache, when the builder asked for one and the contract declares a cached or writing method.
-* `pub fn invalidate_tags<I, S>(&self, tags: I)` where `I: IntoIterator<Item = S>`, `S: AsRef<str>`: drops every cached answer under the tags. Does nothing without a cache.
+* `pub fn tags(&self) -> &Tags`: the `snapfire_fsr_runtime::Tags` registry the data cache reads its generations from. The builder's, else one of its own.
+* `pub fn cache_policy(&self, service: &str, method: &str) -> Option<&CachePolicy>`: the policy the data cache answers the method under. `None` without a data cache and for a method it never answers.
+* `pub fn invalidate_tags<I, S>(&self, tags: I)` where `I: IntoIterator<Item = S>`, `S: AsRef<str>`: moves each tag on in `tags()`, dropping every data cache answer and every memo entry keyed under it.
 
 A call through a bound handle runs in this order:
 
@@ -290,6 +292,7 @@ A call through a bound handle runs in this order:
 * `pub fn default_transport(self, transport: Arc<dyn Transport>) -> Self`: for every service without its own.
 * `pub fn check_responses(self, check: bool) -> Self`: turns `check_return` on or off. Default `true`. Arguments are always checked.
 * `pub fn data_cache(self, capacity: u64) -> Self`: answers every method whose contract declares `cache` from memory, at most `capacity` entries per method. The cache runs last in the chain.
+* `pub fn tags(self, tags: Tags) -> Self`: the tag registry the data cache and `Services::tags` share. Default a new one.
 * `pub fn build(self) -> Arc<Services>`: panics on a cache policy `try_build` refuses.
 * `pub fn try_build(self) -> Result<Arc<Services>, DataCacheError>`
 * With `data_cache` set and no method declaring `cache` or `writes`, no cache is installed.
@@ -394,15 +397,18 @@ Writes a request id and traces the call. `Default`.
 
 The interceptor `ServicesBuilder::data_cache` installs. `Clone` shares the caches. `Debug`, `Interceptor`.
 
-* `pub fn from_contract(contract: &Contract, capacity: u64) -> Result<Self, DataCacheError>`: one `fibre_cache` per cached method, built on first use.
+* `pub fn from_contract(contract: &Contract, capacity: u64) -> Result<Self, DataCacheError>`: one `fibre_cache` per cached method, built on first use, over a `Tags` of its own.
+* `pub fn with_tags(contract: &Contract, capacity: u64, tags: Tags) -> Result<Self, DataCacheError>`: `from_contract` reading and moving the generations in `tags`.
+* `pub fn policy(&self, service: &str, method: &str) -> Option<&CachePolicy>`: the policy a cached method is answered under.
+* `pub fn tags(&self) -> &Tags`
 * `pub fn is_empty(&self) -> bool`: no method declares `cache` and none declares `writes`.
 * `pub fn policies(&self) -> Vec<(String, Freshness)>`: `service.method` and its policy, sorted.
 * `pub fn writers(&self) -> Vec<(String, Vec<String>)>`: `service.method` and the tags it drops, sorted.
 * `pub fn hits(&self) -> u64`
 * `pub fn misses(&self) -> u64`
-* `pub fn invalidate_tags<I, S>(&self, tags: I)` where `I: IntoIterator<Item = S>`, `S: AsRef<str>`
+* `pub fn invalidate_tags<I, S>(&self, tags: I)` where `I: IntoIterator<Item = S>`, `S: AsRef<str>`: `Tags::invalidate` on its registry.
 * A key is a `CanonicalKey` of the service, the method, the subject under `Subject` scope, the current generation of each of the policy's tags and the arguments. The arguments are encoded as `Fingerprint` hashes them, so two calls share an entry exactly when their arguments fingerprint equal.
-* A successful call to a method with `writes` moves each tag's generation on, so entries under it are no longer reached.
+* A successful call to a method with `writes` moves each tag's generation on in the registry, so entries under it are no longer reached, a load memo entry keyed under it included.
 * A miss runs the caller's own call, credentials included. A `stale` refresh runs as a fresh `Call` with no identity or credentials.
 * A failed call is never stored. A failed refresh keeps the last answer.
 

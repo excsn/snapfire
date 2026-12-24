@@ -945,7 +945,7 @@ The running host: the tables a request reads and the sessions, which outlive a r
 * `sockets(&self) -> Arc<socket::Sockets>`, `ws` feature: every open socket, by topic.
 * `pipe(&self, req: Request<Bytes>) -> Result<socket::Pipe, Response<Body>>`, async, `ws` feature: opens the socket `GET /_sf/socket?topic=x` names without a WebSocket handshake. The request goes through the whole edge, so its session and the topic rule are those of a request. A refusal is the response a request would get.
 * `async fn invalidate(&self, plan_key: &str) -> usize`: drops every cached subtree under the plan `cache_key`, a lowered page's or layout's module name. Returns how many went. Zero without `[cache]`.
-* `invalidate_tags<I, S>(&self, tags: I) where I: IntoIterator<Item = S>, S: AsRef<str>`: drops every data cache answer under the named tags. Does nothing without `[cache.data]`.
+* `invalidate_tags<I, S>(&self, tags: I) where I: IntoIterator<Item = S>, S: AsRef<str>`: moves the named tags on in the services' one `Tags` registry, dropping every data cache answer and every load memo entry under them.
 * `async fn refresh_sitemap(&self) -> Result<(), HostError>`: builds the sitemap again from what the host serves now and swaps it in. Requests meanwhile get the one held. A failed build keeps it and returns `HostError::Sitemap`. `Ok(())` without `[crawl] sitemap`.
 * `async fn call_action(&self, id: &str, session: SessionCell, input: Value) -> Result<Value, ActionError>`: `call_action_in` under the default locale.
 * `async fn call_action_in(&self, id: &str, session: SessionCell, locale: Locale, input: Value) -> Result<Value, ActionError>`: runs the action with `locale` as `ctx.locale`.

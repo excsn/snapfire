@@ -1,8 +1,9 @@
 //! The data cache: a method whose contract declares `cache` is answered from
 //! memory for its `ttl`, one `fibre_cache` per distinct policy so the lifetime
-//! and the stale window are native. Tag generations are folded into the key,
-//! so a method that `writes` a tag bumps its generation and every entry under
-//! it becomes unreachable without an index. A miss runs the caller's own
+//! and the stale window are native. The generations of a method's tags, read
+//! from the host's one `Tags` registry, are folded into the key, so a method
+//! that `writes` a tag moves its generation and every entry under it becomes
+//! unreachable without an index. A miss runs the caller's own
 //! call, credentials and all; only the background refresh of a `stale` window
 //! runs anonymously, which is why `stale` needs `shared` scope. A failure is
 //! never served: a failed refresh keeps the last answer.
@@ -15,9 +16,8 @@ use std::sync::{Arc, OnceLock};
 use fibre_cache::{AsyncCache, CacheBuilder};
 use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
-use parking_lot::RwLock;
 use snapfire_fsr_core::{CanonicalKey, Value, ValueMap};
-use snapfire_fsr_runtime::{CachePolicy, CachePolicyError, CacheScope, FailureKind, ServiceError};
+use snapfire_fsr_runtime::{CachePolicy, CachePolicyError, CacheScope, FailureKind, ServiceError, Tags};
 
 use crate::call::Call;
 use crate::contract::{Contract, Freshness};
@@ -110,7 +110,7 @@ impl Continuation {
 struct Inner {
   policies: OnceLock<HashMap<String, Arc<Cached>>>,
   writers: OnceLock<HashMap<String, Vec<String>>>,
-  generations: RwLock<HashMap<String, u64>>,
+  tags: Tags,
   continuation: OnceLock<Continuation>,
   hits: AtomicU64,
   misses: AtomicU64,
@@ -125,13 +125,19 @@ pub struct DataCache {
 
 impl DataCache {
   /// One cache per distinct `(ttl, stale)` over every method whose contract
-  /// declares `cache`; every cache is bounded by `capacity` entries.
+  /// declares `cache`; every cache is bounded by `capacity` entries. The tags
+  /// are a registry of its own; `with_tags` shares one.
   pub fn from_contract(contract: &Contract, capacity: u64) -> Result<Self, DataCacheError> {
+    Self::with_tags(contract, capacity, Tags::new())
+  }
+
+  /// `from_contract` reading and moving the generations in `tags`.
+  pub fn with_tags(contract: &Contract, capacity: u64, tags: Tags) -> Result<Self, DataCacheError> {
     let cache = Self {
       inner: Arc::new(Inner {
         policies: OnceLock::new(),
         writers: OnceLock::new(),
-        generations: RwLock::new(HashMap::new()),
+        tags,
         continuation: OnceLock::new(),
         hits: AtomicU64::new(0),
         misses: AtomicU64::new(0),
@@ -213,6 +219,15 @@ impl DataCache {
     rows
   }
 
+  /// The policy a cached method is answered under; `None` for a method the cache never answers.
+  pub fn policy(&self, service: &str, method: &str) -> Option<&CachePolicy> {
+    self.inner.policies.get()?.get(&format!("{service}.{method}")).map(|cached| &cached.policy)
+  }
+
+  pub fn tags(&self) -> &Tags {
+    &self.inner.tags
+  }
+
   pub fn hits(&self) -> u64 {
     self.inner.hits.load(Ordering::Relaxed)
   }
@@ -227,10 +242,7 @@ impl DataCache {
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
   {
-    let mut generations = self.inner.generations.write();
-    for tag in tags {
-      *generations.entry(tag.as_ref().to_owned()).or_insert(0) += 1;
-    }
+    self.inner.tags.invalidate(tags);
   }
 
   fn key_for(&self, call: &Call, policy: &CachePolicy, subject: Option<&str>) -> CallKey {
@@ -240,13 +252,7 @@ impl DataCache {
       None => key.push_u64(0),
       Some(subject) => key.push_u64(1).push_str(subject),
     };
-    key.push_u64(policy.tags().len() as u64);
-    {
-      let generations = self.inner.generations.read();
-      for tag in policy.tags() {
-        key.push_str(tag).push_u64(generations.get(tag).copied().unwrap_or(0));
-      }
-    }
+    self.inner.tags.fold(&mut key, policy.tags());
     key.push_map(&call.args);
     CallKey { service: call.service.clone(), method: call.method.clone(), args: call.args.clone(), key }
   }

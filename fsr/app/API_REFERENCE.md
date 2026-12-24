@@ -151,6 +151,7 @@ Rendering:
 * `pub fn frameworks(self, frameworks: snapfire_fsr_ir::Frameworks) -> Self`: the frameworks the application vendors. `from_manifest` reads them from the plan's `frameworks`. With none set, every lowered component is written as plain markup.
 * `pub fn cache(self, cache: Arc<dyn NodeCache>) -> Self`
 * `pub fn loads(self, loads: Arc<dyn LoadCache>) -> Self`: where a `warmable` source's load is kept. Without one nothing is memoized.
+* A `warmable` source's load key is its id and locale, plus `|anon` when it reads the identity or calls a cached method whose scope is not `shared`, plus the fingerprint of the current generations of every tag its cached service calls read under, found through the module constants it reaches. A write to one of those tags is a miss.
 * `pub fn slot_order(self, slot_order: Vec<String>) -> Self`: the slot names that settle a store key two parallel slots both seed, the later winning. `[store] slot_order` in the configuration.
 
 Services, contract and the body environment:

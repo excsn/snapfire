@@ -76,6 +76,7 @@ The request pipeline of SnapFire FSR: matching, resolution, data sources, evalua
   * [`MemoryLoadCache`](#memoryloadcache)
   * [`CachePolicy`](#cachepolicy)
   * [`CacheScope`](#cachescope)
+  * [`Tags`](#tags)
 * [11. Request Context](#11-request-context)
   * [`RequestCtx`](#requestctx)
   * [`Identity`](#identity)
@@ -780,6 +781,16 @@ Who a cached answer may be served to. `Debug`, `Clone`, `Copy`, `Default`, `Part
 * `Shared`: every call reads one entry, identified or not.
 * `Subject`: one entry per identity subject.
 * `pub fn as_str(&self) -> &'static str`: `private`, `shared` or `subject`.
+
+### Tags
+
+The host's one tag registry: a generation per cache tag, 0 until something moves it. `Clone` shares the registry. `Default`, `Debug`.
+
+* `pub fn new() -> Self`
+* `pub fn generation(&self, tag: &str) -> u64`
+* `pub fn invalidate<I, S>(&self, tags: I)` where `I: IntoIterator<Item = S>`, `S: AsRef<str>`: moves each tag on by one.
+* `pub fn fold(&self, key: &mut CanonicalKey, tags: &[String])`: pushes the count of `tags`, then each tag and its current generation, in the order given.
+* A memo that folds a tag into its key stops reaching every entry under it once the tag moves. The data cache and the app's load keys fold the tags of the cached methods they read.
 
 ## 11. Request Context
 

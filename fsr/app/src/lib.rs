@@ -1107,6 +1107,16 @@ impl AppBuilder {
       .filter(|(_, body)| reads_path(body) || reads_param(body))
       .map(|(name, _)| name.clone())
       .collect();
+    let services = self.services.take().unwrap_or_else(|| Services::builder().build());
+    let load_reads: HashMap<String, LoadReads> = self
+      .lowered_sources
+      .iter()
+      .map(|(name, body)| {
+        let meta = self.lowered_metas.iter().find(|(m, _)| m == name).map(|(_, meta)| meta.body());
+        (name.clone(), LoadReads::of(body, meta, self.consts.as_deref(), &services))
+      })
+      .filter(|(_, reads)| !reads.is_empty())
+      .collect();
     let mut compiled: Vec<String> = Vec::new();
     for (name, body) in std::mem::take(&mut self.lowered_sources) {
       match self.claimed.iter().rev().find(|(claimed, _)| *claimed == name).map(|(_, o)| *o) {
@@ -1436,6 +1446,8 @@ impl AppBuilder {
       .load_keyer(Arc::new(ClassKeyer {
         fixed: warm_fixed,
         anonymous: warm_anonymous,
+        reads: load_reads,
+        tags: services.tags().clone(),
       }));
     if let Some(cache) = self.cache {
       runtime = runtime.cache(cache);
@@ -1479,7 +1491,7 @@ impl AppBuilder {
       renderable,
       warmable,
       runtime: runtime.build(),
-      services: self.services.unwrap_or_else(|| Services::builder().build()),
+      services,
       natives: Arc::new(self.natives),
       actions: self.actions,
       islands: self.islands,
@@ -1590,26 +1602,98 @@ fn reads_param(body: &snapfire_fsr_ir::Body) -> bool {
   found
 }
 
+/// What a source's service calls tie its load to: the tags of the cached
+/// methods it calls and whether one of them answers an identified call for
+/// itself. Read from the body and the module constants it reaches, every
+/// branch counted.
+#[derive(Default)]
+struct LoadReads {
+  tags: Vec<String>,
+  identified: bool,
+}
+
+impl LoadReads {
+  fn of(body: &snapfire_fsr_ir::Body, meta: Option<&snapfire_fsr_ir::Body>, consts: Option<&snapfire_fsr_ir::ast::Consts>, services: &Services) -> Self {
+    let mut reads = Self::default();
+    for (service, method) in service_calls(body, meta, consts) {
+      let Some(policy) = services.cache_policy(&service, &method) else { continue };
+      reads.tags.extend(policy.tags().iter().cloned());
+      reads.identified |= policy.scope() != snapfire_fsr_runtime::CacheScope::Shared;
+    }
+    reads.tags.sort();
+    reads.tags.dedup();
+    reads
+  }
+
+  fn is_empty(&self) -> bool {
+    self.tags.is_empty() && !self.identified
+  }
+}
+
+/// Every `service.method` a body calls, through the module constants it reaches.
+fn service_calls(body: &snapfire_fsr_ir::Body, meta: Option<&snapfire_fsr_ir::Body>, consts: Option<&snapfire_fsr_ir::ast::Consts>) -> std::collections::BTreeSet<(String, String)> {
+  fn see(e: &Expr, calls: &mut std::collections::BTreeSet<(String, String)>, reached: &mut Vec<String>) {
+    match e {
+      Expr::Call { service, method, .. } => {
+        calls.insert((service.clone(), method.clone()));
+      }
+      Expr::Const(name) => reached.push(name.clone()),
+      _ => {}
+    }
+  }
+  let mut calls = std::collections::BTreeSet::new();
+  let mut reached: Vec<String> = Vec::new();
+  body_visit(body, &mut |e| see(e, &mut calls, &mut reached));
+  if let Some(meta) = meta {
+    body_visit(meta, &mut |e| see(e, &mut calls, &mut reached));
+  }
+  let mut seen: HashSet<String> = HashSet::new();
+  while let Some(name) = reached.pop() {
+    if !seen.insert(name.clone()) {
+      continue;
+    }
+    if let Some(expr) = consts.and_then(|consts| consts.get(&name)) {
+      let mut found = Vec::new();
+      expr.visit(&mut |e| see(e, &mut calls, &mut found));
+      reached.append(&mut found);
+    }
+  }
+  calls
+}
+
 /// Keys a load by what its source was seen to read. A `Fixed` source reads
 /// nothing of the request, so its locale alone separates two loads; an
 /// `Anonymous` source reads the identity or calls through a client carrying
 /// its token, so only the anonymous case is shared and a signed-in request
-/// loads for itself.
+/// loads for itself. A source calling a cached method that answers an
+/// identified call for itself is keyed as `Anonymous` is. The generations of
+/// the tags its cached calls read under are folded in, so a write to one of
+/// them is a miss.
 struct ClassKeyer {
   fixed: HashSet<String>,
   anonymous: HashSet<String>,
+  reads: HashMap<String, LoadReads>,
+  tags: snapfire_fsr_runtime::Tags,
 }
 
 impl snapfire_fsr_runtime::LoadKeyer for ClassKeyer {
   fn key(&self, source: &snapfire_fsr_core::DataSourceId, ctx: &RequestCtx) -> Option<String> {
     let suffix = ctx.locale.key_suffix();
-    if self.fixed.contains(&source.0) {
-      return Some(format!("{}{suffix}", source.0));
+    let reads = self.reads.get(&source.0);
+    let identified = reads.is_some_and(|reads| reads.identified);
+    let mut key = if self.fixed.contains(&source.0) && !identified {
+      format!("{}{suffix}", source.0)
+    } else if (self.fixed.contains(&source.0) || self.anonymous.contains(&source.0)) && ctx.session.identity().is_none() {
+      format!("{}{suffix}|anon", source.0)
+    } else {
+      return None;
+    };
+    if let Some(reads) = reads.filter(|reads| !reads.tags.is_empty()) {
+      let mut generations = snapfire_fsr_core::CanonicalKey::new();
+      self.tags.fold(&mut generations, &reads.tags);
+      key.push_str(&format!("|tags={:016x}", generations.fingerprint()));
     }
-    if self.anonymous.contains(&source.0) && ctx.session.identity().is_none() {
-      return Some(format!("{}{suffix}|anon", source.0));
-    }
-    None
+    Some(key)
   }
 }
 
