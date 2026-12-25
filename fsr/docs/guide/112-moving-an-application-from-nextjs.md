@@ -320,6 +320,23 @@ A module constant that held the variable, `const API_KEY = process.env.NEXT_PUBL
 
 `process.env.NODE_ENV` becomes `releaseEnv`, the release environment the host was started under (chapter 200), imported the same way or read as `config.releaseEnv` in a loader. No `[public]` key is declared for it, since the host fills it.
 
+## Navigation hooks
+
+The hooks of `next/navigation` that read the address are imported from the React adapter under FSR's names: `usePathname` is `usePath`, `useSearchParams` is `useQuery` and `useParams` keeps its name. `useQuery()` answers a plain object, so `searchParams.get("tag")` becomes `(searchParams.tag ?? null)` and `searchParams.has("tag")` becomes `("tag" in searchParams)`.
+
+`useRouter` has no counterpart. What its answer was called for becomes a function of the client:
+
+| Next | FSR |
+| --- | --- |
+| `router.push(to)` | `navigate(to)` |
+| `router.replace(to)` | `navigate(to, false)` |
+| `router.push(to, options)` | `navigate(to, true, options)` |
+| `router.refresh()` | `refresh()` |
+| `router.prefetch(to)` | `prefetch(to)` |
+| `router.back()`, `router.forward()` | `history.back()`, `history.forward()` |
+
+The `const router = useRouter()` line goes and `router` leaves any dependency list that held it.
+
 ## What is left for you
 
 Each of these is a note naming the line:
@@ -329,7 +346,7 @@ Each of these is a note naming the line:
 - `draftMode()`, `cookies()` and `headers()`: a loader reads `session`, `identity` and `query` instead
 - `revalidate`: a contract method's `x-sf-cache` sets how long its answer is reused and `[cache.data]` with `enabled = true` turns the data cache on (chapter 202)
 - a redirect from a data function: `middleware.ts` answers `Response.redirect(to, 307)`
-- `useRouter`, `usePathname` and `useSearchParams`: a page receives its params and query from its loader; `navigate` from `@snapfire/fsr/client` moves to another page
+- a `useRouter()` answer passed around as a value and a `useSearchParams()` answer used for more than `get` and `has`: FSR has no router object and `useQuery()` answers a plain object
 - Next's API routes, which take `(req, res)`: a `route.ts` exports `GET`, `POST` and the rest, each taking the request context
 - a title template: `[document] title_template` in `config/fsr.common.toml`
 - a `<Script>` with inline code or an `onLoad`: a module `src/main.ts` imports, calling `loadScript` (chapter 305)

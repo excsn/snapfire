@@ -7,7 +7,7 @@ import { encodeValue } from "./values.js";
 import { get, set, subscribe, type StoreKey } from "./store.js";
 import { currentLocale, subscribeLocale } from "./locale.js";
 import { linkAttributes, type LinkOptions } from "./link.js";
-import { pendingLink, subscribePendingLink } from "./navigator.js";
+import { currentAddress, pendingLink, subscribeAddress, subscribePendingLink } from "./navigator.js";
 import { pictureParts, type PictureOptions } from "./picture.js";
 import { embedParts, type EmbedOptions } from "./embed.js";
 
@@ -344,6 +344,29 @@ export function useStore<T>(key: StoreKey<T>, initial: T): { value: T } {
       return true;
     },
   });
+}
+
+function addressRef<T>(read: () => T): Readonly<Ref<T>> {
+  const held = shallowRef(read());
+  onScopeDispose(subscribeAddress(() => {
+    held.value = read();
+  }));
+  return held;
+}
+
+/** The path of the page in the address bar as a Vue ref, without the locale's prefix or the query. Call it in `setup`. */
+export function usePath(): Readonly<Ref<string>> {
+  return addressRef(() => currentAddress().path);
+}
+
+/** The query of the page in the address bar as a Vue ref, each value by its name. Call it in `setup`. */
+export function useQuery(): Readonly<Ref<{ readonly [name: string]: string }>> {
+  return addressRef(() => currentAddress().query);
+}
+
+/** The params of the route in the address bar as a Vue ref. Call it in `setup`. */
+export function useParams(): Readonly<Ref<{ readonly [name: string]: string }>> {
+  return addressRef(() => currentAddress().params);
 }
 
 /** The document's locale as a Vue ref, following every navigation that changes it. Call it in `setup`, so the subscription ends with the component. */

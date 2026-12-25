@@ -14,7 +14,7 @@ use crate::ctx::RequestCtx;
 use crate::data::{DataSources, LoadError, LoadKeyer, NoLoadKey};
 use crate::evaluator::{Chunk, EvalError, Evaluator, NullEvaluator};
 use crate::meta::{Head, Meta, Metadata};
-use crate::reads::{subtree_shape, Reads, Static, SubtreeReads, DOCUMENT_PROP, PATH_PROP};
+use crate::reads::{subtree_shape, Reads, Static, SubtreeReads, DOCUMENT_PROP, PATH_PROP, QUERY_PROP};
 use crate::segments::{DefaultKeyer, SegmentInfo, SegmentKeyer};
 use crate::store::{apply_derives, derive_order, derived_pending, merge_contributions, pending_keys, Contribution, Derived, Seeds};
 
@@ -680,7 +680,7 @@ impl Session {
       return Ok(error_node(&failure.to_string()));
     };
     let mut props = ValueMap::default();
-    self.inject_ctx_props(&mut props, node.id.0, Static::Dynamic, true, self.runtime.evaluators.select(module).reads_csrf(module));
+    self.inject_ctx_props(&mut props, node.id.0, Static::Dynamic, true, true, self.runtime.evaluators.select(module).reads_csrf(module));
     props.insert("error".to_owned(), Value::str(failure.to_string()));
     props.insert("kind".to_owned(), Value::str(kind));
     let chunks: Vec<Chunk> = self
@@ -709,7 +709,7 @@ impl Session {
       return Ok(Node::raw(""));
     };
     let mut props = ValueMap::default();
-    self.inject_ctx_props(&mut props, child.id.0, Static::Dynamic, true, self.runtime.evaluators.select(module).reads_csrf(module));
+    self.inject_ctx_props(&mut props, child.id.0, Static::Dynamic, true, true, self.runtime.evaluators.select(module).reads_csrf(module));
     inject_store(&mut props, store, pending, None);
     let chunks: Vec<Chunk> = self
       .runtime
@@ -948,8 +948,16 @@ impl Session {
       Some(reads) if !reads.path => "-".to_owned(),
       _ => format!("{}|doc={}", self.ctx.path, self.ctx.document.as_deref().unwrap_or("-")),
     };
+    let query = match reads {
+      Some(reads) if !reads.query => "-".to_owned(),
+      _ => {
+        let mut pairs: Vec<String> = self.ctx_of(node.id.0).query.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        pairs.sort_unstable();
+        pairs.join("&")
+      }
+    };
     let mut key = snapfire_fsr_core::CanonicalKey::new();
-    key.push_str(&pairs.join("&")).push_str(&subject).push_str(&csrf).push_str(&self.ctx.locale.tag).push_str(&path);
+    key.push_str(&pairs.join("&")).push_str(&subject).push_str(&csrf).push_str(&self.ctx.locale.tag).push_str(&path).push_str(&query);
     key.push_u64(shape).push_u64(subtree_data_fingerprint(node, data)).push_u64(store_fp);
     let pending = pending_read(&seeded.pending, reads);
     key.push_u64(pending.len() as u64);
@@ -990,7 +998,7 @@ impl Session {
   /// The request as props: the parameters and the locale always, the
   /// identity unless the subtree is `Fixed`, the token only when it is
   /// `Dynamic`, so a render the memo shares carries nothing of the visitor.
-  fn inject_ctx_props(&self, props: &mut Data, node: u32, class: Static, path: bool, csrf: bool) {
+  fn inject_ctx_props(&self, props: &mut Data, node: u32, class: Static, path: bool, query: bool, csrf: bool) {
     for prop in crate::HostProp::ALL.into_iter().filter(|prop| class >= prop.class()) {
       let value = match prop {
         crate::HostProp::Params => Some(params_value(&self.ctx_of(node).params)),
@@ -1007,6 +1015,9 @@ impl Session {
       if prop == crate::HostProp::Params && path {
         props.insert(PATH_PROP.to_owned(), Value::str(self.ctx.path.clone()));
         props.insert(DOCUMENT_PROP.to_owned(), Value::str(self.ctx.document.clone().unwrap_or_else(|| self.ctx.path.clone())));
+      }
+      if prop == crate::HostProp::Params && query {
+        props.insert(QUERY_PROP.to_owned(), params_value(&self.ctx_of(node).query));
       }
     }
   }
@@ -1173,7 +1184,7 @@ impl Session {
 
       let mut props = data.get(&node.id.0).cloned().unwrap_or_default();
       let csrf = reads.is_none_or(|r| r.csrf) && self.runtime.evaluators.select(&node.module).reads_csrf(&node.module);
-      self.inject_ctx_props(&mut props, node.id.0, class, reads.is_none_or(|r| r.path), csrf);
+      self.inject_ctx_props(&mut props, node.id.0, class, reads.is_none_or(|r| r.path), reads.is_none_or(|r| r.query), csrf);
       inject_store(&mut props, &seeded.merged, &seeded.pending, reads);
       if !node.children.is_empty() || !node.keep.is_empty() {
         let slots = node

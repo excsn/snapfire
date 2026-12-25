@@ -30,10 +30,10 @@ pub struct Kept(pub String);
 /// The name the page places the island under.
 const PLACED: &str = "SfIsland";
 
-/// Hooks whose bindings only a framework keeps. `useLocale` and `useMemo`
+/// Hooks whose bindings only a framework keeps. `useLocale`, `useMemo` and the address hooks
 /// lower to values the server computes.
 fn browser_hook(name: &str) -> bool {
-  name.len() > 3 && name.starts_with("use") && name[3..].starts_with(|c: char| c.is_ascii_uppercase()) && !matches!(name, "useLocale" | "useMemo")
+  name.len() > 3 && name.starts_with("use") && name[3..].starts_with(|c: char| c.is_ascii_uppercase()) && !matches!(name, "useLocale" | "useMemo") && crate::meaning::address_hook(name).is_none()
 }
 
 fn hook_name<'e>(expr: &'e js::Expression<'e>) -> Option<&'e str> {

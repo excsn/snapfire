@@ -59,6 +59,6 @@ pub use paths::Paths;
 pub use policy::{CachePolicy, CachePolicyError, CacheScope, RenderPolicies};
 pub use tags::Tags;
 pub use refresh::{Refresher, Spawn};
-pub use reads::{subtree_shape, HostProp, Reads, Static, SubtreeReads, DOCUMENT_PROP, PATH_PROP};
+pub use reads::{subtree_shape, HostProp, Reads, Static, SubtreeReads, DOCUMENT_PROP, PATH_PROP, QUERY_PROP};
 pub use store::{Contribution, Seeds, contribution_order, merge_contributions, pending_keys};
 pub use stream::{FILL_SCRIPT, fragment_html, html_stream, contributions_to_json, meta_to_json, segments_from_json, segments_to_json, wire_stream};

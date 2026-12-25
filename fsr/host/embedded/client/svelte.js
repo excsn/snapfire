@@ -6,7 +6,7 @@ import { morph } from "./server.js";
 import { get, set, subscribe } from "./store.js";
 import { currentLocale, subscribeLocale } from "./locale.js";
 import { linkAttributes } from "./link.js";
-import { pendingLink, subscribePendingLink } from "./navigator.js";
+import { currentAddress, pendingLink, subscribeAddress, subscribePendingLink } from "./navigator.js";
 import { pictureParts } from "./picture.js";
 import { embedParts } from "./embed.js";
 import { encodeValue } from "./values.js";
@@ -356,6 +356,23 @@ export function useStore(key, initial) {
         set: (value)=>set(key, value),
         update: (fn)=>set(key, fn(current()))
     };
+}
+function addressStore(read) {
+    return {
+        subscribe: (run)=>{
+            run(read());
+            return subscribeAddress(()=>run(read()));
+        }
+    };
+}
+export function usePath() {
+    return addressStore(()=>currentAddress().path);
+}
+export function useQuery() {
+    return addressStore(()=>currentAddress().query);
+}
+export function useParams() {
+    return addressStore(()=>currentAddress().params);
 }
 export function useLocale() {
     return {

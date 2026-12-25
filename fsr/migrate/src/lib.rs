@@ -21,6 +21,7 @@ mod lift;
 mod map;
 mod meta;
 mod modules;
+mod navigation;
 mod next;
 mod node;
 mod packages;

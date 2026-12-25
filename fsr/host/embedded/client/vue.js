@@ -6,7 +6,7 @@ import { encodeValue } from "./values.js";
 import { get, set, subscribe } from "./store.js";
 import { currentLocale, subscribeLocale } from "./locale.js";
 import { linkAttributes } from "./link.js";
-import { pendingLink, subscribePendingLink } from "./navigator.js";
+import { currentAddress, pendingLink, subscribeAddress, subscribePendingLink } from "./navigator.js";
 import { pictureParts } from "./picture.js";
 import { embedParts } from "./embed.js";
 const held = new WeakMap();
@@ -411,6 +411,22 @@ export function useStore(key, initial) {
             return true;
         }
     });
+}
+function addressRef(read) {
+    const held = shallowRef(read());
+    onScopeDispose(subscribeAddress(()=>{
+        held.value = read();
+    }));
+    return held;
+}
+export function usePath() {
+    return addressRef(()=>currentAddress().path);
+}
+export function useQuery() {
+    return addressRef(()=>currentAddress().query);
+}
+export function useParams() {
+    return addressRef(()=>currentAddress().params);
 }
 export function useLocale() {
     const locale = ref(currentLocale());

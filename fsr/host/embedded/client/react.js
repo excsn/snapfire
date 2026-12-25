@@ -5,7 +5,7 @@ import { adoptNodes, childrenRegion, hydrationMismatch, release, unmarked, islan
 import { encodeValue } from "./values.js";
 import { CHILDREN_ATTR, MARKUP_ATTR } from "./render.js";
 import { morph } from "./server.js";
-import { pendingLink, subscribePendingLink } from "./navigator.js";
+import { currentAddress, pendingLink, subscribeAddress, subscribePendingLink } from "./navigator.js";
 import { linkAttributes } from "./link.js";
 import { embedParts, styleObject } from "./embed.js";
 import { pictureParts } from "./picture.js";
@@ -807,6 +807,18 @@ function suspendOn(k) {
 }
 export function useLocale() {
     return useSyncExternalStore(subscribeLocale, currentLocale, currentLocale);
+}
+const addressPath = ()=>currentAddress().path;
+const addressQuery = ()=>currentAddress().query;
+const addressParams = ()=>currentAddress().params;
+export function usePath() {
+    return useSyncExternalStore(subscribeAddress, addressPath, addressPath);
+}
+export function useQuery() {
+    return useSyncExternalStore(subscribeAddress, addressQuery, addressQuery);
+}
+export function useParams() {
+    return useSyncExternalStore(subscribeAddress, addressParams, addressParams);
 }
 const LinkContext = createContext(null);
 const IslandContext = createContext(null);

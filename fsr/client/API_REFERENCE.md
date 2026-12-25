@@ -124,6 +124,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [markLinks](#marklinks)
   * [currentDocumentPath](#currentdocumentpath)
   * [currentAddressPath](#currentaddresspath)
+  * [currentAddress and subscribeAddress](#currentaddress-and-subscribeaddress)
   * [Intl, holdCalls and the toLocale functions](#intl-holdcalls-and-the-tolocale-functions)
 * [10. The React Mounter](#10-the-react-mounter)
   * [reactMounter](#reactmounter)
@@ -140,6 +141,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [Place](#place)
   * [useStore](#usestore)
   * [useLocale](#uselocale)
+  * [usePath, useQuery and useParams](#usepath-usequery-and-useparams)
   * [useLinkStatus](#uselinkstatus)
   * [useHoisted](#usehoisted)
   * [useBrowser](#usebrowser)
@@ -153,6 +155,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [Link, Picture, Embed and Place (Vue)](#link-picture-embed-and-place-vue)
   * [useStore (Vue)](#usestore-vue)
   * [useLocale (Vue)](#uselocale-vue)
+  * [usePath, useQuery and useParams (Vue)](#usepath-usequery-and-useparams-vue)
   * [useLinkStatus (Vue)](#uselinkstatus-vue)
 * [12. The Svelte Mounter](#12-the-svelte-mounter)
   * [svelteMounter](#sveltemounter)
@@ -163,6 +166,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [held, opaque and nested](#held-opaque-and-nested)
   * [useStore (Svelte)](#usestore-svelte)
   * [useLocale (Svelte)](#uselocale-svelte)
+  * [usePath, useQuery and useParams (Svelte)](#usepath-usequery-and-useparams-svelte)
   * [useLinkStatus and holdLink (Svelte)](#uselinkstatus-and-holdlink-svelte)
   * [link, picture and embed (Svelte)](#link-picture-and-embed-svelte)
   * [island (Svelte)](#island-svelte)
@@ -1106,6 +1110,13 @@ The document's locale as the application spells it, `fr_FR` or `fr`. The server 
 * An anchor is judged against `currentAddressPath()`. One carrying `data-sf-current="document"` is judged against `currentDocumentPath()`.
 * `enableNavigation` calls it after every navigation and every slot fill.
 
+### currentAddress and subscribeAddress
+
+* `interface Address { readonly path: string; readonly query: { readonly [name: string]: string }; readonly params: { readonly [name: string]: string } }`: the request the address bar names, as a body's context has it.
+* `currentAddress(): Address`: read from `location` and the document's `sf-route` until a navigation sets it. The same object until the address changes.
+* `subscribeAddress(listener: () => void): () => void`: calls `listener` after each navigation that changes the address and after an intercept closes. The returned function stops it.
+* `path` has no query and no locale prefix. A param is one segment decoded. A `{*rest}` param is the remaining segments decoded and joined with `/`. A name the query gives twice holds its last value.
+
 ### currentDocumentPath
 
 * `currentDocumentPath(): string`: the page the document is showing, which an intercept leaves in place while the address bar changes. Empty before `enableNavigation` runs.
@@ -1241,6 +1252,14 @@ The document's locale as the application spells it, `fr_FR` or `fr`. The server 
 
 * `useLocale(): string`: the document's locale. Re-renders when a navigation changes it.
 
+### usePath, useQuery and useParams
+
+* `usePath(): string`: the path of the page in the address bar, without the locale's prefix or the query. What a loader reads as `path`.
+* `useQuery(): { readonly [name: string]: string }`: the query's values by name. What a loader reads as `query`.
+* `useParams(): { readonly [name: string]: string }`: the params of the route the address matched, `{ id: "7" }` for `/product/7` under `/product/[id]`. What a loader reads as `params`.
+* Each re-renders the component when a navigation changes the address. The build lowers each call, so the server renders the value from the request.
+* While an intercept is open they answer for the address bar, which names the target. The page beneath is `currentDocumentPath()`.
+
 ### useLinkStatus
 
 * `useLinkStatus(): { pending: boolean }`: whether `pendingLink()` is the enclosing link: the `Link` the component renders inside, else the closest `a` around the island.
@@ -1308,6 +1327,10 @@ The document's locale as the application spells it, `fr_FR` or `fr`. The server 
 
 * `useLocale(): Readonly<Ref<string>>`: the document's locale as a ref. Call it in `setup`.
 
+### usePath, useQuery and useParams (Vue)
+
+* `usePath(): Readonly<Ref<string>>`, `useQuery(): Readonly<Ref<{ readonly [name: string]: string }>>` and `useParams(): Readonly<Ref<{ readonly [name: string]: string }>>`: the React hooks of those names as refs. Call each in `setup`.
+
 ### useLinkStatus (Vue)
 
 * `useLinkStatus(): { readonly pending: boolean }`: React's `useLinkStatus` as a reactive object, judged against the Vue `Link` around the component or the closest `a` around the island. Call it in `setup`.
@@ -1362,6 +1385,10 @@ Called by `Pieces.svelte` and `Island.svelte` under `generated/components`.
 ### useLocale (Svelte)
 
 * `useLocale(): { subscribe: (run: (value: string) => void) => () => void }`: the locale as a readable store.
+
+### usePath, useQuery and useParams (Svelte)
+
+* `usePath()`, `useQuery()` and `useParams()`: the React hooks of those names as readable stores, `$path`, `$query` and `$params`.
 
 ### useLinkStatus and holdLink (Svelte)
 

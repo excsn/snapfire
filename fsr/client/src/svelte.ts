@@ -7,7 +7,7 @@ import { morph } from "./server.js";
 import { get, set, subscribe, type StoreKey } from "./store.js";
 import { currentLocale, subscribeLocale } from "./locale.js";
 import { linkAttributes, type LinkOptions } from "./link.js";
-import { pendingLink, subscribePendingLink } from "./navigator.js";
+import { currentAddress, pendingLink, subscribeAddress, subscribePendingLink } from "./navigator.js";
 import { pictureParts, type PictureOptions } from "./picture.js";
 import { embedParts, type EmbedOptions } from "./embed.js";
 import { encodeValue } from "./values.js";
@@ -402,6 +402,30 @@ export function useStore<T>(key: StoreKey<T>, initial: T): { subscribe: (run: (v
     set: (value) => set(key, value),
     update: (fn) => set(key, fn(current())),
   };
+}
+
+function addressStore<T>(read: () => T): { subscribe: (run: (value: T) => void) => () => void } {
+  return {
+    subscribe: (run) => {
+      run(read());
+      return subscribeAddress(() => run(read()));
+    },
+  };
+}
+
+/** The path of the page in the address bar as a Svelte store, without the locale's prefix or the query: `$path`. */
+export function usePath(): { subscribe: (run: (value: string) => void) => () => void } {
+  return addressStore(() => currentAddress().path);
+}
+
+/** The query of the page in the address bar as a Svelte store, each value by its name: `$query`. */
+export function useQuery(): { subscribe: (run: (value: { readonly [name: string]: string }) => void) => () => void } {
+  return addressStore(() => currentAddress().query);
+}
+
+/** The params of the route in the address bar as a Svelte store: `$params`. */
+export function useParams(): { subscribe: (run: (value: { readonly [name: string]: string }) => void) => () => void } {
+  return addressStore(() => currentAddress().params);
 }
 
 /** The document's locale as a Svelte store, following every navigation that changes it: `$locale`. */

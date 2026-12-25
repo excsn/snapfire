@@ -1,4 +1,18 @@
 import { Head } from "./reader.js";
+/** The request the address bar names, as a body's context has it: the path without the locale's prefix or the query, the query's values by name and the params of the route that matched. */
+export interface Address {
+    readonly path: string;
+    readonly query: {
+        readonly [name: string]: string;
+    };
+    readonly params: {
+        readonly [name: string]: string;
+    };
+}
+/** The request the address bar names. The same object until the address changes, so a framework can compare by identity. An address the navigator did not set, a document loaded since or a history entry the application pushed, is read from `location` and the document's `sf-route`. */
+export declare function currentAddress(): Address;
+/** Calls `listener` after each navigation that changes the address; the returned function stops it. */
+export declare function subscribeAddress(listener: () => void): () => void;
 /** The link whose navigation is in flight, null when none is or the navigation in flight did not start from a click on one. */
 export declare function pendingLink(): Element | null;
 /** Calls `watcher` each time the pending link changes; the returned function stops it. */

@@ -278,6 +278,7 @@ Props the assembler writes over a node's loaded data. A loader key with one of t
 * `action_failure`: when the subtree is `Dynamic` and the context carries a failure.
 * `action_notice`: when the subtree is `Dynamic` and the context carries a notice.
 * `$path` and `$document` (`PATH_PROP` and `DOCUMENT_PROP`): when the subtree's reads set `path` or it has no reads entry.
+* `$query` (`QUERY_PROP`): the request's query, each value by its name, when the subtree's reads set `query` or it has no reads entry.
 * `$store`: the whole store for a `Dynamic` subtree or one with no reads entry. Otherwise only the keys `SubtreeReads::store_keys` names. Absent when empty.
 * `$pending`: the pending store keys the subtree reads, every pending key when its reads are unknown. Absent when empty.
 * `$slots`: the node's child slot names and its `keep` names, when it has either.
@@ -372,16 +373,18 @@ A prop the host adds to every page and layout beside its loader's data. `Debug`,
 
 What a subtree reads of the request. `Debug`, `Clone`, `PartialEq`, `Eq`, `Default`, `#[non_exhaustive]`.
 
-* `pub struct SubtreeReads { pub class: Static, pub store_keys: Vec<String>, pub path: bool, pub csrf: bool, pub nonce: bool, pub failure: bool, pub notice: bool }`
+* `pub struct SubtreeReads { pub class: Static, pub store_keys: Vec<String>, pub path: bool, pub query: bool, pub csrf: bool, pub nonce: bool, pub failure: bool, pub notice: bool }`
 * `class`: the most any node in it reads.
 * `store_keys`: the store keys any component in it reads.
 * `path`: a component in it renders the request's path or the document's.
+* `query`: a component in it renders the request's query, whole or by one name. The memo key carries the query for such a subtree.
 * `csrf`: a component in it reads its `csrf_token` prop.
 * `nonce`: a component in it reads its `csp_nonce` prop.
 * `failure`: a component in it reads its `action_failure` prop.
 * `notice`: a component in it reads its `action_notice` prop.
 * Setters, each `fn(self, value) -> Self`: `class`, `store_keys`, `path`, `csrf`, `nonce`, `failure` and `notice`.
 * `pub const PATH_PROP: &str = "$path"` and `pub const DOCUMENT_PROP: &str = "$document"`: the props the two paths ride in.
+* `pub const QUERY_PROP: &str = "$query"`: the prop the request's query rides in. A render reads `Expr::Query` and `Expr::QueryAll` from it and `Expr::Param` and `Expr::ParamsAll` from the `params` prop.
 
 ### Reads
 

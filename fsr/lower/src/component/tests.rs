@@ -499,6 +499,29 @@ export function Stepper() {
   assert!(matches!(body.last(), Some(Stmt::Return(Expr::Object(fields))) if matches!(fields.as_slice(), [Entry::Field(name, Expr::Var(_))] if name == "count")), "the patch sets the count the try set: {body:?}");
 }
 
+/// REQUESTS 11.137.
+#[test]
+fn the_address_hooks_lower_to_the_requests_path_query_and_params() {
+  let files = [(
+    "routes/index/page.tsx",
+    r#"
+import { useParams, usePath, useQuery } from "@snapfire/fsr/client/react";
+export default function Page() {
+  const path = usePath();
+  const query = useQuery();
+  const params = useParams();
+  return <p>{path} {query.tag} {params.id}</p>;
+}
+"#,
+  )];
+  let lowered = lower(&files, "routes/index/page.tsx#default").unwrap();
+  let page = format!("{:?}", lowered.iter().find(|(module, _)| module == "routes/index/page.tsx#default").expect("the page lowers").1);
+  for read in ["Path", "QueryAll", "ParamsAll"] {
+    assert!(page.contains(read), "`{read}` is read by the page: {page}");
+  }
+  assert!(!page.contains("usePath") && !page.contains("useQuery") && !page.contains("useParams"), "no hook is left as a call: {page}");
+}
+
 #[test]
 fn handlers_lower_to_state_patches_and_an_island_takes_a_mode() {
   let files = [

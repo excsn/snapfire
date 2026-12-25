@@ -6,7 +6,7 @@ import { adoptNodes, childrenRegion, discard, hydrationMismatch, release, unmark
 import { encodeValue } from "./values.js";
 import { CHILDREN_ATTR, MARKUP_ATTR, type RegionSource } from "./render.js";
 import { morph } from "./server.js";
-import { pendingLink, subscribePendingLink, type PrefetchTiming } from "./navigator.js";
+import { currentAddress, pendingLink, subscribeAddress, subscribePendingLink, type PrefetchTiming } from "./navigator.js";
 import { linkAttributes, type LinkOptions } from "./link.js";
 import { embedParts, styleObject, type EmbedOptions } from "./embed.js";
 import { pictureParts, type ImageAsset, type PictureOptions } from "./picture.js";
@@ -752,6 +752,25 @@ function suspendOn(k: string): void {
 /** The document's locale as the application spells it, `fr_FR` or `fr`. The server renders it from the request, so the first paint and the hydration agree; a navigation that changes it re-renders every island reading it. The build lowers this call. */
 export function useLocale(): string {
   return useSyncExternalStore(subscribeLocale, currentLocale, currentLocale);
+}
+
+const addressPath = (): string => currentAddress().path;
+const addressQuery = (): { readonly [name: string]: string } => currentAddress().query;
+const addressParams = (): { readonly [name: string]: string } => currentAddress().params;
+
+/** The path of the page in the address bar, without the locale's prefix or the query: what a loader reads as `path`. The server renders it from the request and a navigation re-renders every island reading it. The build lowers this call. */
+export function usePath(): string {
+  return useSyncExternalStore(subscribeAddress, addressPath, addressPath);
+}
+
+/** The query of the page in the address bar, each value by its name: what a loader reads as `query`. A route holding a component that reads it is rendered for each request. The build lowers this call. */
+export function useQuery(): { readonly [name: string]: string } {
+  return useSyncExternalStore(subscribeAddress, addressQuery, addressQuery);
+}
+
+/** The params of the route in the address bar, `{ id: "7" }` for `/product/7` under `/product/[id]`: what a loader reads as `params`. The build lowers this call. */
+export function useParams(): { readonly [name: string]: string } {
+  return useSyncExternalStore(subscribeAddress, addressParams, addressParams);
 }
 
 export interface LinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {

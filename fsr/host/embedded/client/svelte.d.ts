@@ -70,6 +70,22 @@ export declare function useStore<T>(key: StoreKey<T>, initial: T): {
     set: (value: T) => void;
     update: (fn: (value: T) => T) => void;
 };
+/** The path of the page in the address bar as a Svelte store, without the locale's prefix or the query: `$path`. */
+export declare function usePath(): {
+    subscribe: (run: (value: string) => void) => () => void;
+};
+/** The query of the page in the address bar as a Svelte store, each value by its name: `$query`. */
+export declare function useQuery(): {
+    subscribe: (run: (value: {
+        readonly [name: string]: string;
+    }) => void) => () => void;
+};
+/** The params of the route in the address bar as a Svelte store: `$params`. */
+export declare function useParams(): {
+    subscribe: (run: (value: {
+        readonly [name: string]: string;
+    }) => void) => () => void;
+};
 /** The document's locale as a Svelte store, following every navigation that changes it: `$locale`. */
 export declare function useLocale(): {
     subscribe: (run: (value: string) => void) => () => void;

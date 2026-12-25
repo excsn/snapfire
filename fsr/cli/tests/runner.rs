@@ -920,6 +920,21 @@ fn a_spec_loads_an_island_that_imports_the_config_module() {
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+/// REQUESTS 11.137.
+#[test]
+fn an_island_reads_the_path_the_query_and_the_params_on_the_server_and_in_the_browser() {
+  let page = "import { Where } from \"@src/Where\";\n\nexport default function Page() {\n  return <main><Where /></main>;\n}\n";
+  let home = "import { Link } from \"@snapfire/fsr/components\";\n\nexport default function Home() {\n  return <main><Link href=\"/product/a%20b?tag=green\">next</Link></main>;\n}\n";
+  let layout = "import type { ReactNode } from \"react\";\nimport { Where } from \"@src/Where\";\n\nexport default function Layout({ children }: { children: ReactNode }) {\n  return <div><header><Where /></header>{children}</div>;\n}\n";
+  let wher = "import { useState } from \"react\";\nimport { useParams, usePath, useQuery } from \"@snapfire/fsr/client/react\";\n\nexport function Where() {\n  const path = usePath();\n  const query = useQuery();\n  const params = useParams();\n  const [n, setN] = useState(0);\n  return <button onClick={() => setN(n + 1)}>{`${path} tag=${query.tag ?? \"none\"} id=${params.id ?? \"none\"} n=${n}`}</button>;\n}\n";
+  let spec = "import { expect, fireEvent, load, screen, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"the server and the browser read one request\", async () => {\n  await load(\"/product/7?tag=red\");\n  const shown = screen.getAllByText(\"/product/7 tag=red id=7 n=0\");\n  expect(shown.length).toEqual(2);\n  await fireEvent.click(shown[0]!);\n  expect(screen.getByText(\"/product/7 tag=red id=7 n=1\")).toBeTruthy();\n});\n\ntest(\"an island in a layout follows a navigation\", async () => {\n  await load(\"/\");\n  expect(screen.getByText(\"/ tag=none id=none n=0\")).toBeTruthy();\n  await fireEvent.click(screen.getByText(\"next\"));\n  expect(await screen.findAllByText(\"/product/a%20b tag=green id=a b n=0\")).toHaveLength(2);\n});\n";
+  let dir = react_app(&[("routes/layout.tsx", layout), ("routes/page.tsx", home), ("routes/product/[id]/page.tsx", page), ("src/Where.tsx", wher), ("tests/where.spec.tsx", spec)]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  let report = summary.to_string();
+  assert_eq!((summary.passed, summary.failed), (2, 0), "{report}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 /// DEFECTS 1.421.
 #[test]
 fn a_specs_navigation_names_its_route_as_the_hosts_does() {

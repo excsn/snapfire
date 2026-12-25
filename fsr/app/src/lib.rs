@@ -1918,6 +1918,7 @@ fn subtree_reads(node: &snapfire_fsr_core::PlanNode, source_class: &dyn Fn(&Stri
   let module = node.module.to_string();
   let mut keys = Vec::new();
   let mut path = false;
+  let mut query = false;
   let mut csrf = false;
   let mut nonce;
   let mut failure;
@@ -1946,6 +1947,8 @@ fn subtree_reads(node: &snapfire_fsr_core::PlanNode, source_class: &dyn Fn(&Stri
       store_keys_read(&module, components, island_reads, &mut seen, &mut keys);
       let mut seen = HashSet::new();
       path = renders_path(&module, components, &mut seen);
+      let mut seen = HashSet::new();
+      query = renders_query(&module, components, &mut seen);
     }
   }
   for (_, child) in &node.children {
@@ -1953,6 +1956,7 @@ fn subtree_reads(node: &snapfire_fsr_core::PlanNode, source_class: &dyn Fn(&Stri
     class = class.max(below.class);
     keys.extend(below.store_keys);
     path = path || below.path;
+    query = query || below.query;
     csrf = csrf || below.csrf;
     nonce = nonce || below.nonce;
     failure = failure || below.failure;
@@ -1960,7 +1964,7 @@ fn subtree_reads(node: &snapfire_fsr_core::PlanNode, source_class: &dyn Fn(&Stri
   }
   keys.sort();
   keys.dedup();
-  let out = SubtreeReads::default().class(class).store_keys(keys).path(path).csrf(csrf).nonce(nonce).failure(failure).notice(notice);
+  let out = SubtreeReads::default().class(class).store_keys(keys).path(path).query(query).csrf(csrf).nonce(nonce).failure(failure).notice(notice);
   reads.insert(subtree_shape(node), out.clone());
   out
 }
@@ -2136,6 +2140,26 @@ fn renders_path(module: &str, components: &[(String, Component)], seen: &mut Has
   let mut placed = Vec::new();
   placed_modules(&component.render, &mut placed);
   placed.iter().any(|module| renders_path(module, components, seen))
+}
+
+/// Whether `module` or a component it places renders the request's query.
+fn renders_query(module: &str, components: &[(String, Component)], seen: &mut HashSet<String>) -> bool {
+  if !seen.insert(module.to_owned()) {
+    return false;
+  }
+  let Some((_, component)) = components.iter().find(|(name, _)| name == module) else { return false };
+  let mut found = false;
+  component.visit(&mut |e| {
+    if matches!(e, Expr::Query(_) | Expr::QueryAll) {
+      found = true;
+    }
+  });
+  if found {
+    return true;
+  }
+  let mut placed = Vec::new();
+  placed_modules(&component.render, &mut placed);
+  placed.iter().any(|module| renders_query(module, components, seen))
 }
 
 fn placed_modules(tmpl: &Tmpl, out: &mut Vec<String>) {

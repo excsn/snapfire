@@ -651,6 +651,7 @@ function closeIntercept(path: string): boolean {
   openSlot = null;
   beneath = null;
   currentPath = documentPath;
+  setAddress(currentPath, documentRoute);
   return true;
 }
 
@@ -658,6 +659,88 @@ function closeIntercept(path: string): boolean {
 let currentPath = "";
 /** The path the document is rooted at, which an intercept does not change: opening a drawer over the agent list puts `/settings` in the address bar while the page underneath is still `/agents`. */
 let documentPath = "";
+/** The pattern of the route `documentPath` matched, as the server named it. */
+let documentRoute: string | null = null;
+
+/** The request the address bar names, as a body's context has it: the path without the locale's prefix or the query, the query's values by name and the params of the route that matched. */
+export interface Address {
+  readonly path: string;
+  readonly query: { readonly [name: string]: string };
+  readonly params: { readonly [name: string]: string };
+}
+
+let address: Address | null = null;
+/** The path and search `address` was read for. */
+let addressAt = "";
+const addressListeners = new Set<() => void>();
+
+/** The pattern of the route the document was served for, from the `sf-route` the server wrote in its head. */
+function servedRoute(): string | null {
+  return document.head.querySelector('meta[name="sf-route"]')?.getAttribute("content") ?? null;
+}
+
+/** The params `path` gives the route `pattern`: `{id}` takes one segment and `{*rest}` what is left. Empty when the path is not the pattern's. */
+function paramsOf(pattern: string, path: string): { [name: string]: string } {
+  const params: { [name: string]: string } = {};
+  const wanted = pattern.split("/").filter((part) => part !== "");
+  const given = path.split("/").filter((part) => part !== "");
+  for (let i = 0; i < wanted.length; i++) {
+    const part = wanted[i] as string;
+    if (part.startsWith("{*") && part.endsWith("}")) {
+      params[part.slice(2, -1)] = given.slice(i).map(decodeSegment).join("/");
+      return params;
+    }
+    const segment = given[i];
+    if (segment === undefined) return {};
+    if (part.startsWith("{") && part.endsWith("}")) params[part.slice(1, -1)] = decodeSegment(segment);
+    else if (part !== segment) return {};
+  }
+  return given.length === wanted.length ? params : {};
+}
+
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+function addressOf(pathAndSearch: string, pattern: string | null): Address {
+  const cut = pathAndSearch.indexOf("?");
+  let path = cut === -1 ? pathAndSearch : pathAndSearch.slice(0, cut);
+  const tag = currentLocale();
+  if (tag && (path === `/${tag}` || path.startsWith(`/${tag}/`))) path = path.slice(tag.length + 1) || "/";
+  const query: { [name: string]: string } = {};
+  new URLSearchParams(cut === -1 ? "" : pathAndSearch.slice(cut)).forEach((value, name) => {
+    query[name] = value;
+  });
+  return { path, query, params: pattern === null ? {} : paramsOf(pattern, path) };
+}
+
+function setAddress(pathAndSearch: string, pattern: string | null): void {
+  address = addressOf(pathAndSearch, pattern);
+  addressAt = pathAndSearch;
+  addressListeners.forEach((listener) => listener());
+}
+
+/** The request the address bar names. The same object until the address changes, so a framework can compare by identity. An address the navigator did not set, a document loaded since or a history entry the application pushed, is read from `location` and the document's `sf-route`. */
+export function currentAddress(): Address {
+  const at = `${window.location.pathname}${window.location.search}`;
+  if (address === null || addressAt !== at) {
+    address = addressOf(at, servedRoute());
+    addressAt = at;
+  }
+  return address;
+}
+
+/** Calls `listener` after each navigation that changes the address; the returned function stops it. */
+export function subscribeAddress(listener: () => void): () => void {
+  addressListeners.add(listener);
+  return () => {
+    addressListeners.delete(listener);
+  };
+}
 
 /** Whether a payload of `version` belongs to the version that rendered this document, the `sf-version` its head carries. A payload from another version may name modules and styles this document never mapped, so the page is loaded whole. Either side without a version is taken as the same. */
 function sameVersion(version: string | null): boolean {
@@ -1298,9 +1381,11 @@ export async function navigate(href: string, push = true, options: NavigateOptio
     pruneStyles(eager.styles);
     if (push) record(false);
     currentPath = `${url.pathname}${url.search}`;
+    setAddress(currentPath, feed.route);
     let back: { x: number; y: number } | undefined;
     if (openSlot === null) {
       documentPath = currentPath;
+      documentRoute = feed.route;
       back = push ? undefined : scrolls.get(entry);
       // A step to an entry with no recorded scroll keeps where the browser restored it.
       if (options.scroll !== false && !back && (push || url.hash !== "")) scrollToFragment(url.hash);
@@ -1417,6 +1502,7 @@ export function enableNavigation(options: NavigationOptions = {}): void {
   openSlot = null;
   currentPath = `${window.location.pathname}${window.location.search}`;
   documentPath = currentPath;
+  documentRoute = servedRoute();
   entry = adoptEntry();
   document.addEventListener("click", (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {

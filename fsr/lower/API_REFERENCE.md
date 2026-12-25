@@ -869,6 +869,7 @@ What lowers. Anything not listed is a `Residue`.
 * What a custom hook returns binds at the call site, part by part for an object or array literal. A returned setter or function becomes a handler there.
 * A hook the build cannot follow to a declaration is residue.
 * `useLinkStatus()` from FSR's React, Vue or Svelte adapter is `{ pending: false }` held as state.
+* `usePath()`, `useQuery()` and `useParams()` from FSR's React, Vue or Svelte adapter are `Expr::Path`, `Expr::QueryAll` and `Expr::ParamsAll`, each bound to the name the call was given. `meaning::ADDRESS_HOOKS` lists them with the context field each matches, `meaning::ADAPTER_MODULES` the three adapters and `meaning::address_hook(hook) -> Option<Expr>` answers the expression.
 * `useId()` is `let name = Expr::HoistId(n)`, numbered with the component's hoist candidates. The server writes `_S_<module>|<n>[@<path>]_`.
 * `useId` inside a custom hook is residue.
 * `xs?.map((x) => <jsx>)` is a `Tmpl::If` that writes nothing when `xs` is null or undefined and the `Tmpl::For` otherwise.

@@ -697,6 +697,12 @@ impl Interpreter {
     if let Some(Value::Str(path)) = props.get(snapfire_fsr_runtime::PATH_PROP) {
       env.ctx.path = path.to_string();
     }
+    if let Some(Value::Map(params)) = props.get(snapfire_fsr_runtime::HostProp::Params.name()) {
+      env.ctx.params = text_pairs(params);
+    }
+    if let Some(Value::Map(query)) = props.get(snapfire_fsr_runtime::QUERY_PROP) {
+      env.ctx.query = text_pairs(query);
+    }
     if let Some(Value::Str(document)) = props.get(snapfire_fsr_runtime::DOCUMENT_PROP) {
       env.ctx.document = Some(document.to_string());
     }
@@ -966,6 +972,14 @@ pub fn inline_styles(component: &Component) -> Vec<Option<String>> {
   let mut out = Vec::new();
   walk(&component.render, component.owner, &mut out);
   out
+}
+
+/// The text values of `map` by name, as a request holds its params and its query. A value that is not text is left out.
+fn text_pairs(map: &snapfire_fsr_core::ValueMap) -> snapfire_fsr_core::Params {
+  map.iter().filter_map(|(name, value)| match value {
+    Value::Str(text) => Some((name.to_string(), text.to_string())),
+    _ => None,
+  }).collect()
 }
 
 /// Rewrites a loaded component so every element whose open tag is entirely

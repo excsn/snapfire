@@ -57,6 +57,16 @@ export declare function Slot({ name }: SlotProps): ReactElement;
 export declare function useStore<T>(k: StoreKey<T>, initial: T): [T, (next: T) => void];
 /** The document's locale as the application spells it, `fr_FR` or `fr`. The server renders it from the request, so the first paint and the hydration agree; a navigation that changes it re-renders every island reading it. The build lowers this call. */
 export declare function useLocale(): string;
+/** The path of the page in the address bar, without the locale's prefix or the query: what a loader reads as `path`. The server renders it from the request and a navigation re-renders every island reading it. The build lowers this call. */
+export declare function usePath(): string;
+/** The query of the page in the address bar, each value by its name: what a loader reads as `query`. A route holding a component that reads it is rendered for each request. The build lowers this call. */
+export declare function useQuery(): {
+    readonly [name: string]: string;
+};
+/** The params of the route in the address bar, `{ id: "7" }` for `/product/7` under `/product/[id]`: what a loader reads as `params`. The build lowers this call. */
+export declare function useParams(): {
+    readonly [name: string]: string;
+};
 export interface LinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
     /** Always the document's rendering of the target, never an intercept into a slot. */
     full?: boolean;

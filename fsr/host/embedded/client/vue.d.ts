@@ -8,6 +8,16 @@ export declare const vuePatcher: Patcher;
 export declare function useStore<T>(key: StoreKey<T>, initial: T): {
     value: T;
 };
+/** The path of the page in the address bar as a Vue ref, without the locale's prefix or the query. Call it in `setup`. */
+export declare function usePath(): Readonly<Ref<string>>;
+/** The query of the page in the address bar as a Vue ref, each value by its name. Call it in `setup`. */
+export declare function useQuery(): Readonly<Ref<{
+    readonly [name: string]: string;
+}>>;
+/** The params of the route in the address bar as a Vue ref. Call it in `setup`. */
+export declare function useParams(): Readonly<Ref<{
+    readonly [name: string]: string;
+}>>;
 /** The document's locale as a Vue ref, following every navigation that changes it. Call it in `setup`, so the subscription ends with the component. */
 export declare function useLocale(): Readonly<Ref<string>>;
 /** Whether the navigation a click on the enclosing link started is still in flight, as a reactive `{ pending }`: the `Link` this component renders inside, else the link the server placed this island in. It turns false once the page the link names is shown. Call it in `setup`, so the subscription ends with the component. */

@@ -1700,6 +1700,11 @@ const EFFECT_HOOKS: &[&str] = &["useEffect", "useLayoutEffect", "useInsertionEff
 /// The hooks FSR's client library declares, which another package's hook of the same name is not.
 const FSR_HOOKS: &[&str] = &["useStore", "useLocale", "useEffectEvent", "useAnimation"];
 
+/// Whether `hook` is one FSR's client library declares: one of [`FSR_HOOKS`] or an address hook.
+fn fsr_hook(hook: &str) -> bool {
+  FSR_HOOKS.contains(&hook) || crate::meaning::address_hook(hook).is_some()
+}
+
 #[cfg(test)]
 mod tests;
 

@@ -316,6 +316,23 @@ pub fn terminal_primitives() -> impl Iterator<Item = (&'static str, &'static [Si
   TERMINAL_PRIMITIVES.iter().map(|(name, _, signatures)| (*name, *signatures))
 }
 
+/// The adapters every hook of [`ADDRESS_HOOKS`] comes from.
+pub const ADAPTER_MODULES: [&str; 3] = ["@snapfire/fsr/client/react", crate::vue::VUE_CLIENT, crate::svelte::SVELTE_CLIENT];
+
+/// The hooks that read the request the address bar names, each with the context field a loader reads the same value as.
+pub const ADDRESS_HOOKS: [(&str, &str); 3] = [("usePath", "path"), ("useQuery", "query"), ("useParams", "params")];
+
+/// What the server renders a call of `hook` as: the request's path, its query whole or its params whole. None for a hook that is not one of [`ADDRESS_HOOKS`].
+pub fn address_hook(hook: &str) -> Option<snapfire_fsr_ir::ast::Expr> {
+  use snapfire_fsr_ir::ast::Expr;
+  match ADDRESS_HOOKS.iter().find(|(name, _)| *name == hook)?.1 {
+    "path" => Some(Expr::Path),
+    "query" => Some(Expr::QueryAll),
+    "params" => Some(Expr::ParamsAll),
+    _ => None,
+  }
+}
+
 fn rows() -> &'static [(&'static str, &'static str, Construct)] {
   static ROWS: std::sync::OnceLock<Vec<(&'static str, &'static str, Construct)>> = std::sync::OnceLock::new();
   ROWS.get_or_init(|| {
@@ -326,6 +343,9 @@ fn rows() -> &'static [(&'static str, &'static str, Construct)] {
     }
     for (module, names) in PLACEMENTS {
       rows.extend(names.iter().chain(REFUSED_EXPORTS).map(|name| (module, *name, Construct::Placement(name))));
+    }
+    for module in ADAPTER_MODULES {
+      rows.extend(ADDRESS_HOOKS.iter().map(|(hook, _)| (module, *hook, Construct::Hook(hook))));
     }
     rows.extend(COMPONENTS.iter().map(|name| (COMPONENTS_MODULE, *name, Construct::Placement(name))));
     for module in TERMINAL_MODULES {

@@ -6,7 +6,7 @@ export { adoptCatalog, adoptLocale, catalog, currentLocale, setCatalog, setLocal
 export { decodeNode, linesOf, parsePayload, parseRow } from "./reader.js";
 export { nodeToHtml, renderSegment } from "./render.js";
 export { loadDeclaredScripts, loadMarkedScript, loadScript } from "./script.js";
-export { applyHead, clearRouterCache, currentAddressPath, currentDocumentPath, enableNavigation, localePath, markLinks, navigate, pendingLink, prefetch, refresh, subscribePendingLink } from "./navigator.js";
+export { applyHead, clearRouterCache, currentAddress, currentAddressPath, currentDocumentPath, enableNavigation, localePath, markLinks, navigate, pendingLink, prefetch, refresh, subscribeAddress, subscribePendingLink } from "./navigator.js";
 export { live } from "./live.js";
 export { enableTelemetry } from "./telemetry.js";
 export { socket } from "./socket.js";

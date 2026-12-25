@@ -582,10 +582,76 @@ function closeIntercept(path) {
     openSlot = null;
     beneath = null;
     currentPath = documentPath;
+    setAddress(currentPath, documentRoute);
     return true;
 }
 let currentPath = "";
 let documentPath = "";
+let documentRoute = null;
+let address = null;
+let addressAt = "";
+const addressListeners = new Set();
+function servedRoute() {
+    return document.head.querySelector('meta[name="sf-route"]')?.getAttribute("content") ?? null;
+}
+function paramsOf(pattern, path) {
+    const params = {};
+    const wanted = pattern.split("/").filter((part)=>part !== "");
+    const given = path.split("/").filter((part)=>part !== "");
+    for(let i = 0; i < wanted.length; i++){
+        const part = wanted[i];
+        if (part.startsWith("{*") && part.endsWith("}")) {
+            params[part.slice(2, -1)] = given.slice(i).map(decodeSegment).join("/");
+            return params;
+        }
+        const segment = given[i];
+        if (segment === undefined) return {};
+        if (part.startsWith("{") && part.endsWith("}")) params[part.slice(1, -1)] = decodeSegment(segment);
+        else if (part !== segment) return {};
+    }
+    return given.length === wanted.length ? params : {};
+}
+function decodeSegment(segment) {
+    try {
+        return decodeURIComponent(segment);
+    } catch  {
+        return segment;
+    }
+}
+function addressOf(pathAndSearch, pattern) {
+    const cut = pathAndSearch.indexOf("?");
+    let path = cut === -1 ? pathAndSearch : pathAndSearch.slice(0, cut);
+    const tag = currentLocale();
+    if (tag && (path === `/${tag}` || path.startsWith(`/${tag}/`))) path = path.slice(tag.length + 1) || "/";
+    const query = {};
+    new URLSearchParams(cut === -1 ? "" : pathAndSearch.slice(cut)).forEach((value, name)=>{
+        query[name] = value;
+    });
+    return {
+        path,
+        query,
+        params: pattern === null ? {} : paramsOf(pattern, path)
+    };
+}
+function setAddress(pathAndSearch, pattern) {
+    address = addressOf(pathAndSearch, pattern);
+    addressAt = pathAndSearch;
+    addressListeners.forEach((listener)=>listener());
+}
+export function currentAddress() {
+    const at = `${window.location.pathname}${window.location.search}`;
+    if (address === null || addressAt !== at) {
+        address = addressOf(at, servedRoute());
+        addressAt = at;
+    }
+    return address;
+}
+export function subscribeAddress(listener) {
+    addressListeners.add(listener);
+    return ()=>{
+        addressListeners.delete(listener);
+    };
+}
 function sameVersion(version) {
     const ours = typeof document === "undefined" ? null : document.head.querySelector('meta[name="sf-version"]')?.getAttribute("content") ?? null;
     return version === null || ours === null || version === ours;
@@ -1124,9 +1190,11 @@ export async function navigate(href, push = true, options = {}) {
         pruneStyles(eager.styles);
         if (push) record(false);
         currentPath = `${url.pathname}${url.search}`;
+        setAddress(currentPath, feed.route);
         let back;
         if (openSlot === null) {
             documentPath = currentPath;
+            documentRoute = feed.route;
             back = push ? undefined : scrolls.get(entry);
             if (options.scroll !== false && !back && (push || url.hash !== "")) scrollToFragment(url.hash);
         }
@@ -1223,6 +1291,7 @@ export function enableNavigation(options = {}) {
     openSlot = null;
     currentPath = `${window.location.pathname}${window.location.search}`;
     documentPath = currentPath;
+    documentRoute = servedRoute();
     entry = adoptEntry();
     document.addEventListener("click", (event)=>{
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {

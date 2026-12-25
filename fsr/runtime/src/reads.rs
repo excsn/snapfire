@@ -83,6 +83,9 @@ pub struct SubtreeReads {
   /// carries both paths for such a subtree, since two routes of one shape
   /// would otherwise share a render whose marks name one of them.
   pub path: bool,
+  /// A component in the subtree renders the request's query, whole or by one name. The memo key
+  /// carries the query for such a subtree and its render is handed it.
+  pub query: bool,
   /// A component in the subtree reads its `csrf_token` prop, so the render
   /// carries the token: the memo keys it by the token and a scheme whose
   /// token differs per render keeps it out of the memo.
@@ -117,6 +120,11 @@ impl SubtreeReads {
     self
   }
 
+  pub fn query(mut self, query: bool) -> Self {
+    self.query = query;
+    self
+  }
+
   pub fn csrf(mut self, csrf: bool) -> Self {
     self.csrf = csrf;
     self
@@ -147,6 +155,10 @@ pub const PATH_PROP: &str = "$path";
 /// of an intercepted navigation, else the path the request matched.
 /// `Expr::Document` resolves through it.
 pub const DOCUMENT_PROP: &str = "$document";
+
+/// The prop the request's query rides in on, each value by its name. `Expr::Query` and
+/// `Expr::QueryAll` in a render resolve through it. The params ride in the `params` prop a page takes.
+pub const QUERY_PROP: &str = "$query";
 
 /// Subtree reads by the key `subtree_shape` gives their root: an app
 /// computes one entry per plan node it can see through and the assembler

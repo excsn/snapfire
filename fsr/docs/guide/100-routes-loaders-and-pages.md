@@ -469,6 +469,20 @@ The key includes the query string, which is why `/` and `/?q=filament` are diffe
 
 The payload is usually already there when the click lands. Moving the pointer over a link, focusing it or touching it fetches its payload and holds it for thirty seconds, so the click applies what is held and the loader ran while the user was still deciding; a back or forward inside that window makes no request either. An action that revalidates drops everything held, so nothing from before the mutation is shown after it. A link whose loader should not run speculatively says `data-sf-prefetch="none"`.
 
+A component reads the request the address bar names with three hooks, each the counterpart of a loader's field: `usePath()` is `path`, `useQuery()` is `query` and `useParams()` is `params`. Each adapter has them, as it has `useLocale`:
+
+```tsx
+import { useParams, useQuery } from "@snapfire/fsr/client/react";
+
+export function Swatches() {
+  const { id } = useParams();
+  const { colour = "any" } = useQuery();
+  return <p>{`product ${id} in ${colour}`}</p>;
+}
+```
+
+The build lowers each call, so the server renders the value from the request and a navigation re-renders every island that reads one. A route holding a component that reads the query or the params is rendered for each request, as a loader that reads them is. While an intercept is open the hooks answer for the address bar, which names the target.
+
 To animate a navigation, pass `transitions: true` to `enableNavigation` in `src/main.ts`. The swap then runs inside the browser's view transition, which crossfades the old page into the new one unless your CSS says otherwise; the conference app gives its header a `view-transition-name` so it holds still while the page changes. A link opts out with `data-sf-transition="none"`. The navigator skips the animation for a visitor whose system asks for reduced motion.
 
 Pass `activity: true` as well and the page a visitor leaves is held out of the document. Going back to it, by the back button or a link, puts it back as it was left: what was typed in a field, a video's position, a custom element's state and, through history, the scroll. A React island on React 19.2 or later keeps its state too, paused under React's `<Activity>`. A Vue island and a React island on an earlier React would keep running while held, so they are unmounted and mount afresh when the page returns. A server island keeps its state and steps once it is back if a key it reads changed while it was away. The conference app turns both on; type a note on `/venue`, tick an item on its checklist, go to the schedule and press back.
