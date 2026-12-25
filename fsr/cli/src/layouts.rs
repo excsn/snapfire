@@ -112,13 +112,13 @@ pub(crate) fn renumber(node: &mut Node, next: &mut u32) {
 }
 
 /// `page.<slot>.tsx` files in a route directory (`.ts`, `.jsx` and `.js` as
-/// well): the file and the slot it names.
+/// well): the file and the slot it names. A file `fsr test` runs is no variant: `page.spec.tsx` is the route's spec.
 pub(crate) fn variant_files(dir: &Path) -> Result<Vec<(String, String)>, BuildError> {
   let mut out = Vec::new();
   for file in sorted_files(dir, "")? {
     let name = file.file_name().unwrap_or_default().to_string_lossy().to_string();
     let Some(middle) = name.strip_prefix("page.").and_then(|n| COMPONENT_EXTENSIONS.iter().find_map(|ext| n.strip_suffix(&format!(".{ext}")))) else { continue };
-    if middle.is_empty() || middle == "loader" || middle.contains('.') {
+    if middle.is_empty() || middle == "loader" || middle.contains('.') || crate::is_test_file(&name) {
       continue;
     }
     out.push((name.clone(), middle.to_owned()));

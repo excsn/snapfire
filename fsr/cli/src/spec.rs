@@ -84,9 +84,7 @@ pub fn prepare(app: &Path, browser_files: &[String], compositions: &[String], lo
     }
   }
   let mut specs = Vec::new();
-  if app.join("tests").is_dir() {
-    discover(&app, &app.join("tests"), &mut specs)?;
-  }
+  discover(&app, &app, &mut specs)?;
   for spec in &specs {
     let Ok(rel) = spec.strip_prefix(&app) else { continue };
     for file in local_closure(&app, &rel.to_string_lossy().replace('\\', "/")) {
@@ -429,15 +427,11 @@ fn browser_half(name: String) -> impl Fn(&snapfire_fsr_ir::Ambient, &[Value]) ->
   }
 }
 
-/// The spec patterns that match a file under `tests/`, so the compiler is not handed one that matches nothing.
-fn spec_patterns(app: &Path) -> Result<Vec<&'static str>, BuildError> {
-  let tests = app.join("tests");
+/// Every spec `fsr test` runs, relative to the application, which the spec compile is handed file by file so it compiles each one wherever it is.
+fn spec_files(app: &Path) -> Result<Vec<String>, BuildError> {
   let mut files = Vec::new();
-  if tests.is_dir() {
-    discover(app, &tests, &mut files)?;
-  }
-  let holds = |suffix: &str| files.iter().any(|file| file.to_string_lossy().ends_with(suffix));
-  Ok([(".spec.tsx", "tests/**/*.spec.tsx"), (".spec.ts", "tests/**/*.spec.ts")].into_iter().filter(|(suffix, _)| holds(suffix)).map(|(_, pattern)| pattern).collect())
+  discover(app, app, &mut files)?;
+  Ok(files.iter().filter_map(|file| file.strip_prefix(app).ok()).map(|rel| rel.to_string_lossy().replace('\\', "/")).collect())
 }
 
 /// The application's own modules `file` imports, followed through what each of them imports, relative to the app: an alias such as `@src/` or a relative path that names a file under it. `file` itself, a spec and anything under `generated/` are left out, since the spec compile includes them already.
@@ -475,7 +469,7 @@ fn local_closure(app: &Path, file: &str) -> Vec<String> {
     let Ok(text) = std::fs::read_to_string(app.join(&next)) else { continue };
     for specifier in quoted_imports(&text) {
       let Some(found) = resolve(&next, &specifier) else { continue };
-      if found == file || found.starts_with("generated/") || found.ends_with(".spec.ts") || found.ends_with(".spec.tsx") || out.contains(&found) {
+      if found == file || found.starts_with("generated/") || crate::SPEC_ENDINGS.iter().any(|ending| found.ends_with(ending)) || out.contains(&found) {
         continue;
       }
       out.push(found.clone());
@@ -516,7 +510,7 @@ fn discover(app: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), BuildE
         continue;
       }
       discover(app, &path, out)?;
-    } else if name.ends_with(".spec.tsx") || name.ends_with(".spec.ts") {
+    } else if crate::SPEC_ENDINGS.iter().any(|ending| name.ends_with(ending)) {
       out.push(path);
     }
   }
@@ -675,7 +669,7 @@ fn write_config(app: &Path, layout: &Layout, test_dir: &Path, roots: &[String], 
     tsconfig.push_str(&format!("      \"{from}\": [\"{to}\"]{}\n", if i + 1 == aliases.len() { "" } else { "," }));
   }
   let mut include: Vec<String> = roots.iter().filter(|root| !generated.contains(root)).map(|file| format!("{up}/{file}")).collect();
-  include.extend(["generated/islands.ts", "generated/client.ts"].into_iter().chain(spec_patterns(app)?).map(|file| format!("{up}/{file}")));
+  include.extend(["generated/islands.ts", "generated/client.ts"].into_iter().map(str::to_owned).chain(spec_files(app)?).map(|file| format!("{up}/{file}")));
   let include: Vec<String> = include.into_iter().map(|i| format!("\"{i}\"")).collect();
   tsconfig.push_str(&format!("    }}\n  }},\n  \"include\": [{}]", include.join(", ")));
   if !generated.is_empty() {
@@ -1398,15 +1392,19 @@ mod dev_build_tests {
   use super::*;
 
   #[test]
-  fn the_spec_config_names_only_the_spec_patterns_a_file_under_tests_matches() {
-    let app = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-spec-patterns-{}", std::process::id()));
+  fn the_spec_config_names_each_spec_wherever_it_is() {
+    let app = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-spec-files-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&app);
     std::fs::create_dir_all(app.join("tests/book")).unwrap();
-    assert!(spec_patterns(&app).unwrap().is_empty());
+    std::fs::create_dir_all(app.join("src/ui")).unwrap();
+    std::fs::create_dir_all(app.join("generated")).unwrap();
+    let app = app.canonicalize().unwrap();
+    assert!(spec_files(&app).unwrap().is_empty());
     std::fs::write(app.join("tests/book/page.spec.tsx"), "").unwrap();
-    assert_eq!(spec_patterns(&app).unwrap(), ["tests/**/*.spec.tsx"]);
-    std::fs::write(app.join("tests/plain.spec.ts"), "").unwrap();
-    assert_eq!(spec_patterns(&app).unwrap(), ["tests/**/*.spec.tsx", "tests/**/*.spec.ts"]);
+    std::fs::write(app.join("src/ui/label.spec.ts"), "").unwrap();
+    std::fs::write(app.join("generated/left.spec.ts"), "").unwrap();
+    std::fs::write(app.join("src/ui/label.ts"), "").unwrap();
+    assert_eq!(spec_files(&app).unwrap(), ["src/ui/label.spec.ts", "tests/book/page.spec.tsx"]);
     std::fs::remove_dir_all(&app).unwrap();
   }
 

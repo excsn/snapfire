@@ -653,6 +653,17 @@ pub const RUST_CONTRACT: &str = "rust.json";
 /// The directory under an app that `fsr test` and the bundle overlay write into.
 pub const FSR_DIR: &str = ".fsr";
 
+/// What a body test's file name ends with.
+pub(crate) const BODY_TEST_ENDING: &str = ".test.ts";
+
+/// What a page spec's file name ends with.
+pub(crate) const SPEC_ENDINGS: &[&str] = &[".spec.tsx", ".spec.ts"];
+
+/// Whether `fsr test` runs the file `name`, wherever it sits under the application.
+pub(crate) fn is_test_file(name: &str) -> bool {
+  name.ends_with(BODY_TEST_ENDING) || SPEC_ENDINGS.iter().any(|ending| name.ends_with(ending))
+}
+
 pub const PLAN_FILE: &str = "generated/plan.sexp";
 
 #[non_exhaustive]

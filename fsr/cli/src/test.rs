@@ -230,7 +230,7 @@ fn discover(app: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), BuildE
         continue;
       }
       discover(app, &path, out)?;
-    } else if name.ends_with(".test.ts") {
+    } else if name.ends_with(crate::BODY_TEST_ENDING) {
       out.push(path);
     }
   }

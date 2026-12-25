@@ -199,6 +199,21 @@ fn a_spec_fetch_of_an_action_decodes_only_a_percent_and_two_hex_digits() {
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+/// DEFECTS 1.344.
+#[test]
+fn a_spec_runs_wherever_it_is_found() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("src/ui/label.ts", "export function label(n: number): string {\n  return `${n} open`;\n}\n"),
+    ("src/ui/label.spec.ts", "import { label } from \"./label\";\nimport { expect, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"beside its source\", () => {\n  expect(label(2)).toEqual(\"2 open\");\n});\n"),
+    ("routes/page.spec.tsx", "import { label } from \"@src/ui/label\";\nimport { expect, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"beside its route\", () => {\n  expect(label(3)).toEqual(\"3 open\");\n});\n"),
+    ("tests/c.spec.ts", "import { expect, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"under tests\", () => {\n  expect(1).toEqual(1);\n});\n"),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (3, 0), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 #[test]
 fn a_spec_file_that_fails_to_load_fails_alone_and_the_next_file_runs() {
   let dir = app(&[

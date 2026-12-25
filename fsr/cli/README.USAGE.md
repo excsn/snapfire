@@ -1192,7 +1192,7 @@ let (left, applied) = snapfire_fsr_cli::lint::fix(Path::new("app"))?;
 
 ## Running the Specs
 
-`fsr test <app>` compiles every `*.spec.ts` and `*.spec.tsx` under the app with snapfirec and runs each file in its own QuickJS context over linkedom, with a filter as its second argument:
+`fsr test <app>` compiles every `*.spec.ts` and `*.spec.tsx` under the app with snapfirec, wherever the file sits. A `page.spec.tsx` in a route's directory is that route's spec, never a variant of its page. Each file runs in its own QuickJS context over linkedom, with a filter as the second argument:
 
 ```sh
 fsr test app
