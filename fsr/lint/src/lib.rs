@@ -394,7 +394,7 @@ impl Check for ModuleStateInRender {
 }
 
 /// The modules FSR's tests import their runner from.
-const TESTING_MODULES: &[&str] = &["@snapfire/fsr/testing", "@snapfire/fsr/client/testing"];
+const TESTING_MODULES: &[&str] = &[snapfire_fsr_core::testing::BODY_TEST_MODULE, snapfire_fsr_core::testing::SPEC_MODULE];
 
 /// Each local symbol bound by an import from [`TESTING_MODULES`], with the name it imports.
 fn testing_imports(semantic: &Semantic<'_>) -> Vec<(SymbolId, String)> {

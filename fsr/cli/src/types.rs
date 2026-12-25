@@ -1217,7 +1217,7 @@ pub fn tsconfig_with(app: &Path, generated: bool, shim: bool, typed: &[&str], ex
     ("@snapfire/fsr/host/*".to_owned(), format!("./{types}/{CLIENT_PACKAGE}/host/*")),
     ("@snapfire/fsr/head".to_owned(), "./generated/head".to_owned()),
     (CONFIG_MODULE.0.to_owned(), CONFIG_MODULE.1.to_owned()),
-    ("@snapfire/fsr/testing".to_owned(), "./generated/testing".to_owned()),
+    (snapfire_fsr_core::testing::BODY_TEST_MODULE.to_owned(), "./generated/testing".to_owned()),
   ];
   for (file, declaration) in shadowed {
     for (alias, dir) in snapfire_fsr_lower::ALIASES {

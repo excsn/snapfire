@@ -43,7 +43,7 @@ const LINKEDOM: &str = "0.18.12";
 /// application vendors them, so each framework's own messages arrive in words,
 /// one group per framework.
 const DEV_BUILDS: &[&[&str]] = &[&["react", "react/jsx-runtime", "react-dom/client"], &["vue"]];
-const TESTING_SPECIFIER: &str = "@snapfire/fsr/client/testing";
+const TESTING_SPECIFIER: &str = snapfire_fsr_core::testing::SPEC_MODULE;
 const TESTING_URL: &str = "/static/js/fsr/testing.js";
 /// What a spec's JSX compiles against in an application without React.
 const JSX_SPECIFIER: &str = "@snapfire/fsr/client/jsx-runtime";

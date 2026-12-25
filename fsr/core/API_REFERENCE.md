@@ -1068,6 +1068,8 @@ What the generated testing module declares from the rows.
 The lists a sentence writes, which the documents carry between marks and a refusal names.
 
 * `pub const BODY_TEST_ENDING: &str`: what a body test's file name ends with, `.test.ts`.
+* `pub const BODY_TEST_MODULE: &str`: the module a body test imports its helpers from, `@snapfire/fsr/testing`.
+* `pub const SPEC_MODULE: &str`: the module a spec imports its helpers from, `@snapfire/fsr/client/testing`. The lowerer, the runner, the generated `tsconfig.json`, the linter and `fsr migrate` read the two names from here.
 * `pub fn any_types() -> String`: the types `expect.any` takes.
 * `pub fn declarations(last: &str) -> String`: the declarations a test file takes, with `last` before the final one.
 * `pub fn modifiers() -> String`: the modifiers a `test` and a `describe` take.

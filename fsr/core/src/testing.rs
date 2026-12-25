@@ -100,6 +100,12 @@ impl Declaration {
 /// What a body test's file name ends with.
 pub const BODY_TEST_ENDING: &str = ".test.ts";
 
+/// The module a body test imports its helpers from.
+pub const BODY_TEST_MODULE: &str = "@snapfire/fsr/testing";
+
+/// The module a spec imports its helpers from.
+pub const SPEC_MODULE: &str = "@snapfire/fsr/client/testing";
+
 /// The declarations a test file takes as a sentence lists them, with `last` before the final one.
 pub fn declarations(last: &str) -> String {
   listed(&Declaration::ALL.iter().map(|declaration| declaration.name()).collect::<Vec<_>>(), last)

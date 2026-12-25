@@ -8,8 +8,7 @@ use crate::edit::Edits;
 use crate::syntax::{import_specifiers, is_script, lossy, parse, Parsed};
 use crate::{Report, Tree};
 
-/// Where a spec imports FSR's testing API from.
-const TESTING: &str = "@snapfire/fsr/client/testing";
+use snapfire_fsr_core::testing::SPEC_MODULE as TESTING;
 
 /// The names vitest exports that a spec's testing API has under the same name with the same meaning.
 pub const TESTING_NAMES: &[&str] = &["describe", "it", "test", "expect", "vi", "beforeEach", "afterEach", "beforeAll", "afterAll"];

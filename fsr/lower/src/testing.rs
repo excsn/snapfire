@@ -380,12 +380,12 @@ fn imports_of(file: &str, parsed: &Parsed) -> Result<(Vec<(String, Target)>, Hel
         js::ModuleExportName::IdentifierReference(id) => id.name.to_string(),
         js::ModuleExportName::StringLiteral(s) => crate::lossy(s.value),
       };
-      if source == "@snapfire/fsr/testing" {
+      if source == snapfire_fsr_core::testing::BODY_TEST_MODULE {
         helpers.0.push((local, imported));
         continue;
       }
       let Some(resolved) = crate::resolve_specifier(file, &source) else {
-        return Err(parsed.residue(import.span, format!("`{source}`; a test imports a route's loader or actions by path or alias and `@snapfire/fsr/testing`")).into());
+        return Err(parsed.residue(import.span, format!("`{source}`; a test imports a route's loader or actions by path or alias and `{}`", snapfire_fsr_core::testing::BODY_TEST_MODULE)).into());
       };
       let target_file = format!("{resolved}.ts");
       let stem = source.rsplit('/').next().unwrap_or(&source);
