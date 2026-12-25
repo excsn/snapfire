@@ -929,6 +929,8 @@ A kind of body: what file and export it is read from, the one value it is given 
 * `pub fn next(self) -> bool`: whether the body is given `next`. True for a middleware.
 * `pub fn without(self) -> &'static [ContextField]`: the context fields the host has nothing to fill for the kind. `params` and `query` for an action. `params` for a middleware.
 * `pub fn has(self, field: ContextField) -> bool`: whether the kind's context has `field`.
+* `pub fn at_root(self) -> bool`: whether the kind's one file sits at the top of the application and not under the routes. True for a middleware and a theme.
+* `pub fn root_files() -> Vec<String>`: the files a build reads at the top of an application, `middleware.ts` and `theme.ts`. The generated `tsconfig.json` includes each one the application has.
 
 ### `Extra`
 

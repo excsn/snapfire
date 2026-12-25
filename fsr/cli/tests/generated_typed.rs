@@ -135,6 +135,18 @@ fn a_body_test_calls_a_meta_typed_metactx_with_the_context_it_made_and_the_data(
   assert_eq!((summary.passed, summary.failed), (2, 0), "{summary}");
 }
 
+/// DEFECTS 1.336.
+#[test]
+fn a_middleware_and_a_theme_are_type_checked_though_no_test_imports_them() {
+  let Some(checker) = checker("a_middleware_and_a_theme_are_type_checked_though_no_test_imports_them") else { return };
+  let middleware = "import type { MiddlewareCtx } from \"@snapfire/fsr/host\";\n\nexport async function middleware({ request, next }: MiddlewareCtx) {\n  if (request.nope === \"x\") {\n    return next(\"/x\");\n  }\n  return next();\n}\n";
+  let theme = "import type { ThemeCtx } from \"@snapfire/fsr/host\";\n\nexport function theme({ theme }: ThemeCtx) {\n  return { name: theme.missing };\n}\n";
+  let root = project("typed-middleware", &[("middleware.ts", middleware), ("theme.ts", theme)]);
+  let found = diagnostics(&root, &checker);
+  assert!(found.iter().any(|d| d.contains("middleware.ts") && d.contains("nope")), "the checker did not read middleware.ts: {found:?}");
+  assert!(found.iter().any(|d| d.contains("theme.ts") && d.contains("missing")), "the checker did not read theme.ts: {found:?}");
+}
+
 /// DEFECTS 1.319: a module the import map names by a path, in the vendor tree and not in the vendor manifest, is typed from the declaration beside its file.
 #[test]
 fn a_module_the_import_map_names_by_a_path_typechecks_against_the_declaration_beside_its_file() {

@@ -31,6 +31,12 @@ fn the_interface_says_how_the_locale_is_spelled_above_the_field() {
 }
 
 #[test]
+fn the_files_a_build_reads_at_the_top_of_an_application_are_the_middleware_and_the_theme() {
+  assert_eq!(BodyKind::root_files(), ["middleware.ts", "theme.ts"]);
+  assert!(BodyKind::Middleware.at_root() && BodyKind::Theme.at_root() && !BodyKind::Action.at_root() && !BodyKind::Loader.at_root());
+}
+
+#[test]
 fn the_request_line_declares_each_field_and_a_test_writes_the_ones_the_host_does_not_work_out() {
   for field in RequestField::ALL {
     assert_eq!(RequestField::from_name(field.name()), Some(*field));

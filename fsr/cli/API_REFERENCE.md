@@ -1302,7 +1302,7 @@ The examples `--example` writes:
 * `paths`, per `DiskModule` with a declaration: its specifier to `./<vendor>/<dir>/<name>.d.ts`, the `.d.ts` beside its file.
 * `paths`, for a terminal app: `@snapfire/fsr/terminal` to `./<types>/@snapfire/fsr/terminal/index.d.ts` and `@snapfire/fsr/terminal/*` to `./<types>/@snapfire/fsr/terminal/*`, with `@snapfire/fsr/terminal/system` and `/clipboard` to the client's `terminal/` declarations.
 * `paths`: `@snapfire/fsr/template` to `./<types>/@snapfire/fsr/authoring/template.react` when the import map has `react`, typing `Children` as `ReactNode`. Without `react` it goes to `template`.
-* `include`: `<dir>/**/*` for each of `source_dirs`, `generated/**/*` when `generated`, `<types>/foreign.d.ts` when `shim` and each ambient entry.
+* `include`: `<dir>/**/*` for each of `source_dirs`, `middleware.ts` and `theme.ts` when the application has them, `generated/**/*` when `generated`, `<types>/foreign.d.ts` when `shim` and each ambient entry.
 * The build passes `generated` as true. `fsr types` passes whether `generated/` exists.
 * `pub fn types::tsconfig_build(app: &Path, files: &[String], generated: &[String], jsx: &str) -> String`.
 * `tsconfig_build` writes `target` and the `lib` from `[build]` when there is one, `outDir` dist, `rootDir` `.`, `sourceMap`, `jsx` react-jsx and `jsxImportSource` `jsx`.

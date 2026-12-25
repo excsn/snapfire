@@ -1231,6 +1231,7 @@ pub fn tsconfig_with(app: &Path, generated: bool, shim: bool, typed: &[&str], ex
     true => paths.extend(alias_paths()),
   }
   let mut include: Vec<String> = source_dirs(app).iter().map(|dir| format!("{dir}/**/*")).collect();
+  include.extend(snapfire_fsr_core::context::BodyKind::root_files().into_iter().filter(|file| app.join(file).is_file()));
   if app.join(crate::mdx::COMPONENTS).is_file() {
     include.push(crate::mdx::COMPONENTS.to_owned());
   }

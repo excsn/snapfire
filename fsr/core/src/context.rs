@@ -389,6 +389,21 @@ macro_rules! body_kinds {
 }
 
 const LOADER_FILES: &[&str] = &["page.loader", "layout.loader"];
+impl BodyKind {
+  /// Whether the kind's one file sits at the top of the application, where a build reads it by name, and not under the routes.
+  pub fn at_root(self) -> bool {
+    match self {
+      BodyKind::Middleware | BodyKind::Theme => true,
+      BodyKind::Loader | BodyKind::Meta | BodyKind::Store | BodyKind::Defaults | BodyKind::Paths | BodyKind::Action | BodyKind::Handler | BodyKind::Images => false,
+    }
+  }
+
+  /// The files a build reads at the top of an application, each by its name: `middleware.ts` and `theme.ts`.
+  pub fn root_files() -> Vec<String> {
+    BodyKind::ALL.iter().filter(|kind| kind.at_root()).flat_map(|kind| kind.files().iter().map(|file| format!("{file}.ts"))).collect()
+  }
+}
+
 const DATA: Option<Extra> = Some(Extra { name: "data", ty: Ty::Named("Data"), param: Some("Data"), mocked: false });
 const INPUT: Option<Extra> = Some(Extra { name: "input", ty: Ty::Named("Input"), param: Some("Input = void"), mocked: true });
 
