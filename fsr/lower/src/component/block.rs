@@ -455,13 +455,7 @@ pub(super) fn effectful(lowerer: &Lowerer<'_>, expr: &Expr) -> bool {
 
 /// Whether `body` holds an act or a session write at any depth of its own statements.
 pub(super) fn acts(body: &[Stmt]) -> bool {
-  body.iter().any(|stmt| match stmt {
-    Stmt::Act { .. } | Stmt::SessionSet { .. } | Stmt::SessionDelete { .. } | Stmt::SessionExtend { .. } => true,
-    Stmt::If { then, r#else, .. } => acts(then) || acts(r#else),
-    Stmt::ForOf { body, .. } => acts(body),
-    Stmt::Try { body, handler, finally, .. } => acts(body) || handler.as_deref().is_some_and(acts) || acts(finally),
-    _ => false,
-  })
+  Stmt::any(body, &|stmt| matches!(stmt, Stmt::Act { .. }) || stmt.writes_session())
 }
 
 /// Whether `stmt` holds a call that issues an act, [`Lowerer::issues_act`], outside a function of its own.
@@ -823,3 +817,26 @@ pub(super) fn early_exit<'e>(branch: &'e js::IfStatement<'e>) -> Option<&'e js::
   };
   matches!(only, js::Statement::ReturnStatement(_) | js::Statement::ThrowStatement(_)).then_some(only)
 }
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// DEFECTS 1.364.
+  #[test]
+  fn an_act_or_a_session_write_is_found_inside_every_kind_of_block() {
+    let act = || Stmt::Act { action: "desk.save".to_owned(), input: Expr::Lit(Lit::Null) };
+    let write = || Stmt::SessionSet { key: "seen".to_owned(), path: Vec::new(), value: Expr::Lit(Lit::Bool(true)) };
+    let yes = || Expr::Lit(Lit::Bool(true));
+    for inner in [act, write] {
+      assert!(acts(&[inner()]));
+      assert!(acts(&[Stmt::If { cond: yes(), then: Vec::new(), r#else: vec![inner()] }]));
+      assert!(acts(&[Stmt::ForOf { name: "x".to_owned(), over: Expr::Array(Vec::new()), body: vec![inner()] }]));
+      assert!(acts(&[Stmt::While { cond: yes(), body: vec![inner()], step: Vec::new() }]), "inside a loop that counts");
+      assert!(acts(&[Stmt::While { cond: yes(), body: Vec::new(), step: vec![inner()] }]), "in the step of a loop that counts");
+      assert!(acts(&[Stmt::Try { body: Vec::new(), name: None, handler: Some(vec![inner()]), finally: Vec::new() }]));
+    }
+    assert!(!acts(&[Stmt::Return(yes()), Stmt::While { cond: yes(), body: vec![Stmt::Break], step: Vec::new() }]));
+  }
+}
+

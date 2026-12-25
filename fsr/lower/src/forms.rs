@@ -200,17 +200,7 @@ pub(crate) fn prop_key(bound: &Expr) -> Option<String> {
   }
 }
 
-/// Whether `body` writes or extends the session anywhere in it.
-pub(crate) fn writes_session(body: &[Stmt]) -> bool {
-  body.iter().any(|stmt| match stmt {
-    Stmt::SessionSet { .. } | Stmt::SessionDelete { .. } | Stmt::SessionExtend { .. } => true,
-    Stmt::If { then, r#else, .. } => writes_session(then) || writes_session(r#else),
-    Stmt::ForOf { body, .. } => writes_session(body),
-    Stmt::While { body, step, .. } => writes_session(body) || writes_session(step),
-    Stmt::Try { body, handler, finally, .. } => writes_session(body) || handler.as_deref().is_some_and(writes_session) || writes_session(finally),
-    Stmt::Let { .. } | Stmt::Set { .. } | Stmt::Return(_) | Stmt::Break | Stmt::Continue | Stmt::Guard { .. } | Stmt::Act { .. } | Stmt::Expr(_) => false,
-  })
-}
+pub(crate) use snapfire_fsr_ir::ast::writes_session;
 
 pub(crate) fn strip_parens<'e, 'a>(e: &'e js::Expression<'a>) -> &'e js::Expression<'a> {
   match e {

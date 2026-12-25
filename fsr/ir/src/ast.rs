@@ -42,6 +42,32 @@ pub enum Stmt {
   Expr(Expr),
 }
 
+impl Stmt {
+  /// Whether `found` says yes to a statement of `body`, at any depth of the blocks its statements hold: the branches of an `if`, the body of a loop and its step, and every part of a `try`.
+  pub fn any(body: &[Stmt], found: &dyn Fn(&Stmt) -> bool) -> bool {
+    body.iter().any(|stmt| {
+      found(stmt)
+        || match stmt {
+          Stmt::If { then, r#else, .. } => Stmt::any(then, found) || Stmt::any(r#else, found),
+          Stmt::ForOf { body, .. } => Stmt::any(body, found),
+          Stmt::While { body, step, .. } => Stmt::any(body, found) || Stmt::any(step, found),
+          Stmt::Try { body, handler, finally, .. } => Stmt::any(body, found) || handler.as_deref().is_some_and(|handler| Stmt::any(handler, found)) || Stmt::any(finally, found),
+          Stmt::Let { .. } | Stmt::Set { .. } | Stmt::Return(_) | Stmt::Break | Stmt::Continue | Stmt::Guard { .. } | Stmt::SessionSet { .. } | Stmt::SessionDelete { .. } | Stmt::SessionExtend { .. } | Stmt::Act { .. } | Stmt::Expr(_) => false,
+        }
+    })
+  }
+
+  /// Whether the statement writes, deletes from or extends the session.
+  pub fn writes_session(&self) -> bool {
+    matches!(self, Stmt::SessionSet { .. } | Stmt::SessionDelete { .. } | Stmt::SessionExtend { .. })
+  }
+}
+
+/// Whether `body` writes or extends the session anywhere in it.
+pub fn writes_session(body: &[Stmt]) -> bool {
+  Stmt::any(body, &Stmt::writes_session)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
   Param(String),

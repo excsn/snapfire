@@ -166,6 +166,9 @@ One statement. `Debug`, `Clone`, `PartialEq`.
 * A deferred thrown for a Suspense boundary is not caught by `Try`.
 * `Try`'s `name`, `handler` and `finally` are omitted from the plan text when absent or empty.
 * `Expr(Expr)`: evaluates for effect and discards the value.
+* `Stmt::any(body: &[Stmt], found: &dyn Fn(&Stmt) -> bool) -> bool`: whether `found` says yes to a statement of `body` at any depth of the blocks its statements hold: the branches of an `If`, the body and the step of a loop and every part of a `Try`.
+* `writes_session(&self) -> bool`: true for `SessionSet`, `SessionDelete` and `SessionExtend`.
+* `pub fn ast::writes_session(body: &[Stmt]) -> bool`: whether `body` writes or extends the session anywhere in it. The lowerer and the reach analysis both ask it.
 
 ### Expr
 

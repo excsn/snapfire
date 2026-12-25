@@ -6,7 +6,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use snapfire_fsr_core::context::{ContextField, Ties};
-use snapfire_fsr_ir::ast::Consts;
+use snapfire_fsr_ir::ast::{writes_session, Consts};
 use snapfire_fsr_ir::{body_visit, Body, Expr, Extensions, Reach, Stmt};
 use snapfire_fsr_runtime::{RequestCtx, Static};
 use snapfire_fsr_service::Contract;
@@ -498,13 +498,3 @@ fn ext_read(module: &str, name: &str, within: &Within<'_>) -> Option<Read> {
   }
 }
 
-fn writes_session(body: &Body) -> bool {
-  body.iter().any(|stmt| match stmt {
-    Stmt::SessionSet { .. } | Stmt::SessionDelete { .. } | Stmt::SessionExtend { .. } => true,
-    Stmt::If { then, r#else, .. } => writes_session(then) || writes_session(r#else),
-    Stmt::ForOf { body, .. } => writes_session(body),
-    Stmt::While { body, step, .. } => writes_session(body) || writes_session(step),
-    Stmt::Try { body, handler, finally, .. } => writes_session(body) || handler.as_ref().is_some_and(|h| writes_session(h)) || writes_session(finally),
-    _ => false,
-  })
-}
