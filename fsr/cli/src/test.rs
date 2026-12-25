@@ -831,6 +831,7 @@ fn titled(name: &str, args: &[Value], index: usize) -> String {
           ('s', Value::Str(s)) => s.to_string(),
           ('d' | 'i', v) => number(v).map(|n| format!("{}", n.trunc() as i128)).unwrap_or_else(|| "NaN".to_owned()),
           ('f', v) => number(v).map(|n| n.to_string()).unwrap_or_else(|| "NaN".to_owned()),
+          ('j', v) => snapfire_fsr_core::json::stringify(v, "", snapfire_fsr_core::json::Integers::Refuse).unwrap_or_else(|_| show(v)),
           (_, v) => show(v),
         });
       }

@@ -235,7 +235,11 @@ function titled(name, args, index) {
             case "f":
                 return String(Number(value));
             case "j":
-                return JSON.stringify(value);
+                try {
+                    return JSON.stringify(value) ?? show(value);
+                } catch  {
+                    return show(value);
+                }
             default:
                 return show(value);
         }
@@ -378,6 +382,9 @@ export function equal(a, b) {
     if (ka.length !== kb.length) return false;
     return ka.every((k)=>Object.prototype.hasOwnProperty.call(b, k) && equal(a[k], b[k]));
 }
+function thenable(value) {
+    return typeof value === "object" && value !== null && typeof value.then === "function";
+}
 export const assert = {
     ok (value, message) {
         if (!value) throw new AssertionError(message ?? `assert.ok: ${show(value)}`);
@@ -390,13 +397,17 @@ export const assert = {
         if (!hit) throw new AssertionError(`${message ?? "assert.match"}\n  actual:  ${show(actual)}\n  pattern: ${show(pattern instanceof RegExp ? String(pattern) : pattern)}`);
     },
     throws (run, match) {
+        let outcome;
         try {
-            run();
+            outcome = typeof run === "function" ? run() : run;
         } catch (e) {
             matchError(e, match);
             return;
         }
-        throw new AssertionError("assert.throws: nothing was thrown");
+        if (!thenable(outcome)) throw new AssertionError("assert.throws: nothing was thrown");
+        return Promise.resolve(outcome).then(()=>{
+            throw new AssertionError("assert.throws: nothing was thrown");
+        }, (e)=>matchError(e, match));
     },
     async rejects (run, match) {
         try {

@@ -129,14 +129,16 @@ export declare const vi: Vi;
 export declare const jest: Vi;
 export declare function equal(a: unknown, b: unknown): boolean;
 /** The assertions specs used before `expect`, kept so code outside this repository keeps running. */
-export declare const assert: {
+/** `assert` as a spec has it. `throws` takes a run as a body test's does: a promise or a function that answers one. The call is then awaited. It also takes a function that throws as it is called. */
+export interface Assert {
     ok(value: unknown, message?: string): void;
     equal(actual: unknown, expected: unknown, message?: string): void;
-    /** `actual` holds `pattern`: contains it when a string, matches it when a RegExp. */
     match(actual: string, pattern: string | RegExp, message?: string): void;
+    throws(run: Promise<unknown> | (() => Promise<unknown>), match?: string | RegExp): Promise<void>;
     throws(run: () => unknown, match?: string | RegExp): void;
     rejects(run: Promise<unknown> | (() => Promise<unknown>), match?: string | RegExp): Promise<void>;
-};
+}
+export declare const assert: Assert;
 // ---- rendering and loading ----
 export interface Rendered extends BoundQueries {
     container: HTMLElement;

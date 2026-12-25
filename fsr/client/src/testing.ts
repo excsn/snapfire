@@ -300,7 +300,11 @@ function titled(name: string, args: unknown[], index: number): string {
       case "f":
         return String(Number(value));
       case "j":
-        return JSON.stringify(value);
+        try {
+          return JSON.stringify(value) ?? show(value);
+        } catch {
+          return show(value);
+        }
       default:
         return show(value);
     }
@@ -502,7 +506,21 @@ export function equal(a: unknown, b: unknown): boolean {
 }
 
 /** The assertions specs used before `expect`, kept so code outside this repository keeps running. */
-export const assert = {
+/** `assert` as a spec has it. `throws` takes a run as a body test's does: a promise or a function that answers one. The call is then awaited. It also takes a function that throws as it is called. */
+export interface Assert {
+  ok(value: unknown, message?: string): void;
+  equal(actual: unknown, expected: unknown, message?: string): void;
+  match(actual: string, pattern: string | RegExp, message?: string): void;
+  throws(run: Promise<unknown> | (() => Promise<unknown>), match?: string | RegExp): Promise<void>;
+  throws(run: () => unknown, match?: string | RegExp): void;
+  rejects(run: Promise<unknown> | (() => Promise<unknown>), match?: string | RegExp): Promise<void>;
+}
+
+function thenable(value: unknown): value is PromiseLike<unknown> {
+  return typeof value === "object" && value !== null && typeof (value as { then?: unknown }).then === "function";
+}
+
+export const assert: Assert = {
   ok(value: unknown, message?: string): void {
     if (!value) throw new AssertionError(message ?? `assert.ok: ${show(value)}`);
   },
@@ -514,14 +532,21 @@ export const assert = {
     const hit = typeof actual === "string" && (typeof pattern === "string" ? actual.includes(pattern) : pattern.test(actual));
     if (!hit) throw new AssertionError(`${message ?? "assert.match"}\n  actual:  ${show(actual)}\n  pattern: ${show(pattern instanceof RegExp ? String(pattern) : pattern)}`);
   },
-  throws(run: () => unknown, match?: string | RegExp): void {
+  throws(run: Promise<unknown> | (() => unknown), match?: string | RegExp): any {
+    let outcome: unknown;
     try {
-      run();
+      outcome = typeof run === "function" ? run() : run;
     } catch (e) {
       matchError(e, match);
       return;
     }
-    throw new AssertionError("assert.throws: nothing was thrown");
+    if (!thenable(outcome)) throw new AssertionError("assert.throws: nothing was thrown");
+    return Promise.resolve(outcome).then(
+      () => {
+        throw new AssertionError("assert.throws: nothing was thrown");
+      },
+      (e: unknown) => matchError(e, match),
+    );
   },
   async rejects(run: Promise<unknown> | (() => Promise<unknown>), match?: string | RegExp): Promise<void> {
     try {

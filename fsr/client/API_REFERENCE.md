@@ -1587,7 +1587,7 @@ The clipboard of a terminal program. Terminal only.
 * `interface DoneCallback { (error?: unknown): void; fail(error?: unknown): void }`
 * A body may be async or take `done` and call it.
 * `each` takes an array of rows or a template table. An array row is spread over the body's parameters and any other row is one argument. A template table's first row names the columns and its rows reach the body as objects.
-* The name takes `%s`, `%d`, `%i`, `%f`, `%j`, `%o` and `%p` for the arguments in order, `%#` for the row's index, `%$` for its number and `$field` for a field of an object row.
+* The name takes `%s`, `%d`, `%i`, `%f`, `%j`, `%o`, `%O` and `%p` for the arguments in order, `%#` for the row's index, `%$` for its number, `%%` for a percent sign and `$field` for a field of an object row. `%j` is the argument as JSON, as in a body test. A value JSON cannot write, a bigint among them, prints as `%o` prints it.
 * An `only` anywhere in the file skips every test it does not cover.
 * A test with no body is a todo. `fails` passes when its body throws.
 * `concurrent` runs in order like any other test. `timeout` is ignored.
@@ -1746,7 +1746,8 @@ The clipboard of a terminal program. Terminal only.
 
 ### assert
 
-* `assert.ok(value, message?)`, `assert.equal(actual, expected, message?)`, `assert.match(actual, pattern, message?)`, `assert.throws(run, match?)` and `assert.rejects(run, match?)`.
+* `assert.ok(value, message?)`, `assert.equal(actual, expected, message?)`, `assert.match(actual, pattern, message?)`, `assert.throws(run, match?)` and `assert.rejects(run, match?)`. `interface Assert` is its type.
+* `assert.throws` takes a run as a body test's does: a promise or a function that answers one. The call is then awaited. It also takes a function that throws as it is called. `match` is a string the error's kind and message hold or a `RegExp` they match, so the kind a body test names works here too.
 * `equal` is deep with the bigint allowance. `match` takes a string to contain or a RegExp. `throws` and `rejects` match a string against the kind and message of what was thrown.
 
 ## 17. The Desktop Bridge

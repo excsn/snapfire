@@ -213,6 +213,34 @@ fn an_action_reads_the_page_it_was_called_from_in_a_body_test_and_in_a_spec() {
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+/// DEFECTS 1.378.
+#[test]
+fn a_specs_assert_throws_takes_a_run_as_a_body_tests_does() {
+  let spec = "import { assert, expect, test } from \"@snapfire/fsr/client/testing\";\n\nconst gone = () => Object.assign(new Error(\"no such tool\"), { kind: \"not_found\" });\n\ntest(\"throws takes a run and a kind\", async () => {\n  await assert.throws(async () => {\n    throw gone();\n  }, \"not_found\");\n  await assert.throws(Promise.reject(gone()), \"not_found\");\n  assert.throws(() => {\n    throw new Error(\"now\");\n  }, /now/);\n  let missed = \"\";\n  try {\n    await assert.throws(async () => 1, \"not_found\");\n  } catch (e) {\n    missed = (e as Error).message;\n  }\n  expect(missed).toContain(\"nothing was thrown\");\n});\n";
+  let dir = app(&[("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"), ("tests/throws.spec.ts", spec)]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
+/// DEFECTS 1.382.
+#[test]
+fn a_json_placeholder_in_an_each_name_prints_the_same_in_a_body_test_and_a_spec() {
+  let cases = "test.each([[{ a: 1, b: \"x\" }], [[1, \"two\"]], [\"text\"]])(\"row %j\", (row) => {\n  expect(row).toBeDefined();\n});\n";
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("tests/names.test.ts", &format!("import {{ expect, test }} from \"@snapfire/fsr/testing\";\n\n{cases}")),
+    ("tests/names.spec.ts", &format!("import {{ expect, test }} from \"@snapfire/fsr/client/testing\";\n\n{cases}")),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  let text = summary.to_string();
+  assert_eq!((summary.passed, summary.failed), (6, 0), "{text}");
+  for name in ["row {\"a\":1,\"b\":\"x\"}", "row [1,\"two\"]", "row \"text\""] {
+    assert_eq!(text.matches(name).count(), 2, "`{name}` once for the body test and once for the spec: {text}");
+  }
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 /// DEFECTS 1.384.
 #[test]
 fn a_specs_ctx_gives_an_action_the_host_it_names() {
