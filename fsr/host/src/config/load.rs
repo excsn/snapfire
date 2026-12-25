@@ -149,6 +149,39 @@ fn written_by(path: &str, sources: &[PathBuf]) -> Option<PathBuf> {
 }
 
 /// A section that does not read, named where its key was written. For a key the section does not take, the error gives the key's whole path and the file that wrote it. Otherwise it names the section, in the file that wrote the section when one file holds it.
+/// The store as the loader reads it: under a section [`host_sections`] lists and nowhere else. A section the loader reads is then never one the host reports as the application's own.
+struct Listed<'s, S>(&'s S);
+
+impl<S: C5Store> Listed<'_, S> {
+  fn listed(path: &str) {
+    let section = path.split('.').next().unwrap_or(path);
+    debug_assert!(SECTIONS.contains(&section), "the loader reads `{section}`, which `host_sections` does not list");
+  }
+
+  fn get(&self, path: &str) -> Option<c5store::value::C5DataValue> {
+    Self::listed(path);
+    self.0.get(path)
+  }
+
+  fn get_into_struct<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T, ConfigError> {
+    Self::listed(path);
+    self.0.get_into_struct(path)
+  }
+
+  fn path_exists(&self, path: &str) -> bool {
+    Self::listed(path);
+    self.0.path_exists(path)
+  }
+
+  /// Every key under `path`, or every key the store holds for `None`, which names no section.
+  fn key_paths_with_prefix(&self, path: Option<&str>) -> Vec<String> {
+    if let Some(path) = path {
+      Self::listed(path);
+    }
+    self.0.key_paths_with_prefix(path)
+  }
+}
+
 fn blamed<S: C5Store>(store: &S, sources: &[PathBuf], at: &Path, section: &str, error: String) -> HostError {
   let field = error.split("unknown field `").nth(1).and_then(|rest| rest.split('`').next());
   let path = field.and_then(|field| {
@@ -242,6 +275,7 @@ impl Config {
 
   pub(super) fn sections<S: C5Store>(store: &S, root: &Path, at: PathBuf, keep_undecrypted: bool, sources: &[PathBuf]) -> Result<Self, HostError> {
     let fail_at = |key: &str, e: String| blamed(store, sources, &at, key, e);
+    let store = &Listed(store);
 
     let mut ignored: Vec<String> = Vec::new();
     for key in store.key_paths_with_prefix(None) {
@@ -304,15 +338,15 @@ impl Config {
     /// table rather than taken from `Default`, so every `serde(default)` the
     /// section declares applies: a derived `Default` ignores serde attributes,
     /// which silently drops the defaults that name a function.
-    fn section<S: C5Store, T: for<'de> Deserialize<'de>>(store: &S, key: &str, at: &Path, sources: &[PathBuf]) -> Result<T, HostError> {
+    fn section<S: C5Store, T: for<'de> Deserialize<'de>>(store: &Listed<'_, S>, key: &str, at: &Path, sources: &[PathBuf]) -> Result<T, HostError> {
       if !store.path_exists(key) {
         return serde_json::from_str::<T>("{}").map_err(|e| HostError::Config(at.to_path_buf(), format!("{key}: {e}")));
       }
-      store.get_into_struct::<T>(key).map_err(|e| blamed(store, sources, at, key, e.to_string()))
+      store.get_into_struct::<T>(key).map_err(|e| blamed(store.0, sources, at, key, e.to_string()))
     }
 
     /// A section read whole, `None` when the configuration writes nothing under it. Every key written there reaches `T`, so one `T` does not take is refused by name beside the ones it takes.
-    fn whole<S: C5Store, T: for<'de> Deserialize<'de>>(store: &S, section: &str, at: &Path) -> Result<Option<T>, HostError> {
+    fn whole<S: C5Store, T: for<'de> Deserialize<'de>>(store: &Listed<'_, S>, section: &str, at: &Path) -> Result<Option<T>, HostError> {
       match read(store, section) {
         Some(json) => typed(section, json, at).map(Some),
         None => Ok(None),
@@ -320,7 +354,7 @@ impl Config {
     }
 
     /// What the configuration writes under `section`, by key; `None` when it writes nothing there. The store holds a table as one value or as a key for each of its leaves, so both are read and a leaf is put under the tables its path names.
-    fn read<S: C5Store>(store: &S, section: &str) -> Option<serde_json::Map<String, serde_json::Value>> {
+    fn read<S: C5Store>(store: &Listed<'_, S>, section: &str) -> Option<serde_json::Map<String, serde_json::Value>> {
       fn place(into: &mut serde_json::Map<String, serde_json::Value>, path: &[String], value: serde_json::Value) {
         match path {
           [] => {}
@@ -599,10 +633,9 @@ impl Config {
       None
     };
 
-    let time_zones = match store.get("time.zones").map(|v| to_json(&v)) {
+    let time_zones = match whole::<_, TimeSection>(store, "time", &at)?.and_then(|time| time.zones) {
       None => None,
-      Some(value) => {
-        let zones: TimeZones = serde_json::from_value(value.clone()).map_err(|_| HostError::Config(at.clone(), format!("time.zones is `compiled` or `system`, not {value}")))?;
+      Some(zones) => {
         let source = match zones {
           TimeZones::Compiled => snapfire_time::Source::Compiled,
           TimeZones::System => snapfire_time::Source::System,

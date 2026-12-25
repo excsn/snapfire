@@ -9565,12 +9565,37 @@ async fn a_page_names_the_route_pattern_it_was_served_by() {
 }
 
 #[test]
+fn the_reference_lists_the_sections_the_host_reads() {
+  let fsr = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+  let sections = snapfire_fsr_core::context::listed(snapfire_fsr_host::config::host_sections(), "and");
+  let stale = snapfire_fsr_test_internal::stale_lists(&fsr, &[("host/API_REFERENCE.md", "host-sections", sections)]);
+  assert!(stale.is_empty(), "these differ from `host_sections`; FSR_WRITE_REFERENCE=1 rewrites them:\n{}", stale.join("\n"));
+}
+
+/// DEFECTS 1.347.
+#[test]
+fn a_section_the_host_reads_is_never_reported_as_the_applications_own() {
+  let dir = app_dir();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[regex]\nstep_factor = 8\n\n[time]\n\n[metrics]\nport = 9100\n")).unwrap();
+  let config = snapfire_fsr_host::config::Config::load(dir.join("fsr.common.toml")).unwrap();
+  assert_eq!(config.ignored, ["metrics"]);
+  let schema = snapfire_fsr_host::config::config_schema();
+  for section in ["time", "regex"] {
+    assert!(snapfire_fsr_host::config::host_sections().contains(&section), "{section}");
+  }
+  for section in snapfire_fsr_host::config::host_sections() {
+    assert!(schema["properties"].get(*section).is_some(), "the schema has no `{section}`");
+  }
+}
+
+#[test]
 fn time_zones_names_a_source_the_build_holds() {
   let dir = app_dir();
   let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[time]\nzones = \"weekly\"\n")).unwrap();
   let err = Host::from(dir.join("fsr.common.toml")).err().expect("refused").to_string();
-  assert!(err.contains("time.zones is `compiled` or `system`"), "{err}");
+  assert!(err.contains("time: unknown variant `weekly`, expected `compiled` or `system`"), "{err}");
   if !cfg!(feature = "tz_system") {
     std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[time]\nzones = \"system\"\n")).unwrap();
     let err = Host::from(dir.join("fsr.common.toml")).err().expect("refused").to_string();

@@ -1591,6 +1591,16 @@ impl RegexSection {
   }
 }
 
+/// `[time]`.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct TimeSection {
+  /// The time zone source the host reads; the one the build holds when absent.
+  #[serde(default)]
+  pub zones: Option<TimeZones>,
+}
+
 /// `[time] zones`: the time zone source the host reads, one the build holds through the `tz_compiled` or the `tz_system` feature.
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -2022,6 +2032,8 @@ const SECTIONS: &[&str] = &[
   "typecheck",
   "vendor",
   "build",
+  "time",
+  "regex",
   "trace",
   "crawl",
   "desktop",
@@ -2242,6 +2254,8 @@ pub fn config_schema() -> serde_json::Value {
     ("typecheck", of::<TypecheckSection>(&mut generator)),
     ("vendor", of::<VendorSection>(&mut generator)),
     ("build", of::<BuildSection>(&mut generator)),
+    ("time", of::<TimeSection>(&mut generator)),
+    ("regex", of::<RegexSection>(&mut generator)),
     ("trace", of::<TraceSection>(&mut generator)),
     ("crawl", of::<CrawlSection>(&mut generator)),
     ("desktop", of::<DesktopSection>(&mut generator)),

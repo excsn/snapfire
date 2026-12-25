@@ -345,3 +345,25 @@ mod tests {
     std::fs::remove_dir_all(dir).unwrap();
   }
 }
+
+/// The lists the documents under `fsr` carry between `<!-- fsr:<name> -->` and `<!-- /fsr:<name> -->` that differ from `carried`, each named as `document: name`. Each entry of `carried` is a document, a name and the list a table writes. `FSR_WRITE_REFERENCE=1` rewrites a stale list and names none.
+pub fn stale_lists(fsr: &Path, carried: &[(&str, &str, String)]) -> Vec<String> {
+  let write = std::env::var_os("FSR_WRITE_REFERENCE").is_some_and(|v| v == "1");
+  let mut stale = Vec::new();
+  for (document, name, list) in carried {
+    let path = fsr.join(document);
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let (open, close) = (format!("<!-- fsr:{name} -->"), format!("<!-- /fsr:{name} -->"));
+    let start = text.find(&open).unwrap_or_else(|| panic!("{document} has no {open}")) + open.len();
+    let end = start + text[start..].find(&close).unwrap_or_else(|| panic!("{document} has no {close}"));
+    if text[start..end] == **list {
+      continue;
+    }
+    if write {
+      std::fs::write(&path, format!("{}{list}{}", &text[..start], &text[end..])).unwrap();
+    } else {
+      stale.push(format!("{document}: {name}"));
+    }
+  }
+  stale
+}

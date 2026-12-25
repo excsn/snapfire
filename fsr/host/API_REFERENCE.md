@@ -40,6 +40,7 @@ The stock FSR host: `config/` and the build's artifacts served as a `tower::Serv
   * [VendorSection](#vendorsection)
   * [BuildSection](#buildsection)
   * [RegexSection](#regexsection)
+  * [TimeSection](#timesection)
   * [TimeZones](#timezones)
   * [TraceSection](#tracesection)
   * [CrawlSection](#crawlsection)
@@ -250,7 +251,8 @@ The configuration the host reads.
 ### host_sections
 
 * `pub fn config::host_sections() -> &'static [&'static str]`: the top-level sections the host reads.
-* `app`, `server`, `document`, `session`, `cache`, `store`, `clients`, `static`, `route`, `locales`, `auth`, `typecheck`, `vendor`, `build`, `trace`, `crawl`, `desktop`, `pwa`, `files`, `mdx`, `site`, `shell`, `sites`, `public`, `dirs`, `images`, `media`, `fonts` and `secrets`.
+* <!-- fsr:host-sections -->`app`, `server`, `document`, `session`, `cache`, `store`, `clients`, `static`, `route`, `locales`, `auth`, `typecheck`, `vendor`, `build`, `time`, `regex`, `trace`, `crawl`, `desktop`, `tools`, `pwa`, `files`, `fetch`, `mdx`, `site`, `shell`, `sites`, `public`, `dirs`, `images`, `media`, `assets`, `fonts` and `secrets`<!-- /fsr:host-sections -->.
+* The loader reads the store under these sections and no other. A debug build panics on a read outside them, so a section the host reads is never reported as the application's own.
 
 ### AppSection
 
@@ -591,6 +593,13 @@ One `[[auth.methods]]` entry.
 * `step_factor: Option<u64>`, `step_ceiling: Option<u64>` and `stack_bytes: Option<u64>`: 64, 100,000,000 and 67,108,864 when absent.
 * `limits(&self) -> snapfire_fsr_ir::jsregex::Limits`: the budget, the defaults filling what is absent.
 * Loading sets the budget for the process. A key other than these three refuses the configuration. So does a value of 0.
+
+### TimeSection
+
+`[time]`. `#[derive(Debug, Clone, Default, PartialEq, Eq)]`.
+
+* `pub struct config::TimeSection { pub zones: Option<TimeZones> }`.
+* Loading refuses a key other than `zones`.
 
 ### TimeZones
 
