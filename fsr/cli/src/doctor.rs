@@ -860,19 +860,17 @@ fn in_root(href: &str, roots: &[PathBuf]) -> bool {
 /// One path against one route pattern, where a `{name}` segment takes any one
 /// segment and a trailing `{*name}` takes the rest.
 fn matches_pattern(pattern: &str, path: &str) -> bool {
-  let expected: Vec<&str> = pattern.trim_matches('/').split('/').filter(|s| !s.is_empty()).collect();
+  use snapfire_fsr_core::pattern::Segment;
   let found: Vec<&str> = path.trim_matches('/').split('/').filter(|s| !s.is_empty()).collect();
-  for (i, segment) in expected.iter().enumerate() {
-    let wildcard = segment.starts_with('{') && segment.ends_with('}');
-    if wildcard && segment.contains('*') {
-      return found.len() >= i;
-    }
-    match found.get(i) {
-      Some(actual) if wildcard || actual == segment => {}
+  for (i, segment) in snapfire_fsr_core::pattern::segments(pattern).enumerate() {
+    match (segment, found.get(i)) {
+      (Segment::Rest(_), _) => return found.len() >= i,
+      (Segment::Param(_), Some(_)) => {}
+      (Segment::Fixed(text), Some(actual)) if *actual == text => {}
       _ => return false,
     }
   }
-  found.len() == expected.len()
+  found.len() == snapfire_fsr_core::pattern::segments(pattern).count()
 }
 
 /// What a deploy tree would carry. Everything the host reads at boot is

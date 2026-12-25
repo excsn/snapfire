@@ -61,14 +61,7 @@ pub(crate) fn route_kind(path: &str) -> Option<&'static str> {
 /// `$root` for the top.
 pub(crate) fn route_id(path: &str) -> String {
   let dir = dirname(path.strip_prefix("app/routes/").unwrap_or(path));
-  let parts: Vec<String> = dir
-    .split('/')
-    .filter(|p| !p.is_empty())
-    .map(|p| match p.strip_prefix("[...").or_else(|| p.strip_prefix('[')).and_then(|p| p.strip_suffix(']')) {
-      Some(param) => format!("${param}"),
-      None => p.to_owned(),
-    })
-    .collect();
+  let parts: Vec<String> = dir.split('/').filter(|p| !p.is_empty()).map(snapfire_fsr_core::pattern::id_part).collect();
   if parts.is_empty() { "$root".to_owned() } else { parts.join(".") }
 }
 

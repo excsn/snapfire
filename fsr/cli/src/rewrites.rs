@@ -47,7 +47,7 @@ pub(crate) fn public_claimed<'a>(app: &Path, patterns: impl Iterator<Item = &'a 
   let Some(config) = config_beside(app) else { return Ok(()) };
   let Some(root) = config.statics.iter().find(|s| s.route.trim_end_matches('/').is_empty()) else { return Ok(()) };
   let dir = config.resolve(&root.dir);
-  let mut answered: Vec<(String, String)> = patterns.filter(|p| !p.contains('{')).map(|p| (p.to_owned(), "a route".to_owned())).collect();
+  let mut answered: Vec<(String, String)> = patterns.filter(|p| !snapfire_fsr_core::pattern::has_params(p)).map(|p| (p.to_owned(), "a route".to_owned())).collect();
   if let Some(crawl) = &config.crawl {
     answered.extend(crawl.robots.iter().map(|p| (p.clone(), "[crawl] robots".to_owned())));
     answered.extend(crawl.sitemap.iter().map(|p| (p.clone(), "[crawl] sitemap".to_owned())));
@@ -79,10 +79,10 @@ pub(crate) fn public_claimed<'a>(app: &Path, patterns: impl Iterator<Item = &'a 
 pub(crate) fn matched_shape(pattern: &str) -> String {
   pattern
     .split('/')
-    .map(|segment| match segment.strip_prefix('{') {
-      Some(param) if param.starts_with('*') => "{*}",
-      Some(_) => "{}",
-      None => segment,
+    .map(|segment| match snapfire_fsr_core::pattern::Segment::of(segment) {
+      snapfire_fsr_core::pattern::Segment::Rest(_) => "{*}",
+      snapfire_fsr_core::pattern::Segment::Param(_) => "{}",
+      snapfire_fsr_core::pattern::Segment::Fixed(text) => text,
     })
     .collect::<Vec<_>>()
     .join("/")

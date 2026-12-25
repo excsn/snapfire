@@ -1425,7 +1425,7 @@ impl HostBuilder {
           .routes
           .iter()
           .map(|(pattern, _)| pattern)
-          .filter(|pattern| pattern.contains('{') && !app.paths.contains_key(*pattern))
+          .filter(|pattern| snapfire_fsr_core::pattern::has_params(pattern) && !app.paths.contains_key(*pattern))
           .cloned()
           .collect(),
       }),

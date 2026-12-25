@@ -209,7 +209,7 @@ impl Host {
     let mut pages: Vec<Vec<(String, String, Option<Date>)>> = Vec::new();
     for (pattern, _) in &t.report.app.routes {
       let enumerated = t.app.paths.get(pattern);
-      if pattern.contains('{') && enumerated.is_none() {
+      if snapfire_fsr_core::pattern::has_params(pattern) && enumerated.is_none() {
         continue;
       }
       let mut by_path: Vec<(String, Vec<(String, String, Option<Date>)>)> = Vec::new();

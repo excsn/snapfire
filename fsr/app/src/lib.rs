@@ -373,13 +373,6 @@ struct CatchAllImage {
 }
 
 impl CatchAllImage {
-  /// `pattern` split after its catch-all, when anything follows it.
-  fn split(pattern: &str) -> Option<(&str, &str)> {
-    let start = pattern.find("{*")?;
-    let end = start + pattern[start..].find('}')? + 1;
-    (end < pattern.len()).then(|| pattern.split_at(end))
-  }
-
   fn match_path(&self, path: &str) -> Option<Params> {
     let (head, id) = match self.listed {
       false => (path, None),
@@ -401,7 +394,7 @@ impl Images {
     let listed_tail = format!("/{{{}}}", snapfire_fsr_plan::IMAGE_PARAM);
     for (i, entry) in entries.iter().enumerate() {
       let id = snapfire_fsr_runtime::EntryId(i as u32);
-      let Some((page, tail)) = CatchAllImage::split(&entry.pattern) else {
+      let Some((page, tail)) = snapfire_fsr_core::pattern::after_rest(&entry.pattern) else {
         matcher.insert(&entry.pattern, id).map_err(|e| BindError::Image(entry.pattern.clone(), e.to_string()))?;
         continue;
       };
@@ -409,7 +402,7 @@ impl Images {
         Some(tail) => (tail, true),
         None => (tail, false),
       };
-      if tail.contains('{') {
+      if snapfire_fsr_core::pattern::has_params(tail) {
         return Err(BindError::Image(entry.pattern.clone(), "a parameter after a catch-all is not routed".to_owned()));
       }
       let mut page_matcher = PathMatcher::new();
@@ -1397,7 +1390,7 @@ impl AppBuilder {
       }
       let enumerated: Arc<dyn Paths> = Arc::new(IrPaths::new(name.clone(), body.compiled_from(&self.bodies)).with_interpreter(interpreter.clone()));
       for pattern in on {
-        if !pattern.contains('{') {
+        if !snapfire_fsr_core::pattern::has_params(pattern) {
           return Err(BindError::PathsWithoutParameter { loader: name, pattern: pattern.clone() });
         }
         paths.insert(pattern.clone(), enumerated.clone());
@@ -1413,7 +1406,7 @@ impl AppBuilder {
       .iter()
       .filter(|(pattern, plan, _)| {
         !keeps_own_policy(plan)
-          && (!pattern.contains('{') || paths.contains_key(pattern))
+          && (!snapfire_fsr_core::pattern::has_params(pattern) || paths.contains_key(pattern))
           && declared_sources(plan).iter().all(|name| fixed_sources.contains(name) && lowered(name))
           && plan_reads_request_props(plan, &self.lowered_components) == Static::Fixed
       })
@@ -1423,7 +1416,7 @@ impl AppBuilder {
       .iter()
       .filter(|(pattern, plan, _)| {
         !keeps_own_policy(plan)
-          && (!pattern.contains('{') || paths.contains_key(pattern))
+          && (!snapfire_fsr_core::pattern::has_params(pattern) || paths.contains_key(pattern))
           && !prerenderable.contains(pattern)
           && declared_sources(plan).iter().all(|name| anonymous_sources.contains(name) && lowered(name))
           && plan_reads_request_props(plan, &self.lowered_components) != Static::Dynamic
@@ -1450,7 +1443,7 @@ impl AppBuilder {
       .collect();
     let mut renderable: Vec<(String, PlanNode)> = Vec::new();
     for (pattern, plan, _) in &resolved {
-      if prerenderable.contains(pattern) || (pattern.contains('{') && !paths.contains_key(pattern)) {
+      if prerenderable.contains(pattern) || (snapfire_fsr_core::pattern::has_params(pattern) && !paths.contains_key(pattern)) {
         continue;
       }
       let on_route = declared_sources(plan);

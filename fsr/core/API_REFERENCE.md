@@ -110,6 +110,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`any_types`](#any_types)
 * [14. Module Specifiers](#14-module-specifiers)
   * [`specifier`](#specifier)
+  * [`pattern`](#pattern)
 * [15. Error Handling](#15-error-handling)
   * [`FailureKind`](#failurekind)
   * [`Fail`](#fail)
@@ -1100,6 +1101,19 @@ What a module specifier names and which key of an import map answers it. `snapfi
 * `pub fn package_of(specifier: &str) -> &str`: the package a bare specifier names, as npm cuts it: `@scope/name` of `@scope/name/sub` and `name` of `name/sub`.
 * `pub fn is_prefix_key(key: &str) -> bool`: whether an import map's `key` stands for every specifier that starts with it, which a key ending in `/` does.
 * `pub fn import_key<'k>(keys: impl IntoIterator<Item = &'k str>, specifier: &str) -> Option<&'k str>`: the key of an import map that answers `specifier`: the key equal to it, else the longest prefix key it starts with.
+
+### pattern
+
+A route pattern such as `/posts/{id}` or `/docs/{*rest}` and the directory names under `routes/` it is made from. `snapfire_fsr_core::pattern`.
+
+* `pub enum Segment<'p> { Fixed(&'p str), Param(&'p str), Rest(&'p str) }`: one segment of a pattern. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`. `Display` writes it as a pattern has it: the text, `{name}` or `{*name}`.
+* `Segment::of(segment: &str) -> Segment`: what the text between two slashes of a pattern is.
+* `Segment::of_dir(name: &str) -> Option<Segment>`: what a directory under `routes/` adds to a pattern. `[id]` is a parameter, `[...rest]` the rest of a path and any other name is itself. `None` for a `(group)`.
+* `param(self) -> Option<&str>`: the parameter the segment names.
+* `pub fn segments(pattern: &str) -> impl Iterator<Item = Segment<'_>>`: the segments of a pattern in order. `/` has none.
+* `pub fn has_params(pattern: &str) -> bool`: whether the pattern names more than one path.
+* `pub fn after_rest(pattern: &str) -> Option<(&str, &str)>`: the pattern split after its `{*rest}` segment, when anything follows it.
+* `pub fn id_part(name: &str) -> String`: what a directory adds to a route's id: `$id` for a parameter, the name for a group and the name with each `.` as `~` for any other.
 
 ## 15. Error Handling
 

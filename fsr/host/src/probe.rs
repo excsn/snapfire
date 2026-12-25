@@ -114,7 +114,7 @@ impl<'a> Candidate<'a> {
             out.push(fill_pattern(pattern, set)?);
           }
         }
-        None if pattern.contains('{') => {}
+        None if snapfire_fsr_core::pattern::has_params(pattern) => {}
         None => out.push(pattern.clone()),
       }
     }

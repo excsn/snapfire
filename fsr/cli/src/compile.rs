@@ -365,7 +365,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       let store = lowered!(set.lower_store(&module));
       let defaults = lowered!(set.lower_defaults(&module));
       let paths = lowered!(set.lower_paths(&module));
-      if paths.is_some() && !route.pattern.contains('{') {
+      if paths.is_some() && !snapfire_fsr_core::pattern::has_params(&route.pattern) {
         return Err(BuildError::PathsWithoutParameter { module, pattern: route.pattern.clone() });
       }
       sources.push(SourceEntry::lowered(route.id.clone(), module.clone(), body).with_meta(meta).with_store(store).with_defaults(defaults).with_paths(paths));

@@ -167,23 +167,19 @@ pub(crate) fn templates_answered(plan: &PlanNode, evaluators: &snapfire_fsr_runt
 /// `pattern` with each `{name}` or `{*name}` replaced by `set[name]`; every
 /// parameter must be present and no value may be empty.
 pub(crate) fn fill_pattern(pattern: &str, set: &Params) -> Result<String, HostError> {
-  let mut out = String::with_capacity(pattern.len());
-  let mut rest = pattern;
-  while let Some(open) = rest.find('{') {
-    out.push_str(&rest[..open]);
-    let Some(close) = rest[open..].find('}') else {
-      return Err(HostError::Paths(pattern.to_owned(), "an unclosed parameter in the pattern".to_owned()));
+  let mut filled: Vec<&str> = Vec::new();
+  for segment in pattern.split('/') {
+    let Some(name) = snapfire_fsr_core::pattern::Segment::of(segment).param() else {
+      filled.push(segment);
+      continue;
     };
-    let name = rest[open + 1..open + close].trim_start_matches('*');
     match set.get(name) {
-      Some(value) if !value.is_empty() => out.push_str(value),
+      Some(value) if !value.is_empty() => filled.push(value),
       Some(_) => return Err(HostError::Paths(pattern.to_owned(), format!("a set gives `{name}` an empty value"))),
       None => return Err(HostError::Paths(pattern.to_owned(), format!("a set names no `{name}`: {}", set.keys().map(|k| format!("`{k}`")).collect::<Vec<_>>().join(", ")))),
     }
-    rest = &rest[open + close + 1..];
   }
-  out.push_str(rest);
-  Ok(out)
+  Ok(filled.join("/"))
 }
 
 /// The files a prerender directory lists in `prerendered.json`, held in

@@ -368,33 +368,23 @@ pub(crate) fn is_template(module: &str) -> bool {
 /// name, `robots.txt` or `.well-known`, is `~` in the id, so `routes/a.b` and
 /// `routes/a/b` stay apart.
 pub(crate) fn pattern_of(root: &Path, dir: &Path) -> Result<(String, String), BuildError> {
+  use snapfire_fsr_core::pattern::Segment;
   let rel = dir.strip_prefix(root).unwrap_or(dir);
   let mut segments = Vec::new();
   let mut id_parts = Vec::new();
   for component in rel.components() {
     let name = component.as_os_str().to_string_lossy().to_string();
-    if let Some(group) = name.strip_prefix('(').and_then(|n| n.strip_suffix(')')) {
-      if group.is_empty() || !group.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
-        return Err(BuildError::Segment { path: dir.to_path_buf(), name });
-      }
-      id_parts.push(name);
-      continue;
-    }
-    if let Some(inner) = name.strip_prefix('[').and_then(|n| n.strip_suffix(']')) {
-      if let Some(rest) = inner.strip_prefix("...") {
-        segments.push(format!("{{*{rest}}}"));
-        id_parts.push(format!("${rest}"));
-      } else {
-        segments.push(format!("{{{inner}}}"));
-        id_parts.push(format!("${inner}"));
-      }
-      continue;
-    }
-    if name.is_empty() || name.chars().all(|c| c == '.') || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.') {
+    let written = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+    let refused = match Segment::of_dir(&name) {
+      None => name.len() == 2 || !name[1..name.len() - 1].chars().all(written),
+      Some(Segment::Param(_) | Segment::Rest(_)) => false,
+      Some(Segment::Fixed(text)) => text.is_empty() || text.chars().all(|c| c == '.') || !text.chars().all(|c| written(c) || c == '.'),
+    };
+    if refused {
       return Err(BuildError::Segment { path: dir.to_path_buf(), name });
     }
-    segments.push(name.clone());
-    id_parts.push(name.replace('.', "~"));
+    segments.extend(Segment::of_dir(&name).map(|segment| segment.to_string()));
+    id_parts.push(snapfire_fsr_core::pattern::id_part(&name));
   }
   let pattern = if segments.is_empty() { "/".to_owned() } else { format!("/{}", segments.join("/")) };
   let id = if id_parts.is_empty() { "$root".to_owned() } else { id_parts.join(".") };

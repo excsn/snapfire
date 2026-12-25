@@ -255,12 +255,7 @@ pub(crate) fn ctx_module(routes: &[Route], session_import: Option<&str>, config:
   }
   out.push_str("\nexport { after, cached, fail, notice, redirect, taint };\nexport type { CachePolicy, Failure, FailureKind, Identity, Services, Session };\n\nexport interface Routes {\n");
   for route in routes {
-    let params: Vec<String> = route
-      .pattern
-      .split('/')
-      .filter_map(|segment| segment.strip_prefix('{').and_then(|s| s.strip_suffix('}')))
-      .map(|name| format!("{}: string", name.trim_start_matches('*')))
-      .collect();
+    let params: Vec<String> = snapfire_fsr_core::pattern::segments(&route.pattern).filter_map(|segment| segment.param()).map(|name| format!("{name}: string")).collect();
     let params: Vec<String> = match terminal {
       true => std::iter::once("[arg: string]: string".to_owned()).chain(params).collect(),
       false => params,
