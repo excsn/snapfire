@@ -301,8 +301,8 @@ body_kinds! {
   Images = "a card image list", ctx "Ctx", route true, test false, files &["opengraph-image", "twitter-image"], exports Exports::Named(&["images", "generateImageMetadata"]), extra None, value false, extend false, redirect false, next false, without &[];
 }
 
-/// `a`, `b` and `c`, each name in backticks.
-fn listed(names: &[&str], last: &str) -> String {
+/// `names` as a sentence lists them, each in backticks with `last` before the final one: `` `a`, `b` and `c` ``.
+pub fn listed(names: &[&str], last: &str) -> String {
   let ticked: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
   match ticked.split_last() {
     Some((end, rest)) if !rest.is_empty() => format!("{} {last} {end}", rest.join(", ")),

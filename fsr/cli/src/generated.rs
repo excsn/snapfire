@@ -406,7 +406,7 @@ export interface MockFunction<A extends unknown[] = any[], R = any> {
   (...args: A): R;
 "#;
 
-/// The rest of a body test's module: `fn`, `vi` and `expect`.
+/// `fn`, `vi`, the matchers and the head of `Expect`.
 const TESTING_MOCKED: &str = r#"}
 
 export function fn<A extends unknown[] = any[], R = any>(impl?: (...args: A) => R): MockFunction<A, R> {
@@ -479,8 +479,10 @@ export interface Assertion extends Matchers<void> {
 export interface Expect {
   /** `message` leads the report when the expectation fails. */
   (value: unknown, message?: string): Assertion;
-  any(type: unknown): any;
-  anything(): any;
+"#;
+
+/// The rest of `Expect`, after the `any` the table of its types writes.
+const TESTING_EXPECTED: &str = r#"  anything(): any;
   objectContaining(value: object): any;
   arrayContaining(value: readonly unknown[]): any;
   stringContaining(value: string): any;
@@ -515,6 +517,8 @@ pub(crate) fn testing_module() -> String {
   out.push_str(TESTING_DECLARED);
   out.push_str(&snapfire_fsr_core::testing::mock_function_members());
   out.push_str(TESTING_MOCKED);
+  out.push_str(&format!("  any(type: {}): any;\n", snapfire_fsr_core::testing::any_of_type()));
+  out.push_str(TESTING_EXPECTED);
   out.push_str(&snapfire_fsr_core::testing::assert_object());
   out
 }

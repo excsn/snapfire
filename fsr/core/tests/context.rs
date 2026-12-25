@@ -60,7 +60,8 @@ fn every_kind_names_a_file_and_an_export_to_be_read_from() {
 fn the_documents_carry_the_lists_the_tables_write() {
   let write = std::env::var_os("FSR_WRITE_REFERENCE").is_some_and(|v| v == "1");
   let fsr = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-  let carried: [(&str, &str, String); 4] = [
+  let carried: [(&str, &str, String); 5] = [
+    ("docs/guide/103-testing-a-body.md", "any-types", snapfire_fsr_core::testing::any_types()),
     ("lower/API_REFERENCE.md", "context-fields", field_names()),
     ("lower/API_REFERENCE.md", "test-imports", test_imports()),
     ("cli/API_REFERENCE.md", "context-fields", field_names()),

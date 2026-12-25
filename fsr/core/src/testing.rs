@@ -1,5 +1,8 @@
 //! The names a body test writes, each in one table: what `fsr test` takes is read from it and the testing module declares it from the same rows.
 
+use crate::context::listed;
+use crate::value::{typed, Collection, Value};
+
 macro_rules! named {
   ($(#[$meta:meta])* $ty:ident { $($variant:ident = $name:literal,)* }) => {
     $(#[$meta])*
@@ -97,13 +100,50 @@ pub fn assert_object() -> String {
   out
 }
 
-/// `names` as a sentence lists them: `` `a`, `b` and `c` ``.
-pub fn listed(names: &[&str]) -> String {
-  match names {
-    [] => String::new(),
-    [only] => format!("`{only}`"),
-    [rest @ .., last] => format!("{} and `{last}`", rest.iter().map(|name| format!("`{name}`")).collect::<Vec<_>>().join(", ")),
+named! {
+  /// A type `expect.any` takes, by the name of its constructor.
+  AnyOf {
+    String = "String",
+    Number = "Number",
+    BigInt = "BigInt",
+    Boolean = "Boolean",
+    Array = "Array",
+    Object = "Object",
+    Date = "Date",
+    Map = "Map",
+    Set = "Set",
+    Error = "Error",
+    RegExp = "RegExp",
   }
+}
+
+impl AnyOf {
+  /// Whether `value` is what the constructor makes, as the value model holds it. An integer is both a `Number` and a `BigInt`, since the model does not tell them apart. `Object` is what `typeof` calls an object, `null` among them.
+  pub fn holds(self, value: &Value) -> bool {
+    match self {
+      AnyOf::String => matches!(value, Value::Str(_)),
+      AnyOf::Number => matches!(value, Value::Int(_) | Value::UInt(_) | Value::F32(_) | Value::F64(_)),
+      AnyOf::BigInt => matches!(value, Value::Int(_) | Value::UInt(_)),
+      AnyOf::Boolean => matches!(value, Value::Bool(_)),
+      AnyOf::Array => matches!(value, Value::Seq(items) if items.kind() == Collection::Plain),
+      AnyOf::Object => matches!(value, Value::Map(_) | Value::Seq(_) | Value::Null) || AnyOf::Date.holds(value),
+      AnyOf::Date => matches!(value, Value::Variant { tag, .. } if tag == typed::DATE),
+      AnyOf::Map => matches!(value, Value::Map(map) if map.kind() == Collection::Map),
+      AnyOf::Set => matches!(value, Value::Seq(items) if items.kind() == Collection::Set),
+      AnyOf::Error => matches!(value, Value::Map(map) if map.kind() == Collection::Error),
+      AnyOf::RegExp => matches!(value, Value::Map(map) if map.get(typed::REGEX).is_some()),
+    }
+  }
+}
+
+/// The types `expect.any` takes as a sentence lists them.
+pub fn any_types() -> String {
+  listed(&AnyOf::ALL.iter().map(|of| of.name()).collect::<Vec<_>>(), "and")
+}
+
+/// The type of what `expect.any` takes, as the testing module declares it: the constructor of every row.
+pub fn any_of_type() -> String {
+  AnyOf::ALL.iter().map(|of| format!("{}Constructor", of.name())).collect::<Vec<_>>().join(" | ")
 }
 
 /// What a method of a mock function does to it.

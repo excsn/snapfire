@@ -125,3 +125,19 @@ fn an_assertion_with_no_run_is_refused_by_the_name_it_was_written_with() {
   let refused = test::run(&app, &Options::beside(&app), &Typecheck::default(), None).map(|summary| summary.to_string()).unwrap_or_else(|e| e.to_string());
   assert!(refused.contains("`assert.deepEqual`; the assertions are `ok`, `equal`, `match`, `rejects` and `throws`"), "{refused}");
 }
+
+/// DEFECTS 1.343.
+#[test]
+fn expect_any_tells_apart_every_type_it_is_declared_to_take() {
+  let Some(checker) = checker("expect_any_tells_apart_every_type_it_is_declared_to_take") else { return };
+  let source = format!("{}test(\"each built-in type is told apart\", async () => {{\n  const data = await load(ctx({{}}));\n  const made = {{ when: new Date(0), byId: new Map([[\"a\", 1]]), seen: new Set([1]), wrong: new Error(\"no\"), like: /x/i, list: [1], text: data.greeting }};\n  expect(made).toEqual({{ when: expect.any(Date), byId: expect.any(Map), seen: expect.any(Set), wrong: expect.any(Error), like: expect.any(RegExp), list: expect.any(Array), text: expect.any(String) }});\n  expect(made.when).toEqual(expect.any(Object));\n  expect(made.seen).not.toEqual(expect.any(Array));\n  expect(made.list).not.toEqual(expect.any(Set));\n  expect(made.text).not.toEqual(expect.any(Date));\n  expect(made.byId).not.toEqual(expect.any(Error));\n}});\n", head("ctx, expect, test"));
+  let (errors, summary) = judged("testing-declared-any", &source, &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+  let source = format!("{}test(\"a type the value model does not tell apart\", async () => {{\n  expect(1).toEqual(expect.any(Promise));\n}});\n", head("expect, test"));
+  let (_root, app) = written("testing-declared-any-other", &source);
+  let errors = diagnostics(&app, &checker);
+  assert!(errors.iter().any(|e| e.contains("tests/page.test.ts(5,") && e.contains("TS2345")), "{errors:#?}");
+  let refused = test::run(&app, &Options::beside(&app), &Typecheck::default(), None).map(|summary| summary.to_string()).unwrap_or_else(|e| e.to_string());
+  assert!(refused.contains("`expect.any(Promise)`; a body test tells apart `String`, `Number`, `BigInt`, `Boolean`, `Array`, `Object`, `Date`, `Map`, `Set`, `Error` and `RegExp`"), "{refused}");
+}

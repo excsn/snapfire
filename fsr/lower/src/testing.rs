@@ -6,8 +6,8 @@
 //! fails the file with its line, since a test that silently did less than it
 //! says is worse than none.
 
-use snapfire_fsr_core::context::{Access, BodyKind, ContextField};
-use snapfire_fsr_core::testing::{listed, AssertMethod, MockAct, MockMethod, Modifier};
+use snapfire_fsr_core::context::{listed, Access, BodyKind, ContextField};
+use snapfire_fsr_core::testing::{any_types, AnyOf, AssertMethod, MockAct, MockMethod, Modifier};
 use snapfire_fsr_ir::ast::{Entry, Expr, Lit};
 use oxc_span::{GetSpan, Span};
 use oxc_ast::ast as js;
@@ -1233,7 +1233,12 @@ let m = m_expr.as_member_expression().expect("matched as a member");
     let first = call.arguments.first().map(|a| crate::syntax::arg_expr(a));
     match (name.as_str(), first) {
       ("anything", _) => {}
-      ("any", Some(js::Expression::Identifier(id))) => fields.push(Entry::Field("of".to_owned(), Expr::lit_str(id.name.to_string()))),
+      ("any", Some(js::Expression::Identifier(id))) => {
+        let Some(of) = AnyOf::from_name(id.name.as_str()) else {
+          return Err(self.lowerer.residue(id.span, format!("`expect.any({})`; a body test tells apart {}", id.name, any_types())));
+        };
+        fields.push(Entry::Field("of".to_owned(), Expr::lit_str(of.name())));
+      }
       ("objectContaining" | "arrayContaining", Some(value)) => fields.push(Entry::Field("value".to_owned(), self.expected(value)?)),
       ("stringContaining", Some(value)) => fields.push(Entry::Field("value".to_owned(), self.read(value)?)),
       ("stringMatching", Some(js::Expression::RegExpLiteral(re))) => {
@@ -1275,7 +1280,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
     };
     let Some(asserted) = AssertMethod::from_name(method.name.as_str()) else {
       let names: Vec<&str> = AssertMethod::ALL.iter().map(|method| method.name()).collect();
-      return Err(self.lowerer.residue(member.span(), format!("`assert.{}`; the assertions are {}", method.name, listed(&names))));
+      return Err(self.lowerer.residue(member.span(), format!("`assert.{}`; the assertions are {}", method.name, listed(&names, "and"))));
     };
     match asserted {
       AssertMethod::Ok => Ok(Assertion::Ok { value: arg(self, 0)?, message: self.message(call, 1)? }),

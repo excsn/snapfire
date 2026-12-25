@@ -1343,7 +1343,7 @@ A described `.svelte` module lowers to a `Component` with `owner` `Owner::Svelte
 * `takes_expected(&self) -> bool`
 * `reads_calls(&self) -> bool`
 * A matcher's older names lower to the same variant: `toBeCalled` is `Called` and `toThrowError` is `Throw`.
-* `expect.any`, `anything`, `objectContaining`, `arrayContaining`, `stringContaining`, `stringMatching` and `closeTo`, with their `expect.not` forms, lower to objects whose `EXPECT_MARK` field names the helper.
+* `expect.any`, `anything`, `objectContaining`, `arrayContaining`, `stringContaining`, `stringMatching` and `closeTo`, with their `expect.not` forms, lower to objects whose `EXPECT_MARK` field names the helper. `expect.any` takes a type of `snapfire_fsr_core::testing::AnyOf` and any other name is refused.
 * `pub const EXPECT_MARK: &str = "$sf.expect"`
 * A regular expression literal is taken only by `toMatch`, `toThrow` and `stringMatching`.
 * A matcher for markup is refused.

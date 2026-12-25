@@ -1,6 +1,9 @@
 //! The tables of the names a body test writes: each name finds its own row and the declarations written from the rows carry every one.
 
-use snapfire_fsr_core::testing::{assert_object, listed, mock_function_members, modified_type, AssertMethod, MockAct, MockMethod, Modifier};
+use snapfire_fsr_core::context::listed;
+use snapfire_fsr_core::testing::{any_of_type, assert_object, mock_function_members, modified_type, AnyOf, AssertMethod, MockAct, MockMethod, Modifier};
+use snapfire_fsr_core::value::typed;
+use snapfire_fsr_core::{Collection, Value, ValueMap, ValueSeq};
 
 #[test]
 fn every_modifier_and_mock_method_is_found_by_its_name() {
@@ -42,6 +45,25 @@ fn the_assert_object_declares_a_method_for_every_row() {
     assert_eq!(declared.matches(&format!("\n  {}(", method.name())).count(), 1, "{declared}");
   }
   assert!(declared.contains("  throws(run: Promise<unknown> | (() => Promise<unknown>), kind?: string): Promise<void> {\n    void run;\n    void kind;\n    return lowered();\n  },\n"), "{declared}");
-  assert_eq!(listed(&["ok", "equal", "match"]), "`ok`, `equal` and `match`");
-  assert_eq!(listed(&["ok"]), "`ok`");
+  assert_eq!(listed(&["ok", "equal", "match"], "and"), "`ok`, `equal` and `match`");
+  assert_eq!(listed(&["ok"], "or"), "`ok`");
+}
+
+#[test]
+fn each_type_expect_any_takes_holds_what_its_constructor_makes_and_nothing_else() {
+  let date = Value::Variant { tag: typed::DATE.to_owned(), payload: Some(Box::new(Value::Int(0))) };
+  let map = Value::Map(ValueMap::default().with_kind(Collection::Map));
+  let set = Value::Seq(ValueSeq::default().with_kind(Collection::Set));
+  let error = Value::Map(ValueMap::default().with_kind(Collection::Error));
+  let list = Value::Seq(ValueSeq::default());
+  let record = Value::Map(ValueMap::default());
+  let rows: [(AnyOf, &[&Value]); 6] = [(AnyOf::Date, &[&date]), (AnyOf::Map, &[&map]), (AnyOf::Set, &[&set]), (AnyOf::Error, &[&error]), (AnyOf::Array, &[&list]), (AnyOf::Object, &[&date, &map, &set, &error, &list, &record, &Value::Null])];
+  for (of, held) in rows {
+    for value in [&date, &map, &set, &error, &list, &record, &Value::Null, &Value::Bool(true)] {
+      assert_eq!(of.holds(value), held.iter().any(|h| std::ptr::eq(*h, value)), "{of:?} {value:?}");
+    }
+  }
+  assert!(AnyOf::Number.holds(&Value::Int(1)) && AnyOf::BigInt.holds(&Value::Int(1)) && AnyOf::Number.holds(&Value::F64(1.5)) && !AnyOf::BigInt.holds(&Value::F64(1.5)));
+  assert_eq!(any_of_type().split(" | ").count(), AnyOf::ALL.len());
+  assert!(any_of_type().starts_with("StringConstructor | NumberConstructor | "), "{}", any_of_type());
 }

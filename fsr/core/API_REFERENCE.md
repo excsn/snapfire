@@ -85,6 +85,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`Ties`](#ties)
   * [`ctx_members`](#ctx_members)
   * [`field_names`, `mock_keys` and `test_imports`](#field_names-mock_keys-and-test_imports)
+  * [`listed`](#listed)
   * [`BodyKind`](#bodykind)
   * [`Extra`](#extra)
   * [`Exports`](#exports)
@@ -94,8 +95,9 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`MockMethod`](#mockmethod)
   * [`MockAct`](#mockact)
   * [`AssertMethod`](#assertmethod)
-  * [`modified_type`, `mock_function_members` and `assert_object`](#modified_type-mock_function_members-and-assert_object)
-  * [`listed`](#listed)
+  * [`AnyOf`](#anyof)
+  * [`modified_type`, `mock_function_members`, `assert_object` and `any_of_type`](#modified_type-mock_function_members-assert_object-and-any_of_type)
+  * [`any_types`](#any_types)
 * [14. Error Handling](#14-error-handling)
   * [`FailureKind`](#failurekind)
   * [`Fail`](#fail)
@@ -875,6 +877,10 @@ The lists the documents carry between `<!-- fsr:<name> -->` and `<!-- /fsr:<name
 * `pub fn mock_keys() -> String`: the keys a test's `ctx({ ... })` takes. Carried as `test-context`.
 * `pub fn test_imports() -> String`: what a body test may import, one part for each kind of body a test runs. Carried as `test-imports`.
 
+### `listed`
+
+* `pub fn listed(names: &[&str], last: &str) -> String`: the names as a sentence lists them, each in backticks with `last` before the final one, as `` `a`, `b` and `c` `` for `and`. A message that says what is taken writes its list with it.
+
 ### `BodyKind`
 
 A kind of body: what file and export it is read from, the one value it is given beside the context and what it may do. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Hash`.
@@ -954,15 +960,28 @@ A method of `assert`.
 * `pub fn from_name(name: &str) -> Option<AssertMethod>`
 * `pub fn runs(self) -> bool`: true for `Rejects` and `Throws`, which read a run and are awaited.
 
-### `modified_type`, `mock_function_members` and `assert_object`
+### `AnyOf`
 
-* `pub fn modified_type() -> String`: the `Modified` type of the testing module, which gives a `test` or a `describe` every modifier.
+A type `expect.any` takes, by the name of its constructor.
+
+* `pub enum AnyOf { String, Number, BigInt, Boolean, Array, Object, Date, Map, Set, Error, RegExp }`
+* `pub const ALL: &'static [AnyOf]`
+* `pub fn name(self) -> &'static str`
+* `pub fn from_name(name: &str) -> Option<AnyOf>`
+* `pub fn holds(self, value: &Value) -> bool`: whether `value` is what the constructor makes, as the value model holds it. An integer is both a `Number` and a `BigInt`. `Object` is what `typeof` calls an object, `null` among them.
+
+### `modified_type`, `mock_function_members`, `assert_object` and `any_of_type`
+
+What the generated testing module declares from the rows.
+
+* `pub fn modified_type() -> String`: the `Modified` type, which gives a `test` or a `describe` every modifier.
 * `pub fn mock_function_members() -> String`: the methods of the `MockFunction` interface, one line each.
-* `pub fn assert_object() -> String`: the `assert` object of the testing module, one method per row.
+* `pub fn assert_object() -> String`: the `assert` object, one method per row.
+* `pub fn any_of_type() -> String`: the type of what `expect.any` takes, the constructor of every row of `AnyOf`.
 
-### `listed`
+### `any_types`
 
-* `pub fn listed(names: &[&str]) -> String`: the names as a sentence lists them, each in backticks with `and` before the last. A message that says what is taken writes its list with it.
+* `pub fn any_types() -> String`: the types `expect.any` takes as a sentence lists them. The guide carries it between `<!-- fsr:any-types -->` marks and a refusal writes it.
 
 ## 14. Error Handling
 

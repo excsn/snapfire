@@ -13,6 +13,7 @@ use std::sync::Arc;
 use futures_util::future::BoxFuture;
 use parking_lot::Mutex;
 use snapfire_fsr_core::context::{Access, BodyKind, ContextField};
+use snapfire_fsr_core::testing::AnyOf;
 use snapfire_fsr_core::{Params, Value, ValueMap};
 use snapfire_fsr_ir::ast::Consts;
 use snapfire_fsr_ir::ast::Stmt;
@@ -1305,15 +1306,7 @@ fn helper_of(value: &Value) -> Option<(String, &ValueMap)> {
 fn helper_matches(helper: &str, fields: &ValueMap, actual: &Value) -> bool {
   match helper {
     "anything" => !matches!(actual, Value::Null | Value::Undefined),
-    "any" => match fields.get("of").and_then(text).as_deref() {
-      Some("String") => matches!(actual, Value::Str(_)),
-      Some("Number") => matches!(actual, Value::Int(_) | Value::UInt(_) | Value::F32(_) | Value::F64(_)),
-      Some("BigInt") => matches!(actual, Value::Int(_) | Value::UInt(_)),
-      Some("Boolean") => matches!(actual, Value::Bool(_)),
-      Some("Array") => matches!(actual, Value::Seq(_)),
-      Some("Object") => matches!(actual, Value::Map(_) | Value::Seq(_) | Value::Null),
-      _ => false,
-    },
+    "any" => fields.get("of").and_then(text).and_then(|of| AnyOf::from_name(&of)).is_some_and(|of| of.holds(actual)),
     "objectContaining" => match (actual, fields.get("value")) {
       (Value::Map(a), Some(Value::Map(e))) => e.iter().filter(|(k, _)| k.as_str() != EXPECT_MARK).all(|(k, v)| a.get(k).is_some_and(|w| agree(w, v, false))),
       _ => false,
@@ -1529,7 +1522,9 @@ fn write_value(value: &Value, out: &mut String) {
     Value::Map(map) => {
       if let Some((helper, fields)) = helper_of(value) {
         let _ = write!(out, "expect.{}{helper}(", if matches!(fields.get("not"), Some(Value::Bool(true))) { "not." } else { "" });
-        if let Some(inner) = fields.get("value").or_else(|| fields.get("of")).or_else(|| fields.get("source")) {
+        if let Some(of) = fields.get("of").and_then(text) {
+          out.push_str(&of);
+        } else if let Some(inner) = fields.get("value").or_else(|| fields.get("source")) {
           write_value(inner, out);
         }
         out.push(')');
