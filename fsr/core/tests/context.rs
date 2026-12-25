@@ -25,6 +25,12 @@ fn the_interface_declares_each_field_once_with_its_type() {
 }
 
 #[test]
+fn the_interface_says_how_the_locale_is_spelled_above_the_field() {
+  let members = ctx_members();
+  assert!(members.contains("  /** The request's locale as the configuration spells it, `fr_FR` or `fr`; `en` without a `[locales]` section. */\n  locale: string;\n"), "{members}");
+}
+
+#[test]
 fn a_field_read_only_by_key_or_only_by_a_call_is_not_a_value_on_its_own() {
   for (field, whole, keyed) in [(ContextField::Session, false, true), (ContextField::Config, false, true), (ContextField::Services, false, false), (ContextField::Native, false, false), (ContextField::Params, true, true), (ContextField::Locale, true, false), (ContextField::Identity, true, false)] {
     assert_eq!((field.access().whole(), field.access().keyed()), (whole, keyed), "{field:?}");

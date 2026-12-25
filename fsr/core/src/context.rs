@@ -115,7 +115,7 @@ context_fields! {
   Path = "path", Whole, ties Route, set true, Ty::String, "The path this request matched, query excluded, locale prefix included. Empty under an action, whose path is the action endpoint rather than the document's.";
   Session = "session", Key, ties Request, set true, Ty::Named("Session"), "";
   Identity = "identity", WholeOrPath, ties Visitor, set true, Ty::Union(&[Ty::Named("Identity"), Ty::Null]), "";
-  Locale = "locale", Whole, ties Nothing, set true, Ty::String, "";
+  Locale = "locale", Whole, ties Nothing, set true, Ty::String, "The request's locale as the configuration spells it, `fr_FR` or `fr`; `en` without a `[locales]` section.";
   Locales = "locales", Whole, ties Nothing, set true, Ty::Array(&STRING), "The locales the application serves, in the order `[locales]` declares them. The same on every request, so a body reading it still prerenders.";
   Host = "host", Whole, ties Request, set true, Ty::Union(&[Ty::String, Ty::Null]), "The host the request named, when `[server] hosts` lists it; null when it does not, null whenever that key is unset.";
   Origin = "origin", Whole, ties Nothing, set true, Ty::Union(&[Ty::String, Ty::Null]), "`document.origin` for this deployment, the scheme and host it is reached over; null when the configuration names none. The same on every request, so a body reading it still prerenders.";
