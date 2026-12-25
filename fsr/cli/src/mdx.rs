@@ -233,7 +233,19 @@ mod built {
     let mut set = set.provide(PUBLISHED_MODULE, source);
     let body = set.lower_loader(PUBLISHED_MODULE)?;
     let interpreter = snapfire_fsr_ir::Interpreter::default().with_consts(Some(std::sync::Arc::new(set.consts.clone())));
-    let ctx = snapfire_fsr_runtime::RequestCtx::anonymous(snapfire_fsr_core::Params::new());
+    let ctx = snapfire_fsr_runtime::RequestCtx::of(snapfire_fsr_runtime::Request {
+      params: Default::default(),
+      query: Default::default(),
+      path: String::new(),
+      session: Default::default(),
+      locale: Default::default(),
+      locales: Vec::new(),
+      host: None,
+      origin: None,
+      config: Default::default(),
+      services: Default::default(),
+      natives: Default::default(),
+    });
     let outcome = match interpreter.run(&body, &ctx, None).now_or_never() {
       Some(Ok(outcome)) => outcome,
       Some(Err(fail)) => return Err(refused(format!("a collection's entries could not be read as data: {}", fail.message))),

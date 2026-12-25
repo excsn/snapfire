@@ -589,16 +589,7 @@ impl<'a> Run<'a> {
     for (key, expr) in &mock.config {
       config.insert(key.clone(), self.eval(expr).await.map_err(|f| format!("config.{key}: {}", f.message))?);
     }
-    let mut ctx = RequestCtx::anonymous(params);
-    ctx.query = query;
-    ctx.path = path;
-    ctx.session = SessionCell::new(session, identity);
-    ctx.locale = locale;
-    ctx.locales = locales;
-    ctx.host = host;
-    ctx.origin = origin;
-    ctx.config = config;
-    ctx.services = handle;
+    let mut ctx = RequestCtx::of(snapfire_fsr_runtime::Request { params, query, path, session: SessionCell::new(session, identity), locale, locales, host, origin, config, services: handle, natives: Default::default() });
     let asked = Arc::new(parking_lot::Mutex::new(Vec::new()));
     let requested = match held.iter().find(|(key, _)| key == "request").map(|(_, value)| value) {
       Some(Value::Map(request)) => {

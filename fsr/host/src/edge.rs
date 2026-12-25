@@ -292,21 +292,23 @@ impl Host {
       Some(intercept) => (Some(intercept.document), Some(Address::default().path(path.to_owned()).params(params.clone()).query(query.clone()))),
       None => (None, None),
     };
-    let mut ctx = RequestCtx::anonymous(params);
+    let mut ctx = RequestCtx::of(snapfire_fsr_runtime::Request {
+      params,
+      query,
+      path: path.to_owned(),
+      session: incoming.session,
+      locale,
+      locales: t.locales.supported.clone(),
+      host: incoming.host,
+      origin: t.origin.clone(),
+      config: t.public.clone(),
+      services,
+      natives: snapfire_fsr_runtime::NativeHandle::new(t.app.natives.clone()),
+    });
     ctx.csp_nonce = incoming.nonce.clone();
-    ctx.query = query;
-    ctx.path = path.to_owned();
     ctx.document = document;
     ctx.address = address;
-    ctx.session = incoming.session;
-    ctx.locale = locale;
-    ctx.locales = t.locales.supported.clone();
-    ctx.host = incoming.host;
-    ctx.origin = t.origin.clone();
-    ctx.config = t.public.clone();
     ctx.csrf = incoming.csrf;
-    ctx.services = services;
-    ctx.natives = snapfire_fsr_runtime::NativeHandle::new(t.app.natives.clone());
     ctx.memo = t.app.memo.clone();
     if let Ok(after) = crate::after::AFTER.try_with(Clone::clone) {
       ctx.after = after;

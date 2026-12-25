@@ -333,7 +333,40 @@ impl RedirectHandle {
   }
 }
 
+/// What a body reads of a request, every part named. A place that makes a context fills all of it, so a part added here is one each of them has to give.
+#[derive(Clone)]
+pub struct Request {
+  pub params: Params,
+  pub query: Params,
+  pub path: String,
+  pub session: SessionCell,
+  pub locale: Locale,
+  pub locales: Vec<String>,
+  pub host: Option<String>,
+  pub origin: Option<String>,
+  pub config: ValueMap,
+  pub services: ServiceHandle,
+  pub natives: crate::natives::NativeHandle,
+}
+
 impl RequestCtx {
+  /// The context of `request`, with nothing a host adds for one request alone: no intercept, no CSRF token, no nonce.
+  pub fn of(request: Request) -> Self {
+    let Request { params, query, path, session, locale, locales, host, origin, config, services, natives } = request;
+    let mut ctx = Self::anonymous(params);
+    ctx.query = query;
+    ctx.path = path;
+    ctx.session = session;
+    ctx.locale = locale;
+    ctx.locales = locales;
+    ctx.host = host;
+    ctx.origin = origin;
+    ctx.config = config;
+    ctx.services = services;
+    ctx.natives = natives;
+    ctx
+  }
+
   pub fn anonymous(params: Params) -> Self {
     Self {
       params,

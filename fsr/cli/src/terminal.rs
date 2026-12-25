@@ -1097,9 +1097,19 @@ fn lower(app: &Path, module: &str, loader: Option<&str>) -> Result<(Components, 
 #[allow(clippy::too_many_arguments)]
 fn load(file: &str, body: &Body, consts: Arc<snapfire_fsr_ir::ast::Consts>, params: Params, query: Params, services: &Arc<Services>, extensions: Arc<snapfire_fsr_ir::Extensions>, seed: ValueMap) -> Result<Loaded, String> {
   let interpreter = Interpreter::default().with_consts(Some(consts)).with_extensions(extensions).with_module_cells(seed.clone());
-  let mut ctx = RequestCtx::anonymous(params);
-  ctx.query = query;
-  ctx.services = services.bind_anonymous();
+  let ctx = RequestCtx::of(snapfire_fsr_runtime::Request {
+    params,
+    query,
+    path: String::new(),
+    session: Default::default(),
+    locale: Default::default(),
+    locales: Vec::new(),
+    host: None,
+    origin: None,
+    config: Default::default(),
+    services: services.bind_anonymous(),
+    natives: Default::default(),
+  });
   let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
   let outcome = runtime.block_on(interpreter.run(body, &ctx, None)).map_err(|fail| format!("{file}: {}", fail.message))?;
   let mut cells = seed;

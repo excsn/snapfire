@@ -894,16 +894,19 @@ impl SpecHooks {
     }
     let natives = snapfire_fsr_runtime::NativeHandle::new(Arc::new(natives));
     let config = self.host.as_ref().map(|h| h.public()).unwrap_or_default();
-    let mut ctx = RequestCtx::anonymous(params);
-    ctx.query = query;
-    ctx.path = spec.path.unwrap_or_default();
-    ctx.session = SessionCell::new(session, identity);
-    ctx.locale = locale;
-    ctx.locales = self.host.as_ref().map(|h| h.locales().supported).unwrap_or_else(|| vec![snapfire_fsr_core::context::DEFAULT_LOCALE.to_owned()]);
-    ctx.host = spec.host;
-    ctx.config = config;
-    ctx.services = handle;
-    ctx.natives = natives;
+    let ctx = RequestCtx::of(snapfire_fsr_runtime::Request {
+      params,
+      query,
+      path: spec.path.unwrap_or_default(),
+      session: SessionCell::new(session, identity),
+      locale,
+      locales: self.host.as_ref().map(|h| h.locales().supported).unwrap_or_else(|| vec![snapfire_fsr_core::context::DEFAULT_LOCALE.to_owned()]),
+      host: spec.host,
+      origin: self.host.as_ref().and_then(|h| h.report().origin.clone()),
+      config,
+      services: handle,
+      natives,
+    });
     Ok(MockCtx { ctx, input, flow: snapfire_fsr_host::AuthFlow::new() })
   }
 

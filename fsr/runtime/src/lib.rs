@@ -30,7 +30,7 @@ pub use assembler::{
   AssembleError, Assembly, Evaluators, Origin, PENDING_PROP, PendingResolution, Resolved, Runtime, RuntimeBuilder, assemble, assemble_shared, assemble_under, assemble_under_shared,
 };
 pub use cache::{CacheEntry, CachedLoad, FibreCache, FibreLoadCache, LoadCache, MemoryCache, MemoryLoadCache, NoCache, NoLoadCache, NodeCache, WarmLoads, WarmRenders};
-pub use ctx::{Address, AfterHandle, CsrfHandle, FAILURE_KEY, Identity, Locale, NOTICE_KEY, RedirectHandle, RequestCtx, SessionCell, unix_now, parse_query};
+pub use ctx::{Address, AfterHandle, CsrfHandle, FAILURE_KEY, Identity, Locale, NOTICE_KEY, RedirectHandle, Request, RequestCtx, SessionCell, unix_now, parse_query};
 pub use data::{DataSource, DataSources, Keep, LoadError, LoadKeyer, NoLoadKey};
 pub use evaluator::{slot_regions, Chunk, EvalError, Evaluator, NodeChunks, NullEvaluator};
 pub use islands::{IslandEvent, IslandHandler, IslandRegistry, island_data};

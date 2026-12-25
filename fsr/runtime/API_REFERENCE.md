@@ -955,6 +955,8 @@ Everything a loader or action may know about the request. `Clone`, `Default`, `#
 * `pub taints: Taints`: the values `taint(value, why)` marked as server only. A clone shares the list.
 * `pub memo: FunctionMemo`: what a `cached` function's call reads first. Unbound by default, where every call runs.
 * `anonymous(params: Params) -> Self`: `params` and every other field empty or unbound.
+* `of(request: Request) -> Self`: the context of `request`, with nothing a host adds for one request alone: no intercept, no CSRF token and no nonce.
+* `pub struct Request { pub params: Params, pub query: Params, pub path: String, pub session: SessionCell, pub locale: Locale, pub locales: Vec<String>, pub host: Option<String>, pub origin: Option<String>, pub config: ValueMap, pub services: ServiceHandle, pub natives: NativeHandle }`: what a body reads of a request, every part named. The host, `fsr test` for a body test and for a spec, a terminal program and the build's own run of a content loader each fill one, so a part added to it is one each of them has to give.
 * `identity_value(&self) -> Option<Value>`: the session identity as a `Value::Map` of `subject` and `claims`.
 * A clone shares the session cell, the CSRF handle, the redirect cell and the after queue.
 
