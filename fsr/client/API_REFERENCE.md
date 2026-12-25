@@ -1160,13 +1160,13 @@ The document's locale as the application spells it, `fr_FR` or `fr`. The server 
 ### Island and island
 
 * `Island({ when, mode, children }: IslandProps): ReactElement`: places its one child component as an island of its own.
-* `interface IslandProps { when?: MountTiming; mode?: "server"; define?: string; children?: ReactNode }`
-* `mode: "server"` rides as `data-sf-mode`. `define` names a custom element module imported at the island's timing and cannot be combined with `mode`.
+* `interface IslandProps { when?: MountTiming; mode?: "browser" | "server"; define?: string; children?: ReactNode }`
+* `mode: "server"` rides as `data-sf-mode`. `mode: "browser"` is the default written out and does what no `mode` does. `define` names a custom element module imported at the island's timing and cannot be combined with `mode`.
 * The build lowers the use to `<sf-s data-sf-island data-sf-region>` around a nested client node. The child is never rendered by this element.
 * In the browser it renders that region with `dangerouslySetInnerHTML` and `suppressHydrationWarning`. `scan` mounts the child in its own root.
 * A placement claims its region on its first render and keeps it for its life. The build passes the region key as `__sfKey`, which is lifted off the child.
 * After each render, the mounted root takes the parent's new props. A placement with no region takes its markup from the current payload. When no payload describes it, it renders its child inline.
-* `island<P extends object>(component: ComponentType<P>, options?: { when?: MountTiming; mode?: "server" }): (props: P) => ReactElement`: `component` wrapped in `Island` with `options`. The build reads a module-level `const LazyChart = island(Chart, { when: "visible" })` the same way.
+* `island<P extends object>(component: ComponentType<P>, options?: { when?: MountTiming; mode?: "browser" | "server" }): (props: P) => ReactElement`: `component` wrapped in `Island` with `options`. The build reads a module-level `const LazyChart = island(Chart, { when: "visible" })` the same way.
 
 ### Slot
 

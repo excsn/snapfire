@@ -252,9 +252,8 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
   /// `"server"` for an island whose events round-trip to the server; `"browser"`, the default, is `None`.
   pub(super) fn island_mode(&self, value: Expr, span: Span) -> Lowered<Option<String>> {
     match value {
-      Expr::Lit(Lit::Str(mode)) if mode == SERVER_MODE => Ok(Some(mode)),
-      Expr::Lit(Lit::Str(mode)) if mode == "browser" => Ok(None),
-      _ => Err(self.lowerer.residue(span, "an island's `mode` is \"browser\" or \"server\", written out")),
+      Expr::Lit(Lit::Str(mode)) if MODES.contains(&mode.as_str()) => Ok((mode != BROWSER_MODE).then_some(mode)),
+      _ => Err(self.lowerer.residue(span, crate::placements::ISLAND_MODE_REFUSAL)),
     }
   }
 

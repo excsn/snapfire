@@ -8,8 +8,8 @@ import { type StoreKey } from "./store.js";
 export interface IslandProps {
     /** When the island hydrates: immediately, when scrolled into view or when the main thread is idle. Defaults to the registry's timing, else "load". */
     when?: MountTiming;
-    /** `server`: the island's events round-trip to the server, which re-renders it; no React root is mounted. */
-    mode?: "server";
+    /** `server`: the island's events round-trip to the server, which re-renders it; no React root is mounted. `browser` is the default written out. */
+    mode?: "browser" | "server";
     /** The module that defines the custom element inside, imported at the island's timing rather than at load. The child is then an element, its markup written by the server, with nothing mounted over it. Not combinable with `mode`. */
     define?: string;
     children?: ReactNode;
@@ -43,7 +43,7 @@ export declare function foreign<P extends Props>(module: string): ((props: P) =>
 /** `component` as a component that places it as an island with `options.when` and `options.mode` wherever it is used: `const LazyChart = island(Chart, { when: "visible" })`. */
 export declare function island<P extends object>(component: ComponentType<P>, options?: {
     when?: MountTiming;
-    mode?: "server";
+    mode?: "browser" | "server";
 }): (props: P) => ReactElement;
 export interface SlotProps {
     /** The slot's name: a `slots/<name>` directory beside the layout or the slot a `page.<name>.tsx` under it renders into. */

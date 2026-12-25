@@ -486,8 +486,8 @@ export type Component<P = {}> = (props: P) => TemplateNode | null;
 export interface IslandProps {
   /** When the island hydrates: immediately, when scrolled into view or when the main thread is idle. Defaults to the registry's timing, else "load". */
   when?: MountTiming;
-  /** `server`: the island's events round-trip to the server, which re-renders it; no root is mounted. */
-  mode?: "server";
+  /** `server`: the island's events round-trip to the server, which re-renders it; no root is mounted. `browser` is the default written out. */
+  mode?: "browser" | "server";
   /** The module that defines the custom element inside, imported at the island's timing rather than at load. The child is then an element, its markup written by the server, with nothing mounted over it. Not combinable with `mode`. */
   define?: string;
   children?: Children;
@@ -507,7 +507,7 @@ export interface MountProps {
 export function Mount(props: MountProps): TemplateNode;
 
 /** `component` as an island with a fixed timing, for a page to place like any component: `const Seen = island(Feedback, { when: "visible" })`. */
-export function island<P extends object>(component: Component<P>, options?: { when?: MountTiming; mode?: "server" }): Component<P>;
+export function island<P extends object>(component: Component<P>, options?: { when?: MountTiming; mode?: "browser" | "server" }): Component<P>;
 
 export interface SlotProps {
   /** The slot's name: a `slots/<name>` directory beside the layout or the slot a `page.<name>.tsx` under it renders into. */

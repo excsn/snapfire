@@ -20,6 +20,15 @@ use crate::ctx::RequestCtx;
 /// placement and read by the browser.
 pub const STATE_PROP: &str = "$s";
 
+/// The island mode whose events round-trip to the server.
+pub const SERVER_MODE: &str = "server";
+
+/// The island mode that mounts in the browser. A placement that names it keeps no mode.
+pub const BROWSER_MODE: &str = "browser";
+
+/// Every value an island's `mode` takes.
+pub const MODES: [&str; 2] = [BROWSER_MODE, SERVER_MODE];
+
 /// The props key a keyed placement's region rides under.
 pub const REGION_PROP: &str = "$k";
 

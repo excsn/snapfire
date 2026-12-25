@@ -33,10 +33,9 @@ pub(super) fn island_alias_of(parsed: &Parsed, meanings: &crate::meaning::Meanin
           Some(timing) if crate::placements::MOUNT_TIMINGS.contains(&timing) => when = value,
           _ => return Err((options.span(), crate::placements::MOUNT_TIMING_REFUSAL.to_owned())),
         },
-        Some("mode") => match value.as_deref() {
-          Some("browser") => mode = None,
-          Some("server") => mode = value,
-          _ => return Err((options.span(), "an island's `mode` is \"browser\" or \"server\", written out".to_owned())),
+        Some("mode") => match value {
+          Some(written) if MODES.contains(&written.as_str()) => mode = (written != BROWSER_MODE).then_some(written),
+          _ => return Err((options.span(), crate::placements::ISLAND_MODE_REFUSAL.to_owned())),
         },
         _ => return Err((options.span(), "`island(...)` options are `when` and `mode`".to_owned())),
       }

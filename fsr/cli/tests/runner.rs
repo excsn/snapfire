@@ -877,6 +877,20 @@ fn a_component_a_test_rendered_is_unmounted_after_it_so_its_effects_clean_up_bef
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+/// DEFECTS 1.401.
+#[test]
+fn a_react_island_placed_with_mode_browser_mounts_as_one_with_no_mode() {
+  let page = "import { Panel } from \"@src/Panel\";\n\nexport default function Page() {\n  return <main><Panel /></main>;\n}\n";
+  let panel = "import { useState } from \"react\";\nimport { Island } from \"@snapfire/fsr/client/react\";\nimport { Count } from \"@src/Count\";\n\nexport function Panel() {\n  const [n, setN] = useState(0);\n  return (\n    <section>\n      <button onClick={() => setN(n + 1)}>panel {n}</button>\n      <Island><Count name=\"plain\" from={n} /></Island>\n      <Island mode=\"browser\"><Count name=\"named\" from={n} /></Island>\n    </section>\n  );\n}\n";
+  let count = "import { useState } from \"react\";\n\nexport function Count({ name, from }: { name: string; from: number }) {\n  const [n, setN] = useState(0);\n  return <button onClick={() => setN(n + 1)}>{`${name} from ${from} at ${n}`}</button>;\n}\n";
+  let spec = "import { expect, fireEvent, load, screen, test } from \"@snapfire/fsr/client/testing\";\n\nconst names = (el: Element) => [...el.attributes].map((a) => a.name).sort();\n\ntest(\"both placements mount the same way\", async () => {\n  await load(\"/\");\n  const regions = [...document.querySelectorAll('sf-i[data-sf-module=\"src/Count.tsx#Count\"]')].map((marker) => marker.closest(\"sf-s[data-sf-island]\")!);\n  expect(regions.length).toEqual(2);\n  expect(names(regions[1])).toEqual(names(regions[0]));\n  expect(names(regions[1].firstElementChild!)).toEqual(names(regions[0].firstElementChild!));\n  await fireEvent.click(screen.getByText(\"named from 0 at 0\"));\n  await fireEvent.click(screen.getByText(\"panel 0\"));\n  expect(screen.getByText(\"plain from 1 at 0\")).toBeTruthy();\n  expect(screen.getByText(\"named from 1 at 1\")).toBeTruthy();\n  expect(names(regions[1])).toEqual(names(regions[0]));\n  expect(names(regions[1].firstElementChild!)).toEqual(names(regions[0].firstElementChild!));\n});\n";
+  let dir = react_app(&[("routes/page.tsx", page), ("src/Panel.tsx", panel), ("src/Count.tsx", count), ("tests/mode.spec.tsx", spec)]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  let report = summary.to_string();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{report}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 /// `fsr test` over the app at `dir` on a thread, with a minute to answer: failed, passed and the summary.
 fn run_within_a_minute(dir: &std::path::Path) -> (usize, usize, String) {
   let (done, finished) = std::sync::mpsc::channel();

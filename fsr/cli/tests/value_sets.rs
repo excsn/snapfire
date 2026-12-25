@@ -39,6 +39,24 @@ fn a_script_timing_is_the_same_three_values_everywhere() {
   assert_eq!(union_after(&read("cli/src/generated.rs"), "export function scriptTag(src: string, when?: "), listed);
 }
 
+/// Each union that follows `before` in `source`.
+fn unions_after(source: &str, before: &str) -> Vec<Vec<String>> {
+  source.match_indices(before).map(|(at, _)| union_after(&source[at..], before)).collect()
+}
+
+/// DEFECTS 1.401.
+#[test]
+fn an_island_mode_is_the_same_two_values_everywhere() {
+  let listed: Vec<String> = snapfire_fsr_runtime::islands::MODES.iter().map(|mode| (*mode).to_owned()).collect();
+  for file in ["cli/embedded/authoring/template.d.ts", "client/src/react.ts"] {
+    let written = unions_after(&read(file), " mode?: ");
+    assert_eq!(written.len(), 2, "{file} types an island's mode on `IslandProps` and on `island`");
+    for union in written {
+      assert_eq!(union, listed, "{file}");
+    }
+  }
+}
+
 /// DEFECTS 1.384.
 #[test]
 fn a_specs_mock_is_the_one_the_table_writes_and_its_ctx_sends_every_field() {

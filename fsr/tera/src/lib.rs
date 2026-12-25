@@ -39,10 +39,10 @@ pub fn register_markers(tera: &mut Tera) {
       other => other,
     };
     let mode = match kwargs.get::<String>("mode")? {
-      Some(mode) if !matches!(mode.as_str(), "browser" | "server") => {
+      Some(mode) if !MODES.contains(&mode.as_str()) => {
         return Err(tera::Error::message(format!("`mode` is \"browser\" or \"server\", not `{mode}`")));
       }
-      Some(mode) if mode == "browser" => None,
+      Some(mode) if mode == BROWSER_MODE => None,
       other => other,
     };
     let key = kwargs.get::<String>("key")?;
@@ -96,12 +96,7 @@ pub fn register_markers(tera: &mut Tera) {
   });
 }
 
-/// The props key a server-mode island's state rides under, the same one the
-/// renderer uses for a lowered component.
-use snapfire_fsr_runtime::islands::STATE_PROP;
-
-/// The island mode whose events round-trip to the server.
-const SERVER_MODE: &str = "server";
+use snapfire_fsr_runtime::islands::{BROWSER_MODE, MODES, SERVER_MODE, STATE_PROP};
 
 pub struct TeraEvaluator {
   tera: Tera,

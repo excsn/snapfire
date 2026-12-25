@@ -598,7 +598,7 @@ export function Island({ when, mode, children }) {
         };
     });
     const marker = claimed.held?.firstElementChild;
-    const inTree = mode === undefined && marker?.tagName === "SF-I" && registeredIslands().get(marker.getAttribute("data-sf-module") ?? "")?.mount === reactMounter;
+    const inTree = mode !== "server" && marker?.tagName === "SF-I" && registeredIslands().get(marker.getAttribute("data-sf-module") ?? "")?.mount === reactMounter;
     useLayoutEffect(()=>{
         if (node.current && !inTree) adoptNodes(node.current, claimed.held ?? null);
     }, []);
@@ -634,7 +634,7 @@ export function Island({ when, mode, children }) {
     };
     if (key !== null) props["data-sf-region"] = key;
     if (when) props["data-sf-when"] = when;
-    if (mode) props["data-sf-mode"] = mode;
+    if (mode === "server") props["data-sf-mode"] = mode;
     if (inTree && marker) {
         const source = key !== null ? regions?.sources?.get(key) : undefined;
         return createElement("sf-s", {

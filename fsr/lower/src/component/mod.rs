@@ -15,7 +15,8 @@ use std::rc::Rc;
 
 use snapfire_compiler_wire::Described;
 use snapfire_fsr_ir::ast::{ArithOp, Builtin, CompareOp, Component, Consts, Entry, Expr, Handler, Lit, LogicOp, Owner, Stmt, Tmpl};
-use snapfire_fsr_ir::render::{html_attr_name, CONTEXT_PREFIX, HANDLER_ATTR, KEY_ATTR, RAW_ATTR, SERVER_MODE, TYPES_PROP, UNLOWERED_ATTR};
+use snapfire_fsr_ir::render::{html_attr_name, CONTEXT_PREFIX, HANDLER_ATTR, KEY_ATTR, RAW_ATTR, TYPES_PROP, UNLOWERED_ATTR};
+use snapfire_fsr_runtime::islands::{BROWSER_MODE, MODES};
 use snapfire_fsr_ir::Reach;
 use snapfire_fsr_core::context::BodyKind;
 use oxc_allocator::Allocator;

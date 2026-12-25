@@ -268,6 +268,9 @@ pub const MOUNT_TIMINGS: [&str; 3] = ["load", "visible", "idle"];
 /// What a `when` that is not one of [`MOUNT_TIMINGS`] written out is refused with.
 pub(crate) const MOUNT_TIMING_REFUSAL: &str = "an island's `when` is \"load\", \"visible\" or \"idle\", written out";
 
+/// What a `mode` that is not one of [`snapfire_fsr_runtime::islands::MODES`] written out is refused with.
+pub(crate) const ISLAND_MODE_REFUSAL: &str = "an island's `mode` is \"browser\" or \"server\", written out";
+
 /// The timing an island or a `Mount` takes, refused unless it is written out.
 pub(crate) fn timing<'p>(cx: &impl Placer<'p>, value: Expr, at: At) -> Lowered<String> {
   match value {

@@ -309,8 +309,7 @@ impl RenderedIsland {
   }
 }
 
-/// The island mode whose events round-trip to the server.
-pub const SERVER_MODE: &str = "server";
+pub use snapfire_fsr_runtime::islands::SERVER_MODE;
 
 /// What `island_step` answers: the state after the handler, the island rendered from it and the actions the handler asked for, in order, for the host to dispatch.
 #[derive(Debug, Clone, PartialEq)]

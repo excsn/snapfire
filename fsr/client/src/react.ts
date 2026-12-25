@@ -530,8 +530,8 @@ function rootIn(region: Element): Element | null {
 export interface IslandProps {
   /** When the island hydrates: immediately, when scrolled into view or when the main thread is idle. Defaults to the registry's timing, else "load". */
   when?: MountTiming;
-  /** `server`: the island's events round-trip to the server, which re-renders it; no React root is mounted. */
-  mode?: "server";
+  /** `server`: the island's events round-trip to the server, which re-renders it; no React root is mounted. `browser` is the default written out. */
+  mode?: "browser" | "server";
   /** The module that defines the custom element inside, imported at the island's timing rather than at load. The child is then an element, its markup written by the server, with nothing mounted over it. Not combinable with `mode`. */
   define?: string;
   children?: ReactNode;
@@ -560,7 +560,7 @@ export function Island({ when, mode, children }: IslandProps): ReactElement {
   });
 
   const marker = claimed.held?.firstElementChild;
-  const inTree = mode === undefined && marker?.tagName === "SF-I" && registeredIslands().get(marker.getAttribute("data-sf-module") ?? "")?.mount === reactMounter;
+  const inTree = mode !== "server" && marker?.tagName === "SF-I" && registeredIslands().get(marker.getAttribute("data-sf-module") ?? "")?.mount === reactMounter;
 
   useLayoutEffect(() => {
     if (node.current && !inTree) adoptNodes(node.current, claimed.held ?? null);
@@ -594,7 +594,7 @@ export function Island({ when, mode, children }: IslandProps): ReactElement {
   const props: { [key: string]: unknown } = { ref: node, "data-sf-island": "" };
   if (key !== null) props["data-sf-region"] = key;
   if (when) props["data-sf-when"] = when;
-  if (mode) props["data-sf-mode"] = mode;
+  if (mode === "server") props["data-sf-mode"] = mode;
   if (inTree && marker) {
     const source = key !== null ? regions?.sources?.get(key) : undefined;
     return createElement("sf-s", { ...props, suppressHydrationWarning: true }, createElement(PlacedIsland, { marker, when, source, child }));
@@ -681,7 +681,7 @@ export function foreign<P extends Props>(module: string): ((props: P) => ReactEl
 }
 
 /** `component` as a component that places it as an island with `options.when` and `options.mode` wherever it is used: `const LazyChart = island(Chart, { when: "visible" })`. */
-export function island<P extends object>(component: ComponentType<P>, options: { when?: MountTiming; mode?: "server" } = {}): (props: P) => ReactElement {
+export function island<P extends object>(component: ComponentType<P>, options: { when?: MountTiming; mode?: "browser" | "server" } = {}): (props: P) => ReactElement {
   return function IslandOf(props: P): ReactElement {
     return createElement(Island, { when: options.when, mode: options.mode }, createElement(component as ComponentType<object>, props));
   };
