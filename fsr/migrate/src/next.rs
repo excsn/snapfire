@@ -7,6 +7,7 @@ use oxc_ast::ast::{self as js, ArrayExpressionElement, BindingPattern, Declarati
 use oxc_ast_visit::{walk, Visit};
 use oxc_span::GetSpan;
 
+use snapfire_fsr_core::context::route_files;
 use crate::edit::Edits;
 use crate::items::{drop_named_import, line_range};
 use crate::relocate::{dirname, find, normalize, relocate, Aliases};
@@ -164,7 +165,7 @@ pub(crate) fn source_path(path: &str, root: &str, report: &mut Report) -> Option
   if inner.split('/').next().is_some_and(|d| TEST_DIRS.contains(&d)) && inner.contains('/') {
     return Some(format!("app/tests/{}", inner.split_once('/').map(|(_, r)| r).unwrap_or(inner)));
   }
-  if inner == "middleware.ts" || inner == "middleware.js" {
+  if inner == route_files::MIDDLEWARE || inner == "middleware.js" {
     report.note(path, 0, "Next's middleware takes a `NextRequest`; FSR's `middleware.ts` takes the request context with `next` and answers a `Response`, its own or the route's");
     return Some(format!("app/{inner}"));
   }
@@ -361,7 +362,7 @@ impl Pass for Metadata {
         }
         let (dir, file) = path.rsplit_once('/').unwrap_or(("", &path));
         let kind = if file.starts_with("page.") { "page" } else { "layout" };
-        let loader = format!("{dir}/{kind}.loader.ts");
+        let loader = format!("{dir}/{kind}{}", route_files::LOADER_ENDING);
         let meta = match written {
           true => format!("export const meta = () => fromNextMetadata({{ {} }});\n", fields.join(", ")),
           false => format!("export const meta = () => ({{ {} }});\n", fields.join(", ")),

@@ -1,4 +1,5 @@
 use super::*;
+use snapfire_fsr_core::context::route_files;
 
 pub(crate) fn discover(root: &Path, dir: &Path, out: &mut Vec<Route>, handlers: &mut Vec<Route>) -> Result<(), BuildError> {
   let mut children: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -9,11 +10,11 @@ pub(crate) fn discover(root: &Path, dir: &Path, out: &mut Vec<Route>, handlers: 
   children.sort();
 
   let page = page_file(dir)?.is_some();
-  let handler = dir.join("route.ts").is_file();
+  let handler = dir.join(route_files::HANDLER).is_file();
   if page && handler {
     return Err(BuildError::PageAndRoute(dir.to_path_buf()));
   }
-  if !page && dir.join("actions.ts").is_file() {
+  if !page && dir.join(route_files::ACTIONS).is_file() {
     return Err(BuildError::ActionsWithoutPage(dir.to_path_buf()));
   }
   if page || handler {
@@ -88,7 +89,7 @@ pub(crate) fn draw_image(app: &Path, routes_dir: &Path, dir: &Path, file: &Path,
     None => None,
   };
   let images = set.lower_images(&rel).map_err(|e| refuse(e.to_string()))?;
-  let loader = dir.join(format!("{stem}.loader.ts"));
+  let loader = dir.join(format!("{stem}{}", route_files::LOADER_ENDING));
   let source = if loader.is_file() {
     let loader_rel = loader.strip_prefix(app).unwrap_or(&loader).to_string_lossy().replace('\\', "/");
     let body = set.lower_loader(&loader_rel).map_err(|e| BuildError::SocialImage(loader.clone(), format!("an image's loader must lower: {e}")))?;
@@ -145,7 +146,7 @@ pub(crate) fn generated_images(app: &Path, routes_dir: &Path, routes: &[Route], 
         None if dir == route.dir => sources.iter().find(|s| s.id == route.id).map(|s| s.id.clone()),
         None => {
           let (_, dir_id) = pattern_of(routes_dir, &dir)?;
-          let layout = if dir == routes_dir { "layout".to_owned() } else { format!("{dir_id}.layout") };
+          let layout = if dir == routes_dir { route_files::LAYOUT.to_owned() } else { format!("{dir_id}.{}", route_files::LAYOUT) };
           let beside = routes.iter().find(|r| r.dir == dir).map(|r| r.id.clone());
           sources.iter().find(|s| Some(&s.id) == beside.as_ref()).or_else(|| sources.iter().find(|s| s.id == layout)).map(|s| s.id.clone())
         }
@@ -288,7 +289,7 @@ pub(crate) fn pages_under(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), Buil
 /// and a template is a refusal when this fsr was built without its feature,
 /// so a template never becomes a silent 404.
 pub(crate) fn page_file(dir: &Path) -> Result<Option<String>, BuildError> {
-  let found = route_file(dir, &["page.tsx", "page.ts", "page.jsx", "page.js", "page.mdx", "page.md"], "page")?;
+  let found = route_file(dir, &["page.tsx", "page.ts", "page.jsx", "page.js", "page.mdx", "page.md"], route_files::PAGE)?;
   if let Some(file) = found.as_deref().filter(|f| snapfire_fsr_lower::component::is_transformed(f)) {
     if !mdx::BUILT {
       return Err(mdx::unbuilt(&dir.join(file)));
@@ -300,7 +301,7 @@ pub(crate) fn page_file(dir: &Path) -> Result<Option<String>, BuildError> {
 /// The one layout file in `dir`, `layout.tsx` or a `layout.<ext>` for a
 /// template extension, under the same rules as `page_file`.
 pub(crate) fn layout_file(dir: &Path) -> Result<Option<String>, BuildError> {
-  route_file(dir, &["layout.tsx", "layout.ts", "layout.jsx", "layout.js"], "layout")
+  route_file(dir, &["layout.tsx", "layout.ts", "layout.jsx", "layout.js"], route_files::LAYOUT)
 }
 
 /// The extensions a route's component module may be written with, in the

@@ -1,4 +1,5 @@
 use super::*;
+use snapfire_fsr_core::context::route_files;
 
 /// `error.not-found.tsx` and its kin beside `error.tsx`, as (kind, module).
 pub(crate) fn error_kind_modules(dir: &Path, rel: &str) -> Vec<(String, String)> {
@@ -217,7 +218,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
 
   let root_boundary = Boundary::read(&routes_dir, "routes");
 
-  let not_found_module = component_file(&routes_dir, "not-found").map(|f| format!("routes/{f}#default"));
+  let not_found_module = component_file(&routes_dir, route_files::NOT_FOUND).map(|f| format!("routes/{f}#default"));
 
   let mut entries = Vec::new();
   let mut sources = Vec::new();
@@ -237,11 +238,11 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     let Some(layout_file) = layout_file(&dir)? else { continue };
     let rel = dir.strip_prefix(app).unwrap_or(&dir).to_string_lossy().replace('\\', "/");
     let (prefix, dir_id) = pattern_of(&routes_dir, &dir)?;
-    let id = if dir == routes_dir { "layout".to_owned() } else { format!("{dir_id}.layout") };
+    let id = if dir == routes_dir { route_files::LAYOUT.to_owned() } else { format!("{dir_id}.{}", route_files::LAYOUT) };
     let module = format!("{rel}/{layout_file}#default");
-    let loader = dir.join("layout.loader.ts");
+    let loader = dir.join(route_files::LAYOUT_LOADER);
     let source = if loader.is_file() {
-      let loader_module = format!("{rel}/layout.loader.ts");
+      let loader_module = format!("{rel}/{}", route_files::LAYOUT_LOADER);
       let body = lowered!(set.lower_loader(&loader_module));
       let meta = lowered!(set.lower_meta(&loader_module));
       refuse_inline_scripts(&loader_module, meta.as_ref())?;
@@ -271,16 +272,16 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
         return Err(BuildError::SlotWithoutPage(slot_dir));
       };
       for d in sorted_dirs(&slot_dir)? {
-        if page_file(&d)?.is_some() || d.join("route.ts").is_file() {
+        if page_file(&d)?.is_some() || d.join(route_files::HANDLER).is_file() {
           return Err(BuildError::SlotRoute(slot_dir));
         }
       }
       let slot_rel = format!("{rel}/slots/{name}");
       let slot_id = format!("{id}.{name}");
       let page = format!("{slot_rel}/{slot_page}#default");
-      let loader = slot_dir.join("page.loader.ts");
+      let loader = slot_dir.join(route_files::PAGE_LOADER);
       let source = if loader.is_file() {
-        let loader_module = format!("{slot_rel}/page.loader.ts");
+        let loader_module = format!("{slot_rel}/{}", route_files::PAGE_LOADER);
         let body = lowered!(set.lower_loader(&loader_module));
         let meta = lowered!(set.lower_meta(&loader_module));
         refuse_inline_scripts(&loader_module, meta.as_ref())?;
@@ -295,7 +296,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       } else {
         None
       };
-      let slot_actions = slot_dir.join("actions.ts");
+      let slot_actions = slot_dir.join(route_files::ACTIONS);
       if slot_actions.is_file() {
         let module = format!("{slot_rel}/actions.ts");
         for lowered in lowered!(set.lower_actions(&module)) {
@@ -309,7 +310,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
         }
       }
 
-      let loading = component_file(&slot_dir, "loading").map(|f| format!("{slot_rel}/{f}#default"));
+      let loading = component_file(&slot_dir, route_files::LOADING).map(|f| format!("{slot_rel}/{f}#default"));
       let error = Boundary::read(&slot_dir, &slot_rel);
       for module in [Some(&page), loading.as_ref()].into_iter().flatten().chain(error.modules()) {
         if is_template(module) {
@@ -348,14 +349,14 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     report.routes.push((route.pattern.clone(), rel.clone()));
 
     let wrapping: Vec<&LayoutInfo> = layouts.iter().filter(|l| route.dir.starts_with(&l.dir)).collect();
-    let loader = route.dir.join("page.loader.ts");
+    let loader = route.dir.join(route_files::PAGE_LOADER);
     let page_source = format!("{rel}/{page_file}");
     let page_meta = match snapfire_fsr_lower::component::is_transformed(&page_file) {
       true => lowered!(set.lower_meta(&page_source)),
       false => None,
     };
     let source = if loader.is_file() {
-      let module = format!("{rel}/page.loader.ts");
+      let module = format!("{rel}/{}", route_files::PAGE_LOADER);
       let body = lowered!(set.lower_loader(&module));
       let meta = match (lowered!(set.lower_meta(&module)), page_meta) {
         (Some(_), Some(_)) => return Err(BuildError::MetaTwice { module, page: page_source }),
@@ -381,7 +382,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       None
     };
 
-    let actions_file = route.dir.join("actions.ts");
+    let actions_file = route.dir.join(route_files::ACTIONS);
     if actions_file.is_file() {
       let module = format!("{rel}/actions.ts");
       for lowered in lowered!(set.lower_actions(&module)) {
@@ -397,7 +398,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
 
     let local = Boundary::read(&route.dir, &rel);
     let boundary = local.or(&root_boundary);
-    let loading = component_file(&route.dir, "loading").map(|f| format!("{rel}/{f}#default"));
+    let loading = component_file(&route.dir, route_files::LOADING).map(|f| format!("{rel}/{f}#default"));
 
     for module in [Some(&page), loading.as_ref()].into_iter().flatten().chain(local.modules()) {
       if is_template(module) {
@@ -466,10 +467,10 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     }
   }
 
-  let middleware_file = app.join("middleware.ts");
+  let middleware_file = app.join(route_files::MIDDLEWARE);
   let middleware = if middleware_file.is_file() {
-    report.middleware = Some("middleware.ts".to_owned());
-    Some(lowered!(set.lower_middleware("middleware.ts")))
+    report.middleware = Some(route_files::MIDDLEWARE.to_owned());
+    Some(lowered!(set.lower_middleware(route_files::MIDDLEWARE)))
   } else {
     None
   };
@@ -884,7 +885,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     let Some(file) = module.strip_suffix("#default") else { continue };
     let stem = Path::new(file).file_stem().and_then(|s| s.to_str()).unwrap_or("");
     let component = COMPONENT_EXTENSIONS.iter().any(|ext| file.ends_with(&format!(".{ext}")));
-    if !file.starts_with("routes/") || !component || !(stem == "layout" || stem.starts_with("page")) {
+    if !file.starts_with("routes/") || !component || !(stem == route_files::LAYOUT || stem.starts_with(route_files::PAGE)) {
       continue;
     }
     let Some(theme) = set.theme_export(file)? else { continue };
@@ -895,9 +896,9 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     report.theme_of.push((module.clone(), if theme.force { format!("{} forced", theme.name) } else { theme.name.clone() }));
     theme_entries.push(snapfire_fsr_plan::ThemeEntry { module, name: theme.name, force: theme.force });
   }
-  let theme_body = if app.join("theme.ts").is_file() {
-    report.theme_body = Some("theme.ts".to_owned());
-    Some(lowered!(set.lower_theme("theme.ts")))
+  let theme_body = if app.join(route_files::THEME).is_file() {
+    report.theme_body = Some(route_files::THEME.to_owned());
+    Some(lowered!(set.lower_theme(route_files::THEME)))
   } else {
     None
   };

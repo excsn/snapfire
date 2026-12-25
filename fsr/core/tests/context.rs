@@ -99,3 +99,15 @@ fn the_documents_carry_the_lists_the_tables_write() {
   let stale = snapfire_fsr_test_internal::stale_lists(&fsr, &carried);
   assert!(stale.is_empty(), "these differ from the tables; FSR_WRITE_REFERENCE=1 rewrites them:\n{}", stale.join("\n"));
 }
+
+/// DEFECTS 1.410.
+#[test]
+fn each_body_file_name_is_the_one_its_kind_lists() {
+  use snapfire_fsr_core::context::{route_files, BodyKind};
+  let file = |kind: BodyKind, at: usize| format!("{}.ts", kind.files()[at]);
+  assert_eq!([file(BodyKind::Loader, 0), file(BodyKind::Loader, 1)], [route_files::PAGE_LOADER, route_files::LAYOUT_LOADER]);
+  assert_eq!([file(BodyKind::Action, 0), file(BodyKind::Handler, 0), file(BodyKind::Middleware, 0), file(BodyKind::Theme, 0)], [route_files::ACTIONS, route_files::HANDLER, route_files::MIDDLEWARE, route_files::THEME]);
+  assert_eq!([route_files::PAGE_LOADER, route_files::LAYOUT_LOADER], [format!("{}{}", route_files::PAGE, route_files::LOADER_ENDING), format!("{}{}", route_files::LAYOUT, route_files::LOADER_ENDING)]);
+  assert_eq!(BodyKind::root_files(), [route_files::MIDDLEWARE, route_files::THEME]);
+}
+

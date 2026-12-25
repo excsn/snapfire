@@ -1077,7 +1077,7 @@ fn placed(app: &Path, path: &str) -> Result<Placed, String> {
 }
 
 /// The loader beside a page.
-const LOADER_FILE: &str = "page.loader.ts";
+const LOADER_FILE: &str = snapfire_fsr_core::context::route_files::PAGE_LOADER;
 
 fn lower(app: &Path, module: &str, loader: Option<&str>) -> Result<(Components, Arc<snapfire_fsr_ir::ast::Consts>, Option<Body>), String> {
   let mut set = ComponentSet::new(app).for_terminal();

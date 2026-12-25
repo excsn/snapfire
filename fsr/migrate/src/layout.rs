@@ -12,6 +12,7 @@ use snapfire_fsr_core::context::BodyKind;
 use snapfire_fsr_core::testing::BODY_TEST_ENDING;
 use snapfire_fsr_lower::meaning::{platform_spelling, side_modules, type_home, Side};
 
+use snapfire_fsr_core::context::route_files;
 use crate::edit::Edits;
 use crate::syntax::{is_script, lossy, parse, specifiers, Parsed};
 use crate::{Report, Tree};
@@ -31,7 +32,7 @@ fn client_members(module: &str) -> Option<Vec<&'static str>> {
 /// Whether `path` is a body FSR runs in a host only: a loader, a body test or a file a body kind names.
 fn is_body(path: &str) -> bool {
   let name = path.rsplit('/').next().unwrap_or(path);
-  name.ends_with(".loader.ts") || name.ends_with(BODY_TEST_ENDING) || BodyKind::names_file(name)
+  name.ends_with(route_files::LOADER_ENDING) || name.ends_with(BODY_TEST_ENDING) || BodyKind::names_file(name)
 }
 
 /// Whether `imported`, a type the old standard module exported, is one no module exports now.

@@ -10,6 +10,7 @@ use oxc_ast_visit::{walk, Visit};
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::scope::ScopeFlags;
 
+use snapfire_fsr_core::context::route_files;
 use crate::edit::Edits;
 use crate::items::{describe, drop_named_import, import_text, line_range, local, tidy, Item};
 use crate::next::{read_packages, source_path};
@@ -352,7 +353,7 @@ impl Pass for DataFunctions {
       let allocator = Allocator::default();
       let Ok(parsed) = parse(&allocator, &path, &text) else { continue };
       let Some(moved) = data_functions(&path, &text, &parsed, report) else { continue };
-      let loader_path = format!("{}/page.loader.ts", path.rsplit_once('/').map(|(d, _)| d).unwrap_or(""));
+      let loader_path = format!("{}/{}", path.rsplit_once('/').map(|(d, _)| d).unwrap_or(""), route_files::PAGE_LOADER);
       if tree.contains(&loader_path) {
         report.note(&path, 0, "the route already has a `page.loader.ts`, so its data functions were left in place");
         continue;

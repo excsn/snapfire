@@ -6,6 +6,7 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::{self as js, ArrayExpressionElement, BindingPattern, Declaration, Expression, ObjectPropertyKind, Statement};
 use oxc_span::GetSpan;
 
+use snapfire_fsr_core::context::route_files;
 use crate::edit::Edits;
 use crate::items::{describe, prune, tidy, Item};
 use crate::lift::{closure, copied, holds, imports_for, reads, request_field, route_kind, ContextUses, RequestReads};
@@ -31,7 +32,7 @@ impl Pass for GeneratedMeta {
       let Ok(parsed) = parse(&allocator, &path, &text) else { continue };
       let Some((item, body)) = generate_metadata(&parsed) else { continue };
       let line = parsed.line(item.span());
-      let loader_path = format!("{}/{kind}.loader.ts", dirname(&path));
+      let loader_path = format!("{}/{kind}{}", dirname(&path), route_files::LOADER_ENDING);
       let loader = tree.text(&loader_path).unwrap_or_default().to_owned();
       match rewrite(&path, &text, &parsed, item, &body, &loader_path, &loader) {
         Ok((page, loader)) => {

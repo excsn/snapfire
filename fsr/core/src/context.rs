@@ -400,6 +400,26 @@ macro_rules! body_kinds {
 }
 
 const LOADER_FILES: &[&str] = &["page.loader", "layout.loader"];
+
+/// The names of the files a build reads in a route's directory and at the top of an application, each written once.
+pub mod route_files {
+  /// A page's component file, without its extension.
+  pub const PAGE: &str = "page";
+  /// A layout's component file, without its extension.
+  pub const LAYOUT: &str = "layout";
+  /// The component shown for a path no route matches, without its extension.
+  pub const NOT_FOUND: &str = "not-found";
+  /// The component shown while a route or a slot loads, without its extension.
+  pub const LOADING: &str = "loading";
+  /// What a loader's file name ends with, after the name of the file it loads for.
+  pub const LOADER_ENDING: &str = ".loader.ts";
+  pub const PAGE_LOADER: &str = "page.loader.ts";
+  pub const LAYOUT_LOADER: &str = "layout.loader.ts";
+  pub const ACTIONS: &str = "actions.ts";
+  pub const HANDLER: &str = "route.ts";
+  pub const MIDDLEWARE: &str = "middleware.ts";
+  pub const THEME: &str = "theme.ts";
+}
 impl BodyKind {
   /// Whether the kind's one file sits at the top of the application, where a build reads it by name, and not under the routes.
   pub fn at_root(self) -> bool {

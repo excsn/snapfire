@@ -12,6 +12,7 @@ use oxc_syntax::scope::ScopeFlags;
 
 use snapfire_fsr_lower::meaning::awaited_imports;
 
+use snapfire_fsr_core::context::route_files;
 use crate::lift::ctx_type;
 use crate::next::{read_packages_but, source_path};
 use crate::relocate::{dirname, find, normalize, relocate, Aliases};
@@ -144,7 +145,7 @@ impl Entry {
   }
 
   fn loader(&self) -> String {
-    format!("routes/{}page.loader.ts", self.prefix())
+    format!("routes/{}{}", self.prefix(), route_files::PAGE_LOADER)
   }
 
   fn props(&self) -> String {

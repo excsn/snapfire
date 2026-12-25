@@ -9,6 +9,7 @@ use oxc_ast::ast::{self as js, BindingPattern, Declaration, Expression, MemberEx
 use oxc_ast_visit::{walk, Visit};
 use oxc_span::{GetSpan, Span};
 
+use snapfire_fsr_core::context::route_files;
 use crate::edit::Edits;
 use crate::items::{line_range, tidy};
 use crate::lift::{ctx_type, default_function, props_name, route_id, route_kind};
@@ -48,7 +49,7 @@ impl Pass for PublicEnv {
       if public.is_empty() {
         continue;
       }
-      let loader = path.ends_with(".loader.ts") || path.ends_with(".loader.js");
+      let loader = path.ends_with(route_files::LOADER_ENDING) || path.ends_with(".loader.js");
       let converted = match route_kind(&path) {
         Some(kind) => route_component(tree, &path, kind, &text, &parsed, &public, report),
         None if loader => loader_reads(tree, &path, &text, &parsed, &public, report),
@@ -173,7 +174,7 @@ fn route_component(tree: &mut Tree, path: &str, kind: &str, text: &str, parsed: 
     }
   }
 
-  let loader_path = format!("{}/{kind}.loader.ts", dirname(path));
+  let loader_path = format!("{}/{kind}{}", dirname(path), route_files::LOADER_ENDING);
   let loader = with_fields(tree.text(&loader_path).unwrap_or_default(), &loader_path, &fields)?;
 
   let typed = path.ends_with(".tsx") || path.ends_with(".ts");

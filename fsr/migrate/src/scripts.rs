@@ -9,6 +9,7 @@ use oxc_ast::ast::{self as js, ArrayExpressionElement, BindingPattern, Declarati
 use oxc_ast_visit::{walk, Visit};
 use oxc_span::{GetSpan, Span};
 
+use snapfire_fsr_core::context::route_files;
 use crate::edit::Edits;
 use crate::items::{drop_named_import, line_range, tidy};
 use crate::lift::route_kind;
@@ -202,7 +203,7 @@ fn convert(tree: &mut Tree, path: &str, text: &str, parsed: &Parsed, report: &mu
     return;
   }
   if let (false, Some(kind)) = (rows.is_empty(), route) {
-    let loader_path = format!("{}/{kind}.loader.ts", dirname(path));
+    let loader_path = format!("{}/{kind}{}", dirname(path), route_files::LOADER_ENDING);
     match with_head(tree.text(&loader_path).unwrap_or_default(), &loader_path, &rows) {
       Some(loader) => tree.insert(loader_path, tidy(&loader)),
       None => {

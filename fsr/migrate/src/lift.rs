@@ -10,6 +10,7 @@ use oxc_ast_visit::{walk, Visit};
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::scope::ScopeFlags;
 
+use snapfire_fsr_core::context::route_files;
 use crate::edit::Edits;
 use crate::items::{describe, import_text, line_range, local, tidy, Item, Reads};
 use crate::relocate::{dirname, normalize, relative};
@@ -446,7 +447,7 @@ impl Pass for RouteLift {
       if !function.r#async {
         continue;
       }
-      let loader_path = format!("{}/{kind}.loader.ts", dirname(&path));
+      let loader_path = format!("{}/{kind}{}", dirname(&path), route_files::LOADER_ENDING);
       let existing = tree.text(&loader_path).unwrap_or_default().to_owned();
       if existing.contains("function load") || existing.contains("const load") {
         report.note(&path, parsed.line(function.span), "the route's loader already has a `load`, so what this component awaits was left in it");
@@ -1035,7 +1036,7 @@ impl Pass for ComponentLift {
       let mut loaders: Vec<(String, String)> = Vec::new();
       let mut refused = None;
       for page in &pages {
-        let loader_path = format!("{}/page.loader.ts", dirname(page));
+        let loader_path = format!("{}/{}", dirname(page), route_files::PAGE_LOADER);
         let existing = tree.text(&loader_path).unwrap_or_default().to_owned();
         let mut needed_here = needed.clone();
         let (inlined_imports, inlined) = inline_memoized(tree, &parsed, &mut needed_here, &path, &loader_path, report);

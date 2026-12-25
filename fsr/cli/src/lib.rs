@@ -462,7 +462,7 @@ impl Report {
       writeln!(f, "{:<9} {module:<34} {theme}", "theme")?;
     }
     if let Some(module) = self.theme_body.as_ref().filter(|_| verbose) {
-      writeln!(f, "{:<9} {:<22} {:<11} {module}", "theme.ts", "theme", "lowered")?;
+      writeln!(f, "{:<9} {:<22} {:<11} {module}", snapfire_fsr_core::context::route_files::THEME, "theme", "lowered")?;
     }
     if let Some((path, keys, imports, differ)) = &self.shell {
       if verbose {

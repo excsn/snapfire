@@ -7,6 +7,7 @@ use oxc_ast::ast::{self as js, BindingPattern, ExportDefaultDeclarationKind, Imp
 use oxc_ast_visit::{walk, Visit};
 use oxc_span::{GetSpan, Span};
 
+use snapfire_fsr_core::context::route_files;
 use crate::edit::Edits;
 use crate::items::{drop_named_import, import_text, line_range, local, tidy};
 use crate::syntax::{decode_entities, import_specifiers, is_script, jsx_ident, lossy, parse, Parsed};
@@ -98,7 +99,7 @@ impl Pass for Head {
       let arg = if reads_data { "({ data })" } else { "()" };
       let meta = format!("export const meta = {arg} => ({{ {object} }});\n");
       let dir = path.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
-      let loader_path = format!("{dir}/{kind}.loader.ts");
+      let loader_path = format!("{dir}/{kind}{}", route_files::LOADER_ENDING);
       let existing = tree.text(&loader_path).unwrap_or_default().to_owned();
       if existing.contains("export const meta") {
         report.note(&path, 0, "the loader already exports `meta`, so `<Head>` was not carried over");
