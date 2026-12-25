@@ -9881,6 +9881,22 @@ mod file_responses {
 }
 
 #[test]
+fn static_directories_are_given_in_the_order_the_host_asks_them() {
+  let dir = app_dir();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  let rows = "\n[[static]]\nroute = \"/\"\ndir = \"site\"\n\n[[static]]\nroute = \"/kept\"\ndir = \"assets\"\n\n[[static]]\nroute = \"/kept/img/\"\ndir = \"pictures\"\n";
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}{rows}")).unwrap();
+  let config = snapfire_fsr_host::config::Config::read(dir.join("fsr.common.toml")).unwrap();
+  let routes: Vec<String> = config.static_dirs().into_iter().map(|(route, _)| route).filter(|route| ["", "/kept", "/kept/img"].contains(&route.as_str())).collect();
+  assert_eq!(routes, ["/kept/img", "/kept", ""]);
+  assert!(config.serves_client(), "no root has the client's route");
+
+  std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[[static]]\nroute = \"{}/\"\ndir = \"own\"\n", snapfire_fsr_host::client::ROUTE)).unwrap();
+  let config = snapfire_fsr_host::config::Config::read(dir.join("fsr.common.toml")).unwrap();
+  assert!(!config.serves_client(), "a root on the client's route, written with a trailing slash, has it");
+}
+
+#[test]
 fn a_static_root_whose_directory_is_missing_is_named_by_the_report() {
   let dir = app_dir();
   let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();

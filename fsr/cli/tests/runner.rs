@@ -242,6 +242,20 @@ fn a_spec_loads_a_module_from_a_static_root_where_the_host_serves_it() {
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+#[test]
+fn a_spec_reads_the_client_from_the_binary_when_a_wider_static_root_covers_its_route() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("public/robots.txt", "User-agent: *\n"),
+    ("assets/logo.txt", "logo\n"),
+    ("../config/fsr.common.toml", "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"runner-test-key\"\nttl = \"1h\"\n\n[[static]]\nroute = \"/static\"\ndir = \"assets\"\n"),
+    ("tests/client.spec.ts", "import { ctx, expect, load, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"the page loads\", async () => {\n  await load(\"/\", { ctx: ctx({}) });\n  expect(document.body.textContent).toContain(\"page\");\n});\n"),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 /// DEFECTS 1.389.
 #[test]
 fn a_body_test_and_a_spec_are_looked_for_in_the_same_folders() {

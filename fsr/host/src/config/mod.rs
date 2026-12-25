@@ -26,6 +26,7 @@ mod load;
 mod values;
 
 use self::bundle::*;
+pub(crate) use self::values::longest_route_first;
 
 /// The host's configuration after loading and inference. `root` is the
 /// project directory, `app` the application directory under it.

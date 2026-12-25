@@ -217,6 +217,8 @@ The configuration the host reads.
 * `origin(&self) -> Result<Option<String>, HostError>`: `document.origin` checked to be a scheme and a host with nothing after it.
 * `trusted_origins(&self) -> Vec<String>`: `server.trusted_origins`, then each sign-in issuer that posts its callback back.
 * `absent_statics(&self) -> Vec<(String, PathBuf)>`: each `[[static]]` row whose directory does not exist, as its route and the path it names. An empty directory exists.
+* `static_dirs(&self) -> Vec<(String, PathBuf)>`: each static route without its trailing `/` beside the directory it is served from, in the order the host asks them for a path: the longest route first. The root at `/` has an empty route. The host asks that one only for a file that is there. `fsr test` resolves a spec's modules through it.
+* `serves_client(&self) -> bool`: whether the host answers `client::ROUTE` out of the binary, ahead of every static root. It does unless a static root has that route, with or without a trailing `/`.
 * `session_ttl(&self) -> Result<Duration, HostError>`
 * `cache_ttl(&self) -> Result<Option<Duration>, HostError>`: `None` without a `[cache]` section. An unparsable lifetime is `HostError::Value("cache.ttl", ..)`.
 * `dev(&self) -> bool`: `server.dev` when written, else whether `deployment` is `development`. `Deployment::from_env()` when `deployment` is `None`.

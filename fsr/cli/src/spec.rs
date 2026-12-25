@@ -103,16 +103,16 @@ pub fn prepare(app: &Path, browser_files: &[String], compositions: &[String], lo
   }
   let dist = test_dir.join("dist");
   let mut roots = vec![(layout.base.clone(), app.join(&layout.vendor)), (bundle.clone(), dist.clone())];
-  roots.extend(static_roots(&app));
-  // The host answers this prefix out of the binary rather than off disk, so
-  // nothing in the application's configuration points at the client and the
-  // spec has to be given the same modules the host would have served. Last,
-  // so an application serving its own client still wins the prefix.
-  let client_dir = test_dir.join("client");
-  snapfire_fsr_host::client::write_to(&client_dir, false).map_err(|e| BuildError::Io(client_dir.clone(), e))?;
-  let desktop = client_dir.join(snapfire_fsr_host::client::DESKTOP_FILE);
-  std::fs::write(&desktop, snapfire_fsr_host::client::desktop(snapfire_fsr_host::client::DESKTOP_FILE, false).unwrap_or_default()).map_err(|e| BuildError::Io(desktop.clone(), e))?;
-  roots.push((snapfire_fsr_host::client::ROUTE.to_owned(), client_dir));
+  let config = crate::config_beside(&app);
+  // The host answers the client's route out of the binary, so the spec is given the same modules on disk.
+  if config.as_ref().is_none_or(|config| config.serves_client()) {
+    let client_dir = test_dir.join("client");
+    snapfire_fsr_host::client::write_to(&client_dir, false).map_err(|e| BuildError::Io(client_dir.clone(), e))?;
+    let desktop = client_dir.join(snapfire_fsr_host::client::DESKTOP_FILE);
+    std::fs::write(&desktop, snapfire_fsr_host::client::desktop(snapfire_fsr_host::client::DESKTOP_FILE, false).unwrap_or_default()).map_err(|e| BuildError::Io(desktop.clone(), e))?;
+    roots.push((snapfire_fsr_host::client::ROUTE.to_owned(), client_dir));
+  }
+  roots.extend(config.map(|config| config.static_dirs()).unwrap_or_default());
   let resolution = Resolution::new(import_map, roots, overrides.into_iter().filter(|(k, _)| k != "linkedom").collect());
 
   let boot = test_dir.join("boot.js");
@@ -699,11 +699,6 @@ fn compile(app: &Path, test_dir: &Path, bundle: &str, plugins: &mut crate::plugi
   dev::Driven::spawn(command, &snapfirec, &mut |_: &[String]| Ok(()), plugins, true)
     .map(drop)
     .map_err(|e| BuildError::Dev(format!("compiling the spec files into {}: {e}", test_dir.display())))
-}
-
-/// The `[[static]]` routes of the configuration beside the app, each with the directory the host serves it from, so a module under one resolves in a spec as it does in a browser.
-fn static_roots(app: &Path) -> Vec<(String, PathBuf)> {
-  crate::config_beside(app).map(|config| config.statics.iter().map(|root| (root.route.clone(), config.resolve(&root.dir))).collect()).unwrap_or_default()
 }
 
 /// Every ctx's service calls in order, by ctx id.

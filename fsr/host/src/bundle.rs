@@ -152,7 +152,7 @@ pub(crate) fn preload_set(config: &Config, import_map: Option<&str>, twins: Opti
   // A `[[static]]` root on the client prefix is an application serving its own
   // copy, which the host has not read, so the names the import map gives are
   // the only ones it knows are there.
-  let serves_client = !config.statics.iter().any(|s| s.route == client::ROUTE);
+  let serves_client = config.serves_client();
   let minified = serves_client && config.document.client.minified(config.dev());
 
   let map: std::collections::BTreeMap<String, String> = import_map

@@ -1,6 +1,23 @@
 use super::*;
 
+/// Puts static roots in the order the host asks them for a path: the longest route first, so the most specific root answers whatever order they were named in.
+pub(crate) fn longest_route_first<T>(roots: &mut [T], route: impl Fn(&T) -> &str) {
+  roots.sort_by(|a, b| route(b).len().cmp(&route(a).len()));
+}
+
 impl Config {
+  /// Each static route without its trailing `/` beside the directory it is served from, in the order the host asks them for a path. The root at `/` has an empty route. The host asks that one only for a file that is there.
+  pub fn static_dirs(&self) -> Vec<(String, PathBuf)> {
+    let mut roots: Vec<(String, PathBuf)> = self.statics.iter().map(|root| (root.route.trim_end_matches('/').to_owned(), self.resolve(&root.dir))).collect();
+    longest_route_first(&mut roots, |(route, _)| route.as_str());
+    roots
+  }
+
+  /// Whether the host answers the client's route out of the binary, ahead of every static root. It does unless a static root has that route.
+  pub fn serves_client(&self) -> bool {
+    !self.statics.iter().any(|root| root.route.trim_end_matches('/') == crate::client::ROUTE)
+  }
+
   /// A path from the file, against the app directory.
   pub fn resolve(&self, relative: &str) -> PathBuf {
     self.app.join(relative)
