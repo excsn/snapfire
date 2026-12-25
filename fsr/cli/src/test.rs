@@ -18,7 +18,7 @@ use snapfire_fsr_core::{Params, Value, ValueMap};
 use snapfire_fsr_ir::ast::Consts;
 use snapfire_fsr_ir::ast::Stmt;
 use snapfire_fsr_ir::{Body, Expr, Fail, Interpreter};
-use snapfire_fsr_lower::testing::{lower_tests, Answer, Assertion, Binding, Matcher, Mock, Mode, Pattern, Step, Subject, Target, TestCase, TestFile, EXPECT_MARK};
+use snapfire_fsr_lower::testing::{lower_tests, Answer, Assertion, Binding, CallMatcher, Matcher, Mock, Mode, Pattern, Step, Subject, Target, TestCase, TestFile, ValueMatcher, EXPECT_MARK};
 use snapfire_fsr_plan::Manifest;
 use snapfire_fsr_runtime::{FailureKind, Identity, RequestCtx, ServiceError, SessionCell};
 use snapfire_fsr_service::{Call, Contract, Services, Transport};
@@ -1065,7 +1065,10 @@ async fn expect(run: &mut Run<'_>, targets: &mut Targets, subject: &Subject, not
         let mock = fns.get(name).ok_or_else(|| format!("{header}: `{name}` is not a mock function"))?;
         (mock.calls.clone(), mock.results.clone())
       };
-      calls_match(run, matcher, &calls, &results, not).await?
+      match matcher {
+        Matcher::Calls(matcher) => calls_match(run, matcher, &calls, &results, not).await?,
+        Matcher::Value(matcher) => return Err(format!("`{}` reads a value, not a mock function", matcher.name())),
+      }
     }
     Subject::Settled { target, ctx, input, rejects } => {
       let body = targets.body(target)?;
@@ -1084,11 +1087,11 @@ async fn expect(run: &mut Run<'_>, targets: &mut Targets, subject: &Subject, not
           Value::Map(failure)
         }
       };
-      value_match(run, matcher, &value, not).await?
+      value_of(run, matcher, &value, not).await?
     }
     Subject::Value(expr) => {
       let value = run.value(expr).await?;
-      value_match(run, matcher, &value, not).await?
+      value_of(run, matcher, &value, not).await?
     }
   };
   if pass == not {
@@ -1097,42 +1100,50 @@ async fn expect(run: &mut Run<'_>, targets: &mut Targets, subject: &Subject, not
   Ok(())
 }
 
+/// [`value_match`] for a matcher that reads a value; one that reads a mock function's calls is an error here.
+async fn value_of(run: &Run<'_>, matcher: &Matcher, actual: &Value, not: bool) -> Result<(bool, String), String> {
+  match matcher {
+    Matcher::Value(matcher) => value_match(run, matcher, actual, not).await,
+    Matcher::Calls(matcher) => Err(format!("`{}` reads a mock function, not a value", matcher.name())),
+  }
+}
+
 /// Whether `actual` meets `matcher` and what to say when that is not what was wanted.
-async fn value_match(run: &Run<'_>, matcher: &Matcher, actual: &Value, not: bool) -> Result<(bool, String), String> {
+async fn value_match(run: &Run<'_>, matcher: &ValueMatcher, actual: &Value, not: bool) -> Result<(bool, String), String> {
   let report = |expected: String| format!("    Expected: {}{expected}\n    Received: {}", if not { "not " } else { "" }, show(actual));
   let compare = |expected: &Value, op: fn(f64, f64) -> bool| matches!((number(actual), number(expected)), (Some(a), Some(b)) if op(a, b));
   Ok(match matcher {
-    Matcher::Be(e) | Matcher::Equal(e) => {
+    ValueMatcher::Be(e) | ValueMatcher::Equal(e) => {
       let expected = run.value(e).await?;
       (agree(actual, &expected, false), report(show(&expected)))
     }
-    Matcher::StrictEqual(e) => {
+    ValueMatcher::StrictEqual(e) => {
       let expected = run.value(e).await?;
       (agree(actual, &expected, true), report(show(&expected)))
     }
-    Matcher::Truthy => (truthy(actual), report("a truthy value".to_owned())),
-    Matcher::Falsy => (!truthy(actual), report("a falsy value".to_owned())),
-    Matcher::Null => (matches!(actual, Value::Null), report("null".to_owned())),
-    Matcher::Undefined => (matches!(actual, Value::Undefined), report("undefined".to_owned())),
-    Matcher::Defined => (!matches!(actual, Value::Undefined), report("a defined value".to_owned())),
-    Matcher::NaN => (number(actual).is_some_and(f64::is_nan), report("NaN".to_owned())),
-    Matcher::GreaterThan(e) => {
+    ValueMatcher::Truthy => (truthy(actual), report("a truthy value".to_owned())),
+    ValueMatcher::Falsy => (!truthy(actual), report("a falsy value".to_owned())),
+    ValueMatcher::Null => (matches!(actual, Value::Null), report("null".to_owned())),
+    ValueMatcher::Undefined => (matches!(actual, Value::Undefined), report("undefined".to_owned())),
+    ValueMatcher::Defined => (!matches!(actual, Value::Undefined), report("a defined value".to_owned())),
+    ValueMatcher::NaN => (number(actual).is_some_and(f64::is_nan), report("NaN".to_owned())),
+    ValueMatcher::GreaterThan(e) => {
       let expected = run.value(e).await?;
       (compare(&expected, |a, b| a > b), report(format!("> {}", show(&expected))))
     }
-    Matcher::GreaterThanOrEqual(e) => {
+    ValueMatcher::GreaterThanOrEqual(e) => {
       let expected = run.value(e).await?;
       (compare(&expected, |a, b| a >= b), report(format!(">= {}", show(&expected))))
     }
-    Matcher::LessThan(e) => {
+    ValueMatcher::LessThan(e) => {
       let expected = run.value(e).await?;
       (compare(&expected, |a, b| a < b), report(format!("< {}", show(&expected))))
     }
-    Matcher::LessThanOrEqual(e) => {
+    ValueMatcher::LessThanOrEqual(e) => {
       let expected = run.value(e).await?;
       (compare(&expected, |a, b| a <= b), report(format!("<= {}", show(&expected))))
     }
-    Matcher::CloseTo(e, digits) => {
+    ValueMatcher::CloseTo(e, digits) => {
       let expected = run.value(e).await?;
       let digits = match digits {
         Some(d) => number(&run.value(d).await?).unwrap_or(2.0),
@@ -1141,7 +1152,7 @@ async fn value_match(run: &Run<'_>, matcher: &Matcher, actual: &Value, not: bool
       let pass = matches!((number(actual), number(&expected)), (Some(a), Some(b)) if a == b || (a - b).abs() < 10f64.powf(-digits) / 2.0);
       (pass, report(format!("{} to {digits} digits", show(&expected))))
     }
-    Matcher::Contain(e) => {
+    ValueMatcher::Contain(e) => {
       let expected = run.value(e).await?;
       let pass = match (actual, text(actual), text(&expected)) {
         (Value::Seq(items), _, _) => items.iter().any(|item| agree(item, &expected, false)),
@@ -1150,18 +1161,18 @@ async fn value_match(run: &Run<'_>, matcher: &Matcher, actual: &Value, not: bool
       };
       (pass, report(format!("a value containing {}", show(&expected))))
     }
-    Matcher::ContainEqual(e) => {
+    ValueMatcher::ContainEqual(e) => {
       let expected = run.value(e).await?;
       let pass = matches!(actual, Value::Seq(items) if items.iter().any(|item| agree(item, &expected, false)));
       (pass, report(format!("a list holding an item equal to {}", show(&expected))))
     }
-    Matcher::Length(e) => {
+    ValueMatcher::Length(e) => {
       let expected = run.value(e).await?;
       let has = length(actual);
       let pass = matches!((has, number(&expected)), (Some(h), Some(n)) if h as f64 == n);
       (pass, format!("{}\n    Received length: {}", report(format!("length {}", show(&expected))), has.map(|h| h.to_string()).unwrap_or_else(|| "none".to_owned())))
     }
-    Matcher::Property(path, value) => {
+    ValueMatcher::Property(path, value) => {
       let path = run.value(path).await?;
       let keys = keys_of(&path)?;
       let found = walk(actual, &keys);
@@ -1172,26 +1183,26 @@ async fn value_match(run: &Run<'_>, matcher: &Matcher, actual: &Value, not: bool
       };
       (pass, report(format!("a property at {}", show(&path))))
     }
-    Matcher::Match(pattern) => {
+    ValueMatcher::Match(pattern) => {
       let pass = match text(actual) {
         Some(t) => pattern_matches(run, pattern, &t).await?,
         None => false,
       };
       (pass, report(pattern_label(run, pattern).await?))
     }
-    Matcher::MatchObject(e) => {
+    ValueMatcher::MatchObject(e) => {
       let expected = run.value(e).await?;
       (subset(actual, &expected), report(format!("an object matching {}", show(&expected))))
     }
-    Matcher::TypeOf(e) => {
+    ValueMatcher::TypeOf(e) => {
       let expected = run.value(e).await?;
       (text(&expected).as_deref() == Some(type_of(actual)), report(format!("a value of type {}", show(&expected))))
     }
-    Matcher::OneOf(e) => {
+    ValueMatcher::OneOf(e) => {
       let expected = run.value(e).await?;
       (matches!(&expected, Value::Seq(items) if items.iter().any(|item| agree(actual, item, false))), report(format!("one of {}", show(&expected))))
     }
-    Matcher::Throw(pattern) => {
+    ValueMatcher::Throw(pattern) => {
       let (kind, message) = match actual {
         Value::Map(map) => (map.get("kind").and_then(text).unwrap_or_default(), map.get("message").and_then(text).unwrap_or_default()),
         other => (String::new(), show(other)),
@@ -1210,11 +1221,10 @@ async fn value_match(run: &Run<'_>, matcher: &Matcher, actual: &Value, not: bool
       };
       (pass, format!("    Expected: {}{wanted}\n    Received: {kind}: {message}", if not { "not " } else { "" }))
     }
-    other => return Err(format!("`{}` reads a mock function, not a value", other.name())),
   })
 }
 
-async fn calls_match(run: &Run<'_>, matcher: &Matcher, calls: &[Value], results: &[Result<Value, String>], not: bool) -> Result<(bool, String), String> {
+async fn calls_match(run: &Run<'_>, matcher: &CallMatcher, calls: &[Value], results: &[Result<Value, String>], not: bool) -> Result<(bool, String), String> {
   let neg = if not { "not " } else { "" };
   let shown = format!("    Calls: {}", show(&Value::seq(calls.to_vec())));
   let returned: Vec<&Value> = results.iter().filter_map(|r| r.as_ref().ok()).collect();
@@ -1230,43 +1240,42 @@ async fn calls_match(run: &Run<'_>, matcher: &Matcher, calls: &[Value], results:
     }
   };
   Ok(match matcher {
-    Matcher::Called => (!calls.is_empty(), format!("    Expected: {neg}a call\n{shown}")),
-    Matcher::CalledOnce => (calls.len() == 1, format!("    Expected: {neg}one call\n{shown}")),
-    Matcher::CalledTimes(e) => {
+    CallMatcher::Called => (!calls.is_empty(), format!("    Expected: {neg}a call\n{shown}")),
+    CallMatcher::CalledOnce => (calls.len() == 1, format!("    Expected: {neg}one call\n{shown}")),
+    CallMatcher::CalledTimes(e) => {
       let n = run.value(e).await?;
       (number(&n) == Some(calls.len() as f64), format!("    Expected: {neg}{} calls\n{shown}", show(&n)))
     }
-    Matcher::CalledWith(args) => {
+    CallMatcher::CalledWith(args) => {
       let args = values(args).await?;
       (calls.iter().any(|call| with(call, &args)), format!("    Expected: {neg}a call with {}\n{shown}", show(&args)))
     }
-    Matcher::CalledExactlyOnceWith(args) => {
+    CallMatcher::CalledExactlyOnceWith(args) => {
       let args = values(args).await?;
       (calls.len() == 1 && with(&calls[0], &args), format!("    Expected: {neg}one call, with {}\n{shown}", show(&args)))
     }
-    Matcher::LastCalledWith(args) => {
+    CallMatcher::LastCalledWith(args) => {
       let args = values(args).await?;
       (calls.last().is_some_and(|call| with(call, &args)), format!("    Expected: {neg}a last call with {}\n{shown}", show(&args)))
     }
-    Matcher::NthCalledWith(n, args) => {
+    CallMatcher::NthCalledWith(n, args) => {
       let n = number(&run.value(n).await?).unwrap_or(0.0) as usize;
       let args = values(args).await?;
       (n >= 1 && calls.get(n - 1).is_some_and(|call| with(call, &args)), format!("    Expected: {neg}call {n} with {}\n{shown}", show(&args)))
     }
-    Matcher::Returned => (!returned.is_empty(), format!("    Expected: {neg}a return\n    Returns: {}", returned.len())),
-    Matcher::ReturnedTimes(e) => {
+    CallMatcher::Returned => (!returned.is_empty(), format!("    Expected: {neg}a return\n    Returns: {}", returned.len())),
+    CallMatcher::ReturnedTimes(e) => {
       let n = run.value(e).await?;
       (number(&n) == Some(returned.len() as f64), format!("    Expected: {neg}{} returns\n    Returns: {}", show(&n), returned.len()))
     }
-    Matcher::ReturnedWith(e) => {
+    CallMatcher::ReturnedWith(e) => {
       let expected = run.value(e).await?;
       (returned.iter().any(|value| agree(value, &expected, false)), format!("    Expected: {neg}a return of {}", show(&expected)))
     }
-    Matcher::LastReturnedWith(e) => {
+    CallMatcher::LastReturnedWith(e) => {
       let expected = run.value(e).await?;
       (matches!(results.last(), Some(Ok(value)) if agree(value, &expected, false)), format!("    Expected: {neg}a last return of {}", show(&expected)))
     }
-    other => return Err(format!("`{}` reads a value, not a mock function", other.name())),
   })
 }
 

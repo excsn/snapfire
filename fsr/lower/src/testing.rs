@@ -87,8 +87,9 @@ pub enum Pattern {
   Regex { source: String, flags: String },
 }
 
+/// A matcher that reads a value, or how a run failed.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Matcher {
+pub enum ValueMatcher {
   Be(Expr),
   Equal(Expr),
   StrictEqual(Expr),
@@ -113,6 +114,11 @@ pub enum Matcher {
   OneOf(Expr),
   /// A failed run's kind or message, under `.rejects`.
   Throw(Option<Pattern>),
+}
+
+/// A matcher that reads the calls of a mock function.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CallMatcher {
   Called,
   CalledOnce,
   CalledTimes(Expr),
@@ -126,7 +132,26 @@ pub enum Matcher {
   LastReturnedWith(Expr),
 }
 
-impl Matcher {
+/// What an expectation checks its subject with. The two kinds are apart so each is matched in full where it is run.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Matcher {
+  Value(ValueMatcher),
+  Calls(CallMatcher),
+}
+
+impl From<ValueMatcher> for Matcher {
+  fn from(matcher: ValueMatcher) -> Self {
+    Matcher::Value(matcher)
+  }
+}
+
+impl From<CallMatcher> for Matcher {
+  fn from(matcher: CallMatcher) -> Self {
+    Matcher::Calls(matcher)
+  }
+}
+
+impl ValueMatcher {
   pub fn name(&self) -> &'static str {
     match self {
       Self::Be(_) => "toBe",
@@ -152,6 +177,18 @@ impl Matcher {
       Self::TypeOf(_) => "toBeTypeOf",
       Self::OneOf(_) => "toBeOneOf",
       Self::Throw(_) => "toThrow",
+    }
+  }
+
+  /// Whether this compares against something the test wrote, which a failure's header names as `expected`.
+  pub fn takes_expected(&self) -> bool {
+    !matches!(self, Self::Truthy | Self::Falsy | Self::Null | Self::Undefined | Self::Defined | Self::NaN | Self::Throw(None))
+  }
+}
+
+impl CallMatcher {
+  pub fn name(&self) -> &'static str {
+    match self {
       Self::Called => "toHaveBeenCalled",
       Self::CalledOnce => "toHaveBeenCalledOnce",
       Self::CalledTimes(_) => "toHaveBeenCalledTimes",
@@ -168,15 +205,29 @@ impl Matcher {
 
   /// Whether this compares against something the test wrote, which a failure's header names as `expected`.
   pub fn takes_expected(&self) -> bool {
-    !matches!(self, Self::Truthy | Self::Falsy | Self::Null | Self::Undefined | Self::Defined | Self::NaN | Self::Called | Self::CalledOnce | Self::Returned | Self::Throw(None))
+    !matches!(self, Self::Called | Self::CalledOnce | Self::Returned)
+  }
+}
+
+impl Matcher {
+  pub fn name(&self) -> &'static str {
+    match self {
+      Matcher::Value(matcher) => matcher.name(),
+      Matcher::Calls(matcher) => matcher.name(),
+    }
+  }
+
+  /// Whether this compares against something the test wrote, which a failure's header names as `expected`.
+  pub fn takes_expected(&self) -> bool {
+    match self {
+      Matcher::Value(matcher) => matcher.takes_expected(),
+      Matcher::Calls(matcher) => matcher.takes_expected(),
+    }
   }
 
   /// Whether this reads a mock function's calls rather than a value.
   pub fn reads_calls(&self) -> bool {
-    matches!(
-      self,
-      Self::Called | Self::CalledOnce | Self::CalledTimes(_) | Self::CalledWith(_) | Self::CalledExactlyOnceWith(_) | Self::LastCalledWith(_) | Self::NthCalledWith(..) | Self::Returned | Self::ReturnedTimes(_) | Self::ReturnedWith(_) | Self::LastReturnedWith(_)
-    )
+    matches!(self, Matcher::Calls(_))
   }
 }
 
@@ -1090,7 +1141,7 @@ impl<'a> TestLowerer<'a> {
     };
     let message = self.message(expect_call, 1)?;
     let matcher = self.matcher(matcher_name.name.as_str(), call)?;
-    if matches!(matcher, Matcher::Throw(_)) && settles != Some(true) {
+    if matches!(matcher, Matcher::Value(ValueMatcher::Throw(_))) && settles != Some(true) {
       return Err(self.lowerer.residue(call.span, "`toThrow` reads a failed run: `await expect(load(c)).rejects.toThrow(\"invalid\")`"));
     }
     let subject = match settles {
@@ -1126,46 +1177,47 @@ impl<'a> TestLowerer<'a> {
     let optional = |this: &mut Self, i: usize| -> Lowered<Option<Expr>> { call.arguments.get(i).map(|a| this.expected(crate::syntax::arg_expr(a))).transpose() };
     let all = |this: &mut Self, from: usize| -> Lowered<Vec<Expr>> { call.arguments.iter().skip(from).map(|a| this.expected(crate::syntax::arg_expr(a))).collect() };
     Ok(match name {
-      "toBe" => Matcher::Be(arg(self, 0)?),
-      "toEqual" => Matcher::Equal(arg(self, 0)?),
-      "toStrictEqual" => Matcher::StrictEqual(arg(self, 0)?),
-      "toBeTruthy" => Matcher::Truthy,
-      "toBeFalsy" => Matcher::Falsy,
-      "toBeNull" => Matcher::Null,
-      "toBeUndefined" => Matcher::Undefined,
-      "toBeDefined" => Matcher::Defined,
-      "toBeNaN" => Matcher::NaN,
-      "toBeGreaterThan" => Matcher::GreaterThan(arg(self, 0)?),
-      "toBeGreaterThanOrEqual" => Matcher::GreaterThanOrEqual(arg(self, 0)?),
-      "toBeLessThan" => Matcher::LessThan(arg(self, 0)?),
-      "toBeLessThanOrEqual" => Matcher::LessThanOrEqual(arg(self, 0)?),
-      "toBeCloseTo" => Matcher::CloseTo(arg(self, 0)?, optional(self, 1)?),
-      "toContain" => Matcher::Contain(arg(self, 0)?),
-      "toContainEqual" => Matcher::ContainEqual(arg(self, 0)?),
-      "toHaveLength" => Matcher::Length(arg(self, 0)?),
-      "toHaveProperty" => Matcher::Property(arg(self, 0)?, optional(self, 1)?),
+      "toBe" => ValueMatcher::Be(arg(self, 0)?).into(),
+      "toEqual" => ValueMatcher::Equal(arg(self, 0)?).into(),
+      "toStrictEqual" => ValueMatcher::StrictEqual(arg(self, 0)?).into(),
+      "toBeTruthy" => ValueMatcher::Truthy.into(),
+      "toBeFalsy" => ValueMatcher::Falsy.into(),
+      "toBeNull" => ValueMatcher::Null.into(),
+      "toBeUndefined" => ValueMatcher::Undefined.into(),
+      "toBeDefined" => ValueMatcher::Defined.into(),
+      "toBeNaN" => ValueMatcher::NaN.into(),
+      "toBeGreaterThan" => ValueMatcher::GreaterThan(arg(self, 0)?).into(),
+      "toBeGreaterThanOrEqual" => ValueMatcher::GreaterThanOrEqual(arg(self, 0)?).into(),
+      "toBeLessThan" => ValueMatcher::LessThan(arg(self, 0)?).into(),
+      "toBeLessThanOrEqual" => ValueMatcher::LessThanOrEqual(arg(self, 0)?).into(),
+      "toBeCloseTo" => ValueMatcher::CloseTo(arg(self, 0)?, optional(self, 1)?).into(),
+      "toContain" => ValueMatcher::Contain(arg(self, 0)?).into(),
+      "toContainEqual" => ValueMatcher::ContainEqual(arg(self, 0)?).into(),
+      "toHaveLength" => ValueMatcher::Length(arg(self, 0)?).into(),
+      "toHaveProperty" => ValueMatcher::Property(arg(self, 0)?, optional(self, 1)?).into(),
       "toMatch" => {
         let a = call.arguments.first().ok_or_else(|| self.lowerer.residue(call.span, "`toMatch` takes a string or a pattern"))?;
-        Matcher::Match(self.pattern(crate::syntax::arg_expr(a))?)
+        ValueMatcher::Match(self.pattern(crate::syntax::arg_expr(a))?).into()
       }
-      "toMatchObject" => Matcher::MatchObject(arg(self, 0)?),
-      "toBeTypeOf" => Matcher::TypeOf(arg(self, 0)?),
-      "toBeOneOf" => Matcher::OneOf(arg(self, 0)?),
-      "toThrow" | "toThrowError" => Matcher::Throw(match call.arguments.first() {
+      "toMatchObject" => ValueMatcher::MatchObject(arg(self, 0)?).into(),
+      "toBeTypeOf" => ValueMatcher::TypeOf(arg(self, 0)?).into(),
+      "toBeOneOf" => ValueMatcher::OneOf(arg(self, 0)?).into(),
+      "toThrow" | "toThrowError" => ValueMatcher::Throw(match call.arguments.first() {
         Some(a) => Some(self.pattern(crate::syntax::arg_expr(a))?),
         None => None,
-      }),
-      "toHaveBeenCalled" | "toBeCalled" => Matcher::Called,
-      "toHaveBeenCalledOnce" => Matcher::CalledOnce,
-      "toHaveBeenCalledTimes" | "toBeCalledTimes" => Matcher::CalledTimes(arg(self, 0)?),
-      "toHaveBeenCalledWith" | "toBeCalledWith" => Matcher::CalledWith(all(self, 0)?),
-      "toHaveBeenCalledExactlyOnceWith" => Matcher::CalledExactlyOnceWith(all(self, 0)?),
-      "toHaveBeenLastCalledWith" | "lastCalledWith" => Matcher::LastCalledWith(all(self, 0)?),
-      "toHaveBeenNthCalledWith" | "nthCalledWith" => Matcher::NthCalledWith(arg(self, 0)?, all(self, 1)?),
-      "toHaveReturned" | "toReturn" => Matcher::Returned,
-      "toHaveReturnedTimes" | "toReturnTimes" => Matcher::ReturnedTimes(arg(self, 0)?),
-      "toHaveReturnedWith" | "toReturnWith" => Matcher::ReturnedWith(arg(self, 0)?),
-      "toHaveLastReturnedWith" | "lastReturnedWith" => Matcher::LastReturnedWith(arg(self, 0)?),
+      })
+      .into(),
+      "toHaveBeenCalled" | "toBeCalled" => CallMatcher::Called.into(),
+      "toHaveBeenCalledOnce" => CallMatcher::CalledOnce.into(),
+      "toHaveBeenCalledTimes" | "toBeCalledTimes" => CallMatcher::CalledTimes(arg(self, 0)?).into(),
+      "toHaveBeenCalledWith" | "toBeCalledWith" => CallMatcher::CalledWith(all(self, 0)?).into(),
+      "toHaveBeenCalledExactlyOnceWith" => CallMatcher::CalledExactlyOnceWith(all(self, 0)?).into(),
+      "toHaveBeenLastCalledWith" | "lastCalledWith" => CallMatcher::LastCalledWith(all(self, 0)?).into(),
+      "toHaveBeenNthCalledWith" | "nthCalledWith" => CallMatcher::NthCalledWith(arg(self, 0)?, all(self, 1)?).into(),
+      "toHaveReturned" | "toReturn" => CallMatcher::Returned.into(),
+      "toHaveReturnedTimes" | "toReturnTimes" => CallMatcher::ReturnedTimes(arg(self, 0)?).into(),
+      "toHaveReturnedWith" | "toReturnWith" => CallMatcher::ReturnedWith(arg(self, 0)?).into(),
+      "toHaveLastReturnedWith" | "lastReturnedWith" => CallMatcher::LastReturnedWith(arg(self, 0)?).into(),
       other => return Err(self.lowerer.residue(call.span, format!("`{other}`, which a body test does not read; the matchers for markup are a page spec's"))),
     })
   }
@@ -1308,7 +1360,7 @@ impl<'a> TestLowerer<'a> {
       AssertMethod::Match => {
         let subject = Subject::Value(arg(self, 0)?);
         let pattern = call.arguments.get(1).ok_or_else(|| self.lowerer.residue(call.span, "`assert.match` takes a string or a pattern"))?;
-        let matcher = Matcher::Match(self.pattern(crate::syntax::arg_expr(pattern))?);
+        let matcher = ValueMatcher::Match(self.pattern(crate::syntax::arg_expr(pattern))?).into();
         Ok(Assertion::Expect { subject, not: false, matcher, message: self.message(call, 2)? })
       }
     }
@@ -1550,16 +1602,16 @@ test("a failed add names its kind", async () => {
     assert_eq!(names, vec![("reads the catalog once", 1, Mode::Run), ("%s is %s", 1, Mode::Run), ("is skipped", 1, Mode::Skip), ("comes later", 1, Mode::Todo), ("a failed add names its kind", 0, Mode::Run)]);
     assert_eq!(file.full_name(&file.tests[0]), "the cart > reads the catalog once");
     let steps = &file.tests[0].steps;
-    let Step::Assert(Assertion::Expect { subject: Subject::Value(Expr::Var(v)), not: false, matcher: Matcher::Equal(Expr::Array(items)), message: None }) = &steps[1].1 else { panic!("{:?}", steps[1]) };
+    let Step::Assert(Assertion::Expect { subject: Subject::Value(Expr::Var(v)), not: false, matcher: Matcher::Value(ValueMatcher::Equal(Expr::Array(items))), message: None }) = &steps[1].1 else { panic!("{:?}", steps[1]) };
     assert_eq!(v, "lines");
     assert!(matches!(&items[0], Entry::Item(Expr::Object(fields)) if matches!(&fields[0], Entry::Field(k, _) if k == EXPECT_MARK)));
-    assert!(matches!(&steps[2].1, Step::Assert(Assertion::Expect { subject: Subject::Mock(n), matcher: Matcher::CalledTimes(_), .. }) if n == "listProducts"));
+    assert!(matches!(&steps[2].1, Step::Assert(Assertion::Expect { subject: Subject::Mock(n), matcher: Matcher::Calls(CallMatcher::CalledTimes(_)), .. }) if n == "listProducts"));
     assert!(matches!(&steps[3].1, Step::Answer { name, once: true, answer: Answer::Returns(_) } if name == "listProducts"));
     let each = file.tests[1].each.as_ref().unwrap();
     assert_eq!(each.params, vec![Binding::Name("n".to_owned()), Binding::Name("word".to_owned())]);
-    assert!(matches!(&file.tests[1].steps[0].1, Step::Assert(Assertion::Expect { matcher: Matcher::Match(Pattern::Regex { source, .. }), .. }) if source == "o"));
-    assert!(matches!(&file.tests[1].steps[1].1, Step::Assert(Assertion::Expect { not: true, matcher: Matcher::Be(_), .. })));
-    assert!(matches!(&file.tests[4].steps[0].1, Step::Assert(Assertion::Expect { subject: Subject::Settled { rejects: true, .. }, matcher: Matcher::Throw(Some(Pattern::Text(_))), .. })));
+    assert!(matches!(&file.tests[1].steps[0].1, Step::Assert(Assertion::Expect { matcher: Matcher::Value(ValueMatcher::Match(Pattern::Regex { source, .. })), .. }) if source == "o"));
+    assert!(matches!(&file.tests[1].steps[1].1, Step::Assert(Assertion::Expect { not: true, matcher: Matcher::Value(ValueMatcher::Be(_)), .. })));
+    assert!(matches!(&file.tests[4].steps[0].1, Step::Assert(Assertion::Expect { subject: Subject::Settled { rejects: true, .. }, matcher: Matcher::Value(ValueMatcher::Throw(Some(Pattern::Text(_)))), .. })));
   }
 
   #[test]
@@ -1578,11 +1630,11 @@ test("names the page", async () => {
     let file = lower_tests("routes/cart/loader.test.ts", source).unwrap();
     let steps = &file.tests[0].steps;
     assert!(
-      matches!(&steps[2].1, Step::Assert(Assertion::Expect { subject: Subject::Value(Expr::Var(v)), not: false, matcher: Matcher::Match(Pattern::Regex { source, flags }), message: Some(Expr::Lit(Lit::Str(m))) }) if v == "title" && source == "cart" && flags == "i" && m == "the title names the cart"),
+      matches!(&steps[2].1, Step::Assert(Assertion::Expect { subject: Subject::Value(Expr::Var(v)), not: false, matcher: Matcher::Value(ValueMatcher::Match(Pattern::Regex { source, flags })), message: Some(Expr::Lit(Lit::Str(m))) }) if v == "title" && source == "cart" && flags == "i" && m == "the title names the cart"),
       "{:?}",
       steps[2]
     );
-    assert!(matches!(&steps[3].1, Step::Assert(Assertion::Expect { matcher: Matcher::Match(Pattern::Text(_)), message: None, .. })), "{:?}", steps[3]);
+    assert!(matches!(&steps[3].1, Step::Assert(Assertion::Expect { matcher: Matcher::Value(ValueMatcher::Match(Pattern::Text(_))), message: None, .. })), "{:?}", steps[3]);
   }
 
   #[test]

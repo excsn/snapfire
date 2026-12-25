@@ -1338,10 +1338,12 @@ A described `.svelte` module lowers to a `Component` with `owner` `Owner::Svelte
 
 ### Matcher
 
-* `pub enum Matcher { Be(Expr), Equal(Expr), StrictEqual(Expr), Truthy, Falsy, Null, Undefined, Defined, NaN, GreaterThan(Expr), GreaterThanOrEqual(Expr), LessThan(Expr), LessThanOrEqual(Expr), CloseTo(Expr, Option<Expr>), Contain(Expr), ContainEqual(Expr), Length(Expr), Property(Expr, Option<Expr>), Match(Pattern), MatchObject(Expr), TypeOf(Expr), OneOf(Expr), Throw(Option<Pattern>), Called, CalledOnce, CalledTimes(Expr), CalledWith(Vec<Expr>), CalledExactlyOnceWith(Vec<Expr>), LastCalledWith(Vec<Expr>), NthCalledWith(Expr, Vec<Expr>), Returned, ReturnedTimes(Expr), ReturnedWith(Expr), LastReturnedWith(Expr) }`
-* `name(&self) -> &'static str`: the name a test writes, `toBe` for `Be`.
-* `takes_expected(&self) -> bool`
-* `reads_calls(&self) -> bool`
+* `pub enum Matcher { Value(ValueMatcher), Calls(CallMatcher) }`: what an expectation checks its subject with. `From<ValueMatcher>` and `From<CallMatcher>` make one.
+* `pub enum ValueMatcher { Be(Expr), Equal(Expr), StrictEqual(Expr), Truthy, Falsy, Null, Undefined, Defined, NaN, GreaterThan(Expr), GreaterThanOrEqual(Expr), LessThan(Expr), LessThanOrEqual(Expr), CloseTo(Expr, Option<Expr>), Contain(Expr), ContainEqual(Expr), Length(Expr), Property(Expr, Option<Expr>), Match(Pattern), MatchObject(Expr), TypeOf(Expr), OneOf(Expr), Throw(Option<Pattern>) }`: a matcher that reads a value or how a run failed.
+* `pub enum CallMatcher { Called, CalledOnce, CalledTimes(Expr), CalledWith(Vec<Expr>), CalledExactlyOnceWith(Vec<Expr>), LastCalledWith(Vec<Expr>), NthCalledWith(Expr, Vec<Expr>), Returned, ReturnedTimes(Expr), ReturnedWith(Expr), LastReturnedWith(Expr) }`: a matcher that reads the calls of a mock function.
+* `name(&self) -> &'static str` on all three: the name a test writes, `toBe` for `Be`.
+* `takes_expected(&self) -> bool` on all three
+* `Matcher::reads_calls(&self) -> bool`: true for `Calls`.
 * A matcher's older names lower to the same variant: `toBeCalled` is `Called` and `toThrowError` is `Throw`.
 * `expect.any`, `anything`, `objectContaining`, `arrayContaining`, `stringContaining`, `stringMatching` and `closeTo`, with their `expect.not` forms, lower to objects whose `EXPECT_MARK` field names the helper. `expect.any` takes a type of `snapfire_fsr_core::testing::AnyOf` and any other name is refused.
 * `pub const EXPECT_MARK: &str = "$sf.expect"`
