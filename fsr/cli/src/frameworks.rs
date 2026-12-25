@@ -213,3 +213,20 @@ pub(crate) fn adapter_for(module: &str, owners: &HashMap<String, Owner>) -> Resu
     None => Err(BuildError::UnknownComponent { module: module.to_owned() }),
   }
 }
+
+#[cfg(test)]
+mod component_names_tests {
+  use super::{SVELTE_COMPONENT_FILES, SVELTE_TREE_FILES};
+  use snapfire_fsr_lower::meaning::COMPONENTS;
+
+  /// DEFECTS 1.403.
+  #[test]
+  fn the_svelte_components_are_the_ones_the_lowerer_reads() {
+    for (name, _) in SVELTE_COMPONENT_FILES {
+      assert!(COMPONENTS.contains(name), "`{name}.svelte` is exported as a component the lowerer does not read from `@snapfire/fsr/components`");
+    }
+    for name in COMPONENTS {
+      assert!(SVELTE_COMPONENT_FILES.iter().chain(SVELTE_TREE_FILES).any(|(file, _)| *file == name), "a `.svelte` file that imports `{name}` is pointed at `generated/components/{name}.svelte`, which the build does not write");
+    }
+  }
+}
