@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
 use parking_lot::Mutex;
-use snapfire_fsr_core::context::{Access, BodyKind, ContextField};
+use snapfire_fsr_core::context::{mock_request_fields, Access, BodyKind, ContextField, RequestField, Written};
 use snapfire_fsr_core::testing::AnyOf;
 use snapfire_fsr_core::{Params, Value, ValueMap};
 use snapfire_fsr_ir::ast::Consts;
@@ -545,7 +545,8 @@ impl<'a> Run<'a> {
     let query = self.params(&mock.query, "query").await?;
     let mut held = Vec::new();
     for (key, expr) in &mock.held {
-      held.push((key.clone(), self.eval(expr).await.map_err(|f| format!("{key}: {}", f.message))?));
+      let value = self.eval(expr).await.map_err(|f| format!("{key}: {}", f.message))?;
+      held.push((key.clone(), if key == "request" { request_line(&value)? } else { value }));
     }
     let locale = match &mock.locale {
       Some(expr) => match self.eval(expr).await.map_err(|f| format!("locale: {}", f.message))? {
@@ -603,14 +604,14 @@ impl<'a> Run<'a> {
     ctx.services = handle;
     let asked = Arc::new(parking_lot::Mutex::new(Vec::new()));
     let requested = match held.iter().find(|(key, _)| key == "request").map(|(_, value)| value) {
-      Some(Value::Map(request)) => match request.get("path") {
-        Some(Value::Str(path)) => Some(path.to_string()),
-        _ => None,
-      },
+      Some(Value::Map(request)) => {
+        let field = |field: RequestField| request.get(field.name()).and_then(text).unwrap_or_default();
+        Some((field(RequestField::Path), field(RequestField::Search).trim_start_matches('?').to_owned()))
+      }
       _ => None,
     };
-    let at = if ctx.path.is_empty() { requested.unwrap_or_default() } else { ctx.path.clone() };
-    let (record, at_query) = (asked.clone(), String::new());
+    let (at, at_query) = if ctx.path.is_empty() { requested.unwrap_or_default() } else { (ctx.path.clone(), String::new()) };
+    let record = asked.clone();
     ctx.next = Some(snapfire_fsr_runtime::NextHandle::new(move |request| {
       let answered = snapfire_fsr_runtime::Target::of(&request, &at, &at_query).map(|target| {
         record.lock().push(if target.query.is_empty() { target.path } else { format!("{}?{}", target.path, target.query) });
@@ -1037,6 +1038,30 @@ async fn check(run: &mut Run<'_>, targets: &mut Targets, assertion: &Assertion) 
     }
     Assertion::Expect { subject, not, matcher, message } => expect(run, targets, subject, *not, matcher, message.as_ref()).await,
   }
+}
+
+/// The request line a middleware reads from the `request` a test wrote, built as the host builds it. A field the test left out is what a request with no query, no site and no listed header has.
+fn request_line(written: &Value) -> Result<Value, String> {
+  let Value::Map(fields) = written else { return Err(format!("request must be an object, got {}", show(written))) };
+  for (key, _) in fields.iter() {
+    if !RequestField::from_name(key).is_some_and(|field| field.written() != Written::Never) {
+      return Err(format!("request.{key} is not a field a test sets; a test sets {}", mock_request_fields()));
+    }
+  }
+  let named = |field: RequestField| match fields.get(field.name()) {
+    Some(Value::Str(text)) => Ok(Some(text.to_string())),
+    None | Some(Value::Undefined) => Ok(None),
+    Some(Value::Null) if field == RequestField::Site => Ok(None),
+    Some(other) => Err(format!("request.{} must be a string, got {}", field.name(), show(other))),
+  };
+  let required = |field: RequestField| named(field)?.ok_or_else(|| format!("request.{} is missing; a test names the method and the path", field.name()));
+  let search = named(RequestField::Search)?.unwrap_or_default();
+  let headers = match fields.get(RequestField::Headers.name()) {
+    Some(Value::Map(headers)) => headers.clone(),
+    None | Some(Value::Undefined) => ValueMap::default(),
+    Some(other) => return Err(format!("request.headers must be an object, got {}", show(other))),
+  };
+  Ok(snapfire_fsr_host::middleware_request(&required(RequestField::Method)?, &required(RequestField::Path)?, search.strip_prefix('?').unwrap_or(&search), named(RequestField::Site)?.as_deref(), headers))
 }
 
 /// What a failed assertion's report starts with: its message on a line of its own, nothing when it has none. The message is worked out when the assertion runs, as its other arguments are.

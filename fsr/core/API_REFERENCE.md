@@ -86,6 +86,9 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`ctx_members`](#ctx_members)
   * [`field_names`, `mock_keys` and `test_imports`](#field_names-mock_keys-and-test_imports)
   * [`listed`](#listed)
+  * [`RequestField`](#requestfield)
+  * [`Written`](#written)
+  * [`request_line_members` and `mock_request_type`](#request_line_members-and-mock_request_type)
   * [`BodyKind`](#bodykind)
   * [`Extra`](#extra)
   * [`Exports`](#exports)
@@ -880,6 +883,31 @@ The lists the documents carry between `<!-- fsr:<name> -->` and `<!-- /fsr:<name
 ### `listed`
 
 * `pub fn listed(names: &[&str], last: &str) -> String`: the names as a sentence lists them, each in backticks with `last` before the final one, as `` `a`, `b` and `c` `` for `and`. A message that says what is taken writes its list with it.
+
+### `RequestField`
+
+A field of the request line a middleware reads as `request`. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Hash`.
+
+* `pub enum RequestField { Method, Path, Search, Payload, Site, Headers }`
+* `pub const ALL: &'static [RequestField]`: every field, in the order the `RequestLine` interface declares them.
+* `pub fn name(self) -> &'static str`
+* `pub fn from_name(name: &str) -> Option<RequestField>`
+* `pub fn written(self) -> Written`
+* `pub fn ty(self) -> Ty`: the field's type as the `RequestLine` interface declares it.
+* `pub fn doc(self) -> &'static str`: the comment the interface carries above the field, empty for a field that has none.
+* The host writes one entry for each row and `next` reads `Path` and `Search` from a line handed back to it.
+
+### `Written`
+
+Whether a test's `ctx({ request: { ... } })` writes a field of the request line. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`.
+
+* `pub enum Written { Always, Maybe, Never }`: `Always` is a field the test names, the method and the path. `Maybe` is one it may leave out. `Never` is one the host works out from the rest, the payload.
+
+### `request_line_members` and `mock_request_type`
+
+* `pub fn request_line_members() -> String`: the members of the `RequestLine` interface, one line per field under its comment.
+* `pub fn mock_request_type() -> String`: the type of the `request` a test writes, with a `Maybe` field optional and a `Never` field left out.
+* `pub fn request_fields() -> String` and `pub fn mock_request_fields() -> String`: the two lists as a sentence writes them, which `cli/README.USAGE.md` carries between marks.
 
 ### `BodyKind`
 

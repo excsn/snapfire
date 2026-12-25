@@ -1211,7 +1211,7 @@ Every page or payload response also carries the following.
 * `pub fn multipart_boundary(headers: &HeaderMap) -> Option<String>`: the boundary a `multipart/form-data` content type names. `None` for any other type.
 * `pub fn wants_json(headers: &HeaderMap) -> bool`: whether `Accept` names `application/json`, so a form post is answered the action's value rather than a redirect.
 * `pub fn typed_back(fields: &ValueMap) -> ValueMap`: the text fields of a form, each as posted, for a failed post to give back. Uploads are left out.
-* `pub fn middleware_request(method: &str, path: &str, query: &str, site: Option<&str>, headers: ValueMap) -> Value`: the `request` a middleware reads: `method` uppercased, `path`, `search` (`query` with its leading `?`, empty when `query` is), `payload` (`payload_of(query)`), `site` or null and `headers`. `query` is the request's raw query without the `?`.
+* `pub fn middleware_request(method: &str, path: &str, query: &str, site: Option<&str>, headers: ValueMap) -> Value`: the `request` a middleware reads, one entry for each `snapfire_fsr_core::context::RequestField`: `method` uppercased, `path`, `search` (`query` with its leading `?`, empty when `query` is), `payload` (`payload_of(query)`), `site` or null and `headers`. `query` is the request's raw query without the `?`. `fsr test` builds a body test's request with it.
 
 ### Probe
 

@@ -23,10 +23,18 @@ fn checker(test: &str) -> Option<PathBuf> {
 
 /// A new application whose one body test is `source`.
 fn written(tag: &str, source: &str) -> (Scratch, PathBuf) {
+  written_beside(tag, source, &[])
+}
+
+/// A new application whose one body test is `source`, with `files` written into it.
+fn written_beside(tag: &str, source: &str, files: &[(&str, &str)]) -> (Scratch, PathBuf) {
   let root = Scratch::new(tag);
   create(root.path(), NewOptions::default().fetch(false)).unwrap();
   root.write(Path::new("app/routes/page.loader.ts"), LOADER);
   root.write(Path::new("app/tests/page.test.ts"), source);
+  for (path, text) in files {
+    root.write(Path::new("app").join(path), text);
+  }
   let app = root.join(Path::new("app"));
   (root, app)
 }
@@ -158,4 +166,17 @@ fn not_resolves_and_rejects_are_taken_in_the_order_the_type_gives_them() {
     let refused = test::run(&app, &Options::beside(&app), &Typecheck::default(), None).map(|summary| summary.to_string()).unwrap_or_else(|e| e.to_string());
     assert!(refused.contains("an expectation takes `.resolves` or `.rejects` once and `.not` once after it"), "{chain}: {refused}");
   }
+}
+
+/// DEFECTS 1.345.
+#[test]
+fn a_middleware_reads_the_site_and_hands_its_request_to_next_and_a_test_sets_a_method_and_a_path() {
+  let Some(checker) = checker("a_middleware_reads_the_site_and_hands_its_request_to_next_and_a_test_sets_a_method_and_a_path") else { return };
+  let middleware = "import type { MiddlewareCtx } from \"@snapfire/fsr/host\";\n\nexport async function middleware({ request, next }: MiddlewareCtx) {\n  if (request.site === \"blog\") return next(`/blog${request.path}${request.search}`);\n  return next(request);\n}\n";
+  let source = "import { middleware } from \"../middleware\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"a request with a method and a path\", async () => {\n  const c = ctx({ request: { method: \"GET\", path: \"/shop\" } });\n  await middleware(c);\n  expect(c.trace.next).toEqual([\"/shop\"]);\n  const mounted = ctx({ request: { method: \"GET\", path: \"/post\", search: \"?p=2\", site: \"blog\", headers: { accept: \"text/html\" } } });\n  await middleware(mounted);\n  expect(mounted.trace.next).toEqual([\"/blog/post?p=2\"]);\n});\n";
+  let (_root, app) = written_beside("testing-declared-request-line", source, &[("middleware.ts", middleware)]);
+  let errors = diagnostics(&app, &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+  let summary = test::run(&app, &Options::beside(&app), &Typecheck::default(), None).unwrap_or_else(|e| panic!("{e}"));
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
 }

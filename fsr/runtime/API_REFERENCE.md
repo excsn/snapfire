@@ -1159,7 +1159,7 @@ A response a body answers in place of data: what `new Response(...)`, `Response.
 Where `next` sends a request.
 
 * `pub struct Target { pub path: String, pub query: String }`
-* `of(request: &Value, path: &str, query: &str) -> Result<Self, ActionError>`: null or undefined is the request as it came. A string or a `Request` value's `url` is a path on this origin. An absolute URL keeps its path and query. A map is read by its `path`. Anything else is `Internal`.
+* `of(request: &Value, path: &str, query: &str) -> Result<Self, ActionError>`: null or undefined is the request as it came. A string or a `Request` value's `url` is a path on this origin. An absolute URL keeps its path and query. A map is the middleware's own request line, read by its `path` with its `search` after it, so the query the request came with is kept. Anything else is `Internal`.
 * `pub const REQUEST_TAG: &str = "$request"`: the tag of the `Value::Variant` `new Request(url)` makes, its payload an object holding `url`.
 
 ### Passed

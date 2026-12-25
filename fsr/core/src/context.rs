@@ -138,6 +138,110 @@ pub fn ctx_members() -> String {
   out
 }
 
+/// Whether a test's `ctx({ request: { ... } })` writes a field of the request line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Written {
+  /// The test names it.
+  Always,
+  /// The test may leave it out and reads what a request with no query, no site and no listed header has.
+  Maybe,
+  /// The host works it out from the rest.
+  Never,
+}
+
+macro_rules! request_fields {
+  ($($variant:ident = $name:literal, written $written:ident, $ty:expr, $doc:literal;)*) => {
+    /// A field of the request line a middleware reads as `request`.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum RequestField {
+      $($variant,)*
+    }
+
+    impl RequestField {
+      /// Every field, in the order the `RequestLine` interface declares them.
+      pub const ALL: &'static [RequestField] = &[$(RequestField::$variant,)*];
+
+      pub fn name(self) -> &'static str {
+        match self {
+          $(RequestField::$variant => $name,)*
+        }
+      }
+
+      /// The field `name` names.
+      pub fn from_name(name: &str) -> Option<RequestField> {
+        match name {
+          $($name => Some(RequestField::$variant),)*
+          _ => None,
+        }
+      }
+
+      pub fn written(self) -> Written {
+        match self {
+          $(RequestField::$variant => Written::$written,)*
+        }
+      }
+
+      /// The field's type as the `RequestLine` interface declares it.
+      pub fn ty(self) -> Ty {
+        match self {
+          $(RequestField::$variant => $ty,)*
+        }
+      }
+
+      /// The comment the `RequestLine` interface carries above the field, empty for a field that has none.
+      pub fn doc(self) -> &'static str {
+        match self {
+          $(RequestField::$variant => $doc,)*
+        }
+      }
+    }
+  };
+}
+
+request_fields! {
+  Method = "method", written Always, Ty::String, "";
+  Path = "path", written Always, Ty::String, "";
+  Search = "search", written Maybe, Ty::String, "The query as the request sent it, percent-encoding untouched, with its leading `?`; empty when it has none. `path + search` is the address the request asked for.";
+  Payload = "payload", written Never, Ty::Boolean, "Whether the request is a navigation's payload rather than a document.";
+  Site = "site", written Maybe, Ty::Union(&[Ty::String, Ty::Null]), "The mounted site the path belongs to; null on a route of the application's own.";
+  Headers = "headers", written Maybe, Ty::Record(&STRING), "The headers `[server] request_headers` lists, by lowercase name. Any other header never reaches a body.";
+}
+
+/// The members of the `RequestLine` interface, one line per field under its comment.
+pub fn request_line_members() -> String {
+  let mut out = String::new();
+  for field in RequestField::ALL {
+    if !field.doc().is_empty() {
+      out.push_str(&format!("  /** {} */\n", field.doc()));
+    }
+    out.push_str(&format!("  {}: {};\n", field.name(), field.ty().typescript()));
+  }
+  out
+}
+
+/// The type of the `request` a test's `ctx({ ... })` writes: each field a test names, the ones it may leave out optional.
+pub fn mock_request_type() -> String {
+  let fields: Vec<String> = RequestField::ALL
+    .iter()
+    .filter_map(|field| match field.written() {
+      Written::Always => Some(format!("{}: {}", field.name(), field.ty().typescript())),
+      Written::Maybe => Some(format!("{}?: {}", field.name(), field.ty().typescript())),
+      Written::Never => None,
+    })
+    .collect();
+  format!("{{ {} }}", fields.join("; "))
+}
+
+/// The fields of the request line as a sentence lists them.
+pub fn request_fields() -> String {
+  listed(&RequestField::ALL.iter().map(|field| field.name()).collect::<Vec<_>>(), "and")
+}
+
+/// The fields of the request line a test's `ctx({ request: { ... } })` writes as a sentence lists them.
+pub fn mock_request_fields() -> String {
+  listed(&RequestField::ALL.iter().filter(|field| field.written() != Written::Never).map(|field| field.name()).collect::<Vec<_>>(), "and")
+}
+
 /// The value a kind of body is given beside the context.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Extra {

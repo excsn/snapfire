@@ -89,3 +89,30 @@ fn a_theme_reads_the_params_of_the_route_the_document_is_for() {
   assert!(document.contains("data-sf-scheme=\"dark\""), "{}", &document[..document.len().min(600)]);
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+const LINE: &str = "export async function middleware({ request, next }) {\n  if (request.path === \"/line\") {\n    return Response.redirect(`/seen/${request.method}/${request.search}/${request.payload}/${request.site}/${Object.keys(request.headers).length}`, 307);\n  }\n  if (request.path === \"/fwd\") return next({ ...request, path: \"/probe/3\" });\n  if (request.path === \"/probe/3\") return next(request);\n  return next();\n}\n";
+
+const LINE_TESTS: &str = "import { middleware } from \"../middleware\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"a request that sets its method and path is the whole line\", async () => {\n  const c = ctx({ request: { method: \"GET\", path: \"/line\", search: \"?tab=sold\" } });\n  await middleware(c);\n  expect(c.trace.redirect).toEqual(\"/seen/GET/?tab=sold/false/null/0\");\n});\n\ntest(\"the request handed back to next keeps its query\", async () => {\n  const c = ctx({ request: { method: \"GET\", path: \"/fwd\", search: \"?tab=sold\" } });\n  await middleware(c);\n  const same = ctx({ request: { method: \"GET\", path: \"/probe/3\", search: \"?tab=sold\" } });\n  await middleware(same);\n  expect(c.trace.next).toEqual([\"/probe/3?tab=sold\"]);\n  expect(same.trace.next).toEqual([\"/probe/3?tab=sold\"]);\n});\n";
+
+fn location(host: &Host, path: &str) -> String {
+  tokio::runtime::Runtime::new().unwrap().block_on(async {
+    let response = host.handle(http::Request::get(path).body(Bytes::new()).unwrap()).await;
+    response.headers().get(http::header::LOCATION).map(|v| v.to_str().unwrap().to_owned()).unwrap_or_else(|| format!("no location, {}", response.status()))
+  })
+}
+
+/// DEFECTS 1.345.
+#[test]
+fn a_middleware_reads_one_request_line_from_the_host_and_from_a_body_test_and_next_keeps_its_query() {
+  let root = project("line", &[("routes/probe/[id]/page.tsx", PAGE), ("routes/probe/[id]/page.loader.ts", LOADER), ("middleware.ts", LINE), ("tests/line.test.ts", LINE_TESTS)]);
+  let host = boot(&root);
+  assert_eq!(location(&host, "/line?tab=sold"), "/seen/GET/?tab=sold/false/null/0");
+  for path in ["/fwd?tab=sold", "/probe/3?tab=sold"] {
+    let page = get(&host, path);
+    assert!(page.contains(&format!("loader {SEEN}")), "{path}:\n{}", &page[..page.len().min(600)]);
+  }
+  let app = root.join("app");
+  let summary = test::run(&app, &Options::beside(&app), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (2, 0), "{summary}");
+  std::fs::remove_dir_all(&root).unwrap();
+}

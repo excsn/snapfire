@@ -6,6 +6,7 @@ use std::sync::Arc;
 use futures_channel::{mpsc, oneshot};
 use futures_util::future::{BoxFuture, Either, select};
 use futures_util::StreamExt;
+use snapfire_fsr_core::context::RequestField;
 use snapfire_fsr_core::Value;
 
 use crate::{ActionError, FailureKind, HttpResponse, RequestCtx};
@@ -50,8 +51,9 @@ impl Target {
         },
         _ => return Err(refused("a `Request` without its url")),
       },
-      Value::Map(fields) => match fields.get("path") {
-        Some(Value::Str(path)) => path.to_string(),
+      Value::Map(fields) => match (fields.get(RequestField::Path.name()), fields.get(RequestField::Search.name())) {
+        (Some(Value::Str(path)), Some(Value::Str(search))) => format!("{path}{search}"),
+        (Some(Value::Str(path)), _) => path.to_string(),
         _ => return Err(refused("`next` takes a path, a `Request` or the middleware's `request`")),
       },
       _ => return Err(refused("`next` takes a path, a `Request` or the middleware's `request`")),
