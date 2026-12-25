@@ -103,6 +103,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`AssertMethod`](#assertmethod)
   * [`ExpectHelper`](#expecthelper)
   * [`AnyOf`](#anyof)
+  * [`TraceField`](#tracefield)
   * [`modified_type`, `mock_function_members`, `assert_object` and `any_of_type`](#modified_type-mock_function_members-assert_object-and-any_of_type)
   * [`any_types`](#any_types)
 * [14. Error Handling](#14-error-handling)
@@ -1035,6 +1036,16 @@ A type `expect.any` takes, by the name of its constructor.
 * `pub fn from_name(name: &str) -> Option<AnyOf>`
 * `pub fn holds(self, value: &Value) -> bool`: whether `value` is what the constructor makes, as the value model holds it. An integer is both a `Number` and a `BigInt`. `Object` is what `typeof` calls an object, `null` among them.
 
+### `TraceField`
+
+A field of `c.trace`, what a body test reads back of what a body did.
+
+* `pub enum TraceField { Calls, Session, Redirect, Notice, Next }`
+* `pub const ALL: &'static [TraceField]`
+* `pub fn name(self) -> &'static str`
+* `pub fn from_name(name: &str) -> Option<TraceField>`
+* `fsr test` builds a context's trace with one entry for each row.
+
 ### `modified_type`, `mock_function_members`, `assert_object` and `any_of_type`
 
 What the generated testing module declares from the rows.
@@ -1043,6 +1054,7 @@ What the generated testing module declares from the rows.
 * `pub fn mock_function_members() -> String`: the methods of the `MockFunction` interface, one line each.
 * `pub fn assert_object() -> String`: the `assert` object, one method per row.
 * `pub fn any_of_type() -> String`: the type of what `expect.any` takes, the constructor of every row of `AnyOf`.
+* `pub fn trace_interface() -> String`: the `Trace` interface, one member per row of `TraceField`.
 * `pub fn expect_helper_members() -> String`: the helpers of the `Expect` interface, one line each, with the ones `expect.not` has under `not`.
 
 ### `any_types`
@@ -1054,6 +1066,7 @@ The lists a sentence writes, which the documents carry between marks and a refus
 * `pub fn modifiers() -> String`: the modifiers a `test` and a `describe` take.
 * `pub fn assert_methods() -> String`: the methods of `assert`.
 * `pub fn expect_helpers() -> String` and `pub fn negated_helpers() -> String`: the helpers of `expect` and the ones `expect.not` has.
+* `pub fn trace_fields() -> String`: the fields of `c.trace`.
 
 ## 14. Error Handling
 

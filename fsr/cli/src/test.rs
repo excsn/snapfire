@@ -13,7 +13,7 @@ use std::sync::Arc;
 use futures_util::future::BoxFuture;
 use parking_lot::Mutex;
 use snapfire_fsr_core::context::{mock_request_fields, Access, BodyKind, ContextField, RequestField, Written};
-use snapfire_fsr_core::testing::{AnyOf, ExpectHelper};
+use snapfire_fsr_core::testing::{AnyOf, ExpectHelper, TraceField};
 use snapfire_fsr_core::{Params, Value, ValueMap};
 use snapfire_fsr_ir::ast::Consts;
 use snapfire_fsr_ir::ast::Stmt;
@@ -425,14 +425,21 @@ impl MockCtx {
       map.insert(extra.name.to_owned(), self.held(extra.name).cloned().unwrap_or(Value::Null));
     }
     let mut trace = ValueMap::default();
-    trace.insert("calls".to_owned(), Value::seq(self.transport.calls.lock().clone()));
-    let mut session_trace = ValueMap::default();
-    session_trace.insert("written".to_owned(), Value::Seq(self.written.iter().map(Value::str).collect()));
-    session_trace.insert("extended".to_owned(), self.extended.map(Value::int).unwrap_or(Value::Null));
-    trace.insert("session".to_owned(), Value::Map(session_trace));
-    trace.insert("redirect".to_owned(), self.redirect.clone().map(Value::str).unwrap_or(Value::Null));
-    trace.insert("notice".to_owned(), notice);
-    trace.insert("next".to_owned(), Value::seq(self.next.lock().iter().map(Value::str).collect::<Vec<_>>()));
+    for field in TraceField::ALL {
+      let seen = match field {
+        TraceField::Calls => Value::seq(self.transport.calls.lock().clone()),
+        TraceField::Session => {
+          let mut session = ValueMap::default();
+          session.insert("written".to_owned(), Value::Seq(self.written.iter().map(Value::str).collect()));
+          session.insert("extended".to_owned(), self.extended.map(Value::int).unwrap_or(Value::Null));
+          Value::Map(session)
+        }
+        TraceField::Redirect => self.redirect.clone().map(Value::str).unwrap_or(Value::Null),
+        TraceField::Notice => notice.clone(),
+        TraceField::Next => Value::seq(self.next.lock().iter().map(Value::str).collect::<Vec<_>>()),
+      };
+      trace.insert(field.name().to_owned(), seen);
+    }
     map.insert("trace".to_owned(), Value::Map(trace));
     Value::Map(map)
   }

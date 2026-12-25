@@ -94,3 +94,14 @@ fn expect_not_has_the_containing_and_matching_helpers_alone() {
   assert_eq!(members.matches("    ").count(), negated.len());
   assert!(members.contains("  closeTo(value: number, digits?: number): any;\n  not: {\n    objectContaining(value: object): any;\n"), "{members}");
 }
+
+#[test]
+fn the_trace_interface_declares_a_member_for_every_field() {
+  use snapfire_fsr_core::testing::{trace_fields, trace_interface, TraceField};
+  let declared = trace_interface();
+  for field in TraceField::ALL {
+    assert_eq!(TraceField::from_name(field.name()), Some(*field));
+    assert_eq!(declared.matches(&format!("\n  {}: ", field.name())).count(), 1, "{declared}");
+  }
+  assert_eq!(trace_fields(), "`calls`, `session`, `redirect`, `notice` and `next`");
+}

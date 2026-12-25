@@ -275,6 +275,55 @@ pub fn negated_helpers() -> String {
   listed(&ExpectHelper::ALL.iter().filter(|helper| helper.negated()).map(|helper| helper.name()).collect::<Vec<_>>(), "and")
 }
 
+named! {
+  /// A field of `c.trace`, what a body test reads back of what a body did.
+  TraceField {
+    Calls = "calls",
+    Session = "session",
+    Redirect = "redirect",
+    Notice = "notice",
+    Next = "next",
+  }
+}
+
+impl TraceField {
+  /// The field's type as the `Trace` interface declares it.
+  fn ty(self) -> &'static str {
+    match self {
+      TraceField::Calls => "{ service: string; method: string; args: Record<string, unknown> }[]",
+      TraceField::Session => "{ written: string[]; extended: number | null }",
+      TraceField::Redirect | TraceField::Notice => "string | null",
+      TraceField::Next => "string[]",
+    }
+  }
+
+  /// The comment the `Trace` interface carries above the field, empty for a field that has none.
+  fn doc(self) -> &'static str {
+    match self {
+      TraceField::Next => "The requests a middleware handed `next`, each as its path and query; `next` answers each with a 200 and no body.",
+      TraceField::Calls | TraceField::Session | TraceField::Redirect | TraceField::Notice => "",
+    }
+  }
+}
+
+/// The `Trace` interface of the testing module, one member per row.
+pub fn trace_interface() -> String {
+  let mut out = String::from("export interface Trace {\n");
+  for field in TraceField::ALL {
+    if !field.doc().is_empty() {
+      out.push_str(&format!("  /** {} */\n", field.doc()));
+    }
+    out.push_str(&format!("  {}: {};\n", field.name(), field.ty()));
+  }
+  out.push_str("}\n\n");
+  out
+}
+
+/// The fields of `c.trace` as a sentence lists them.
+pub fn trace_fields() -> String {
+  listed(&TraceField::ALL.iter().map(|field| field.name()).collect::<Vec<_>>(), "and")
+}
+
 /// What a method of a mock function does to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MockAct {

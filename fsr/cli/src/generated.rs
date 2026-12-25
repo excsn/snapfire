@@ -503,7 +503,7 @@ pub(crate) fn testing_module() -> String {
   out.push_str("export interface Mock<Input = void> {\n  session?: Partial<Session>;\n  host?: string;\n  /** `ctx.path`; empty when absent. */\n  path?: string;\n  /** `ctx.locale`; `en` when absent. */\n  locale?: string;\n  /** `ctx.origin`; null when absent. */\n  origin?: string;\n  config?: Partial<Config>;\n  services?: Mocked<Services>;\n  input?: Input;\n");
   out.push_str(&format!("  /** The line a middleware reads as `request`. A field left out reads as it does for a request with no query, no site and no listed header. */\n  request?: {};\n", snapfire_fsr_core::context::mock_request_type()));
   out.push_str("  params?: Record<string, string>;\n  query?: Record<string, string>;\n  identity?: { subject: string; claims?: Record<string, unknown> };\n  /** `ctx.locales`; the one locale the test runs under when absent. */\n  locales?: string[];\n}\n\n");
-  out.push_str("export interface Trace {\n  calls: { service: string; method: string; args: Record<string, unknown> }[];\n  session: { written: string[]; extended: number | null };\n  redirect: string | null;\n  notice: string | null;\n  /** The requests a middleware handed `next`, each as its path and query; `next` answers each with a 200 and no body. */\n  next: string[];\n}\n\n");
+  out.push_str(&snapfire_fsr_core::testing::trace_interface());
   out.push_str(&test_ctx_type());
   out.push_str("const lowered = (): never => {\n  throw new Error(\"a test file is lowered by `fsr test`, never run as JavaScript\");\n};\n\n");
   out.push_str("export function ctx<Input = void, P extends keyof Routes = keyof Routes>(mock: Mock<Input>): TestCtx<Input, P> {\n  void mock;\n  return lowered();\n}\n\n");
