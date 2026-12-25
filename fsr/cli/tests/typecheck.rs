@@ -315,7 +315,7 @@ const SVELTE_DECLARATIONS: &[(&str, &str)] = &[
     "types/svelte/index.d.ts",
     "export type Snippet<Parameters extends unknown[] = []> = (...args: Parameters) => { '{@render ...} must be called with a Snippet': string } & typeof Symbol;\nexport interface ComponentConstructorOptions<Props = Record<string, any>> { target: unknown; props?: Props }\nexport class SvelteComponent<Props = any, Events = any, Slots = any> { constructor(options: ComponentConstructorOptions<Props>); $$prop_def: Props; $$events_def: Events; $$slot_def: Slots }\nexport interface Component<Props = {}, Exports = {}, Bindings = string> { (internal: unknown, props: Props): Exports }\ndeclare global {\n  function $props(): any;\n}\n",
   ),
-  ("types/svelte/elements.d.ts", "export interface HTMLAttributes<T = any> { [name: string]: any }\nexport interface SvelteHTMLElements { [name: string]: any }\n"),
+  ("types/svelte/elements.d.ts", "export interface HTMLAttributes<T = any> { [name: string]: any }\nexport interface SvelteHTMLElements {\n  'svelte:boundary': { onerror?: ((error: unknown, reset: () => void) => void) | null | undefined; failed?: import('svelte').Snippet<[error: unknown, reset: () => void]> | null | undefined; pending?: import('svelte').Snippet | null | undefined };\n  [name: string]: { [name: string]: any };\n}\n"),
 ];
 
 /// REQUESTS 11.109. Needs `snapfiretc` on PATH and `snapfirec-svelte` built in the root workspace.
@@ -378,6 +378,41 @@ fn a_svelte_component_that_places_fsrs_components_typechecks_against_the_svelte_
   let checked = checked.expect("snapfiretc is on PATH");
   let errors: Vec<String> = checked.diagnostics.iter().map(|d| d.to_string()).collect();
   assert_eq!(checked.errors(), 0, "{errors:#?}");
+  std::fs::remove_dir_all(app.parent().unwrap()).unwrap();
+}
+
+/// DEFECTS 1.335. Needs `snapfiretc` on PATH and `snapfirec-svelte` built in the root workspace.
+#[test]
+fn the_snippets_of_a_svelte_boundary_are_typed_as_svelte_declares_them() {
+  use snapfire_fsr_cli::{check, Options};
+  let plugin = snapfire_fsr_test_internal::snapfire_root().join("target/debug/snapfirec-svelte");
+  if !plugin.is_file() {
+    snapfire_fsr_test_internal::skipped("the_snippets_of_a_svelte_boundary_are_typed_as_svelte_declares_them", &format!("no plugin at {}; `cargo build -p snapfire_svelte` in the root workspace", plugin.display()));
+    return;
+  }
+  let path = std::env::var_os("PATH").unwrap_or_default();
+  let mut dirs = vec![plugin.parent().unwrap().to_path_buf()];
+  dirs.extend(std::env::split_paths(&path));
+  unsafe { std::env::set_var("PATH", std::env::join_paths(dirs).unwrap()) };
+  let page = "export default function Page() {\n  return <p>page</p>;\n}\n";
+  let app = shadowed_app("svelte-boundary", page);
+  std::fs::remove_file(app.join("src/ui/Card.svelte.ts")).unwrap();
+  std::fs::write(app.join("src/ui/Card.svelte"), "<p>card</p>\n").unwrap();
+  let guard = "<script lang=\"ts\">\n  import type { Snippet } from \"svelte\";\n\n  let { children }: { children?: Snippet } = $props();\n</script>\n\n<svelte:boundary>\n  <div>{@render children?.()}</div>\n  {#snippet failed(_error, reset)}\n    <button onclick={reset}>Try again</button>\n  {/snippet}\n</svelte:boundary>\n";
+  std::fs::write(app.join("src/ui/Guard.svelte"), guard).unwrap();
+  let misused = guard.replace("onclick={reset}", "onclick={() => reset(1)}");
+  std::fs::write(app.join("src/ui/Misused.svelte"), misused).unwrap();
+  for (rel, text) in SVELTE_DECLARATIONS {
+    let file = app.join(rel);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+  }
+  let (_, checked) = check(&app, &Options::default(), &Typecheck::default().enabled(true), |_| {}).unwrap_or_else(|e| panic!("{e}"));
+  let checked = checked.expect("snapfiretc is on PATH");
+  let errors: Vec<String> = checked.diagnostics.iter().map(|d| d.to_string()).collect();
+  assert!(!errors.iter().any(|e| e.starts_with("src/ui/Guard.svelte")), "{errors:#?}");
+  assert!(errors.iter().any(|e| e.starts_with("src/ui/Misused.svelte(10,") && e.contains("TS2554")), "`reset` takes no argument: {errors:#?}");
+  assert_eq!(checked.errors(), 1, "{errors:#?}");
   std::fs::remove_dir_all(app.parent().unwrap()).unwrap();
 }
 

@@ -12,6 +12,22 @@ use crate::BuildError;
 /// Where the converted components and the declarations they read are written, under the application.
 pub const DIR: &str = "generated/svelte";
 
+/// The declaration that gives svelte2tsx's element list the elements it lacks, in [`DIR`].
+const ELEMENTS: &str = "svelte-elements.d.ts";
+
+/// The special elements `svelte/elements` declares and svelte2tsx's `svelte-jsx-v4.d.ts` does not list, whose attributes otherwise fall to that list's index signature and type as `any`.
+const UNLISTED_ELEMENTS: &[&str] = &["svelte:boundary"];
+
+/// Each of [`UNLISTED_ELEMENTS`] merged into `svelteHTML.IntrinsicElements` with the attributes `svelte/elements` declares for it.
+fn elements() -> String {
+  let mut out = String::from("declare namespace svelteHTML {\n  interface IntrinsicElements {\n");
+  for element in UNLISTED_ELEMENTS {
+    out.push_str(&format!("    \"{element}\": import(\"svelte/elements\").SvelteHTMLElements[\"{element}\"];\n"));
+  }
+  out.push_str("  }\n}\n");
+  out
+}
+
 /// The module a converted component reads FSR's components from, in [`DIR`] without its extension.
 const COMPONENTS: &str = "fsr-components";
 
@@ -105,6 +121,7 @@ pub(crate) fn files(app: &Path, plugins: &mut Plugins) -> Result<Vec<(String, St
     out.extend(declarations.into_iter().map(|(name, text)| (format!("{DIR}/{name}"), text)));
     let layout = crate::layout::Layout::of(app)?;
     out.push((format!("{DIR}/{COMPONENTS}.d.ts"), components(&layout.types)));
+    out.push((format!("{DIR}/{ELEMENTS}"), elements()));
   }
   Ok(out)
 }
