@@ -488,12 +488,7 @@ impl Interpreter {
       marks: Vec::new(),
       placed: Vec::new(),
       input: input.unwrap_or(Value::Null),
-      identity: identity.map(|id| {
-        let mut map = ValueMap::default();
-        map.insert("subject".to_owned(), Value::str(id.subject));
-        map.insert("claims".to_owned(), Value::Map(id.claims));
-        Value::Map(map)
-      }),
+      identity: identity.map(|identity| identity.value()),
       session: data,
       written: Vec::new(),
       extend: None,

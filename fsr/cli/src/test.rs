@@ -505,11 +505,11 @@ impl<'a> Run<'a> {
     let identity = match &mock.identity {
       Some(expr) => match self.eval(expr).await.map_err(|f| format!("identity: {}", f.message))? {
         Value::Map(map) => {
-          let subject = match map.get("subject") {
+          let subject = match map.get(Identity::SUBJECT) {
             Some(Value::Str(s)) => s.to_string(),
             _ => return Err("identity.subject must be a string".to_owned()),
           };
-          let claims = match map.get("claims") {
+          let claims = match map.get(Identity::CLAIMS) {
             Some(Value::Map(claims)) => claims.clone(),
             None => ValueMap::default(),
             _ => return Err("identity.claims must be an object".to_owned()),

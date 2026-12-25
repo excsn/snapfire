@@ -55,7 +55,7 @@ impl SessionRecord {
     map.insert(
       "identity".to_owned(),
       match &self.identity {
-        Some(identity) => Value::Map(identity_map(identity)),
+        Some(identity) => identity.value(),
         None => Value::Null,
       },
     );
@@ -80,7 +80,7 @@ impl SessionRecord {
     let tokens = take("tokens");
     let csrf = take("csrf");
     let identity = match map.shift_remove("identity") {
-      Some(Value::Map(identity)) => identity_of(&identity),
+      Some(Value::Map(identity)) => Identity::from_fields(&identity),
       _ => None,
     };
     let expires = match map.shift_remove("expires") {
@@ -90,25 +90,6 @@ impl SessionRecord {
     };
     Some(Self::default().data(data).identity(identity).tokens(tokens).csrf(csrf).expires(expires))
   }
-}
-
-fn identity_map(identity: &Identity) -> ValueMap {
-  let mut map = ValueMap::default();
-  map.insert("subject".to_owned(), Value::str(identity.subject.clone()));
-  map.insert("claims".to_owned(), Value::Map(identity.claims.clone()));
-  map
-}
-
-fn identity_of(map: &ValueMap) -> Option<Identity> {
-  let subject = match map.get("subject") {
-    Some(Value::Str(subject)) => subject.to_string(),
-    _ => return None,
-  };
-  let claims = match map.get("claims") {
-    Some(Value::Map(claims)) => claims.clone(),
-    _ => ValueMap::default(),
-  };
-  Some(Identity::new(subject, claims))
 }
 
 /// Why a store could not write. A read has no error: a record that cannot be

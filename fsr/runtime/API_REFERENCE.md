@@ -978,6 +978,9 @@ Who the request is. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
 
 * `pub struct Identity { pub subject: String, pub claims: ValueMap }`
 * `new(subject: String, claims: ValueMap) -> Self`
+* `Identity::SUBJECT` and `Identity::CLAIMS`: the two field names of the identity's value, `subject` and `claims`.
+* `fields(&self) -> ValueMap` and `value(&self) -> Value`: the identity as a body reads it and a session record keeps it.
+* `from_fields(fields: &ValueMap) -> Option<Self>`: the identity the fields hold. Its claims are empty when the fields have none. `None` when `subject` is not text.
 
 ### SessionCell
 

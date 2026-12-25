@@ -16,8 +16,39 @@ pub struct Identity {
 }
 
 impl Identity {
+  /// The field of the identity's value that holds its subject.
+  pub const SUBJECT: &'static str = "subject";
+  /// The field of the identity's value that holds its claims.
+  pub const CLAIMS: &'static str = "claims";
+
   pub fn new(subject: String, claims: ValueMap) -> Self {
     Self { subject, claims }
+  }
+
+  /// The identity as the fields a body reads and a session record keeps: `subject` and `claims`.
+  pub fn fields(&self) -> ValueMap {
+    let mut map = ValueMap::default();
+    map.insert(Self::SUBJECT.to_owned(), Value::str(self.subject.as_str()));
+    map.insert(Self::CLAIMS.to_owned(), Value::Map(self.claims.clone()));
+    map
+  }
+
+  /// [`Identity::fields`] as a value.
+  pub fn value(&self) -> Value {
+    Value::Map(self.fields())
+  }
+
+  /// The identity `fields` holds: its text `subject` with its `claims`, which are empty when it has none. `None` when `subject` is not text.
+  pub fn from_fields(fields: &ValueMap) -> Option<Self> {
+    let subject = match fields.get(Self::SUBJECT) {
+      Some(Value::Str(subject)) => subject.to_string(),
+      _ => return None,
+    };
+    let claims = match fields.get(Self::CLAIMS) {
+      Some(Value::Map(claims)) => claims.clone(),
+      _ => ValueMap::default(),
+    };
+    Some(Self::new(subject, claims))
   }
 }
 
@@ -404,12 +435,7 @@ impl RequestCtx {
   }
 
   pub fn identity_value(&self) -> Option<Value> {
-    self.session.identity().map(|identity| {
-      let mut map = ValueMap::default();
-      map.insert("subject".to_owned(), Value::str(identity.subject));
-      map.insert("claims".to_owned(), Value::Map(identity.claims));
-      Value::Map(map)
-    })
+    self.session.identity().map(|identity| identity.value())
   }
 }
 
@@ -469,5 +495,26 @@ impl CsrfHandle {
       None => Some("-".to_owned()),
       Some(source) => source.memo.clone(),
     }
+  }
+}
+
+#[cfg(test)]
+mod identity_value_tests {
+  use super::*;
+
+  /// DEFECTS 1.406.
+  #[test]
+  fn an_identity_reads_back_from_the_fields_it_writes() {
+    let mut claims = ValueMap::default();
+    claims.insert("role".to_owned(), Value::str("admin"));
+    let identity = Identity::new("u1".to_owned(), claims);
+    let fields = identity.fields();
+    assert_eq!(fields.keys().map(|key| key.to_string()).collect::<Vec<_>>(), [Identity::SUBJECT, Identity::CLAIMS]);
+    assert_eq!(Identity::from_fields(&fields), Some(identity.clone()));
+    assert_eq!(identity.value(), Value::Map(fields));
+    let mut bare = ValueMap::default();
+    bare.insert(Identity::SUBJECT.to_owned(), Value::str("u2"));
+    assert_eq!(Identity::from_fields(&bare), Some(Identity::new("u2".to_owned(), ValueMap::default())), "claims are empty when the fields have none");
+    assert_eq!(Identity::from_fields(&ValueMap::default()), None);
   }
 }

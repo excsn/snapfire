@@ -9,18 +9,6 @@ use snapfire_fsr_core::{Value, ValueMap};
 use snapfire_fsr_runtime::{FailureKind, Identity, ServiceError};
 use snapfire_fsr_service::Services;
 
-fn identity_of(map: &ValueMap) -> Option<Identity> {
-  let subject = match map.get("subject") {
-    Some(Value::Str(subject)) => subject.to_string(),
-    _ => return None,
-  };
-  let claims = match map.get("claims") {
-    Some(Value::Map(claims)) => claims.clone(),
-    _ => ValueMap::default(),
-  };
-  Some(Identity::new(subject, claims))
-}
-
 /// The provider behind a client: `begin`, `advance` and `refresh` go to its `beginSignIn`,
 /// `advanceSignIn` and `refreshSignIn` with the same values, so any auth service is a provider. A
 /// client declaring only `authenticate` is a password service: the step is the password form and
@@ -69,7 +57,7 @@ impl ServiceProvider {
         Value::Map(answer) => answer,
         other => return Err(AuthError::Invalid(format!("authenticate answered {other:?}"))),
       };
-      let identity = identity_of(&answer).ok_or_else(|| AuthError::Invalid("authenticate answered without a subject".to_owned()))?;
+      let identity = Identity::from_fields(&answer).ok_or_else(|| AuthError::Invalid("authenticate answered without a subject".to_owned()))?;
       let mut tokens = ValueMap::default();
       if let Some(Value::Str(token)) = answer.get("access_token") {
         tokens.insert("access_token".to_owned(), Value::Str(token.clone()));
@@ -126,12 +114,7 @@ pub fn encode_start(start: &Start) -> ValueMap {
   args.insert(
     "identity".to_owned(),
     match &start.identity {
-      Some(identity) => {
-        let mut map = ValueMap::default();
-        map.insert("subject".to_owned(), Value::str(identity.subject.clone()));
-        map.insert("claims".to_owned(), Value::Map(identity.claims.clone()));
-        blob(map)
-      }
+      Some(identity) => blob(identity.fields()),
       None => Value::Null,
     },
   );
