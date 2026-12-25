@@ -154,9 +154,9 @@ pub(crate) fn lower_handlers_in(parsed: &Parsed, defaults: &SessionDefaults, res
       continue;
     }
     let (input, first, body) = match exported {
-      Exported::Function(first, body) => (None, first, FunctionBody::Block(body)),
+      Exported::Function(first, body) => (first.and_then(|first| ctx_input(first, BodyKind::Handler)), first, FunctionBody::Block(body)),
       Exported::Action { input, first, body } => (input, first, body),
-      Exported::Expr(first, e) => (None, first, FunctionBody::Expr(e)),
+      Exported::Expr(first, e) => (first.and_then(|first| ctx_input(first, BodyKind::Handler)), first, FunctionBody::Expr(e)),
       Exported::BadAction(span) => return Err((parsed.residue(span, format!("`{name}` is an `action(...)` of something other than a function")).into(), None)),
       Exported::Unreadable(span, what) => return Err((parsed.residue(span, format!("`{name}` is {what}")).into(), None)),
       Exported::Value(value) => return Err((parsed.residue(value.span(), format!("`{name}` must be a function or an `action(...)`")).into(), None)),
@@ -246,7 +246,7 @@ pub(crate) fn classify_in<'a>(parsed: &'a Parsed<'a>, init: &'a js::Expression<'
 /// The input type of an `action(...)`: the call's type argument, else what
 /// the function's first parameter names through `ActionCtx<T>`.
 pub(crate) fn action_input<'a>(call: &'a js::CallExpression<'a>, first: Option<Param<'a>>) -> Option<&'a js::TSType<'a>> {
-  call.type_arguments.as_ref().and_then(|t| t.params.first()).or_else(|| first.and_then(action_ctx_input))
+  call.type_arguments.as_ref().and_then(|t| t.params.first()).or_else(|| first.and_then(|first| ctx_input(first, BodyKind::Action)))
 }
 
 /// The input an action's type names: a contract name or a type written in the module that the build names in the contract.
@@ -272,16 +272,16 @@ pub(crate) fn is_bitwise(op: js::BinaryOperator) -> bool {
   matches!(op, js::BinaryOperator::BitwiseAnd | js::BinaryOperator::BitwiseOR | js::BinaryOperator::BitwiseXOR | js::BinaryOperator::ShiftLeft | js::BinaryOperator::ShiftRight | js::BinaryOperator::ShiftRightZeroFill)
 }
 
-/// The input type an action's parameter names: `ActionCtx<AddToCart>` on
+/// The input type the parameter of a body of `kind` names: `ActionCtx<AddToCart>` on
 /// `ctx` or on the destructuring of it.
-pub(crate) fn action_ctx_input<'a>(param: Param<'a>) -> Option<&'a js::TSType<'a>> {
+pub(crate) fn ctx_input<'a>(param: Param<'a>, kind: BodyKind) -> Option<&'a js::TSType<'a>> {
   if param.rest || param.default.is_some() || !matches!(param.pattern, js::BindingPattern::BindingIdentifier(_) | js::BindingPattern::ObjectPattern(_)) {
     return None;
   }
   let ann = param.type_annotation?;
   let js::TSType::TSTypeReference(r) = &ann.type_annotation else { return None };
   match &r.type_name {
-    js::TSTypeName::IdentifierReference(id) if id.name.as_str() == "ActionCtx" => {}
+    js::TSTypeName::IdentifierReference(id) if id.name.as_str() == kind.ctx() => {}
     _ => return None,
   }
   r.type_arguments.as_ref().and_then(|p| p.params.first())

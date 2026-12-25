@@ -1,10 +1,11 @@
-//! The context types an application writes against are declared once, in the generated host module, from the table of the context's fields.
+//! The context types an application writes against are declared once, in the generated host module, from the tables of the context's fields and of the kinds of body. The typed tests run the real checker; when no checker is built, each says so on the terminal and passes.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use snapfire_fsr_cli::new::{create, NewOptions};
-use snapfire_fsr_cli::{build, Options};
-use snapfire_fsr_core::context::ctx_members;
+use snapfire_fsr_cli::typecheck::Typecheck;
+use snapfire_fsr_cli::{build, check, Options};
+use snapfire_fsr_core::context::{ctx_members, BodyKind};
 use snapfire_fsr_test_internal::Scratch;
 
 const AUTHORING: &str = include_str!("../embedded/authoring/index.d.ts");
@@ -25,6 +26,19 @@ fn the_generated_ctx_declares_the_fields_of_the_table() {
 }
 
 #[test]
+fn the_host_module_declares_the_context_type_of_every_kind_of_body() {
+  let host = host_module("context-types-kinds");
+  for kind in BodyKind::ALL {
+    assert!(host.contains(&format!("export interface {}<", kind.ctx())) || host.contains(&format!("export interface {} extends", kind.ctx())), "no `{}` for {}:\n{host}", kind.ctx(), kind.label());
+    if let Some(extra) = kind.extra() {
+      let declared = host.split(&format!("export interface {}", kind.ctx())).nth(1).and_then(|rest| rest.split("\n}\n").next()).unwrap_or_default();
+      assert!(declared.contains(&format!("\n  {}: {};", extra.name, extra.ty.typescript())), "`{}` in {}: {declared}", extra.name, kind.ctx());
+    }
+  }
+  assert!(host.contains("export interface ThemeCtx extends Ctx {\n  theme: RouteTheme;\n}\n"), "{host}");
+}
+
+#[test]
 fn the_authoring_module_declares_no_context_and_no_action_of_its_own() {
   for declaration in ["export interface Ctx", "export interface ActionCtx", "export function action"] {
     assert!(!AUTHORING.contains(declaration), "the authoring module declares `{declaration}`");
@@ -32,4 +46,65 @@ fn the_authoring_module_declares_no_context_and_no_action_of_its_own() {
   let host = host_module("context-types-action");
   assert!(!host.contains("action as declare"), "{host}");
   assert!(host.contains("export function action<"), "{host}");
+}
+
+const LOADER: &str = "import type { Ctx, DataOf, MetaCtx } from \"@snapfire/fsr/host\";\n\nexport async function load(_ctx: Ctx<\"/\">) {\n  return { greeting: \"x\" };\n}\n\nexport const meta = ({ data, locale }: MetaCtx<DataOf<typeof load>, \"/\">) => ({ title: data.greeting + locale.toUpperCase() });\n";
+
+fn checker(test: &str) -> Option<PathBuf> {
+  let checker = snapfire_fsr_test_internal::snapfiretc();
+  match checker.is_file() {
+    true => Some(checker),
+    false => {
+      snapfire_fsr_test_internal::skipped(test, &format!("no checker at {}", checker.display()));
+      None
+    }
+  }
+}
+
+/// What the checker says of a new application with `files` written into it.
+fn diagnostics(tag: &str, files: &[(&str, &str)], checker: &Path) -> Vec<String> {
+  let root = Scratch::new(tag);
+  create(root.path(), NewOptions::default().fetch(false)).unwrap();
+  for (path, text) in files {
+    root.write(Path::new("app").join(path), text);
+  }
+  let app = root.join(Path::new("app"));
+  let typecheck = Typecheck::beside(&app).checker(Some(checker.to_path_buf()));
+  let (_, checked) = check(&app, &Options::beside(&app), &typecheck, |_| {}).unwrap_or_else(|e| panic!("{e}"));
+  checked.expect("the checker ran").diagnostics.iter().map(|d| d.to_string()).collect()
+}
+
+#[test]
+fn a_meta_a_store_and_a_defaults_read_the_whole_context_beside_their_data() {
+  let Some(checker) = checker("a_meta_a_store_and_a_defaults_read_the_whole_context_beside_their_data") else { return };
+  let loader = "import type { Ctx, DataOf, DefaultsCtx, MetaCtx, StoreCtx } from \"@snapfire/fsr/host\";\n\nexport async function load(_ctx: Ctx<\"/\">) {\n  return { greeting: \"x\" };\n}\n\nexport const meta = ({ data, locale }: MetaCtx<DataOf<typeof load>, \"/\">) => ({ title: data.greeting + locale.toUpperCase() });\n\nexport const store = ({ data, locale }: StoreCtx<DataOf<typeof load>, \"/\">) => ({ who: data.greeting + locale.toUpperCase() });\n\nexport const defaults = ({ data, origin }: DefaultsCtx<DataOf<typeof load>, \"/\">) => ({ tone: data.greeting + (origin ?? \"\") });\n";
+  let errors = diagnostics("context-types-data", &[("routes/page.loader.ts", loader)], &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn a_test_passes_a_meta_the_context_it_made_with_the_data() {
+  let Some(checker) = checker("a_test_passes_a_meta_the_context_it_made_with_the_data") else { return };
+  let test = |call: &str| format!("import {{ load, meta }} from \"@routes/page.loader\";\nimport {{ ctx, expect, test }} from \"@snapfire/fsr/testing\";\n\ntest(\"the title carries the locale\", async () => {{\n  const c = ctx<void, \"/\">({{ locale: \"fr\" }});\n  const data = await load(c);\n  const head = {call};\n  expect(head.title).toEqual(\"xFR\");\n}});\n");
+  let errors = diagnostics("context-types-spread", &[("routes/page.loader.ts", LOADER), ("tests/home.test.ts", &test("meta({ ...c, data })"))], &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+  let errors = diagnostics("context-types-data-alone", &[("routes/page.loader.ts", LOADER), ("tests/home.test.ts", &test("meta({ data })"))], &checker);
+  assert!(errors.iter().any(|e| e.contains("tests/home.test.ts(7,") && e.contains("is missing the following properties from type 'MetaCtx<")), "{errors:#?}");
+}
+
+#[test]
+fn a_handler_reads_its_input_beside_its_params() {
+  let Some(checker) = checker("a_handler_reads_its_input_beside_its_params") else { return };
+  let route = "import type { HandlerCtx } from \"@snapfire/fsr/host\";\n\ninterface Order {\n  qty: number;\n}\n\nexport async function POST({ input, params }: HandlerCtx<Order, \"/api/thing/{id}\">) {\n  return { id: params.id, qty: input.qty };\n}\n";
+  let errors = diagnostics("context-types-handler", &[("routes/api/thing/[id]/route.ts", route)], &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn an_action_has_no_params_or_query_and_a_middleware_has_no_params() {
+  let Some(checker) = checker("an_action_has_no_params_or_query_and_a_middleware_has_no_params") else { return };
+  let probe = "import type { ActionCtx, MiddlewareCtx } from \"@snapfire/fsr/host\";\n\nexport function actionParams(ctx: ActionCtx<void>) {\n  return ctx.params;\n}\n\nexport function actionQuery(ctx: ActionCtx<void>) {\n  return ctx.query;\n}\n\nexport function middlewareParams(ctx: MiddlewareCtx) {\n  return ctx.params;\n}\n\nexport function middlewareQuery(ctx: MiddlewareCtx) {\n  return ctx.query;\n}\n";
+  let errors = diagnostics("context-types-without", &[("src/probe.ts", probe)], &checker);
+  let refused: Vec<bool> = [4, 8, 12, 16].iter().map(|line| errors.iter().any(|e| e.contains(&format!("src/probe.ts({line},")) && e.contains("TS2339"))).collect();
+  assert_eq!(refused, [true, true, true, false], "{errors:#?}");
 }

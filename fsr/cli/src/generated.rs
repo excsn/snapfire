@@ -1,4 +1,5 @@
 use super::*;
+use snapfire_fsr_core::context::{BodyKind, ContextField};
 
 /// The head helpers a `meta` body imports from `@snapfire/fsr`. Plain
 /// functions, so the lowerer inlines each call the way it inlines any
@@ -181,6 +182,60 @@ pub(crate) fn config_module(config: &[(String, infer::Ts)]) -> String {
   out
 }
 
+/// What `next` is in a context that has it.
+const NEXT_MEMBER: &str = "  /** Runs the route for `request`, the request as it came when absent. Answers its response, which a middleware returns as it is or changed; it may return a `Response` of its own instead. */\n  next(request?: Request | string): Promise<Response>;\n";
+
+/// `session` in the context of a kind that may extend it.
+const SESSION_MEMBER: &str = "  session: Session & SessionControl;\n";
+
+/// The declaration of the context type of `kind`, written from its row. `None` for a kind whose context is `Ctx` itself.
+pub(crate) fn ctx_type(kind: BodyKind) -> Option<String> {
+  if kind.ctx() == "Ctx" {
+    return None;
+  }
+  let extra = kind.extra();
+  let routed = kind.route() && kind.has(ContextField::Params);
+  let params: Vec<&str> = extra.and_then(|extra| extra.param).into_iter().chain(routed.then_some("P extends keyof Routes = keyof Routes")).collect();
+  let generics = if params.is_empty() { String::new() } else { format!("<{}>", params.join(", ")) };
+  let ctx = if routed { "Ctx<P>" } else { "Ctx" };
+  let base = match kind.without() {
+    [] => ctx.to_owned(),
+    without => format!("Omit<{ctx}, {}>", without.iter().map(|field| format!("\"{}\"", field.name())).collect::<Vec<_>>().join(" | ")),
+  };
+  let mut out = format!("export interface {}{generics} extends {base} {{\n", kind.ctx());
+  if let Some(extra) = extra {
+    let _ = writeln!(out, "  {}: {};", extra.name, extra.ty.typescript());
+  }
+  if kind.extends() {
+    out.push_str(SESSION_MEMBER);
+  }
+  if kind.next() {
+    out.push_str(NEXT_MEMBER);
+  }
+  out.push_str("}\n");
+  Some(out)
+}
+
+/// The type of what a test's `ctx(...)` answers: the context with every value and call a kind a test runs is given from it.
+pub(crate) fn test_ctx_type() -> String {
+  let tested = || BodyKind::ALL.iter().copied().filter(|kind| kind.tested());
+  let mut members = String::new();
+  let mut held: Vec<&str> = Vec::new();
+  for extra in tested().filter_map(BodyKind::extra).filter(|extra| extra.mocked) {
+    if !held.contains(&extra.name) {
+      held.push(extra.name);
+      let _ = write!(members, " {}: {};", extra.name, extra.ty.typescript());
+    }
+  }
+  if tested().any(BodyKind::extends) {
+    members.push_str(" session: Session & SessionControl;");
+  }
+  if tested().any(BodyKind::next) {
+    members.push_str(" next(request?: Request | string): Promise<Response>;");
+  }
+  format!("export type TestCtx<Input = void, P extends keyof Routes = keyof Routes> = Ctx<P> & {{{members} trace: Trace }};\n\n")
+}
+
 /// `generated/host.ts`, the module `@snapfire/fsr/host` names: the per-route params, `Ctx`, `ActionCtx`, the typed `action` and `fail` a body imports and every host standard module.
 /// `terminal` types every route's params as the command line, a map of strings, with the route's own over it, which is what a terminal session hands its loaders.
 pub(crate) fn ctx_module(routes: &[Route], session_import: Option<&str>, config: &[(String, infer::Ts)], themes: &[String], terminal: bool) -> String {
@@ -215,11 +270,31 @@ pub(crate) fn ctx_module(routes: &[Route], session_import: Option<&str>, config:
   );
   out.push_str(&snapfire_fsr_core::context::ctx_members());
   out.push_str(
-    "}\n\n/** What an action, a route handler or middleware can do to the session beyond reading and writing its keys. */\nexport interface SessionControl {\n  /** Moves the session's end to `seconds` from now once the body commits; the cookie and the store follow. Nothing extends on its own. */\n  extend(seconds: number): void;\n}\n\nexport interface ActionCtx<Input = void, P extends keyof Routes = keyof Routes> extends Ctx<P> {\n  input: Input;\n  session: Session & SessionControl;\n}\n\n/** A `route.ts` handler's context: a loader's plus `session.extend`. */\nexport interface HandlerCtx<P extends keyof Routes = keyof Routes> extends Ctx<P> {\n  session: Session & SessionControl;\n}\n\nexport interface RequestLine {\n  method: string;\n  path: string;\n  /** The query as the request sent it, percent-encoding untouched, with its leading `?`; empty when it has none. `path + search` is the address the request asked for. */\n  search: string;\n  /** Whether the request is a navigation's payload rather than a document; absent under a body test. */\n  payload?: boolean;\n  /** The headers `[server] request_headers` lists, by lowercase name. Any other header never reaches a body. */\n  headers: Record<string, string>;\n}\n\nexport interface MiddlewareCtx extends Ctx {\n  request: RequestLine;\n  session: Session & SessionControl;\n  /** Runs the route for `request`, the request as it came when absent. Answers its response, which a middleware returns as it is or changed; it may return a `Response` of its own instead. */\n  next(request?: Request | string): Promise<Response>;\n}\n\nexport interface Meta {\n  title?: string;\n  /** `title` is written as given rather than through `[document] title_template`. */\n  absolute?: boolean;\n  description?: string;\n  head?: HeadEl[];\n}\n\nexport interface MetaCtx<Data, P extends keyof Routes = keyof Routes> {\n  data: Data;\n  params?: Routes[P];\n  query?: Record<string, string>;\n}\n\nexport type DataOf<Load> = Load extends (...args: never[]) => Promise<infer Data> ? Data : never;\n\nexport function action<Input = void, Out = unknown>(body: (ctx: ActionCtx<Input>) => Promise<Out>): (ctx: ActionCtx<Input>) => Promise<Out> {\n  return body;\n}\n",
+    "}\n\n/** What an action, a route handler or middleware can do to the session beyond reading and writing its keys. */\nexport interface SessionControl {\n  /** Moves the session's end to `seconds` from now once the body commits; the cookie and the store follow. Nothing extends on its own. */\n  extend(seconds: number): void;\n}\n\n",
+  );
+  for kind in [BodyKind::Action, BodyKind::Handler] {
+    out.push_str(&ctx_type(kind).expect("a context type of its own"));
+    out.push('\n');
+  }
+  out.push_str(
+    "export interface RequestLine {\n  method: string;\n  path: string;\n  /** The query as the request sent it, percent-encoding untouched, with its leading `?`; empty when it has none. `path + search` is the address the request asked for. */\n  search: string;\n  /** Whether the request is a navigation's payload rather than a document; absent under a body test. */\n  payload?: boolean;\n  /** The headers `[server] request_headers` lists, by lowercase name. Any other header never reaches a body. */\n  headers: Record<string, string>;\n}\n\n",
+  );
+  out.push_str(&ctx_type(BodyKind::Middleware).expect("a context type of its own"));
+  out.push_str(
+    "\nexport interface Meta {\n  title?: string;\n  /** `title` is written as given rather than through `[document] title_template`. */\n  absolute?: boolean;\n  description?: string;\n  head?: HeadEl[];\n}\n\n",
+  );
+  for kind in [BodyKind::Meta, BodyKind::Store, BodyKind::Defaults] {
+    out.push_str(&ctx_type(kind).expect("a context type of its own"));
+    out.push('\n');
+  }
+  out.push_str(
+    "export type DataOf<Load> = Load extends (...args: never[]) => Promise<infer Data> ? Data : never;\n\nexport function action<Input = void, Out = unknown>(body: (ctx: ActionCtx<Input>) => Promise<Out>): (ctx: ActionCtx<Input>) => Promise<Out> {\n  return body;\n}\n",
   );
   let names: Vec<String> = themes.iter().map(|t| format!("{t:?}")).collect();
   let _ = writeln!(out, "\n/** A named theme: one per file under `styles/themes/` or the root theme as `default`. */\nexport type Theme = {};", if names.is_empty() { "never".to_owned() } else { names.join(" | ") });
-  out.push_str("\n/** Light or dark, written as `<html data-sf-scheme>` and independent of the theme. */\nexport type Scheme = \"light\" | \"dark\";\n\n/** The theme the route's layouts and page set: the deepest one, unless a level above it forces its own. */\nexport interface RouteTheme {\n  name: Theme | null;\n  forced: boolean;\n}\n\nexport interface ThemeCtx extends Ctx {\n  theme: RouteTheme;\n}\n\n/** What `theme.ts` decides for the document: no `name` is the root theme, no `scheme` leaves the attribute off. */\nexport interface ThemeChoice {\n  name?: Theme | null;\n  scheme?: Scheme | null;\n}\n");
+  out.push_str("\n/** Light or dark, written as `<html data-sf-scheme>` and independent of the theme. */\nexport type Scheme = \"light\" | \"dark\";\n\n/** The theme the route's layouts and page set: the deepest one, unless a level above it forces its own. */\nexport interface RouteTheme {\n  name: Theme | null;\n  forced: boolean;\n}\n\n");
+  out.push_str(&ctx_type(BodyKind::Theme).expect("a context type of its own"));
+  out.push_str("\n/** What `theme.ts` decides for the document: no `name` is the root theme, no `scheme` leaves the attribute off. */\nexport interface ThemeChoice {\n  name?: Theme | null;\n  scheme?: Scheme | null;\n}\n");
   out.push_str("\nexport type { HeadEl } from \"./head\";\n");
   out
 }
@@ -425,11 +500,11 @@ export const expect: Expect = lowered as unknown as Expect;
 /// the types are the point.
 pub(crate) fn testing_module() -> String {
   let mut out = String::from("// Generated by fsr build. Do not edit.\n\n");
-  out.push_str("import type { ActionCtx, Config, RequestLine, Routes, Services, Session } from \"./host\";\n\n");
+  out.push_str("import type { Config, Ctx, RequestLine, Routes, Services, Session, SessionControl } from \"./host\";\n\n");
   out.push_str("/** A mock's answer with every integer field also taking a number, since the harness reads the contract and takes a whole number as the integer it names. */\ntype Loose<T> = T extends bigint ? bigint | number : T extends (infer U)[] ? Loose<U>[] : T extends object ? { [K in keyof T]: Loose<T[K]> } : T;\n\ntype Mocked<S> = { [K in keyof S]?: { [M in keyof S[K]]?: S[K][M] extends (args: infer A) => Promise<infer R> ? ((args: A) => Loose<R>) | Loose<R> : never } };\n\n");
   out.push_str("export interface Mock<Input = void> {\n  session?: Partial<Session>;\n  host?: string;\n  /** `ctx.path`; empty when absent. */\n  path?: string;\n  /** `ctx.locale`; `en` when absent. */\n  locale?: string;\n  /** `ctx.origin`; null when absent. */\n  origin?: string;\n  config?: Partial<Config>;\n  services?: Mocked<Services>;\n  input?: Input;\n  /** `search` is absent unless the test sets it. */\n  request?: Omit<RequestLine, \"search\"> & { search?: string };\n  params?: Record<string, string>;\n  query?: Record<string, string>;\n  identity?: { subject: string; claims?: Record<string, unknown> };\n  /** `ctx.locales`; the one locale the test runs under when absent. */\n  locales?: string[];\n}\n\n");
   out.push_str("export interface Trace {\n  calls: { service: string; method: string; args: Record<string, unknown> }[];\n  session: { written: string[]; extended: number | null };\n  redirect: string | null;\n  notice: string | null;\n  /** The requests a middleware handed `next`, each as its path and query; `next` answers each with a 200 and no body. */\n  next: string[];\n}\n\n");
-  out.push_str("export type TestCtx<Input = void, P extends keyof Routes = keyof Routes> = ActionCtx<Input, P> & { trace: Trace; request: RequestLine; next(request?: Request | string): Promise<Response> };\n\n");
+  out.push_str(&test_ctx_type());
   out.push_str("const lowered = (): never => {\n  throw new Error(\"a test file is lowered by `fsr test`, never run as JavaScript\");\n};\n\n");
   out.push_str("export function ctx<Input = void, P extends keyof Routes = keyof Routes>(mock: Mock<Input>): TestCtx<Input, P> {\n  void mock;\n  return lowered();\n}\n\n");
   out.push_str(TESTING_DECLARATIONS);

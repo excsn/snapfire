@@ -857,6 +857,9 @@ A kind of body: what file and export it is read from, the one value it is given 
 * `pub enum BodyKind { Loader, Meta, Store, Defaults, Paths, Action, Handler, Middleware, Theme, Images }`
 * `pub const ALL: &'static [BodyKind]`
 * `pub fn label(self) -> &'static str`: the kind as a message names it, with its article, such as `an action`.
+* `pub fn ctx(self) -> &'static str`: the name of the kind's context type. `Ctx` for a kind given the context and nothing else.
+* `pub fn route(self) -> bool`: whether a body of the kind belongs to one route, so its context type takes the route.
+* `pub fn tested(self) -> bool`: whether a body test may import and run the kind.
 * `pub fn files(self) -> &'static [&'static str]`: the files that hold the kind, each without its extension.
 * `pub fn exports(self) -> Exports`
 * `pub fn extra(self) -> Option<Extra>`: `data` for a meta, a store and a defaults. `input` for an action and a handler. `request` for a middleware. `theme` for a theme.
@@ -871,7 +874,7 @@ A kind of body: what file and export it is read from, the one value it is given 
 
 The value a kind of body is given beside the context. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`.
 
-* `pub struct Extra { pub name: &'static str, pub ty: Ty }`: `name` is what the body reads it by.
+* `pub struct Extra { pub name: &'static str, pub ty: Ty, pub param: Option<&'static str>, pub mocked: bool }`: `name` is what the body reads it by. `param` is the type parameter of the kind's context type that `ty` names, as the type declares it, such as `Input = void`. `mocked` says a test's `ctx({ ... })` holds the value under `name`. A value that is not held is written in the call.
 
 ### `Exports`
 

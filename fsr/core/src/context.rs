@@ -116,6 +116,10 @@ pub struct Extra {
   /// The name the body reads it by.
   pub name: &'static str,
   pub ty: Ty,
+  /// The type parameter of the kind's context type that `ty` names, as the type declares it: `Input = void`.
+  pub param: Option<&'static str>,
+  /// Whether a test's `ctx({ ... })` holds the value under `name`. A value that is not held is written in the call.
+  pub mocked: bool,
 }
 
 /// The exports of a file that are bodies of one kind.
@@ -141,7 +145,7 @@ impl Exports {
 pub const HANDLER_METHODS: [&str; 5] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 
 macro_rules! body_kinds {
-  ($($variant:ident = $label:literal, files $files:expr, exports $exports:expr, extra $extra:expr, value $value:literal, extend $extend:literal, redirect $redirect:literal, next $next:literal, without $without:expr;)*) => {
+  ($($variant:ident = $label:literal, ctx $ctx:literal, route $route:literal, test $test:literal, files $files:expr, exports $exports:expr, extra $extra:expr, value $value:literal, extend $extend:literal, redirect $redirect:literal, next $next:literal, without $without:expr;)*) => {
     /// A kind of body.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub enum BodyKind {
@@ -155,6 +159,27 @@ macro_rules! body_kinds {
       pub fn label(self) -> &'static str {
         match self {
           $(BodyKind::$variant => $label,)*
+        }
+      }
+
+      /// The name of the kind's context type. `Ctx` for a kind given the context and nothing else.
+      pub fn ctx(self) -> &'static str {
+        match self {
+          $(BodyKind::$variant => $ctx,)*
+        }
+      }
+
+      /// Whether a body of the kind belongs to one route, so its context type takes the route.
+      pub fn route(self) -> bool {
+        match self {
+          $(BodyKind::$variant => $route,)*
+        }
+      }
+
+      /// Whether a body test may import and run the kind.
+      pub fn tested(self) -> bool {
+        match self {
+          $(BodyKind::$variant => $test,)*
         }
       }
 
@@ -221,18 +246,18 @@ macro_rules! body_kinds {
 }
 
 const LOADER_FILES: &[&str] = &["page.loader", "layout.loader"];
-const DATA: Option<Extra> = Some(Extra { name: "data", ty: Ty::Named("Data") });
-const INPUT: Option<Extra> = Some(Extra { name: "input", ty: Ty::Named("Input") });
+const DATA: Option<Extra> = Some(Extra { name: "data", ty: Ty::Named("Data"), param: Some("Data"), mocked: false });
+const INPUT: Option<Extra> = Some(Extra { name: "input", ty: Ty::Named("Input"), param: Some("Input = void"), mocked: true });
 
 body_kinds! {
-  Loader = "a loader", files LOADER_FILES, exports Exports::Named(&["load"]), extra None, value false, extend false, redirect false, next false, without &[];
-  Meta = "a meta", files LOADER_FILES, exports Exports::Named(&["meta"]), extra DATA, value true, extend false, redirect false, next false, without &[];
-  Store = "a store", files LOADER_FILES, exports Exports::Named(&["store"]), extra DATA, value false, extend false, redirect false, next false, without &[];
-  Defaults = "a defaults", files LOADER_FILES, exports Exports::Named(&["defaults"]), extra DATA, value false, extend false, redirect false, next false, without &[];
-  Paths = "a paths", files &["page.loader"], exports Exports::Named(&["paths"]), extra None, value false, extend false, redirect false, next false, without &[];
-  Action = "an action", files &["actions"], exports Exports::Any, extra INPUT, value false, extend true, redirect true, next false, without &[ContextField::Params, ContextField::Query];
-  Handler = "a route handler", files &["route"], exports Exports::Named(&HANDLER_METHODS), extra INPUT, value false, extend true, redirect true, next false, without &[];
-  Middleware = "a middleware", files &["middleware"], exports Exports::Named(&["middleware"]), extra Some(Extra { name: "request", ty: Ty::Named("RequestLine") }), value false, extend true, redirect false, next true, without &[ContextField::Params];
-  Theme = "a theme", files &["theme"], exports Exports::Named(&["theme"]), extra Some(Extra { name: "theme", ty: Ty::Named("RouteTheme") }), value false, extend false, redirect false, next false, without &[];
-  Images = "a card image list", files &["opengraph-image", "twitter-image"], exports Exports::Named(&["images", "generateImageMetadata"]), extra None, value false, extend false, redirect false, next false, without &[];
+  Loader = "a loader", ctx "Ctx", route true, test true, files LOADER_FILES, exports Exports::Named(&["load"]), extra None, value false, extend false, redirect false, next false, without &[];
+  Meta = "a meta", ctx "MetaCtx", route true, test true, files LOADER_FILES, exports Exports::Named(&["meta"]), extra DATA, value true, extend false, redirect false, next false, without &[];
+  Store = "a store", ctx "StoreCtx", route true, test true, files LOADER_FILES, exports Exports::Named(&["store"]), extra DATA, value false, extend false, redirect false, next false, without &[];
+  Defaults = "a defaults", ctx "DefaultsCtx", route true, test false, files LOADER_FILES, exports Exports::Named(&["defaults"]), extra DATA, value false, extend false, redirect false, next false, without &[];
+  Paths = "a paths", ctx "Ctx", route true, test true, files &["page.loader"], exports Exports::Named(&["paths"]), extra None, value false, extend false, redirect false, next false, without &[];
+  Action = "an action", ctx "ActionCtx", route false, test true, files &["actions"], exports Exports::Any, extra INPUT, value false, extend true, redirect true, next false, without &[ContextField::Params, ContextField::Query];
+  Handler = "a route handler", ctx "HandlerCtx", route true, test true, files &["route"], exports Exports::Named(&HANDLER_METHODS), extra INPUT, value false, extend true, redirect true, next false, without &[];
+  Middleware = "a middleware", ctx "MiddlewareCtx", route false, test true, files &["middleware"], exports Exports::Named(&["middleware"]), extra Some(Extra { name: "request", ty: Ty::Named("RequestLine"), param: None, mocked: true }), value false, extend true, redirect false, next true, without &[ContextField::Params];
+  Theme = "a theme", ctx "ThemeCtx", route false, test false, files &["theme"], exports Exports::Named(&["theme"]), extra Some(Extra { name: "theme", ty: Ty::Named("RouteTheme"), param: None, mocked: false }), value false, extend false, redirect false, next false, without &[];
+  Images = "a card image list", ctx "Ctx", route true, test false, files &["opengraph-image", "twitter-image"], exports Exports::Named(&["images", "generateImageMetadata"]), extra None, value false, extend false, redirect false, next false, without &[];
 }

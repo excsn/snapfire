@@ -203,7 +203,7 @@ Turns the TypeScript an FSR application runs on the server into the IR trees `sn
 ### LoweredHandler
 
 * `pub struct LoweredHandler { pub method: String, pub input: Option<String>, pub input_type: Option<InputType>, pub body: Body }`. `Debug`, `Clone`, `PartialEq`, `#[non_exhaustive]`.
-* `method` is one of `HANDLER_METHODS`. `input` and `input_type` are read from `T` as `LoweredAction` reads them when the export is an `action<T>`.
+* `method` is one of `HANDLER_METHODS`. `input` and `input_type` are read from `T` as `LoweredAction` reads them, when the export is an `action<T>` or its parameter is annotated `HandlerCtx<T>`.
 
 ### lower_functions
 
