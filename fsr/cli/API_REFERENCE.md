@@ -1149,7 +1149,9 @@ The locale data a build writes for the host.
 * `vendor::import_map_names(app: &Path, layout: &Layout) -> Result<Vec<String>, BuildError>`: the bare keys as package names, `DiskModule`s included.
 * `pub struct vendor::DiskModule { pub specifier: String, pub file: String }`, `#[non_exhaustive]`: a key pointing into the vendor tree for a module the vendor manifest does not record, where the package the key cuts to is not itself a key: `excsn/sun-ui` when no key is `excsn`. `file` is relative to the vendor directory. No registry is asked for it.
 * `vendor::disk_modules(app: &Path, layout: &Layout) -> Result<Vec<DiskModule>, BuildError>`: every one, in key order.
-* `vendor::package_of(specifier: &str) -> String`.
+* `vendor::package_of(specifier: &str) -> String`: `@snapfire/fsr/client` for a specifier under `@snapfire/fsr`, else `snapfire_fsr_core::specifier::package_of`.
+* `vendor::imports_of(map: &serde_json::Map<String, Value>) -> Option<&serde_json::Map<String, Value>>`: the `imports` table of an import map, which every reader takes its keys from.
+* `vendor::scoped_of(map: &serde_json::Map<String, Value>) -> impl Iterator<Item = &serde_json::Map<String, Value>>`: each table under `scopes`. The check of what a vendored module imports counts their keys as served.
 * `vendor::client() -> Result<fibre_http::SyncClient, BuildError>` and `vendor::get(client: &fibre_http::SyncClient, url: &str) -> Result<Option<Vec<u8>>, BuildError>`.
 * `vendor::ESM_HOST`: `"https://esm.sh"`. `vendor::VENDOR_MANIFEST`: `".fsr-vendor.json"`.
 

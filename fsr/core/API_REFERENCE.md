@@ -107,7 +107,9 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`TraceField`](#tracefield)
   * [`modified_type`, `mock_function_members`, `assert_object` and `any_of_type`](#modified_type-mock_function_members-assert_object-and-any_of_type)
   * [`any_types`](#any_types)
-* [14. Error Handling](#14-error-handling)
+* [14. Module Specifiers](#14-module-specifiers)
+  * [`specifier`](#specifier)
+* [15. Error Handling](#15-error-handling)
   * [`FailureKind`](#failurekind)
   * [`Fail`](#fail)
   * [`ServiceError`](#serviceerror)
@@ -1077,7 +1079,19 @@ The lists a sentence writes, which the documents carry between marks and a refus
 * `pub fn expect_helpers() -> String` and `pub fn negated_helpers() -> String`: the helpers of `expect` and the ones `expect.not` has.
 * `pub fn trace_fields() -> String`: the fields of `c.trace`.
 
-## 14. Error Handling
+## 14. Module Specifiers
+
+### specifier
+
+What a module specifier names and which key of an import map answers it. `snapfire_fsr_core::specifier`.
+
+* `pub fn is_bare(specifier: &str) -> bool`: whether `specifier` names a package or an alias. A relative one starts with `.` and an absolute one with `/`.
+* `pub fn names_module(specifier: &str, module: &str) -> bool`: whether `specifier` names `module` or a path inside it. `react/jsx-runtime` names `react` and `reactive` does not.
+* `pub fn package_of(specifier: &str) -> &str`: the package a bare specifier names, as npm cuts it: `@scope/name` of `@scope/name/sub` and `name` of `name/sub`.
+* `pub fn is_prefix_key(key: &str) -> bool`: whether an import map's `key` stands for every specifier that starts with it, which a key ending in `/` does.
+* `pub fn import_key<'k>(keys: impl IntoIterator<Item = &'k str>, specifier: &str) -> Option<&'k str>`: the key of an import map that answers `specifier`: the key equal to it, else the longest prefix key it starts with.
+
+## 15. Error Handling
 
 Everything outside `ext`, `json`, `lock`, `Dynamic` and `ModuleId` parsing is infallible.
 

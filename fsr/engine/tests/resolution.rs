@@ -25,3 +25,14 @@ fn a_prefix_key_resolves_what_follows_it_and_an_exact_key_wins() {
   assert_eq!(resolution.resolve("lib/x.js"), Some(PathBuf::from("/root/lib/x.js")));
   assert_eq!(resolution.resolve("other"), None);
 }
+
+proptest::proptest! {
+  /// DEFECTS 1.412.
+  #[test]
+  fn the_key_that_answers_is_the_one_the_core_names(keys in proptest::collection::btree_set("(a|b|@s)(/(a|b)){0,2}/?", 0..6), specifier in "(a|b|@s)(/(a|b|c)){0,3}") {
+    let map: HashMap<String, String> = keys.iter().map(|key| (key.clone(), format!("/served/{key}"))).collect();
+    let resolution = Resolution::new(map, vec![("/served".to_owned(), PathBuf::from("/root"))], HashMap::new());
+    let expected = snapfire_fsr_core::specifier::import_key(keys.iter().map(String::as_str), &specifier).map(|key| PathBuf::from(format!("/root/{key}{}", &specifier[key.len()..])));
+    proptest::prop_assert_eq!(resolution.resolve(&specifier), expected);
+  }
+}

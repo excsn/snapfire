@@ -247,8 +247,7 @@ Turns the TypeScript an FSR application runs on the server into the IR trees `sn
 
 ### resolve_specifier
 
-* `pub fn names_module(specifier: &str, module: &str) -> bool`: whether `specifier` names `module` or a path inside it. `react/jsx-runtime` names `react` and `reactive` does not.
-* `pub fn package_of(specifier: &str) -> &str`: the package a bare specifier names, as npm cuts it: `@scope/name` of `@scope/name/sub` and `name` of `name/sub`.
+* `pub use snapfire_fsr_core::specifier::{is_bare, names_module, package_of}`: whether a specifier is bare, whether it names a module or a path inside it and the package it is cut to.
 * `pub fn resolve_specifier(from: &str, specifier: &str) -> Option<String>`: `specifier` as a path relative to the app, with an alias in `GENERATED` or `ALIASES` expanded or a relative specifier joined to `from`'s directory.
 * `None` for a bare specifier.
 

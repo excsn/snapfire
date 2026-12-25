@@ -668,7 +668,7 @@ fn vendored_declarations(app: &Path, layout: &Layout, package: &str) -> Result<O
     None => {
       let map = vendor::read_import_map(app, layout)?;
       let base = format!("{}/", layout.base.trim_end_matches('/'));
-      let Some(entry) = map.get("imports").and_then(|imports| imports.get(package)).and_then(|url| url.as_str()).and_then(|url| url.strip_prefix(&base)) else { return Ok(None) };
+      let Some(entry) = vendor::imports_of(&map).and_then(|imports| imports.get(package)).and_then(|url| url.as_str()).and_then(|url| url.strip_prefix(&base)) else { return Ok(None) };
       (String::new(), entry.to_owned())
     }
   };

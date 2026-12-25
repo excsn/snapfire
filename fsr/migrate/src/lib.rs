@@ -239,7 +239,7 @@ fn imported_packages(tree: &Tree) -> Vec<String> {
     let Some(text) = tree.text(path) else { continue };
     let allocator = oxc_allocator::Allocator::default();
     let Ok(parsed) = syntax::parse(&allocator, path, text) else { continue };
-    let bare = |s: &String| !s.starts_with('/') && !s.starts_with("@snapfire/") && snapfire_fsr_lower::resolve_specifier(path, s).is_none();
+    let bare = |s: &String| snapfire_fsr_lower::is_bare(s) && !s.starts_with("@snapfire/") && snapfire_fsr_lower::resolve_specifier(path, s).is_none();
     out.extend(syntax::specifiers(&parsed).into_iter().map(|s| s.value).filter(bare));
   }
   out

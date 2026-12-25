@@ -145,6 +145,16 @@ pub fn read_import_map(app: &Path, layout: &Layout) -> Result<serde_json::Map<St
   Ok(value.as_object().cloned().unwrap_or_default())
 }
 
+/// The `imports` table of an import map, which every specifier of a page is answered from. `None` when the map has none.
+pub fn imports_of(map: &serde_json::Map<String, serde_json::Value>) -> Option<&serde_json::Map<String, serde_json::Value>> {
+  map.get("imports").and_then(|imports| imports.as_object())
+}
+
+/// Each table under an import map's `scopes`, which answers the modules under one URL prefix alone.
+pub fn scoped_of(map: &serde_json::Map<String, serde_json::Value>) -> impl Iterator<Item = &serde_json::Map<String, serde_json::Value>> {
+  map.get("scopes").and_then(|scopes| scopes.as_object()).into_iter().flat_map(|scopes| scopes.values()).filter_map(|table| table.as_object())
+}
+
 pub fn write_import_map(app: &Path, layout: &Layout, map: &serde_json::Map<String, serde_json::Value>) -> Result<(), BuildError> {
   let path = app.join(&layout.importmap);
   let text = serde_json::to_string_pretty(&serde_json::Value::Object(map.clone())).map_err(|e| BuildError::Manifest(path.clone(), e.to_string()))?;
@@ -170,7 +180,7 @@ pub fn import_map_names(app: &Path, layout: &Layout) -> Result<Vec<String>, Buil
 
 fn bare_keys(app: &Path, layout: &Layout) -> Result<Vec<String>, BuildError> {
   let map = read_import_map(app, layout)?;
-  Ok(map.get("imports").and_then(|v| v.as_object()).map(|imports| imports.keys().filter(|k| !k.starts_with('/') && !k.starts_with('.')).cloned().collect()).unwrap_or_default())
+  Ok(imports_of(&map).map(|imports| imports.keys().filter(|key| snapfire_fsr_core::specifier::is_bare(key)).cloned().collect()).unwrap_or_default())
 }
 
 /// An import map key that names a file in the vendor tree for a module the vendor manifest does not record, where the package npm would cut the key to is not itself a key: `excsn/sun-ui` when no key is `excsn`. No registry is asked for it: its declaration is the `.d.ts` beside its file. A key that ends in `/` names a folder and is a package, typed from the types directory.
@@ -185,12 +195,12 @@ pub struct DiskModule {
 /// Every [`DiskModule`] the import map names, in key order.
 pub fn disk_modules(app: &Path, layout: &Layout) -> Result<Vec<DiskModule>, BuildError> {
   let map = read_import_map(app, layout)?;
-  let Some(imports) = map.get("imports").and_then(|v| v.as_object()) else { return Ok(Vec::new()) };
+  let Some(imports) = imports_of(&map) else { return Ok(Vec::new()) };
   let manifest = VendorManifest::read(app, layout)?;
   let base = format!("{}/", layout.base.trim_end_matches('/'));
   let mut out = Vec::new();
   for (specifier, url) in imports {
-    if specifier.starts_with('/') || specifier.starts_with('.') || specifier.ends_with('/') || package_of(specifier).starts_with("@snapfire/") {
+    if !snapfire_fsr_core::specifier::is_bare(specifier) || snapfire_fsr_core::specifier::is_prefix_key(specifier) || package_of(specifier).starts_with("@snapfire/") {
       continue;
     }
     let Some(file) = url.as_str().and_then(|url| url.strip_prefix(&base)) else { continue };
@@ -339,7 +349,7 @@ fn add_from(app: &Path, specs: &[Spec], externals: &[String], hosts: &[String]) 
   let client = client()?;
   let mut manifest = VendorManifest::read(app, &layout)?;
   let mut map = read_import_map(app, &layout)?;
-  let mut imports = map.get("imports").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+  let mut imports = imports_of(&map).cloned().unwrap_or_default();
   let mut added = Vec::new();
 
   // A specifier the map does not already carry is left out rather than added:

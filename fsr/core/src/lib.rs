@@ -13,6 +13,7 @@ pub mod node;
 pub mod options;
 pub mod plan;
 pub mod record;
+pub mod specifier;
 pub mod testing;
 pub mod time;
 pub mod typed_array;

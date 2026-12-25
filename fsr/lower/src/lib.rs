@@ -210,19 +210,7 @@ pub const REF_ID: &str = "$id";
 /// every content file under each collection's directory with its `meta` and `toc`.
 pub const CONTENT_MODULE: &str = "generated/content.ts";
 
-/// Whether `specifier` names `module` or a path inside it: `react/jsx-runtime` names `react` and `reactive` does not.
-pub fn names_module(specifier: &str, module: &str) -> bool {
-  specifier == module || specifier.strip_prefix(module).is_some_and(|rest| rest.starts_with('/'))
-}
-
-/// The package a bare specifier names, as npm cuts it: `@scope/name` of `@scope/name/sub` and `name` of `name/sub`.
-pub fn package_of(specifier: &str) -> &str {
-  let parts = if specifier.starts_with('@') { 2 } else { 1 };
-  match specifier.match_indices('/').nth(parts - 1) {
-    Some((at, _)) => &specifier[..at],
-    None => specifier,
-  }
-}
+pub use snapfire_fsr_core::specifier::{is_bare, names_module, package_of};
 
 /// A specifier as a path relative to the app: an alias expanded or a relative
 /// specifier joined to `from`'s directory. `None` for a bare specifier.
@@ -843,25 +831,6 @@ pub(crate) const JS_MATH: [&str; 25] = ["sin", "cos", "tan", "asin", "acos", "at
 pub(crate) enum Breakable {
   Loop,
   Switch,
-}
-
-#[cfg(test)]
-mod specifier_tests {
-  use super::{names_module, package_of};
-
-  /// DEFECTS 1.413.
-  #[test]
-  fn a_specifier_names_a_module_or_a_path_inside_it() {
-    assert!(names_module("react", "react") && names_module("react/jsx-runtime", "react") && names_module("@shell/nav/deep/link", "@shell/nav/deep"));
-    assert!(!names_module("reactive", "react") && !names_module("react", "react/jsx-runtime") && !names_module("@shell/navigation", "@shell/nav"));
-  }
-
-  #[test]
-  fn a_bare_specifier_is_cut_to_its_package() {
-    for (specifier, package) in [("react", "react"), ("react/jsx-runtime", "react"), ("@scope/name", "@scope/name"), ("@scope/name/sub/file.js", "@scope/name"), ("@scope", "@scope"), ("node:fs/promises", "node:fs")] {
-      assert_eq!(package_of(specifier), package);
-    }
-  }
 }
 
 #[cfg(test)]

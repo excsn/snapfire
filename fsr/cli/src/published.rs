@@ -170,7 +170,7 @@ fn add_published_from(app: &Path, specs: &[Spec], registry: &str) -> Result<AddR
 
   let mut manifest = VendorManifest::read(app, &layout)?;
   let mut map = vendor::read_import_map(app, &layout)?;
-  let mut imports = map.get("imports").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+  let mut imports = vendor::imports_of(&map).cloned().unwrap_or_default();
   let base = layout.base.trim_end_matches('/').to_owned();
   for (name, package) in &packages {
     // The tree is the package as published: a file an earlier vendoring wrote
@@ -564,7 +564,7 @@ mod tests {
 
   fn imports(app: &Path) -> serde_json::Map<String, serde_json::Value> {
     let layout = Layout::of(app).unwrap();
-    crate::vendor::read_import_map(app, &layout).unwrap().get("imports").and_then(|v| v.as_object()).cloned().unwrap_or_default()
+    crate::vendor::imports_of(&crate::vendor::read_import_map(app, &layout).unwrap()).cloned().unwrap_or_default()
   }
 
   #[test]

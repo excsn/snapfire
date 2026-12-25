@@ -679,7 +679,7 @@ fn write_config(app: &Path, layout: &Layout, test_dir: &Path, roots: &[String], 
 }
 
 fn imports_of(map: &serde_json::Map<String, serde_json::Value>) -> serde_json::Map<String, serde_json::Value> {
-  map.get("imports").and_then(|v| v.as_object()).cloned().unwrap_or_default()
+  vendor::imports_of(map).cloned().unwrap_or_default()
 }
 
 /// One driven build of the spec configuration, its plugin requests answered from the command's pool.

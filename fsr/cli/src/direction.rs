@@ -454,7 +454,7 @@ fn write_map(app: &Path, layout: &Layout, direction: &Direction, adopted: &mut A
   }
   let own_client = !crate::host_serves_client(app);
   let mut map = vendor::read_import_map(app, layout)?;
-  let mut imports = map.get("imports").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+  let mut imports = vendor::imports_of(&map).cloned().unwrap_or_default();
   let mut written = false;
   for (specifier, want) in lines {
     match imports.get(&specifier).and_then(|v| v.as_str()) {

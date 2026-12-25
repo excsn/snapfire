@@ -168,9 +168,8 @@ pub(crate) const TEMPLATE_SPECIFIER: &str = "@snapfire/fsr/template";
 /// shell's for a site and the client modules the host adds unless a static
 /// root answers their route. `None` when the app has no readable map.
 pub(crate) fn served_specifiers(app: &Path, layout: &crate::layout::Layout, shell: Option<&ShellContract>) -> Option<Vec<String>> {
-  let map = std::fs::read_to_string(app.join(&layout.importmap)).ok().and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())?;
-  let scopes = map.get("scopes").and_then(|scopes| scopes.as_object()).into_iter().flat_map(|scopes| scopes.values());
-  let mut served: Vec<String> = map.get("imports").into_iter().chain(scopes).filter_map(|table| table.as_object()).flat_map(|table| table.keys().cloned()).collect();
+  let map = app.join(&layout.importmap).is_file().then(|| crate::vendor::read_import_map(app, layout).ok()).flatten()?;
+  let mut served: Vec<String> = crate::vendor::imports_of(&map).into_iter().chain(crate::vendor::scoped_of(&map)).flat_map(|table| table.keys().cloned()).collect();
   served.extend(shell.into_iter().flat_map(|contract| contract.imports.keys().cloned()));
   if host_serves_client(app) {
     served.extend(snapfire_fsr_host::client::import_entries().into_iter().map(|(specifier, _)| specifier));
@@ -180,7 +179,7 @@ pub(crate) fn served_specifiers(app: &Path, layout: &crate::layout::Layout, shel
 
 /// Whether `specifier` is a key of `served` or sits under one ending in `/`.
 pub(crate) fn resolves(served: &[String], specifier: &str) -> bool {
-  served.iter().any(|key| key == specifier || (key.ends_with('/') && specifier.starts_with(key.as_str())))
+  snapfire_fsr_core::specifier::import_key(served.iter().map(String::as_str), specifier).is_some()
 }
 
 /// Refuses a vendored module that imports a package the page's import map
@@ -246,7 +245,7 @@ pub(crate) fn check_vendor_urls(app: &Path, layout: &crate::layout::Layout) -> R
     return Ok(());
   }
   let map = crate::vendor::read_import_map(app, layout)?;
-  let Some(imports) = map.get("imports").and_then(|imports| imports.as_object()) else {
+  let Some(imports) = crate::vendor::imports_of(&map) else {
     return Ok(());
   };
   let base = layout.base.trim_end_matches('/');
@@ -391,7 +390,7 @@ pub(crate) fn check_shell_urls(app: &Path, layout: &crate::layout::Layout, shell
   };
   let vendored = crate::vendor::VendorManifest::read(app, layout)?;
   let map = crate::vendor::read_import_map(app, layout)?;
-  let Some(imports) = map.get("imports").and_then(|imports| imports.as_object()) else {
+  let Some(imports) = crate::vendor::imports_of(&map) else {
     return Ok(());
   };
   let packages = framework_packages();
