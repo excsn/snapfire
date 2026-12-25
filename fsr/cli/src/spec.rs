@@ -103,7 +103,7 @@ pub fn prepare(app: &Path, browser_files: &[String], compositions: &[String], lo
   }
   let dist = test_dir.join("dist");
   let mut roots = vec![(layout.base.clone(), app.join(&layout.vendor)), (bundle.clone(), dist.clone())];
-  roots.extend(static_roots(&app)?);
+  roots.extend(static_roots(&app));
   // The host answers this prefix out of the binary rather than off disk, so
   // nothing in the application's configuration points at the client and the
   // spec has to be given the same modules the host would have served. Last,
@@ -701,25 +701,9 @@ fn compile(app: &Path, test_dir: &Path, bundle: &str, plugins: &mut crate::plugi
     .map_err(|e| BuildError::Dev(format!("compiling the spec files into {}: {e}", test_dir.display())))
 }
 
-#[derive(Deserialize)]
-struct AppToml {
-  #[serde(default, rename = "static")]
-  statics: Vec<StaticEntry>,
-}
-
-#[derive(Deserialize)]
-struct StaticEntry {
-  route: String,
-  dir: String,
-}
-
-/// The `[[static]]` routes of `config/fsr.common.toml` beside the app, so the client library resolves the way the host serves it.
-fn static_roots(app: &Path) -> Result<Vec<(String, PathBuf)>, BuildError> {
-  let Some(config_dir) = app.parent().map(|p| p.join("config")) else { return Ok(Vec::new()) };
-  let path = config_dir.join("fsr.common.toml");
-  let Ok(text) = std::fs::read_to_string(&path) else { return Ok(Vec::new()) };
-  let parsed: AppToml = toml::from_str(&text).map_err(|e| BuildError::Dev(format!("{}: {e}", path.display())))?;
-  Ok(parsed.statics.into_iter().map(|s| (s.route, config_dir.join(s.dir))).collect())
+/// The `[[static]]` routes of the configuration beside the app, each with the directory the host serves it from, so a module under one resolves in a spec as it does in a browser.
+fn static_roots(app: &Path) -> Vec<(String, PathBuf)> {
+  crate::config_beside(app).map(|config| config.statics.iter().map(|root| (root.route.clone(), config.resolve(&root.dir))).collect()).unwrap_or_default()
 }
 
 /// Every ctx's service calls in order, by ctx id.

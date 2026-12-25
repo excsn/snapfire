@@ -213,6 +213,21 @@ fn an_action_reads_the_page_it_was_called_from_in_a_body_test_and_in_a_spec() {
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+/// DEFECTS 1.409.
+#[test]
+fn a_spec_loads_a_module_from_a_static_root_where_the_host_serves_it() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("importmap.json", r#"{"imports":{"@snapfire/fsr/client":"/static/js/fsr/index.js","greeting":"/static/demo/greeting.js"}}"#),
+    ("demo/greeting.js", "export const greeting = \"hello from the static root\";\n"),
+    ("../config/fsr.common.toml", "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"runner-test-key\"\nttl = \"1h\"\n\n[[static]]\nroute = \"/static/demo\"\ndir = \"demo\"\n"),
+    ("tests/static.spec.ts", "// @ts-expect-error the module has no declaration\nimport { greeting } from \"greeting\";\nimport { expect, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"the module is the one under the application\", () => {\n  expect(greeting).toEqual(\"hello from the static root\");\n});\n"),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 /// DEFECTS 1.389.
 #[test]
 fn a_body_test_and_a_spec_are_looked_for_in_the_same_folders() {
