@@ -41,6 +41,78 @@ named! {
 }
 
 named! {
+  /// What a test file declares at its top or inside a `describe`.
+  Declaration {
+    Test = "test",
+    It = "it",
+    Xit = "xit",
+    Xtest = "xtest",
+    Fit = "fit",
+    Describe = "describe",
+    Xdescribe = "xdescribe",
+    Fdescribe = "fdescribe",
+    BeforeAll = "beforeAll",
+    AfterAll = "afterAll",
+    BeforeEach = "beforeEach",
+    AfterEach = "afterEach",
+  }
+}
+
+/// What a declaration makes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Declares {
+  Test,
+  /// A `describe`, which holds tests, hooks and other groups.
+  Group,
+  /// A hook, which runs before or after the tests of its group, once for `all` or around each one.
+  Hook { before: bool, all: bool },
+}
+
+/// How a declaration asks to run when no modifier says otherwise.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asks {
+  Run,
+  Skip,
+  Only,
+}
+
+impl Declaration {
+  pub fn declares(self) -> Declares {
+    match self {
+      Declaration::Test | Declaration::It | Declaration::Xit | Declaration::Xtest | Declaration::Fit => Declares::Test,
+      Declaration::Describe | Declaration::Xdescribe | Declaration::Fdescribe => Declares::Group,
+      Declaration::BeforeAll => Declares::Hook { before: true, all: true },
+      Declaration::AfterAll => Declares::Hook { before: false, all: true },
+      Declaration::BeforeEach => Declares::Hook { before: true, all: false },
+      Declaration::AfterEach => Declares::Hook { before: false, all: false },
+    }
+  }
+
+  pub fn asks(self) -> Asks {
+    match self {
+      Declaration::Xit | Declaration::Xtest | Declaration::Xdescribe => Asks::Skip,
+      Declaration::Fit | Declaration::Fdescribe => Asks::Only,
+      Declaration::Test | Declaration::It | Declaration::Describe | Declaration::BeforeAll | Declaration::AfterAll | Declaration::BeforeEach | Declaration::AfterEach => Asks::Run,
+    }
+  }
+}
+
+/// The declarations a test file takes as a sentence lists them, with `last` before the final one.
+pub fn declarations(last: &str) -> String {
+  listed(&Declaration::ALL.iter().map(|declaration| declaration.name()).collect::<Vec<_>>(), last)
+}
+
+/// The modifiers a `test` and a `describe` take as a sentence lists them.
+pub fn modifiers() -> String {
+  listed(&Modifier::ALL.iter().map(|modifier| modifier.name()).collect::<Vec<_>>(), "and")
+}
+
+/// The methods of `assert` as a sentence lists them.
+pub fn assert_methods() -> String {
+  listed(&AssertMethod::ALL.iter().map(|method| method.name()).collect::<Vec<_>>(), "and")
+}
+
+named! {
   /// A method of a mock function.
   MockMethod {
     ReturnValue = "mockReturnValue",

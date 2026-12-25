@@ -67,3 +67,16 @@ fn each_type_expect_any_takes_holds_what_its_constructor_makes_and_nothing_else(
   assert_eq!(any_of_type().split(" | ").count(), AnyOf::ALL.len());
   assert!(any_of_type().starts_with("StringConstructor | NumberConstructor | "), "{}", any_of_type());
 }
+
+#[test]
+fn a_declaration_says_what_it_makes_and_how_it_asks_to_run() {
+  use snapfire_fsr_core::testing::{declarations, Asks, Declaration, Declares};
+  for declaration in Declaration::ALL {
+    assert_eq!(Declaration::from_name(declaration.name()), Some(*declaration));
+  }
+  assert_eq!((Declaration::Xtest.declares(), Declaration::Xtest.asks()), (Declares::Test, Asks::Skip));
+  assert_eq!((Declaration::Fdescribe.declares(), Declaration::Fdescribe.asks()), (Declares::Group, Asks::Only));
+  assert_eq!((Declaration::AfterEach.declares(), Declaration::AfterEach.asks()), (Declares::Hook { before: false, all: false }, Asks::Run));
+  assert_eq!(Declaration::BeforeAll.declares(), Declares::Hook { before: true, all: true });
+  assert!(declarations("or").ends_with("`beforeEach` or `afterEach`"), "{}", declarations("or"));
+}

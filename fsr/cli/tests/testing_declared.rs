@@ -194,3 +194,14 @@ fn a_loader_imports_local_offset_from_the_host_time_module() {
   let summary = test::run(&app, &Options::beside(&app), &Typecheck::default(), None).unwrap_or_else(|e| panic!("{e}"));
   assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
 }
+
+/// DEFECTS 1.391.
+#[test]
+fn a_call_that_declares_nothing_is_refused_with_every_declaration_a_test_file_takes() {
+  let source = format!("{}setup();\n\ntest(\"runs\", async () => {{\n  expect(1).toEqual(1);\n}});\n", head("expect, test"));
+  let (_root, app) = written("testing-declared-declarations", &source);
+  let refused = test::run(&app, &Options::beside(&app), &Typecheck::default(), None).map(|summary| summary.to_string()).unwrap_or_else(|e| e.to_string());
+  for declaration in snapfire_fsr_core::testing::Declaration::ALL {
+    assert!(refused.contains(&format!("`{}`", declaration.name())), "{}: {refused}", declaration.name());
+  }
+}

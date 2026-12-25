@@ -94,6 +94,8 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`Exports`](#exports)
   * [`HANDLER_METHODS`](#handler_methods)
 * [13. The Names of a Body Test](#13-the-names-of-a-body-test)
+  * [`Declaration`](#declaration)
+  * [`Declares` and `Asks`](#declares-and-asks)
   * [`Modifier`](#modifier)
   * [`MockMethod`](#mockmethod)
   * [`MockAct`](#mockact)
@@ -953,6 +955,22 @@ The exports of a file that are bodies of one kind. `Debug`, `Clone`, `Copy`, `Pa
 
 The names a body test writes, each in one table, in `snapfire_fsr_core::testing`. `fsr test` reads what it takes from the rows and the generated testing module declares it from the same rows. Each enum is `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq` and `Hash` and has `ALL`, `name` and `from_name`.
 
+### `Declaration`
+
+What a test file declares at its top or inside a `describe`.
+
+* `pub enum Declaration { Test, It, Xit, Xtest, Fit, Describe, Xdescribe, Fdescribe, BeforeAll, AfterAll, BeforeEach, AfterEach }`
+* `pub const ALL: &'static [Declaration]`
+* `pub fn name(self) -> &'static str`
+* `pub fn from_name(name: &str) -> Option<Declaration>`
+* `pub fn declares(self) -> Declares`
+* `pub fn asks(self) -> Asks`
+
+### `Declares` and `Asks`
+
+* `pub enum Declares { Test, Group, Hook { before: bool, all: bool } }`: what a declaration makes. `Group` is a `describe`. A hook runs before or after the tests of its group, once for `all` or around each one.
+* `pub enum Asks { Run, Skip, Only }`: how a declaration asks to run when no modifier says otherwise. `xit`, `xtest` and `xdescribe` ask `Skip`. `fit` and `fdescribe` ask `Only`.
+
 ### `Modifier`
 
 What a `test` and a `describe` take between their name and the call, in any order, as `test.concurrent.skip(...)` writes two.
@@ -1011,7 +1029,12 @@ What the generated testing module declares from the rows.
 
 ### `any_types`
 
-* `pub fn any_types() -> String`: the types `expect.any` takes as a sentence lists them. The guide carries it between `<!-- fsr:any-types -->` marks and a refusal writes it.
+The lists a sentence writes, which the documents carry between marks and a refusal names.
+
+* `pub fn any_types() -> String`: the types `expect.any` takes.
+* `pub fn declarations(last: &str) -> String`: the declarations a test file takes, with `last` before the final one.
+* `pub fn modifiers() -> String`: the modifiers a `test` and a `describe` take.
+* `pub fn assert_methods() -> String`: the methods of `assert`.
 
 ## 14. Error Handling
 

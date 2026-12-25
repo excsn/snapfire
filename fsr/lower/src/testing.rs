@@ -7,7 +7,7 @@
 //! says is worse than none.
 
 use snapfire_fsr_core::context::{listed, Access, BodyKind, ContextField};
-use snapfire_fsr_core::testing::{any_types, AnyOf, AssertMethod, MockAct, MockMethod, Modifier};
+use snapfire_fsr_core::testing::{any_types, declarations, AnyOf, Asks, AssertMethod, Declaration, Declares, MockAct, MockMethod, Modifier};
 use snapfire_fsr_ir::ast::{Entry, Expr, Lit};
 use oxc_span::{GetSpan, Span};
 use oxc_ast::ast as js;
@@ -516,7 +516,7 @@ impl<'a> Reader<'a> {
   }
 
   fn call(&mut self, call: &js::CallExpression, block: usize) -> Lowered<()> {
-    let refused = || self.parsed.residue(call.span, "a call other than `describe`, `test`, `it` or a hook at the top of a file or a `describe`");
+    let refused = || self.parsed.residue(call.span, format!("a call other than {} at the top of a file or a `describe`", declarations("or")));
     let callee = &call.callee;
     let (path, rows) = match callee {
       js::Expression::CallExpression(inner) => match callee_path(inner) {
@@ -534,19 +534,20 @@ impl<'a> Reader<'a> {
     };
     let base = path[0].as_str();
     let modifiers: Vec<&str> = path[1..].iter().map(String::as_str).filter(|m| *m != "each").collect();
-    match base {
-      "beforeAll" | "afterAll" | "beforeEach" | "afterEach" if path.len() == 1 => self.hook(base, call, block),
-      "test" | "it" | "xit" | "xtest" | "fit" => self.test(base, &modifiers, rows, call, block),
-      "describe" | "xdescribe" | "fdescribe" => self.describe(base, &modifiers, rows, call, block),
-      _ => Err(refused()),
+    let Some(declaration) = Declaration::from_name(base) else { return Err(refused()) };
+    match declaration.declares() {
+      Declares::Hook { before, all } if path.len() == 1 => self.hook(before, all, call, block),
+      Declares::Hook { .. } => Err(refused()),
+      Declares::Test => self.test(declaration, &modifiers, rows, call, block),
+      Declares::Group => self.describe(declaration, &modifiers, rows, call, block),
     }
   }
 
-  fn asked(&self, base: &str, modifiers: &[&str], todo: bool, span: Span) -> Lowered<Asked> {
-    let mut asked = match base {
-      "xit" | "xtest" | "xdescribe" => Asked::Skip,
-      "fit" | "fdescribe" => Asked::Only,
-      _ => Asked::Run,
+  fn asked(&self, declaration: Declaration, modifiers: &[&str], todo: bool, span: Span) -> Lowered<Asked> {
+    let mut asked = match declaration.asks() {
+      Asks::Skip => Asked::Skip,
+      Asks::Only => Asked::Only,
+      Asks::Run => Asked::Run,
     };
     for modifier in modifiers {
       asked = match Modifier::from_name(modifier) {
@@ -613,8 +614,8 @@ impl<'a> Reader<'a> {
     Ok(Each { table, params })
   }
 
-  fn test(&mut self, base: &str, modifiers: &[&str], rows: Option<Rows<'_>>, call: &js::CallExpression, block: usize) -> Lowered<()> {
-    let asked = self.asked(base, modifiers, true, call.span)?;
+  fn test(&mut self, declaration: Declaration, modifiers: &[&str], rows: Option<Rows<'_>>, call: &js::CallExpression, block: usize) -> Lowered<()> {
+    let asked = self.asked(declaration, modifiers, true, call.span)?;
     let name = self.name(call.arguments.first(), call.span)?;
     let line = self.line(call.span);
     if asked == Asked::Todo || call.arguments.get(1).is_none() {
@@ -638,8 +639,8 @@ impl<'a> Reader<'a> {
     Ok(())
   }
 
-  fn describe(&mut self, base: &str, modifiers: &[&str], rows: Option<Rows<'_>>, call: &js::CallExpression, block: usize) -> Lowered<()> {
-    let asked = self.asked(base, modifiers, false, call.span)?;
+  fn describe(&mut self, declaration: Declaration, modifiers: &[&str], rows: Option<Rows<'_>>, call: &js::CallExpression, block: usize) -> Lowered<()> {
+    let asked = self.asked(declaration, modifiers, false, call.span)?;
     let name = self.name(call.arguments.first(), call.span)?;
     let arrow = self.arrow(call.arguments.get(1), call.span)?;
     if arrow.r#async {
@@ -668,17 +669,17 @@ impl<'a> Reader<'a> {
     result
   }
 
-  fn hook(&mut self, kind: &str, call: &js::CallExpression, block: usize) -> Lowered<()> {
+  fn hook(&mut self, before: bool, all: bool, call: &js::CallExpression, block: usize) -> Lowered<()> {
     let arrow = self.arrow(call.arguments.first(), call.span)?;
     if !crate::params_of(&arrow.params).is_empty() {
       return Err(self.parsed.residue(arrow.span, "a hook takes no arguments: it is async and awaits what it runs"));
     }
     let steps = self.body(arrow)?;
-    let hooks = match kind {
-      "beforeAll" => &mut self.blocks[block].before_all,
-      "afterAll" => &mut self.blocks[block].after_all,
-      "beforeEach" => &mut self.blocks[block].before_each,
-      _ => &mut self.blocks[block].after_each,
+    let hooks = match (before, all) {
+      (true, true) => &mut self.blocks[block].before_all,
+      (false, true) => &mut self.blocks[block].after_all,
+      (true, false) => &mut self.blocks[block].before_each,
+      (false, false) => &mut self.blocks[block].after_each,
     };
     hooks.extend(steps);
     Ok(())
