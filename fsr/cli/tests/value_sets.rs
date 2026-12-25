@@ -38,3 +38,20 @@ fn a_script_timing_is_the_same_three_values_everywhere() {
   assert_eq!(union_after(&read("client/src/script.ts"), "export type ScriptTiming = "), listed);
   assert_eq!(union_after(&read("cli/src/generated.rs"), "export function scriptTag(src: string, when?: "), listed);
 }
+
+/// DEFECTS 1.384.
+#[test]
+fn a_specs_mock_is_the_one_the_table_writes_and_its_ctx_sends_every_field() {
+  use snapfire_fsr_core::testing::{mock_fields, mock_interface, Dialect, MockField};
+  let fsr = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+  let stale = snapfire_fsr_test_internal::stale_lists(&fsr, &[("client/src/testing.ts", "spec-mock", format!("\n{}// ", mock_interface(Dialect::Spec)))]);
+  assert!(stale.is_empty(), "written from the table with FSR_WRITE_REFERENCE=1: {stale:?}");
+  let testing = read("client/src/testing.ts");
+  for field in mock_fields(Dialect::Spec) {
+    assert!(testing.contains(&format!("mock.{}", field.name())), "`ctx` reads no `mock.{}`", field.name());
+  }
+  for field in MockField::ALL.iter().filter(|field| field.ty(Dialect::Spec).is_none()) {
+    assert!(!testing.contains(&format!("mock.{}", field.name())), "`ctx` reads `mock.{}`, which a spec's mock does not have", field.name());
+  }
+}
+

@@ -770,6 +770,7 @@ struct MockCtx {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct CtxSpec {
   #[serde(default)]
   session: serde_json::Value,

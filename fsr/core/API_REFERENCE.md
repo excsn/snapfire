@@ -1089,6 +1089,10 @@ The lists a sentence writes, which the documents carry between marks and a refus
 * `pub fn assert_methods() -> String`: the methods of `assert`.
 * `pub fn expect_helpers() -> String` and `pub fn negated_helpers() -> String`: the helpers of `expect` and the ones `expect.not` has.
 * `pub fn trace_fields() -> String`: the fields of `c.trace`.
+* `pub enum MockField`: a field of what a test's `ctx({ ... })` takes: `session`, `host`, `path`, `locale`, `origin`, `config`, `services`, `native`, `input`, `request`, `params`, `query`, `identity` and `locales`. It has `ALL`, `name` and `from_name` as the other tables do.
+* `pub enum Dialect { Body, Spec }`: the two kinds of test.
+* `MockField::ty(self, dialect: Dialect) -> Option<String>`: the field's TypeScript type in that kind of test, `None` when it has no such field. `MockField::doc(self, dialect: Dialect) -> &'static str` is its comment.
+* `pub fn mock_interface(dialect: Dialect) -> String`: `export interface Mock` as that kind of test declares it. `pub fn mock_fields(dialect: Dialect) -> Vec<MockField>` lists its fields.
 
 ## 14. Module Specifiers
 

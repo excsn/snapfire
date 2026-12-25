@@ -213,6 +213,20 @@ fn an_action_reads_the_page_it_was_called_from_in_a_body_test_and_in_a_spec() {
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+/// DEFECTS 1.384.
+#[test]
+fn a_specs_ctx_gives_an_action_the_host_it_names() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("routes/actions.ts", "import { action, fail } from \"@snapfire/fsr/host\";\n\nexport const where = action(async ({ host }) => {\n  fail(\"invalid\", `served on ${host}`);\n});\n"),
+    ("../config/fsr.common.toml", "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"runner-test-key\"\nttl = \"1h\"\n"),
+    ("tests/host.spec.ts", "import { ctx, expect, load, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"the host is the one the ctx names\", async () => {\n  await load(\"/\", { ctx: ctx({ host: \"shop.example\" }) });\n  const called = await fetch(\"/_sf/action/$root.where\", { method: \"POST\", headers: { \"content-type\": \"application/json\" }, body: \"null\" });\n  expect(await called.text()).toContain(\"served on shop.example\");\n});\n"),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 /// DEFECTS 1.363.
 #[test]
 fn an_action_run_by_a_spec_reads_the_origin_the_configuration_names() {

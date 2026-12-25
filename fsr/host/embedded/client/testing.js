@@ -33,6 +33,7 @@ export function ctx(mock = {}) {
         identity: mock.identity ?? null,
         locale: mock.locale ?? null,
         path: mock.path ?? null,
+        host: mock.host ?? null,
         methods,
         natives
     };

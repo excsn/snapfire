@@ -1650,7 +1650,7 @@ The clipboard of a terminal program. Terminal only.
 ### ctx
 
 * `ctx(mock?: Mock): TestCtx`: the request an action runs under when a rendered page calls it or a route loads.
-* `interface Mock<Input = unknown> { session?: Record<string, unknown>; services?: Record<string, Record<string, Method>>; native?: Record<string, Record<string, Method>>; input?: Input; params?: Record<string, string>; query?: Record<string, string>; identity?: { subject: string; claims?: Record<string, unknown> }; locale?: string; path?: string }`
+* `interface Mock<Input = unknown> { session?: Record<string, unknown>; host?: string; path?: string; locale?: string; services?: Record<string, Record<string, Method>>; native?: Record<string, Record<string, Method>>; input?: Input; params?: Record<string, string>; query?: Record<string, string>; identity?: { subject: string; claims?: Record<string, unknown> } }`: what `ctx` takes. The declaration is written from the table a body test's `Mock` is written from. A spec has no `origin`, `config`, `locales` or `request`: it reads the first three from the configuration beside the application and sends real requests.
 * `interface TestCtx { readonly id: number; readonly locale: string; readonly session: Record<string, unknown>; readonly trace: { calls: ServiceCall[] } }`
 * `interface ServiceCall { service: string; method: string; args: Record<string, unknown> }`
 * A service method is a mock function or a function of its arguments that answers synchronously.

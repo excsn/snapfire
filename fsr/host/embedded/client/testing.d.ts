@@ -12,8 +12,15 @@ export type { BoundQueries, ByRoleOptions, Matcher, MatcherOptions, Screen, Sele
 export { createEvent, fireEvent, userEvent } from "./events.js";
 export type { EventInit, FireEvent, UserEvent, UserOptions } from "./events.js";
 type Method = (args: never) => unknown;
+// <!-- fsr:spec-mock -->
 export interface Mock<Input = unknown> {
     session?: Record<string, unknown>;
+    /** `ctx.host`; null when absent. */
+    host?: string;
+    /** The path the request matched, which a layout or a slot reads to build a link that keeps the page beside it. */
+    path?: string;
+    /** The request's locale, as the configuration spells it; the host's default when absent. */
+    locale?: string;
     services?: Record<string, Record<string, Method>>;
     /** The application's own Rust as `ctx.native` sees it. A spec cannot link the crate, so each module is answered by a function here. */
     native?: Record<string, Record<string, Method>>;
@@ -24,11 +31,8 @@ export interface Mock<Input = unknown> {
         subject: string;
         claims?: Record<string, unknown>;
     };
-    /** The request's locale, as the configuration spells it; the host's default when absent. */
-    locale?: string;
-    /** The path the request matched, which a layout or a slot reads to build a link that keeps the page beside it. */
-    path?: string;
 }
+// <!-- /fsr:spec-mock -->
 export interface ServiceCall {
     service: string;
     method: string;

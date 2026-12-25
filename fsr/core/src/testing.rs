@@ -381,3 +381,103 @@ pub fn modified_type() -> String {
   let names: Vec<String> = Modifier::ALL.iter().map(|modifier| format!("\"{}\"", modifier.name())).collect();
   format!("type Modified<F, R, T = {{}}> = F & T & {{ each: R }} & {{ [M in {}]: Modified<F, R, T> }};\n", names.join(" | "))
 }
+
+named! {
+  /// A field of what a test's `ctx({ ... })` takes, in the order the declaration lists them.
+  MockField {
+    Session = "session",
+    Host = "host",
+    Path = "path",
+    Locale = "locale",
+    Origin = "origin",
+    Config = "config",
+    Services = "services",
+    Native = "native",
+    Input = "input",
+    Request = "request",
+    Params = "params",
+    Query = "query",
+    Identity = "identity",
+    Locales = "locales",
+  }
+}
+
+/// The two kinds of test. A body test is lowered and runs one body. A spec runs as JavaScript against the built application.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dialect {
+  Body,
+  Spec,
+}
+
+impl Dialect {
+  /// What `Input` is when a test names none.
+  fn input_default(self) -> &'static str {
+    match self {
+      Dialect::Body => "void",
+      Dialect::Spec => "unknown",
+    }
+  }
+}
+
+impl MockField {
+  /// The TypeScript type the field has in `dialect`. `None` when that kind of test has no such field. A spec reads its origin, its public configuration and its locales from the configuration beside the application and sends real requests. A body test links no native module.
+  pub fn ty(self, dialect: Dialect) -> Option<String> {
+    let both = |ty: &str| Some(ty.to_owned());
+    let of = |body: Option<&str>, spec: Option<&str>| match dialect {
+      Dialect::Body => body.map(str::to_owned),
+      Dialect::Spec => spec.map(str::to_owned),
+    };
+    match self {
+      MockField::Session => of(Some("Partial<Session>"), Some("Record<string, unknown>")),
+      MockField::Host | MockField::Path | MockField::Locale => both("string"),
+      MockField::Origin => of(Some("string"), None),
+      MockField::Config => of(Some("Partial<Config>"), None),
+      MockField::Services => of(Some("Mocked<Services>"), Some("Record<string, Record<string, Method>>")),
+      MockField::Native => of(None, Some("Record<string, Record<string, Method>>")),
+      MockField::Input => both("Input"),
+      MockField::Request => match dialect {
+        Dialect::Body => Some(crate::context::mock_request_type()),
+        Dialect::Spec => None,
+      },
+      MockField::Params | MockField::Query => both("Record<string, string>"),
+      MockField::Identity => both("{ subject: string; claims?: Record<string, unknown> }"),
+      MockField::Locales => of(Some("string[]"), None),
+    }
+  }
+
+  /// The comment the field's declaration carries in `dialect`, empty for none.
+  pub fn doc(self, dialect: Dialect) -> &'static str {
+    match (self, dialect) {
+      (MockField::Path, Dialect::Body) => "`ctx.path`; empty when absent.",
+      (MockField::Path, Dialect::Spec) => "The path the request matched, which a layout or a slot reads to build a link that keeps the page beside it.",
+      (MockField::Locale, Dialect::Body) => "`ctx.locale`; `en` when absent.",
+      (MockField::Locale, Dialect::Spec) => "The request's locale, as the configuration spells it; the host's default when absent.",
+      (MockField::Origin, _) => "`ctx.origin`; null when absent.",
+      (MockField::Native, _) => "The application's own Rust as `ctx.native` sees it. A spec cannot link the crate, so each module is answered by a function here.",
+      (MockField::Request, _) => "The line a middleware reads as `request`. A field left out reads as it does for a request with no query, no site and no listed header.",
+      (MockField::Locales, _) => "`ctx.locales`; the one locale the test runs under when absent.",
+      (MockField::Host, Dialect::Spec) => "`ctx.host`; null when absent.",
+      _ => "",
+    }
+  }
+}
+
+/// `export interface Mock` as `dialect` declares it: each field that kind of test has, every one optional.
+pub fn mock_interface(dialect: Dialect) -> String {
+  let mut out = format!("export interface Mock<Input = {}> {{\n", dialect.input_default());
+  for field in MockField::ALL {
+    let Some(ty) = field.ty(dialect) else { continue };
+    if !field.doc(dialect).is_empty() {
+      out.push_str(&format!("  /** {} */\n", field.doc(dialect)));
+    }
+    out.push_str(&format!("  {}?: {ty};\n", field.name()));
+  }
+  out.push_str("}\n");
+  out
+}
+
+/// The fields of a mock that `dialect` has, in order.
+pub fn mock_fields(dialect: Dialect) -> Vec<MockField> {
+  MockField::ALL.iter().copied().filter(|field| field.ty(dialect).is_some()).collect()
+}
+
