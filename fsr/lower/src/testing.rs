@@ -191,8 +191,9 @@ pub enum Subject {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Assertion {
-  Ok(Expr),
-  Equal(Expr, Expr),
+  /// `message` is the assertion's last argument, which leads the report when it fails.
+  Ok { value: Expr, message: Option<Expr> },
+  Equal { actual: Expr, expected: Expr, message: Option<Expr> },
   /// The run must fail, with this kind when one is named.
   Rejects { target: Target, ctx: String, input: Option<Expr>, kind: Option<String> },
   /// `message` is `expect`'s second argument, which leads the report when the expectation fails.
@@ -1228,6 +1229,11 @@ let m = m_expr.as_member_expression().expect("matched as a member");
     Ok(Expr::Object(fields))
   }
 
+  /// The message an assertion takes as argument `at`, read as the value it is.
+  fn message(&mut self, call: &js::CallExpression, at: usize) -> Lowered<Option<Expr>> {
+    call.arguments.get(at).map(|a| self.lowerer.expr(crate::syntax::arg_expr(a))).transpose()
+  }
+
   fn assertion(&mut self, call: &js::CallExpression) -> Lowered<Assertion> {
     let callee = &call.callee;
     let Some(member) = (callee).as_member_expression() else {
@@ -1245,8 +1251,8 @@ let m = m_expr.as_member_expression().expect("matched as a member");
       this.lowerer.expr(crate::syntax::arg_expr(a))
     };
     match method.name.as_str() {
-      "ok" => Ok(Assertion::Ok(arg(self, 0)?)),
-      "equal" => Ok(Assertion::Equal(arg(self, 0)?, arg(self, 1)?)),
+      "ok" => Ok(Assertion::Ok { value: arg(self, 0)?, message: self.message(call, 1)? }),
+      "equal" => Ok(Assertion::Equal { actual: arg(self, 0)?, expected: arg(self, 1)?, message: self.message(call, 2)? }),
       "rejects" | "throws" => {
         let Some(first) = call.arguments.first() else {
           return Err(self.lowerer.residue(call.span, "`assert.rejects` takes a run"));
@@ -1447,8 +1453,8 @@ test("an empty cart cannot check out", async () => {
     assert_eq!(mock.session.len(), 1);
     assert!(matches!(&mock.services[0], (s, m, Expr::Lambda { params, .. }) if s == "shopping" && m == "listProducts" && params.is_empty()));
     assert_eq!(first.steps[1].1, Step::Run { binding: Some(Binding::Fields(vec![("lines".to_owned(), "lines".to_owned())])), target: Target { kind: BodyKind::Loader, file: "routes/cart/page.loader.ts".to_owned(), export: "load".to_owned() }, ctx: "c".to_owned(), input: None });
-    assert!(matches!(&first.steps[2].1, Step::Assert(Assertion::Equal(Expr::Var(v), Expr::Array(_))) if v == "lines"));
-    assert!(matches!(&first.steps[3].1, Step::Assert(Assertion::Ok(_))));
+    assert!(matches!(&first.steps[2].1, Step::Assert(Assertion::Equal { actual: Expr::Var(v), expected: Expr::Array(_), message: None }) if v == "lines"));
+    assert!(matches!(&first.steps[3].1, Step::Assert(Assertion::Ok { message: None, .. })));
     let second = &file.tests[1];
     let Step::Mock { mock, .. } = &second.steps[0].1 else { panic!() };
     assert!(matches!(mock.held.as_slice(), [(name, Expr::Object(_))] if name == "input"));

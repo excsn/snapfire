@@ -49,6 +49,23 @@ fn a_body_test_calls_a_meta_that_takes_no_parameter() {
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+/// DEFECTS 1.340.
+#[test]
+fn a_failed_assert_ok_and_assert_equal_lead_their_report_with_the_message() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("routes/page.loader.ts", "export async function load() {\n  return { open: 2 };\n}\n"),
+    ("tests/page.test.ts", "import { load } from \"@routes/page.loader\";\nimport { assert, ctx, test } from \"@snapfire/fsr/testing\";\n\ntest(\"ok says why\", async () => {\n  const data = await load(ctx({}));\n  assert.ok(data.open === 3, \"three are open\");\n});\n\ntest(\"equal says why\", async () => {\n  const data = await load(ctx({}));\n  assert.equal(data.open, 3, \"the count of open ones\");\n});\n\ntest(\"a passing one says nothing\", async () => {\n  const data = await load(ctx({}));\n  assert.ok(data.open === 2, \"two are open\");\n  assert.equal(data.open, 2, \"the count\");\n});\n"),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 2), "{summary}");
+  let report = summary.lines.join("\n");
+  assert!(report.contains("three are open\n    assert.ok: false"), "{report}");
+  assert!(report.contains("the count of open ones\n    assert.equal\n"), "{report}");
+  assert!(!report.contains("two are open"), "{report}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 /// DEFECTS 1.339.
 #[test]
 fn a_body_test_calls_a_loader_that_takes_no_parameter() {

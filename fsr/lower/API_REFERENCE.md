@@ -1324,8 +1324,8 @@ A described `.svelte` module lowers to a `Component` with `owner` `Owner::Svelte
 
 ### Assertion
 
-* `pub enum Assertion { Ok(Expr), Equal(Expr, Expr), Rejects { target: Target, ctx: String, input: Option<Expr>, kind: Option<String> }, Expect { subject: Subject, not: bool, matcher: Matcher, message: Option<String> } }`
-* `Ok`, `Equal` and `Rejects` are `assert.ok`, `assert.equal` and `assert.rejects`.
+* `pub enum Assertion { Ok { value: Expr, message: Option<Expr> }, Equal { actual: Expr, expected: Expr, message: Option<Expr> }, Rejects { target: Target, ctx: String, input: Option<Expr>, kind: Option<String> }, Expect { subject: Subject, not: bool, matcher: Matcher, message: Option<String> } }`
+* `Ok`, `Equal` and `Rejects` are `assert.ok`, `assert.equal` and `assert.rejects`. The `message` of `Ok` and `Equal` is the call's last argument, any value, which leads the report when the assertion fails.
 * `assert.match(actual, pattern, message?)` lowers to an `Expect` with `Matcher::Match`.
 * `Expect` is `expect(subject, message?)` with `.not` and a matcher. The message is a string literal.
 

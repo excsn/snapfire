@@ -1003,18 +1003,18 @@ async fn perform(run: &mut Run<'_>, targets: &mut Targets, step: &Step) -> Resul
 
 async fn check(run: &mut Run<'_>, targets: &mut Targets, assertion: &Assertion) -> Result<(), String> {
   match assertion {
-    Assertion::Ok(expr) => {
-      let value = run.value(expr).await?;
+    Assertion::Ok { value, message } => {
+      let value = run.value(value).await?;
       if !truthy(&value) {
-        return Err(format!("assert.ok: {}", show(&value)));
+        return Err(format!("{}assert.ok: {}", lead(run, message.as_ref()).await?, show(&value)));
       }
       Ok(())
     }
-    Assertion::Equal(left, right) => {
-      let actual = run.value(left).await?;
-      let expected = run.value(right).await?;
+    Assertion::Equal { actual, expected, message } => {
+      let actual = run.value(actual).await?;
+      let expected = run.value(expected).await?;
       if !same(&actual, &expected) {
-        return Err(format!("assert.equal\n    actual:   {}\n    expected: {}", show(&actual), show(&expected)));
+        return Err(format!("{}assert.equal\n    actual:   {}\n    expected: {}", lead(run, message.as_ref()).await?, show(&actual), show(&expected)));
       }
       Ok(())
     }
@@ -1033,6 +1033,17 @@ async fn check(run: &mut Run<'_>, targets: &mut Targets, assertion: &Assertion) 
       }
     }
     Assertion::Expect { subject, not, matcher, message } => expect(run, targets, subject, *not, matcher, message.as_deref()).await,
+  }
+}
+
+/// What a failed assertion's report starts with: its message on a line of its own, nothing when it has none.
+async fn lead(run: &mut Run<'_>, message: Option<&Expr>) -> Result<String, String> {
+  match message {
+    None => Ok(String::new()),
+    Some(expr) => {
+      let value = run.value(expr).await?;
+      Ok(format!("{}\n    ", text(&value).unwrap_or_else(|| show(&value))))
+    }
   }
 }
 
