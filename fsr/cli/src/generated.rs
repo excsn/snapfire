@@ -346,7 +346,7 @@ interface Upload {
 }
 "#;
 
-/// What a body test declares its tests, hooks, mock functions and expectations with.
+/// The function shapes a body test's `test` and `describe` are typed from.
 pub(crate) const TESTING_DECLARATIONS: &str = r#"/** A test's or a hook's body. */
 export type Body = () => Promise<void> | void;
 
@@ -357,8 +357,6 @@ type Rows = {
   (strings: TemplateStringsArray, ...values: unknown[]): (name: string, body: (row: any) => Promise<void> | void) => void;
 };
 
-export type TestApi = Named & { only: Named & { each: Rows }; skip: Named & { each: Rows }; todo(name: string): void; each: Rows; concurrent: Named };
-
 type Group = (name: string, body: () => void) => void;
 
 type GroupRows = {
@@ -366,16 +364,22 @@ type GroupRows = {
   (strings: TemplateStringsArray, ...values: unknown[]): (name: string, body: (row: any) => void) => void;
 };
 
-export type DescribeApi = Group & { only: Group & { each: GroupRows }; skip: Group & { each: GroupRows }; each: GroupRows };
+"#;
+
+/// A body test's `test`, `describe` and hooks and the head of its mock function, whose methods the table of them writes.
+const TESTING_DECLARED: &str = r#"
+export type TestApi = Modified<Named, Rows, { todo(name: string): void }>;
+
+export type DescribeApi = Modified<Group, GroupRows>;
 
 export const test: TestApi = lowered as unknown as TestApi;
 export const it: TestApi = test;
-export const xit: Named = test;
-export const xtest: Named = test;
-export const fit: Named = test;
+export const xit: TestApi = test;
+export const xtest: TestApi = test;
+export const fit: TestApi = test;
 export const describe: DescribeApi = lowered as unknown as DescribeApi;
-export const xdescribe: Group = describe;
-export const fdescribe: Group = describe;
+export const xdescribe: DescribeApi = describe;
+export const fdescribe: DescribeApi = describe;
 
 export function beforeAll(body: Body): void {
   void body;
@@ -400,17 +404,10 @@ export function afterEach(body: Body): void {
 /** A function that records its calls and answers what it is told, for a ctx's services to name. */
 export interface MockFunction<A extends unknown[] = any[], R = any> {
   (...args: A): R;
-  mockReturnValue(value: unknown): this;
-  mockReturnValueOnce(value: unknown): this;
-  mockResolvedValue(value: unknown): this;
-  mockResolvedValueOnce(value: unknown): this;
-  mockRejectedValue(error: unknown): this;
-  mockRejectedValueOnce(error: unknown): this;
-  mockImplementation(impl: (...args: A) => R): this;
-  mockImplementationOnce(impl: (...args: A) => R): this;
-  mockClear(): this;
-  mockReset(): this;
-}
+"#;
+
+/// The rest of a body test's module: `fn`, `vi` and `expect`.
+const TESTING_MOCKED: &str = r#"}
 
 export function fn<A extends unknown[] = any[], R = any>(impl?: (...args: A) => R): MockFunction<A, R> {
   void impl;
@@ -508,6 +505,10 @@ pub(crate) fn testing_module() -> String {
   out.push_str("const lowered = (): never => {\n  throw new Error(\"a test file is lowered by `fsr test`, never run as JavaScript\");\n};\n\n");
   out.push_str("export function ctx<Input = void, P extends keyof Routes = keyof Routes>(mock: Mock<Input>): TestCtx<Input, P> {\n  void mock;\n  return lowered();\n}\n\n");
   out.push_str(TESTING_DECLARATIONS);
+  out.push_str(&snapfire_fsr_core::testing::modified_type());
+  out.push_str(TESTING_DECLARED);
+  out.push_str(&snapfire_fsr_core::testing::mock_function_members());
+  out.push_str(TESTING_MOCKED);
   out.push_str("export const assert = {\n  ok(value: unknown, message?: string): void {\n    void value;\n    void message;\n    lowered();\n  },\n  equal(actual: unknown, expected: unknown, message?: string): void {\n    void actual;\n    void expected;\n    void message;\n    lowered();\n  },\n  match(actual: unknown, pattern: string | RegExp, message?: string): void {\n    void actual;\n    void pattern;\n    void message;\n    lowered();\n  },\n  rejects(run: Promise<unknown> | (() => Promise<unknown>), kind?: string): Promise<void> {\n    void run;\n    void kind;\n    return lowered();\n  },\n  throws(run: Promise<unknown> | (() => Promise<unknown>), kind?: string): Promise<void> {\n    void run;\n    void kind;\n    return lowered();\n  },\n};\n");
   out
 }

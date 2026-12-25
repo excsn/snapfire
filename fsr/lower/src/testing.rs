@@ -7,6 +7,7 @@
 //! says is worse than none.
 
 use snapfire_fsr_core::context::{Access, BodyKind, ContextField};
+use snapfire_fsr_core::testing::{MockAct, MockMethod, Modifier};
 use snapfire_fsr_ir::ast::{Entry, Expr, Lit};
 use oxc_span::{GetSpan, Span};
 use oxc_ast::ast as js;
@@ -497,12 +498,12 @@ impl<'a> Reader<'a> {
       _ => Asked::Run,
     };
     for modifier in modifiers {
-      asked = match *modifier {
-        "skip" => Asked::Skip,
-        "only" => Asked::Only,
-        "todo" if todo => Asked::Todo,
-        "concurrent" | "sequential" => asked,
-        other => return Err(self.parsed.residue(span, format!("`.{other}`, which a body test does not take"))),
+      asked = match Modifier::from_name(modifier) {
+        Some(Modifier::Skip) => Asked::Skip,
+        Some(Modifier::Only) => Asked::Only,
+        Some(Modifier::Concurrent | Modifier::Sequential) => asked,
+        None if *modifier == "todo" && todo => Asked::Todo,
+        None => return Err(self.parsed.residue(span, format!("`.{modifier}`, which a body test does not take"))),
       };
     }
     Ok(asked)
@@ -736,18 +737,16 @@ fn mock_fn(lowerer: &mut Lowerer<'_>, call: &js::CallExpression) -> Lowered<Opti
         let a = call.arguments.first().ok_or_else(|| lowerer.residue(call.span, format!("`{method}` takes a value")))?;
         lowerer.expr(crate::syntax::arg_expr(a))
       };
-      let answer = match method {
-        "mockReturnValue" | "mockResolvedValue" => (Answer::Returns(arg(lowerer)?), false),
-        "mockReturnValueOnce" | "mockResolvedValueOnce" => (Answer::Returns(arg(lowerer)?), true),
-        "mockRejectedValue" => (Answer::Fails(arg(lowerer)?), false),
-        "mockRejectedValueOnce" => (Answer::Fails(arg(lowerer)?), true),
-        "mockImplementation" | "mockImplementationOnce" => {
+      let answer = match MockMethod::from_name(method).map(MockMethod::act) {
+        Some(MockAct::Returns { once }) => (Answer::Returns(arg(lowerer)?), once),
+        Some(MockAct::Fails { once }) => (Answer::Fails(arg(lowerer)?), once),
+        Some(MockAct::Calls { once }) => {
           let Some(js::Expression::ArrowFunctionExpression(arrow)) = call.arguments.first().map(|a| crate::syntax::arg_expr(a)) else {
             return Err(lowerer.residue(call.span, "a mock function's implementation is an arrow function"));
           };
-          (Answer::Calls(lowerer.lambda(arrow)?), method == "mockImplementationOnce")
+          (Answer::Calls(lowerer.lambda(arrow)?), once)
         }
-        other => return Err(lowerer.residue(call.span, format!("`{other}` chained on a mock function, which takes only its answers there"))),
+        Some(MockAct::Clears { .. }) | None => return Err(lowerer.residue(call.span, format!("`{method}` chained on a mock function, which takes only its answers there"))),
       };
       chained.push(answer);
       return Ok(Some((first, chained)));
@@ -1008,20 +1007,19 @@ impl<'a> TestLowerer<'a> {
       let a = call.arguments.first().ok_or_else(|| this.lowerer.residue(call.span, format!("`{method}` takes a value")))?;
       this.expected(crate::syntax::arg_expr(a))
     };
-    let (answer, once) = match method.as_str() {
-      "mockReturnValue" | "mockResolvedValue" => (Answer::Returns(arg(self)?), false),
-      "mockReturnValueOnce" | "mockResolvedValueOnce" => (Answer::Returns(arg(self)?), true),
-      "mockRejectedValue" => (Answer::Fails(arg(self)?), false),
-      "mockRejectedValueOnce" => (Answer::Fails(arg(self)?), true),
-      "mockImplementation" | "mockImplementationOnce" => {
+    let Some(act) = MockMethod::from_name(method).map(MockMethod::act) else {
+      return Err(self.lowerer.residue(call.span, format!("`{method}`, which a body test's mock function does not take")));
+    };
+    let (answer, once) = match act {
+      MockAct::Returns { once } => (Answer::Returns(arg(self)?), once),
+      MockAct::Fails { once } => (Answer::Fails(arg(self)?), once),
+      MockAct::Calls { once } => {
         let Some(js::Expression::ArrowFunctionExpression(arrow)) = call.arguments.first().map(|a| crate::syntax::arg_expr(a)) else {
           return Err(self.lowerer.residue(call.span, "a mock function's implementation is an arrow function"));
         };
-        (Answer::Calls(self.lowerer.lambda(arrow)?), method == "mockImplementationOnce")
+        (Answer::Calls(self.lowerer.lambda(arrow)?), once)
       }
-      "mockClear" => return Ok(Some(Step::Clear { name: owner.clone(), reset: false })),
-      "mockReset" | "mockRestore" => return Ok(Some(Step::Clear { name: owner.clone(), reset: true })),
-      other => return Err(self.lowerer.residue(call.span, format!("`{other}`, which a body test's mock function does not take"))),
+      MockAct::Clears { reset } => return Ok(Some(Step::Clear { name: owner.clone(), reset })),
     };
     Ok(Some(Step::Answer { name: owner.clone(), answer, once }))
   }

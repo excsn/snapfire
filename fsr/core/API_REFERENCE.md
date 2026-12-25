@@ -89,7 +89,12 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`Extra`](#extra)
   * [`Exports`](#exports)
   * [`HANDLER_METHODS`](#handler_methods)
-* [13. Error Handling](#13-error-handling)
+* [13. The Names of a Body Test](#13-the-names-of-a-body-test)
+  * [`Modifier`](#modifier)
+  * [`MockMethod`](#mockmethod)
+  * [`MockAct`](#mockact)
+  * [`modified_type` and `mock_function_members`](#modified_type-and-mock_function_members)
+* [14. Error Handling](#14-error-handling)
   * [`FailureKind`](#failurekind)
   * [`Fail`](#fail)
   * [`ServiceError`](#serviceerror)
@@ -906,7 +911,43 @@ The exports of a file that are bodies of one kind. `Debug`, `Clone`, `Copy`, `Pa
 
 * `pub const HANDLER_METHODS: [&str; 5]`: `GET`, `POST`, `PUT`, `PATCH` and `DELETE`, the methods a `route` file exports a handler for.
 
-## 13. Error Handling
+## 13. The Names of a Body Test
+
+The names a body test writes, each in one table, in `snapfire_fsr_core::testing`. `fsr test` reads what it takes from the rows and the generated testing module declares it from the same rows. Each enum is `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq` and `Hash` and has `ALL`, `name` and `from_name`.
+
+### `Modifier`
+
+What a `test` and a `describe` take between their name and the call, in any order, as `test.concurrent.skip(...)` writes two.
+
+* `pub enum Modifier { Skip, Only, Concurrent, Sequential }`
+* `pub const ALL: &'static [Modifier]`
+* `pub fn name(self) -> &'static str`
+* `pub fn from_name(name: &str) -> Option<Modifier>`
+* `each` and a test's `todo` are not rows. The test lowerer reads them apart.
+
+### `MockMethod`
+
+A method of a mock function.
+
+* `pub enum MockMethod { ReturnValue, ReturnValueOnce, ResolvedValue, ResolvedValueOnce, RejectedValue, RejectedValueOnce, Implementation, ImplementationOnce, Clear, Reset, Restore }`
+* `pub const ALL: &'static [MockMethod]`
+* `pub fn name(self) -> &'static str`: the method as a test writes it, `mockReturnValue` for `ReturnValue`.
+* `pub fn from_name(name: &str) -> Option<MockMethod>`
+* `pub fn act(self) -> MockAct`
+
+### `MockAct`
+
+What a method of a mock function does to it. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`.
+
+* `pub enum MockAct { Returns { once: bool }, Fails { once: bool }, Calls { once: bool }, Clears { reset: bool } }`
+* `once` is true for a method that answers the next call alone. `reset` is true for `mockReset` and `mockRestore`, which forget the function's answers with its calls.
+
+### `modified_type` and `mock_function_members`
+
+* `pub fn modified_type() -> String`: the `Modified` type of the testing module, which gives a `test` or a `describe` every modifier.
+* `pub fn mock_function_members() -> String`: the methods of the `MockFunction` interface, one line each.
+
+## 14. Error Handling
 
 Everything outside `ext`, `json`, `lock`, `Dynamic` and `ModuleId` parsing is infallible.
 
