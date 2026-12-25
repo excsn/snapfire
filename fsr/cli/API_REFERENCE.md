@@ -885,7 +885,7 @@ The locale data a build writes for the host.
 * `host.ts` declares `ActionCtx<Input>`, which has `input` and no `params` or `query`, `HandlerCtx<Input, P>`, which has `input`, and `action<Input, Out>`.
 * `ActionCtx`, `HandlerCtx` and `MiddlewareCtx` type `session` as `Session & SessionControl`, which adds `extend(seconds: number)`. `Ctx` does not.
 * `host.ts` declares `RequestLine` and `MiddlewareCtx` for `middleware.ts`. `RequestLine` has `method`, `path`, `search`, the optional `payload` and `headers`. `MiddlewareCtx` has no `params`. `MiddlewareCtx.next` runs the route.
-* `host.ts` declares `Meta`, `DataOf<typeof load>` and `MetaCtx<Data, P>`, `StoreCtx<Data, P>` and `DefaultsCtx<Data, P>` for a loader module's `meta`, `store` and `defaults`. Each is `Ctx<P>` with `data`.
+* `head.ts` declares `Meta`, what a `meta` returns, beside `HeadEl`, and `host.ts` exports both from it. `fromNextMetadata` answers a `Meta` whose `head` is always there. `host.ts` declares `DataOf<typeof load>` and `MetaCtx<Data, P>`, `StoreCtx<Data, P>` and `DefaultsCtx<Data, P>` for a loader module's `meta`, `store` and `defaults`. Each is `Ctx<P>` with `data`.
 * `host.ts` declares `Config`, one field per `[public]` key typed from its value, as the type of `ctx.config`.
 * `host.ts` declares `Theme` as the union of the named themes (`never` with none), `Scheme` as `"light" | "dark"`, `RouteTheme { name: Theme | null; forced: boolean }`, `ThemeCtx extends Ctx` with `theme: RouteTheme` and `ThemeChoice { name?: Theme | null; scheme?: Scheme | null }`.
 * A loader module's exported `meta` lowers into the source row's `meta`. Its exported `store` lowers into the row's `store`.

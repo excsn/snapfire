@@ -136,3 +136,16 @@ fn a_head_element_takes_a_number_or_a_boolean_for_an_attribute() {
   let errors = diagnostics("context-types-head", &[("routes/page.loader.ts", loader)], &checker);
   assert!(errors.is_empty(), "{errors:#?}");
 }
+
+/// DEFECTS 1.357.
+#[test]
+fn what_a_meta_returns_is_declared_once() {
+  let Some(checker) = checker("what_a_meta_returns_is_declared_once") else { return };
+  let written = format!("{}{}", generated("context-types-meta-head", "generated/head.ts"), generated("context-types-meta-host", "generated/host.ts"));
+  assert_eq!(written.matches("\n  description?: string;\n").count(), 1, "the shape of a meta's answer is written once");
+  assert!(!written.contains("MetaOf"), "{written}");
+  let probe = "import { fromNextMetadata } from \"@snapfire/fsr/head\";\nimport type { Meta } from \"@snapfire/fsr/host\";\n\nconst bare: Meta = { title: \"t\" };\nconst converted: Meta = fromNextMetadata({ title: \"t\" });\n\nexport const described = (): Meta => ({ ...bare, head: [...fromNextMetadata({ description: \"d\" }).head] });\n\nexport const lost = converted.head.length;\n";
+  let errors = diagnostics("context-types-meta-typed", &[("src/probe.ts", probe)], &checker);
+  assert_eq!(errors.len(), 1, "{errors:#?}");
+  assert!(errors[0].contains("src/probe.ts(9,") && errors[0].contains("'converted.head' is possibly 'undefined'"), "a `Meta` may have no head and what `fromNextMetadata` answers always has one: {errors:#?}");
+}

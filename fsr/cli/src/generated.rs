@@ -89,11 +89,12 @@ export function jsonLd(json: string): HeadEl {
 }
 
 /** What a `meta` body returns. */
-export interface MetaOf {
+export interface Meta {
   title?: string;
+  /** `title` is written as given rather than through `[document] title_template`. */
   absolute?: boolean;
   description?: string;
-  head: HeadEl[];
+  head?: HeadEl[];
 }
 
 /** One image of an Open Graph or Twitter card, as Next.js accepts it: a URL or an object naming one. */
@@ -112,7 +113,7 @@ function cardRows(rows: [string, string | null | undefined][], make: (name: stri
 }
 
 /** A Next.js `Metadata` object, the value `generateMetadata` returns, as `meta` returns it: `title` (a string or `{ absolute }`, `{ default }`), `description`, `alternates` as the canonical and one alternate per language, `openGraph` and `twitter` as their properties and images, `robots` (a string or `{ index, follow }`), `authors`, `facebook` as `fb:app_id` and `fb:admins` and `other` as one `<meta name>` per value. Fields with no head element, `icons`, `manifest` and the title template among them, are left out. */
-export function fromNextMetadata(metadata: { [field: string]: any }): MetaOf {
+export function fromNextMetadata(metadata: { [field: string]: any }): Meta & { head: HeadEl[] } {
   const title = metadata.title;
   const absolute = title != null && typeof title === "object" && title.absolute != null;
   const titled = title == null ? undefined : typeof title === "string" ? title : absolute ? title.absolute : title.default;
@@ -283,9 +284,7 @@ pub(crate) fn ctx_module(routes: &[Route], session_import: Option<&str>, config:
   }
   out.push_str(&format!("export interface RequestLine {{\n{}}}\n\n", snapfire_fsr_core::context::request_line_members()));
   out.push_str(&ctx_type(BodyKind::Middleware).expect("a context type of its own"));
-  out.push_str(
-    "\nexport interface Meta {\n  title?: string;\n  /** `title` is written as given rather than through `[document] title_template`. */\n  absolute?: boolean;\n  description?: string;\n  head?: HeadEl[];\n}\n\n",
-  );
+  out.push('\n');
   for kind in [BodyKind::Meta, BodyKind::Store, BodyKind::Defaults] {
     out.push_str(&ctx_type(kind).expect("a context type of its own"));
     out.push('\n');
@@ -300,7 +299,7 @@ pub(crate) fn ctx_module(routes: &[Route], session_import: Option<&str>, config:
   out.push_str(";\n\n/** The theme the route's layouts and page set: the deepest one, unless a level above it forces its own. */\nexport interface RouteTheme {\n  name: Theme | null;\n  forced: boolean;\n}\n\n");
   out.push_str(&ctx_type(BodyKind::Theme).expect("a context type of its own"));
   out.push_str("\n/** What `theme.ts` decides for the document: no `name` is the root theme, no `scheme` leaves the attribute off. */\nexport interface ThemeChoice {\n  name?: Theme | null;\n  scheme?: Scheme | null;\n}\n");
-  out.push_str("\nexport type { HeadEl } from \"./head\";\n");
+  out.push_str("\nexport type { HeadEl, Meta } from \"./head\";\n");
   out
 }
 
