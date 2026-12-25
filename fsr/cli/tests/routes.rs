@@ -558,6 +558,29 @@ fn a_layouts_slots_directory_is_a_parallel_segment_beside_its_page() {
   std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// REQUESTS 11.133.
+#[test]
+fn an_intercept_leaves_out_the_layouts_between_its_slot_and_its_page() {
+  let dir = app(&[
+    ("routes/layout.tsx", LAYOUT),
+    ("routes/index/page.tsx", PAGE),
+    ("routes/photo/layout.tsx", "export default function Section({ children }: { children: unknown }) {\n  return <section>{children}</section>;\n}\n"),
+    ("routes/photo/[id]/page.tsx", PAGE),
+    ("routes/photo/[id]/page.modal.tsx", "export default function Modal() {\n  return <dialog>photo</dialog>;\n}\n"),
+  ]);
+  build(&dir, &Options::default()).unwrap();
+  let plan = plan_of(&dir);
+  let route = plan.routes.iter().find(|r| r.pattern == "/photo/{id}").unwrap();
+  let root = &route.plan.children[0].node;
+  assert_eq!(root.children.iter().find(|c| c.slot == "content").unwrap().node.module, "routes/photo/layout.tsx#default", "the page is wrapped by its section's layout");
+  let intercept = &plan.intercepts[0];
+  let root = &intercept.plan.children[0].node;
+  assert_eq!(root.module, "routes/layout.tsx#default");
+  assert_eq!(root.children.len(), 1);
+  assert_eq!((root.children[0].slot.as_str(), root.children[0].node.module.as_str()), ("modal", "routes/photo/[id]/page.modal.tsx#default"), "the variant sits in the slot with no section layout around it");
+  std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn a_page_slot_variant_is_an_intercept_under_the_layout_declaring_the_slot() {
   let dir = app(&[
