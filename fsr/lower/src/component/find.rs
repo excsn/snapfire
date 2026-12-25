@@ -30,8 +30,8 @@ pub(super) fn island_alias_of(parsed: &Parsed, meanings: &crate::meaning::Meanin
       };
       match prop_name(&kv.key, kv.key.is_computed()).as_deref() {
         Some("when") => match value.as_deref() {
-          Some("load" | "visible" | "idle") => when = value,
-          _ => return Err((options.span(), "an island's `when` is \"load\", \"visible\" or \"idle\", written out".to_owned())),
+          Some(timing) if crate::placements::MOUNT_TIMINGS.contains(&timing) => when = value,
+          _ => return Err((options.span(), crate::placements::MOUNT_TIMING_REFUSAL.to_owned())),
         },
         Some("mode") => match value.as_deref() {
           Some("browser") => mode = None,

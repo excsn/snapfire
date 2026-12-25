@@ -1,0 +1,40 @@
+//! The sets of values a timing takes, compared across every place one is written: the Rust lists the build checks against and each TypeScript type.
+
+use std::path::Path;
+
+fn read(relative: &str) -> String {
+  let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(relative);
+  std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// The string literals of the union that follows `before` in `source`, up to the end of the union.
+fn union_after(source: &str, before: &str) -> Vec<String> {
+  let rest = source.split_once(before).unwrap_or_else(|| panic!("`{before}` is not in the source")).1;
+  let end = rest.find([';', ')', '}', ',']).unwrap_or(rest.len());
+  rest[..end].split('|').map(|part| part.trim().trim_matches('"').to_owned()).collect()
+}
+
+/// DEFECTS 1.401.
+#[test]
+fn a_mount_timing_is_the_same_three_values_everywhere() {
+  let listed: Vec<String> = snapfire_fsr_lower::MOUNT_TIMINGS.iter().map(|timing| (*timing).to_owned()).collect();
+  assert_eq!(union_after(&read("client/src/boot.ts"), "export type MountTiming = "), listed);
+  assert_eq!(union_after(&read("cli/embedded/authoring/template.d.ts"), "export type MountTiming = "), listed);
+  assert_eq!(union_after(&read("client/src/jsx-runtime.ts"), "export function Mount({ when }: { module: string; props?: Record<string, unknown>; when?: "), listed);
+}
+
+/// DEFECTS 1.401.
+#[test]
+fn a_prefetch_timing_is_the_same_three_values_in_the_dialect_and_the_client() {
+  let dialect = union_after(&read("cli/embedded/authoring/template.d.ts"), "export type PrefetchTiming = ");
+  assert_eq!(dialect, ["hover", "viewport", "none"]);
+  assert_eq!(union_after(&read("client/src/navigator.ts"), "export type PrefetchTiming = "), dialect);
+}
+
+/// DEFECTS 1.401.
+#[test]
+fn a_script_timing_is_the_same_three_values_everywhere() {
+  let listed: Vec<String> = snapfire_fsr_runtime::meta::SCRIPT_WHEN.iter().map(|timing| (*timing).to_owned()).collect();
+  assert_eq!(union_after(&read("client/src/script.ts"), "export type ScriptTiming = "), listed);
+  assert_eq!(union_after(&read("cli/src/generated.rs"), "export function scriptTag(src: string, when?: "), listed);
+}

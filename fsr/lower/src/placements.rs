@@ -262,11 +262,17 @@ pub(crate) fn link<'p>(cx: &mut impl Placer<'p>, attrs: &[Attr<'_>], children: V
   Ok(Tmpl::Element { tag: "a".to_owned(), attrs: out, children })
 }
 
+/// When an island or a `Mount` mounts, as its `when` names it.
+pub const MOUNT_TIMINGS: [&str; 3] = ["load", "visible", "idle"];
+
+/// What a `when` that is not one of [`MOUNT_TIMINGS`] written out is refused with.
+pub(crate) const MOUNT_TIMING_REFUSAL: &str = "an island's `when` is \"load\", \"visible\" or \"idle\", written out";
+
 /// The timing an island or a `Mount` takes, refused unless it is written out.
 pub(crate) fn timing<'p>(cx: &impl Placer<'p>, value: Expr, at: At) -> Lowered<String> {
   match value {
-    Expr::Lit(Lit::Str(timing)) if matches!(timing.as_str(), "load" | "visible" | "idle") => Ok(timing),
-    _ => Err(refuse(cx, at, "an island's `when` is \"load\", \"visible\" or \"idle\", written out")),
+    Expr::Lit(Lit::Str(timing)) if MOUNT_TIMINGS.contains(&timing.as_str()) => Ok(timing),
+    _ => Err(refuse(cx, at, MOUNT_TIMING_REFUSAL)),
   }
 }
 
