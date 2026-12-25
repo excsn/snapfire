@@ -78,7 +78,11 @@ fn every_kind_names_a_file_and_an_export_to_be_read_from() {
 #[test]
 fn the_documents_carry_the_lists_the_tables_write() {
   let fsr = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-  let carried: [(&str, &str, String); 7] = [
+  let carried: [(&str, &str, String); 11] = [
+    ("docs/guide/103-testing-a-body.md", "declarations", snapfire_fsr_core::testing::declarations("and")),
+    ("docs/guide/103-testing-a-body.md", "modifiers", snapfire_fsr_core::testing::modifiers()),
+    ("docs/guide/103-testing-a-body.md", "assert-methods", snapfire_fsr_core::testing::assert_methods()),
+    ("lower/API_REFERENCE.md", "assert-methods", snapfire_fsr_core::testing::assert_methods()),
     ("cli/README.USAGE.md", "request-fields", request_fields()),
     ("cli/README.USAGE.md", "mock-request-fields", mock_request_fields()),
     ("docs/guide/103-testing-a-body.md", "any-types", snapfire_fsr_core::testing::any_types()),
