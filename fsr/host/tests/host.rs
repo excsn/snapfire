@@ -2025,28 +2025,6 @@ async fn a_prerendered_page_is_answered_from_what_the_host_holds_not_read_from_d
   std::fs::remove_dir_all(&out).unwrap();
 }
 
-/// The keys serde says `T` takes, read from its refusal of a key no section has.
-fn keys_of<T: serde::de::DeserializeOwned>() -> Vec<String> {
-  let refusal = serde_json::from_str::<T>("{\"no such key\": 1}").err().expect("an unknown key is refused").to_string();
-  let listed = refusal.split_once("expected ").map(|(_, listed)| listed).unwrap_or_default();
-  let mut keys: Vec<String> = listed.split('`').skip(1).step_by(2).map(str::to_owned).collect();
-  keys.sort();
-  keys
-}
-
-/// DEFECTS 1.393.
-#[test]
-fn the_key_lists_the_host_exports_are_the_keys_their_sections_take() {
-  use snapfire_fsr_host::config::{DesktopSection, ToolsSection, DESKTOP_KEYS, TOOLS_KEYS};
-  let sorted = |keys: &[&str]| {
-    let mut keys: Vec<String> = keys.iter().map(|key| (*key).to_owned()).collect();
-    keys.sort();
-    keys
-  };
-  assert_eq!(keys_of::<DesktopSection>(), sorted(&DESKTOP_KEYS));
-  assert_eq!(keys_of::<ToolsSection>(), sorted(&TOOLS_KEYS));
-}
-
 /// DEFECTS 1.393 and 1.394.
 #[test]
 fn a_section_refuses_a_key_in_the_words_its_type_writes() {

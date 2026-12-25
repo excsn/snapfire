@@ -1867,12 +1867,6 @@ pub struct ToolsSection {
   pub guide: Option<String>,
 }
 
-/// The `[tools]` keys, in the order a refusal names them.
-pub const TOOLS_KEYS: [&str; 5] = ["http", "token", "name", "instructions", "guide"];
-
-/// The `[desktop]` keys, in the order a refusal names them.
-pub const DESKTOP_KEYS: [&str; 20] = ["name", "serve", "cookies", "identifier", "icon", "version", "minimum_macos", "credits", "help", "sandbox", "shortcuts", "folders", "category", "documents", "width", "height", "min_width", "min_height", "center", "remember"];
-
 /// The categories `[desktop] category` takes: Apple's `public.app-category.` UTIs without that prefix.
 pub const APP_CATEGORIES: [&str; 40] = [
   "business", "developer-tools", "education", "entertainment", "finance", "games", "graphics-design", "healthcare-fitness",

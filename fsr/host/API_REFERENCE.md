@@ -642,7 +642,6 @@ One `[[auth.methods]]` entry.
 * `identifier`, `icon`, `version`, `minimum_macos`, `credits`, `sandbox` and `documents` are what `fsr package` writes into a macOS app. `sandbox` (default false) signs it for the App Sandbox. `shortcuts` (default false) compiles the `#[tool]` tools into App Intents. `icon` and `credits` are relative to the project root.
 * `pub struct config::DesktopDocument { pub name: String, pub extensions: Vec<String>, pub role: DocumentRole }`, `#[non_exhaustive]`: one `[[desktop.documents]]` table.
 * `pub enum config::DocumentRole { Viewer, Editor }`: `"viewer"` (default) or `"editor"`.
-* `config::DESKTOP_KEYS`: the keys `[desktop]` takes. Any other is refused with `HostError::Config` naming it.
 * `pub enum config::DesktopServe { Loopback, Scheme }`: `"loopback"` (default) or `"scheme"`.
 * `pub enum config::DesktopCookies { Memory, Disk }`: `"memory"` (default) or `"disk"`.
 * Loading refuses any other value.
@@ -657,7 +656,6 @@ One `[[auth.methods]]` entry.
 * `name`: the `serverInfo.name` a client is told. Default `[desktop] name`, else `fsr`. The version is `[desktop] version`, else `0.0.0`.
 * `instructions`: what the client is told the tools are for.
 * `guide`: a Markdown file relative to the project directory. `fsr build` writes its chapters into the tools file and the `guide` tool answers them. The host does not read the file itself.
-* `config::TOOLS_KEYS`: the keys `[tools]` takes. Any other is refused with `HostError::Config` naming it.
 
 ### PwaSection
 
