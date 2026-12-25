@@ -44,22 +44,6 @@ export interface Identity {
   claims: Record<string, unknown>;
 }
 
-/** What a loader or action body sees. Generated types narrow `params`, `session` and `services` per application. */
-export interface Ctx<Params = Record<string, string>, Session = Record<string, any>, Services = Record<string, Record<string, (args?: Record<string, unknown>) => Promise<any>>>> {
-  params: Params;
-  query: Record<string, string>;
-  session: Session;
-  identity: Identity | null;
-  /** The request's locale as the configuration spells it, `fr_FR` or `fr`; `en` without a `[locales]` section. */
-  locale: string;
-  services: Services;
-  now: bigint;
-}
-
-export interface ActionCtx<Input, Params = Record<string, string>, Session = Record<string, any>, Services = Ctx["services"]> extends Ctx<Params, Session, Services> {
-  input: Input;
-}
-
 /** What a `catch` binds for a failure nothing threw: a `fail`, a call that failed or the interpreter. `catch (e) { const why = (e as Failure).kind; }` */
 export interface Failure {
   name: string;
@@ -91,6 +75,3 @@ export interface CachePolicy {
 
 /** `fn` with its answers kept by its arguments, the request values it reads and the generations of `policy.tags`, under `[cache]`; without `[cache]` it runs on every call. Written where a module-level `const` declares it, with `policy` an object literal. The build refuses a function that reads the clock, randomness, the session, the store, a native module or a method that writes. A change to the function starts it from nothing. So does a rebuild. A page's or a layout's default export wrapped in `cached` has its render kept under `policy` instead. */
 export function cached<F extends (...args: any[]) => unknown>(fn: F, policy: CachePolicy): F;
-
-/** Declares an action. The type argument names the input type the build emits into the contract. */
-export function action<Input = void, Out = unknown>(body: (ctx: ActionCtx<Input>) => Promise<Out>): (ctx: ActionCtx<Input>) => Promise<Out>;
