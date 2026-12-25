@@ -858,7 +858,7 @@ fn in_root(href: &str, roots: &[PathBuf]) -> bool {
 }
 
 /// One path against one route pattern, where a `{name}` segment takes any one
-/// segment and a trailing `{name*}` takes the rest.
+/// segment and a trailing `{*name}` takes the rest.
 fn matches_pattern(pattern: &str, path: &str) -> bool {
   let expected: Vec<&str> = pattern.trim_matches('/').split('/').filter(|s| !s.is_empty()).collect();
   let found: Vec<&str> = path.trim_matches('/').split('/').filter(|s| !s.is_empty()).collect();
