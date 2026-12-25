@@ -388,10 +388,3 @@ pub(crate) fn fresh_array(e: &js::Expression) -> bool {
     _ => false,
   }
 }
-
-pub(crate) fn root_named(name: &str) -> Option<Root> {
-  match name {
-    "input" => Some(Root::Input),
-    _ => ContextField::from_name(name).map(Root::Field),
-  }
-}

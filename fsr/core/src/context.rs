@@ -1,4 +1,4 @@
-//! The request context a body reads: each field's name, how it is read and its TypeScript type.
+//! The request context a body reads and the kinds of body that read it: each field's name, how it is read and its TypeScript type, and for each kind its file, its export, the one value it is given beside the context and what it may do.
 
 use crate::ext::Ty;
 
@@ -108,4 +108,131 @@ pub fn ctx_members() -> String {
     out.push_str(&format!("  {}: {};\n", field.name(), field.ty().typescript()));
   }
   out
+}
+
+/// The value a kind of body is given beside the context.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Extra {
+  /// The name the body reads it by.
+  pub name: &'static str,
+  pub ty: Ty,
+}
+
+/// The exports of a file that are bodies of one kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exports {
+  /// The first of these names the file exports.
+  Named(&'static [&'static str]),
+  /// Every export.
+  Any,
+}
+
+impl Exports {
+  /// Whether an export called `name` is a body of the kind.
+  pub fn names(self, name: &str) -> bool {
+    match self {
+      Exports::Named(names) => names.contains(&name),
+      Exports::Any => true,
+    }
+  }
+}
+
+/// The methods a `route` file exports a handler for.
+pub const HANDLER_METHODS: [&str; 5] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+
+macro_rules! body_kinds {
+  ($($variant:ident = $label:literal, files $files:expr, exports $exports:expr, extra $extra:expr, value $value:literal, extend $extend:literal, redirect $redirect:literal, next $next:literal, without $without:expr;)*) => {
+    /// A kind of body.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum BodyKind {
+      $($variant,)*
+    }
+
+    impl BodyKind {
+      pub const ALL: &'static [BodyKind] = &[$(BodyKind::$variant,)*];
+
+      /// The kind as a message names it, with its article: `an action`.
+      pub fn label(self) -> &'static str {
+        match self {
+          $(BodyKind::$variant => $label,)*
+        }
+      }
+
+      /// The files that hold the kind, each without its extension.
+      pub fn files(self) -> &'static [&'static str] {
+        match self {
+          $(BodyKind::$variant => $files,)*
+        }
+      }
+
+      pub fn exports(self) -> Exports {
+        match self {
+          $(BodyKind::$variant => $exports,)*
+        }
+      }
+
+      pub fn extra(self) -> Option<Extra> {
+        match self {
+          $(BodyKind::$variant => $extra,)*
+        }
+      }
+
+      /// Whether the export may be a plain value in place of a function.
+      pub fn value(self) -> bool {
+        match self {
+          $(BodyKind::$variant => $value,)*
+        }
+      }
+
+      /// Whether the body may call `session.extend`.
+      pub fn extends(self) -> bool {
+        match self {
+          $(BodyKind::$variant => $extend,)*
+        }
+      }
+
+      /// Whether the body may call `redirect` and `notice`.
+      pub fn redirects(self) -> bool {
+        match self {
+          $(BodyKind::$variant => $redirect,)*
+        }
+      }
+
+      /// Whether the body is given `next`.
+      pub fn next(self) -> bool {
+        match self {
+          $(BodyKind::$variant => $next,)*
+        }
+      }
+
+      /// The context fields the host has nothing to fill for the kind.
+      pub fn without(self) -> &'static [ContextField] {
+        match self {
+          $(BodyKind::$variant => $without,)*
+        }
+      }
+
+      /// Whether the kind's context has `field`.
+      pub fn has(self, field: ContextField) -> bool {
+        !self.without().contains(&field)
+      }
+    }
+  };
+}
+
+const LOADER_FILES: &[&str] = &["page.loader", "layout.loader"];
+const DATA: Option<Extra> = Some(Extra { name: "data", ty: Ty::Named("Data") });
+const INPUT: Option<Extra> = Some(Extra { name: "input", ty: Ty::Named("Input") });
+
+body_kinds! {
+  Loader = "a loader", files LOADER_FILES, exports Exports::Named(&["load"]), extra None, value false, extend false, redirect false, next false, without &[];
+  Meta = "a meta", files LOADER_FILES, exports Exports::Named(&["meta"]), extra DATA, value true, extend false, redirect false, next false, without &[];
+  Store = "a store", files LOADER_FILES, exports Exports::Named(&["store"]), extra DATA, value false, extend false, redirect false, next false, without &[];
+  Defaults = "a defaults", files LOADER_FILES, exports Exports::Named(&["defaults"]), extra DATA, value false, extend false, redirect false, next false, without &[];
+  Paths = "a paths", files &["page.loader"], exports Exports::Named(&["paths"]), extra None, value false, extend false, redirect false, next false, without &[];
+  Action = "an action", files &["actions"], exports Exports::Any, extra INPUT, value false, extend true, redirect true, next false, without &[ContextField::Params, ContextField::Query];
+  Handler = "a route handler", files &["route"], exports Exports::Named(&HANDLER_METHODS), extra INPUT, value false, extend true, redirect true, next false, without &[];
+  Middleware = "a middleware", files &["middleware"], exports Exports::Named(&["middleware"]), extra Some(Extra { name: "request", ty: Ty::Named("RequestLine") }), value false, extend true, redirect false, next true, without &[ContextField::Params];
+  Theme = "a theme", files &["theme"], exports Exports::Named(&["theme"]), extra Some(Extra { name: "theme", ty: Ty::Named("RouteTheme") }), value false, extend false, redirect false, next false, without &[];
+  Images = "a card image list", files &["opengraph-image", "twitter-image"], exports Exports::Named(&["images", "generateImageMetadata"]), extra None, value false, extend false, redirect false, next false, without &[];
 }

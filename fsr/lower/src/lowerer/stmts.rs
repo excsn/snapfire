@@ -106,7 +106,7 @@ impl<'a> Lowerer<'a> {
   }
 
   pub(crate) fn redirect_to(&mut self, call: &js::CallExpression) -> Lowered<Expr> {
-    if !self.redirects {
+    if !self.kind.is_some_and(BodyKind::redirects) {
       return Err(self.residue_with(
         call.span,
         "`redirect` outside an action or a route handler",
@@ -121,7 +121,7 @@ impl<'a> Lowerer<'a> {
 
   /// `notice(message)`: the message written where the next render takes it, under `NOTICE_KEY`.
   fn notice_of(&mut self, call: &js::CallExpression) -> Lowered<Stmt> {
-    if !self.redirects {
+    if !self.kind.is_some_and(BodyKind::redirects) {
       return Err(self.residue_with(call.span, "`notice` outside an action or a route handler", "a notice is left by what a visitor posted, for the page that answers it"));
     }
     let [message] = call.arguments.as_slice() else {
@@ -343,7 +343,7 @@ let member = member_expr.as_member_expression().expect("matched as a member");
         Ok(Stmt::Guard { cond: Expr::Lit(Lit::Bool(true)), kind: kind?, message: message? })
       }
       js::Expression::CallExpression(call) if self.is_session_extend(call) => {
-        if !self.extends {
+        if !self.kind.is_some_and(BodyKind::extends) {
           return Err(self.residue_with(
             call.span,
             "`session.extend` outside an action, a route handler or middleware",

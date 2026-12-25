@@ -2,7 +2,7 @@ use crate::*;
 
 impl<'a> Lowerer<'a> {
   pub(crate) fn new(parsed: &'a Parsed<'a>, defaults: &'a SessionDefaults) -> Self {
-    Self { shared: Vec::new(), extra_lets: Vec::new(), parsed, defaults, roots: Vec::new(), scope: Vec::new(), premade: std::collections::HashMap::new(), globals: Vec::new(), global_kinds: Vec::new(), unbound: None, middleware: false, theming: false, meta: false, extends: false, redirects: false, hoisting: None, natives: Vec::new(), in_handler: false, render_path: false, module_level: false, reach_violation: false, temps: 0, kinds: Vec::new(), methods: Vec::new(), prop_kinds: Vec::new(), consulted: std::cell::RefCell::new(Vec::new()), formatters: Vec::new(), global_formatters: Vec::new(), browser_value: None, reaches: Vec::new(), declared_below: Vec::new(), after_body: false, survey: None, read_below: Vec::new(), meanings: parsed.meanings.get().cloned(), reader: None, browser_functions: Vec::new(), value_setters: Vec::new(), value_fn_depth: 0, local_fns: Vec::new(), unfollowed: Vec::new(), browser_effects: Vec::new(), provided: Vec::new(), cells: Vec::new(), held: Vec::new(), held_reach: Vec::new(), rebind_reach: Vec::new(), settlers: Vec::new(), continuations: Vec::new(), spawned: Vec::new(), async_floor: None, wrapped_returns: false, region: AsyncRegion::default(), breakable: Vec::new(), markup_base: None, markup_returns: Vec::new(), classes: None, class_parent: None, this_kinds: Vec::new(), dispatching: Vec::new(), type_kinds: Vec::new(), function_declarators: std::cell::OnceCell::new() }
+    Self { shared: Vec::new(), extra_lets: Vec::new(), parsed, defaults, roots: Vec::new(), scope: Vec::new(), premade: std::collections::HashMap::new(), globals: Vec::new(), global_kinds: Vec::new(), unbound: None, kind: None, hoisting: None, natives: Vec::new(), in_handler: false, render_path: false, module_level: false, reach_violation: false, temps: 0, kinds: Vec::new(), methods: Vec::new(), prop_kinds: Vec::new(), consulted: std::cell::RefCell::new(Vec::new()), formatters: Vec::new(), global_formatters: Vec::new(), browser_value: None, reaches: Vec::new(), declared_below: Vec::new(), after_body: false, survey: None, read_below: Vec::new(), meanings: parsed.meanings.get().cloned(), reader: None, browser_functions: Vec::new(), value_setters: Vec::new(), value_fn_depth: 0, local_fns: Vec::new(), unfollowed: Vec::new(), browser_effects: Vec::new(), provided: Vec::new(), cells: Vec::new(), held: Vec::new(), held_reach: Vec::new(), rebind_reach: Vec::new(), settlers: Vec::new(), continuations: Vec::new(), spawned: Vec::new(), async_floor: None, wrapped_returns: false, region: AsyncRegion::default(), breakable: Vec::new(), markup_base: None, markup_returns: Vec::new(), classes: None, class_parent: None, this_kinds: Vec::new(), dispatching: Vec::new(), type_kinds: Vec::new(), function_declarators: std::cell::OnceCell::new() }
   }
 
   pub(crate) fn resolved(mut self, resolved: &Resolved) -> Self {
@@ -161,7 +161,7 @@ impl<'a> Lowerer<'a> {
           match prop {
             crate::syntax::PatProp::Assign(a) => {
               let name = a.key.name.to_string();
-              let root = self.root_named(&name).ok_or_else(|| self.residue(a.span, format!("`{name}` is not a field of the context")))?;
+              let root = self.root_named(&name).ok_or_else(|| self.not_a_field(&name, a.span))?;
               self.roots.push((name, root));
             }
             crate::syntax::PatProp::KeyValue(kv) => {
@@ -169,7 +169,7 @@ impl<'a> Lowerer<'a> {
               let js::BindingPattern::BindingIdentifier(local) = &kv.value else {
                 return Err(self.residue(kv.value.span(), "a nested destructuring of the context"));
               };
-              let root = self.root_named(&key).ok_or_else(|| self.residue(kv.key.span(), format!("`{key}` is not a field of the context")))?;
+              let root = self.root_named(&key).ok_or_else(|| self.not_a_field(&key, kv.key.span()))?;
               self.roots.push((local.name.to_string(), root));
             }
             crate::syntax::PatProp::Rest(r) => return Err(self.residue(r.span, "a rest of the context")),
@@ -198,7 +198,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
         if self.scope.iter().any(|(n, _)| n == obj.name.as_str()) || !matches!(self.root_of(obj), Some(Root::Ctx)) {
           return None;
         }
-        root_named(field.name.as_str()).and_then(keyed)
+        self.root_named(field.name.as_str()).and_then(keyed)
       }
       _ => None,
     }
@@ -228,20 +228,24 @@ let m = m_expr.as_member_expression().expect("matched as a member");
     Ok(())
   }
 
+  /// What `name` is in the context of the kind of body being lowered.
   pub(crate) fn root_named(&self, name: &str) -> Option<Root> {
-    if self.middleware && name == "request" {
+    let kind = self.kind?;
+    if kind.extra().is_some_and(|extra| extra.name == name) {
       return Some(Root::Input);
     }
-    if self.middleware && name == "next" {
+    if kind.next() && name == "next" {
       return Some(Root::Next);
     }
-    if self.theming && name == "theme" {
-      return Some(Root::Input);
+    ContextField::from_name(name).filter(|field| kind.has(*field)).map(Root::Field)
+  }
+
+  /// Why `name` is not a field of the context: the kind of body has no such field, or no kind has.
+  pub(crate) fn not_a_field(&self, name: &str, span: Span) -> Residue {
+    match (self.kind, ContextField::from_name(name)) {
+      (Some(kind), Some(_)) => self.residue(span, format!("`{name}` is not a field of the context of {}", kind.label())),
+      _ => self.residue(span, format!("`{name}` is not a field of the context")),
     }
-    if self.meta && name == "data" {
-      return Some(Root::Input);
-    }
-    root_named(name)
   }
 
   /// What `root` reads as a whole. `name` is the field and `through_ctx` whether the body wrote it as `ctx.<name>`, which a refusal spells back.

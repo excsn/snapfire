@@ -39,7 +39,7 @@ pub(crate) use members::*;
 pub(crate) use parse::*;
 
 use component::{arrow_body, FunctionBody};
-use snapfire_fsr_core::context::{Access, ContextField};
+use snapfire_fsr_core::context::{Access, BodyKind, ContextField, Exports};
 use snapfire_fsr_ir::ast::{ArithOp, Body, Builtin, CompareOp, Entry, Expr, Lit, LogicOp, Stmt};
 use snapfire_fsr_ir::{standard_reach, Reach};
 use oxc_allocator::Allocator;
@@ -309,7 +309,7 @@ pub struct LoweredHandler {
 }
 
 /// The exports of a `route.ts` that are handlers.
-pub const HANDLER_METHODS: [&str; 5] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+pub use snapfire_fsr_core::context::HANDLER_METHODS;
 
 /// Names of JavaScript's own methods. A call of one that no arm lowers is refused by name rather than read as a call of a function value held in a field.
 /// The setters of a `Date` a body may call on a local it made, rebinding the local.
@@ -345,14 +345,14 @@ std::thread_local! {
 /// function of `{ data }`, the loader's result, returning the document's
 /// `title` and `description`. `None` when the module exports no `meta`.
 pub fn lower_meta_with(file: &str, source: &str, defaults: &SessionDefaults) -> Result<Option<Body>, LowerError> {
-  lower_of_data(file, source, defaults, "meta")
+  lower_optional(file, source, defaults, BodyKind::Meta)
 }
 
 /// Lowers the exported `store` of a loader module when there is one: a
 /// function of `{ data }` returning the store keys the route seeds. `None`
 /// when the module exports no `store`.
 pub fn lower_store_with(file: &str, source: &str, defaults: &SessionDefaults) -> Result<Option<Body>, LowerError> {
-  lower_of_data(file, source, defaults, "store")
+  lower_optional(file, source, defaults, BodyKind::Store)
 }
 
 /// Lowers the exported `defaults` of a loader module when there is one: a
@@ -360,7 +360,7 @@ pub fn lower_store_with(file: &str, source: &str, defaults: &SessionDefaults) ->
 /// which a value an island wrote in the browser keeps winning. `None` when
 /// the module exports no `defaults`.
 pub fn lower_defaults_with(file: &str, source: &str, defaults: &SessionDefaults) -> Result<Option<Body>, LowerError> {
-  lower_of_data(file, source, defaults, "defaults")
+  lower_optional(file, source, defaults, BodyKind::Defaults)
 }
 
 /// Lowers the exported `paths` of a page loader module when there is one: a
@@ -574,17 +574,8 @@ pub(crate) struct Lowerer<'a> {
   parsed: &'a Parsed<'a>,
   defaults: &'a SessionDefaults,
   roots: Vec<(String, Root)>,
-  /// A middleware body reads the request line as `request`, which is its input.
-  middleware: bool,
-  /// Lowering `theme.ts`, whose `ctx.theme` is the body's input.
-  theming: bool,
-  /// A meta body reads its loader's data as `data`, which is its input.
-  meta: bool,
-  /// An action, a route handler or middleware may call `session.extend`; a
-  /// loader runs on every navigation, so it may not.
-  extends: bool,
-  /// An action may `redirect`; anything else answers for itself.
-  redirects: bool,
+  /// The kind of body being lowered, which decides the names its context has and what it may call. `None` for anything that takes no context.
+  kind: Option<BodyKind>,
   pub(crate) scope: Vec<(String, Expr)>,
   /// Markup a component lowered ahead of the expression that holds it, by
   /// that expression's span; `expr` returns it rather than refusing JSX.

@@ -83,6 +83,10 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`Access`](#access)
   * [`ContextField`](#contextfield)
   * [`ctx_members`](#ctx_members)
+  * [`BodyKind`](#bodykind)
+  * [`Extra`](#extra)
+  * [`Exports`](#exports)
+  * [`HANDLER_METHODS`](#handler_methods)
 * [13. Error Handling](#13-error-handling)
   * [`FailureKind`](#failurekind)
   * [`Fail`](#fail)
@@ -820,7 +824,7 @@ Writing a tool's files without replacing what is there. It uses only the standar
 
 ## 12. The Request Context
 
-The fields of the context a body receives, in `snapfire_fsr_core::context`.
+The fields of the context a body receives and the kinds of body that receive it, in `snapfire_fsr_core::context`.
 
 ### `Access`
 
@@ -845,6 +849,40 @@ A field of the request context. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Ha
 ### `ctx_members`
 
 * `pub fn ctx_members() -> String`: the members of the `Ctx` interface, one line per field under its comment.
+
+### `BodyKind`
+
+A kind of body: what file and export it is read from, the one value it is given beside the context and what it may do. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Hash`.
+
+* `pub enum BodyKind { Loader, Meta, Store, Defaults, Paths, Action, Handler, Middleware, Theme, Images }`
+* `pub const ALL: &'static [BodyKind]`
+* `pub fn label(self) -> &'static str`: the kind as a message names it, with its article, such as `an action`.
+* `pub fn files(self) -> &'static [&'static str]`: the files that hold the kind, each without its extension.
+* `pub fn exports(self) -> Exports`
+* `pub fn extra(self) -> Option<Extra>`: `data` for a meta, a store and a defaults. `input` for an action and a handler. `request` for a middleware. `theme` for a theme.
+* `pub fn value(self) -> bool`: whether the export may be a plain value in place of a function. True for a meta.
+* `pub fn extends(self) -> bool`: whether the body may call `session.extend`. True for an action, a handler and a middleware.
+* `pub fn redirects(self) -> bool`: whether the body may call `redirect` and `notice`. True for an action and a handler.
+* `pub fn next(self) -> bool`: whether the body is given `next`. True for a middleware.
+* `pub fn without(self) -> &'static [ContextField]`: the context fields the host has nothing to fill for the kind. `params` and `query` for an action. `params` for a middleware.
+* `pub fn has(self, field: ContextField) -> bool`: whether the kind's context has `field`.
+
+### `Extra`
+
+The value a kind of body is given beside the context. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`.
+
+* `pub struct Extra { pub name: &'static str, pub ty: Ty }`: `name` is what the body reads it by.
+
+### `Exports`
+
+The exports of a file that are bodies of one kind. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`.
+
+* `pub enum Exports { Named(&'static [&'static str]), Any }`: `Named` is read from the first of its names the file exports. `Any` is every export.
+* `pub fn names(self, name: &str) -> bool`: whether an export called `name` is a body of the kind.
+
+### `HANDLER_METHODS`
+
+* `pub const HANDLER_METHODS: [&str; 5]`: `GET`, `POST`, `PUT`, `PATCH` and `DELETE`, the methods a `route` file exports a handler for.
 
 ## 13. Error Handling
 

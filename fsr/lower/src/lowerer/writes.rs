@@ -222,7 +222,7 @@ let via = via_expr.as_member_expression().expect("matched as a member");
     let callee = &call.callee;
     match crate::meaning::bare(callee) {
       js::Expression::Identifier(id) => self.root_of(id) == Some(Root::Next),
-      m_expr if m_expr.is_member_expression() => { let m = m_expr.as_member_expression().expect("matched as a member"); self.middleware && matches!((m.object(), crate::syntax::prop(m)), (js::Expression::Identifier(obj), crate::syntax::MemberProp::Ident(prop)) if self.root_of(obj) == Some(Root::Ctx) && prop.name.as_str() == "next") },
+      m_expr if m_expr.is_member_expression() => { let m = m_expr.as_member_expression().expect("matched as a member"); self.kind.is_some_and(BodyKind::next) && matches!((m.object(), crate::syntax::prop(m)), (js::Expression::Identifier(obj), crate::syntax::MemberProp::Ident(prop)) if self.root_of(obj) == Some(Root::Ctx) && prop.name.as_str() == "next") },
       _ => false,
     }
   }

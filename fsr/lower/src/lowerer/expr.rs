@@ -421,7 +421,7 @@ impl<'a> Lowerer<'a> {
             let Ok(name) = prop(self)? else { return Err(self.residue(member.span(), "a computed context field")) };
             return match self.root_named(&name) {
               Some(root) => self.root_whole(root, &name, true, member.span()),
-              None => Err(self.residue(member.span(), format!("`{name}` is not a field of the context"))),
+              None => Err(self.not_a_field(&name, member.span())),
             };
           }
           Some(Root::Field(field)) if field.access() == Access::Calls => return Err(self.residue(member.span(), format!("a member of `{}` as a value; call a method on it", field.name()))),

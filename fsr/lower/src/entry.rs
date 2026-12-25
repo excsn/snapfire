@@ -80,7 +80,8 @@ pub(crate) fn lower_loader_in(parsed: &Parsed, defaults: &SessionDefaults, resol
 pub(crate) fn lower_loader_once(parsed: &Parsed, defaults: &SessionDefaults, resolved: &Resolved) -> Result<Body, Unresolved> {
   let file = &parsed.file;
   let Some(function) = parsed.exports().find_map(|(name, decl)| (name == "load").then_some(decl)) else {
-    if parsed.exports().any(|(name, _)| ["meta", "store", "defaults", "paths"].contains(&name)) {
+    let beside_a_loader = |name: &str| BodyKind::ALL.iter().any(|kind| kind.files().iter().any(|file| BodyKind::Loader.files().contains(file)) && kind.exports().names(name));
+    if parsed.exports().any(|(name, _)| beside_a_loader(name)) {
       return Ok(vec![Stmt::Return(Expr::Object(Vec::new()))]);
     }
     return Err((LowerError::MissingExport { file: file.to_owned(), export: "load".to_owned() }, None));
@@ -94,44 +95,31 @@ pub(crate) fn lower_loader_once(parsed: &Parsed, defaults: &SessionDefaults, res
     Exported::Other(span) | Exported::BadAction(span) => return Err((parsed.residue(span, "`load` must be a function").into(), None)),
   };
   let mut lowerer = Lowerer::new(parsed, defaults).resolved(resolved);
+  lowerer.kind = Some(BodyKind::Loader);
   let result = lower_function(&mut lowerer, first, body);
   result.map_err(|r| (r.into(), lowerer.unbound.take()))
 }
 
-/// An export whose input is the loader's data, bound as `data`.
-pub(crate) fn lower_of_data(file: &str, source: &str, defaults: &SessionDefaults, export: &str) -> Result<Option<Body>, LowerError> {
-  component::ComponentSet::new(std::path::Path::new("")).with_defaults(defaults.clone()).provide(file, source).lower_of_data(file, export)
+/// The body of `kind` a module exports, when it exports one.
+pub(crate) fn lower_optional(file: &str, source: &str, defaults: &SessionDefaults, kind: BodyKind) -> Result<Option<Body>, LowerError> {
+  component::ComponentSet::new(std::path::Path::new("")).with_defaults(defaults.clone()).provide(file, source).lower_optional(file, kind)
 }
 
-pub(crate) fn lower_of_data_in(parsed: &Parsed, defaults: &SessionDefaults, resolved: &Resolved, export: &str) -> Result<Option<Body>, Unresolved> {
-  lower_optional_export_in(parsed, defaults, resolved, export, true)
-}
-
-pub(crate) fn lower_paths_in(parsed: &Parsed, defaults: &SessionDefaults, resolved: &Resolved) -> Result<Option<Body>, Unresolved> {
-  lower_optional_export_in(parsed, defaults, resolved, "paths", false)
-}
-
-/// A card image module's `images`, or `generateImageMetadata` as Next names
-/// it: a function of the context returning the image list.
-pub(crate) fn lower_images_in(parsed: &Parsed, defaults: &SessionDefaults, resolved: &Resolved) -> Result<Option<Body>, Unresolved> {
-  match lower_optional_export_in(parsed, defaults, resolved, "images", false)? {
-    Some(body) => Ok(Some(body)),
-    None => lower_optional_export_in(parsed, defaults, resolved, "generateImageMetadata", false),
-  }
-}
-
-/// An optional exported function of one parameter: the loader's data as
-/// `data` when `of_data`, the context otherwise.
-pub(crate) fn lower_optional_export_in(parsed: &Parsed, defaults: &SessionDefaults, resolved: &Resolved, export: &str, of_data: bool) -> Result<Option<Body>, Unresolved> {
-  let Some(exported) = parsed.exports().find_map(|(name, decl)| (name == export).then_some(decl)) else { return Ok(None) };
+/// The body of `kind` a module exports, when it exports one. A kind with several export names is read from the first the module has.
+pub(crate) fn lower_optional_export_in(parsed: &Parsed, defaults: &SessionDefaults, resolved: &Resolved, kind: BodyKind) -> Result<Option<Body>, Unresolved> {
+  let Exports::Named(names) = kind.exports() else { return Ok(None) };
+  let Some((export, exported)) = names.iter().find_map(|export| parsed.exports().find_map(|(name, decl)| (name == *export).then_some((*export, decl)))) else { return Ok(None) };
   let mut lowerer = Lowerer::new(parsed, defaults).resolved(resolved);
-  lowerer.meta = of_data;
-  let takes = if of_data { "`{ data }`" } else { "the context" };
+  lowerer.kind = Some(kind);
+  let takes = match kind.extra() {
+    Some(extra) => format!("`{{ {} }}`", extra.name),
+    None => "the context".to_owned(),
+  };
   let result = match exported {
     Exported::Function(first, body) => lowerer.bind_ctx(first).and_then(|()| lowerer.block(body)),
     Exported::Expr(first, expr) => lowerer.bind_ctx(first).and_then(|()| lowerer.expr(expr)).map(|e| vec![Stmt::Return(e)]),
     Exported::Unreadable(span, what) => return Err((parsed.residue(span, format!("`{export}` is {what}")).into(), None)),
-    Exported::Value(value) if of_data && export == "meta" => lowerer.expr(value).map(|e| vec![Stmt::Return(e)]),
+    Exported::Value(value) if kind.value() => lowerer.expr(value).map(|e| vec![Stmt::Return(e)]),
     Exported::Action { .. } | Exported::BadAction(_) | Exported::Value(_) | Exported::Other(_) => return Err((parsed.residue(parsed.module().span, format!("`{export}` must be a function of {takes}")).into(), None)),
   };
   result.map(Some).map_err(|r| (r.into(), lowerer.unbound.take()))
@@ -151,9 +139,8 @@ pub(crate) fn lower_actions_in(parsed: &Parsed, defaults: &SessionDefaults, reso
     };
     let (input, input_type) = read_input(parsed, input, name)?;
     let mut lowerer = Lowerer::new(parsed, defaults).resolved(resolved);
-    lowerer.extends = true;
-    lowerer.redirects = true;
-    let body = with_heap(|| { let mut lowerer = Lowerer::new(parsed, defaults).resolved(resolved); lowerer.extends = true; lowerer.redirects = true; lower_function(&mut lowerer, first, body.clone()).map_err(|r| -> Unresolved { (r.into(), lowerer.unbound.take()) }) }, |body: &mut Body| body.insert(0, heap_marker()))?;
+    lowerer.kind = Some(BodyKind::Action);
+    let body = with_heap(|| { let mut lowerer = Lowerer::new(parsed, defaults).resolved(resolved); lowerer.kind = Some(BodyKind::Action); lower_function(&mut lowerer, first, body.clone()).map_err(|r| -> Unresolved { (r.into(), lowerer.unbound.take()) }) }, |body: &mut Body| body.insert(0, heap_marker()))?;
     let _ = &mut lowerer;
     out.push(LoweredAction { export: name.to_owned(), input, input_type, body });
   }
@@ -177,8 +164,7 @@ pub(crate) fn lower_handlers_in(parsed: &Parsed, defaults: &SessionDefaults, res
     };
     let (input, input_type) = read_input(parsed, input, name)?;
     let mut lowerer = Lowerer::new(parsed, defaults).resolved(resolved);
-    lowerer.extends = true;
-    lowerer.redirects = true;
+    lowerer.kind = Some(BodyKind::Handler);
     let body = lower_function(&mut lowerer, first, body).map_err(|r| (r.into(), lowerer.unbound.take()))?;
     out.push(LoweredHandler { method: name.to_owned(), input, input_type, body });
   }
@@ -200,7 +186,7 @@ pub(crate) fn lower_theme_in(parsed: &Parsed, defaults: &SessionDefaults, resolv
     Exported::Other(span) | Exported::BadAction(span) => return Err((parsed.residue(span, "`theme` must be a function").into(), None)),
   };
   let mut lowerer = Lowerer::new(parsed, defaults).resolved(resolved);
-  lowerer.theming = true;
+  lowerer.kind = Some(BodyKind::Theme);
   let result = lower_function(&mut lowerer, first, body);
   result.map_err(|r| (r.into(), lowerer.unbound.take()))
 }
@@ -220,8 +206,7 @@ pub(crate) fn lower_middleware_in(parsed: &Parsed, defaults: &SessionDefaults, r
     Exported::Other(span) | Exported::BadAction(span) => return Err((parsed.residue(span, "`middleware` must be a function").into(), None)),
   };
   let mut lowerer = Lowerer::new(parsed, defaults).resolved(resolved);
-  lowerer.middleware = true;
-  lowerer.extends = true;
+  lowerer.kind = Some(BodyKind::Middleware);
   let result = lower_function(&mut lowerer, first, body);
   result.map_err(|r| (r.into(), lowerer.unbound.take()))
 }

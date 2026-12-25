@@ -1,6 +1,6 @@
-//! The request context's table: each field is found by its own name and declared with its type.
+//! The tables of the request context and of the kinds of body: each field is found by its own name and declared with its type, and each kind names what it is read from.
 
-use snapfire_fsr_core::context::{ctx_members, Access, ContextField};
+use snapfire_fsr_core::context::{ctx_members, Access, BodyKind, ContextField, Exports};
 
 #[test]
 fn every_field_is_found_by_its_name_and_no_other_name_finds_one() {
@@ -28,4 +28,21 @@ fn a_field_read_only_by_key_or_only_by_a_call_is_not_a_value_on_its_own() {
     assert_eq!((field.access().whole(), field.access().keyed()), (whole, keyed), "{field:?}");
   }
   assert_eq!(ContextField::Identity.access(), Access::WholeOrPath);
+}
+
+#[test]
+fn the_extra_value_of_a_kind_is_not_named_as_a_context_field_is() {
+  for kind in BodyKind::ALL {
+    if let Some(extra) = kind.extra() {
+      assert_eq!(ContextField::from_name(extra.name), None, "{}", kind.label());
+    }
+  }
+}
+
+#[test]
+fn every_kind_names_a_file_and_an_export_to_be_read_from() {
+  for kind in BodyKind::ALL {
+    assert!(!kind.files().is_empty(), "{}", kind.label());
+    assert!(!matches!(kind.exports(), Exports::Named([])), "{}", kind.label());
+  }
 }

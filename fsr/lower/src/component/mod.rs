@@ -17,6 +17,7 @@ use snapfire_compiler_wire::Described;
 use snapfire_fsr_ir::ast::{ArithOp, Builtin, CompareOp, Component, Consts, Entry, Expr, Handler, Lit, LogicOp, Owner, Stmt, Tmpl};
 use snapfire_fsr_ir::render::{html_attr_name, CONTEXT_PREFIX, HANDLER_ATTR, KEY_ATTR, RAW_ATTR, SERVER_MODE, TYPES_PROP, UNLOWERED_ATTR};
 use snapfire_fsr_ir::Reach;
+use snapfire_fsr_core::context::BodyKind;
 use oxc_allocator::Allocator;
 use oxc_span::{GetSpan, Span};
 use oxc_ast::ast as js;
@@ -25,7 +26,7 @@ use crate::syntax::Walk;
 use crate::assets::{self, AssetResolver, ImageFacts, ImageRequest, NoAssets};
 use crate::hoist::{self, Candidates, Hook, Rewrite};
 use crate::placements::{self, At, Attr, Placer, Value};
-use crate::{lower_actions_in, lower_handlers_in, lower_loader_in, lower_middleware_in, lower_of_data_in, lower_paths_in, parse_with, prop_name, Lowered, LowerError, Lowerer, LoweredAction, LoweredHandler, Parsed, Placement, Resolved, Residue, SessionDefaults, Unresolved, EXT_DIR};
+use crate::{lower_actions_in, lower_handlers_in, lower_loader_in, lower_middleware_in, lower_optional_export_in, parse_with, prop_name, Lowered, LowerError, Lowerer, LoweredAction, LoweredHandler, Parsed, Placement, Resolved, Residue, SessionDefaults, Unresolved, EXT_DIR};
 use snapfire_fsr_ir::Body;
 
 mod block;
@@ -549,22 +550,22 @@ impl ComponentSet {
 
   /// The loader module's `meta`, when it exports one.
   pub fn lower_meta(&mut self, file: &str) -> Result<Option<Body>, LowerError> {
-    self.lower_of_data(file, "meta")
+    self.lower_optional(file, BodyKind::Meta)
   }
 
-  /// The `meta` or `store` export of a loader module, as a function of `{ data }`.
-  pub(crate) fn lower_of_data(&mut self, file: &str, export: &str) -> Result<Option<Body>, LowerError> {
-    self.resolving_loop(file, |parsed, defaults, resolved| lower_of_data_in(parsed, defaults, resolved, export))
+  /// The body of `kind` a module exports, when it exports one.
+  pub(crate) fn lower_optional(&mut self, file: &str, kind: BodyKind) -> Result<Option<Body>, LowerError> {
+    self.resolving_loop(file, |parsed, defaults, resolved| lower_optional_export_in(parsed, defaults, resolved, kind))
   }
 
   /// The loader module's `store`, when it exports one.
   pub fn lower_store(&mut self, file: &str) -> Result<Option<Body>, LowerError> {
-    self.lower_of_data(file, "store")
+    self.lower_optional(file, BodyKind::Store)
   }
 
   /// The loader module's `defaults`, when it exports one: seeds a browser write outranks.
   pub fn lower_defaults(&mut self, file: &str) -> Result<Option<Body>, LowerError> {
-    self.lower_of_data(file, "defaults")
+    self.lower_optional(file, BodyKind::Defaults)
   }
 
   /// The store keys `file` reads through `useStore`, for an island the server
@@ -680,12 +681,12 @@ impl ComponentSet {
 
   /// The page loader module's `paths`, when it exports one.
   pub fn lower_paths(&mut self, file: &str) -> Result<Option<Body>, LowerError> {
-    self.resolving_loop(file, |parsed, defaults, resolved| lower_paths_in(parsed, defaults, resolved))
+    self.lower_optional(file, BodyKind::Paths)
   }
 
   /// A card image module's `images` export, or `generateImageMetadata`.
   pub fn lower_images(&mut self, file: &str) -> Result<Option<Body>, LowerError> {
-    self.resolving_loop(file, |parsed, defaults, resolved| crate::lower_images_in(parsed, defaults, resolved))
+    self.lower_optional(file, BodyKind::Images)
   }
 
   pub fn lower_actions(&mut self, file: &str) -> Result<Vec<LoweredAction>, LowerError> {
