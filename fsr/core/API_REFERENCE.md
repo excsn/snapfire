@@ -93,7 +93,9 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`Modifier`](#modifier)
   * [`MockMethod`](#mockmethod)
   * [`MockAct`](#mockact)
-  * [`modified_type` and `mock_function_members`](#modified_type-and-mock_function_members)
+  * [`AssertMethod`](#assertmethod)
+  * [`modified_type`, `mock_function_members` and `assert_object`](#modified_type-mock_function_members-and-assert_object)
+  * [`listed`](#listed)
 * [14. Error Handling](#14-error-handling)
   * [`FailureKind`](#failurekind)
   * [`Fail`](#fail)
@@ -942,10 +944,25 @@ What a method of a mock function does to it. `Debug`, `Clone`, `Copy`, `PartialE
 * `pub enum MockAct { Returns { once: bool }, Fails { once: bool }, Calls { once: bool }, Clears { reset: bool } }`
 * `once` is true for a method that answers the next call alone. `reset` is true for `mockReset` and `mockRestore`, which forget the function's answers with its calls.
 
-### `modified_type` and `mock_function_members`
+### `AssertMethod`
+
+A method of `assert`.
+
+* `pub enum AssertMethod { Ok, Equal, Match, Rejects, Throws }`
+* `pub const ALL: &'static [AssertMethod]`
+* `pub fn name(self) -> &'static str`
+* `pub fn from_name(name: &str) -> Option<AssertMethod>`
+* `pub fn runs(self) -> bool`: true for `Rejects` and `Throws`, which read a run and are awaited.
+
+### `modified_type`, `mock_function_members` and `assert_object`
 
 * `pub fn modified_type() -> String`: the `Modified` type of the testing module, which gives a `test` or a `describe` every modifier.
 * `pub fn mock_function_members() -> String`: the methods of the `MockFunction` interface, one line each.
+* `pub fn assert_object() -> String`: the `assert` object of the testing module, one method per row.
+
+### `listed`
+
+* `pub fn listed(names: &[&str]) -> String`: the names as a sentence lists them, each in backticks with `and` before the last. A message that says what is taken writes its list with it.
 
 ## 14. Error Handling
 

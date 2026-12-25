@@ -110,3 +110,18 @@ fn assert_match_takes_its_message_as_any_value() {
   assert!(report.contains("the greeting is x\n    expect(received).toMatch(expected)"), "{report}");
   assert!(report.contains("open is 2\n    expect(received).toMatch(expected)"), "{report}");
 }
+
+/// DEFECTS 1.376.
+#[test]
+fn an_assertion_with_no_run_is_refused_by_the_name_it_was_written_with() {
+  for (method, others) in [("throws", "`assert.throws` takes a run"), ("rejects", "`assert.rejects` takes a run")] {
+    let source = format!("{}test(\"nothing to run\", async () => {{\n  await assert.{method}();\n}});\n", head("assert, test"));
+    let (_root, app) = written(&format!("testing-declared-no-run-{method}"), &source);
+    let refused = test::run(&app, &Options::beside(&app), &Typecheck::default(), None).map(|summary| summary.to_string()).unwrap_or_else(|e| e.to_string());
+    assert!(refused.contains(others), "{refused}");
+  }
+  let source = format!("{}test(\"no such assertion\", async () => {{\n  assert.deepEqual(1, 1);\n}});\n", head("assert, test"));
+  let (_root, app) = written("testing-declared-no-such-assertion", &source);
+  let refused = test::run(&app, &Options::beside(&app), &Typecheck::default(), None).map(|summary| summary.to_string()).unwrap_or_else(|e| e.to_string());
+  assert!(refused.contains("`assert.deepEqual`; the assertions are `ok`, `equal`, `match`, `rejects` and `throws`"), "{refused}");
+}

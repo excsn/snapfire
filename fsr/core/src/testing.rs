@@ -54,6 +54,58 @@ named! {
   }
 }
 
+named! {
+  /// A method of `assert`.
+  AssertMethod {
+    Ok = "ok",
+    Equal = "equal",
+    Match = "match",
+    Rejects = "rejects",
+    Throws = "throws",
+  }
+}
+
+impl AssertMethod {
+  /// The method's parameters as the testing module declares them, each a name and what follows it.
+  fn params(self) -> &'static [(&'static str, &'static str)] {
+    match self {
+      AssertMethod::Ok => &[("value", ": unknown"), ("message", "?: string")],
+      AssertMethod::Equal => &[("actual", ": unknown"), ("expected", ": unknown"), ("message", "?: string")],
+      AssertMethod::Match => &[("actual", ": unknown"), ("pattern", ": string | RegExp"), ("message", "?: string")],
+      AssertMethod::Rejects | AssertMethod::Throws => &[("run", ": Promise<unknown> | (() => Promise<unknown>)"), ("kind", "?: string")],
+    }
+  }
+
+  /// Whether the method reads a run, which a test awaits.
+  pub fn runs(self) -> bool {
+    matches!(self, AssertMethod::Rejects | AssertMethod::Throws)
+  }
+}
+
+/// The `assert` object of the testing module, one method per row.
+pub fn assert_object() -> String {
+  let mut out = String::from("export const assert = {\n");
+  for method in AssertMethod::ALL {
+    let params: Vec<String> = method.params().iter().map(|(name, rest)| format!("{name}{rest}")).collect();
+    out.push_str(&format!("  {}({}): {} {{\n", method.name(), params.join(", "), if method.runs() { "Promise<void>" } else { "void" }));
+    for (name, _) in method.params() {
+      out.push_str(&format!("    void {name};\n"));
+    }
+    out.push_str(if method.runs() { "    return lowered();\n  },\n" } else { "    lowered();\n  },\n" });
+  }
+  out.push_str("};\n");
+  out
+}
+
+/// `names` as a sentence lists them: `` `a`, `b` and `c` ``.
+pub fn listed(names: &[&str]) -> String {
+  match names {
+    [] => String::new(),
+    [only] => format!("`{only}`"),
+    [rest @ .., last] => format!("{} and `{last}`", rest.iter().map(|name| format!("`{name}`")).collect::<Vec<_>>().join(", ")),
+  }
+}
+
 /// What a method of a mock function does to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MockAct {

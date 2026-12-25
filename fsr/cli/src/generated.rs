@@ -515,7 +515,7 @@ pub(crate) fn testing_module() -> String {
   out.push_str(TESTING_DECLARED);
   out.push_str(&snapfire_fsr_core::testing::mock_function_members());
   out.push_str(TESTING_MOCKED);
-  out.push_str("export const assert = {\n  ok(value: unknown, message?: string): void {\n    void value;\n    void message;\n    lowered();\n  },\n  equal(actual: unknown, expected: unknown, message?: string): void {\n    void actual;\n    void expected;\n    void message;\n    lowered();\n  },\n  match(actual: unknown, pattern: string | RegExp, message?: string): void {\n    void actual;\n    void pattern;\n    void message;\n    lowered();\n  },\n  rejects(run: Promise<unknown> | (() => Promise<unknown>), kind?: string): Promise<void> {\n    void run;\n    void kind;\n    return lowered();\n  },\n  throws(run: Promise<unknown> | (() => Promise<unknown>), kind?: string): Promise<void> {\n    void run;\n    void kind;\n    return lowered();\n  },\n};\n");
+  out.push_str(&snapfire_fsr_core::testing::assert_object());
   out
 }
 

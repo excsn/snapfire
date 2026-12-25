@@ -7,7 +7,7 @@
 //! says is worse than none.
 
 use snapfire_fsr_core::context::{Access, BodyKind, ContextField};
-use snapfire_fsr_core::testing::{MockAct, MockMethod, Modifier};
+use snapfire_fsr_core::testing::{listed, AssertMethod, MockAct, MockMethod, Modifier};
 use snapfire_fsr_ir::ast::{Entry, Expr, Lit};
 use oxc_span::{GetSpan, Span};
 use oxc_ast::ast as js;
@@ -1273,12 +1273,16 @@ let m = m_expr.as_member_expression().expect("matched as a member");
       let a = call.arguments.get(i).ok_or_else(|| this.lowerer.residue(call.span, format!("`assert.{}` takes more arguments", method.name)))?;
       this.lowerer.expr(crate::syntax::arg_expr(a))
     };
-    match method.name.as_str() {
-      "ok" => Ok(Assertion::Ok { value: arg(self, 0)?, message: self.message(call, 1)? }),
-      "equal" => Ok(Assertion::Equal { actual: arg(self, 0)?, expected: arg(self, 1)?, message: self.message(call, 2)? }),
-      "rejects" | "throws" => {
+    let Some(asserted) = AssertMethod::from_name(method.name.as_str()) else {
+      let names: Vec<&str> = AssertMethod::ALL.iter().map(|method| method.name()).collect();
+      return Err(self.lowerer.residue(member.span(), format!("`assert.{}`; the assertions are {}", method.name, listed(&names))));
+    };
+    match asserted {
+      AssertMethod::Ok => Ok(Assertion::Ok { value: arg(self, 0)?, message: self.message(call, 1)? }),
+      AssertMethod::Equal => Ok(Assertion::Equal { actual: arg(self, 0)?, expected: arg(self, 1)?, message: self.message(call, 2)? }),
+      AssertMethod::Rejects | AssertMethod::Throws => {
         let Some(first) = call.arguments.first() else {
-          return Err(self.lowerer.residue(call.span, "`assert.rejects` takes a run"));
+          return Err(self.lowerer.residue(call.span, format!("`assert.{}` takes a run", asserted.name())));
         };
         let (target, ctx, input) = self.run_of(crate::syntax::arg_expr(first))?;
         let kind = match call.arguments.get(1) {
@@ -1290,13 +1294,12 @@ let m = m_expr.as_member_expression().expect("matched as a member");
         };
         Ok(Assertion::Rejects { target, ctx, input, kind })
       }
-      "match" => {
+      AssertMethod::Match => {
         let subject = Subject::Value(arg(self, 0)?);
         let pattern = call.arguments.get(1).ok_or_else(|| self.lowerer.residue(call.span, "`assert.match` takes a string or a pattern"))?;
         let matcher = Matcher::Match(self.pattern(crate::syntax::arg_expr(pattern))?);
         Ok(Assertion::Expect { subject, not: false, matcher, message: self.message(call, 2)? })
       }
-      other => Err(self.lowerer.residue(member.span(), format!("`assert.{other}`; the assertions are `ok`, `equal`, `match`, `rejects` and `throws`"))),
     }
   }
 
