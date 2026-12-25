@@ -1249,12 +1249,6 @@ impl ComponentSet {
 /// An island alias's `when` and `mode`.
 type IslandTiming = (Option<String>, Option<String>);
 
-/// The modules `Island`, `island`, `Slot` and `Link` are read from: the
-/// client's React module, which a React application also mounts with or the
-/// dialect's own declarations, which an application without React types
-/// against.
-pub const TEMPLATE_SOURCES: &[&str] = &["@snapfire/fsr/template", "@snapfire/fsr/client/react", "@snapfire/fsr/client/vue", "@snapfire/fsr/client/jsx-runtime"];
-
 /// The client library's root, where `action` comes from.
 pub const CLIENT_SOURCE: &str = "@snapfire/fsr/client";
 
