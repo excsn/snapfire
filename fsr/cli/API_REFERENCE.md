@@ -299,7 +299,7 @@ Feature `web` (on by default) adds `fsr prerender`, `fsr bundle`, `fsr census`, 
 
 * `fsr test <app dir> [filter] [--specs-only | --rust-only] [--no-typecheck] [--tsc <path>] [--tsc-version <version>] [--snapfiretc <path>]`
 * `test::run(app: &Path, options: &Options, typecheck: &Typecheck, filter: Option<&str>) -> Result<Summary, BuildError>`: builds, then typechecks the application with its tests when `typecheck.enabled`.
-* Then runs every `*.test.ts` body test through the interpreter and every `*.spec.ts` and `*.spec.tsx` page spec in QuickJS over linkedom.
+* Then runs every `*.test.ts` body test through the interpreter and every `*.spec.ts` and `*.spec.tsx` page spec in QuickJS over linkedom. Both are looked for everywhere under the application outside `generated/`, `dist/`, `types/`, `vendor/`, `node_modules/`, `.fsr/` and a dev server's `.fsr-*` at its top.
 * A run formats from every locale's data: it calls `IntlData::uninstall` first and the host a spec loads a route through is built with `HostBuilder::every_locale`.
 * Before the build it fetches the declarations the application lacks, as `emit` does. One still missing is `BuildError::Types` naming it.
 * A type error is `BuildError::Typecheck` with the checker's diagnostics. Nothing runs then.

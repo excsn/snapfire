@@ -659,6 +659,32 @@ pub(crate) const BODY_TEST_ENDING: &str = ".test.ts";
 /// What a page spec's file name ends with.
 pub(crate) const SPEC_ENDINGS: &[&str] = &[".spec.tsx", ".spec.ts"];
 
+/// The folders at the top of an application that hold no test: what a build writes there and what the application vendors. A build's own folder, [`FSR_DIR`], and a dev server's beside it are left out with them.
+const NO_TESTS: &[&str] = &["generated", "dist", "types", "vendor", "node_modules"];
+
+/// Every file under `app` whose name `wanted` takes, in order, outside the folders that hold no test. A body test and a page spec are both found by it.
+pub(crate) fn test_files(app: &Path, wanted: impl Fn(&str) -> bool + Copy) -> Result<Vec<PathBuf>, BuildError> {
+  fn walk(app: &Path, dir: &Path, wanted: impl Fn(&str) -> bool + Copy, out: &mut Vec<PathBuf>) -> Result<(), BuildError> {
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir).map_err(|e| BuildError::Io(dir.to_path_buf(), e))?.flatten().map(|e| e.path()).collect();
+    entries.sort();
+    for path in entries {
+      let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+      if path.is_dir() {
+        if path.parent() == Some(app) && (NO_TESTS.contains(&name.as_str()) || name == FSR_DIR || name.starts_with(".fsr-")) {
+          continue;
+        }
+        walk(app, &path, wanted, out)?;
+      } else if wanted(&name) {
+        out.push(path);
+      }
+    }
+    Ok(())
+  }
+  let mut out = Vec::new();
+  walk(app, app, wanted, &mut out)?;
+  Ok(out)
+}
+
 /// Whether `fsr test` runs the file `name`, wherever it sits under the application.
 pub(crate) fn is_test_file(name: &str) -> bool {
   name.ends_with(BODY_TEST_ENDING) || SPEC_ENDINGS.iter().any(|ending| name.ends_with(ending))

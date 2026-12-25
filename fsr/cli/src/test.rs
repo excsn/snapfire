@@ -161,8 +161,7 @@ fn run_here(app: &Path, options: &Options, typecheck: &crate::typecheck::Typeche
     }
   }
   let contract = Arc::new(built.contract.clone());
-  let mut files = Vec::new();
-  discover(app, app, &mut files)?;
+  let files = crate::test_files(app, |name| name.ends_with(crate::BODY_TEST_ENDING))?;
   let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| BuildError::Dev(format!("runtime: {e}")))?;
   let mut summary = Summary::default();
   let extensions = {
@@ -218,23 +217,6 @@ fn run_here(app: &Path, options: &Options, typecheck: &crate::typecheck::Typeche
   }
   crate::spec::run(app, &built, &contract, filter, &runtime, &mut summary, &mut plugins)?;
   Ok(summary)
-}
-
-fn discover(app: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), BuildError> {
-  let mut entries: Vec<PathBuf> = std::fs::read_dir(dir).map_err(|e| BuildError::Io(dir.to_path_buf(), e))?.flatten().map(|e| e.path()).collect();
-  entries.sort();
-  for path in entries {
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    if path.is_dir() {
-      if path.parent() == Some(app) && ["generated", "dist", "types", "vendor", "node_modules"].contains(&name.as_str()) {
-        continue;
-      }
-      discover(app, &path, out)?;
-    } else if name.ends_with(crate::BODY_TEST_ENDING) {
-      out.push(path);
-    }
-  }
-  Ok(())
 }
 
 /// The bodies a file's tests run: the ones the build lowered, so an import the

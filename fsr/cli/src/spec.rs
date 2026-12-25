@@ -83,8 +83,7 @@ pub fn prepare(app: &Path, browser_files: &[String], compositions: &[String], lo
       }
     }
   }
-  let mut specs = Vec::new();
-  discover(&app, &app, &mut specs)?;
+  let specs = specs_of(&app)?;
   for spec in &specs {
     let Ok(rel) = spec.strip_prefix(&app) else { continue };
     for file in local_closure(&app, &rel.to_string_lossy().replace('\\', "/")) {
@@ -178,8 +177,7 @@ pub fn test_bundle(app: &Path, specifier: &str, version: &str, url: &str) -> Res
 /// Runs every spec file under `app` whose name matches `filter`, adding to `summary`. Call it on a thread of [`snapfire_fsr_engine::NATIVE_STACK`].
 pub fn run(app: &Path, built: &Built, contract: &Arc<Contract>, filter: Option<&str>, runtime: &tokio::runtime::Runtime, summary: &mut Summary, plugins: &mut crate::plugins::Plugins) -> Result<(), BuildError> {
   let app = app.canonicalize().map_err(|e| BuildError::Io(app.to_path_buf(), e))?;
-  let mut files = Vec::new();
-  discover(&app, &app, &mut files)?;
+  let files = specs_of(&app)?;
   if files.is_empty() {
     return Ok(());
   }
@@ -427,10 +425,14 @@ fn browser_half(name: String) -> impl Fn(&snapfire_fsr_ir::Ambient, &[Value]) ->
   }
 }
 
+/// Every spec under `app`.
+fn specs_of(app: &Path) -> Result<Vec<PathBuf>, BuildError> {
+  crate::test_files(app, |name| crate::SPEC_ENDINGS.iter().any(|ending| name.ends_with(ending)))
+}
+
 /// Every spec `fsr test` runs, relative to the application, which the spec compile is handed file by file so it compiles each one wherever it is.
 fn spec_files(app: &Path) -> Result<Vec<String>, BuildError> {
-  let mut files = Vec::new();
-  discover(app, app, &mut files)?;
+  let files = specs_of(app)?;
   Ok(files.iter().filter_map(|file| file.strip_prefix(app).ok()).map(|rel| rel.to_string_lossy().replace('\\', "/")).collect())
 }
 
@@ -498,23 +500,6 @@ fn quoted_imports(text: &str) -> Vec<String> {
 
 fn indent(text: &str) -> String {
   text.lines().map(|l| format!("  {l}")).collect::<Vec<_>>().join("\n")
-}
-
-fn discover(app: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), BuildError> {
-  let mut entries: Vec<PathBuf> = std::fs::read_dir(dir).map_err(|e| BuildError::Io(dir.to_path_buf(), e))?.flatten().map(|e| e.path()).collect();
-  entries.sort();
-  for path in entries {
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    if path.is_dir() {
-      if path.parent() == Some(app) && (["generated", "dist", "types", "vendor", "node_modules"].contains(&name.as_str()) || name == FSR_DIR || name.starts_with(".fsr-")) {
-        continue;
-      }
-      discover(app, &path, out)?;
-    } else if crate::SPEC_ENDINGS.iter().any(|ending| name.ends_with(ending)) {
-      out.push(path);
-    }
-  }
-  Ok(())
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]

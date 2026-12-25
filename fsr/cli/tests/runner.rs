@@ -199,6 +199,22 @@ fn a_spec_fetch_of_an_action_decodes_only_a_percent_and_two_hex_digits() {
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+/// DEFECTS 1.389.
+#[test]
+fn a_body_test_and_a_spec_are_looked_for_in_the_same_folders() {
+  let test = "import { load } from \"@routes/page.loader\";\nimport { expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"a body test\", async () => {\n  const data = await load();\n  expect(data.open).toEqual(2);\n});\n";
+  let spec = "import { expect, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"a spec\", () => {\n  expect(1).toEqual(1);\n});\n";
+  let mut files = vec![("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"), ("routes/page.loader.ts", "export async function load() {\n  return { open: 2 };\n}\n"), ("tests/kept.test.ts", test), ("tests/kept.spec.ts", spec)];
+  for left in [".fsr/bundle/tests", ".fsr-dev/tests", "generated", "dist", "types", "vendor", "node_modules/pkg"] {
+    files.push((Box::leak(format!("{left}/left.test.ts").into_boxed_str()), test));
+    files.push((Box::leak(format!("{left}/left.spec.ts").into_boxed_str()), spec));
+  }
+  let dir = app(&files);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (2, 0), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 /// DEFECTS 1.344.
 #[test]
 fn a_spec_runs_wherever_it_is_found() {
