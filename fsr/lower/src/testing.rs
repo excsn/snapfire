@@ -1059,25 +1059,31 @@ impl<'a> TestLowerer<'a> {
     let callee = &call.callee;
     let Some(member) = (callee).as_member_expression() else { return Ok(None) };
     let crate::syntax::MemberProp::Ident(matcher_name) = crate::syntax::prop(member) else { return Ok(None) };
-    let mut not = false;
-    let mut settles: Option<bool> = None;
+    let mut between: Vec<&str> = Vec::new();
     let mut at: &js::Expression = member.object();
     let expect_call = loop {
       match at {
         m_expr if m_expr.is_member_expression() => {
-let m = m_expr.as_member_expression().expect("matched as a member");
+          let m = m_expr.as_member_expression().expect("matched as a member");
           let crate::syntax::MemberProp::Ident(prop) = crate::syntax::prop(m) else { return Ok(None) };
-          match prop.name.as_str() {
-            "not" => not = !not,
-            "resolves" => settles = Some(false),
-            "rejects" => settles = Some(true),
-            _ => return Ok(None),
+          if !matches!(prop.name.as_str(), "not" | "resolves" | "rejects") {
+            return Ok(None);
           }
+          between.insert(0, prop.name.as_str());
           at = m.object();
         }
         js::Expression::CallExpression(inner) if is_ident_call(inner, "expect") => break inner,
         _ => return Ok(None),
       }
+    };
+    let (settles, not) = match between.as_slice() {
+      [] => (None, false),
+      ["not"] => (None, true),
+      ["resolves"] => (Some(false), false),
+      ["rejects"] => (Some(true), false),
+      ["resolves", "not"] => (Some(false), true),
+      ["rejects", "not"] => (Some(true), true),
+      _ => return Err(self.lowerer.residue(member.span(), format!("`.{}` between `expect` and its matcher; an expectation takes `.resolves` or `.rejects` once and `.not` once after it", between.join(".")))),
     };
     let Some(arg) = expect_call.arguments.first() else {
       return Err(self.lowerer.residue(expect_call.span, "`expect` takes the value to check"));

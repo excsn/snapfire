@@ -141,3 +141,21 @@ fn expect_any_tells_apart_every_type_it_is_declared_to_take() {
   let refused = test::run(&app, &Options::beside(&app), &Typecheck::default(), None).map(|summary| summary.to_string()).unwrap_or_else(|e| e.to_string());
   assert!(refused.contains("`expect.any(Promise)`; a body test tells apart `String`, `Number`, `BigInt`, `Boolean`, `Array`, `Object`, `Date`, `Map`, `Set`, `Error` and `RegExp`"), "{refused}");
 }
+
+/// DEFECTS 1.372.
+#[test]
+fn not_resolves_and_rejects_are_taken_in_the_order_the_type_gives_them() {
+  let Some(checker) = checker("not_resolves_and_rejects_are_taken_in_the_order_the_type_gives_them") else { return };
+  let source = format!("{}test(\"each form the type has\", async () => {{\n  expect(1).not.toBe(2);\n  await expect(load(ctx({{}}))).resolves.toMatchObject({{ open: 2 }});\n  await expect(load(ctx({{}}))).resolves.not.toBeNull();\n  await expect(load(ctx({{ query: {{ broken: \"1\" }} }}))).rejects.toMatchObject({{ kind: \"invalid\" }});\n  await expect(load(ctx({{ query: {{ broken: \"1\" }} }}))).rejects.not.toMatchObject({{ kind: \"forbidden\" }});\n}});\n", head("ctx, expect, test"));
+  let (errors, summary) = judged("testing-declared-chain", &source, &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+  for (tag, chain) in [("twice", "expect(1).not.not.toBe(1)"), ("before", "await expect(load(ctx({}))).not.resolves.toBeNull()"), ("both", "await expect(load(ctx({}))).resolves.rejects.toBeNull()"), ("again", "await expect(load(ctx({}))).resolves.resolves.toBeNull()")] {
+    let source = format!("{}test(\"a form the type lacks\", async () => {{\n  {chain};\n}});\n", head("ctx, expect, test"));
+    let (_root, app) = written(&format!("testing-declared-chain-{tag}"), &source);
+    let errors = diagnostics(&app, &checker);
+    assert!(errors.iter().any(|e| e.contains("tests/page.test.ts(5,") && e.contains("TS2339")), "{chain}: {errors:#?}");
+    let refused = test::run(&app, &Options::beside(&app), &Typecheck::default(), None).map(|summary| summary.to_string()).unwrap_or_else(|e| e.to_string());
+    assert!(refused.contains("an expectation takes `.resolves` or `.rejects` once and `.not` once after it"), "{chain}: {refused}");
+  }
+}
