@@ -79,7 +79,11 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`FromNativeValue` and `IntoNativeValue`](#fromnativevalue-and-intonativevalue)
   * [`options`](#options)
   * [`files`](#files)
-* [12. Error Handling](#12-error-handling)
+* [12. The Request Context](#12-the-request-context)
+  * [`Access`](#access)
+  * [`ContextField`](#contextfield)
+  * [`ctx_members`](#ctx_members)
+* [13. Error Handling](#13-error-handling)
   * [`FailureKind`](#failurekind)
   * [`Fail`](#fail)
   * [`ServiceError`](#serviceerror)
@@ -605,7 +609,7 @@ Message catalogs, one table per locale, each merged over the default locale's. `
 
 The TypeScript declaration of a function FSR provides with no TypeScript of its own. All three are `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`.
 
-* `pub enum Ty { String, Number, Boolean, Unknown, Void, Undefined, Named(&'static str), Object(&'static [Field]), Union(&'static [Ty]), Function(&'static [Field], &'static Ty), Promise(&'static Ty) }`
+* `pub enum Ty { String, Number, Boolean, Unknown, Void, Undefined, Named(&'static str), Object(&'static [Field]), Union(&'static [Ty]), Function(&'static [Field], &'static Ty), Promise(&'static Ty), Null, BigInt, Array(&'static Ty), Record(&'static Ty) }`: `Array` is `T[]` and `Record` is `Record<string, T>`.
 * `pub fn Ty::typescript(&self) -> String`: the type as TypeScript writes it.
 * `pub struct Field { pub name: &'static str, pub ty: Ty, pub optional: bool }`
 * `pub const fn Field::required(name: &'static str, ty: Ty) -> Field`
@@ -814,7 +818,35 @@ Writing a tool's files without replacing what is there. It uses only the standar
 * `files::write_new(path: &Path, bytes: &[u8], numbering: Numbering) -> Result<PathBuf, String>`: writes at `path` or the first free numbered name and answers where. Each name is created only when nothing is there, so a file made between the check and the write is not replaced. An error names the path.
 * `files::taken<P: AsRef<Path>>(paths: impl IntoIterator<Item = P>) -> Vec<PathBuf>`: the paths something is already at, in order: what a write of all of them would replace.
 
-## 12. Error Handling
+## 12. The Request Context
+
+The fields of the context a body receives, in `snapfire_fsr_core::context`.
+
+### `Access`
+
+How a body may read a field. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`.
+
+* `pub enum Access { Whole, Key, KeyOrWhole, WholeOrPath, Calls }`: `Whole` is a value, such as `locale`. `Key` is one key at a time, such as `session.cart`. `KeyOrWhole` is either, such as `params` and `params.id`. `WholeOrPath` is a value or a path under it, such as `identity.subject`. `Calls` is a method call alone, such as `services.shop.list()`.
+* `pub fn whole(self) -> bool`: whether the field is a value on its own.
+* `pub fn keyed(self) -> bool`: whether the field is read one key at a time.
+
+### `ContextField`
+
+A field of the request context. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Hash`.
+
+* `pub enum ContextField { Params, Query, Path, Session, Identity, Locale, Locales, Host, Origin, Address, Config, Services, Native, Now }`
+* `pub const ALL: &'static [ContextField]`: every field, in the order the `Ctx` interface declares them.
+* `pub fn name(self) -> &'static str`: the name a body reads the field by.
+* `pub fn from_name(name: &str) -> Option<ContextField>`
+* `pub fn access(self) -> Access`
+* `pub fn ty(self) -> Ty`: the field's type as the `Ctx` interface declares it.
+* `pub fn doc(self) -> &'static str`: the comment the `Ctx` interface carries above the field. Empty for a field that has none.
+
+### `ctx_members`
+
+* `pub fn ctx_members() -> String`: the members of the `Ctx` interface, one line per field under its comment.
+
+## 13. Error Handling
 
 Everything outside `ext`, `json`, `lock`, `Dynamic` and `ModuleId` parsing is infallible.
 

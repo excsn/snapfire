@@ -1,6 +1,7 @@
 /// The largest side a card image may have, in pixels: what the build checks a declared size against and the renderer draws up to.
 pub const CARD_MAX_SIDE: u32 = 8192;
 
+pub mod context;
 pub mod duration;
 pub mod ext;
 pub mod files;

@@ -246,6 +246,12 @@ pub enum Ty {
   /// `(a: T) => R`.
   Function(&'static [Field], &'static Ty),
   Promise(&'static Ty),
+  Null,
+  BigInt,
+  /// `T[]`.
+  Array(&'static Ty),
+  /// `Record<string, T>`.
+  Record(&'static Ty),
 }
 
 /// A field of an object type or a parameter of a function, `optional` when it may be left out.
@@ -290,6 +296,10 @@ impl Ty {
       Ty::Union(members) => members.iter().map(Ty::typescript).collect::<Vec<_>>().join(" | "),
       Ty::Function(params, returns) => format!("({}) => {}", params.iter().map(Field::typescript).collect::<Vec<_>>().join(", "), returns.typescript()),
       Ty::Promise(inner) => format!("Promise<{}>", inner.typescript()),
+      Ty::Null => "null".to_owned(),
+      Ty::BigInt => "bigint".to_owned(),
+      Ty::Array(inner) => format!("{}[]", inner.typescript()),
+      Ty::Record(inner) => format!("Record<string, {}>", inner.typescript()),
     }
   }
 }
