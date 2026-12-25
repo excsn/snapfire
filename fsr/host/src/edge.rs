@@ -268,10 +268,7 @@ pub(crate) fn text_response(status: StatusCode, text: String) -> Response<Body> 
 /// A path segment with its `%XX` escapes decoded, since the client encodes
 /// an action id and a site's carries a colon.
 pub fn percent_decoded(segment: &str) -> String {
-  percent_encoding::percent_decode_str(segment)
-    .decode_utf8()
-    .map(|decoded| decoded.into_owned())
-    .unwrap_or_else(|_| segment.to_owned())
+  snapfire_fsr_runtime::percent_decoded(segment)
 }
 
 impl Host {

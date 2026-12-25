@@ -34,7 +34,7 @@ pub use ctx::{action_failure, Address, AfterHandle, CsrfHandle, FAILURE_KEY, Ide
 pub use data::{DataSource, DataSources, Keep, LoadError, LoadKeyer, NoLoadKey};
 pub use evaluator::{slot_regions, Chunk, EvalError, Evaluator, NodeChunks, NullEvaluator};
 pub use islands::{IslandEvent, IslandHandler, IslandRegistry, island_data};
-pub use matcher::{EntryId, HandlerMatch, HandlerMatcher, Matcher, PathMatcher, RouteConflict, RouteMatch};
+pub use matcher::{percent_decoded, EntryId, HandlerMatch, HandlerMatcher, Matcher, PathMatcher, RouteConflict, RouteMatch};
 pub use memo::{CachedCall, CallMemo, FibreCallMemo, FunctionKeyer, FunctionMemo, MemoryCallMemo};
 pub use meta::{is_data_block, DocumentTheme, Head, HeadEl, HeadRows, Meta, Metadata, PATH_MARK};
 pub use resolver::{Resolver, TableResolver};

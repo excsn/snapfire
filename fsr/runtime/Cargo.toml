@@ -23,6 +23,7 @@ fibre_cache.workspace = true
 indexmap.workspace = true
 matchit = "0.9"
 parking_lot = "0.13"
+percent-encoding = "2"
 serde_json.workspace = true
 thiserror = "2"
 tracing = "0.1"

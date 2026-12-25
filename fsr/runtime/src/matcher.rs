@@ -92,7 +92,7 @@ impl HandlerMatcher {
     let found = router.at(path).ok()?;
     let mut params = Params::new();
     for (key, value) in found.params.iter() {
-      params.insert(key.to_owned(), value.to_owned());
+      params.insert(key.to_owned(), percent_decoded(value));
     }
     Some(HandlerMatch {
       id: found.value.clone(),
@@ -115,12 +115,17 @@ impl HandlerMatcher {
   }
 }
 
+/// A path segment with its `%XX` escapes decoded, as a query's values are. One that does not decode to UTF-8 is kept as written.
+pub fn percent_decoded(segment: &str) -> String {
+  percent_encoding::percent_decode_str(segment).decode_utf8().map(|decoded| decoded.into_owned()).unwrap_or_else(|_| segment.to_owned())
+}
+
 impl Matcher for PathMatcher {
   fn match_path(&self, path: &str) -> Option<RouteMatch> {
     let found = self.router.at(path).ok()?;
     let mut params = Params::new();
     for (key, value) in found.params.iter() {
-      params.insert(key.to_owned(), value.to_owned());
+      params.insert(key.to_owned(), percent_decoded(value));
     }
     Some(RouteMatch {
       entry: *found.value,
