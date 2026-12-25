@@ -38,8 +38,8 @@ impl Side {
     use snapfire_fsr_ir::Reach;
     let terminal_module = TERMINAL_STD_MODULES.contains(&module);
     match self {
-      Side::Client => !terminal_module && module != "terminal" && reach == Reach::Render,
-      Side::Host => !terminal_module && module != "terminal" && matches!(reach, Reach::Render | Reach::Body),
+      Side::Client => !terminal_module && module != TERMINAL_MODULE && reach == Reach::Render,
+      Side::Host => !terminal_module && module != TERMINAL_MODULE && matches!(reach, Reach::Render | Reach::Body),
       Side::Terminal => terminal_module,
     }
   }
@@ -53,7 +53,11 @@ pub const PAGE_LOCALE_MODULE: &str = "@snapfire/fsr/client/intl";
 /// The client module every `Intl` call in an application's browser code goes through, which answers a call the server made while it rendered a hydrating island with the server's result.
 pub const INTL_REPLAY_MODULE: &str = "@snapfire/fsr/client/replay";
 /// The standard modules only a terminal program has, under [`TERMINAL_ROOT`].
-const TERMINAL_STD_MODULES: [&str; 2] = ["system", "clipboard"];
+pub const TERMINAL_STD_MODULES: [&str; 2] = ["system", "clipboard"];
+
+/// The module of the standard library table whose members the terminal root exports under their own names: `ms`, `stripAnsi` and the rest.
+const TERMINAL_MODULE: &str = "terminal";
+
 /// Members a side's module has that are not extensions, with what the build reads each as: `system.spawn` is an act the terminal runs.
 const SIDE_OWN: [(Side, &str, &str, Construct); 1] = [(Side::Terminal, "system", "spawn", Construct::StdMember(Side::Terminal, "system", "spawn"))];
 
@@ -314,6 +318,10 @@ fn rows() -> &'static [(&'static str, &'static str, Construct)] {
   static ROWS: std::sync::OnceLock<Vec<(&'static str, &'static str, Construct)>> = std::sync::OnceLock::new();
   ROWS.get_or_init(|| {
     let mut rows: Vec<(&'static str, &'static str, Construct)> = LIBRARY.to_vec();
+    for member in snapfire_fsr_ir::STANDARD.iter().filter(|member| member.module == TERMINAL_MODULE) {
+      let extension: &'static str = Box::leak(format!("{TERMINAL_MODULE}.{}", member.name).into_boxed_str());
+      rows.push((TERMINAL_ROOT, member.name, Construct::Extension(extension)));
+    }
     for (module, names) in PLACEMENTS {
       rows.extend(names.iter().chain(REFUSED_EXPORTS).map(|name| (module, *name, Construct::Placement(name))));
     }
@@ -443,14 +451,6 @@ pub(crate) const LIBRARY: &[(&str, &str, Construct)] = &[
   ("clsx", "clsx", Construct::ClassNames),
   ("clsx", "default", Construct::ClassNames),
   ("classnames", "default", Construct::ClassNames),
-  ("@snapfire/fsr/terminal", "ms", Construct::Extension("terminal.ms")),
-  ("@snapfire/fsr/terminal", "stripAnsi", Construct::Extension("terminal.stripAnsi")),
-  ("@snapfire/fsr/terminal", "stringWidth", Construct::Extension("terminal.stringWidth")),
-  ("@snapfire/fsr/terminal", "wrapAnsi", Construct::Extension("terminal.wrapAnsi")),
-  ("@snapfire/fsr/terminal", "terminalLink", Construct::Extension("terminal.terminalLink")),
-  ("@snapfire/fsr/terminal", "styleAnsi", Construct::Extension("terminal.styleAnsi")),
-  ("@snapfire/fsr/terminal", "ansiStyle", Construct::Extension("terminal.ansiStyle")),
-  ("@snapfire/fsr/terminal", "bigText", Construct::Extension("terminal.bigText")),
   ("svelte/store", "writable", Construct::SvelteStore("writable")),
   ("svelte/store", "readable", Construct::SvelteStore("readable")),
   ("svelte/store", "readonly", Construct::SvelteStore("readonly")),
@@ -819,7 +819,7 @@ pub fn reference() -> String {
       }
     }
   }
-  for member in snapfire_fsr_ir::STANDARD.iter().filter(|m| m.module == "terminal") {
+  for member in snapfire_fsr_ir::STANDARD.iter().filter(|m| m.module == TERMINAL_MODULE) {
     out.push_str(&format!("| `{}` | `{TERMINAL_ROOT}` | {} |\n", member.name, runs_in(member.reach, false)));
   }
   out

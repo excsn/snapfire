@@ -69,7 +69,8 @@ pub(crate) const TERMINAL_ROOT: &str = "@snapfire/fsr/terminal";
 /// The path a standard `member` is imported from in a terminal application.
 pub(crate) fn std_home(member: &str) -> &'static str {
   match member {
-    "system" | "clipboard" | "Scope" => TERMINAL_ROOT,
+    "Scope" => TERMINAL_ROOT,
+    module if snapfire_fsr_lower::meaning::TERMINAL_STD_MODULES.contains(&module) => TERMINAL_ROOT,
     _ => HOST,
   }
 }

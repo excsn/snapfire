@@ -156,7 +156,8 @@ fn std_home(parsed: &Parsed, imported: &str, local: &str, is_type: bool, host: b
     return OLD_STD.to_owned();
   }
   match imported {
-    "system" | "clipboard" | "Scope" => TERMINAL.to_owned(),
+    "Scope" => TERMINAL.to_owned(),
+    module if snapfire_fsr_lower::meaning::TERMINAL_STD_MODULES.contains(&module) => TERMINAL.to_owned(),
     "native" => ROOT.to_owned(),
     "localeTag" => CLIENT.to_owned(),
     "t" if !host => CLIENT.to_owned(),

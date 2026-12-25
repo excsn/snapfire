@@ -1253,7 +1253,7 @@ pub fn tsconfig_with(app: &Path, generated: bool, shim: bool, typed: &[&str], ex
   let terminal = crate::is_terminal_app(app);
   if terminal {
     paths.push((TERMINAL_TYPES.to_owned(), format!("./{types}/{TERMINAL_TYPES}/index.d.ts")));
-    for module in ["system", "clipboard"] {
+    for module in snapfire_fsr_lower::meaning::TERMINAL_STD_MODULES {
       paths.push((format!("{TERMINAL_TYPES}/{module}"), format!("./{types}/{CLIENT_PACKAGE}/terminal/{module}.d.ts")));
     }
     paths.push((format!("{TERMINAL_TYPES}/*"), format!("./{types}/{TERMINAL_TYPES}/*")));
