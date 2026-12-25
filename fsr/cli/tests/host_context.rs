@@ -76,3 +76,16 @@ fn the_host_and_a_body_test_give_each_kind_the_request_its_row_says_it_has() {
   assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+const THEME: &str = "export function theme({ theme, params, query }) {\n  return { name: theme.name, scheme: params.id === \"3\" && query.tab === \"sold\" ? \"dark\" : \"light\" };\n}\n";
+
+/// DEFECTS 1.337.
+#[test]
+fn a_theme_reads_the_params_of_the_route_the_document_is_for() {
+  assert!(BodyKind::Theme.has(ContextField::Params));
+  let root = project("theme", &[("routes/probe/[id]/page.tsx", PAGE), ("routes/probe/[id]/page.loader.ts", LOADER), ("theme.ts", THEME)]);
+  let host = boot(&root);
+  let document = get(&host, "/probe/3?tab=sold");
+  assert!(document.contains("data-sf-scheme=\"dark\""), "{}", &document[..document.len().min(600)]);
+  std::fs::remove_dir_all(&root).unwrap();
+}

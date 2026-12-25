@@ -108,15 +108,15 @@ impl Host {
   /// The document's theme for a request to `path`. A body that fails is logged and leaves the
   /// choice where the levels before it put it.
   pub(crate) async fn document_theme(&self, t: &Tables, path: &str, raw_query: &str, incoming: &Incoming, locale: &Locale) -> DocumentTheme {
-    let (mut name, forced) = match self.plan_for(t, path) {
-      Some((plan, _)) => static_theme(&plan, &t.themes),
-      None => (None, false),
+    let ((mut name, forced), params) = match self.plan_for(t, path) {
+      Some((plan, params)) => (static_theme(&plan, &t.themes), params),
+      None => ((None, false), Params::new()),
     };
     let static_name = name.clone();
     let mut scheme = None;
     let bodies = [t.theme.as_ref(), t.site_for(path).and_then(|site| site.theme.as_ref())];
     for body in bodies.into_iter().flatten() {
-      let ctx = self.ctx(t, incoming.clone(), Params::new(), parse_query(raw_query), path, locale.clone());
+      let ctx = self.ctx(t, incoming.clone(), params.clone(), parse_query(raw_query), path, locale.clone());
       let mut input = ValueMap::default();
       input.insert("name".to_owned(), name.clone().map(Value::str).unwrap_or(Value::Null));
       input.insert("forced".to_owned(), Value::Bool(forced));
