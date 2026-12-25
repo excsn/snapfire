@@ -355,9 +355,9 @@ pub fn lower_tests(file: &str, source: &str) -> Result<TestFile, LowerError> {
   Ok(reader.finish(file))
 }
 
-fn imports_of(file: &str, parsed: &Parsed) -> Result<(Vec<(String, Target)>, Vec<String>), LowerError> {
+fn imports_of(file: &str, parsed: &Parsed) -> Result<(Vec<(String, Target)>, Helpers), LowerError> {
   let mut imports: Vec<(String, Target)> = Vec::new();
-  let mut helpers: Vec<String> = Vec::new();
+  let mut helpers = Helpers::default();
   for item in &parsed.module().body {
     let js::Statement::ImportDeclaration(import) = item else { continue };
     if import.import_kind.is_type() {
@@ -378,7 +378,7 @@ fn imports_of(file: &str, parsed: &Parsed) -> Result<(Vec<(String, Target)>, Vec
         js::ModuleExportName::StringLiteral(s) => crate::lossy(s.value),
       };
       if source == "@snapfire/fsr/testing" {
-        helpers.push(local);
+        helpers.0.push((local, imported));
         continue;
       }
       let Some(resolved) = crate::resolve_specifier(file, &source) else {
@@ -396,27 +396,43 @@ fn imports_of(file: &str, parsed: &Parsed) -> Result<(Vec<(String, Target)>, Vec
   Ok((imports, helpers))
 }
 
-fn is_ident_call(call: &js::CallExpression, name: &str) -> bool {
-  matches!(&call.callee, js::Expression::Identifier(id) if id.name.as_str() == name)
-}
+/// The names a test file imported from the testing module: each local name with the helper it is. A helper is recognised by what it is, so one imported under another name is still that helper.
+#[derive(Debug, Default)]
+struct Helpers(Vec<(String, String)>);
 
-/// `a.b.c` as `["a", "b", "c"]`, for an expression of identifiers and names.
-fn path_of(expr: &js::Expression) -> Option<Vec<String>> {
-  match expr {
-    js::Expression::Identifier(id) => Some(vec![id.name.to_string()]),
-    member_expr if member_expr.is_member_expression() => {
-let member = member_expr.as_member_expression().expect("matched as a member");
-      let crate::syntax::MemberProp::Ident(prop) = crate::syntax::prop(member) else { return None };
-      let mut out = path_of(member.object())?;
-      out.push(prop.name.to_string());
-      Some(out)
-    }
-    _ => None,
+impl Helpers {
+  /// The helper `local` names, or `local` itself for a name the file did not import from the testing module.
+  fn named<'n>(&'n self, local: &'n str) -> &'n str {
+    self.0.iter().find(|(name, _)| name == local).map_or(local, |(_, helper)| helper.as_str())
   }
-}
 
-fn callee_path(call: &js::CallExpression) -> Option<Vec<String>> {
-  path_of(&call.callee)
+  /// Whether the file imports `helper`, under any name.
+  fn imports(&self, helper: &str) -> bool {
+    self.0.iter().any(|(_, imported)| imported == helper)
+  }
+
+  fn is_call(&self, call: &js::CallExpression, helper: &str) -> bool {
+    matches!(&call.callee, js::Expression::Identifier(id) if self.named(id.name.as_str()) == helper)
+  }
+
+  /// `a.b.c` as `["a", "b", "c"]`, for an expression of identifiers and names, its first name the helper it was imported as.
+  fn path_of(&self, expr: &js::Expression) -> Option<Vec<String>> {
+    match expr {
+      js::Expression::Identifier(id) => Some(vec![self.named(id.name.as_str()).to_owned()]),
+      member_expr if member_expr.is_member_expression() => {
+        let member = member_expr.as_member_expression().expect("matched as a member");
+        let crate::syntax::MemberProp::Ident(prop) = crate::syntax::prop(member) else { return None };
+        let mut out = self.path_of(member.object())?;
+        out.push(prop.name.to_string());
+        Some(out)
+      }
+      _ => None,
+    }
+  }
+
+  fn callee_path(&self, call: &js::CallExpression) -> Option<Vec<String>> {
+    self.path_of(&call.callee)
+  }
 }
 
 /// How a `test` or a `describe` asked to run, before an `.only` elsewhere in
@@ -449,7 +465,7 @@ struct Reader<'a> {
   parsed: &'a Parsed<'a>,
   defaults: &'a SessionDefaults,
   imports: &'a [(String, Target)],
-  helpers: &'a [String],
+  helpers: &'a Helpers,
   blocks: Vec<Block>,
   /// How each block asked to run, by index.
   asked: Vec<Asked>,
@@ -499,7 +515,7 @@ impl<'a> Reader<'a> {
       };
       let mut lowerer = self.lowerer();
       if let js::Expression::CallExpression(call) = unwrap_await(init) {
-        if let Some((answer, chained)) = mock_fn(&mut lowerer, call)? {
+        if let Some((answer, chained)) = mock_fn(&mut lowerer, self.helpers, call)? {
           let line = self.line(decl.span);
           self.frames.last_mut().expect("a frame is open").fns.push(name.clone());
           self.blocks[block].before_each.push((line, Step::Fn { name: name.clone(), answer }));
@@ -519,15 +535,15 @@ impl<'a> Reader<'a> {
     let refused = || self.parsed.residue(call.span, format!("a call other than {} at the top of a file or a `describe`", declarations("or")));
     let callee = &call.callee;
     let (path, rows) = match callee {
-      js::Expression::CallExpression(inner) => match callee_path(inner) {
+      js::Expression::CallExpression(inner) => match self.helpers.callee_path(inner) {
         Some(path) if path.last().map(String::as_str) == Some("each") => (path, Some(Rows::Array(inner))),
         _ => return Err(refused()),
       },
-      js::Expression::TaggedTemplateExpression(tagged) => match path_of(&tagged.tag) {
+      js::Expression::TaggedTemplateExpression(tagged) => match self.helpers.path_of(&tagged.tag) {
         Some(path) if path.last().map(String::as_str) == Some("each") => (path, Some(Rows::Template(tagged))),
         _ => return Err(refused()),
       },
-      other => match path_of(other) {
+      other => match self.helpers.path_of(other) {
         Some(path) => (path, None),
         None => return Err(refused()),
       },
@@ -844,15 +860,15 @@ fn mock_did<'a>(cx: &mut impl MockArgs<'a>, method: &str, call: &js::CallExpress
 }
 
 /// `fn(impl)` with the methods chained on it, as the answer it was declared with and what each method did; `None` for any other call.
-fn mock_fn(lowerer: &mut Lowerer<'_>, call: &js::CallExpression) -> Lowered<Option<(Option<Answer>, Vec<Did>)>> {
+fn mock_fn(lowerer: &mut Lowerer<'_>, helpers: &Helpers, call: &js::CallExpression) -> Lowered<Option<(Option<Answer>, Vec<Did>)>> {
   if let js::Expression::StaticMemberExpression(member) = &call.callee {
     if let js::Expression::CallExpression(inner) = &member.object {
-      let Some((first, mut chained)) = mock_fn(lowerer, inner)? else { return Ok(None) };
+      let Some((first, mut chained)) = mock_fn(lowerer, helpers, inner)? else { return Ok(None) };
       chained.push(mock_did(lowerer, member.property.name.as_str(), call)?);
       return Ok(Some((first, chained)));
     }
   }
-  let Some(path) = callee_path(call) else { return Ok(None) };
+  let Some(path) = helpers.callee_path(call) else { return Ok(None) };
   if !matches!(path.iter().map(String::as_str).collect::<Vec<_>>().as_slice(), ["fn"] | ["vi", "fn"] | ["jest", "fn"]) {
     return Ok(None);
   }
@@ -867,7 +883,7 @@ struct TestLowerer<'a> {
   lowerer: Lowerer<'a>,
   parsed: &'a Parsed<'a>,
   imports: &'a [(String, Target)],
-  helpers: &'a [String],
+  helpers: &'a Helpers,
   /// Names a run may take as its ctx: the ones `ctx(...)` was bound to, plus every `let`, which a hook may have assigned one.
   mocks: Vec<String>,
   /// The names this body bound a `ctx(...)` to.
@@ -910,7 +926,7 @@ impl<'a> TestLowerer<'a> {
         let decl = &var.declarations[0];
         let init = decl.init.as_ref().ok_or_else(|| self.lowerer.residue(decl.span, "a declaration without a value"))?;
         if let js::Expression::CallExpression(call) = unwrap_await(init) {
-          if is_ident_call(call, "ctx") && self.helpers.iter().any(|h| h == "ctx") {
+          if self.helpers.is_call(call, "ctx") && self.helpers.imports("ctx") {
             let js::BindingPattern::BindingIdentifier(name) = &decl.id else {
               return Err(self.lowerer.residue(decl.id.span(), "`ctx(...)` must be bound to a name"));
             };
@@ -921,7 +937,7 @@ impl<'a> TestLowerer<'a> {
             self.ctxs.push(name.clone());
             return Ok(Step::Mock { name, mock });
           }
-          if let Some((answer, chained)) = mock_fn(&mut self.lowerer, call)? {
+          if let Some((answer, chained)) = mock_fn(&mut self.lowerer, self.helpers, call)? {
             let js::BindingPattern::BindingIdentifier(name) = &decl.id else {
               return Err(self.lowerer.residue(decl.id.span(), "a mock function must be bound to a name"));
             };
@@ -991,11 +1007,11 @@ impl<'a> TestLowerer<'a> {
     }
     let right = unwrap_await(&assign.right);
     if let js::Expression::CallExpression(call) = right {
-      if is_ident_call(call, "ctx") && self.helpers.iter().any(|h| h == "ctx") {
+      if self.helpers.is_call(call, "ctx") && self.helpers.imports("ctx") {
         let mock = self.mock(call)?;
         return Ok(Step::Mock { name, mock });
       }
-      if let Some((answer, chained)) = mock_fn(&mut self.lowerer, call)? {
+      if let Some((answer, chained)) = mock_fn(&mut self.lowerer, self.helpers, call)? {
         self.fns.push(name.clone());
         self.chained.extend(chained.into_iter().map(|did| did.step(&name)));
         return Ok(Step::Fn { name, answer });
@@ -1056,7 +1072,7 @@ impl<'a> TestLowerer<'a> {
       return Err(self.lowerer.residue(call.span, "a run takes the `ctx(...)` it runs against"));
     };
     if let js::Expression::CallExpression(made) = crate::syntax::arg_expr(first) {
-      if is_ident_call(made, "ctx") && self.helpers.iter().any(|h| h == "ctx") {
+      if self.helpers.is_call(made, "ctx") && self.helpers.imports("ctx") {
         let mock = self.mock(made)?;
         let name = format!("$ctx{}", self.mocks.len());
         self.mocks.push(name.clone());
@@ -1091,7 +1107,7 @@ impl<'a> TestLowerer<'a> {
 
   /// `fetch.mockReturnValue(rows)` and the rest, `vi.clearAllMocks()` among them.
   fn mock_setter(&mut self, call: &js::CallExpression) -> Lowered<Option<Step>> {
-    let Some(path) = callee_path(call) else { return Ok(None) };
+    let Some(path) = self.helpers.callee_path(call) else { return Ok(None) };
     let [owner, method] = path.as_slice() else { return Ok(None) };
     if owner == "vi" || owner == "jest" {
       return Ok(match method.as_str() {
@@ -1124,7 +1140,7 @@ impl<'a> TestLowerer<'a> {
           between.insert(0, prop.name.as_str());
           at = m.object();
         }
-        js::Expression::CallExpression(inner) if is_ident_call(inner, "expect") => break inner,
+        js::Expression::CallExpression(inner) if self.helpers.is_call(inner, "expect") => break inner,
         _ => return Ok(None),
       }
     };
@@ -1233,7 +1249,7 @@ impl<'a> TestLowerer<'a> {
   /// An expected value, where `expect.any(String)` and the other helpers may
   /// sit at any depth. A value holding none lowers the way any value does.
   fn expected(&mut self, expr: &js::Expression) -> Lowered<Expr> {
-    if !holds_helper(expr) {
+    if !holds_helper(self.helpers, expr) {
       return self.read(expr);
     }
     match expr {
@@ -1276,7 +1292,7 @@ impl<'a> TestLowerer<'a> {
 
   /// `expect.any(String)`, `expect.not.stringContaining("x")` and the rest, as a marked object the runner reads.
   fn helper(&mut self, call: &js::CallExpression) -> Lowered<Expr> {
-    let path = callee_path(call).unwrap_or_default();
+    let path = self.helpers.callee_path(call).unwrap_or_default();
     let (not, name) = match path.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
       ["expect", "not", name] => (true, (*name).to_owned()),
       ["expect", name] => (false, (*name).to_owned()),
@@ -1332,7 +1348,7 @@ impl<'a> TestLowerer<'a> {
     let Some(member) = (callee).as_member_expression() else {
       return Err(self.lowerer.residue(callee.span(), "a call other than a run, `expect(...)` or `assert.<method>(...)`"));
     };
-    let is_assert = matches!(member.object(), js::Expression::Identifier(id) if id.name.as_str() == "assert") && self.helpers.iter().any(|h| h == "assert");
+    let is_assert = matches!(member.object(), js::Expression::Identifier(id) if self.helpers.named(id.name.as_str()) == "assert") && self.helpers.imports("assert");
     if !is_assert {
       return Err(self.lowerer.residue(member.span(), "a call other than a run, `expect(...)` or `assert.<method>(...)`"));
     }
@@ -1469,18 +1485,18 @@ fn found(expr: &js::Expression) -> &'static str {
 }
 
 /// Whether an expected value holds a call to one of `expect`'s helpers, at any depth.
-fn holds_helper(expr: &js::Expression) -> bool {
+fn holds_helper(helpers: &Helpers, expr: &js::Expression) -> bool {
   match expr {
-    js::Expression::ParenthesizedExpression(p) => holds_helper(&p.expression),
-    js::Expression::CallExpression(call) => callee_path(call).is_some_and(|p| p.first().map(String::as_str) == Some("expect") && p.len() >= 2),
+    js::Expression::ParenthesizedExpression(p) => holds_helper(helpers, &p.expression),
+    js::Expression::CallExpression(call) => helpers.callee_path(call).is_some_and(|p| p.first().map(String::as_str) == Some("expect") && p.len() >= 2),
     js::Expression::ObjectExpression(obj) => obj.properties.iter().any(|p| match p {
-      js::ObjectPropertyKind::ObjectProperty(p) => matches!(crate::syntax::prop_of(p), crate::syntax::Prop::KeyValue(kv) if holds_helper(&kv.value)),
+      js::ObjectPropertyKind::ObjectProperty(p) => matches!(crate::syntax::prop_of(p), crate::syntax::Prop::KeyValue(kv) if holds_helper(helpers, &kv.value)),
       js::ObjectPropertyKind::MethodProperty(_) | js::ObjectPropertyKind::SpreadProperty(_) => false,
     }),
     js::Expression::ArrayExpression(arr) => arr.elements.iter().any(|e| match e {
       js::ArrayExpressionElement::Elision(_) => false,
-      js::ArrayExpressionElement::SpreadElement(s) => holds_helper(&s.argument),
-      other => holds_helper(other.to_expression()),
+      js::ArrayExpressionElement::SpreadElement(s) => holds_helper(helpers, &s.argument),
+      other => holds_helper(helpers, other.to_expression()),
     }),
     _ => false,
   }

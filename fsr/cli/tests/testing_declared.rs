@@ -223,3 +223,13 @@ fn expect_not_takes_the_four_helpers_its_type_declares_and_no_other() {
     assert!(refused.contains("`expect.not` takes `objectContaining`, `arrayContaining`, `stringContaining` and `stringMatching`"), "{helper}: {refused}");
   }
 }
+
+/// DEFECTS 1.381.
+#[test]
+fn a_helper_imported_under_another_name_is_the_helper_it_names() {
+  let Some(checker) = checker("a_helper_imported_under_another_name_is_the_helper_it_names") else { return };
+  let source = "import { load } from \"@routes/page.loader\";\nimport { assert as must, ctx as context, describe as group, expect as check, fn as mock, test as scenario } from \"@snapfire/fsr/testing\";\n\nconst list = mock(() => [1]);\n\ngroup(\"aliased\", () => {\n  scenario(\"every helper under another name\", async () => {\n    const c = context({});\n    const data = await load(c);\n    check(data.open).toEqual(2);\n    check(data).toEqual(check.objectContaining({ open: check.any(Number) }));\n    must.equal(data.open, 2);\n    check(list).toHaveBeenCalledTimes(0);\n    await check(load(context({ query: { broken: \"1\" } }))).rejects.toThrow(\"invalid\");\n  });\n});\n";
+  let (errors, summary) = judged("testing-declared-aliased", source, &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+}
