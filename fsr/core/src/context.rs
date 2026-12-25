@@ -138,6 +138,9 @@ pub fn ctx_members() -> String {
   out
 }
 
+/// The locale of a request when the application configures none, and of a context nothing resolved one for.
+pub const DEFAULT_LOCALE: &str = "en";
+
 /// The schemes a theme answers, each written as `<html data-sf-scheme>`. A build writes a theme's colours for these and for a document with no scheme.
 pub const SCHEMES: &[&str] = &["light", "dark"];
 

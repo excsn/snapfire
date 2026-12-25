@@ -611,7 +611,7 @@ impl Ambient {
   /// The locale as BCP 47, `fr-FR` for `fr_FR`; `en` when none is set. The
   /// browser half converts the same way.
   pub fn bcp47(&self) -> String {
-    if self.locale.is_empty() { "en".to_owned() } else { self.locale.replace('_', "-") }
+    if self.locale.is_empty() { crate::context::DEFAULT_LOCALE.to_owned() } else { self.locale.replace('_', "-") }
   }
 }
 

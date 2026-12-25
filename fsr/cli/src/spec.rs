@@ -915,7 +915,7 @@ impl SpecHooks {
     ctx.path = spec.path.unwrap_or_default();
     ctx.session = SessionCell::new(session, identity);
     ctx.locale = locale;
-    ctx.locales = self.host.as_ref().map(|h| h.locales().supported).unwrap_or_else(|| vec!["en".to_owned()]);
+    ctx.locales = self.host.as_ref().map(|h| h.locales().supported).unwrap_or_else(|| vec![snapfire_fsr_core::context::DEFAULT_LOCALE.to_owned()]);
     ctx.host = spec.host;
     ctx.config = config;
     ctx.services = handle;
@@ -926,7 +926,7 @@ impl SpecHooks {
   /// The locale a ctx runs under: the one it names, else the host's default,
   /// else `en`, which is what a document without a `[locales]` section says.
   fn locale_of(&self, named: Option<&str>) -> snapfire_fsr_runtime::Locale {
-    let default = self.host.as_ref().map(|h| h.locales().default.clone()).unwrap_or_else(|| "en".to_owned());
+    let default = self.host.as_ref().map(|h| h.locales().default.clone()).unwrap_or_else(|| snapfire_fsr_core::context::DEFAULT_LOCALE.to_owned());
     match named {
       Some(tag) => snapfire_fsr_runtime::Locale::new(tag, tag == default),
       None => snapfire_fsr_runtime::Locale::new(default, true),

@@ -3,6 +3,7 @@
 //! stripped before anything matches the path.
 
 use serde::Deserialize;
+use snapfire_fsr_core::context::DEFAULT_LOCALE;
 use snapfire_fsr_runtime::Locale;
 
 /// The `[locales]` section. Tags are the application's own spelling and
@@ -69,7 +70,7 @@ pub fn cut(section: Option<&LocalesSection>, plan: &str) -> snapfire_fsr_ir::int
   match section {
     Some(section) => {
       let mut locales: Vec<String> = section.supported.iter().map(bcp47).collect();
-      let default = section.default.as_ref().map(bcp47).or_else(|| locales.first().cloned()).unwrap_or_else(|| "en".to_owned());
+      let default = section.default.as_ref().map(bcp47).or_else(|| locales.first().cloned()).unwrap_or_else(|| DEFAULT_LOCALE.to_owned());
       for tag in section.formats.iter().map(bcp47) {
         if !locales.contains(&tag) {
           locales.push(tag);
@@ -77,7 +78,7 @@ pub fn cut(section: Option<&LocalesSection>, plan: &str) -> snapfire_fsr_ir::int
       }
       Cut::new(locales, default, section.unlisted.into()).words(section.dictionaries || splits_words(plan))
     }
-    None => Cut::new(vec!["en".to_owned()], "en".to_owned(), Unlisted::default().into()).words(splits_words(plan)),
+    None => Cut::new(vec![DEFAULT_LOCALE.to_owned()], DEFAULT_LOCALE.to_owned(), Unlisted::default().into()).words(splits_words(plan)),
   }
 }
 
@@ -184,8 +185,8 @@ fn valid_tag(tag: &str) -> bool {
 impl Locales {
   pub fn single() -> Self {
     Self {
-      supported: vec!["en".to_owned()],
-      default: "en".to_owned(),
+      supported: vec![DEFAULT_LOCALE.to_owned()],
+      default: DEFAULT_LOCALE.to_owned(),
       order: Vec::new(),
       remember: false,
       cookie: default_cookie(),

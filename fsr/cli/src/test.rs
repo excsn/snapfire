@@ -542,7 +542,7 @@ impl<'a> Run<'a> {
         Value::Str(tag) => snapfire_fsr_runtime::Locale::new(tag, false),
         other => return Err(format!("locale must be a string, got {}", show(&other))),
       },
-      None => snapfire_fsr_runtime::Locale::new("en", true),
+      None => snapfire_fsr_runtime::Locale::new(snapfire_fsr_core::context::DEFAULT_LOCALE, true),
     };
     let locales = match &mock.locales {
       Some(expr) => match self.eval(expr).await.map_err(|f| format!("locales: {}", f.message))? {

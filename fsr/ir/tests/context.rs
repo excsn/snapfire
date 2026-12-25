@@ -25,3 +25,12 @@ fn a_field_has_a_read_by_key_exactly_when_the_table_says_it_has_one() {
     }
   }
 }
+
+/// DEFECTS 1.365.
+#[test]
+fn the_browser_falls_back_to_the_same_default_locale() {
+  use snapfire_fsr_core::context::DEFAULT_LOCALE;
+  let std_ts = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../client/src/std.ts")).unwrap();
+  let fallback = format!("return tag ? tag.replace(/_/g, \"-\") : \"{DEFAULT_LOCALE}\";");
+  assert!(std_ts.contains(&fallback), "`client/src/std.ts` no longer falls back to `{DEFAULT_LOCALE}` as `Ambient::bcp47` does");
+}

@@ -86,6 +86,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`ctx_members`](#ctx_members)
   * [`field_names`, `mock_keys` and `test_imports`](#field_names-mock_keys-and-test_imports)
   * [`listed`](#listed)
+  * [`DEFAULT_LOCALE`](#default_locale)
   * [`SCHEMES`](#schemes)
   * [`RequestField`](#requestfield)
   * [`Written`](#written)
@@ -888,6 +889,10 @@ The lists the documents carry between `<!-- fsr:<name> -->` and `<!-- /fsr:<name
 ### `listed`
 
 * `pub fn listed(names: &[&str], last: &str) -> String`: the names as a sentence lists them, each in backticks with `last` before the final one, as `` `a`, `b` and `c` `` for `and`. A message that says what is taken writes its list with it.
+
+### `DEFAULT_LOCALE`
+
+* `pub const DEFAULT_LOCALE: &str`: `en`, the locale of a request when the application configures none. A body reads it as `locale` under a context nothing resolved a locale for, such as a terminal program's.
 
 ### `SCHEMES`
 

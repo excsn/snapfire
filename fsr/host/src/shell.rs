@@ -18,7 +18,7 @@ impl Evaluator for DocumentShell {
   fn evaluate(&self, _module: &ModuleId, props: &Data) -> NodeChunks {
     let tag = match props.get("locale") {
       Some(Value::Str(tag)) => tag.to_string(),
-      _ => "en".to_owned(),
+      _ => snapfire_fsr_core::context::DEFAULT_LOCALE.to_owned(),
     };
     let slot_order = match self.slot_order.is_empty() {
       true => String::new(),

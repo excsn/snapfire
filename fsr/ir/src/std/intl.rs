@@ -15,7 +15,7 @@ use icu_decimal::options::{DecimalFormatterOptions, GroupingStrategy};
 use icu_decimal::DecimalFormatter;
 use icu_list::options::{ListFormatterOptions, ListLength};
 use icu_list::ListFormatter;
-use icu_locale_core::{locale, Locale};
+use icu_locale_core::Locale;
 use icu_plurals::{PluralCategory, PluralOperands, PluralRules};
 use snapfire_fsr_core::Value;
 use snapfire_i18n::{Display, Plural, Sign, Unit, Width};
@@ -166,7 +166,7 @@ fn named_locale<'a>(what: &str, args: &'a [Value], i: usize) -> Result<Option<&'
 
 fn locale_of(ambient: &Ambient) -> Locale {
   let tag = ambient.bcp47();
-  intl().ok().and_then(|intl| intl.locale("the request's locale", &tag).ok()).or_else(|| tag.parse().ok()).unwrap_or_else(|| locale!("en"))
+  intl().ok().and_then(|intl| intl.locale("the request's locale", &tag).ok()).or_else(|| tag.parse().ok()).unwrap_or_else(|| snapfire_fsr_core::context::DEFAULT_LOCALE.parse().expect("the default locale is a locale"))
 }
 
 /// The locale an options object names under `locale`, else the ambient one. A list of locales names its first; an empty list is the ambient one. A locale written in the code formats the same everywhere, which is what the author asked for by writing it.
