@@ -124,3 +124,29 @@ fn reacts_hooks_rules_run_only_where_the_app_has_react() {
   assert_eq!(hooks(r#"{ "packages": { "vue": { "version": "3.5.44" } } }"#), 0, "a Vue app's composables are not React hooks");
   assert_eq!(hooks(r#"{ "packages": { "react": { "version": "18.3.1" }, "react-dom": { "version": "18.3.1" } } }"#), 1);
 }
+
+/// DEFECTS 1.349.
+#[test]
+fn the_linter_and_the_build_agree_on_whether_an_application_has_react() {
+  let composable = "export function useAuth() { return 1; }\nexport function signIn(ok: boolean) {\n  if (ok) {\n    return useAuth();\n  }\n  return 0;\n}\n";
+  let judged = |imports: &str, vendored: &str| {
+    let root = project();
+    let app = root.join("app");
+    std::fs::write(app.join("importmap.json"), format!("{{\n  \"imports\": {{{imports}}}\n}}\n")).unwrap();
+    std::fs::create_dir_all(app.join("vendor")).unwrap();
+    std::fs::write(app.join("vendor/.fsr-vendor.json"), vendored).unwrap();
+    std::fs::create_dir_all(app.join("src")).unwrap();
+    std::fs::write(app.join("src/auth.ts"), composable).unwrap();
+    let linted = snapfire_fsr_cli::lint::run(&app).unwrap().findings.iter().any(|f| f.rule == "react/rules-of-hooks");
+    let built = snapfire_fsr_cli::build(&app, &snapfire_fsr_cli::Options::beside(&app)).unwrap_or_else(|e| panic!("{e}"));
+    let tsconfig = built.files.iter().find(|(name, _)| name == "tsconfig.json").map(|(_, text)| text.clone()).expect("a tsconfig.json");
+    let _ = std::fs::remove_dir_all(&root);
+    (linted, !tsconfig.contains("jsxImportSource"))
+  };
+  let none = r#"{ "packages": {} }"#;
+  let vendored = r#"{ "packages": { "react": { "version": "18.3.1" } } }"#;
+  assert_eq!(judged("", none), (false, false), "no React anywhere");
+  assert_eq!(judged("\"react\": \"/static/js/vendor/react.js\"", vendored), (true, true), "the import map names react");
+  assert_eq!(judged("\"react/jsx-runtime\": \"/static/js/vendor/react/jsx-runtime.js\"", vendored), (true, true), "the import map names a module of react alone");
+  assert_eq!(judged("", vendored), (true, true), "react is vendored and the import map does not name it");
+}

@@ -1260,7 +1260,7 @@ pub fn tsconfig_with(app: &Path, generated: bool, shim: bool, typed: &[&str], ex
   // Templates are JSX. An application with React reads them as React
   // components, since its browser mounts the ones with state that way; one
   // without React reads them through the dialect's own declarations.
-  let react = terminal || serves_react(app, &layout)?;
+  let react = has_react(app, &layout)?;
   let template = if react { "template.react" } else { "template" };
   paths.push((snapfire_fsr_lower::TEMPLATE_MODULE.to_owned(), format!("./{types}/{AUTHORING_PACKAGE}/{template}")));
   // FSR's components type as React's in an app with React and as the
@@ -1382,7 +1382,13 @@ pub(crate) fn jsx_source(app: &Path, layout: &Layout) -> Result<&'static str, Bu
   Ok(if serves_react(app, layout)? { "react" } else { CLIENT_PACKAGE })
 }
 
-/// Whether the import map serves React, whose declarations then type the templates' JSX.
+/// Whether the application is written with React, which its sources are then typed and linted as: it vendors `react`, its import map serves it or it is a terminal program, whose Ink FSR supplies.
+pub(crate) fn has_react(app: &Path, layout: &Layout) -> Result<bool, BuildError> {
+  let vendored = vendor::VendorManifest::read(app, layout).is_ok_and(|manifest| manifest.packages.contains_key("react"));
+  Ok(vendored || crate::is_terminal_app(app) || serves_react(app, layout)?)
+}
+
+/// Whether the import map serves React, so the browser bundle may import it. [`has_react`] is whether the application is written with it.
 pub(crate) fn serves_react(app: &Path, layout: &Layout) -> Result<bool, BuildError> {
   Ok(vendor::import_map_names(app, layout)?.iter().any(|p| p == "react"))
 }
