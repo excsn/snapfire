@@ -8,7 +8,7 @@ use snapfire_fsr_cli::typecheck::Typecheck;
 use snapfire_fsr_cli::{check, test, Options};
 use snapfire_fsr_test_internal::Scratch;
 
-const LOADER: &str = "import type { Ctx } from \"@snapfire/fsr/host\";\n\nexport async function load(_ctx: Ctx<\"/\">) {\n  return { greeting: \"x\", open: 2 };\n}\n";
+const LOADER: &str = "import { fail } from \"@snapfire/fsr/host\";\nimport type { Ctx } from \"@snapfire/fsr/host\";\n\nexport async function load({ query }: Ctx<\"/\">) {\n  if (query.broken) fail(\"invalid\", \"it is broken\");\n  return { greeting: \"x\", open: 2 };\n}\n";
 
 fn checker(test: &str) -> Option<PathBuf> {
   let checker = snapfire_fsr_test_internal::snapfiretc();
@@ -21,16 +21,26 @@ fn checker(test: &str) -> Option<PathBuf> {
   }
 }
 
-/// What the checker says of a new application whose one body test is `source` and what running that test answers.
-fn judged(tag: &str, source: &str, checker: &Path) -> (Vec<String>, Summary) {
+/// A new application whose one body test is `source`.
+fn written(tag: &str, source: &str) -> (Scratch, PathBuf) {
   let root = Scratch::new(tag);
   create(root.path(), NewOptions::default().fetch(false)).unwrap();
   root.write(Path::new("app/routes/page.loader.ts"), LOADER);
   root.write(Path::new("app/tests/page.test.ts"), source);
   let app = root.join(Path::new("app"));
-  let typecheck = Typecheck::beside(&app).checker(Some(checker.to_path_buf()));
-  let (_, checked) = check(&app, &Options::beside(&app), &typecheck, |_| {}).unwrap_or_else(|e| panic!("{e}"));
-  let errors = checked.expect("the checker ran").diagnostics.iter().map(|d| d.to_string()).collect();
+  (root, app)
+}
+
+fn diagnostics(app: &Path, checker: &Path) -> Vec<String> {
+  let typecheck = Typecheck::beside(app).checker(Some(checker.to_path_buf()));
+  let (_, checked) = check(app, &Options::beside(app), &typecheck, |_| {}).unwrap_or_else(|e| panic!("{e}"));
+  checked.expect("the checker ran").diagnostics.iter().map(|d| d.to_string()).collect()
+}
+
+/// What the checker says of a new application whose one body test is `source` and what running that test answers.
+fn judged(tag: &str, source: &str, checker: &Path) -> (Vec<String>, Summary) {
+  let (_root, app) = written(tag, source);
+  let errors = diagnostics(&app, checker);
   let summary = test::run(&app, &Options::beside(&app), &Typecheck::default(), None).unwrap_or_else(|e| panic!("{e}"));
   (errors, summary)
 }
@@ -43,4 +53,47 @@ fn every_modifier_a_test_and_a_describe_take_and_mock_restore_are_declared() {
   let (errors, summary) = judged("testing-declared-modifiers", source, &checker);
   assert!(errors.is_empty(), "{errors:#?}");
   assert_eq!((summary.passed, summary.failed, summary.skipped), (2, 0, 1), "{summary}");
+}
+
+/// The imports of a body test that uses `helpers` of the testing module.
+fn head(helpers: &str) -> String {
+  format!("import {{ load }} from \"@routes/page.loader\";\nimport {{ {helpers} }} from \"@snapfire/fsr/testing\";\n\n")
+}
+
+/// DEFECTS 1.342.
+#[test]
+fn a_mock_function_takes_mock_clear_and_mock_reset_where_it_is_declared() {
+  let Some(checker) = checker("a_mock_function_takes_mock_clear_and_mock_reset_where_it_is_declared") else { return };
+  let source = format!("{}const list = fn(() => [1]).mockClear();\n\ntest(\"a cleared mock function has no calls\", async () => {{\n  const data = await load(ctx({{}}));\n  assert.ok(data.open === 2);\n  const inner = fn(() => 2).mockReturnValue(3).mockReset();\n  expect(list).toHaveBeenCalledTimes(0);\n  expect(inner).toHaveBeenCalledTimes(0);\n}});\n", head("assert, ctx, expect, fn, test"));
+  let (errors, summary) = judged("testing-declared-chained-clear", &source, &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+}
+
+/// DEFECTS 1.342.
+#[test]
+fn a_message_held_in_a_name_leads_the_report_of_a_failed_expectation() {
+  let Some(checker) = checker("a_message_held_in_a_name_leads_the_report_of_a_failed_expectation") else { return };
+  let source = format!("{}const why = \"the count of open ones\";\n\ntest(\"a name of the file\", async () => {{\n  const data = await load(ctx({{}}));\n  expect(data.open, why).toEqual(3);\n}});\n\ntest(\"a name of the test\", async () => {{\n  const data = await load(ctx({{}}));\n  const local = `open is ${{data.open}}`;\n  expect(data.open, local).toEqual(3);\n}});\n", head("ctx, expect, test"));
+  let (errors, summary) = judged("testing-declared-message-name", &source, &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+  assert_eq!((summary.passed, summary.failed), (0, 2), "{summary}");
+  let report = summary.lines.join("\n");
+  assert!(report.contains("the count of open ones\n    expect(received).toEqual(expected)"), "{report}");
+  assert!(report.contains("open is 2\n    expect(received).toEqual(expected)"), "{report}");
+}
+
+/// DEFECTS 1.342.
+#[test]
+fn to_throw_is_declared_after_rejects_alone() {
+  let Some(checker) = checker("to_throw_is_declared_after_rejects_alone") else { return };
+  let source = format!("{}test(\"a failed run names its kind\", async () => {{\n  await expect(load(ctx({{ query: {{ broken: \"1\" }} }}))).rejects.toThrow(\"invalid\");\n  await expect(load(ctx({{ query: {{ broken: \"1\" }} }}))).rejects.not.toThrowError(\"forbidden\");\n}});\n", head("ctx, expect, test"));
+  let (errors, summary) = judged("testing-declared-throw-after-rejects", &source, &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+  let source = format!("{}test(\"a value is not a failed run\", async () => {{\n  expect(1).toThrow();\n  expect(1).not.toThrowError(\"x\");\n  await expect(load(ctx({{}}))).resolves.toThrow();\n}});\n", head("ctx, expect, test"));
+  let (_root, app) = written("testing-declared-throw-elsewhere", &source);
+  let errors = diagnostics(&app, &checker);
+  let refused: Vec<bool> = [5, 6, 7].iter().map(|line| errors.iter().any(|e| e.contains(&format!("tests/page.test.ts({line},")) && e.contains("TS2339"))).collect();
+  assert_eq!(refused, [true, true, true], "{errors:#?}");
 }

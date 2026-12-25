@@ -440,8 +440,6 @@ export interface Matchers<R> {
   toMatchObject(expected: object): R;
   toBeTypeOf(type: "string" | "number" | "bigint" | "boolean" | "object"): R;
   toBeOneOf(options: readonly unknown[]): R;
-  toThrow(expected?: string | RegExp): R;
-  toThrowError(expected?: string | RegExp): R;
   toHaveBeenCalled(): R;
   toHaveBeenCalledOnce(): R;
   toHaveBeenCalledTimes(times: number): R;
@@ -464,10 +462,18 @@ export interface Matchers<R> {
   lastReturnedWith(value: unknown): R;
 }
 
+/** What a failed run is matched with, after `.rejects` alone. */
+export interface Throws<R> {
+  toThrow(expected?: string | RegExp): R;
+  toThrowError(expected?: string | RegExp): R;
+}
+
+type Failed = Matchers<Promise<void>> & Throws<Promise<void>>;
+
 export interface Assertion extends Matchers<void> {
   not: Matchers<void>;
   resolves: Matchers<Promise<void>> & { not: Matchers<Promise<void>> };
-  rejects: Matchers<Promise<void>> & { not: Matchers<Promise<void>> };
+  rejects: Failed & { not: Failed };
 }
 
 export interface Expect {

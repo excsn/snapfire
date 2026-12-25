@@ -198,7 +198,7 @@ pub enum Assertion {
   /// The run must fail, with this kind when one is named.
   Rejects { target: Target, ctx: String, input: Option<Expr>, kind: Option<String> },
   /// `message` is `expect`'s second argument, which leads the report when the expectation fails.
-  Expect { subject: Subject, not: bool, matcher: Matcher, message: Option<String> },
+  Expect { subject: Subject, not: bool, matcher: Matcher, message: Option<Expr> },
 }
 
 /// What a mock function answers a call with.
@@ -452,8 +452,8 @@ impl<'a> Reader<'a> {
           let line = self.line(decl.span);
           self.frames.last_mut().expect("a frame is open").fns.push(name.clone());
           self.blocks[block].before_each.push((line, Step::Fn { name: name.clone(), answer }));
-          for (answer, once) in chained {
-            self.blocks[block].before_each.push((line, Step::Answer { name: name.clone(), answer, once }));
+          for did in chained {
+            self.blocks[block].before_each.push((line, did.step(&name)));
           }
           continue;
         }
@@ -728,27 +728,75 @@ fn binding_of(parsed: &Parsed, pat: &js::BindingPattern) -> Lowered<Binding> {
 /// it, `fn().mockResolvedValueOnce(a).mockResolvedValue(b)`: the mock
 /// function's first answer and each chained one in order, with whether it is
 /// for the next call only. `None` for any other call.
-fn mock_fn(lowerer: &mut Lowerer<'_>, call: &js::CallExpression) -> Lowered<Option<(Option<Answer>, Vec<(Answer, bool)>)>> {
+/// What lowers the argument of a mock function's method: a declaration reads a plain value and a test's body one that may hold `expect` helpers.
+trait MockArgs<'a> {
+  fn lowerer(&mut self) -> &mut Lowerer<'a>;
+  fn value(&mut self, expr: &js::Expression) -> Lowered<Expr>;
+}
+
+impl<'a> MockArgs<'a> for Lowerer<'a> {
+  fn lowerer(&mut self) -> &mut Lowerer<'a> {
+    self
+  }
+
+  fn value(&mut self, expr: &js::Expression) -> Lowered<Expr> {
+    self.expr(expr)
+  }
+}
+
+impl<'a> MockArgs<'a> for TestLowerer<'a> {
+  fn lowerer(&mut self) -> &mut Lowerer<'a> {
+    &mut self.lowerer
+  }
+
+  fn value(&mut self, expr: &js::Expression) -> Lowered<Expr> {
+    self.expected(expr)
+  }
+}
+
+/// What a method called on a mock function did, where it is declared or after.
+enum Did {
+  Answers(Answer, bool),
+  Clears { reset: bool },
+}
+
+impl Did {
+  fn step(self, name: &str) -> Step {
+    match self {
+      Did::Answers(answer, once) => Step::Answer { name: name.to_owned(), answer, once },
+      Did::Clears { reset } => Step::Clear { name: name.to_owned(), reset },
+    }
+  }
+}
+
+/// What `method` does to a mock function, read from the call that names it.
+fn mock_did<'a>(cx: &mut impl MockArgs<'a>, method: &str, call: &js::CallExpression) -> Lowered<Did> {
+  let Some(act) = MockMethod::from_name(method).map(MockMethod::act) else {
+    return Err(cx.lowerer().residue(call.span, format!("`{method}`, which a body test's mock function does not take")));
+  };
+  let value = |cx: &mut dyn MockArgs<'a>| -> Lowered<Expr> {
+    let a = call.arguments.first().ok_or_else(|| cx.lowerer().residue(call.span, format!("`{method}` takes a value")))?;
+    cx.value(crate::syntax::arg_expr(a))
+  };
+  Ok(match act {
+    MockAct::Returns { once } => Did::Answers(Answer::Returns(value(cx)?), once),
+    MockAct::Fails { once } => Did::Answers(Answer::Fails(value(cx)?), once),
+    MockAct::Calls { once } => {
+      let Some(js::Expression::ArrowFunctionExpression(arrow)) = call.arguments.first().map(|a| crate::syntax::arg_expr(a)) else {
+        return Err(cx.lowerer().residue(call.span, "a mock function's implementation is an arrow function"));
+      };
+      Did::Answers(Answer::Calls(cx.lowerer().lambda(arrow)?), once)
+    }
+    MockAct::Clears { reset } => Did::Clears { reset },
+  })
+}
+
+/// `fn(impl)` with the methods chained on it, as the answer it was declared with and what each method did; `None` for any other call.
+fn mock_fn(lowerer: &mut Lowerer<'_>, call: &js::CallExpression) -> Lowered<Option<(Option<Answer>, Vec<Did>)>> {
   if let js::Expression::StaticMemberExpression(member) = &call.callee {
     if let js::Expression::CallExpression(inner) = &member.object {
-      let method = member.property.name.as_str();
       let Some((first, mut chained)) = mock_fn(lowerer, inner)? else { return Ok(None) };
-      let arg = |lowerer: &mut Lowerer<'_>| -> Lowered<Expr> {
-        let a = call.arguments.first().ok_or_else(|| lowerer.residue(call.span, format!("`{method}` takes a value")))?;
-        lowerer.expr(crate::syntax::arg_expr(a))
-      };
-      let answer = match MockMethod::from_name(method).map(MockMethod::act) {
-        Some(MockAct::Returns { once }) => (Answer::Returns(arg(lowerer)?), once),
-        Some(MockAct::Fails { once }) => (Answer::Fails(arg(lowerer)?), once),
-        Some(MockAct::Calls { once }) => {
-          let Some(js::Expression::ArrowFunctionExpression(arrow)) = call.arguments.first().map(|a| crate::syntax::arg_expr(a)) else {
-            return Err(lowerer.residue(call.span, "a mock function's implementation is an arrow function"));
-          };
-          (Answer::Calls(lowerer.lambda(arrow)?), once)
-        }
-        Some(MockAct::Clears { .. }) | None => return Err(lowerer.residue(call.span, format!("`{method}` chained on a mock function, which takes only its answers there"))),
-      };
-      chained.push(answer);
+      chained.push(mock_did(lowerer, member.property.name.as_str(), call)?);
       return Ok(Some((first, chained)));
     }
   }
@@ -828,7 +876,7 @@ impl<'a> TestLowerer<'a> {
             let name = name.name.to_string();
             self.bind(&name);
             self.fns.push(name.clone());
-            self.chained.extend(chained.into_iter().map(|(answer, once)| Step::Answer { name: name.clone(), answer, once }));
+            self.chained.extend(chained.into_iter().map(|did| did.step(&name)));
             return Ok(Step::Fn { name, answer });
           }
           if let Some((target, ctx, input)) = self.run_target(call)? {
@@ -897,7 +945,7 @@ impl<'a> TestLowerer<'a> {
       }
       if let Some((answer, chained)) = mock_fn(&mut self.lowerer, call)? {
         self.fns.push(name.clone());
-        self.chained.extend(chained.into_iter().map(|(answer, once)| Step::Answer { name: name.clone(), answer, once }));
+        self.chained.extend(chained.into_iter().map(|did| did.step(&name)));
         return Ok(Step::Fn { name, answer });
       }
       if let Some((target, ctx, input)) = self.run_target(call)? {
@@ -1003,25 +1051,7 @@ impl<'a> TestLowerer<'a> {
     if !self.fns.contains(owner) && !self.lets.contains(owner) {
       return Ok(None);
     }
-    let arg = |this: &mut Self| -> Lowered<Expr> {
-      let a = call.arguments.first().ok_or_else(|| this.lowerer.residue(call.span, format!("`{method}` takes a value")))?;
-      this.expected(crate::syntax::arg_expr(a))
-    };
-    let Some(act) = MockMethod::from_name(method).map(MockMethod::act) else {
-      return Err(self.lowerer.residue(call.span, format!("`{method}`, which a body test's mock function does not take")));
-    };
-    let (answer, once) = match act {
-      MockAct::Returns { once } => (Answer::Returns(arg(self)?), once),
-      MockAct::Fails { once } => (Answer::Fails(arg(self)?), once),
-      MockAct::Calls { once } => {
-        let Some(js::Expression::ArrowFunctionExpression(arrow)) = call.arguments.first().map(|a| crate::syntax::arg_expr(a)) else {
-          return Err(self.lowerer.residue(call.span, "a mock function's implementation is an arrow function"));
-        };
-        (Answer::Calls(self.lowerer.lambda(arrow)?), once)
-      }
-      MockAct::Clears { reset } => return Ok(Some(Step::Clear { name: owner.clone(), reset })),
-    };
-    Ok(Some(Step::Answer { name: owner.clone(), answer, once }))
+    Ok(Some(mock_did(self, method, call)?.step(owner)))
   }
 
   /// `expect(subject)` with `.not`, `.resolves` or `.rejects` and a matcher; `None` for any other call.
@@ -1052,12 +1082,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
     let Some(arg) = expect_call.arguments.first() else {
       return Err(self.lowerer.residue(expect_call.span, "`expect` takes the value to check"));
     };
-    let message = match expect_call.arguments.get(1).map(|a| crate::syntax::arg_expr(a)) {
-      None => None,
-      Some(js::Expression::StringLiteral(s)) => Some(crate::lossy(s.value)),
-      Some(js::Expression::TemplateLiteral(tpl)) if tpl.expressions.is_empty() => Some(tpl.quasis.iter().map(|q| q.value.raw.to_string()).collect()),
-      Some(other) => return Err(self.lowerer.residue(other.span(), "an expectation's message must be a string")),
-    };
+    let message = self.message(expect_call, 1)?;
     let matcher = self.matcher(matcher_name.name.as_str(), call)?;
     if matches!(matcher, Matcher::Throw(_)) && settles != Some(true) {
       return Err(self.lowerer.residue(call.span, "`toThrow` reads a failed run: `await expect(load(c)).rejects.toThrow(\"invalid\")`"));
@@ -1271,7 +1296,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
         let matcher = Matcher::Match(self.pattern(crate::syntax::arg_expr(pattern))?);
         let message = match call.arguments.get(2).map(|a| crate::syntax::arg_expr(a)) {
           None => None,
-          Some(js::Expression::StringLiteral(s)) => Some(crate::lossy(s.value)),
+          Some(js::Expression::StringLiteral(s)) => Some(Expr::Lit(Lit::Str(crate::lossy(s.value)))),
           Some(other) => return Err(self.lowerer.residue(other.span(), "an assertion's message must be a string")),
         };
         Ok(Assertion::Expect { subject, not: false, matcher, message })
@@ -1544,7 +1569,7 @@ test("names the page", async () => {
     let file = lower_tests("routes/cart/loader.test.ts", source).unwrap();
     let steps = &file.tests[0].steps;
     assert!(
-      matches!(&steps[2].1, Step::Assert(Assertion::Expect { subject: Subject::Value(Expr::Var(v)), not: false, matcher: Matcher::Match(Pattern::Regex { source, flags }), message: Some(m) }) if v == "title" && source == "cart" && flags == "i" && m == "the title names the cart"),
+      matches!(&steps[2].1, Step::Assert(Assertion::Expect { subject: Subject::Value(Expr::Var(v)), not: false, matcher: Matcher::Match(Pattern::Regex { source, flags }), message: Some(Expr::Lit(Lit::Str(m))) }) if v == "title" && source == "cart" && flags == "i" && m == "the title names the cart"),
       "{:?}",
       steps[2]
     );

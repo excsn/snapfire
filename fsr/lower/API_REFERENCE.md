@@ -1320,14 +1320,15 @@ A described `.svelte` module lowers to a `Component` with `owner` `Owner::Svelte
 * `Let` is a local `const` or an assignment to a `let`.
 * `Fn` is `fn(impl)`, `vi.fn(impl)` or `jest.fn(impl)`.
 * `Answer` is `mockReturnValue`, `mockResolvedValue`, `mockRejectedValue`, `mockImplementation` and their `Once` forms.
-* `Clear` is `mockClear` or `mockReset`. An empty name is every mock function, as `vi.clearAllMocks()` asks.
+* `Clear` is `mockClear`, `mockReset` or `mockRestore`. An empty name is every mock function, as `vi.clearAllMocks()` asks.
+* A method chained on the declaration, as `fn().mockReturnValue(1).mockClear()` writes two, lowers to the step the same method called on the name lowers to.
 
 ### Assertion
 
-* `pub enum Assertion { Ok { value: Expr, message: Option<Expr> }, Equal { actual: Expr, expected: Expr, message: Option<Expr> }, Rejects { target: Target, ctx: String, input: Option<Expr>, kind: Option<String> }, Expect { subject: Subject, not: bool, matcher: Matcher, message: Option<String> } }`
+* `pub enum Assertion { Ok { value: Expr, message: Option<Expr> }, Equal { actual: Expr, expected: Expr, message: Option<Expr> }, Rejects { target: Target, ctx: String, input: Option<Expr>, kind: Option<String> }, Expect { subject: Subject, not: bool, matcher: Matcher, message: Option<Expr> } }`
 * `Ok`, `Equal` and `Rejects` are `assert.ok`, `assert.equal` and `assert.rejects`. The `message` of `Ok` and `Equal` is the call's last argument, any value, which leads the report when the assertion fails.
 * `assert.match(actual, pattern, message?)` lowers to an `Expect` with `Matcher::Match`.
-* `Expect` is `expect(subject, message?)` with `.not` and a matcher. The message is a string literal.
+* `Expect` is `expect(subject, message?)` with `.not` and a matcher. The message is any value, a name among them.
 
 ### Subject
 
