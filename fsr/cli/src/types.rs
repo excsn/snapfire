@@ -29,8 +29,8 @@ pub const FOREIGN_SHIM: &str = "foreign.d.ts";
 /// scanning the sources; a template's placements add whatever else they name.
 const FOREIGN_COMPONENTS: &[&str] = &["vue", "svelte"];
 
-/// The directories the typechecker reads, of those the application has.
-const SOURCE_DIRS: &[&str] = &["src", "ext", "elements", "routes", "schemas", "tests"];
+/// Where an application keeps its tests, which the typechecker reads beside the directories a build reads.
+const TESTS_DIR: &str = "tests";
 
 /// The packages generated code imports, so their declarations are written whether or not the import map names them.
 /// The declarations of FSR's client, which an application's `@snapfire/fsr/client`, `@snapfire/fsr/host` and `@snapfire/fsr` resolve into.
@@ -716,7 +716,7 @@ fn disk_declarations(app: &Path, layout: &Layout) -> Result<Vec<(vendor::DiskMod
 }
 
 pub fn source_dirs(app: &Path) -> Vec<&'static str> {
-  SOURCE_DIRS.iter().copied().filter(|dir| app.join(dir).is_dir()).collect()
+  snapfire_fsr_lower::CODE_DIRS.into_iter().chain([TESTS_DIR]).filter(|dir| app.join(dir).is_dir()).collect()
 }
 
 /// `<types>/foreign.d.ts`: what an import of a component the build does not

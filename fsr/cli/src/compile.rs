@@ -65,7 +65,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   let mut session_import: Option<String> = None;
   let mut defaults = SessionDefaults::new();
 
-  for document in sorted_files(&app.join("clients"), ".openapi.json")? {
+  for document in sorted_files(&app.join(snapfire_fsr_lower::CLIENTS_DIR), ".openapi.json")? {
     let file = document.file_name().unwrap_or_default().to_string_lossy().to_string();
     let name = file.trim_end_matches(".openapi.json").to_owned();
     refuse_reserved_client(&file, &name)?;
@@ -78,7 +78,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     contract.merge(imported.contract.clone(), &format!("clients/{file}"))?;
     contracts.push((format!("{CONTRACTS_DIR}/{name}.json"), imported.contract));
   }
-  for document in sorted_files(&app.join("clients"), ".proto")? {
+  for document in sorted_files(&app.join(snapfire_fsr_lower::CLIENTS_DIR), ".proto")? {
     let file = document.file_name().unwrap_or_default().to_string_lossy().to_string();
     let name = file.trim_end_matches(".proto").to_owned();
     refuse_reserved_client(&file, &name)?;
@@ -90,7 +90,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     contract.merge(imported.contract.clone(), &format!("clients/{file}"))?;
     contracts.push((format!("{CONTRACTS_DIR}/{name}.json"), imported.contract));
   }
-  for document in sorted_files(&app.join("clients"), ".graphql")? {
+  for document in sorted_files(&app.join(snapfire_fsr_lower::CLIENTS_DIR), ".graphql")? {
     let file = document.file_name().unwrap_or_default().to_string_lossy().to_string();
     let name = file.trim_end_matches(".graphql").to_owned();
     refuse_reserved_client(&file, &name)?;

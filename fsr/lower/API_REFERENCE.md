@@ -274,6 +274,9 @@ Where a module written from a file in another language came from.
 * `pub const CONTENT_MODULE: &str = "generated/content.ts"`: the module `fsr` writes from `[mdx.collections]`, the other module under `generated/` a body may read.
 * `pub const STORE_SPECIFIER: &str = "@snapfire/fsr/client/store"`: where `key` comes from.
 * `pub const EXT_DIR: &str = "ext"`: the directory under the app whose modules are extensions.
+* `pub const ELEMENTS_DIR: &str = "elements"` and `pub const CLIENTS_DIR: &str = "clients"`: where an application keeps its custom elements' shadow templates and its service clients' documents.
+* `pub const CODE_DIRS: [&str; 5]`: the directories whose TypeScript a build reads: `src`, `ext`, `elements`, `routes` and `schemas`. The typechecker reads them and `tests`.
+* `pub const BUILT_DIRS: [&str; 6]`: every directory a build reads, `CODE_DIRS` and `clients`. `fsr doctor` reports a plan older than a file under one.
 * `pub const HANDLER_METHODS: [&str; 5]`: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`.
 * `pub const TERMINAL_COLUMNS: &str = "$terminal.columns"` and `pub const TERMINAL_ROWS: &str = "$terminal.rows"`: the store keys a terminal sets to its size.
 * `pub const TERMINAL_FOCUS: &str = "$terminal.focus"`: the store key a terminal sets to the focused id. Null when nothing has focus.

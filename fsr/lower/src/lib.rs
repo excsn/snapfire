@@ -163,6 +163,18 @@ pub const STORE_SPECIFIER: &str = "@snapfire/fsr/client/store";
 /// lowers or the build fails, where a `native` declaration also lives.
 pub const EXT_DIR: &str = "ext";
 
+/// Where an application keeps its custom elements' shadow templates.
+pub const ELEMENTS_DIR: &str = "elements";
+
+/// Where an application keeps the documents of its service clients.
+pub const CLIENTS_DIR: &str = "clients";
+
+/// The directories of an application whose TypeScript a build reads.
+pub const CODE_DIRS: [&str; 5] = ["src", EXT_DIR, ELEMENTS_DIR, "routes", "schemas"];
+
+/// Every directory of an application a build reads: [`CODE_DIRS`] and the service clients' documents. A change under one leaves a build older than its sources.
+pub const BUILT_DIRS: [&str; 6] = ["src", EXT_DIR, ELEMENTS_DIR, "routes", "schemas", CLIENTS_DIR];
+
 /// What a body lowerer resolves through the component set: module-level
 /// names it could not bind and the native pairs declared so far.
 #[derive(Debug, Clone, Default)]
@@ -841,5 +853,18 @@ mod declares_unexported_tests {
     assert!(super::declares_unexported("a.tsx", source, "Strong"));
     assert!(!super::declares_unexported("a.tsx", source, "Shown"), "an exported component needs nothing");
     assert!(!super::declares_unexported("a.tsx", source, "Missing"), "a name the file does not declare is not this case");
+  }
+}
+
+#[cfg(test)]
+mod directory_tests {
+  /// DEFECTS 1.411.
+  #[test]
+  fn every_alias_names_a_directory_a_build_reads_or_writes() {
+    for (alias, dir) in super::ALIASES {
+      let dir = dir.trim_end_matches('/');
+      assert!(dir.is_empty() || dir == "generated" || super::CODE_DIRS.contains(&dir), "`{alias}` stands for `{dir}/`, which is no directory a build reads");
+    }
+    assert!(super::CODE_DIRS.iter().all(|dir| super::BUILT_DIRS.contains(dir)));
   }
 }

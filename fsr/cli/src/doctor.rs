@@ -427,7 +427,7 @@ fn stale(config: &Config) -> Vec<Finding> {
   };
   let Ok(built) = meta.modified() else { return Vec::new() };
   let mut newer = BTreeSet::new();
-  for dir in ["routes", "src", "clients", "schemas"] {
+  for dir in snapfire_fsr_lower::BUILT_DIRS {
     let root = config.app.join(dir);
     if newest(&root).is_some_and(|t| t > built) {
       newer.insert(dir);

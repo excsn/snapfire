@@ -1194,8 +1194,7 @@ pub(crate) const SVELTE: Adapter = Adapter { module: "@snapfire/fsr/client/svelt
 
 type Rows = Vec<(String, String, String)>;
 
-/// Where an application keeps its custom elements' shadow templates.
-pub const ELEMENTS_DIR: &str = "elements";
+pub use snapfire_fsr_lower::ELEMENTS_DIR;
 
 struct LayoutInfo {
   dir: PathBuf,

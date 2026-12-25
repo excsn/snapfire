@@ -821,3 +821,16 @@ fn a_pwa_no_browser_would_install_is_reported_with_what_it_lacks() {
   assert!(findings(&own).contains(&"pwa".to_owned()) && said.contains("`id`") && said.contains("`name`"), "{said}");
 }
 
+
+/// DEFECTS 1.411.
+#[test]
+fn a_plan_older_than_any_directory_a_build_reads_is_reported() {
+  for source in snapfire_fsr_lower::BUILT_DIRS {
+    let dir = app("", &[]);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::create_dir_all(dir.join("app").join(source)).unwrap();
+    std::fs::write(dir.join("app").join(source).join("changed.ts"), "export const changed = true;\n").unwrap();
+    assert_eq!(findings(&dir), vec!["stale"], "a change under `{source}/`");
+    assert!(report(&dir).contains(&format!("`{source}/`")), "{}", report(&dir));
+  }
+}
