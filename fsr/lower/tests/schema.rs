@@ -91,3 +91,14 @@ fn query_reads_lower_like_params() {
   let snapfire_fsr_ir::ast::Entry::Field(_, Expr::Call { args, .. }) = &entries[0] else { panic!() };
   assert_eq!(args[0], ("tag".to_owned(), Expr::Query("tag".into())));
 }
+
+/// DEFECTS 1.404.
+#[test]
+fn the_upload_interface_reads_back_as_the_record_every_contract_defines() {
+  let upload = snapfire_fsr_lower::builtin_types().into_iter().find(|ty| ty.name == snapfire_fsr_lower::UPLOAD).unwrap();
+  let written = snapfire_fsr_lower::interface_of(&upload).unwrap();
+  assert_eq!(written, "interface Upload {\n  filename: string;\n  content_type: string;\n  size: bigint;\n  bytes: Uint8Array;\n}\n");
+  let read = snapfire_fsr_lower::read_schema("schemas/uploads.ts", &format!("export {written}")).unwrap();
+  assert_eq!(read.len(), 1);
+  assert_eq!((read[0].name.as_str(), &read[0].def), (upload.name.as_str(), &upload.def));
+}

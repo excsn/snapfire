@@ -245,12 +245,8 @@ pub(crate) async fn multipart_params(body: &[u8], boundary: &str, max_upload: us
             why: format!("{} bytes, over the host's server.max_upload of {max_upload}", bytes.len()),
           }));
         }
-        let mut upload = ValueMap::default();
-        upload.insert("filename".to_owned(), Value::str(filename));
-        upload.insert("content_type".to_owned(), Value::str(content_type.unwrap_or_else(|| "application/octet-stream".to_owned())));
-        upload.insert("size".to_owned(), Value::Int(bytes.len() as i128));
-        upload.insert("bytes".to_owned(), Value::Bytes(bytes.to_vec()));
-        gather(&mut fields, name, Value::Map(upload));
+        let upload = snapfire_fsr_core::record::Upload { filename, content_type: content_type.unwrap_or_else(|| "application/octet-stream".to_owned()), bytes: bytes.to_vec() };
+        gather(&mut fields, name, upload.value());
       }
     }
   }

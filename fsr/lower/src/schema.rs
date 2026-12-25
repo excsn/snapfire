@@ -15,22 +15,30 @@ pub struct SchemaType {
   pub def: TypeDef,
 }
 
-/// The name a schema gives a file part posted to an action. The host builds
-/// one per part, so the contract always defines it and an application declaring
-/// its own is refused rather than silently disagreeing with the host.
-pub const UPLOAD: &str = "Upload";
+pub use snapfire_fsr_core::record::UPLOAD;
 
 /// The types every contract has without an application declaring them.
 pub fn builtin_types() -> Vec<SchemaType> {
-  vec![SchemaType {
-    name: UPLOAD.to_owned(),
-    def: TypeDef::record(vec![
-      Field::new("filename".to_owned(), Type::Str),
-      Field::new("content_type".to_owned(), Type::Str),
-      Field::new("size".to_owned(), Type::I64),
-      Field::new("bytes".to_owned(), Type::Bytes),
-    ]),
-  }]
+  vec![SchemaType { name: UPLOAD.to_owned(), def: snapfire_fsr_core::record::Upload::record() }]
+}
+
+/// `ty` as the TypeScript `interface` a schema would declare it with, which `read_schema` reads back as `ty`. `None` for a union and for a record with a field whose type has no one spelling here.
+pub fn interface_of(ty: &SchemaType) -> Option<String> {
+  let TypeDef::Record { fields, .. } = &ty.def else { return None };
+  let mut out = format!("interface {} {{\n", ty.name);
+  for field in fields {
+    let spelled = match &field.ty {
+      Type::Str => "string",
+      Type::F64 => "number",
+      Type::I64 => "bigint",
+      Type::Bool => "boolean",
+      Type::Bytes => "Uint8Array",
+      _ => return None,
+    };
+    out.push_str(&format!("  {}: {spelled};\n", field.name));
+  }
+  out.push_str("}\n");
+  Some(out)
 }
 
 /// Every exported `interface` and string-literal-union `type` in the module.

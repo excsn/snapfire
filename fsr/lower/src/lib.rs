@@ -137,7 +137,7 @@ pub enum LowerError {
   ForeignChildren(Residue),
 }
 
-pub use schema::{builtin_types, read_schema, read_session_defaults, InputType, SchemaType, UPLOAD};
+pub use schema::{builtin_types, interface_of, read_schema, read_session_defaults, InputType, SchemaType, UPLOAD};
 
 /// What a page reaching for Node's modules or its `process` global is told to use.
 pub(crate) const NOT_FSR: &str = "read files and paths through `file` and `path` from `@snapfire/fsr/host`, which a web host confines to the directories `[files] roots` names; a terminal program reads the machine through `system` from `@snapfire/fsr/terminal` and its screen through Ink's `useStdout` and `useApp`; `fsr migrate` rewrites Node's onto them";

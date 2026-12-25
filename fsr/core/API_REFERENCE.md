@@ -73,6 +73,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`Field`](#field)
   * [`Variant`](#variant)
   * [`TypeDef`](#typedef)
+  * [`Upload`](#upload)
   * [`Types`](#types)
   * [`ContractType`](#contracttype)
   * [`define_once`](#define_once)
@@ -774,6 +775,15 @@ What a `Type::Named` resolves to.
 * `Union { variants: Vec<Variant> }`
 * `pub fn record(fields: Vec<Field>) -> Self`: a closed record.
 * `pub fn open_record(fields: Vec<Field>) -> Self`: a record whose answers may carry fields it does not declare.
+
+### `Upload`
+
+One file part posted to an action as `multipart/form-data`. `Debug`, `Clone`, `PartialEq`, `Eq`.
+
+* `pub const UPLOAD: &str = "Upload"`: the name a schema gives a part. Every contract defines it.
+* `pub struct Upload { pub filename: String, pub content_type: String, pub bytes: Vec<u8> }`: the part as the host received it.
+* `Upload::record() -> TypeDef`: the record `UPLOAD` names: `filename` and `content_type` as `Str`, `size` as `I64` and `bytes` as `Bytes`.
+* `value(&self) -> Value`: the part as the value a body receives, with a field for each of the record's. The record and the value are made from one list of fields.
 
 ### `Types`
 

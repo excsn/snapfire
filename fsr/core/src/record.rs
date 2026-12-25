@@ -537,3 +537,64 @@ impl<T: IntoNativeValue> IntoNativeValue for Result<T, ServiceError> {
     }
   }
 }
+
+/// The name a schema gives a file part posted to an action. The host builds one per part, so every contract defines it and an application that declares its own is refused.
+pub const UPLOAD: &str = "Upload";
+
+/// One file part posted to an action as `multipart/form-data`, as the host received it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Upload {
+  /// The name the browser sent.
+  pub filename: String,
+  /// The type the browser claimed.
+  pub content_type: String,
+  pub bytes: Vec<u8>,
+}
+
+type UploadField = (&'static str, fn() -> Type, fn(&Upload) -> Value);
+
+/// Each field of an upload: its name, its type and its value for a part. The record and the value a body receives are both made from this.
+const UPLOAD_FIELDS: [UploadField; 4] = [
+  ("filename", || Type::Str, |part| Value::str(part.filename.as_str())),
+  ("content_type", || Type::Str, |part| Value::str(part.content_type.as_str())),
+  ("size", || Type::I64, |part| Value::Int(part.bytes.len() as i128)),
+  ("bytes", || Type::Bytes, |part| Value::Bytes(part.bytes.clone())),
+];
+
+impl Upload {
+  /// The record [`UPLOAD`] names in every contract.
+  pub fn record() -> TypeDef {
+    TypeDef::record(UPLOAD_FIELDS.iter().map(|(name, ty, _)| Field::new(*name, ty())).collect())
+  }
+
+  /// The part as the value a body receives, with a field for each of the record's.
+  pub fn value(&self) -> Value {
+    let mut fields = ValueMap::default();
+    for (name, _, value) in UPLOAD_FIELDS {
+      fields.insert(name.to_owned(), value(self));
+    }
+    Value::Map(fields)
+  }
+}
+
+#[cfg(test)]
+mod upload_tests {
+  use super::*;
+
+  /// DEFECTS 1.404.
+  #[test]
+  fn a_parts_value_has_the_fields_the_record_declares() {
+    let part = Upload { filename: "a.txt".to_owned(), content_type: "text/plain".to_owned(), bytes: b"hello".to_vec() };
+    let (TypeDef::Record { fields, open }, Value::Map(value)) = (Upload::record(), part.value()) else { panic!("a record and a map") };
+    assert!(!open);
+    assert_eq!(fields.iter().map(|field| field.name.clone()).collect::<Vec<_>>(), value.keys().map(|key| key.to_string()).collect::<Vec<_>>());
+    assert_eq!(fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["filename", "content_type", "size", "bytes"]);
+    for field in &fields {
+      let held = value.get(field.name.as_str());
+      let fits = matches!((&field.ty, held), (Type::Str, Some(Value::Str(_))) | (Type::I64, Some(Value::Int(_))) | (Type::Bytes, Some(Value::Bytes(_))));
+      assert!(fits, "`{}` is declared {:?} and holds {held:?}", field.name, field.ty);
+    }
+    assert_eq!(value.get("size"), Some(&Value::Int(5)));
+  }
+}
+

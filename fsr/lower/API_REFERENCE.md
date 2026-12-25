@@ -297,7 +297,8 @@ Where a module written from a file in another language came from.
 ### builtin_types
 
 * `pub fn builtin_types() -> Vec<SchemaType>`: what every contract holds before a schema is read.
-* One record, `UPLOAD` (`pub const UPLOAD: &str = "Upload"`), with `filename` and `content_type` as `Str`, `size` as `I64` and `bytes` as `Bytes`.
+* One record, `UPLOAD`, which is `snapfire_fsr_core::record::Upload::record()`: `filename` and `content_type` as `Str`, `size` as `I64` and `bytes` as `Bytes`. `UPLOAD` is re-exported from the core.
+* `pub fn interface_of(ty: &SchemaType) -> Option<String>`: `ty` as the TypeScript `interface` a schema would declare it with, which `read_schema` reads back as `ty`. `None` for a union and for a record with a field that is not a string, a number, a bigint, a boolean or bytes. `generated/uploads.d.ts` is written with it.
 * The host builds one `Upload` per file part of a `multipart/form-data` body. An application declaring its own `Upload` is refused.
 
 ### SchemaType

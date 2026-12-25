@@ -171,3 +171,50 @@ fn an_action_that_succeeded_leaves_a_notice_for_the_next_render_once() {
   assert!(!next.contains("Saved Ada"), "a notice is shown on one render: {next}");
   let _ = std::fs::remove_dir_all(&root);
 }
+
+const UPLOADS: &str = "export interface AvatarInput {\n  file: Upload;\n}\n";
+
+const UPLOAD_ACTIONS: &str = r#"import { action } from "@snapfire/fsr/host";
+import type { ActionCtx } from "@snapfire/fsr/host";
+import type { AvatarInput } from "@schemas/inputs";
+
+export const keep = action(async ({ input }: ActionCtx<AvatarInput>) => {
+  return { filename: input.file.filename, content_type: input.file.content_type, size: input.file.size, length: input.file.bytes.length };
+});
+
+export const loose = action(async ({ input }: ActionCtx) => {
+  return input;
+});
+"#;
+
+/// DEFECTS 1.404.
+#[test]
+fn a_posted_file_reaches_an_action_with_the_fields_the_upload_record_declares() {
+  let root = project(&[("routes/page.tsx", &PAGE.replace("$root.bulk", "$root.keep")), ("routes/actions.ts", UPLOAD_ACTIONS), ("schemas/inputs.ts", UPLOADS)]);
+  let host = boot(&root);
+  let declared = std::fs::read_to_string(root.join("app/generated/uploads.d.ts")).unwrap();
+  let (cookie, token) = session(&host, "/");
+  let body = format!("--edge\r\nContent-Disposition: form-data; name=\"_csrf\"\r\n\r\n{token}\r\n--edge\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\nhello\r\n--edge--\r\n");
+  let multipart = |action: &str| {
+    let request = http::Request::post(format!("/_sf/action/{action}")).header("cookie", &cookie).header("content-type", "multipart/form-data; boundary=edge").header("referer", "http://localhost/").header("accept", "application/json");
+    send(&host, request.body(Bytes::from(body.clone())).unwrap())
+  };
+  let kept = multipart("$root.keep");
+  assert_eq!(kept.status, 200, "{}", kept.body);
+  let value: serde_json::Value = serde_json::from_str(&kept.body).unwrap();
+  assert_eq!((value["filename"].as_str(), value["content_type"].as_str()), (Some("a.txt"), Some("text/plain")), "{}", kept.body);
+  let loose = multipart("$root.loose");
+  assert_eq!(loose.status, 200, "{}", loose.body);
+  let value: serde_json::Value = serde_json::from_str(&loose.body).unwrap();
+  let received: Vec<&str> = value["file"].as_object().unwrap_or_else(|| panic!("{}", loose.body)).keys().map(String::as_str).collect();
+  let snapfire_fsr_core::record::TypeDef::Record { fields, .. } = snapfire_fsr_core::record::Upload::record() else { panic!("a record") };
+  for field in &fields {
+    assert!(received.contains(&field.name.as_str()), "the action received no `{}`: {}", field.name, loose.body);
+    assert!(declared.contains(&format!("  {}: ", field.name)), "generated/uploads.d.ts declares no `{}`: {declared}", field.name);
+  }
+  assert_eq!(received.len(), fields.len(), "{}", loose.body);
+  let declared_fields = declared.split_once("interface Upload {").map(|(_, body)| body.lines().filter(|line| line.starts_with("  ")).count());
+  assert_eq!(declared_fields, Some(fields.len()), "{declared}");
+  let _ = std::fs::remove_dir_all(&root);
+}
+
