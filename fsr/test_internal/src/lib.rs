@@ -40,7 +40,7 @@ pub fn scratch_root() -> PathBuf {
       std::fs::create_dir_all(&staging).unwrap_or_else(|e| panic!("creating {}: {e}", staging.display()));
       if !cfg!(miri) {
         let lock = std::fs::File::create(staging.join(OWNER_LOCK)).unwrap_or_else(|e| panic!("creating the owner lock in {}: {e}", staging.display()));
-        assert!(try_lock(&lock), "a lock nothing else can know of is free");
+        own(&lock);
         let _ = OWNER.set(lock);
       }
       std::fs::rename(&staging, &root).unwrap_or_else(|e| panic!("naming {} {}: {e}", staging.display(), root.display()));
@@ -72,12 +72,20 @@ fn sweep_roots_of_dead_processes(system: &Path) {
       }
     } else if name.starts_with(STAGING_PREFIX) {
       let old = entry.metadata().and_then(|m| m.modified()).ok().and_then(|at| at.elapsed().ok()).is_some_and(|age| age > STAGING_AGE);
-      let unheld = std::fs::File::open(path.join(OWNER_LOCK)).map(|lock| try_lock(&lock)).unwrap_or(true);
-      if old && unheld {
+      // A young one is a process on its way to a root, whose lock is not tried: trying it takes it for a moment.
+      if old && std::fs::File::open(path.join(OWNER_LOCK)).map(|lock| try_lock(&lock)).unwrap_or(true) {
         let _ = std::fs::remove_dir_all(&path);
       }
     }
   }
+}
+
+/// Takes the lock that says this process owns its root, waiting for it. The sweep of another process may be trying the same lock at that moment, to see whether the directory has an owner, and lets go at once.
+fn own(lock: &std::fs::File) {
+  use std::os::fd::AsRawFd;
+  // SAFETY: `flock` on a descriptor this function borrows for the call.
+  let taken = unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) == 0 };
+  assert!(taken, "taking the owner lock: {}", std::io::Error::last_os_error());
 }
 
 /// Whether no process has `pid`.
@@ -254,6 +262,25 @@ where
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  /// DEFECTS 1.334.
+  #[test]
+  fn a_process_takes_its_own_lock_though_another_process_s_sweep_is_trying_it() {
+    let dir = scratch_root().join(format!("own-lock-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(OWNER_LOCK);
+    let owner = std::fs::File::create(&path).unwrap();
+    let sweeper = std::fs::File::open(&path).unwrap();
+    assert!(try_lock(&sweeper), "the sweep of another process tries the lock of every staging directory it sees");
+    let released = std::thread::spawn(move || {
+      std::thread::sleep(Duration::from_millis(50));
+      drop(sweeper);
+    });
+    own(&owner);
+    released.join().unwrap();
+    assert!(!try_lock(&std::fs::File::open(&path).unwrap()), "the owner holds it now");
+    std::fs::remove_dir_all(&dir).unwrap();
+  }
 
   #[test]
   fn the_checker_is_the_named_one_then_the_roots_build_then_the_one_on_path() {
