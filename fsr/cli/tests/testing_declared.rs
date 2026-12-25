@@ -180,3 +180,17 @@ fn a_middleware_reads_the_site_and_hands_its_request_to_next_and_a_test_sets_a_m
   let summary = test::run(&app, &Options::beside(&app), &Typecheck::default(), None).unwrap_or_else(|e| panic!("{e}"));
   assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
 }
+
+/// DEFECTS 1.346.
+#[test]
+fn a_loader_imports_local_offset_from_the_host_time_module() {
+  let Some(checker) = checker("a_loader_imports_local_offset_from_the_host_time_module") else { return };
+  let loader = "import { localOffset } from \"@snapfire/fsr/host/time\";\n\nexport async function load() {\n  return { behind: localOffset(0) };\n}\n";
+  let page = "export default function Zone({ behind }: { behind: number }) {\n  return <p>{behind}</p>;\n}\n";
+  let source = "import { load } from \"@routes/zone/page.loader\";\nimport { expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"the offset is a number of minutes\", async () => {\n  const data = await load();\n  expect(data.behind).toBeTypeOf(\"number\");\n});\n";
+  let (_root, app) = written_beside("testing-declared-local-offset", source, &[("routes/zone/page.loader.ts", loader), ("routes/zone/page.tsx", page)]);
+  let errors = diagnostics(&app, &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+  let summary = test::run(&app, &Options::beside(&app), &Typecheck::default(), None).unwrap_or_else(|e| panic!("{e}"));
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+}

@@ -409,6 +409,9 @@ export const time = {
     diff (later, earlier, unit) {
         return (later - earlier) / unitMs("time.diff", unit);
     },
+    localOffset (when) {
+        return new Date(when).getTimezoneOffset();
+    },
     parse (s) {
         const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})?)?$/.exec(s.trim());
         if (!m) return null;

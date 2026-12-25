@@ -189,6 +189,8 @@ export declare const time: {
     add(when: number, amount: number, unit: string): number;
     /** `later` minus `earlier` in units, fractional. */
     diff(later: number, earlier: number, unit: string): number;
+    /** The minutes the instant `when` is behind UTC in the zone of the machine that runs the body, as `new Date(when).getTimezoneOffset()` answers; `NaN` for an invalid instant. */
+    localOffset(when: number): number;
     /** `YYYY-MM-DD`, optionally `THH:MM`, `:SS`, `.fff` and `Z` or `±HH:MM`, as milliseconds since the epoch; a date alone or a bare time is UTC. `null` for anything else. */
     parse(s: string): number | null;
 };

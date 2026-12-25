@@ -1467,6 +1467,7 @@ Instants are milliseconds since the epoch. Every calendar field is UTC.
 * `time.format(when: number, pattern: string): string`: `YYYY`, `MM`, `DD`, `HH`, `mm`, `ss` and `SSS` replaced, every other character kept.
 * `time.add(when: number, amount: number, unit: string): number` and `time.diff(later: number, earlier: number, unit: string): number`: `unit` is `ms`, `s`, `m`, `h` or `d`. Another unit throws. `diff` is fractional.
 * `time.parse(s: string): number | null`: `YYYY-MM-DD`, optionally `THH:MM`, `:SS`, `.fff` and `Z` or `±HH:MM`. A date alone or a time without a zone is UTC. `null` for anything else.
+* `time.localOffset(when: number): number`: the minutes the instant `when` is behind UTC in the zone of the machine that runs the body, as `new Date(when).getTimezoneOffset()` answers. `NaN` for an invalid instant. A host body imports it from `@snapfire/fsr/host/time`. The client's `time` module does not export it.
 
 ### crypto
 

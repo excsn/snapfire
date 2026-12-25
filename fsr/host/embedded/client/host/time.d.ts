@@ -8,3 +8,5 @@ export declare const add: typeof time.add;
 export declare const diff: typeof time.diff;
 /** `YYYY-MM-DD`, optionally `THH:MM`, `:SS`, `.fff` and `Z` or `±HH:MM`, as milliseconds since the epoch; a date alone or a bare time is UTC. `null` for anything else. Runs in a server render and in the browser. */
 export declare const parse: typeof time.parse;
+/** The minutes the instant `when` is behind UTC in the zone of the machine that runs the body, as `new Date(when).getTimezoneOffset()` answers; `NaN` for an invalid instant. Runs in every host body: loaders, actions, route handlers, middleware and terminal programs. */
+export declare const localOffset: typeof time.localOffset;

@@ -466,6 +466,10 @@ export const time = {
   diff(later: number, earlier: number, unit: string): number {
     return (later - earlier) / unitMs("time.diff", unit);
   },
+  /** The minutes the instant `when` is behind UTC in the zone of the machine that runs the body, as `new Date(when).getTimezoneOffset()` answers; `NaN` for an invalid instant. */
+  localOffset(when: number): number {
+    return new Date(when).getTimezoneOffset();
+  },
   /** `YYYY-MM-DD`, optionally `THH:MM`, `:SS`, `.fff` and `Z` or `±HH:MM`, as milliseconds since the epoch; a date alone or a bare time is UTC. `null` for anything else. */
   parse(s: string): number | null {
     const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})?)?$/.exec(s.trim());

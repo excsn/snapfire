@@ -127,3 +127,21 @@ fn each_sides_modules_are_written_from_the_standard_librarys_table() {
   }
   assert!(stale.is_empty(), "these differ from the table; FSR_WRITE_FACADES=1 rewrites them:\n{}", stale.join("\n"));
 }
+
+/// DEFECTS 1.346.
+#[test]
+fn every_member_an_application_may_import_is_declared_in_the_standard_module() {
+  let std_ts = std::fs::read_to_string(client_src().join("std.ts")).unwrap();
+  let mut undeclared = Vec::new();
+  for side in [Side::Client, Side::Host, Side::Terminal] {
+    for (module, names) in side_modules(side) {
+      for name in names {
+        let imported = snapfire_fsr_ir::STANDARD.iter().any(|member| member.module == module && member.name == name && member.platform.is_none());
+        if imported && doc(&std_ts, module, name).is_none() && !undeclared.contains(&format!("{module}.{name}")) {
+          undeclared.push(format!("{module}.{name}"));
+        }
+      }
+    }
+  }
+  assert!(undeclared.is_empty(), "the table lists these as members an application imports and `std.ts` declares none of them: {}", undeclared.join(", "));
+}
