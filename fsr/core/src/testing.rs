@@ -218,6 +218,63 @@ pub fn any_of_type() -> String {
   AnyOf::ALL.iter().map(|of| format!("{}Constructor", of.name())).collect::<Vec<_>>().join(" | ")
 }
 
+named! {
+  /// A helper of `expect` that stands for a kind of value inside an expected one: `expect.any(String)`.
+  ExpectHelper {
+    Any = "any",
+    Anything = "anything",
+    ObjectContaining = "objectContaining",
+    ArrayContaining = "arrayContaining",
+    StringContaining = "stringContaining",
+    StringMatching = "stringMatching",
+    CloseTo = "closeTo",
+  }
+}
+
+impl ExpectHelper {
+  /// Whether `expect.not` has the helper too, for a value that does not hold or match what it names.
+  pub fn negated(self) -> bool {
+    match self {
+      ExpectHelper::ObjectContaining | ExpectHelper::ArrayContaining | ExpectHelper::StringContaining | ExpectHelper::StringMatching => true,
+      ExpectHelper::Any | ExpectHelper::Anything | ExpectHelper::CloseTo => false,
+    }
+  }
+
+  /// The helper's parameters as the `Expect` interface declares them.
+  fn params(self) -> String {
+    match self {
+      ExpectHelper::Any => format!("type: {}", any_of_type()),
+      ExpectHelper::Anything => String::new(),
+      ExpectHelper::ObjectContaining => "value: object".to_owned(),
+      ExpectHelper::ArrayContaining => "value: readonly unknown[]".to_owned(),
+      ExpectHelper::StringContaining => "value: string".to_owned(),
+      ExpectHelper::StringMatching => "value: string | RegExp".to_owned(),
+      ExpectHelper::CloseTo => "value: number, digits?: number".to_owned(),
+    }
+  }
+}
+
+/// The helpers of the `Expect` interface, one line each, with the ones `expect.not` has under `not`.
+pub fn expect_helper_members() -> String {
+  let mut out: String = ExpectHelper::ALL.iter().map(|helper| format!("  {}({}): any;\n", helper.name(), helper.params())).collect();
+  out.push_str("  not: {\n");
+  for helper in ExpectHelper::ALL.iter().filter(|helper| helper.negated()) {
+    out.push_str(&format!("    {}({}): any;\n", helper.name(), helper.params()));
+  }
+  out.push_str("  };\n");
+  out
+}
+
+/// The helpers of `expect` as a sentence lists them.
+pub fn expect_helpers() -> String {
+  listed(&ExpectHelper::ALL.iter().map(|helper| helper.name()).collect::<Vec<_>>(), "and")
+}
+
+/// The helpers `expect.not` has as a sentence lists them.
+pub fn negated_helpers() -> String {
+  listed(&ExpectHelper::ALL.iter().filter(|helper| helper.negated()).map(|helper| helper.name()).collect::<Vec<_>>(), "and")
+}
+
 /// What a method of a mock function does to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MockAct {

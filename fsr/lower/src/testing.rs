@@ -7,7 +7,7 @@
 //! says is worse than none.
 
 use snapfire_fsr_core::context::{listed, Access, BodyKind, ContextField};
-use snapfire_fsr_core::testing::{any_types, declarations, AnyOf, Asks, AssertMethod, Declaration, Declares, MockAct, MockMethod, Modifier};
+use snapfire_fsr_core::testing::{any_types, declarations, expect_helpers, negated_helpers, AnyOf, Asks, AssertMethod, Declaration, Declares, ExpectHelper, MockAct, MockMethod, Modifier};
 use snapfire_fsr_ir::ast::{Entry, Expr, Lit};
 use oxc_span::{GetSpan, Span};
 use oxc_ast::ast as js;
@@ -1285,33 +1285,39 @@ impl<'a> TestLowerer<'a> {
         return self.read(&js::Expression::CallExpression(build.boxed(build.copy(call))));
       }
     };
+    let Some(helper) = ExpectHelper::from_name(&name) else {
+      return Err(self.lowerer.residue(call.span, format!("`expect.{name}`; the helpers of `expect` are {}", expect_helpers())));
+    };
+    if not && !helper.negated() {
+      return Err(self.lowerer.residue(call.span, format!("`expect.not.{name}`; `expect.not` takes {}", negated_helpers())));
+    }
     let mut fields = vec![Entry::Field(EXPECT_MARK.to_owned(), Expr::lit_str(name.clone()))];
     if not {
       fields.push(Entry::Field("not".to_owned(), Expr::Lit(Lit::Bool(true))));
     }
     let first = call.arguments.first().map(|a| crate::syntax::arg_expr(a));
-    match (name.as_str(), first) {
-      ("anything", _) => {}
-      ("any", Some(js::Expression::Identifier(id))) => {
+    match (helper, first) {
+      (ExpectHelper::Anything, _) => {}
+      (ExpectHelper::Any, Some(js::Expression::Identifier(id))) => {
         let Some(of) = AnyOf::from_name(id.name.as_str()) else {
           return Err(self.lowerer.residue(id.span, format!("`expect.any({})`; a body test tells apart {}", id.name, any_types())));
         };
         fields.push(Entry::Field("of".to_owned(), Expr::lit_str(of.name())));
       }
-      ("objectContaining" | "arrayContaining", Some(value)) => fields.push(Entry::Field("value".to_owned(), self.expected(value)?)),
-      ("stringContaining", Some(value)) => fields.push(Entry::Field("value".to_owned(), self.read(value)?)),
-      ("stringMatching", Some(js::Expression::RegExpLiteral(re))) => {
+      (ExpectHelper::ObjectContaining | ExpectHelper::ArrayContaining, Some(value)) => fields.push(Entry::Field("value".to_owned(), self.expected(value)?)),
+      (ExpectHelper::StringContaining, Some(value)) => fields.push(Entry::Field("value".to_owned(), self.read(value)?)),
+      (ExpectHelper::StringMatching, Some(js::Expression::RegExpLiteral(re))) => {
         fields.push(Entry::Field("source".to_owned(), Expr::lit_str(re.regex.pattern.text.to_string())));
         fields.push(Entry::Field("flags".to_owned(), Expr::lit_str(re.regex.flags.to_string())));
       }
-      ("stringMatching", Some(value)) => fields.push(Entry::Field("value".to_owned(), self.read(value)?)),
-      ("closeTo", Some(value)) => {
+      (ExpectHelper::StringMatching, Some(value)) => fields.push(Entry::Field("value".to_owned(), self.read(value)?)),
+      (ExpectHelper::CloseTo, Some(value)) => {
         fields.push(Entry::Field("value".to_owned(), self.read(value)?));
         if let Some(digits) = call.arguments.get(1) {
           fields.push(Entry::Field("digits".to_owned(), self.read(crate::syntax::arg_expr(digits))?));
         }
       }
-      (other, _) => return Err(self.lowerer.residue(call.span, format!("`expect.{other}` with these arguments, which a body test does not read"))),
+      (_, _) => return Err(self.lowerer.residue(call.span, format!("`expect.{name}` with these arguments, which a body test does not read"))),
     }
     Ok(Expr::Object(fields))
   }

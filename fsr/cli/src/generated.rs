@@ -483,20 +483,8 @@ export interface Expect {
   (value: unknown, message?: string): Assertion;
 "#;
 
-/// The rest of `Expect`, after the `any` the table of its types writes.
-const TESTING_EXPECTED: &str = r#"  anything(): any;
-  objectContaining(value: object): any;
-  arrayContaining(value: readonly unknown[]): any;
-  stringContaining(value: string): any;
-  stringMatching(value: string | RegExp): any;
-  closeTo(value: number, digits?: number): any;
-  not: {
-    objectContaining(value: object): any;
-    arrayContaining(value: readonly unknown[]): any;
-    stringContaining(value: string): any;
-    stringMatching(value: string | RegExp): any;
-  };
-}
+/// The end of `Expect`, after the helpers the table of them writes.
+const TESTING_EXPECTED: &str = r#"}
 
 export const expect: Expect = lowered as unknown as Expect;
 
@@ -521,7 +509,7 @@ pub(crate) fn testing_module() -> String {
   out.push_str(TESTING_DECLARED);
   out.push_str(&snapfire_fsr_core::testing::mock_function_members());
   out.push_str(TESTING_MOCKED);
-  out.push_str(&format!("  any(type: {}): any;\n", snapfire_fsr_core::testing::any_of_type()));
+  out.push_str(&snapfire_fsr_core::testing::expect_helper_members());
   out.push_str(TESTING_EXPECTED);
   out.push_str(&snapfire_fsr_core::testing::assert_object());
   out

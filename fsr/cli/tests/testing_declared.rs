@@ -205,3 +205,21 @@ fn a_call_that_declares_nothing_is_refused_with_every_declaration_a_test_file_ta
     assert!(refused.contains(&format!("`{}`", declaration.name())), "{}: {refused}", declaration.name());
   }
 }
+
+/// DEFECTS 1.373.
+#[test]
+fn expect_not_takes_the_four_helpers_its_type_declares_and_no_other() {
+  let Some(checker) = checker("expect_not_takes_the_four_helpers_its_type_declares_and_no_other") else { return };
+  let source = format!("{}test(\"each form the type has\", async () => {{\n  const data = await load(ctx({{}}));\n  expect(data).toEqual(expect.not.objectContaining({{ open: 3 }}));\n  expect([1, 2]).toEqual(expect.not.arrayContaining([3]));\n  expect(data.greeting).toEqual(expect.not.stringContaining(\"y\"));\n  expect(data.greeting).toEqual(expect.not.stringMatching(/y/));\n}});\n", head("ctx, expect, test"));
+  let (errors, summary) = judged("testing-declared-not-helpers", &source, &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+  for (tag, helper) in [("any", "expect.not.any(String)"), ("anything", "expect.not.anything()"), ("close", "expect.not.closeTo(1)")] {
+    let source = format!("{}test(\"a form the type lacks\", async () => {{\n  expect(1).toEqual({helper});\n}});\n", head("expect, test"));
+    let (_root, app) = written(&format!("testing-declared-not-{tag}"), &source);
+    let errors = diagnostics(&app, &checker);
+    assert!(errors.iter().any(|e| e.contains("tests/page.test.ts(5,") && e.contains("TS2339")), "{helper}: {errors:#?}");
+    let refused = test::run(&app, &Options::beside(&app), &Typecheck::default(), None).map(|summary| summary.to_string()).unwrap_or_else(|e| e.to_string());
+    assert!(refused.contains("`expect.not` takes `objectContaining`, `arrayContaining`, `stringContaining` and `stringMatching`"), "{helper}: {refused}");
+  }
+}

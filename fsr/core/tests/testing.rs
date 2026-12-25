@@ -80,3 +80,17 @@ fn a_declaration_says_what_it_makes_and_how_it_asks_to_run() {
   assert_eq!(Declaration::BeforeAll.declares(), Declares::Hook { before: true, all: true });
   assert!(declarations("or").ends_with("`beforeEach` or `afterEach`"), "{}", declarations("or"));
 }
+
+#[test]
+fn expect_not_has_the_containing_and_matching_helpers_alone() {
+  use snapfire_fsr_core::testing::{expect_helper_members, negated_helpers, ExpectHelper};
+  for helper in ExpectHelper::ALL {
+    assert_eq!(ExpectHelper::from_name(helper.name()), Some(*helper));
+  }
+  let negated: Vec<&str> = ExpectHelper::ALL.iter().filter(|helper| helper.negated()).map(|helper| helper.name()).collect();
+  assert_eq!(negated, ["objectContaining", "arrayContaining", "stringContaining", "stringMatching"]);
+  assert_eq!(negated_helpers(), "`objectContaining`, `arrayContaining`, `stringContaining` and `stringMatching`");
+  let members = expect_helper_members();
+  assert_eq!(members.matches("    ").count(), negated.len());
+  assert!(members.contains("  closeTo(value: number, digits?: number): any;\n  not: {\n    objectContaining(value: object): any;\n"), "{members}");
+}

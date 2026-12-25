@@ -13,7 +13,7 @@ use std::sync::Arc;
 use futures_util::future::BoxFuture;
 use parking_lot::Mutex;
 use snapfire_fsr_core::context::{mock_request_fields, Access, BodyKind, ContextField, RequestField, Written};
-use snapfire_fsr_core::testing::AnyOf;
+use snapfire_fsr_core::testing::{AnyOf, ExpectHelper};
 use snapfire_fsr_core::{Params, Value, ValueMap};
 use snapfire_fsr_ir::ast::Consts;
 use snapfire_fsr_ir::ast::Stmt;
@@ -1320,19 +1320,20 @@ fn helper_of(value: &Value) -> Option<(String, &ValueMap)> {
 /// Whether `actual` meets one of `expect`'s helpers: `any`, `anything`,
 /// `objectContaining` and the rest.
 fn helper_matches(helper: &str, fields: &ValueMap, actual: &Value) -> bool {
+  let Some(helper) = ExpectHelper::from_name(helper) else { return false };
   match helper {
-    "anything" => !matches!(actual, Value::Null | Value::Undefined),
-    "any" => fields.get("of").and_then(text).and_then(|of| AnyOf::from_name(&of)).is_some_and(|of| of.holds(actual)),
-    "objectContaining" => match (actual, fields.get("value")) {
+    ExpectHelper::Anything => !matches!(actual, Value::Null | Value::Undefined),
+    ExpectHelper::Any => fields.get("of").and_then(text).and_then(|of| AnyOf::from_name(&of)).is_some_and(|of| of.holds(actual)),
+    ExpectHelper::ObjectContaining => match (actual, fields.get("value")) {
       (Value::Map(a), Some(Value::Map(e))) => e.iter().filter(|(k, _)| k.as_str() != EXPECT_MARK).all(|(k, v)| a.get(k).is_some_and(|w| agree(w, v, false))),
       _ => false,
     },
-    "arrayContaining" => match (actual, fields.get("value")) {
+    ExpectHelper::ArrayContaining => match (actual, fields.get("value")) {
       (Value::Seq(a), Some(Value::Seq(e))) => e.iter().all(|v| a.iter().any(|w| agree(w, v, false))),
       _ => false,
     },
-    "stringContaining" => matches!((text(actual), fields.get("value").and_then(text)), (Some(a), Some(e)) if a.contains(&e)),
-    "stringMatching" => {
+    ExpectHelper::StringContaining => matches!((text(actual), fields.get("value").and_then(text)), (Some(a), Some(e)) if a.contains(&e)),
+    ExpectHelper::StringMatching => {
       let Some(a) = text(actual) else { return false };
       let (source, flags) = match fields.get("source").and_then(text) {
         Some(source) => (source, fields.get("flags").and_then(text).unwrap_or_default()),
@@ -1340,11 +1341,10 @@ fn helper_matches(helper: &str, fields: &ValueMap, actual: &Value) -> bool {
       };
       regex_of(&source, &flags).is_ok_and(|re| re.is_match(&a))
     }
-    "closeTo" => match (number(actual), fields.get("value").and_then(number)) {
+    ExpectHelper::CloseTo => match (number(actual), fields.get("value").and_then(number)) {
       (Some(a), Some(b)) => (a - b).abs() < 10f64.powf(-fields.get("digits").and_then(number).unwrap_or(2.0)) / 2.0,
       _ => false,
     },
-    _ => false,
   }
 }
 

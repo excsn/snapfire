@@ -100,6 +100,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`MockMethod`](#mockmethod)
   * [`MockAct`](#mockact)
   * [`AssertMethod`](#assertmethod)
+  * [`ExpectHelper`](#expecthelper)
   * [`AnyOf`](#anyof)
   * [`modified_type`, `mock_function_members`, `assert_object` and `any_of_type`](#modified_type-mock_function_members-assert_object-and-any_of_type)
   * [`any_types`](#any_types)
@@ -1008,6 +1009,16 @@ A method of `assert`.
 * `pub fn from_name(name: &str) -> Option<AssertMethod>`
 * `pub fn runs(self) -> bool`: true for `Rejects` and `Throws`, which read a run and are awaited.
 
+### `ExpectHelper`
+
+A helper of `expect` that stands for a kind of value inside an expected one, as `expect.any(String)` does.
+
+* `pub enum ExpectHelper { Any, Anything, ObjectContaining, ArrayContaining, StringContaining, StringMatching, CloseTo }`
+* `pub const ALL: &'static [ExpectHelper]`
+* `pub fn name(self) -> &'static str`
+* `pub fn from_name(name: &str) -> Option<ExpectHelper>`
+* `pub fn negated(self) -> bool`: whether `expect.not` has the helper too. True for the two containing helpers and the two string helpers.
+
 ### `AnyOf`
 
 A type `expect.any` takes, by the name of its constructor.
@@ -1026,6 +1037,7 @@ What the generated testing module declares from the rows.
 * `pub fn mock_function_members() -> String`: the methods of the `MockFunction` interface, one line each.
 * `pub fn assert_object() -> String`: the `assert` object, one method per row.
 * `pub fn any_of_type() -> String`: the type of what `expect.any` takes, the constructor of every row of `AnyOf`.
+* `pub fn expect_helper_members() -> String`: the helpers of the `Expect` interface, one line each, with the ones `expect.not` has under `not`.
 
 ### `any_types`
 
@@ -1035,6 +1047,7 @@ The lists a sentence writes, which the documents carry between marks and a refus
 * `pub fn declarations(last: &str) -> String`: the declarations a test file takes, with `last` before the final one.
 * `pub fn modifiers() -> String`: the modifiers a `test` and a `describe` take.
 * `pub fn assert_methods() -> String`: the methods of `assert`.
+* `pub fn expect_helpers() -> String` and `pub fn negated_helpers() -> String`: the helpers of `expect` and the ones `expect.not` has.
 
 ## 14. Error Handling
 
