@@ -42,7 +42,7 @@ mod workspace;
 pub use big_text::CFONTS_DIR;
 pub use map::{schema as map_schema, Entry, MigrationMap, MAP_FILE};
 pub use results::{Removed, RESULTS_FILE};
-pub use vitest::{BODY_MATCHERS, BODY_VI_MEMBERS, TESTING_NAMES, VI_MEMBERS};
+pub use vitest::{MATCHERS, TESTING_NAMES, VI_MEMBERS};
 pub use workspace::WORKSPACE_DIR;
 pub use layout::{is_old_layout, relayout};
 

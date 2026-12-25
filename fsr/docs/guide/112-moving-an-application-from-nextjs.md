@@ -44,7 +44,7 @@ results   ./my-fsr-app/migration_results.md
 
 A file is left out only when the migrated project could not use it. It is still in the application the project was migrated from.
 
-- A vitest test imports `describe`, `it`, `test`, `expect`, `vi` and the four hooks from `@snapfire/fsr/testing` where every name it uses is one FSR has. A `.test.ts` is lowered and run without JavaScript, so it has `vi.fn`, `vi.clearAllMocks`, `vi.resetAllMocks`, `vi.restoreAllMocks` and the matchers a lowered test has. A test that uses anything else is left out.
+- A vitest test becomes a spec. `cart.test.ts` is renamed `cart.spec.ts` and imports `describe`, `it`, `test`, `expect`, `vi` and the four hooks from `@snapfire/fsr/client/testing`. It moves when every name, every `vi` member and every matcher it uses is one a spec has. A test that uses anything else is left out. So is a test that imports `@snapfire/fsr/host` or `@snapfire/fsr/terminal`, directly or through a script it imports, because a spec cannot load either.
 - A script that imports a package the map marks `absent` could never load. Neither could a script that imports one of those. Both are left out.
 - A script whose every importer was left out goes with them. A script nothing imported in the application as it came stays.
 

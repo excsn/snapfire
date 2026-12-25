@@ -17,15 +17,17 @@ const MATH: &str = "export const double = (n: number) => n * 2;\n";
 
 fn migrated(test: &str) -> (Option<String>, snapfire_fsr_migrate::Report) {
   let (out, report) = migrate(&tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/math.ts", MATH), ("src/math.test.ts", test)]));
-  (out.text("app/tests/math.test.ts").map(str::to_owned), report)
+  assert_eq!(out.text("app/tests/math.test.ts"), None, "a vitest test is no body test, which imports only a loader, an action, a handler or middleware");
+  (out.text("app/tests/math.spec.ts").map(str::to_owned), report)
 }
 
+/// DEFECTS 1.351 and 1.379.
 #[test]
-fn a_vitest_file_imports_fsrs_testing_api() {
+fn a_vitest_file_moves_as_a_spec_on_the_spec_module() {
   let test = "import { describe, it, expect, vi, beforeEach } from 'vitest';\nimport { double } from './math.js';\n\ndescribe('double', () => {\n  const seen = vi.fn();\n  beforeEach(() => {\n    vi.clearAllMocks();\n  });\n  it('doubles', () => {\n    seen(double(2));\n    expect(seen).toHaveBeenCalledWith(4);\n  });\n});\n";
   let (text, report) = migrated(test);
   let text = text.expect("the test is in the project");
-  assert!(text.starts_with("import { describe, it, expect, vi, beforeEach } from \"@snapfire/fsr/testing\";\n"), "{text}");
+  assert!(text.starts_with("import { describe, it, expect, vi, beforeEach } from \"@snapfire/fsr/client/testing\";\n"), "{text}");
   assert!(!text.contains("vitest"), "{text}");
   assert!(report.removed.is_empty(), "{:?}", report.removed);
   assert!(!report.packages.contains_key("vitest"), "{:?}", report.packages);
@@ -45,40 +47,32 @@ fn a_vitest_file_that_uses_what_fsrs_testing_api_lacks_is_left_out_with_why() {
 }
 
 #[test]
-fn a_body_test_is_held_to_what_a_lowered_test_has() {
+fn a_vitest_file_is_held_to_what_a_spec_has() {
   let lacking = |test: &str| -> String {
     let (text, report) = migrated(test);
     assert_eq!(text, None, "{test}");
     report.removed.iter().find(|r| r.file == "app/tests/math.test.ts").map(|r| r.why.clone()).unwrap_or_else(|| panic!("{:?}", report.removed))
   };
   let head = "import { describe, it, expect, vi } from 'vitest';\nimport { double } from './math.js';\n\n";
-  let spies = format!("{head}it('spies', () => {{\n  const seen = vi.spyOn(console, 'log');\n  expect(double(1)).toBe(2);\n  expect(seen).not.toHaveBeenCalled();\n}});\n");
-  assert!(lacking(&spies).contains("`vi.spyOn` (line 5)"), "{}", lacking(&spies));
-  let instance = format!("{head}it('is an error', () => {{\n  expect(new Error('x')).toBeInstanceOf(Error);\n}});\n");
-  assert!(lacking(&instance).contains("`expect(…).toBeInstanceOf` (line 5)"), "{}", lacking(&instance));
-  let class = format!("{head}it('throws', () => {{\n  expect(() => double(1)).not.toThrow(RangeError);\n}});\n");
-  assert!(lacking(&class).contains("`toThrow` of something other than a message (line 5)"), "{}", lacking(&class));
+  let stubs = format!("{head}it('stubs', () => {{\n  vi.stubGlobal('n', 1);\n  expect(double(1)).toBe(2);\n}});\n");
+  assert!(lacking(&stubs).contains("`vi.stubGlobal` (line 5)"), "{}", lacking(&stubs));
+  let resolved = format!("{head}it('resolved', () => {{\n  expect(vi.fn()).toHaveResolved();\n}});\n");
+  assert!(lacking(&resolved).contains("`expect(…).toHaveResolved` (line 5)"), "{}", lacking(&resolved));
   let node = format!("{head}it('holds bytes', () => {{\n  expect(Buffer.from('a').length).toBe(1);\n}});\n");
   assert!(lacking(&node).contains("Node's `Buffer` (line 5)"), "{}", lacking(&node));
   let env = format!("{head}it('reads the machine', () => {{\n  expect(process.env.HOME).toBeDefined();\n}});\n");
-  assert!(migrated(&env).0.is_some_and(|text| text.contains("system.env(\"HOME\")")), "what the other passes rewrite is no reason to leave a test out");
-  let kept = format!("{head}it('doubles', async () => {{\n  await expect(Promise.resolve(double(2))).resolves.toBe(4);\n  expect(() => double(1)).not.toThrow('no');\n  expect(vi.fn()).not.toHaveBeenCalled();\n}});\n");
+  assert!(lacking(&env).contains("imports `@snapfire/fsr/terminal`, which a spec cannot load"), "{}", lacking(&env));
+  let through = format!("{head}import Ui from './ui.js';\n\nit('draws', () => {{\n  expect(Ui).toBeDefined();\n  expect(double(1)).toBe(2);\n}});\n");
+  assert!(lacking(&through).contains("imports `app/src/ui.tsx`, which cannot load without `@snapfire/fsr/terminal"), "{}", lacking(&through));
+  let kept = format!("{head}it('doubles', async () => {{\n  const seen = vi.spyOn(console, 'log');\n  await expect(Promise.resolve(double(2))).resolves.toBe(4);\n  expect(() => double(1)).not.toThrow(RangeError);\n  expect(new Error('x')).toBeInstanceOf(Error);\n  expect(seen).not.toHaveBeenCalled();\n}});\n");
   let (text, report) = migrated(&kept);
-  assert!(text.is_some_and(|text| text.contains("@snapfire/fsr/testing")), "{:?}", report.removed);
+  assert!(text.is_some_and(|text| text.contains("@snapfire/fsr/client/testing")), "{:?}", report.removed);
 }
 
 #[test]
-fn every_name_the_pass_moves_is_one_fsrs_testing_api_has() {
-  let generated = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../cli/src/generated.rs")).unwrap();
-  let matchers = generated.split_once("interface Matchers<R> {").and_then(|(_, rest)| rest.split_once("\n}")).map(|(body, _)| body).unwrap();
-  for matcher in snapfire_fsr_migrate::BODY_MATCHERS {
-    assert!(matchers.contains(&format!("  {matcher}(")) || matchers.contains(&format!("  {matcher}<")), "`{matcher}` is not a matcher of a lowered test");
-  }
-  let vi = generated.split_once("export const vi = {").and_then(|(_, rest)| rest.split_once("};")).map(|(body, _)| body).unwrap();
-  for member in snapfire_fsr_migrate::BODY_VI_MEMBERS {
-    assert!(vi.contains(&format!(" {member},")) || vi.contains(&format!(" {member}:")), "`vi.{member}` is not in a lowered test's `vi`");
-  }
-  let testing = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../client/src/testing.ts")).unwrap();
+fn every_name_the_pass_moves_is_one_the_spec_module_has() {
+  let client = concat!(env!("CARGO_MANIFEST_DIR"), "/../client/src");
+  let testing = std::fs::read_to_string(format!("{client}/testing.ts")).unwrap();
   for name in snapfire_fsr_migrate::TESTING_NAMES {
     let exported = [format!("export const {name}:"), format!("export function {name}("), format!(" {name},"), format!(" {name} }}"), format!("{{ {name},")].iter().any(|form| testing.contains(form.as_str()));
     assert!(exported, "`{name}` is not exported by client/src/testing.ts");
@@ -87,4 +81,8 @@ fn every_name_the_pass_moves_is_one_fsrs_testing_api_has() {
   for member in snapfire_fsr_migrate::VI_MEMBERS {
     assert!(vi.contains(&format!("  {member}:")) || vi.contains(&format!("  {member}(")) || vi.contains(&format!("  {member}<")), "`vi.{member}` is not in the client's `Vi`");
   }
+  let expect = std::fs::read_to_string(format!("{client}/expect.ts")).unwrap();
+  let matchers = expect.split_once("export interface Matchers<R = void> {").and_then(|(_, rest)| rest.split_once("\n}")).map(|(body, _)| body).unwrap();
+  let declared: Vec<&str> = matchers.lines().filter_map(|line| line.strip_prefix("  ")).filter(|line| line.starts_with(|c: char| c.is_ascii_lowercase())).filter_map(|line| line.split(['(', '<']).next()).collect();
+  assert_eq!(snapfire_fsr_migrate::MATCHERS, declared.as_slice(), "the matchers the pass allows are the ones client/src/expect.ts declares, in its order");
 }

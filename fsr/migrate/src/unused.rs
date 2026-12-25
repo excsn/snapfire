@@ -98,12 +98,16 @@ impl Pass for Finish {
     if !absent.is_empty() {
       crate::absent::apply(tree, &absent, report);
     }
-    let imported = imports(tree);
+    let mut imported = imports(tree);
     for (path, why) in crate::absent::unloadable(tree, &absent) {
       tree.remove(&path);
       report.removed(path, why);
     }
-    crate::vitest::settle(tree, report);
+    for (was, is) in crate::vitest::settle(tree, report) {
+      if let Some(targets) = imported.remove(&was) {
+        imported.insert(is, targets);
+      }
+    }
     loop {
       let orphaned: Vec<String> = imported
         .keys()

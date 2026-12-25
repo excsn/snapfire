@@ -33,7 +33,7 @@ fn a_script_only_a_left_out_test_imported_goes_with_it() {
     ("src/mocked.test.ts", "import { it, expect, vi } from 'vitest';\nimport { mocked } from './mocked.js';\n\nvi.mock('./mocked.js');\n\nit('holds', () => {\n  expect(mocked).toBe(4);\n});\n"),
   ];
   let (out, report) = migrate(&tree(&files));
-  for kept in ["app/src/ui.tsx", "app/src/math.ts", "app/src/deep/unit.ts", "app/src/later.ts", "app/src/checked.ts", "app/tests/checked.test.ts"] {
+  for kept in ["app/src/ui.tsx", "app/src/math.ts", "app/src/deep/unit.ts", "app/src/later.ts", "app/src/checked.ts", "app/tests/checked.spec.ts"] {
     assert!(out.text(kept).is_some(), "{kept} is reached: {:?}", report.removed);
   }
   for kept in ["app/src/orphan.ts", "app/src/lonely.ts"] {
