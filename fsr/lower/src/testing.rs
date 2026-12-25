@@ -1294,12 +1294,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
         let subject = Subject::Value(arg(self, 0)?);
         let pattern = call.arguments.get(1).ok_or_else(|| self.lowerer.residue(call.span, "`assert.match` takes a string or a pattern"))?;
         let matcher = Matcher::Match(self.pattern(crate::syntax::arg_expr(pattern))?);
-        let message = match call.arguments.get(2).map(|a| crate::syntax::arg_expr(a)) {
-          None => None,
-          Some(js::Expression::StringLiteral(s)) => Some(Expr::Lit(Lit::Str(crate::lossy(s.value)))),
-          Some(other) => return Err(self.lowerer.residue(other.span(), "an assertion's message must be a string")),
-        };
-        Ok(Assertion::Expect { subject, not: false, matcher, message })
+        Ok(Assertion::Expect { subject, not: false, matcher, message: self.message(call, 2)? })
       }
       other => Err(self.lowerer.residue(member.span(), format!("`assert.{other}`; the assertions are `ok`, `equal`, `match`, `rejects` and `throws`"))),
     }

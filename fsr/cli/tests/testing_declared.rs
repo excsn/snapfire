@@ -97,3 +97,16 @@ fn to_throw_is_declared_after_rejects_alone() {
   let refused: Vec<bool> = [5, 6, 7].iter().map(|line| errors.iter().any(|e| e.contains(&format!("tests/page.test.ts({line},")) && e.contains("TS2339"))).collect();
   assert_eq!(refused, [true, true, true], "{errors:#?}");
 }
+
+/// DEFECTS 1.375.
+#[test]
+fn assert_match_takes_its_message_as_any_value() {
+  let Some(checker) = checker("assert_match_takes_its_message_as_any_value") else { return };
+  let source = format!("{}test(\"a template says why\", async () => {{\n  const data = await load(ctx({{}}));\n  const why = `the greeting is ${{data.greeting}}`;\n  assert.match(data.greeting, /y/, why);\n}});\n\ntest(\"a template in place says why\", async () => {{\n  const data = await load(ctx({{}}));\n  assert.match(data.greeting, \"y\", `open is ${{data.open}}`);\n}});\n", head("assert, ctx, test"));
+  let (errors, summary) = judged("testing-declared-match-message", &source, &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+  assert_eq!((summary.passed, summary.failed), (0, 2), "{summary}");
+  let report = summary.lines.join("\n");
+  assert!(report.contains("the greeting is x\n    expect(received).toMatch(expected)"), "{report}");
+  assert!(report.contains("open is 2\n    expect(received).toMatch(expected)"), "{report}");
+}
