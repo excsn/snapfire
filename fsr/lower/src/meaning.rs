@@ -244,9 +244,13 @@ pub(crate) enum Construct {
   SvelteClass(&'static str),
 }
 
-/// Where the placements are exported: the template dialect and each client adapter, which offer the same ones.
-const PLACEMENT_MODULES: [&str; 4] = ["@snapfire/fsr/template", "@snapfire/fsr/client/react", "@snapfire/fsr/client/vue", "@snapfire/fsr/client/jsx-runtime"];
-const PLACEMENTS: [&str; 9] = ["Island", "island", "Link", "Slot", "Picture", "Mount", "Embed", "Place", "tree"];
+/// The placements each module exports: the template dialect and each client adapter.
+const PLACEMENTS: [(&str, &[&str]); 4] = [
+  ("@snapfire/fsr/template", &["Island", "island", "Link", "Slot", "Picture", "Embed"]),
+  ("@snapfire/fsr/client/react", &["Island", "island", "Link", "Slot", "Picture", "Mount", "Embed", "Place"]),
+  ("@snapfire/fsr/client/vue", &["Link", "Picture", "Mount", "Embed", "Place"]),
+  ("@snapfire/fsr/client/jsx-runtime", &["Island", "island", "Link", "Slot", "Picture", "Mount", "Embed", "Place"]),
+];
 /// FSR's own components, which an application imports in every framework; the build points the specifier at the importing file's framework.
 pub const COMPONENTS_MODULE: &str = "@snapfire/fsr/components";
 /// The template dialect's own API: `createContext`, `use` and the types a template's JSX is checked with.
@@ -254,7 +258,8 @@ pub const TEMPLATE_MODULE: &str = "@snapfire/fsr/template";
 
 /// The module whose `config` and named exports are the deployment's `[public]` values, read anywhere.
 pub const CONFIG_MODULE: &str = "@snapfire/fsr/config";
-const COMPONENTS: [&str; 6] = ["Link", "Picture", "Mount", "Embed", "Place", "Island"];
+/// The components [`COMPONENTS_MODULE`] exports, which the build reads as placements.
+pub const COMPONENTS: [&str; 6] = ["Link", "Picture", "Mount", "Embed", "Place", "Island"];
 /// The modules FSR's terminal primitives are imported from: FSR's Ink and the primitives it is written over.
 const TERMINAL_MODULES: [&str; 2] = [crate::terminal::INK_MODULE, "@snapfire/fsr/terminal/core"];
 
@@ -309,8 +314,8 @@ fn rows() -> &'static [(&'static str, &'static str, Construct)] {
   static ROWS: std::sync::OnceLock<Vec<(&'static str, &'static str, Construct)>> = std::sync::OnceLock::new();
   ROWS.get_or_init(|| {
     let mut rows: Vec<(&'static str, &'static str, Construct)> = LIBRARY.to_vec();
-    for module in PLACEMENT_MODULES {
-      rows.extend(PLACEMENTS.iter().map(|name| (module, *name, Construct::Placement(name))));
+    for (module, names) in PLACEMENTS {
+      rows.extend(names.iter().chain(REFUSED_EXPORTS).map(|name| (module, *name, Construct::Placement(name))));
     }
     rows.extend(COMPONENTS.iter().map(|name| (COMPONENTS_MODULE, *name, Construct::Placement(name))));
     for module in TERMINAL_MODULES {
@@ -323,10 +328,9 @@ fn rows() -> &'static [(&'static str, &'static str, Construct)] {
         rows.extend(names.iter().map(|name| (path, *name, construct_of(side, module, name))));
       }
     }
-    for side in [Side::Client, Side::Host] {
-      rows.push((side.root(), "t", Construct::StdMember(side, "i18n", "t")));
+    for side in [Side::Client, Side::Host, Side::Terminal] {
+      rows.extend(root_members(side).iter().map(|(name, module)| (side.root(), *name, Construct::StdMember(side, module, name))));
     }
-    rows.push((CLIENT_ROOT, "localeTag", Construct::StdMember(Side::Client, "intl", "localeTag")));
     rows.push(("@snapfire/fsr", "native", Construct::Std("native")));
     for server in ["action", "fail", "notice", "redirect", "after", "taint", "cached"] {
       rows.push((HOST_ROOT, server, Construct::Server(server)));
@@ -338,6 +342,23 @@ fn rows() -> &'static [(&'static str, &'static str, Construct)] {
     rows
   })
 }
+
+/// The members of a standard module that a side's root exports under their own names, each with its module: `t` of `i18n` under the client and the host and `localeTag` of `intl` under the client.
+pub fn root_members(side: Side) -> &'static [(&'static str, &'static str)] {
+  match side {
+    Side::Client => &[("t", "i18n"), ("localeTag", "intl")],
+    Side::Host => &[("t", "i18n")],
+    Side::Terminal => &[],
+  }
+}
+
+/// Every export of a library the build gives a meaning, as the module and the name it is imported under.
+pub fn library_exports() -> impl Iterator<Item = (&'static str, &'static str)> {
+  rows().iter().map(|(module, export, _)| (*module, *export))
+}
+
+/// The names the build recognises under a module that does not export them, each a spelling it refuses with a message of its own: `tree`, an island tree written as a call.
+pub const REFUSED_EXPORTS: &[&str] = &["tree"];
 
 /// The string the store key `name` of `@snapfire/fsr/client` holds, which `useStore` reads it as. `None` for a name that is no store key of the client.
 pub fn named_key(name: &str) -> Option<&'static str> {

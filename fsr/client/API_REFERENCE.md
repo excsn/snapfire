@@ -1440,7 +1440,7 @@ Members the server runs under the same names. A member that runs in the browser 
 
 | Module | Members | From |
 | --- | --- | --- |
-| `intl`, `text`, `time`, `crypto`, `i18n`, `path`, `deep`, `log` and `t` | the browser members | `@snapfire/fsr/client` and `@snapfire/fsr/client/<module>` |
+| `intl`, `text`, `time`, `crypto`, `i18n`, `path`, `deep`, `log`, `t` and `localeTag` | the browser members | `@snapfire/fsr/client` and `@snapfire/fsr/client/<module>` |
 | the same plus `file` and `id`, with the host-only members | everything a host body runs | `@snapfire/fsr/host` |
 | `system`, `clipboard` and `Scope` | what a terminal program runs | `@snapfire/fsr/terminal` |
 | `native` | | `@snapfire/fsr` |
@@ -1450,6 +1450,7 @@ Members the server runs under the same names. A member that runs in the browser 
 ### intl
 
 * `intl.localeTag(): string`: `currentLocale()` as BCP 47, `fr-FR` for `fr_FR`, `en` before any document sets one.
+* `localeTag` is also an export of `@snapfire/fsr/client` under its own name, as `t` is.
 * The build lowers the platform's `Intl` formatters, `toLocaleString`, `toLocaleDateString` and `localeCompare`. The server answers them as the browser does.
 
 ### text

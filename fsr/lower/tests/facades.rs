@@ -73,14 +73,14 @@ fn facade(std_ts: &str, side: Side, module: &str, names: &[&str], beside: bool) 
   out
 }
 
-/// What a side's `index.ts` re-exports: each module as a namespace and `t` beside them.
+/// What a side's `index.ts` re-exports: each module as a namespace and the side's root members beside them.
 fn index(side: Side, modules: &[&str]) -> String {
   let mut out = String::from(HEADER);
   for module in modules {
     out.push_str(&format!("export * as {module} from \"./{module}.js\";\n"));
   }
-  if modules.contains(&"i18n") {
-    out.push_str("export { t } from \"./i18n.js\";\n");
+  for (name, module) in snapfire_fsr_lower::meaning::root_members(side) {
+    out.push_str(&format!("export {{ {name} }} from \"./{module}.js\";\n"));
   }
   if side == Side::Terminal {
     out.push_str("export { Scope } from \"./system.js\";\n");

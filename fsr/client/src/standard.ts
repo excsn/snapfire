@@ -8,3 +8,4 @@ export * as path from "./path.js";
 export * as deep from "./deep.js";
 export * as log from "./log.js";
 export { t } from "./i18n.js";
+export { localeTag } from "./intl.js";
