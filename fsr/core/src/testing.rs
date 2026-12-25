@@ -97,6 +97,9 @@ impl Declaration {
   }
 }
 
+/// What a body test's file name ends with.
+pub const BODY_TEST_ENDING: &str = ".test.ts";
+
 /// The declarations a test file takes as a sentence lists them, with `last` before the final one.
 pub fn declarations(last: &str) -> String {
   listed(&Declaration::ALL.iter().map(|declaration| declaration.name()).collect::<Vec<_>>(), last)

@@ -55,7 +55,7 @@ The `Report` says which framework it detected and which passes ran. It lists the
 
 The last pass leaves out what the migrated project could not use. A script that imports a package the map marks `absent` goes, with each script that imports one of those. A vitest test moves onto `@snapfire/fsr/testing` when every name, every `vi` member and every matcher it uses is one FSR has (`TESTING_NAMES` and `VI_MEMBERS`; `BODY_VI_MEMBERS` and `BODY_MATCHERS` for a `.test.ts`). One that uses anything else goes. A script whose every importer went goes with them.
 
-`lift` runs the passes that apply to any FSR application on their own, such as moving what a component awaits while it renders into the route's loader. `relayout` moves an FSR project from the old client imports onto `@snapfire/fsr/client` and `@snapfire/fsr/host`.
+`lift` runs the passes that apply to any FSR application on their own, such as moving what a component awaits while it renders into the route's loader. `relayout` moves an FSR project from the old client imports onto `@snapfire/fsr/client` and `@snapfire/fsr/host`. It reads which members the browser has, which module exports a type and which files hold a body from the tables the build reads. Its report has a note for each thing the old standard module had that no module has now. One is a member an application writes in the platform's own spelling, such as `intl.number` for `new Intl.NumberFormat(locale, options).format(n)`. The other is a type no module exports, whose import it leaves as it was.
 
 ## Limits
 

@@ -177,6 +177,14 @@ fn read_cfonts(from: &Path, tree: &mut Tree) -> Result<(), BuildError> {
 /// What the build writes or fetches under `app/`, which `relayout` leaves alone.
 const BUILT: &[&str] = &["vendor", "generated", "types", "dist", ".fsr"];
 
+/// What `relayout` did: the files it changed and what it could not carry over, each at its file and line.
+#[derive(Debug, Default)]
+#[non_exhaustive]
+pub struct Relayout {
+  pub changed: Vec<Relaid>,
+  pub notes: Vec<snapfire_fsr_migrate::Note>,
+}
+
 /// One file `relayout` changed: its path under the project and each changed line, as it was and as it is.
 #[derive(Debug)]
 #[non_exhaustive]
@@ -186,13 +194,13 @@ pub struct Relaid {
 }
 
 /// Rewrites the FSR project at `project` from `@snapfire/fsr-client`, `@snapfire/fsr-authoring` and `@snapfire/fsr`'s `Ctx` onto `@snapfire/fsr/client`, `/host`, `/terminal`, `/template` and `/components`, in place unless `dry_run`.
-pub fn relayout(project: &Path, dry_run: bool) -> Result<Vec<Relaid>, BuildError> {
+pub fn relayout(project: &Path, dry_run: bool) -> Result<Relayout, BuildError> {
   let mut tree = Tree::new();
   read_app(&project.join("app"), project, &mut tree)?;
   if !is_old_layout(&tree) {
-    return Ok(Vec::new());
+    return Ok(Relayout::default());
   }
-  let (out, _) = relayout_tree(&tree, &snapfire_fsr_host::client::import_entries());
+  let (out, report) = relayout_tree(&tree, &snapfire_fsr_host::client::import_entries());
   let mut changed = Vec::new();
   for (path, bytes) in out.iter() {
     if tree.get(path) == Some(bytes) {
@@ -208,7 +216,7 @@ pub fn relayout(project: &Path, dry_run: bool) -> Result<Vec<Relaid>, BuildError
     }
     changed.push(Relaid { path: path.to_owned(), lines });
   }
-  Ok(changed)
+  Ok(Relayout { changed, notes: report.notes })
 }
 
 fn read_app(dir: &Path, root: &Path, tree: &mut Tree) -> Result<(), BuildError> {

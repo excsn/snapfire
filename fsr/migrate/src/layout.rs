@@ -2,11 +2,15 @@
 //!
 //! A standard module goes to `@snapfire/fsr/client` when every member the file reads of it is one the browser has, else to `@snapfire/fsr/host`. A body file (a loader, an action, a route handler, middleware, a theme, a sitemap or a body test) and every file of a terminal application take the host side whole.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{self as js, Expression, ImportDeclarationSpecifier, ModuleExportName, Statement};
 use oxc_ast_visit::{walk, Visit};
+
+use snapfire_fsr_core::context::BodyKind;
+use snapfire_fsr_core::testing::BODY_TEST_ENDING;
+use snapfire_fsr_lower::meaning::{platform_spelling, side_modules, type_home, Side};
 
 use crate::edit::Edits;
 use crate::syntax::{is_script, lossy, parse, specifiers, Parsed};
@@ -23,37 +27,20 @@ const TERMINAL: &str = "@snapfire/fsr/terminal";
 const TEMPLATE: &str = "@snapfire/fsr/template";
 const COMPONENTS: &str = "@snapfire/fsr/components";
 
-/// The members the browser has of each standard module, as `@snapfire/fsr/client` lists them.
-const CLIENT_MEMBERS: &[(&str, &[&str])] = &[
-  ("intl", &["number", "currency", "date", "plural", "list", "compare", "localeTag"]),
-  ("text", &["slug", "truncate"]),
-  ("time", &["format", "add", "diff", "parse"]),
-  ("crypto", &["hash", "verify", "digest"]),
-  ("i18n", &["t"]),
-  ("log", &["trace", "debug", "info", "warn", "error", "fatal"]),
-  ("path", &["join", "normalize", "dirname", "basename", "extname", "isAbsolute"]),
-];
+/// The members the browser has of `module`, as the build lists them under `@snapfire/fsr/client`. `None` for a module the browser has none of.
+fn client_members(module: &str) -> Option<Vec<&'static str>> {
+  side_modules(Side::Client).into_iter().find(|(held, _)| *held == module).map(|(_, names)| names)
+}
 
-/// The types the old standard module exported, by the module whose path declares them now.
-const TYPE_HOMES: &[(&str, &str)] = &[
-  ("NumberOptions", "@snapfire/fsr/client/intl"),
-  ("CurrencyOptions", "@snapfire/fsr/client/intl"),
-  ("DateOptions", "@snapfire/fsr/client/intl"),
-  ("ListOptions", "@snapfire/fsr/client/intl"),
-  ("DateStyle", "@snapfire/fsr/client/intl"),
-  ("TextWidth", "@snapfire/fsr/client/intl"),
-  ("FrontMatterOptions", "@snapfire/fsr/host/text"),
-  ("FileStat", "@snapfire/fsr/host/file"),
-  ("SpawnOptions", "@snapfire/fsr/terminal/system"),
-  ("Spawned", "@snapfire/fsr/terminal/system"),
-  ("SpawnedInput", "@snapfire/fsr/terminal/system"),
-  ("SpawnedOutput", "@snapfire/fsr/terminal/system"),
-];
-
-/// Whether `path` is a body FSR runs in a host only.
+/// Whether `path` is a body FSR runs in a host only: a loader, a body test or a file a body kind names.
 fn is_body(path: &str) -> bool {
   let name = path.rsplit('/').next().unwrap_or(path);
-  name.ends_with(".loader.ts") || name.ends_with(".test.ts") || ["route.ts", "actions.ts", "middleware.ts", "theme.ts", "sitemap.ts"].contains(&name)
+  name.ends_with(".loader.ts") || name.ends_with(BODY_TEST_ENDING) || BodyKind::names_file(name)
+}
+
+/// Whether `imported`, a type the old standard module exported, is one no module exports now.
+fn homeless(imported: &str, is_type: bool) -> bool {
+  is_type && type_home(imported).is_none() && !matches!(imported, "Scope")
 }
 
 /// Whether any file of `tree` is a terminal page, which a host renders.
@@ -81,7 +68,14 @@ pub fn relayout(tree: &Tree, supplied: &[(String, String)]) -> (Tree, Report) {
     } else if is_script(&path) {
       let allocator = Allocator::default();
       match parse(&allocator, &path, text) {
-        Ok(parsed) => script(&parsed, text, terminal || is_body(&path)),
+        Ok(parsed) => {
+          let mut notes = Vec::new();
+          let rewritten = script(&parsed, text, terminal || is_body(&path), &mut notes);
+          for (line, message) in notes {
+            report.note(&path, line, message);
+          }
+          rewritten
+        }
         Err(e) => {
           report.note(&path, 0, format!("not rewritten, it does not parse: {e}"));
           continue;
@@ -119,18 +113,18 @@ fn component_text(text: &str) -> String {
   out.replace(&format!("\"{OLD_CLIENT}\""), &format!("\"{CLIENT}\"")).replace(&format!("'{OLD_CLIENT}'"), &format!("'{CLIENT}'"))
 }
 
-/// Each name a file reads off `local`, as `local.name`; `None` when it uses `local` any other way.
-fn members_read(parsed: &Parsed, local: &str) -> Option<BTreeSet<String>> {
+/// Each name a file reads off `local`, as `local.name`, with where it first reads it; `None` when it uses `local` any other way.
+fn members_read(parsed: &Parsed, local: &str) -> Option<BTreeMap<String, oxc_span::Span>> {
   struct Reads<'a> {
     local: &'a str,
-    names: BTreeSet<String>,
+    names: BTreeMap<String, oxc_span::Span>,
     whole: bool,
   }
   impl<'a> Visit<'a> for Reads<'_> {
     fn visit_static_member_expression(&mut self, m: &js::StaticMemberExpression<'a>) {
       if let Expression::Identifier(id) = &m.object {
         if id.name == self.local {
-          self.names.insert(m.property.name.to_string());
+          self.names.entry(m.property.name.to_string()).or_insert(m.span);
           return;
         }
       }
@@ -148,15 +142,18 @@ fn members_read(parsed: &Parsed, local: &str) -> Option<BTreeSet<String>> {
     }
     fn visit_import_declaration(&mut self, _: &js::ImportDeclaration<'a>) {}
   }
-  let mut reads = Reads { local, names: BTreeSet::new(), whole: false };
+  let mut reads = Reads { local, names: BTreeMap::new(), whole: false };
   reads.visit_program(&parsed.program);
   (!reads.whole).then_some(reads.names)
 }
 
 /// The path `imported` from the old standard module goes to.
-fn std_home(parsed: &Parsed, imported: &str, local: &str, host: bool) -> String {
-  if let Some((_, home)) = TYPE_HOMES.iter().find(|(name, _)| *name == imported) {
-    return (*home).to_owned();
+fn std_home(parsed: &Parsed, imported: &str, local: &str, is_type: bool, host: bool) -> String {
+  if let Some(home) = type_home(imported) {
+    return home.to_owned();
+  }
+  if homeless(imported, is_type) {
+    return OLD_STD.to_owned();
   }
   match imported {
     "system" | "clipboard" | "Scope" => TERMINAL.to_owned(),
@@ -165,9 +162,8 @@ fn std_home(parsed: &Parsed, imported: &str, local: &str, host: bool) -> String 
     "t" if !host => CLIENT.to_owned(),
     _ if host => HOST.to_owned(),
     module => {
-      let browser = CLIENT_MEMBERS.iter().find(|(m, _)| *m == module).map(|(_, members)| *members);
-      match (browser, members_read(parsed, local)) {
-        (Some(members), Some(read)) if read.iter().all(|name| members.contains(&name.as_str())) => CLIENT.to_owned(),
+      match (client_members(module), members_read(parsed, local)) {
+        (Some(members), Some(read)) if read.keys().filter(|name| platform_spelling(module, name).is_none()).all(|name| members.contains(&name.as_str())) => CLIENT.to_owned(),
         _ => HOST.to_owned(),
       }
     }
@@ -184,23 +180,45 @@ fn split_home(source: &str, imported: &str) -> String {
   }
 }
 
+fn imported_name(named: &js::ImportSpecifier) -> String {
+  match &named.imported {
+    ModuleExportName::IdentifierName(id) => id.name.to_string(),
+    ModuleExportName::IdentifierReference(id) => id.name.to_string(),
+    ModuleExportName::StringLiteral(s) => lossy(s.value),
+  }
+}
+
+fn names_type(import: &js::ImportDeclaration, named: &js::ImportSpecifier) -> bool {
+  import.import_kind.is_type() || named.import_kind.is_type()
+}
+
+/// What the rewrite of an import from the old standard module cannot carry over, each with its line: a type no module exports now and a member an application writes in the platform's own spelling.
+fn left_over(import: &js::ImportDeclaration, parsed: &Parsed, notes: &mut Vec<(usize, String)>) {
+  for spec in import.specifiers.iter().flatten() {
+    let ImportDeclarationSpecifier::ImportSpecifier(named) = spec else { continue };
+    let imported = imported_name(named);
+    if homeless(&imported, names_type(import, named)) {
+      notes.push((parsed.line(named.span), format!("`{imported}` is exported by no module now, so its import is left as it was")));
+      continue;
+    }
+    for (name, span) in members_read(parsed, named.local.name.as_str()).unwrap_or_default() {
+      if let Some(spelling) = platform_spelling(&imported, &name) {
+        notes.push((parsed.line(span), format!("`{imported}.{name}` is no member of the standard library now: it is written `{spelling}`")));
+      }
+    }
+  }
+}
+
 /// One import's named specifiers grouped by where each goes, every group written as its own import.
-fn regroup(import: &js::ImportDeclaration, text: &str, parsed: &Parsed, home: impl Fn(&str, &str) -> String) -> String {
+fn regroup(import: &js::ImportDeclaration, text: &str, parsed: &Parsed, home: impl Fn(&str, &str, bool) -> String) -> String {
   let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
   for spec in import.specifiers.iter().flatten() {
-    let (imported, local, written) = match spec {
-      ImportDeclarationSpecifier::ImportSpecifier(named) => {
-        let imported = match &named.imported {
-          ModuleExportName::IdentifierName(id) => id.name.to_string(),
-          ModuleExportName::IdentifierReference(id) => id.name.to_string(),
-          ModuleExportName::StringLiteral(s) => lossy(s.value),
-        };
-        (imported, named.local.name.to_string(), text[parsed.range(named.span)].to_owned())
-      }
-      ImportDeclarationSpecifier::ImportDefaultSpecifier(d) => ("default".to_owned(), d.local.name.to_string(), String::new()),
-      ImportDeclarationSpecifier::ImportNamespaceSpecifier(ns) => ("*".to_owned(), ns.local.name.to_string(), String::new()),
+    let (imported, local, written, is_type) = match spec {
+      ImportDeclarationSpecifier::ImportSpecifier(named) => (imported_name(named), named.local.name.to_string(), text[parsed.range(named.span)].to_owned(), names_type(import, named)),
+      ImportDeclarationSpecifier::ImportDefaultSpecifier(d) => ("default".to_owned(), d.local.name.to_string(), String::new(), false),
+      ImportDeclarationSpecifier::ImportNamespaceSpecifier(ns) => ("*".to_owned(), ns.local.name.to_string(), String::new(), false),
     };
-    let target = home(&imported, &local);
+    let target = home(&imported, &local, is_type);
     match spec {
       ImportDeclarationSpecifier::ImportSpecifier(_) => groups.entry(target).or_default().push(written),
       ImportDeclarationSpecifier::ImportNamespaceSpecifier(_) => return format!("import * as {local} from \"{target}\";"),
@@ -211,16 +229,19 @@ fn regroup(import: &js::ImportDeclaration, text: &str, parsed: &Parsed, home: im
   groups.into_iter().map(|(target, names)| format!("{keyword} {{ {} }} from \"{target}\";", names.join(", "))).collect::<Vec<_>>().join("\n")
 }
 
-fn script(parsed: &Parsed, text: &str, host: bool) -> String {
+fn script(parsed: &Parsed, text: &str, host: bool, notes: &mut Vec<(usize, String)>) -> String {
   let mut edits = Edits::default();
   let mut whole: Vec<std::ops::Range<usize>> = Vec::new();
   for item in parsed.body() {
     let Statement::ImportDeclaration(import) = item else { continue };
     let source = lossy(import.source.value);
     let range = parsed.range(import.span);
+    if source == OLD_STD {
+      left_over(import, parsed, notes);
+    }
     let replaced = match source.as_str() {
-      OLD_STD => Some(regroup(import, text, parsed, |imported, local| std_home(parsed, imported, local, host))),
-      ROOT | OLD_TEMPLATE => Some(regroup(import, text, parsed, |imported, _| split_home(&source, imported))),
+      OLD_STD => Some(regroup(import, text, parsed, |imported, local, is_type| std_home(parsed, imported, local, is_type, host))),
+      ROOT | OLD_TEMPLATE => Some(regroup(import, text, parsed, |imported, _, _| split_home(&source, imported))),
       _ => None,
     };
     if let Some(replaced) = replaced {
@@ -255,7 +276,7 @@ fn import_map(text: &str, supplied: &[(String, String)]) -> String {
   for (key, value) in imports {
     let entries: Vec<(String, serde_json::Value)> = if key == OLD_STD {
       let dir = value.as_str().and_then(|url| url.strip_suffix("std.js")).unwrap_or_default();
-      let mut entries: Vec<(String, serde_json::Value)> = CLIENT_MEMBERS.iter().map(|(module, _)| (format!("{CLIENT}/{module}"), serde_json::Value::String(format!("{dir}{module}.js")))).collect();
+      let mut entries: Vec<(String, serde_json::Value)> = side_modules(Side::Client).iter().map(|(module, _)| (format!("{CLIENT}/{module}"), serde_json::Value::String(format!("{dir}{module}.js")))).collect();
       entries.push((ROOT.to_owned(), serde_json::Value::String(format!("{dir}native.js"))));
       entries
     } else {
@@ -299,7 +320,7 @@ fn import_map_lines(text: &str) -> String {
     let value = after.split('"').nth(1).unwrap_or_default();
     if key == OLD_STD {
       let dir = value.strip_suffix("std.js").unwrap_or(value);
-      let mut entries: Vec<String> = CLIENT_MEMBERS.iter().map(|(module, _)| format!("{indent}\"{CLIENT}/{module}\": \"{dir}{module}.js\"")).collect();
+      let mut entries: Vec<String> = side_modules(Side::Client).iter().map(|(module, _)| format!("{indent}\"{CLIENT}/{module}\": \"{dir}{module}.js\"")).collect();
       entries.push(format!("{indent}\"{ROOT}\": \"{dir}native.js\""));
       out.push_str(&entries.join(",\n"));
       out.push_str(if comma { ",\n" } else { "\n" });

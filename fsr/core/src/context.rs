@@ -409,6 +409,11 @@ impl BodyKind {
     }
   }
 
+  /// Whether `name`, a file's name with its extension, is one a kind lists in `files` as a `.ts` file: `page.loader.ts`, `actions.ts`, `route.ts`, `middleware.ts` or `theme.ts`.
+  pub fn names_file(name: &str) -> bool {
+    name.strip_suffix(".ts").is_some_and(|stem| BodyKind::ALL.iter().any(|kind| kind.files().contains(&stem)))
+  }
+
   /// The files a build reads at the top of an application, each by its name: `middleware.ts` and `theme.ts`.
   pub fn root_files() -> Vec<String> {
     BodyKind::ALL.iter().filter(|kind| kind.at_root()).flat_map(|kind| kind.files().iter().map(|file| format!("{file}.ts"))).collect()

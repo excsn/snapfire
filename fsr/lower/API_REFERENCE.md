@@ -678,6 +678,9 @@ The hoist candidates of one component as the lowerer meets them. `Default`, `#[n
 ### Meaning Functions
 
 * `pub fn side_modules(side: Side) -> Vec<(&'static str, Vec<&'static str>)>`: each standard module under `side` with its members, from `snapfire_fsr_ir::STANDARD` by reach.
+* `pub fn platform_spelling(module: &str, name: &str) -> Option<&'static str>`: how an application writes `module.name` when no side has a member of that name, such as `new Intl.NumberFormat(locale, options).format(n)` for `intl.number`. `None` for a member a side has and for a name the standard library does not know.
+* `pub fn module_types(module: &str) -> &'static [&'static str]`: the types a standard module exports beside its members.
+* `pub fn type_home(name: &str) -> Option<&'static str>`: the path that exports the standard type `name`: the host's module that declares it, else the terminal's, else the client's.
 * `pub fn reference() -> String`: the Markdown table of every platform form the build reads and every standard member with its paths and where it runs.
 * `pub fn awaited_imports(stmt: &oxc_ast::ast::Statement<'_>) -> Vec<ImportBinding>`: the bindings `stmt` makes through awaited dynamic imports, including `await Promise.all([import(...), ...])`. Empty for any other statement.
 * `pub fn terminal_primitives() -> impl Iterator<Item = (&'static str, &'static [Signature])>`: each terminal primitive's name with its signatures.

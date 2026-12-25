@@ -653,8 +653,7 @@ pub const RUST_CONTRACT: &str = "rust.json";
 /// The directory under an app that `fsr test` and the bundle overlay write into.
 pub const FSR_DIR: &str = ".fsr";
 
-/// What a body test's file name ends with.
-pub(crate) const BODY_TEST_ENDING: &str = ".test.ts";
+pub(crate) use snapfire_fsr_core::testing::BODY_TEST_ENDING;
 
 /// What a page spec's file name ends with.
 pub(crate) const SPEC_ENDINGS: &[&str] = &[".spec.tsx", ".spec.ts"];

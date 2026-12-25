@@ -1070,12 +1070,12 @@ fn run_migrate(args: Migrate) -> ExitCode {
   let Some(from) = args.from.as_deref() else { return ExitCode::FAILURE };
   let Some(project_dir) = args.project_dir.clone() else {
     return match snapfire_fsr_cli::migrate::relayout(from, args.dry_run) {
-      Ok(changed) if changed.is_empty() => {
+      Ok(relaid) if relaid.changed.is_empty() && relaid.notes.is_empty() => {
         println!("nothing   {} names no old specifier", from.display());
         ExitCode::SUCCESS
       }
-      Ok(changed) => {
-        for file in &changed {
+      Ok(relaid) => {
+        for file in &relaid.changed {
           println!("{}  {}", if args.dry_run { "would" } else { "wrote" }, file.path);
           for (old, new) in &file.lines {
             if !old.is_empty() {
@@ -1085,6 +1085,9 @@ fn run_migrate(args: Migrate) -> ExitCode {
               println!("  + {new}");
             }
           }
+        }
+        for note in &relaid.notes {
+          eprintln!("note      {note}");
         }
         println!("next      fsr check {}", from.join("app").display());
         ExitCode::SUCCESS

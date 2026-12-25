@@ -186,11 +186,13 @@ Feature `web` (on by default) adds `fsr prerender`, `fsr bundle`, `fsr census`, 
 * `migrate::run(from: &Path, to: &Path, fetch: bool, map: Option<&Path>) -> Result<Migrated, BuildError>`.
 * `--map` reads that migration map in place of the application's own `migrate.toml`.
 * `fsr migrate <project> [--dry-run]`: an FSR project on the earlier layout, rewritten in place.
-* `migrate::relayout(project: &Path, dry_run: bool) -> Result<Vec<Relaid>, BuildError>`.
+* `migrate::relayout(project: &Path, dry_run: bool) -> Result<Relayout, BuildError>`.
 * Every file under `<project>/app` that names `@snapfire/fsr-client`, `@snapfire/fsr-authoring` or `Ctx` from `@snapfire/fsr` is moved onto `@snapfire/fsr/client`, `/host`, `/terminal`, `/template` and `/components`.
 * A file the browser runs takes the client side. A body takes the host side.
 * The import map's entries are renamed.
 * Prints `wrote <path>` (`would <path>` with `--dry-run`), then each changed line as `- old` and `+ new`, then `next fsr check <app>`. Prints `nothing` when no file names an old specifier.
+* Prints `note <file>:<line>: <message>` on standard error for each thing the rewrite could not carry over: a member of the old standard module that an application now writes in the platform's own spelling and a type no module exports, whose import is left as it was.
+* `pub struct Relayout { pub changed: Vec<Relaid>, pub notes: Vec<snapfire_fsr_migrate::Note> }`.
 * `pub struct Relaid { pub path, pub lines }`: a file's changed lines as `(old, new)` pairs, one side empty.
 * `fsr migrate --schema` prints the JSON Schema of `migrate.toml`. It conflicts with every other argument.
 

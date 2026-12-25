@@ -89,6 +89,27 @@ pub fn side_modules(side: Side) -> Vec<(&'static str, Vec<&'static str>)> {
   out
 }
 
+/// How an application writes `module.name` when no side has a member of that name: the platform's own spelling, which the build reads as the member. `None` for a member a side has and for a name the standard library does not know.
+pub fn platform_spelling(module: &str, name: &str) -> Option<&'static str> {
+  snapfire_fsr_ir::STANDARD.iter().find(|member| member.module == module && member.name == name).and_then(|member| member.platform)
+}
+
+/// The types a standard module's members are declared with, which the module exports beside them.
+pub fn module_types(module: &str) -> &'static [&'static str] {
+  match module {
+    "text" => &["FrontMatterOptions"],
+    "file" => &["FileStat"],
+    "content" => &["CollectionEntry", "InstallableApp"],
+    "system" => &["SpawnOptions", "Spawned", "SpawnedInput", "SpawnedOutput"],
+    _ => &[],
+  }
+}
+
+/// The path that exports the standard type `name`: the host's module that declares it, else the terminal's, else the client's. `None` for a name no module exports.
+pub fn type_home(name: &str) -> Option<&'static str> {
+  [Side::Host, Side::Terminal, Side::Client].into_iter().find_map(|side| side_modules(side).into_iter().find(|(module, _)| module_types(module).contains(&name)).map(|(module, _)| module_path(side, module)))
+}
+
 /// `<root>/<module>` for every side and module, made once.
 fn module_paths() -> &'static [(Side, &'static str, &'static str)] {
   static PATHS: std::sync::OnceLock<Vec<(Side, &'static str, &'static str)>> = std::sync::OnceLock::new();

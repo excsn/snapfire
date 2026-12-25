@@ -3,21 +3,10 @@
 use std::path::{Path, PathBuf};
 
 use snapfire_fsr_ir::{standard_reach, Reach};
-use snapfire_fsr_lower::meaning::{side_modules, Side};
+use snapfire_fsr_lower::meaning::{module_types, side_modules, Side};
 
 fn client_src() -> PathBuf {
   Path::new(env!("CARGO_MANIFEST_DIR")).join("../client/src")
-}
-
-/// The types a module's members are declared with, exported beside them.
-fn types_of(module: &str) -> &'static [&'static str] {
-  match module {
-    "text" => &["FrontMatterOptions"],
-    "file" => &["FileStat"],
-    "content" => &["CollectionEntry", "InstallableApp"],
-    "system" => &["SpawnOptions", "Spawned", "SpawnedInput", "SpawnedOutput"],
-    _ => &[],
-  }
 }
 
 /// The `/** ... */` above `name` in `std.ts`: a member of `export const <module> = {` or a top-level function. `None` for a member `std.ts` does not declare, one the lowerer reaches only from the platform's own spelling (`toLocaleTimeString` for `intl.localTime`).
@@ -61,7 +50,7 @@ fn facade(std_ts: &str, side: Side, module: &str, names: &[&str], beside: bool) 
   if in_object && names.iter().any(|name| doc(std_ts, module, name).is_some()) {
     out.push_str(&format!("import {{ {object} }} from \"{std_js}\";\n"));
   }
-  let types = types_of(module);
+  let types = module_types(module);
   if !types.is_empty() {
     out.push_str(&format!("export type {{ {} }} from \"{std_js}\";\n", types.join(", ")));
   }
