@@ -891,6 +891,22 @@ fn a_react_island_placed_with_mode_browser_mounts_as_one_with_no_mode() {
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+/// DEFECTS 1.419.
+#[test]
+fn a_spec_loads_an_island_that_imports_the_config_module() {
+  let page = "import { Shop } from \"@src/Shop\";\n\nexport default function Page() {\n  return <main><Shop /></main>;\n}\n";
+  let shop = "import { useState } from \"react\";\nimport { site_name } from \"@snapfire/fsr/config\";\n\nexport function Shop() {\n  const [n, setN] = useState(0);\n  return <button onClick={() => setN(n + 1)}>{`${site_name} ${n}`}</button>;\n}\n";
+  let spec = "import { expect, fireEvent, load, screen, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"the island shows a public value after it re-renders in the browser\", async () => {\n  await load(\"/\");\n  await fireEvent.click(screen.getByText(\"Corner Shop 0\"));\n  expect(screen.getByText(\"Corner Shop 1\")).toBeTruthy();\n});\n";
+  let dir = react_app(&[("routes/page.tsx", page), ("src/Shop.tsx", shop), ("tests/shop.spec.tsx", spec)]);
+  let toml = dir.parent().unwrap().join("config/fsr.common.toml");
+  let text = std::fs::read_to_string(&toml).unwrap();
+  std::fs::write(&toml, format!("{text}\n[public]\nsite_name = \"Corner Shop\"\n")).unwrap();
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  let report = summary.to_string();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{report}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 /// `fsr test` over the app at `dir` on a thread, with a minute to answer: failed, passed and the summary.
 fn run_within_a_minute(dir: &std::path::Path) -> (usize, usize, String) {
   let (done, finished) = std::sync::mpsc::channel();

@@ -651,12 +651,12 @@ fn write_config(app: &Path, layout: &Layout, test_dir: &Path, roots: &[String], 
   // From the test directory back to the application, one `..` per level of `TEST_DIR`.
   let up = TEST_DIR.split('/').map(|_| "..").collect::<Vec<_>>().join("/");
   let mut tsconfig = format!("{{\n  \"compilerOptions\": {{\n{compile}    \"outDir\": \"dist\",\n    \"rootDir\": \"{up}\",\n    \"sourceMap\": true,\n    \"jsx\": \"react-jsx\",\n    \"jsxImportSource\": \"{jsx}\",\n    \"paths\": {{\n");
-  let aliases: Vec<(String, String)> = snapfire_fsr_lower::ALIASES.iter().map(|(alias, dir)| (format!("{alias}*"), format!("{up}/{dir}*"))).collect();
+  let aliases = crate::types::browser_paths(&up);
   for (i, (from, to)) in aliases.iter().enumerate() {
     tsconfig.push_str(&format!("      \"{from}\": [\"{to}\"]{}\n", if i + 1 == aliases.len() { "" } else { "," }));
   }
   let mut include: Vec<String> = roots.iter().filter(|root| !generated.contains(root)).map(|file| format!("{up}/{file}")).collect();
-  include.extend(["generated/islands.ts", "generated/client.ts"].into_iter().map(str::to_owned).chain(spec_files(app)?).map(|file| format!("{up}/{file}")));
+  include.extend(crate::types::BROWSER_GENERATED.into_iter().map(str::to_owned).chain(spec_files(app)?).map(|file| format!("{up}/{file}")));
   let include: Vec<String> = include.into_iter().map(|i| format!("\"{i}\"")).collect();
   tsconfig.push_str(&format!("    }}\n  }},\n  \"include\": [{}]", include.join(", ")));
   if !generated.is_empty() {

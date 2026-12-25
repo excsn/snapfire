@@ -1309,8 +1309,7 @@ pub fn tsconfig_with(app: &Path, generated: bool, shim: bool, typed: &[&str], ex
 pub fn tsconfig_build(app: &Path, files: &[String], generated: &[String], jsx: &str) -> String {
   let compile = CompileOptions::of(app).lines();
   let mut out = format!("{{\n  \"compilerOptions\": {{\n{compile}    \"outDir\": \"dist\",\n    \"rootDir\": \".\",\n    \"sourceMap\": true,\n    \"jsx\": \"react-jsx\",\n    \"jsxImportSource\": \"{jsx}\",\n    \"paths\": {{\n");
-  let mut paths = alias_paths();
-  paths.push((CONFIG_MODULE.0.to_owned(), CONFIG_MODULE.1.to_owned()));
+  let paths = browser_paths(".");
   let last = paths.len() - 1;
   for (i, (from, to)) in paths.iter().enumerate() {
     out.push_str(&format!("      \"{from}\": [\"{to}\"]{}\n", if i == last { "" } else { "," }));
@@ -1337,7 +1336,7 @@ pub fn tsconfig_build(app: &Path, files: &[String], generated: &[String], jsx: &
 }
 
 /// The generated modules every browser bundle compiles.
-const BROWSER_GENERATED: [&str; 3] = ["generated/islands.ts", "generated/client.ts", "generated/config.ts"];
+pub(crate) const BROWSER_GENERATED: [&str; 3] = ["generated/islands.ts", "generated/client.ts", "generated/config.ts"];
 
 /// The modules the browser loads that are on disk, sorted so a build writes the same list whatever order its roots were reached in, then [`BROWSER_GENERATED`]. `generated` are the ones the bundle overlay alone holds.
 fn browser_modules(files: &[String], generated: &[String]) -> Vec<String> {
@@ -1376,7 +1375,18 @@ const CONFIG_MODULE: (&str, &str) = (snapfire_fsr_lower::meaning::CONFIG_MODULE,
 
 /// The `paths` entries for `snapfire_fsr_lower::ALIASES`, the same in both tsconfigs.
 fn alias_paths() -> Vec<(String, String)> {
-  snapfire_fsr_lower::ALIASES.iter().map(|(alias, dir)| (format!("{alias}*"), format!("./{dir}*"))).collect()
+  aliases_under(".")
+}
+
+fn aliases_under(base: &str) -> Vec<(String, String)> {
+  snapfire_fsr_lower::ALIASES.iter().map(|(alias, dir)| (format!("{alias}*"), format!("{base}/{dir}*"))).collect()
+}
+
+/// The path mappings of a compile of the browser's modules, each under `base`, the way from the tsconfig to the application: the aliases, then the config module.
+pub(crate) fn browser_paths(base: &str) -> Vec<(String, String)> {
+  let mut paths = aliases_under(base);
+  paths.push((CONFIG_MODULE.0.to_owned(), format!("{base}/{}", CONFIG_MODULE.1.trim_start_matches("./"))));
+  paths
 }
 
 /// The `jsxImportSource` TSX compiles against in the browser bundle and in
