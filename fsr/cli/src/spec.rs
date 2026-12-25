@@ -1346,7 +1346,10 @@ impl FetchHooks {
       host.render_with_status(&target, mode.clone(), session.clone(), Some(&mock.ctx.locale.tag)).await
     };
     match rendered {
-      Ok((status, body)) => FetchResponse::new(status.as_u16(), body),
+      Ok((status, body)) => match (mode == RenderMode::Payload, host.route_of(&target)) {
+        (true, Some(route)) => FetchResponse::new(status.as_u16(), body).header(snapfire_fsr_host::ROUTE_HEADER, &route),
+        _ => FetchResponse::new(status.as_u16(), body),
+      },
       Err(HostError::NoSlot(name)) => FetchResponse::new(404, format!("no slot named `{name}` on this route")),
       Err(HostError::NotFound(path)) => match host.render_not_found(&target, mode, session).await {
         Ok(Some(chunks)) => FetchResponse::new(404, chunks.collect::<Vec<String>>().await.concat()),

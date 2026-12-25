@@ -920,6 +920,19 @@ fn a_spec_loads_an_island_that_imports_the_config_module() {
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+/// DEFECTS 1.421.
+#[test]
+fn a_specs_navigation_names_its_route_as_the_hosts_does() {
+  let home = "import { Link } from \"@snapfire/fsr/components\";\n\nexport default function Home() {\n  return <main><Link href=\"/product/7\">seven</Link></main>;\n}\n";
+  let page = "export default function Page() {\n  return <main><p>product</p></main>;\n}\n";
+  let spec = "import { expect, fireEvent, load, screen, test } from \"@snapfire/fsr/client/testing\";\nimport { onNavigation } from \"@snapfire/fsr/client/navigator\";\n\ntest(\"a navigation's listener is told the route's pattern\", async () => {\n  await load(\"/\");\n  const routes: (string | null)[] = [];\n  const stop = onNavigation((route) => routes.push(route));\n  await fireEvent.click(screen.getByText(\"seven\"));\n  await screen.findByText(\"product\");\n  stop();\n  expect(routes).toEqual([\"/product/{id}\"]);\n});\n";
+  let dir = app(&[("routes/page.tsx", home), ("routes/product/[id]/page.tsx", page), ("tests/route.spec.tsx", spec)]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  let report = summary.to_string();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{report}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 /// `fsr test` over the app at `dir` on a thread, with a minute to answer: failed, passed and the summary.
 fn run_within_a_minute(dir: &std::path::Path) -> (usize, usize, String) {
   let (done, finished) = std::sync::mpsc::channel();

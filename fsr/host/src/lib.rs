@@ -61,6 +61,9 @@ pub mod tera;
 /// Where the build writes what each Tailwind class means on a card image, relative to the app.
 pub const CARD_CLASSES_FILE: &str = "generated/tailwind.cards.json";
 
+/// The header a payload names its route's pattern in, which the navigator hands to a navigation's listeners and reads the address's params from.
+pub const ROUTE_HEADER: &str = "x-sf-route";
+
 /// Whether this host draws share cards: its `share_cards` feature.
 pub const SHARE_CARDS: bool = cfg!(feature = "share_cards");
 
@@ -707,6 +710,14 @@ impl Host {
   /// The locales the host serves and how it resolves a request's.
   pub fn locales(&self) -> Locales {
     self.tables().locales.clone()
+  }
+
+  /// The pattern of the route that serves `path`, a request's path with or without its query and its locale prefix: what a payload names in [`ROUTE_HEADER`].
+  pub fn route_of(&self, path: &str) -> Option<String> {
+    let t = self.tables();
+    let path = path.split('?').next().unwrap_or(path);
+    let path = t.locales.split_prefix(path).map_or(path, |(_, rest)| rest);
+    crate::render::route_pattern(&t, path).map(str::to_owned)
   }
 
   /// `[public]` as every request's `ctx.config` sees it.

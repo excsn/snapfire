@@ -1272,7 +1272,7 @@ impl Host {
         }
         if matches!(mode, RenderMode::Payload) {
           if let Some(value) = pattern.and_then(|pattern| HeaderValue::from_str(pattern).ok()) {
-            response.headers_mut().insert("x-sf-route", value);
+            response.headers_mut().insert(crate::ROUTE_HEADER, value);
           }
           if t.trace_report.contains(&target_visit.path)
             && let Some(trace) = self.traces.as_ref().and_then(|traces| traces.current())
