@@ -702,6 +702,7 @@ The hoist candidates of one component as the lowerer meets them. `Default`, `#[n
 * `pub const CLIENT_ROOT: &str = "@snapfire/fsr/client"`
 * `pub const HOST_ROOT: &str = "@snapfire/fsr/host"`
 * `pub const TERMINAL_ROOT: &str = "@snapfire/fsr/terminal"`
+* `pub const NATIVE_ROOT: &str = "@snapfire/fsr"`: the module that exports `native` alone.
 * `pub const TERMINAL_STD_MODULES: [&str; 2]`: the standard modules only a terminal program has, `system` and `clipboard`. The generated `tsconfig.json` and `fsr migrate` read the list.
 * `pub const PAGE_LOCALE_MODULE: &str = "@snapfire/fsr/client/intl"`
 * `pub const COMPONENTS_MODULE: &str = "@snapfire/fsr/components"`: exports `Link`, `Picture`, `Mount`, `Embed` and `Place` in every framework.

@@ -20,12 +20,8 @@ const OLD_CLIENT: &str = "@snapfire/fsr-client";
 const OLD_STD: &str = "@snapfire/fsr-client/std";
 const OLD_AUTHORING: &str = "@snapfire/fsr-authoring";
 const OLD_TEMPLATE: &str = "@snapfire/fsr-authoring/template";
-const ROOT: &str = "@snapfire/fsr";
-const CLIENT: &str = "@snapfire/fsr/client";
-const HOST: &str = "@snapfire/fsr/host";
-const TERMINAL: &str = "@snapfire/fsr/terminal";
-const TEMPLATE: &str = "@snapfire/fsr/template";
-const COMPONENTS: &str = "@snapfire/fsr/components";
+use snapfire_fsr_lower::meaning::{CLIENT_ROOT as CLIENT, HOST_ROOT as HOST, NATIVE_ROOT as ROOT, TERMINAL_ROOT as TERMINAL};
+use snapfire_fsr_lower::{COMPONENTS_MODULE as COMPONENTS, TEMPLATE_MODULE as TEMPLATE};
 
 /// The members the browser has of `module`, as the build lists them under `@snapfire/fsr/client`. `None` for a module the browser has none of.
 fn client_members(module: &str) -> Option<Vec<&'static str>> {

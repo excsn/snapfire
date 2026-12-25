@@ -162,7 +162,7 @@ pub(crate) fn check_island_imports(app: &Path, layout: &crate::layout::Layout, s
 }
 
 /// The dialect's template module, which an island's bundle copy imports from its own adapter instead.
-pub(crate) const TEMPLATE_SPECIFIER: &str = "@snapfire/fsr/template";
+pub(crate) const TEMPLATE_SPECIFIER: &str = snapfire_fsr_lower::TEMPLATE_MODULE;
 
 /// Every specifier the app's import map serves, its scopes included, plus the
 /// shell's for a site and the client modules the host adds unless a static

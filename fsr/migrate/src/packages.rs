@@ -63,8 +63,7 @@ impl Pass for Terminal {
 }
 
 /// Where a migrated terminal application imports the standard library's members from.
-pub(crate) const HOST: &str = "@snapfire/fsr/host";
-pub(crate) const TERMINAL_ROOT: &str = "@snapfire/fsr/terminal";
+pub(crate) use snapfire_fsr_lower::meaning::{HOST_ROOT as HOST, TERMINAL_ROOT};
 
 /// The path a standard `member` is imported from in a terminal application.
 pub(crate) fn std_home(member: &str) -> &'static str {

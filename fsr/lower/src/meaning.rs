@@ -45,6 +45,8 @@ impl Side {
   }
 }
 
+/// `@snapfire/fsr`, which exports `native` alone.
+pub const NATIVE_ROOT: &str = "@snapfire/fsr";
 pub const CLIENT_ROOT: &str = "@snapfire/fsr/client";
 pub const HOST_ROOT: &str = "@snapfire/fsr/host";
 pub const TERMINAL_ROOT: &str = "@snapfire/fsr/terminal";
@@ -339,7 +341,7 @@ fn rows() -> &'static [(&'static str, &'static str, Construct)] {
     for side in [Side::Client, Side::Host, Side::Terminal] {
       rows.extend(root_members(side).iter().map(|(name, module)| (side.root(), *name, Construct::StdMember(side, module, name))));
     }
-    rows.push(("@snapfire/fsr", "native", Construct::Std("native")));
+    rows.push((NATIVE_ROOT, "native", Construct::Std("native")));
     for server in HOST_FUNCTIONS {
       rows.push((HOST_ROOT, server, Construct::Server(server)));
     }

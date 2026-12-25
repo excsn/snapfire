@@ -34,7 +34,7 @@ const TESTS_DIR: &str = "tests";
 
 /// The packages generated code imports, so their declarations are written whether or not the import map names them.
 /// The declarations of FSR's client, which an application's `@snapfire/fsr/client`, `@snapfire/fsr/host` and `@snapfire/fsr` resolve into.
-pub const CLIENT_PACKAGE: &str = "@snapfire/fsr/client";
+pub const CLIENT_PACKAGE: &str = snapfire_fsr_lower::meaning::CLIENT_ROOT;
 /// The declarations behind the generated modules and the template dialect, which no application imports by this name.
 pub const AUTHORING_PACKAGE: &str = "@snapfire/fsr/authoring";
 /// The declarations of `@snapfire/fsr/desktop`, which a page in an `fsr --desktop` window imports.
@@ -59,7 +59,7 @@ const FSR_AUTHORING: &[(&str, &str)] = &[
 ];
 
 /// Where a terminal application's declarations of FSR's terminal modules go under `types/`, which `@snapfire/fsr/terminal` and its subpaths map to.
-pub const TERMINAL_TYPES: &str = "@snapfire/fsr/terminal";
+pub const TERMINAL_TYPES: &str = snapfire_fsr_lower::meaning::TERMINAL_ROOT;
 
 /// The declarations of what FSR's terminal implements natively, which have no TypeScript source: `index.d.ts` from the terminal members' signatures, `core.d.ts` from the Box and Text props, `Key` and the primitives' signatures, `ink.d.ts` naming Ink's hooks and the primitives.
 #[cfg(feature = "terminal")]
@@ -1216,14 +1216,13 @@ pub fn tsconfig(app: &Path, generated: bool, shim: bool, declared: bool, shadowe
 pub fn tsconfig_with(app: &Path, generated: bool, shim: bool, typed: &[&str], excluded: &[&str], shadowed: &[(String, String)]) -> Result<String, BuildError> {
   let layout = Layout::of(app)?;
   let types = layout.types.trim_end_matches('/');
-  let mut paths: Vec<(String, String)> = vec![
-    ("@snapfire/fsr".to_owned(), format!("./{types}/{CLIENT_PACKAGE}/native.d.ts")),
-    ("@snapfire/fsr/host".to_owned(), "./generated/host".to_owned()),
-    ("@snapfire/fsr/host/*".to_owned(), format!("./{types}/{CLIENT_PACKAGE}/host/*")),
-    ("@snapfire/fsr/head".to_owned(), "./generated/head".to_owned()),
+  use snapfire_fsr_lower::meaning::{HOST_ROOT, NATIVE_ROOT};
+  let mut paths: Vec<(String, String)> = vec![(NATIVE_ROOT.to_owned(), format!("./{types}/{CLIENT_PACKAGE}/native.d.ts")), (HOST_ROOT.to_owned(), "./generated/host".to_owned()), (format!("{HOST_ROOT}/*"), format!("./{types}/{CLIENT_PACKAGE}/host/*"))];
+  paths.extend(snapfire_fsr_lower::GENERATED.iter().map(|(specifier, module)| ((*specifier).to_owned(), format!("./{module}"))));
+  paths.extend([
     (CONFIG_MODULE.0.to_owned(), CONFIG_MODULE.1.to_owned()),
     (snapfire_fsr_core::testing::BODY_TEST_MODULE.to_owned(), "./generated/testing".to_owned()),
-  ];
+  ]);
   for (file, declaration) in shadowed {
     for (alias, dir) in snapfire_fsr_lower::ALIASES {
       if let Some(rest) = file.strip_prefix(dir) {
@@ -1373,7 +1372,7 @@ fn declaration_includes(app: &Path, layout: &Layout, shim: bool) -> Result<Vec<S
 }
 
 /// `@snapfire/fsr/config` and the generated module it names, in both tsconfigs.
-const CONFIG_MODULE: (&str, &str) = ("@snapfire/fsr/config", "./generated/config");
+const CONFIG_MODULE: (&str, &str) = (snapfire_fsr_lower::meaning::CONFIG_MODULE, "./generated/config");
 
 /// The `paths` entries for `snapfire_fsr_lower::ALIASES`, the same in both tsconfigs.
 fn alias_paths() -> Vec<(String, String)> {
