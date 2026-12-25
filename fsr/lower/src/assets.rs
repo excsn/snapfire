@@ -100,10 +100,12 @@ impl AssetResolver for NoAssets {
   }
 }
 
-const IMAGES: [&str; 9] = ["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico", "bmp"];
-const FONTS: [&str; 4] = ["woff2", "woff", "ttf", "otf"];
+/// The extensions of a file an import reads as an image: its URL and its dimensions.
+pub const IMAGES: [&str; 9] = ["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico", "bmp"];
+/// The extensions of a file an import reads as a font: its URL.
+pub const FONTS: [&str; 4] = ["woff2", "woff", "ttf", "otf"];
 /// What a `<video>`, an `<audio>` or a `<track>` plays: the containers browsers decode and WebVTT captions.
-const MEDIA: [&str; 13] = ["mp4", "m4v", "webm", "ogv", "mov", "mp3", "m4a", "aac", "oga", "ogg", "opus", "wav", "vtt"];
+pub const MEDIA: [&str; 13] = ["mp4", "m4v", "webm", "ogv", "mov", "mp3", "m4a", "aac", "oga", "ogg", "opus", "wav", "vtt"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {

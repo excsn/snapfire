@@ -1146,7 +1146,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   check_island_imports(app, &layout, shell.as_ref().map(|(_, contract)| contract), &islands, &static_modules, &defines, &owners)?;
   files.extend([
     ("generated/uploads.d.ts".to_owned(), crate::generated::upload_declaration()),
-    ("generated/assets.d.ts".to_owned(), ASSET_DECLARATIONS.to_owned()),
+    ("generated/assets.d.ts".to_owned(), crate::generated::asset_declarations()),
     (snapfire_fsr_host::assets::ASSETS_FILE.to_owned(), serde_json::to_string_pretty(&assets_manifest).expect("an assets manifest serializes") + "\n"),
     (assets::MAP_FILE.to_owned(), assets::map_text(&resolver, &assets_manifest.fonts)),
     ("generated/native.d.ts".to_owned(), native::declarations(&natives)),

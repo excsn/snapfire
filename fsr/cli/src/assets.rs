@@ -176,7 +176,7 @@ impl Resolver {
         continue;
       }
       let ext = file.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
-      if ["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico", "bmp"].contains(&ext.as_str()) {
+      if snapfire_fsr_lower::assets::IMAGES.contains(&ext.as_str()) {
         let _ = self.image(&format!("{under}/{name}"), &ImageRequest::default());
       }
     }
@@ -554,7 +554,7 @@ pub fn fonts(app: &Path, public_path: &str, sections: &Sections) -> Result<(Font
     files.sort();
     for file in files {
       let ext = file.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
-      if !["woff2", "woff", "ttf", "otf"].contains(&ext.as_str()) {
+      if !snapfire_fsr_lower::assets::FONTS.contains(&ext.as_str()) {
         continue;
       }
       let mut face = Face::read(&file).map_err(|e| BuildError::Assets(e.to_string()))?;

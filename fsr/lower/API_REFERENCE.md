@@ -478,6 +478,8 @@ A route module split by `extract_route` or `lower_route`. `#[non_exhaustive]`.
 
 ## 4. Assets
 
+* `pub const assets::IMAGES: [&str; 9]`, `assets::FONTS: [&str; 4]` and `assets::MEDIA: [&str; 13]`: the extensions of a file an import reads as an image, a font or a media file. The build's scan of `public`, its font directory and `generated/assets.d.ts` read them.
+
 ### AssetResolver
 
 Where an imported image, font or media file is looked up. `assets::AssetResolver`. Every `path` is relative to the app and normalised.
