@@ -171,7 +171,7 @@ impl Resolution {
 }
 
 fn normalise(tag: &str) -> String {
-  tag.trim().to_ascii_lowercase().replace('-', "_")
+  snapfire_fsr_core::ext::tag_key(tag)
 }
 
 fn language_of(tag: &str) -> String {
@@ -502,6 +502,9 @@ pub fn load_catalogs(app: &std::path::Path, default: &str) -> Result<snapfire_fs
   files.sort();
   for file in files {
     let tag = file.file_stem().unwrap_or_default().to_string_lossy().to_string();
+    if let Some(other) = tables.keys().find(|other: &&String| normalise(other) == normalise(&tag)) {
+      return Err(format!("{}: `{other}.toml` beside it is the same locale under another spelling; keep one", file.display()));
+    }
     let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
     let value = toml::Value::Table(text.parse::<toml::Table>().map_err(|e| format!("{}: {e}", file.display()))?);
     let mut table = std::collections::BTreeMap::new();

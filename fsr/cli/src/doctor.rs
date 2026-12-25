@@ -395,12 +395,14 @@ fn config_reads(config: &Config, manifest: Option<&Manifest>) -> Vec<Finding> {
 fn catalogs(config: &Config) -> Vec<Finding> {
   let Some(locales) = &config.locales else { return Vec::new() };
   let dir = config.app.join("locales");
-  let mut missing = Vec::new();
-  for tag in &locales.supported {
-    if !dir.join(format!("{tag}.toml")).exists() {
-      missing.push(tag.clone());
-    }
-  }
+  let named: Vec<String> = std::fs::read_dir(&dir)
+    .into_iter()
+    .flatten()
+    .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+    .filter(|path| path.extension().is_some_and(|ext| ext == "toml"))
+    .filter_map(|path| path.file_stem().map(|stem| snapfire_fsr_core::ext::tag_key(&stem.to_string_lossy())))
+    .collect();
+  let missing: Vec<String> = locales.supported.iter().filter(|tag| !named.contains(&snapfire_fsr_core::ext::tag_key(tag))).cloned().collect();
   if missing.is_empty() {
     return Vec::new();
   }

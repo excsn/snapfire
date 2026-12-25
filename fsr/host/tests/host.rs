@@ -1601,6 +1601,26 @@ fn localised() -> Arc<Host> {
   Arc::new(host)
 }
 
+/// REQUESTS 11.134 and DEFECTS 1.420.
+#[test]
+fn a_locale_is_one_whichever_separator_it_is_written_with() {
+  use snapfire_fsr_host::{Locales, LocalesSection};
+  let locales = Locales::from_section(&LocalesSection::new(vec!["en".to_owned(), "fr-FR".to_owned()])).unwrap();
+  assert_eq!(locales.find("fr_FR"), Some("fr-FR"));
+  assert_eq!(locales.split_prefix("/fr-FR/about"), Some(("fr-FR", "/about")));
+  assert_eq!(locales.split_prefix("/fr_FR/about"), Some(("fr-FR", "/about")));
+
+  let dir = app_dir();
+  std::fs::create_dir_all(dir.join("locales")).unwrap();
+  std::fs::write(dir.join("locales/en.toml"), "hello = \"hello\"\n").unwrap();
+  std::fs::write(dir.join("locales/fr_FR.toml"), "hello = \"bonjour\"\n").unwrap();
+  let catalogs = snapfire_fsr_host::locale::load_catalogs(&dir, "en").unwrap();
+  assert_eq!(catalogs.lookup("fr-FR", "hello"), Some("bonjour"));
+  std::fs::write(dir.join("locales/fr-FR.toml"), "hello = \"salut\"\n").unwrap();
+  let err = snapfire_fsr_host::locale::load_catalogs(&dir, "en").unwrap_err();
+  assert!(err.contains("the same locale under another spelling"), "{err}");
+}
+
 #[tokio::test]
 async fn the_path_a_source_reads_keeps_the_locale_prefix() {
   let host = localised();

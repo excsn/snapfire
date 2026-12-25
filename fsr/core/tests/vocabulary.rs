@@ -132,3 +132,16 @@ fn a_place_is_the_body_or_an_element_named_by_its_id() {
     assert_eq!(Place::parse(bad), None, "{bad:?}");
   }
 }
+
+/// DEFECTS 1.420.
+#[test]
+fn a_catalog_is_found_whichever_separator_its_tag_was_written_with() {
+  use snapfire_fsr_core::ext::{Catalogs, Table};
+  let table = |hello: &str| Table::from([("hello".to_owned(), hello.to_owned())]);
+  let catalogs = Catalogs::from_tables("en-US", [("en_US".to_owned(), table("hello")), ("fr_FR".to_owned(), table("bonjour"))].into());
+  assert_eq!(catalogs.lookup("fr-FR", "hello"), Some("bonjour"));
+  assert_eq!(catalogs.lookup("fr_FR", "hello"), Some("bonjour"));
+  assert_eq!(catalogs.lookup("de", "hello"), Some("hello"), "a locale with no table reads the default's, whose tag is spelled the other way in the file");
+  assert!(catalogs.json("FR-fr").is_some_and(|json| json.contains("bonjour")));
+}
+

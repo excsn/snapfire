@@ -618,6 +618,11 @@ impl Ambient {
 /// One locale's messages, by dotted key.
 pub type Table = BTreeMap<String, String>;
 
+/// A locale tag as a table is keyed: lowercased with `-` as `_`, so `fr-FR`, `fr_FR` and `fr_fr` are one locale.
+pub fn tag_key(tag: &str) -> String {
+  tag.trim().to_ascii_lowercase().replace('-', "_")
+}
+
 /// Message catalogs: one table of dotted keys to strings per locale, which
 /// `i18n.t` reads under the ambient locale. Every locale's table is held
 /// merged over the default locale's, so a key the locale lacks reads as the
@@ -626,7 +631,7 @@ pub type Table = BTreeMap<String, String>;
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Catalogs {
   default: String,
-  /// Per locale, the default's table with the locale's own laid over it.
+  /// Per locale by its [`tag_key`], the default's table with the locale's own laid over it.
   merged: BTreeMap<String, Arc<Table>>,
   /// `merged` as JSON, the text a document or a payload carries.
   json: BTreeMap<String, Arc<str>>,
@@ -636,10 +641,10 @@ pub struct Catalogs {
 
 impl Catalogs {
   /// `tables` by locale tag as the application spells it; `default` is the
-  /// locale whose table fills in for every other.
+  /// locale whose table fills in for every other. A tag is found whatever its case or separator. Two tables whose tags are one locale are one too many: the later one in `tables` is kept.
   pub fn from_tables(default: impl Into<String>, tables: BTreeMap<String, Table>) -> Self {
     let default = default.into();
-    let base = tables.get(&default).cloned().unwrap_or_default();
+    let base = tables.iter().find(|(tag, _)| tag_key(tag) == tag_key(&default)).map(|(_, table)| table.clone()).unwrap_or_default();
     let mut merged = BTreeMap::new();
     let mut json = BTreeMap::new();
     let mut own = BTreeMap::new();
@@ -647,8 +652,8 @@ impl Catalogs {
       own.insert(tag.clone(), table.len());
       let mut whole = base.clone();
       whole.extend(table);
-      json.insert(tag.clone(), Arc::from(serde_json::to_string(&whole).expect("a string table serialises").as_str()));
-      merged.insert(tag, Arc::new(whole));
+      json.insert(tag_key(&tag), Arc::from(serde_json::to_string(&whole).expect("a string table serialises").as_str()));
+      merged.insert(tag_key(&tag), Arc::new(whole));
     }
     Self { default, merged, json, own }
   }
@@ -668,12 +673,12 @@ impl Catalogs {
 
   /// The merged table for `tag` or the default locale's when `tag` has none.
   pub fn table(&self, tag: &str) -> Option<&Arc<Table>> {
-    self.merged.get(tag).or_else(|| self.merged.get(&self.default))
+    self.merged.get(&tag_key(tag)).or_else(|| self.merged.get(&tag_key(&self.default)))
   }
 
   /// `table` as JSON.
   pub fn json(&self, tag: &str) -> Option<Arc<str>> {
-    self.json.get(tag).or_else(|| self.json.get(&self.default)).cloned()
+    self.json.get(&tag_key(tag)).or_else(|| self.json.get(&tag_key(&self.default))).cloned()
   }
 
   pub fn lookup(&self, tag: &str, key: &str) -> Option<&str> {
