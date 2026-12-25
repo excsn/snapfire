@@ -5,10 +5,29 @@ use std::path::{Path, PathBuf};
 use snapfire_fsr_cli::new::{create, NewOptions};
 use snapfire_fsr_cli::typecheck::Typecheck;
 use snapfire_fsr_cli::{build, check, Options};
-use snapfire_fsr_core::context::{ctx_members, BodyKind};
+use snapfire_fsr_core::context::{ctx_members, BodyKind, ContextField};
 use snapfire_fsr_test_internal::Scratch;
 
 const AUTHORING: &str = include_str!("../embedded/authoring/index.d.ts");
+
+fn generated(tag: &str, file: &str) -> String {
+  let root = Scratch::new(tag);
+  create(root.path(), NewOptions::default().fetch(false)).unwrap();
+  let app = root.join(Path::new("app"));
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("{e}"));
+  built.files.iter().find(|(name, _)| name == file).map(|(_, text)| text.clone()).unwrap_or_else(|| panic!("no {file}"))
+}
+
+#[test]
+fn the_mock_a_test_writes_declares_what_the_tables_say_a_test_may_set() {
+  let testing = generated("context-types-mock", "generated/testing.ts");
+  let declared = testing.split("export interface Mock<Input = void> {\n").nth(1).and_then(|rest| rest.split("\n}\n").next()).expect("a Mock interface");
+  let mut keys: Vec<&str> = declared.lines().filter(|line| line.starts_with("  ") && !line.trim_start().starts_with("/**")).filter_map(|line| line.trim_start().split(['?', ':']).next()).collect();
+  keys.sort_unstable();
+  let mut set: Vec<&str> = ContextField::ALL.iter().filter(|field| field.mocked()).map(|field| field.name()).chain(BodyKind::mocked().iter().map(|extra| extra.name)).collect();
+  set.sort_unstable();
+  assert_eq!(keys, set);
+}
 
 fn host_module(tag: &str) -> String {
   let root = Scratch::new(tag);

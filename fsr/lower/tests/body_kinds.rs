@@ -4,6 +4,7 @@ use std::path::Path;
 
 use snapfire_fsr_core::context::{BodyKind, ContextField};
 use snapfire_fsr_lower::component::ComponentSet;
+use snapfire_fsr_lower::testing::lower_tests;
 use snapfire_fsr_lower::{lower_actions, lower_defaults_with, lower_handlers, lower_loader, lower_meta_with, lower_middleware, lower_paths_with, lower_store_with, lower_theme, SessionDefaults};
 
 const LOADER: &str = "routes/page.loader.ts";
@@ -73,5 +74,38 @@ fn redirect_lowers_in_the_kinds_whose_row_allows_it() {
   for kind in BodyKind::ALL {
     let result = lower(*kind, "{ session }", "  redirect(\"/elsewhere\");\n  return {};");
     assert_eq!(refused(&result, "`redirect` outside"), !kind.redirects(), "{}: {result:?}", kind.label());
+  }
+}
+
+#[test]
+fn a_tests_context_takes_the_keys_the_tables_say_a_test_may_set_and_no_others() {
+  let lowers = |key: &str| {
+    let source = format!("import {{ load }} from \"./page.loader\";\nimport {{ ctx, test }} from \"@snapfire/fsr/testing\";\ntest(\"t\", async () => {{\n  const c = ctx({{ {key}: {{}} }});\n  await load(c);\n}});\n");
+    lower_tests("routes/page.test.ts", &source).map(drop).map_err(|e| e.to_string())
+  };
+  for field in ContextField::ALL {
+    let result = lowers(field.name());
+    assert_eq!(refused(&result, "is not a part of a mocked context"), !field.mocked(), "{}: {result:?}", field.name());
+  }
+  for extra in BodyKind::mocked() {
+    let result = lowers(extra.name);
+    assert!(!refused(&result, "is not a part of a mocked context"), "{}: {result:?}", extra.name);
+  }
+  assert!(refused(&lowers("data"), "is not a part of a mocked context"));
+}
+
+#[test]
+fn a_member_of_a_context_that_a_body_only_calls_is_refused_as_a_value() {
+  let read = |member: &str| {
+    let source = format!("import {{ load }} from \"./page.loader\";\nimport {{ ctx, expect, test }} from \"@snapfire/fsr/testing\";\ntest(\"t\", async () => {{\n  const c = ctx({{}});\n  await load(c);\n  expect(c.{member}).toEqual(1);\n}});\n");
+    lower_tests("routes/page.test.ts", &source).map(drop).map_err(|e| e.to_string())
+  };
+  for member in ["services", "native", "next"] {
+    let result = read(member);
+    assert!(refused(&result, &format!("`c.{member}` as a value")), "{member}: {result:?}");
+  }
+  for member in ["locale", "trace.next", "session.cart"] {
+    let result = read(member);
+    assert!(result.is_ok(), "{member}: {result:?}");
   }
 }

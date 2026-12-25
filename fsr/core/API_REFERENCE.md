@@ -843,6 +843,7 @@ A field of the request context. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Ha
 * `pub fn name(self) -> &'static str`: the name a body reads the field by.
 * `pub fn from_name(name: &str) -> Option<ContextField>`
 * `pub fn access(self) -> Access`
+* `pub fn mocked(self) -> bool`: whether a test's `ctx({ ... })` may set the field.
 * `pub fn ty(self) -> Ty`: the field's type as the `Ctx` interface declares it.
 * `pub fn doc(self) -> &'static str`: the comment the `Ctx` interface carries above the field. Empty for a field that has none.
 
@@ -856,6 +857,7 @@ A kind of body: what file and export it is read from, the one value it is given 
 
 * `pub enum BodyKind { Loader, Meta, Store, Defaults, Paths, Action, Handler, Middleware, Theme, Images }`
 * `pub const ALL: &'static [BodyKind]`
+* `pub fn mocked() -> Vec<Extra>`: the values a test's `ctx({ ... })` holds for the kinds a test runs, each once.
 * `pub fn label(self) -> &'static str`: the kind as a message names it, with its article, such as `an action`.
 * `pub fn ctx(self) -> &'static str`: the name of the kind's context type. `Ctx` for a kind given the context and nothing else.
 * `pub fn route(self) -> bool`: whether a body of the kind belongs to one route, so its context type takes the route.

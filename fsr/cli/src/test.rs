@@ -12,8 +12,10 @@ use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
 use parking_lot::Mutex;
+use snapfire_fsr_core::context::{Access, BodyKind, ContextField};
 use snapfire_fsr_core::{Params, Value, ValueMap};
 use snapfire_fsr_ir::ast::Consts;
+use snapfire_fsr_ir::ast::Stmt;
 use snapfire_fsr_ir::{Body, Expr, Fail, Interpreter};
 use snapfire_fsr_lower::testing::{lower_tests, Answer, Assertion, Binding, Matcher, Mock, Mode, Pattern, Step, Subject, Target, TestCase, TestFile, EXPECT_MARK};
 use snapfire_fsr_plan::Manifest;
@@ -177,8 +179,7 @@ fn run_here(app: &Path, options: &Options, typecheck: &crate::typecheck::Typeche
       consts: Some(Arc::new(built.manifest.consts.clone())),
       files: crate::file_roots(app),
       extensions: extensions.clone(),
-      loaders: HashMap::new(),
-      actions: HashMap::new(),
+      bodies: HashMap::new(),
     };
     let mut entered: Vec<Entered<'_>> = Vec::new();
     let chosen = |name: &str| !filter.is_some_and(|f| !name.contains(f) && !rel.contains(f));
@@ -246,8 +247,8 @@ struct Targets {
   files: Option<Arc<snapfire_fsr_core::ext::FileRoots>>,
   /// The standard library with `content.collection` over what the mounted sites published.
   extensions: Arc<snapfire_fsr_ir::Extensions>,
-  loaders: HashMap<String, Arc<Body>>,
-  actions: HashMap<String, Arc<Body>>,
+  /// Each body a test has run, by its module and export.
+  bodies: HashMap<String, Arc<Body>>,
 }
 
 impl Targets {
@@ -260,64 +261,26 @@ impl Targets {
   }
 
   fn body(&mut self, target: &Target) -> Result<Arc<Body>, String> {
-    match target {
-      Target::Loader { file } => {
-        if let Some(body) = self.loaders.get(file) {
-          return Ok(body.clone());
-        }
-        let body = Arc::new(self.source(file)?.body.clone().ok_or_else(|| format!("{file}: the build did not lower `load`"))?);
-        self.loaders.insert(file.clone(), body.clone());
-        Ok(body)
-      }
-      Target::Meta { file } | Target::Store { file } | Target::Paths { file } => {
-        let export = match target {
-          Target::Store { .. } => "store",
-          Target::Paths { .. } => "paths",
-          _ => "meta",
-        };
-        let key = format!("{file}#{export}");
-        if let Some(body) = self.loaders.get(&key) {
-          return Ok(body.clone());
-        }
-        let source = self.source(file)?;
-        let lowered = match export {
-          "store" => source.store.clone(),
-          "paths" => source.paths.clone(),
-          _ => source.meta.clone(),
-        };
-        let body = Arc::new(lowered.ok_or_else(|| format!("{file} exports no `{export}`"))?);
-        self.loaders.insert(key, body.clone());
-        Ok(body)
-      }
-      Target::Middleware { file } => {
-        if let Some(body) = self.loaders.get(file) {
-          return Ok(body.clone());
-        }
-        let body = Arc::new(self.manifest.middleware.clone().ok_or_else(|| format!("{file}: the build did not lower `middleware`"))?);
-        self.loaders.insert(file.clone(), body.clone());
-        Ok(body)
-      }
-      Target::Handler { file, export } => {
-        let key = format!("{file}#{export}");
-        if let Some(body) = self.actions.get(&key) {
-          return Ok(body.clone());
-        }
-        let found = self.manifest.handlers.iter().find(|h| self.module_is(h.module.as_deref(), file) && h.method.eq_ignore_ascii_case(export));
-        let body = Arc::new(found.and_then(|h| h.body.clone()).ok_or_else(|| format!("{file} exports no `{export}` the build lowered"))?);
-        self.actions.insert(key, body.clone());
-        Ok(body)
-      }
-      Target::Action { file, export } => {
-        let key = format!("{file}#{export}");
-        if let Some(body) = self.actions.get(&key) {
-          return Ok(body.clone());
-        }
-        let found = self.manifest.actions.iter().find(|a| self.module_is(a.module.as_deref(), file) && a.export.as_deref() == Some(export));
-        let body = Arc::new(found.and_then(|a| a.body.clone()).ok_or_else(|| format!("{file} exports no `{export}` the build lowered"))?);
-        self.actions.insert(key, body.clone());
-        Ok(body)
-      }
+    let Target { kind, file, export } = target;
+    let key = format!("{file}#{export}");
+    if let Some(body) = self.bodies.get(&key) {
+      return Ok(body.clone());
     }
+    let missing = || format!("{file} exports no `{export}` the build lowered");
+    let lowered = match kind {
+      BodyKind::Loader => self.source(file)?.body.clone(),
+      BodyKind::Meta => self.source(file)?.meta.clone(),
+      BodyKind::Store => self.source(file)?.store.clone(),
+      BodyKind::Defaults => self.source(file)?.defaults.clone(),
+      BodyKind::Paths => self.source(file)?.paths.clone(),
+      BodyKind::Middleware => self.manifest.middleware.clone(),
+      BodyKind::Handler => self.manifest.handlers.iter().find(|h| self.module_is(h.module.as_deref(), file) && h.method.eq_ignore_ascii_case(export)).and_then(|h| h.body.clone()),
+      BodyKind::Action => self.manifest.actions.iter().find(|a| self.module_is(a.module.as_deref(), file) && a.export.as_deref() == Some(export.as_str())).and_then(|a| a.body.clone()),
+      BodyKind::Theme | BodyKind::Images => return Err(format!("{file}: a test does not run {}", kind.label())),
+    };
+    let body = Arc::new(lowered.ok_or_else(missing)?);
+    self.bodies.insert(key, body.clone());
+    Ok(body)
   }
 }
 
@@ -446,7 +409,8 @@ fn kind_of(kind: &str) -> Option<FailureKind> {
 #[derive(Clone)]
 struct MockCtx {
   ctx: RequestCtx,
-  input: Option<Value>,
+  /// Each value a kind of body is given from the context, under the name its row gives it.
+  held: Vec<(String, Value)>,
   transport: Arc<LambdaTransport>,
   written: Vec<String>,
   extended: Option<u64>,
@@ -457,17 +421,26 @@ struct MockCtx {
 }
 
 impl MockCtx {
-  /// `c` as the test's expressions see it, refreshed after every run.
-  fn value(&self) -> Value {
+  /// `c` as the test's expressions see it, refreshed after every run: every context field that is a value on its own as the interpreter reads it, `session` and `config` whole, the values the context holds for a body and the trace.
+  async fn value(&self, interpreter: &Interpreter) -> Value {
     let (session, _) = self.ctx.session.snapshot();
     let notice = session.get(snapfire_fsr_runtime::NOTICE_KEY).cloned().unwrap_or(Value::Null);
-    let mut map = ValueMap::default();
-    map.insert("session".to_owned(), Value::Map(session));
-    map.insert("params".to_owned(), Value::Map(self.ctx.params.iter().map(|(k, v)| (k.clone(), Value::str(v.clone()))).collect()));
-    map.insert("query".to_owned(), Value::Map(self.ctx.query.iter().map(|(k, v)| (k.clone(), Value::str(v.clone()))).collect()));
-    map.insert("address".to_owned(), self.ctx.address.as_ref().map(snapfire_fsr_runtime::Address::value).unwrap_or(Value::Null));
-    map.insert("address".to_owned(), self.ctx.address.as_ref().map(snapfire_fsr_runtime::Address::value).unwrap_or(Value::Null));
-    map.insert("input".to_owned(), self.input.clone().unwrap_or(Value::Null));
+    let whole: Vec<_> = ContextField::ALL.iter().filter_map(|field| Expr::of_context(*field).map(|read| (field.name(), read))).collect();
+    let mut map = match interpreter.run(&vec![Stmt::Return(Expr::object(whole))], &self.ctx, None).await.map(|outcome| outcome.value) {
+      Ok(Value::Map(read)) => read,
+      _ => ValueMap::default(),
+    };
+    for field in ContextField::ALL.iter().filter(|field| field.access() == Access::Key) {
+      let held = match field {
+        ContextField::Session => Value::Map(session.clone()),
+        ContextField::Config => Value::Map(self.ctx.config.clone()),
+        other => unreachable!("`{}` is read by key and a test's context does not fill it", other.name()),
+      };
+      map.insert(field.name().to_owned(), held);
+    }
+    for extra in BodyKind::mocked() {
+      map.insert(extra.name.to_owned(), self.held(extra.name).cloned().unwrap_or(Value::Null));
+    }
     let mut trace = ValueMap::default();
     trace.insert("calls".to_owned(), Value::seq(self.transport.calls.lock().clone()));
     let mut session_trace = ValueMap::default();
@@ -479,6 +452,11 @@ impl MockCtx {
     trace.insert("next".to_owned(), Value::seq(self.next.lock().iter().map(Value::str).collect::<Vec<_>>()));
     map.insert("trace".to_owned(), Value::Map(trace));
     Value::Map(map)
+  }
+
+  /// The value the context holds under `name` for a body.
+  fn held(&self, name: &str) -> Option<&Value> {
+    self.held.iter().find(|(held, _)| held == name).map(|(_, value)| value)
   }
 }
 
@@ -564,10 +542,10 @@ impl<'a> Run<'a> {
     let handle = services.bind(identity.clone(), Arc::new(snapfire_fsr_service::NoCredentials));
     let params = self.params(&mock.params, "params").await?;
     let query = self.params(&mock.query, "query").await?;
-    let input = match &mock.input {
-      Some(expr) => Some(self.eval(expr).await.map_err(|f| format!("input: {}", f.message))?),
-      None => None,
-    };
+    let mut held = Vec::new();
+    for (key, expr) in &mock.held {
+      held.push((key.clone(), self.eval(expr).await.map_err(|f| format!("{key}: {}", f.message))?));
+    }
     let locale = match &mock.locale {
       Some(expr) => match self.eval(expr).await.map_err(|f| format!("locale: {}", f.message))? {
         Value::Str(tag) => snapfire_fsr_runtime::Locale::new(tag, false),
@@ -623,7 +601,7 @@ impl<'a> Run<'a> {
     ctx.config = config;
     ctx.services = handle;
     let asked = Arc::new(parking_lot::Mutex::new(Vec::new()));
-    let requested = match &input {
+    let requested = match held.iter().find(|(key, _)| key == "request").map(|(_, value)| value) {
       Some(Value::Map(request)) => match request.get("path") {
         Some(Value::Str(path)) => Some(path.to_string()),
         _ => None,
@@ -641,8 +619,9 @@ impl<'a> Run<'a> {
       });
       Box::pin(async move { answered })
     }));
-    let mock = MockCtx { ctx, input, transport, written: Vec::new(), extended: None, redirect: None, next: asked };
-    self.bind(name, mock.value());
+    let mock = MockCtx { ctx, held, transport, written: Vec::new(), extended: None, redirect: None, next: asked };
+    let value = mock.value(&self.interpreter).await;
+    self.bind(name, value);
     self.mocks.insert(name.to_owned(), mock);
     Ok(())
   }
@@ -660,9 +639,21 @@ impl<'a> Run<'a> {
     Ok(out)
   }
 
-  async fn run(&mut self, body: &Body, ctx_name: &str, input: Option<Value>) -> Result<Result<Value, Fail>, String> {
+  /// Runs `body`, a body of `target`'s kind, against the `ctx(...)` the call passed it, an empty one when it passed none. `written` is the value the call wrote beside the context.
+  async fn run(&mut self, body: &Body, target: &Target, ctx_name: &str, written: Option<Value>) -> Result<Result<Value, Fail>, String> {
+    if ctx_name.is_empty() && !self.mocks.contains_key("") {
+      self.mock("", &Mock::default()).await?;
+    }
     let mock = self.mocks.get_mut(ctx_name).ok_or_else(|| format!("`{ctx_name}` is not a ctx"))?;
-    let input = input.or_else(|| mock.input.clone());
+    let input = match target.kind.extra() {
+      None => None,
+      Some(extra) if !extra.mocked => written,
+      Some(extra) => match (mock.held(extra.name), extra.param) {
+        (Some(held), _) => Some(held.clone()),
+        (None, Some(_)) => None,
+        (None, None) => return Err(format!("{} takes `{}` and the `ctx(...)` it runs against sets none", describe(target), extra.name)),
+      },
+    };
     *mock.transport.scope.lock() = self.scope.clone();
     let outcome = self.interpreter.run(body, &mock.ctx, input).await;
     for work in mock.ctx.after.take() {
@@ -677,7 +668,7 @@ impl<'a> Run<'a> {
       }
       Err(fail) => Err(fail),
     };
-    let value = mock.value();
+    let value = mock.value(&self.interpreter).await;
     self.bind(ctx_name, value);
     Ok(result)
   }
@@ -952,7 +943,7 @@ async fn perform(run: &mut Run<'_>, targets: &mut Targets, step: &Step) -> Resul
         Some(expr) => Some(run.value(expr).await?),
         None => None,
       };
-      let value = match run.run(&body, ctx, input).await? {
+      let value = match run.run(&body, target, ctx, input).await? {
         Ok(value) => value,
         Err(fail) => return Err(format!("{} failed: {}: {}", describe(target), fail.kind.as_str(), fail.message)),
       };
@@ -1033,7 +1024,7 @@ async fn check(run: &mut Run<'_>, targets: &mut Targets, assertion: &Assertion) 
         Some(expr) => Some(run.value(expr).await?),
         None => None,
       };
-      match run.run(&body, ctx, input).await? {
+      match run.run(&body, target, ctx, input).await? {
         Ok(value) => Err(format!("assert.rejects: {} returned {}", describe(target), show(&value))),
         Err(fail) => match kind {
           Some(kind) if fail.kind.as_str() != kind => Err(format!("assert.rejects: {} failed with `{}`, not `{kind}`: {}", describe(target), fail.kind.as_str(), fail.message)),
@@ -1068,7 +1059,7 @@ async fn expect(run: &mut Run<'_>, targets: &mut Targets, subject: &Subject, not
         Some(expr) => Some(run.value(expr).await?),
         None => None,
       };
-      let value = match (run.run(&body, ctx, input).await?, *rejects) {
+      let value = match (run.run(&body, target, ctx, input).await?, *rejects) {
         (Ok(value), false) => value,
         (Err(fail), false) => return Err(format!("{header}\n    {} failed instead of returning: {}: {}", describe(target), fail.kind.as_str(), fail.message)),
         (Ok(value), true) => return Err(format!("{header}\n    {} returned instead of failing: {}", describe(target), show(&value))),
@@ -1434,14 +1425,7 @@ fn walk<'v>(value: &'v Value, keys: &[String]) -> Option<&'v Value> {
 }
 
 fn describe(target: &Target) -> String {
-  match target {
-    Target::Loader { .. } => "`load`".to_owned(),
-    Target::Meta { .. } => "`meta`".to_owned(),
-    Target::Store { .. } => "`store`".to_owned(),
-    Target::Paths { .. } => "`paths`".to_owned(),
-    Target::Middleware { .. } => "`middleware`".to_owned(),
-    Target::Action { export, .. } | Target::Handler { export, .. } => format!("`{export}`"),
-  }
+  format!("`{}`", target.export)
 }
 
 fn truthy(value: &Value) -> bool {

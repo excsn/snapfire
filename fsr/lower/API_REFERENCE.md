@@ -1316,7 +1316,7 @@ A described `.svelte` module lowers to a `Component` with `owner` `Owner::Svelte
 
 * `pub enum Step { Mock { name: String, mock: Mock }, Run { binding: Option<Binding>, target: Target, ctx: String, input: Option<Expr> }, Let { name: String, value: Expr }, Assert(Assertion), Fn { name: String, answer: Option<Answer> }, Answer { name: String, answer: Answer, once: bool }, Clear { name: String, reset: bool } }`
 * `Mock` is a `ctx(...)` bound or assigned to a name.
-* `Run`'s `input` is what a `meta({ data })` names, run in place of the ctx's own.
+* `Run`'s `ctx` is the `ctx(...)` the call passes the body. It is empty for a call that passes none, which runs with an empty context. `input` is the value the call writes beside the context, as `meta({ ...c, data })` writes `data`.
 * `Let` is a local `const` or an assignment to a `let`.
 * `Fn` is `fn(impl)`, `vi.fn(impl)` or `jest.fn(impl)`.
 * `Answer` is `mockReturnValue`, `mockResolvedValue`, `mockRejectedValue`, `mockImplementation` and their `Once` forms.
@@ -1353,11 +1353,13 @@ A described `.svelte` module lowers to a `Component` with `owner` `Owner::Svelte
 
 ### Mock
 
-* `pub struct Mock { pub session: Vec<(String, Expr)>, pub services: Vec<(String, String, Expr)>, pub values: Vec<(String, String, Expr)>, pub mock_fns: Vec<(String, String, String)>, pub input: Option<Expr>, pub params: Vec<(String, Expr)>, pub query: Vec<(String, Expr)>, pub identity: Option<Expr>, pub locale: Option<Expr>, pub locales: Option<Expr>, pub path: Option<Expr>, pub host: Option<Expr>, pub origin: Option<Expr>, pub config: Vec<(String, Expr)> }`. `Debug`, `Clone`, `PartialEq`, `Default`, `#[non_exhaustive]`.
+* `pub struct Mock { pub session: Vec<(String, Expr)>, pub services: Vec<(String, String, Expr)>, pub values: Vec<(String, String, Expr)>, pub mock_fns: Vec<(String, String, String)>, pub held: Vec<(String, Expr)>, pub params: Vec<(String, Expr)>, pub query: Vec<(String, Expr)>, pub identity: Option<Expr>, pub locale: Option<Expr>, pub locales: Option<Expr>, pub path: Option<Expr>, pub host: Option<Expr>, pub origin: Option<Expr>, pub config: Vec<(String, Expr)> }`. `Debug`, `Clone`, `PartialEq`, `Default`, `#[non_exhaustive]`.
 * The `ctx({ ... })` literal, each part an expression the runner evaluates.
 * `services` is `(service, method, lambda)` for a method an arrow function answers. The runner calls it with the test's bindings as they stand at the call.
 * `values` is `(service, method, value)` for a method a value answers. The runner evaluates it when the `ctx(...)` is.
 * `mock_fns` is `(service, method, name)` for a method a mock function or a `let` answers.
+* `held` is `(name, value)` for each value a kind of body is given from the context, under the name its row in `BodyKind` gives it: `input` and `request`.
+* A key is taken when `ContextField::mocked` says a test may set the field or `BodyKind::mocked` names it. Any other key is refused.
 
 ### Answer
 
@@ -1371,9 +1373,10 @@ A described `.svelte` module lowers to a `Component` with `owner` `Owner::Svelte
 
 ### Target
 
-* `pub enum Target { Loader { file: String }, Meta { file: String }, Store { file: String }, Paths { file: String }, Action { file: String, export: String }, Handler { file: String, export: String }, Middleware { file: String } }`. Each path is relative to the app.
-* `Meta` and `Store` run over the data rather than a ctx.
-* `Paths` comes from `paths` imported from a `page.loader`. A `paths()` call with no argument runs against the ctx bound above it.
+* `pub struct Target { pub kind: BodyKind, pub file: String, pub export: String }`. `Debug`, `Clone`, `PartialEq`, `Eq`. `file` is relative to the app.
+* A test imports a body of any kind `BodyKind::tested` allows, from one of the kind's files under one of its export names.
+* A call passes the body its context: `load(c)`. A kind whose extra value is written in the call takes `{ ...c, data }`, with `c` the `ctx(...)` it runs against. Any other key in that literal is refused.
+* A member of a `ctx(...)` that a body only calls, `services`, `native` or `next`, is refused when a test reads it as a value.
 
 ## 13. Error Handling
 

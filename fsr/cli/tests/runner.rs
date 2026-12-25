@@ -36,6 +36,71 @@ fn a_body_test_runs_a_loader_over_the_module_constant_it_imports() {
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+/// DEFECTS 1.333.
+#[test]
+fn a_body_test_calls_a_meta_that_takes_no_parameter() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("routes/page.loader.ts", "export async function load() {\n  return { open: 2 };\n}\n\nexport const meta = () => ({ title: \"Live Giveaways\" });\n"),
+    ("tests/page.test.ts", "import { load, meta } from \"@routes/page.loader\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"the page is titled with no context bound\", async () => {\n  const head = meta();\n  expect(head.title).toEqual(\"Live Giveaways\");\n});\n\ntest(\"the page is titled under a bound context\", async () => {\n  const c = ctx({});\n  await load(c);\n  const head = meta();\n  expect(head.title).toEqual(\"Live Giveaways\");\n});\n"),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (2, 0), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
+/// DEFECTS 1.339.
+#[test]
+fn a_body_test_calls_a_loader_that_takes_no_parameter() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("routes/page.loader.ts", "export async function load() {\n  return { open: 2 };\n}\n"),
+    ("tests/page.test.ts", "import { load } from \"@routes/page.loader\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"the loader runs with no context\", async () => {\n  const data = await load();\n  expect(data.open).toEqual(2);\n});\n"),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
+/// DEFECTS 1.338.
+#[test]
+fn a_body_test_reads_back_every_field_it_set_on_its_context() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("routes/page.loader.ts", "export async function load() {\n  return { open: 2 };\n}\n"),
+    ("tests/page.test.ts", "import { load } from \"@routes/page.loader\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"the context reads back what the test set\", async () => {\n  const c = ctx({ locale: \"fr\", locales: [\"fr\", \"en\"], path: \"/shop\", host: \"shop.test\", origin: \"https://shop.test\", params: { id: \"3\" }, query: { tab: \"sold\" }, input: { qty: 2 }, request: { method: \"GET\", path: \"/shop\", headers: {} } });\n  await load(c);\n  expect(c.locale).toEqual(\"fr\");\n  expect(c.locales).toEqual([\"fr\", \"en\"]);\n  expect(c.path).toEqual(\"/shop\");\n  expect(c.host).toEqual(\"shop.test\");\n  expect(c.origin).toEqual(\"https://shop.test\");\n  expect(c.params).toEqual({ id: \"3\" });\n  expect(c.query).toEqual({ tab: \"sold\" });\n  expect(c.identity).toEqual(null);\n  expect(c.address).toEqual(null);\n  expect(c.input).toEqual({ qty: 2 });\n  expect(c.request.path).toEqual(\"/shop\");\n});\n"),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn a_meta_runs_against_the_context_its_call_spreads_and_no_other() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("routes/page.loader.ts", "export async function load() {\n  return { name: \"Drill\" };\n}\n\nexport const meta = ({ data, locale }) => ({ title: `${data.name} ${locale}` });\n"),
+    ("tests/page.test.ts", "import { load, meta } from \"@routes/page.loader\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"the spread context is the one the meta reads\", async () => {\n  const french = ctx({ locale: \"fr\" });\n  const german = ctx({ locale: \"de\" });\n  const data = await load(german);\n  const first = meta({ ...french, data });\n  expect(first.title).toEqual(\"Drill fr\");\n  const second = meta({ ...german, data });\n  expect(second.title).toEqual(\"Drill de\");\n});\n\ntest(\"a call that spreads no context runs with an empty one\", async () => {\n  const french = ctx({ locale: \"fr\" });\n  const data = await load(french);\n  const head = meta({ data });\n  expect(head.title).toEqual(\"Drill en\");\n});\n"),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (2, 0), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn an_action_is_given_the_input_and_a_middleware_the_request_of_one_context() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("routes/actions.ts", "import { action } from \"@snapfire/fsr/host\";\n\nexport const order = action<{ qty: number }>(async ({ input }) => {\n  return { qty: input.qty };\n});\n"),
+    ("middleware.ts", "export async function middleware({ request, next }) {\n  if (request.path === \"/old\") {\n    return next(\"/new\");\n  }\n  return next();\n}\n"),
+    ("tests/both.test.ts", "import { order } from \"@routes/actions\";\nimport { middleware } from \"../middleware\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"each body reads its own value\", async () => {\n  const c = ctx({ request: { method: \"GET\", path: \"/old\", headers: {} }, input: { qty: 2 } });\n  const made = await order(c);\n  expect(made.qty).toEqual(2);\n  await middleware(c);\n  expect(c.trace.next).toEqual([\"/new\"]);\n});\n\ntest(\"a middleware is refused a context that sets no request\", async () => {\n  const c = ctx({ input: { qty: 2 } });\n  await middleware(c);\n});\n"),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 1), "{summary}");
+  assert!(summary.to_string().contains("`middleware` takes `request` and the `ctx(...)` it runs against sets none"), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 #[test]
 fn a_body_test_mocks_the_configured_locales_and_defaults_to_the_one_it_runs_under() {
   let dir = app(&[
@@ -943,5 +1008,30 @@ test("two deletes in a row are announced twice", async () => {
   ]);
   let (failed, passed, summary) = run_within_a_minute(&dir);
   assert_eq!((failed, passed), (0, 1), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn a_key_beside_the_spread_context_and_the_data_is_refused() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("routes/page.loader.ts", "export async function load() {\n  return { name: \"Drill\" };\n}\n\nexport const meta = ({ data, locale }) => ({ title: `${data.name} ${locale}` });\n"),
+    ("tests/page.test.ts", "import { load, meta } from \"@routes/page.loader\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"a locale written in the call\", async () => {\n  const c = ctx({});\n  const data = await load(c);\n  const head = meta({ ...c, data, locale: \"de\" });\n  expect(head.title).toEqual(\"Drill de\");\n});\n"),
+  ]);
+  let refused = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).map(|summary| summary.to_string()).unwrap_or_else(|e| e.to_string());
+  assert!(refused.contains("`meta(...)` takes `{ ...c, data }` with `c` the `ctx(...)` it runs against"), "{refused}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
+/// DEFECTS 1.333 and 1.339 beside it: a test runs a `defaults` and a loader given a `ctx(...)` written in the call.
+#[test]
+fn a_body_test_runs_a_defaults_and_a_loader_given_a_context_written_in_the_call() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("routes/page.loader.ts", "export async function load({ locale }) {\n  return { tone: locale };\n}\n\nexport const defaults = ({ data }) => ({ \"ui/tone\": data.tone });\n"),
+    ("tests/page.test.ts", "import { defaults, load } from \"@routes/page.loader\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"the defaults seed what the loader read\", async () => {\n  const data = await load(ctx({ locale: \"fr\" }));\n  expect(data.tone).toEqual(\"fr\");\n  const seeded = defaults({ data });\n  expect(seeded[\"ui/tone\"]).toEqual(\"fr\");\n});\n"),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }

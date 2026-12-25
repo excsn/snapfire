@@ -30,7 +30,7 @@ impl Access {
 }
 
 macro_rules! context_fields {
-  ($($variant:ident = $name:literal, $access:ident, $ty:expr, $doc:literal;)*) => {
+  ($($variant:ident = $name:literal, $access:ident, set $set:literal, $ty:expr, $doc:literal;)*) => {
     /// A field of the request context.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub enum ContextField {
@@ -62,6 +62,13 @@ macro_rules! context_fields {
         }
       }
 
+      /// Whether a test's `ctx({ ... })` may set the field.
+      pub fn mocked(self) -> bool {
+        match self {
+          $(ContextField::$variant => $set,)*
+        }
+      }
+
       /// The field's type as the `Ctx` interface declares it.
       pub fn ty(self) -> Ty {
         match self {
@@ -82,20 +89,20 @@ macro_rules! context_fields {
 const STRING: Ty = Ty::String;
 
 context_fields! {
-  Params = "params", KeyOrWhole, Ty::Named("Routes[P]"), "";
-  Query = "query", KeyOrWhole, Ty::Record(&STRING), "";
-  Path = "path", Whole, Ty::String, "The path this request matched, query excluded, locale prefix included. Empty under an action, whose path is the action endpoint rather than the document's.";
-  Session = "session", Key, Ty::Named("Session"), "";
-  Identity = "identity", WholeOrPath, Ty::Union(&[Ty::Named("Identity"), Ty::Null]), "";
-  Locale = "locale", Whole, Ty::String, "";
-  Locales = "locales", Whole, Ty::Array(&STRING), "The locales the application serves, in the order `[locales]` declares them. The same on every request, so a body reading it still prerenders.";
-  Host = "host", Whole, Ty::Union(&[Ty::String, Ty::Null]), "The host the request named, when `[server] hosts` lists it; null when it does not, null whenever that key is unset.";
-  Origin = "origin", Whole, Ty::Union(&[Ty::String, Ty::Null]), "`document.origin` for this deployment, the scheme and host it is reached over; null when the configuration names none. The same on every request, so a body reading it still prerenders.";
-  Address = "address", Whole, Ty::Union(&[Ty::Named("Address"), Ty::Null]), "The navigation's own request when this render is an intercept, null otherwise. A layout the document keeps loads under the document's request, so `params`, `query` and `path` are the document's there and this is the navigation's.";
-  Config = "config", Key, Ty::Named("Config"), "`[public]` from the configuration, one field per key, typed from the value written there.";
-  Services = "services", Calls, Ty::Named("Services"), "";
-  Native = "native", Calls, Ty::Named("Natives"), "The application's own Rust, in this process. A method the build read as `fn` answers a value; an `async fn` answers a promise.";
-  Now = "now", Whole, Ty::BigInt, "Milliseconds since the Unix epoch.";
+  Params = "params", KeyOrWhole, set true, Ty::Named("Routes[P]"), "";
+  Query = "query", KeyOrWhole, set true, Ty::Record(&STRING), "";
+  Path = "path", Whole, set true, Ty::String, "The path this request matched, query excluded, locale prefix included. Empty under an action, whose path is the action endpoint rather than the document's.";
+  Session = "session", Key, set true, Ty::Named("Session"), "";
+  Identity = "identity", WholeOrPath, set true, Ty::Union(&[Ty::Named("Identity"), Ty::Null]), "";
+  Locale = "locale", Whole, set true, Ty::String, "";
+  Locales = "locales", Whole, set true, Ty::Array(&STRING), "The locales the application serves, in the order `[locales]` declares them. The same on every request, so a body reading it still prerenders.";
+  Host = "host", Whole, set true, Ty::Union(&[Ty::String, Ty::Null]), "The host the request named, when `[server] hosts` lists it; null when it does not, null whenever that key is unset.";
+  Origin = "origin", Whole, set true, Ty::Union(&[Ty::String, Ty::Null]), "`document.origin` for this deployment, the scheme and host it is reached over; null when the configuration names none. The same on every request, so a body reading it still prerenders.";
+  Address = "address", Whole, set false, Ty::Union(&[Ty::Named("Address"), Ty::Null]), "The navigation's own request when this render is an intercept, null otherwise. A layout the document keeps loads under the document's request, so `params`, `query` and `path` are the document's there and this is the navigation's.";
+  Config = "config", Key, set true, Ty::Named("Config"), "`[public]` from the configuration, one field per key, typed from the value written there.";
+  Services = "services", Calls, set true, Ty::Named("Services"), "";
+  Native = "native", Calls, set false, Ty::Named("Natives"), "The application's own Rust, in this process. A method the build read as `fn` answers a value; an `async fn` answers a promise.";
+  Now = "now", Whole, set false, Ty::BigInt, "Milliseconds since the Unix epoch.";
 }
 
 /// The members of the `Ctx` interface, one line per field under its comment.
@@ -154,6 +161,17 @@ macro_rules! body_kinds {
 
     impl BodyKind {
       pub const ALL: &'static [BodyKind] = &[$(BodyKind::$variant,)*];
+
+      /// The values a test's `ctx({ ... })` holds for the kinds a test runs, each once.
+      pub fn mocked() -> Vec<Extra> {
+        let mut held: Vec<Extra> = Vec::new();
+        for extra in BodyKind::ALL.iter().filter(|kind| kind.tested()).filter_map(|kind| kind.extra()).filter(|extra| extra.mocked) {
+          if !held.iter().any(|known| known.name == extra.name) {
+            held.push(extra);
+          }
+        }
+        held
+      }
 
       /// The kind as a message names it, with its article: `an action`.
       pub fn label(self) -> &'static str {
@@ -253,7 +271,7 @@ body_kinds! {
   Loader = "a loader", ctx "Ctx", route true, test true, files LOADER_FILES, exports Exports::Named(&["load"]), extra None, value false, extend false, redirect false, next false, without &[];
   Meta = "a meta", ctx "MetaCtx", route true, test true, files LOADER_FILES, exports Exports::Named(&["meta"]), extra DATA, value true, extend false, redirect false, next false, without &[];
   Store = "a store", ctx "StoreCtx", route true, test true, files LOADER_FILES, exports Exports::Named(&["store"]), extra DATA, value false, extend false, redirect false, next false, without &[];
-  Defaults = "a defaults", ctx "DefaultsCtx", route true, test false, files LOADER_FILES, exports Exports::Named(&["defaults"]), extra DATA, value false, extend false, redirect false, next false, without &[];
+  Defaults = "a defaults", ctx "DefaultsCtx", route true, test true, files LOADER_FILES, exports Exports::Named(&["defaults"]), extra DATA, value false, extend false, redirect false, next false, without &[];
   Paths = "a paths", ctx "Ctx", route true, test true, files &["page.loader"], exports Exports::Named(&["paths"]), extra None, value false, extend false, redirect false, next false, without &[];
   Action = "an action", ctx "ActionCtx", route false, test true, files &["actions"], exports Exports::Any, extra INPUT, value false, extend true, redirect true, next false, without &[ContextField::Params, ContextField::Query];
   Handler = "a route handler", ctx "HandlerCtx", route true, test true, files &["route"], exports Exports::Named(&HANDLER_METHODS), extra INPUT, value false, extend true, redirect true, next false, without &[];

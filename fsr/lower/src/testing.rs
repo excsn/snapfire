@@ -6,6 +6,7 @@
 //! fails the file with its line, since a test that silently did less than it
 //! says is worse than none.
 
+use snapfire_fsr_core::context::{Access, BodyKind, ContextField, Exports};
 use snapfire_fsr_ir::ast::{Entry, Expr, Lit};
 use oxc_span::{GetSpan, Span};
 use oxc_ast::ast as js;
@@ -17,20 +18,28 @@ use crate::{Lowered, LowerError, Lowerer, Parsed, Residue, SessionDefaults, pars
 /// `{ "$sf.expect": "any", "of": "String" }`.
 pub const EXPECT_MARK: &str = "$sf.expect";
 
-/// Where a run goes: the loader module beside the test or one export of the
-/// actions module. Paths are relative to the app.
+/// The body a run runs: its kind, its module by a path relative to the app and its export.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Target {
-  Loader { file: String },
-  /// The `meta` of a loader module, run over the data rather than a ctx.
-  Meta { file: String },
-  /// The `store` of a loader module, run over the data the same way.
-  Store { file: String },
-  /// The `paths` of a page loader, run over the ctx bound above the call.
-  Paths { file: String },
-  Action { file: String, export: String },
-  Handler { file: String, export: String },
-  Middleware { file: String },
+pub struct Target {
+  pub kind: BodyKind,
+  /// The module that holds the body.
+  pub file: String,
+  /// The export the body is.
+  pub export: String,
+}
+
+/// What a test may import, written from the kinds of body a test runs.
+fn importable() -> String {
+  let ticked = |names: &[&str]| names.iter().map(|name| format!("`{name}`")).collect::<Vec<_>>().join(" or ");
+  let each: Vec<String> = BodyKind::ALL
+    .iter()
+    .filter(|kind| kind.tested())
+    .map(|kind| match kind.exports() {
+      Exports::Named(names) => format!("{} from {}", ticked(names), ticked(kind.files())),
+      Exports::Any => format!("an export of {}", ticked(kind.files())),
+    })
+    .collect();
+  each.join(", ")
 }
 
 /// The `ctx({ ... })` literal, each part an expression the runner evaluates.
@@ -44,7 +53,8 @@ pub struct Mock {
   pub values: Vec<(String, String, Expr)>,
   /// `(service, method, name)`: a method a mock function answers, by the name the test gave it.
   pub mock_fns: Vec<(String, String, String)>,
-  pub input: Option<Expr>,
+  /// `(name, value)`: each value a kind of body is given from the context, under the name its row gives it.
+  pub held: Vec<(String, Expr)>,
   pub params: Vec<(String, Expr)>,
   pub query: Vec<(String, Expr)>,
   pub identity: Option<Expr>,
@@ -217,7 +227,7 @@ pub enum Answer {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Step {
   Mock { name: String, mock: Mock },
-  /// `input` is what a `meta({ data })` names, run in place of the ctx's own.
+  /// `ctx` is the `ctx(...)` the call passes the body, empty when it passes none. `input` is the value the call writes beside it, as `meta({ ...c, data })` writes `data`.
   Run { binding: Option<Binding>, target: Target, ctx: String, input: Option<Expr> },
   /// `const name = value` inside a test or a hook.
   Let { name: String, value: Expr },
@@ -337,16 +347,10 @@ fn imports_of(file: &str, parsed: &Parsed) -> Result<(Vec<(String, Target)>, Vec
       };
       let target_file = format!("{resolved}.ts");
       let stem = source.rsplit('/').next().unwrap_or(&source);
-      let target = match (stem, imported.as_str()) {
-        ("page.loader" | "layout.loader", "load") => Target::Loader { file: target_file },
-        ("page.loader" | "layout.loader", "meta") => Target::Meta { file: target_file },
-        ("page.loader" | "layout.loader", "store") => Target::Store { file: target_file },
-        ("page.loader", "paths") => Target::Paths { file: target_file },
-        ("actions", export) => Target::Action { file: target_file, export: export.to_owned() },
-        ("route", method) if crate::HANDLER_METHODS.contains(&method) => Target::Handler { file: target_file, export: method.to_owned() },
-        ("middleware", "middleware") => Target::Middleware { file: target_file },
-        _ => return Err(parsed.residue(named.span, format!("`{imported}` from `{source}`; a test imports `load`, `meta` or `store` from a `page.loader` or a `layout.loader`, `paths` from a `page.loader`, an action from its `actions` or a method from its `route`")).into()),
+      let Some(kind) = BodyKind::ALL.iter().copied().find(|kind| kind.tested() && kind.files().contains(&stem) && kind.exports().names(&imported)) else {
+        return Err(parsed.residue(named.span, format!("`{imported}` from `{source}`; a test imports {}", importable())).into());
       };
+      let target = Target { kind, file: target_file, export: imported };
       imports.push((local, target));
     }
   }
@@ -647,7 +651,7 @@ impl<'a> Reader<'a> {
     };
     let lets: Vec<String> = self.frames.iter().flat_map(|f| f.lets.iter().cloned()).collect();
     let fns: Vec<String> = self.frames.iter().flat_map(|f| f.fns.iter().cloned()).collect();
-    let mut tl = TestLowerer { lowerer: self.lowerer(), parsed: self.parsed, imports: self.imports, helpers: self.helpers, mocks: lets.clone(), lets, fns, chained: Vec::new() };
+    let mut tl = TestLowerer { lowerer: self.lowerer(), parsed: self.parsed, imports: self.imports, helpers: self.helpers, mocks: lets.clone(), ctxs: Vec::new(), lets, fns, chained: Vec::new(), before: Vec::new() };
     let mut steps = Vec::new();
     for stmt in &block.statements {
       let line = self.line(stmt.span());
@@ -659,6 +663,7 @@ impl<'a> Reader<'a> {
         },
         _ => residue,
       })?;
+      steps.extend(tl.before.drain(..).map(|step| (line, step)));
       steps.push((line, step));
       steps.extend(tl.chained.drain(..).map(|step| (line, step)));
     }
@@ -779,13 +784,37 @@ struct TestLowerer<'a> {
   helpers: &'a [String],
   /// Names a run may take as its ctx: the ones `ctx(...)` was bound to, plus every `let`, which a hook may have assigned one.
   mocks: Vec<String>,
+  /// The names this body bound a `ctx(...)` to.
+  ctxs: Vec<String>,
   lets: Vec<String>,
   fns: Vec<String>,
   /// The answers chained on a mock function the last statement declared, which run right after it.
   chained: Vec<Step>,
+  /// A `ctx(...)` a run was written with in place of a name, which is made right before the statement.
+  before: Vec<Step>,
 }
 
 impl<'a> TestLowerer<'a> {
+  /// An expression of the test. A member of a `ctx(...)` that a body only calls is refused as a value: a field the table reads by a call alone, or `next`.
+  fn read(&mut self, expr: &js::Expression) -> Lowered<Expr> {
+    let lowered = self.lowerer.expr(expr)?;
+    let only_called = |name: &str| ContextField::from_name(name).is_some_and(|field| field.access() == Access::Calls) || (name == "next" && BodyKind::ALL.iter().any(|kind| kind.tested() && kind.next()));
+    let mut found: Option<(String, String)> = None;
+    lowered.visit(&mut |e| {
+      if let Expr::Field(of, name) = e {
+        if let Expr::Var(var) = &**of {
+          if found.is_none() && self.ctxs.contains(var) && only_called(name) {
+            found = Some((var.clone(), name.clone()));
+          }
+        }
+      }
+    });
+    match found {
+      Some((ctx, name)) => Err(self.lowerer.residue(expr.span(), format!("`{ctx}.{name}` as a value; a body calls it and a test reads what was called from `{ctx}.trace`"))),
+      None => Ok(lowered),
+    }
+  }
+
   fn stmt(&mut self, stmt: &js::Statement) -> Lowered<Step> {
     match stmt {
       js::Statement::VariableDeclaration(var) => {
@@ -803,6 +832,7 @@ impl<'a> TestLowerer<'a> {
             let name = name.name.to_string();
             self.bind(&name);
             self.mocks.push(name.clone());
+            self.ctxs.push(name.clone());
             return Ok(Step::Mock { name, mock });
           }
           if let Some((answer, chained)) = mock_fn(&mut self.lowerer, call)? {
@@ -891,58 +921,65 @@ impl<'a> TestLowerer<'a> {
     Ok(Step::Let { name, value: self.expected(right)? })
   }
 
-  /// `load(c)` or `addToCart(c)` for an imported name, else `None`. A
-  /// `meta({ data })` takes its data where the others take their ctx, so it
-  /// carries the ctx bound above it instead: a meta body may read the locale
-  /// or the identity the way a loader does.
+  /// `load(c)`, `meta({ ...c, data })` or `paths()` for an imported name, else `None`: the body, the `ctx(...)` the call passes it and the value the call writes beside it. The name is empty for a call that passes no `ctx(...)`.
   fn run_target(&mut self, call: &js::CallExpression) -> Lowered<Option<(Target, String, Option<Expr>)>> {
     let callee = &call.callee;
     let js::Expression::Identifier(id) = callee else { return Ok(None) };
     let Some((_, target)) = self.imports.iter().find(|(local, _)| *local == id.name.as_str()) else { return Ok(None) };
-    if let Target::Meta { .. } | Target::Store { .. } = target {
-      let export = match target {
-        Target::Store { .. } => "store",
-        _ => "meta",
-      };
-      let data = self.data_arg(call, export)?;
-      let ctx = self.mocks.last().cloned().ok_or_else(|| self.lowerer.residue(call.span, format!("a `{export}(...)` runs against the `ctx(...)` bound above it; this test binds none")))?;
-      return Ok(Some((target.clone(), ctx, Some(data))));
-    }
-    if let Target::Paths { .. } = target {
-      if call.arguments.is_empty() {
-        let ctx = self.mocks.last().cloned().ok_or_else(|| self.lowerer.residue(call.span, "a `paths()` runs against the `ctx(...)` bound above it; this test binds none"))?;
-        return Ok(Some((target.clone(), ctx, None)));
+    let target = target.clone();
+    let Some(first) = call.arguments.first() else { return Ok(Some((target, String::new(), None))) };
+    let written = target.kind.extra().filter(|extra| !extra.mocked);
+    match (crate::syntax::arg_expr(first), written) {
+      (js::Expression::ObjectExpression(obj), Some(extra)) => {
+        let (ctx, value) = self.passed(obj, &target.export, extra.name)?;
+        Ok(Some((target, ctx, value)))
       }
+      _ => Ok(Some((target, self.ctx_arg(call)?, None))),
     }
-    let ctx = self.ctx_arg(call)?;
-    Ok(Some((target.clone(), ctx, None)))
   }
 
-  /// The `data` of a `meta({ data })` or a `store({ data })`, as the expression the runner evaluates.
-  fn data_arg(&mut self, call: &js::CallExpression, export: &str) -> Lowered<Expr> {
-    let Some(first) = call.arguments.first() else {
-      return Err(self.lowerer.residue(call.span, format!("a `{export}(...)` takes `{{ data }}`")));
-    };
-    let js::Expression::ObjectExpression(obj) = crate::syntax::arg_expr(first) else {
-      return Err(self.lowerer.residue(crate::syntax::arg_expr(first).span(), format!("a `{export}(...)` takes an object literal `{{ data }}`")));
-    };
+  /// What `{ ...c, data }` passes a body: the `ctx(...)` it spreads, empty when it spreads none, and the value written under `name`.
+  fn passed(&mut self, obj: &js::ObjectExpression, export: &str, name: &str) -> Lowered<(String, Option<Expr>)> {
+    let mut ctx: Option<String> = None;
+    let mut value = None;
     for prop in &obj.properties {
-      let Some(found) = crate::syntax::entry_prop(prop) else { continue };
-      match found {
-        crate::syntax::Prop::Shorthand(id) if id.name.as_str() == "data" => return self.lowerer.expr(&prop.as_property().expect("a key-value or shorthand entry").value),
-        crate::syntax::Prop::KeyValue(kv) if prop_name(&kv.key, kv.key.is_computed()).as_deref() == Some("data") => return self.lowerer.expr(&kv.value),
-        _ => {}
+      if let js::ObjectPropertyKind::SpreadProperty(spread) = prop {
+        let js::Expression::Identifier(id) = &spread.argument else {
+          return Err(self.lowerer.residue(spread.span, format!("`{export}(...)` spreads the name a `ctx(...)` was bound to")));
+        };
+        let spread_name = id.name.to_string();
+        if !self.mocks.contains(&spread_name) {
+          return Err(self.lowerer.residue(id.span, format!("`{spread_name}` is not a `ctx(...)` bound above")));
+        }
+        if ctx.replace(spread_name).is_some() {
+          return Err(self.lowerer.residue(spread.span, format!("`{export}(...)` spreads one `ctx(...)`")));
+        }
+        continue;
+      }
+      match crate::syntax::entry_prop(prop).expect("an entry other than a spread") {
+        crate::syntax::Prop::Shorthand(id) if id.name.as_str() == name => value = Some(self.read(&prop.as_property().expect("a key-value or shorthand entry").value)?),
+        crate::syntax::Prop::KeyValue(kv) if prop_name(&kv.key, kv.key.is_computed()).as_deref() == Some(name) => value = Some(self.read(&kv.value)?),
+        _ => return Err(self.lowerer.residue(prop.span(), format!("`{export}(...)` takes `{{ ...c, {name} }}` with `c` the `ctx(...)` it runs against; another `ctx(...)` carries any other field"))),
       }
     }
-    Err(self.lowerer.residue(obj.span, format!("a `{export}(...)` takes `{{ data }}`; this literal has no `data`")))
+    Ok((ctx.unwrap_or_default(), value))
   }
 
   fn ctx_arg(&mut self, call: &js::CallExpression) -> Lowered<String> {
     let Some(first) = call.arguments.first() else {
       return Err(self.lowerer.residue(call.span, "a run takes the `ctx(...)` it runs against"));
     };
+    if let js::Expression::CallExpression(made) = crate::syntax::arg_expr(first) {
+      if is_ident_call(made, "ctx") && self.helpers.iter().any(|h| h == "ctx") {
+        let mock = self.mock(made)?;
+        let name = format!("$ctx{}", self.mocks.len());
+        self.mocks.push(name.clone());
+        self.before.push(Step::Mock { name: name.clone(), mock });
+        return Ok(name);
+      }
+    }
     let js::Expression::Identifier(id) = crate::syntax::arg_expr(first) else {
-      return Err(self.lowerer.residue(crate::syntax::arg_expr(first).span(), "a run takes the name a `ctx(...)` was bound to"));
+      return Err(self.lowerer.residue(crate::syntax::arg_expr(first).span(), "a run takes a `ctx(...)` or the name one was bound to"));
     };
     let name = id.name.to_string();
     if !self.mocks.contains(&name) {
@@ -1055,11 +1092,11 @@ let m = m_expr.as_member_expression().expect("matched as a member");
         js::Expression::AwaitExpression(awaited) => match unwrap_await(&awaited.argument) {
           js::Expression::CallExpression(run) => match self.run_target(run)? {
             Some((target, ctx, input)) => Subject::Settled { target, ctx, input, rejects: false },
-            None => Subject::Value(self.lowerer.expr(crate::syntax::arg_expr(arg))?),
+            None => Subject::Value(self.read(crate::syntax::arg_expr(arg))?),
           },
-          _ => Subject::Value(self.lowerer.expr(crate::syntax::arg_expr(arg))?),
+          _ => Subject::Value(self.read(crate::syntax::arg_expr(arg))?),
         },
-        _ => Subject::Value(self.lowerer.expr(crate::syntax::arg_expr(arg))?),
+        _ => Subject::Value(self.read(crate::syntax::arg_expr(arg))?),
       },
     };
     Ok(Some(Assertion::Expect { subject, not, matcher, message }))
@@ -1128,7 +1165,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
   /// sit at any depth. A value holding none lowers the way any value does.
   fn expected(&mut self, expr: &js::Expression) -> Lowered<Expr> {
     if !holds_helper(expr) {
-      return self.lowerer.expr(expr);
+      return self.read(expr);
     }
     match expr {
       js::Expression::ParenthesizedExpression(p) => self.expected(&p.expression),
@@ -1137,7 +1174,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
         let mut entries = Vec::new();
         for prop in &obj.properties {
           match prop {
-            js::ObjectPropertyKind::SpreadProperty(spread) => entries.push(Entry::Spread(self.lowerer.expr(&spread.argument)?)),
+            js::ObjectPropertyKind::SpreadProperty(spread) => entries.push(Entry::Spread(self.read(&spread.argument)?)),
             object_entry @ (js::ObjectPropertyKind::ObjectProperty(_) | js::ObjectPropertyKind::MethodProperty(_)) => match crate::syntax::entry_prop(object_entry).expect("an entry other than a spread") {
               crate::syntax::Prop::KeyValue(kv) => {
                 let key = prop_name(&kv.key, kv.key.is_computed()).ok_or_else(|| self.lowerer.residue(kv.key.span(), "a computed key beside a matcher"))?;
@@ -1145,7 +1182,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
               }
               crate::syntax::Prop::Shorthand(id) => {
                 let read = self.lowerer.build().read(id);
-                entries.push(Entry::Field(id.name.to_string(), self.lowerer.expr(&read)?));
+                entries.push(Entry::Field(id.name.to_string(), self.read(&read)?));
               }
               other => return Err(self.lowerer.residue(other.span(), "an object entry other than `key: value` beside a matcher")),
             },
@@ -1157,14 +1194,14 @@ let m = m_expr.as_member_expression().expect("matched as a member");
         let mut items = Vec::new();
         for elem in &arr.elements {
           match elem {
-            js::ArrayExpressionElement::SpreadElement(spread) => items.push(Entry::Spread(self.lowerer.expr(&spread.argument)?)),
+            js::ArrayExpressionElement::SpreadElement(spread) => items.push(Entry::Spread(self.read(&spread.argument)?)),
             js::ArrayExpressionElement::Elision(_) => items.push(Entry::Item(Expr::Lit(Lit::Null))),
             other => items.push(Entry::Item(self.expected(other.to_expression())?)),
           }
         }
         Ok(Expr::Array(items))
       }
-      other => self.lowerer.expr(other),
+      other => self.read(other),
     }
   }
 
@@ -1176,7 +1213,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
       ["expect", name] => (false, (*name).to_owned()),
       _ => {
         let build = self.lowerer.build();
-        return self.lowerer.expr(&js::Expression::CallExpression(build.boxed(build.copy(call))));
+        return self.read(&js::Expression::CallExpression(build.boxed(build.copy(call))));
       }
     };
     let mut fields = vec![Entry::Field(EXPECT_MARK.to_owned(), Expr::lit_str(name.clone()))];
@@ -1188,16 +1225,16 @@ let m = m_expr.as_member_expression().expect("matched as a member");
       ("anything", _) => {}
       ("any", Some(js::Expression::Identifier(id))) => fields.push(Entry::Field("of".to_owned(), Expr::lit_str(id.name.to_string()))),
       ("objectContaining" | "arrayContaining", Some(value)) => fields.push(Entry::Field("value".to_owned(), self.expected(value)?)),
-      ("stringContaining", Some(value)) => fields.push(Entry::Field("value".to_owned(), self.lowerer.expr(value)?)),
+      ("stringContaining", Some(value)) => fields.push(Entry::Field("value".to_owned(), self.read(value)?)),
       ("stringMatching", Some(js::Expression::RegExpLiteral(re))) => {
         fields.push(Entry::Field("source".to_owned(), Expr::lit_str(re.regex.pattern.text.to_string())));
         fields.push(Entry::Field("flags".to_owned(), Expr::lit_str(re.regex.flags.to_string())));
       }
-      ("stringMatching", Some(value)) => fields.push(Entry::Field("value".to_owned(), self.lowerer.expr(value)?)),
+      ("stringMatching", Some(value)) => fields.push(Entry::Field("value".to_owned(), self.read(value)?)),
       ("closeTo", Some(value)) => {
-        fields.push(Entry::Field("value".to_owned(), self.lowerer.expr(value)?));
+        fields.push(Entry::Field("value".to_owned(), self.read(value)?));
         if let Some(digits) = call.arguments.get(1) {
-          fields.push(Entry::Field("digits".to_owned(), self.lowerer.expr(crate::syntax::arg_expr(digits))?));
+          fields.push(Entry::Field("digits".to_owned(), self.read(crate::syntax::arg_expr(digits))?));
         }
       }
       (other, _) => return Err(self.lowerer.residue(call.span, format!("`expect.{other}` with these arguments, which a body test does not read"))),
@@ -1253,7 +1290,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
     }
   }
 
-  /// `ctx({ session, services, input, params, query, identity, locale, path })`.
+  /// The literal of a `ctx({ ... })`: each key the tables say a test may set.
   fn mock(&mut self, call: &js::CallExpression) -> Lowered<Mock> {
     let mut mock = Mock::default();
     let Some(first) = call.arguments.first() else { return Ok(mock) };
@@ -1266,13 +1303,13 @@ let m = m_expr.as_member_expression().expect("matched as a member");
         "session" => mock.session = self.entries("session", value)?,
         "params" => mock.params = self.entries("params", value)?,
         "query" => mock.query = self.entries("query", value)?,
-        "input" | "request" => mock.input = Some(self.lowerer.expr(value)?),
-        "identity" => mock.identity = Some(self.lowerer.expr(value)?),
-        "locale" => mock.locale = Some(self.lowerer.expr(value)?),
-        "locales" => mock.locales = Some(self.lowerer.expr(value)?),
-        "path" => mock.path = Some(self.lowerer.expr(value)?),
-        "host" => mock.host = Some(self.lowerer.expr(value)?),
-        "origin" => mock.origin = Some(self.lowerer.expr(value)?),
+        held if BodyKind::mocked().iter().any(|extra| extra.name == held) => mock.held.push((key.clone(), self.read(value)?)),
+        "identity" => mock.identity = Some(self.read(value)?),
+        "locale" => mock.locale = Some(self.read(value)?),
+        "locales" => mock.locales = Some(self.read(value)?),
+        "path" => mock.path = Some(self.read(value)?),
+        "host" => mock.host = Some(self.read(value)?),
+        "origin" => mock.origin = Some(self.read(value)?),
         "config" => mock.config = self.entries("config", value)?,
         "services" => {
           let js::Expression::ObjectExpression(services) = value else {
@@ -1305,7 +1342,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
               }
               match body.expect("a body when no mock function is named") {
                 js::Expression::ArrowFunctionExpression(arrow) => mock.services.push((name.clone(), method_name, self.lowerer.lambda(arrow)?)),
-                other => mock.values.push((name.clone(), method_name, self.lowerer.expr(other)?)),
+                other => mock.values.push((name.clone(), method_name, self.read(other)?)),
               }
             }
           }
@@ -1323,7 +1360,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
     let mut out = Vec::new();
     for prop in &obj.properties {
       let (key, value) = self.key_value(prop)?;
-      out.push((key, self.lowerer.expr(value)?));
+      out.push((key, self.read(value)?));
     }
     Ok(out)
   }
@@ -1423,14 +1460,14 @@ test("an empty cart cannot check out", async () => {
     assert_eq!(name, "c");
     assert_eq!(mock.session.len(), 1);
     assert!(matches!(&mock.services[0], (s, m, Expr::Lambda { params, .. }) if s == "shopping" && m == "listProducts" && params.is_empty()));
-    assert_eq!(first.steps[1].1, Step::Run { binding: Some(Binding::Fields(vec![("lines".to_owned(), "lines".to_owned())])), target: Target::Loader { file: "routes/cart/page.loader.ts".to_owned() }, ctx: "c".to_owned(), input: None });
+    assert_eq!(first.steps[1].1, Step::Run { binding: Some(Binding::Fields(vec![("lines".to_owned(), "lines".to_owned())])), target: Target { kind: BodyKind::Loader, file: "routes/cart/page.loader.ts".to_owned(), export: "load".to_owned() }, ctx: "c".to_owned(), input: None });
     assert!(matches!(&first.steps[2].1, Step::Assert(Assertion::Equal(Expr::Var(v), Expr::Array(_))) if v == "lines"));
     assert!(matches!(&first.steps[3].1, Step::Assert(Assertion::Ok(_))));
     let second = &file.tests[1];
     let Step::Mock { mock, .. } = &second.steps[0].1 else { panic!() };
-    assert!(matches!(&mock.input, Some(Expr::Object(_))));
-    assert_eq!(second.steps[1].1, Step::Run { binding: None, target: Target::Action { file: "routes/cart/actions.ts".to_owned(), export: "addToCart".to_owned() }, ctx: "c".to_owned(), input: None });
-    assert_eq!(second.steps[2].1, Step::Assert(Assertion::Rejects { target: Target::Action { file: "routes/cart/actions.ts".to_owned(), export: "addToCart".to_owned() }, ctx: "c".to_owned(), input: None, kind: Some("invalid".to_owned()) }));
+    assert!(matches!(mock.held.as_slice(), [(name, Expr::Object(_))] if name == "input"));
+    assert_eq!(second.steps[1].1, Step::Run { binding: None, target: Target { kind: BodyKind::Action, file: "routes/cart/actions.ts".to_owned(), export: "addToCart".to_owned() }, ctx: "c".to_owned(), input: None });
+    assert_eq!(second.steps[2].1, Step::Assert(Assertion::Rejects { target: Target { kind: BodyKind::Action, file: "routes/cart/actions.ts".to_owned(), export: "addToCart".to_owned() }, ctx: "c".to_owned(), input: None, kind: Some("invalid".to_owned()) }));
     let _ = Lit::Null;
   }
 
