@@ -26,6 +26,26 @@ fn a_field_has_a_read_by_key_exactly_when_the_table_says_it_has_one() {
   }
 }
 
+/// DEFECTS 1.352.
+#[test]
+fn a_body_reads_the_default_locale_under_a_context_that_resolved_none() {
+  use snapfire_fsr_core::context::DEFAULT_LOCALE;
+  use snapfire_fsr_core::{Params, Value};
+  use snapfire_fsr_ir::ast::Stmt;
+  use snapfire_fsr_ir::Interpreter;
+  use snapfire_fsr_runtime::{Locale, RequestCtx};
+
+  let read = Expr::of_context(ContextField::Locale).expect("the locale is read as a value");
+  let body = vec![Stmt::Return(read)];
+  let run = |ctx: &RequestCtx| tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(Interpreter::default().run(&body, ctx, None)).map(|outcome| outcome.value).map_err(|fail| fail.message);
+  let none = RequestCtx::anonymous(Params::new());
+  assert_eq!(run(&none), Ok(Value::str(DEFAULT_LOCALE)));
+  let mut french = RequestCtx::anonymous(Params::new());
+  french.locale = Locale::new("fr_FR", false);
+  assert_eq!(run(&french), Ok(Value::str("fr_FR")));
+  assert!(ContextField::Locale.doc().contains(&format!("`{DEFAULT_LOCALE}` without a `[locales]` section")), "{}", ContextField::Locale.doc());
+}
+
 /// DEFECTS 1.365.
 #[test]
 fn the_browser_falls_back_to_the_same_default_locale() {

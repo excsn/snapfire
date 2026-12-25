@@ -137,10 +137,9 @@ impl Env {
   }
 
   pub(super) fn locale(&self) -> Value {
-    if self.ctx.locale.tag.is_empty() {
-      Value::Null
-    } else {
-      Value::str(self.ctx.locale.tag.clone())
+    match self.ctx.locale.tag.as_str() {
+      "" => Value::str(snapfire_fsr_core::context::DEFAULT_LOCALE),
+      tag => Value::str(tag),
     }
   }
 
