@@ -71,13 +71,21 @@ pub enum EngineError {
 #[non_exhaustive]
 pub struct Resolution {
   pub import_map: HashMap<String, String>,
+  /// The import map's `scopes`: each URL prefix with the table that answers the modules under it ahead of `import_map`.
+  pub scopes: Vec<(String, HashMap<String, String>)>,
   pub roots: Vec<(String, PathBuf)>,
   pub overrides: HashMap<String, PathBuf>,
 }
 
 impl Resolution {
   pub fn new(import_map: HashMap<String, String>, roots: Vec<(String, PathBuf)>, overrides: HashMap<String, PathBuf>) -> Self {
-    Self { import_map, roots, overrides }
+    Self { import_map, scopes: Vec::new(), roots, overrides }
+  }
+
+  /// This resolution with the import map's `scopes`.
+  pub fn scopes(mut self, scopes: Vec<(String, HashMap<String, String>)>) -> Self {
+    self.scopes = scopes;
+    self
   }
 }
 
@@ -85,20 +93,37 @@ impl Resolution {
   /// Where a bare specifier lands on disk, an override first and the import
   /// map against the roots otherwise.
   pub fn resolve(&self, specifier: &str) -> Option<PathBuf> {
-    self.bare(specifier)
+    self.bare(specifier, None)
   }
 
-  fn bare(&self, specifier: &str) -> Option<PathBuf> {
+  /// [`Resolution::resolve`] for an import written in the module at `from`: a scope the module's URL is under answers first, the longest such scope before a shorter one.
+  pub fn resolve_from(&self, specifier: &str, from: &Path) -> Option<PathBuf> {
+    self.bare(specifier, Some(from))
+  }
+
+  /// The URL a file under one of the roots is served at.
+  fn url_of(&self, file: &Path) -> Option<String> {
+    self.roots.iter().find_map(|(prefix, dir)| file.strip_prefix(dir).ok().map(|rest| format!("{}/{}", prefix.trim_end_matches('/'), rest.to_string_lossy())))
+  }
+
+  fn url_in(table: &HashMap<String, String>, specifier: &str) -> Option<String> {
+    match table.get(specifier) {
+      Some(url) => Some(url.clone()),
+      None => {
+        let (key, target) = table.iter().filter(|(key, _)| key.ends_with('/') && specifier.starts_with(key.as_str())).max_by_key(|(key, _)| key.len())?;
+        Some(format!("{target}{}", &specifier[key.len()..]))
+      }
+    }
+  }
+
+  fn bare(&self, specifier: &str, from: Option<&Path>) -> Option<PathBuf> {
     if let Some(path) = self.overrides.get(specifier) {
       return Some(path.clone());
     }
-    let url = match self.import_map.get(specifier) {
-      Some(url) => url.clone(),
-      None => {
-        let (key, target) = self.import_map.iter().filter(|(key, _)| key.ends_with('/') && specifier.starts_with(key.as_str())).max_by_key(|(key, _)| key.len())?;
-        format!("{target}{}", &specifier[key.len()..])
-      }
-    };
+    let importer = from.and_then(|from| self.url_of(from));
+    let mut under: Vec<&(String, HashMap<String, String>)> = self.scopes.iter().filter(|(scope, _)| importer.as_deref().is_some_and(|url| url.starts_with(scope.as_str()))).collect();
+    under.sort_by_key(|(scope, _)| std::cmp::Reverse(scope.len()));
+    let url = under.into_iter().find_map(|(_, table)| Self::url_in(table, specifier)).or_else(|| Self::url_in(&self.import_map, specifier))?;
     self.roots.iter().find_map(|(prefix, dir)| url.strip_prefix(prefix.as_str()).map(|rest| dir.join(rest.trim_start_matches('/'))))
   }
 }
@@ -128,7 +153,7 @@ impl Resolver for FileResolver {
         None => resolved,
       });
     }
-    match self.resolution.bare(name) {
+    match self.resolution.bare(name, Some(Path::new(base.split('?').next().unwrap_or(base)))) {
       Some(path) => Ok(normalise(&path)),
       None => Err(Exception::throw_message(ctx, &format!("cannot resolve `{name}` from `{base}`: not in the import map"))),
     }

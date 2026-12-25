@@ -150,6 +150,12 @@ pub fn imports_of(map: &serde_json::Map<String, serde_json::Value>) -> Option<&s
   map.get("imports").and_then(|imports| imports.as_object())
 }
 
+/// An import map's `scopes` as the engine's resolver takes them: each URL prefix with the specifiers it answers for the modules under it.
+pub fn scopes_of(map: &serde_json::Map<String, serde_json::Value>) -> Vec<(String, std::collections::HashMap<String, String>)> {
+  let scopes = map.get("scopes").and_then(|scopes| scopes.as_object());
+  scopes.into_iter().flatten().filter_map(|(scope, table)| Some((scope.clone(), table.as_object()?.iter().filter_map(|(specifier, url)| Some((specifier.clone(), url.as_str()?.to_owned()))).collect()))).collect()
+}
+
 /// Each table under an import map's `scopes`, which answers the modules under one URL prefix alone.
 pub fn scoped_of(map: &serde_json::Map<String, serde_json::Value>) -> impl Iterator<Item = &serde_json::Map<String, serde_json::Value>> {
   map.get("scopes").and_then(|scopes| scopes.as_object()).into_iter().flat_map(|scopes| scopes.values()).filter_map(|table| table.as_object())

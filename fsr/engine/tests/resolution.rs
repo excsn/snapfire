@@ -48,3 +48,18 @@ fn the_prelude_reads_every_name_the_engine_gives_and_defines_every_name_it_calls
     assert!(prelude.contains(&format!("globalThis.{name} = ")), "prelude.js defines no `{name}`, which the engine calls");
   }
 }
+
+/// DEFECTS 1.417.
+#[test]
+fn a_scope_answers_a_specifier_for_the_modules_under_it_alone() {
+  let imports: HashMap<String, String> = [("shared", "/static/js/vendor/shared@2/index.js")].into_iter().map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
+  let scoped: HashMap<String, String> = [("shared", "/static/js/vendor/shared@1/index.js"), ("only-here", "/static/js/vendor/only/index.js")].into_iter().map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
+  let resolution = Resolution::new(imports, vec![("/static/js".to_owned(), PathBuf::from("/root"))], HashMap::new()).scopes(vec![("/static/js/vendor/legacy/".to_owned(), scoped)]);
+  let inside = PathBuf::from("/root/vendor/legacy/widget.js");
+  let outside = PathBuf::from("/root/src/main.js");
+  assert_eq!(resolution.resolve_from("shared", &inside), Some(PathBuf::from("/root/vendor/shared@1/index.js")), "a module under the scope reads the scope's entry");
+  assert_eq!(resolution.resolve_from("shared", &outside), Some(PathBuf::from("/root/vendor/shared@2/index.js")), "a module outside it reads the map's own");
+  assert_eq!(resolution.resolve_from("only-here", &inside), Some(PathBuf::from("/root/vendor/only/index.js")));
+  assert_eq!(resolution.resolve_from("only-here", &outside), None);
+  assert_eq!(resolution.resolve("shared"), Some(PathBuf::from("/root/vendor/shared@2/index.js")), "with no importer the map's own entry answers");
+}

@@ -1151,6 +1151,7 @@ The locale data a build writes for the host.
 * `vendor::disk_modules(app: &Path, layout: &Layout) -> Result<Vec<DiskModule>, BuildError>`: every one, in key order.
 * `vendor::package_of(specifier: &str) -> String`: `@snapfire/fsr/client` for a specifier under `@snapfire/fsr`, else `snapfire_fsr_core::specifier::package_of`.
 * `vendor::imports_of(map: &serde_json::Map<String, Value>) -> Option<&serde_json::Map<String, Value>>`: the `imports` table of an import map, which every reader takes its keys from.
+* `vendor::scopes_of(map: &serde_json::Map<String, Value>) -> Vec<(String, HashMap<String, String>)>`: an import map's `scopes`, each URL prefix with the specifiers it answers for the modules under it. `fsr test` gives them to the engine's resolver, so a spec resolves a scoped specifier as a browser does.
 * `vendor::scoped_of(map: &serde_json::Map<String, Value>) -> impl Iterator<Item = &serde_json::Map<String, Value>>`: each table under `scopes`. The check of what a vendored module imports counts their keys as served.
 * `vendor::client() -> Result<fibre_http::SyncClient, BuildError>` and `vendor::get(client: &fibre_http::SyncClient, url: &str) -> Result<Option<Vec<u8>>, BuildError>`.
 * `vendor::ESM_HOST`: `"https://esm.sh"`. `vendor::VENDOR_MANIFEST`: `".fsr-vendor.json"`.

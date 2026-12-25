@@ -223,6 +223,23 @@ fn a_specs_assert_throws_takes_a_run_as_a_body_tests_does() {
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+/// DEFECTS 1.417.
+#[test]
+fn a_spec_resolves_a_module_through_the_import_maps_scopes() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("importmap.json", r#"{"imports":{"@snapfire/fsr/client":"/static/js/fsr/index.js","greeting":"/static/demo/greeting.js","uses":"/static/demo/legacy/uses.js"},"scopes":{"/static/demo/legacy/":{"greeting":"/static/demo/legacy/greeting.js"}}}"#),
+    ("demo/greeting.js", "export const greeting = \"the map's own\";\n"),
+    ("demo/legacy/greeting.js", "export const greeting = \"the scope's\";\n"),
+    ("demo/legacy/uses.js", "import { greeting } from \"greeting\";\nexport const used = greeting;\n"),
+    ("../config/fsr.common.toml", "[server]\nlisten = \"127.0.0.1:0\"\n\n[session]\nkey = \"runner-test-key\"\nttl = \"1h\"\n\n[[static]]\nroute = \"/static/demo\"\ndir = \"demo\"\n"),
+    ("tests/scopes.spec.ts", "// @ts-expect-error the module has no declaration\nimport { greeting } from \"greeting\";\n// @ts-expect-error the module has no declaration\nimport { used } from \"uses\";\nimport { expect, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"a module under the scope reads the scope's entry\", () => {\n  expect(used).toEqual(\"the scope's\");\n  expect(greeting).toEqual(\"the map's own\");\n});\n"),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 /// DEFECTS 1.383.
 #[test]
 fn a_spec_takes_the_modifiers_a_body_test_takes_in_any_order() {

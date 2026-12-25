@@ -95,7 +95,9 @@ pub fn prepare(app: &Path, browser_files: &[String], compositions: &[String], lo
   write_config(&app, &layout, &test_dir, &roots, generated)?;
   compile(&app, &test_dir, &bundle, plugins)?;
 
-  let mut import_map: HashMap<String, String> = imports_of(&vendor::read_import_map(&app, &layout)?).into_iter().filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_owned()))).collect();
+  let written = vendor::read_import_map(&app, &layout)?;
+  let scopes = vendor::scopes_of(&written);
+  let mut import_map: HashMap<String, String> = imports_of(&written).into_iter().filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_owned()))).collect();
   import_map.insert(TESTING_SPECIFIER.to_owned(), TESTING_URL.to_owned());
   import_map.entry(JSX_SPECIFIER.to_owned()).or_insert_with(|| JSX_URL.to_owned());
   for (specifier, url) in snapfire_fsr_host::client::import_entries() {
@@ -113,7 +115,7 @@ pub fn prepare(app: &Path, browser_files: &[String], compositions: &[String], lo
     roots.push((snapfire_fsr_host::client::ROUTE.to_owned(), client_dir));
   }
   roots.extend(config.map(|config| config.static_dirs()).unwrap_or_default());
-  let resolution = Resolution::new(import_map, roots, overrides.into_iter().filter(|(k, _)| k != "linkedom").collect());
+  let resolution = Resolution::new(import_map, roots, overrides.into_iter().filter(|(k, _)| k != "linkedom").collect()).scopes(scopes);
 
   let boot = test_dir.join("boot.js");
   let mut boot_source = String::new();
