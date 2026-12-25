@@ -116,3 +116,16 @@ fn a_middleware_reads_one_request_line_from_the_host_and_from_a_body_test_and_ne
   assert_eq!((summary.passed, summary.failed), (2, 0), "{summary}");
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+const HEAD_LOADER: &str = "export async function load() {\n  return { seen: \"x\" };\n}\n\nexport const meta = () => ({ title: \"head\", head: [{ tag: \"link\", rel: \"icon\", href: \"/i.png\", sizes: 32, crossorigin: true, disabled: false }, { tag: \"meta\", name: \"note\", content: \"\" }] });\n";
+
+/// DEFECTS 1.358.
+#[test]
+fn a_head_attribute_takes_a_number_as_text_and_a_boolean_as_present_or_absent() {
+  let root = project("head", &[("routes/probe/[id]/page.tsx", PAGE), ("routes/probe/[id]/page.loader.ts", HEAD_LOADER)]);
+  let host = boot(&root);
+  let document = get(&host, "/probe/3");
+  assert!(document.contains("<link rel=\"icon\" href=\"/i.png\" sizes=\"32\" crossorigin>"), "{}", &document[..document.len().min(1500)]);
+  assert!(document.contains("<meta name=\"note\" content>"), "{}", &document[..document.len().min(1500)]);
+  std::fs::remove_dir_all(&root).unwrap();
+}

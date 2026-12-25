@@ -597,7 +597,7 @@ What a route says about itself once its data is known. `Debug`, `Clone`, `Defaul
 
 One head element. `Debug`, `Clone`, `PartialEq`, `Eq`, `#[non_exhaustive]`.
 
-* `pub struct HeadEl { pub tag: String, pub attrs: Vec<(String, String)>, pub children: Option<String> }`: attributes in the order written.
+* `pub struct HeadEl { pub tag: String, pub attrs: Vec<(String, String)>, pub children: Option<String> }`: attributes in the order written. An attribute whose value is empty is written as its bare name, which HTML reads as the same thing. A `meta` body's `true` arrives that way, its `false` is left out and its number is the number's text.
 * `new(tag: String, attrs: Vec<(String, String)>, children: Option<String>) -> Self`
 * `script(attrs: Vec<(String, String)>, children: Option<String>) -> Result<HeadEl, String>`: a `meta` head entry whose tag is `script`, as the document carries it.
 * `script` writes `type="text/plain"`, `data-sf-script` holding `when`, `data-src` holding `src` and `data-type` holding `type`, then every other attribute as written. `when` defaults to `load`.

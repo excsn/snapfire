@@ -165,6 +165,10 @@ impl HeadEl {
     for (name, value) in &self.attrs {
       out.push(' ');
       out.push_str(name);
+      // HTML reads a bare name as the attribute with an empty value, which is how a `true` arrives.
+      if value.is_empty() {
+        continue;
+      }
       out.push_str("=\"");
       out.push_str(&escape(value));
       out.push('"');
@@ -606,7 +610,7 @@ mod tests {
   #[test]
   fn a_script_with_only_a_src_is_closed() {
     let script = el("script", &[("defer", ""), ("src", "/a.js")]);
-    assert_eq!(rendered(&script), r#"<script defer="" src="/a.js"></script>"#);
+    assert_eq!(rendered(&script), r#"<script defer src="/a.js"></script>"#);
   }
 
   fn tail(head: &Head, meta: &Meta) -> String {

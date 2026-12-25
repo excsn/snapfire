@@ -191,8 +191,10 @@ fn head_element(source_id: &str, item: &Value) -> Result<HeadEl, LoadError> {
       Value::Str(s) => s.to_string(),
       Value::F64(n) => n.to_string(),
       Value::Int(n) => n.to_string(),
-      Value::Bool(b) => b.to_string(),
-      other => return Err(fail(format!("meta.head `{key}` must be a string, got {}", kind_name(other)))),
+      Value::Bool(_) if key == "children" => return Err(fail("meta.head `children` is the element's text, a string or a number, got a boolean".to_owned())),
+      Value::Bool(false) => continue,
+      Value::Bool(true) => String::new(),
+      other => return Err(fail(format!("meta.head `{key}` must be a string, a number or a boolean, got {}", kind_name(other)))),
     };
     if key == "children" {
       children = Some(text);

@@ -7573,9 +7573,9 @@ async fn the_assets_manifest_puts_the_policy_the_font_css_and_the_preloads_in_th
   let html = body_of(response).await;
 
   assert!(html.contains("<meta name=\"sf:images\" content=\"{&quot;widths&quot;:[640,1280],&quot;formats&quot;:[&quot;avif&quot;,&quot;webp&quot;]"), "{html}");
-  assert!(html.contains("<link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin=\"\">"), "{html}");
-  assert!(html.contains("<link rel=\"preload\" as=\"font\" href=\"https://fonts.example.com/static/js/app/fonts/Inter-Regular.8b1d0e77.woff2\" crossorigin=\"\">"), "{html}");
-  assert!(html.contains("<style data-sf-fonts=\"\">@font-face{font-family:\"Inter\";"), "{html}");
+  assert!(html.contains("<link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>"), "{html}");
+  assert!(html.contains("<link rel=\"preload\" as=\"font\" href=\"https://fonts.example.com/static/js/app/fonts/Inter-Regular.8b1d0e77.woff2\" crossorigin>"), "{html}");
+  assert!(html.contains("<style data-sf-fonts>@font-face{font-family:\"Inter\";"), "{html}");
   assert!(html.contains("<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Fraunces\">"), "{html}");
 
   assert!(policy.contains("style-src 'self' 'sha256-"), "the inline font css is hashed into style-src: {policy}");
@@ -7669,8 +7669,8 @@ async fn a_template_writes_a_picture_and_the_fonts_from_the_manifest() {
   let html = body_of(host.handle(Request::get("/board").body(Bytes::new()).unwrap()).await).await;
   assert!(html.contains("<picture><source type=\"image/avif\" srcset=\"https://cdn.example.com/static/js/app/src/img/hero.0a1b2c3d.640.avif 640w, https://cdn.example.com/static/js/app/src/img/hero.0a1b2c3d.1600.avif 1600w\" sizes=\"(max-width: 1600px) 100vw, 1600px\"><source type=\"image/webp\" srcset=\"https://cdn.example.com/static/js/app/src/img/hero.0a1b2c3d.640.webp 640w\" sizes=\"(max-width: 1600px) 100vw, 1600px\"><img src=\"https://cdn.example.com/static/js/app/src/img/hero.0a1b2c3d.png\" width=\"1600\" height=\"900\" alt=\"The harbour\" loading=\"eager\" decoding=\"async\" fetchpriority=\"high\"></picture>"), "{html}");
   assert!(html.contains("<img src=\"/static/js/app/src/img/logo.9f9f9f9f.svg\" width=\"120\" height=\"40\" alt=\"logo\" class=\"mark\" loading=\"lazy\" decoding=\"async\">"), "{html}");
-  assert!(html.contains("<footer><link rel=\"preconnect\" href=\"https://fonts.googleapis.com\" crossorigin=\"\">"), "{html}");
-  assert!(html.contains("<style data-sf-fonts=\"\">@font-face{font-family:\"Inter\";"), "{html}");
+  assert!(html.contains("<footer><link rel=\"preconnect\" href=\"https://fonts.googleapis.com\" crossorigin>"), "{html}");
+  assert!(html.contains("<style data-sf-fonts>@font-face{font-family:\"Inter\";"), "{html}");
 
   std::fs::write(dir.join("routes/board/page.tera"), "{{ fsr_picture(src=\"src/img/absent.png\") }}").unwrap();
   let host = Host::from(dir.join("fsr.common.toml")).unwrap().services_over(Arc::new(MockTransport::new().returns("shop.list", Value::seq(vec![Value::str("a")])))).build().unwrap();

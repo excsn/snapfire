@@ -915,8 +915,8 @@ Every document then carries the policy, the inline font CSS, the preloads and, f
 
 ```html
 <meta name="sf:images" content="{&quot;widths&quot;:[640,960,1280,1920,2560],…}">
-<link rel="preload" as="font" href="/static/js/app/fonts/Inter-Regular.a76fafda.woff2" crossorigin="">
-<style data-sf-fonts="">@font-face{font-family:"Inter";…}@font-face{font-family:"Inter Fallback";src:local("Arial");size-adjust:108.20%;…}:root{--font-sans:"Inter","Inter Fallback",sans-serif;}</style>
+<link rel="preload" as="font" href="/static/js/app/fonts/Inter-Regular.a76fafda.woff2" crossorigin>
+<style data-sf-fonts>@font-face{font-family:"Inter";…}@font-face{font-family:"Inter Fallback";src:local("Arial");size-adjust:108.20%;…}:root{--font-sans:"Inter","Inter Fallback",sans-serif;}</style>
 <link rel="preload" as="image" type="image/avif" imagesrcset="/static/js/app/src/img/hero.0a1b2c3d.640.avif 640w, …" imagesizes="(max-width: 1600px) 100vw, 1600px" fetchpriority="high">
 ```
 

@@ -127,3 +127,12 @@ fn an_action_has_no_params_or_query_and_a_middleware_has_no_params() {
   let refused: Vec<bool> = [4, 8, 12, 16].iter().map(|line| errors.iter().any(|e| e.contains(&format!("src/probe.ts({line},")) && e.contains("TS2339"))).collect();
   assert_eq!(refused, [true, true, true, false], "{errors:#?}");
 }
+
+/// DEFECTS 1.358.
+#[test]
+fn a_head_element_takes_a_number_or_a_boolean_for_an_attribute() {
+  let Some(checker) = checker("a_head_element_takes_a_number_or_a_boolean_for_an_attribute") else { return };
+  let loader = "import type { Ctx, HeadEl } from \"@snapfire/fsr/host\";\n\nexport async function load(_ctx: Ctx<\"/\">) {\n  return { greeting: \"x\" };\n}\n\nconst icon: HeadEl = { tag: \"link\", rel: \"icon\", href: \"/i.png\", sizes: 32, crossorigin: true, disabled: false };\n\nexport const meta = () => ({ title: \"t\", head: [icon] });\n";
+  let errors = diagnostics("context-types-head", &[("routes/page.loader.ts", loader)], &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+}
