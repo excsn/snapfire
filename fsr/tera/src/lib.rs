@@ -33,7 +33,7 @@ pub fn register_markers(tera: &mut Tera) {
       None => serde_json::Value::Object(serde_json::Map::new()),
     };
     let when = match kwargs.get::<String>("when")? {
-      Some(when) if !matches!(when.as_str(), "load" | "visible" | "idle") => {
+      Some(when) if !MOUNT_TIMINGS.contains(&when.as_str()) => {
         return Err(tera::Error::message(format!("`when` is \"load\", \"visible\" or \"idle\", not `{when}`")));
       }
       other => other,
@@ -96,7 +96,7 @@ pub fn register_markers(tera: &mut Tera) {
   });
 }
 
-use snapfire_fsr_runtime::islands::{BROWSER_MODE, MODES, SERVER_MODE, STATE_PROP};
+use snapfire_fsr_runtime::islands::{BROWSER_MODE, MODES, MOUNT_TIMINGS, SERVER_MODE, STATE_PROP};
 
 pub struct TeraEvaluator {
   tera: Tera,

@@ -20,6 +20,9 @@ use crate::ctx::RequestCtx;
 /// placement and read by the browser.
 pub const STATE_PROP: &str = "$s";
 
+/// When an island or a `Mount` mounts, as its `when` names it.
+pub const MOUNT_TIMINGS: [&str; 3] = ["load", "visible", "idle"];
+
 /// The island mode whose events round-trip to the server.
 pub const SERVER_MODE: &str = "server";
 

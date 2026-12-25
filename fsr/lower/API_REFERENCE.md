@@ -706,7 +706,7 @@ The hoist candidates of one component as the lowerer meets them. `Default`, `#[n
 * `pub const PAGE_LOCALE_MODULE: &str = "@snapfire/fsr/client/intl"`
 * `pub const COMPONENTS_MODULE: &str = "@snapfire/fsr/components"`: exports `Link`, `Picture`, `Mount`, `Embed` and `Place` in every framework.
 * `pub const COMPONENTS: [&str; 6]`: the components the build reads from `COMPONENTS_MODULE`: the five every framework has and `Island`, which a TSX template places.
-* `pub const MOUNT_TIMINGS: [&str; 3]`, re-exported at the crate root: when an island or a `Mount` mounts, as its `when` names it: `load`, `visible` and `idle`.
+* `pub const MOUNT_TIMINGS: [&str; 3]`, re-exported from `snapfire_fsr_runtime::islands` here and at the crate root: when an island or a `Mount` mounts, as its `when` names it: `load`, `visible` and `idle`.
 * `pub const TEMPLATE_MODULE: &str = "@snapfire/fsr/template"`: `createContext`, `use` and the template dialect's types.
 * `pub const CONFIG_MODULE: &str = "@snapfire/fsr/config"`: the deployment's `[public]` values as `config` and named exports.
 * `pub const READ_FROM_VENDOR: [&str; 1] = ["svelte/easing"]`: a framework's modules that are plain functions with one file for the server and the browser. The build reads each from the copy the application vendors.

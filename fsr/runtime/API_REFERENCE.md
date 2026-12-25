@@ -1226,6 +1226,7 @@ Handlers by module and name. `Default`.
 
 * `pub fn island_data(props: &ValueMap, state: &Value) -> ValueMap`: the props without `$s` and `$k`, plus `state` under `state`.
 * `islands::STATE_PROP = "$s"` and `islands::REGION_PROP = "$k"`
+* `islands::MOUNT_TIMINGS: [&str; 3]`: when an island or a `Mount` mounts, as its `when` names it: `load`, `visible` and `idle`.
 * `islands::SERVER_MODE = "server"`, `islands::BROWSER_MODE = "browser"` and `islands::MODES: [&str; 2]`: the values an island's `mode` takes. A placement that names `browser` keeps no mode.
 
 ## 16. Streaming

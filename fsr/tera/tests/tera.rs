@@ -171,6 +171,16 @@ fn a_timing_or_a_mode_wraps_the_placement_in_the_region_the_browser_reads() {
   assert_eq!(raw(&chunks[6]), "<sf-s data-sf-island data-sf-when=\"idle\">", "`browser` is the default, so it writes no mode");
 }
 
+/// DEFECTS 1.418.
+#[test]
+fn a_placement_takes_each_timing_the_runtime_lists() {
+  for timing in snapfire_fsr_runtime::islands::MOUNT_TIMINGS {
+    let ev = evaluator(&[("timed.tera", &format!(r#"{{{{ island(module="ui/Chart.tsx#default", props={{}}, when="{timing}") }}}}"#))]);
+    let chunks = one(&ev, "timed.tera").unwrap_or_else(|e| panic!("`{timing}` renders: {e:?}"));
+    assert_eq!(raw(&chunks[0]), format!("<sf-s data-sf-island data-sf-when=\"{timing}\">"));
+  }
+}
+
 #[test]
 fn a_map_keeps_its_key_order_across_a_placement() {
   // Sixteen keys in an order that is neither sorted nor reversed, with eight
