@@ -78,7 +78,11 @@ fn every_kind_names_a_file_and_an_export_to_be_read_from() {
 #[test]
 fn the_documents_carry_the_lists_the_tables_write() {
   let fsr = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-  let carried: [(&str, &str, String); 11] = [
+  let carried: [(&str, &str, String); 15] = [
+    ("docs/guide/103-testing-a-body.md", "expect-helpers", snapfire_fsr_core::testing::expect_helpers()),
+    ("docs/guide/103-testing-a-body.md", "negated-helpers", snapfire_fsr_core::testing::negated_helpers()),
+    ("lower/API_REFERENCE.md", "expect-helpers", snapfire_fsr_core::testing::expect_helpers()),
+    ("lower/API_REFERENCE.md", "negated-helpers", snapfire_fsr_core::testing::negated_helpers()),
     ("docs/guide/103-testing-a-body.md", "declarations", snapfire_fsr_core::testing::declarations("and")),
     ("docs/guide/103-testing-a-body.md", "modifiers", snapfire_fsr_core::testing::modifiers()),
     ("docs/guide/103-testing-a-body.md", "assert-methods", snapfire_fsr_core::testing::assert_methods()),
