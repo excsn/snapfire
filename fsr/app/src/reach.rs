@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 
+use snapfire_fsr_core::context::{ContextField, Ties};
 use snapfire_fsr_ir::ast::Consts;
 use snapfire_fsr_ir::{body_visit, Body, Expr, Extensions, Reach, Stmt};
 use snapfire_fsr_runtime::{RequestCtx, Static};
@@ -85,12 +86,32 @@ pub enum Read {
 }
 
 impl Read {
+  /// The context field this is a read of, whole or by key.
+  pub fn field(&self) -> Option<ContextField> {
+    Some(match self {
+      Read::Query(_) | Read::QueryAll => ContextField::Query,
+      Read::Param(_) | Read::ParamsAll => ContextField::Params,
+      Read::Path => ContextField::Path,
+      Read::Host => ContextField::Host,
+      Read::Address => ContextField::Address,
+      Read::Identity(_) => ContextField::Identity,
+      Read::Session(_) => ContextField::Session,
+      _ => return None,
+    })
+  }
+
   /// How much of the request this read alone ties a body to.
   pub fn class(&self) -> Static {
+    if let Some(field) = self.field() {
+      return match field.ties() {
+        Ties::Nothing | Ties::Route => Static::Fixed,
+        Ties::Visitor => Static::Anonymous,
+        Ties::Request | Ties::Call => Static::Dynamic,
+      };
+    }
     match self {
-      Read::Param(_) | Read::Path | Read::Document | Read::Native { .. } | Read::Extension(_) | Read::Cached(_) => Static::Fixed,
+      Read::Document | Read::Native { .. } | Read::Extension(_) | Read::Cached(_) => Static::Fixed,
       Read::Call(call) => if call.bearer { Static::Anonymous } else { Static::Fixed },
-      Read::Identity(_) => Static::Anonymous,
       _ => Static::Dynamic,
     }
   }

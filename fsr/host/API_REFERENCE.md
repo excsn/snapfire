@@ -1017,7 +1017,7 @@ The running host: the tables a request reads and the sessions, which outlive a r
 ### Host::prerender
 
 * `prerenderable(&self) -> Vec<String>`: the patterns one render serves for every request.
-  * Every source is lowered and reads nothing of the request (`snapfire_fsr_ir::body_reads_request`). No source is Rust.
+  * Every source is lowered and each of its reads classes as fixed (`Read::class` in `snapfire_fsr_app::reach`). No source is Rust.
   * No page or layout on the plan reads its `identity` or `csrf_token` prop (`Component::reads_prop`).
   * No parameter, unless the page loader's `paths` names the sets to render (`App::paths`).
 * `prerenderable_anonymous(&self) -> Vec<String>`: the patterns one anonymous render serves for every anonymous request.

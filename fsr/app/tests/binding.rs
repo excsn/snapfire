@@ -418,8 +418,6 @@ fn a_loader_calling_a_body_member_of_the_standard_library_never_prerenders() {
   let app = App::from_manifest(CLOCKED).unwrap().build().unwrap();
   assert_eq!(app.report.prerenderable, vec!["/label".to_owned()], "{}", app.report);
   assert!(app.report.prerenderable_anonymous.is_empty(), "{}", app.report);
-  let body = vec![snapfire_fsr_ir::Stmt::Return(snapfire_fsr_ir::Expr::Ext { module: "time".into(), name: "now".into(), args: vec![] })];
-  assert!(snapfire_fsr_ir::body_reads_request(&body), "the IR's own analysis agrees");
 }
 
 const BLOG: &str = r#"(plan 2)

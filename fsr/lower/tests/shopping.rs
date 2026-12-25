@@ -380,7 +380,6 @@ export async function load(ctx: Ctx) {
 "#;
   let body = lower_loader("routes/help/page.loader.ts", via_ctx).unwrap();
   assert_eq!(body, vec![Stmt::Return(Expr::object(vec![("locale", Expr::Locale)]))]);
-  assert!(!snapfire_fsr_ir::body_reads_request(&body), "the locale alone leaves a route prerenderable, once per locale");
 }
 
 #[test]
@@ -397,7 +396,6 @@ export async function load(ctx: Ctx) {
   let body = lower_loader("routes/help/page.loader.ts", &src.replace("export async function getStaticProps", "async function unused")).unwrap();
   assert!(matches!(&body[..], [Stmt::Return(Expr::Object(_))]), "{body:?}");
   assert!(format!("{body:?}").contains("Locales"), "{body:?}");
-  assert!(!snapfire_fsr_ir::body_reads_request(&body), "the configured locales leave a route prerenderable");
 
   let whole = r#"
 export async function load({ locale, locales }: Ctx) {
@@ -425,10 +423,6 @@ export async function load(ctx: Ctx) {
 "#;
   let body = lower_loader("routes/where/page.loader.ts", via_ctx).unwrap();
   assert_eq!(body, vec![Stmt::Return(Expr::object(vec![("origin", Expr::Host)]))]);
-  assert!(
-    snapfire_fsr_ir::body_reads_request(&body),
-    "two configured hosts are two answers, so the route is not prerenderable"
-  );
 }
 
 #[test]

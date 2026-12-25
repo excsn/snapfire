@@ -29,8 +29,23 @@ impl Access {
   }
 }
 
+/// What reading a field ties a body's answer to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ties {
+  /// Nothing: the field is the same on every request.
+  Nothing,
+  /// The route the request matched, which a prerendered page has one of.
+  Route,
+  /// The visitor, so one answer serves every request that carries no identity.
+  Visitor,
+  /// The request.
+  Request,
+  /// Whatever the method the body calls on it reads.
+  Call,
+}
+
 macro_rules! context_fields {
-  ($($variant:ident = $name:literal, $access:ident, set $set:literal, $ty:expr, $doc:literal;)*) => {
+  ($($variant:ident = $name:literal, $access:ident, ties $ties:ident, set $set:literal, $ty:expr, $doc:literal;)*) => {
     /// A field of the request context.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub enum ContextField {
@@ -62,6 +77,12 @@ macro_rules! context_fields {
         }
       }
 
+      pub fn ties(self) -> Ties {
+        match self {
+          $(ContextField::$variant => Ties::$ties,)*
+        }
+      }
+
       /// Whether a test's `ctx({ ... })` may set the field.
       pub fn mocked(self) -> bool {
         match self {
@@ -89,20 +110,20 @@ macro_rules! context_fields {
 const STRING: Ty = Ty::String;
 
 context_fields! {
-  Params = "params", KeyOrWhole, set true, Ty::Named("Routes[P]"), "";
-  Query = "query", KeyOrWhole, set true, Ty::Record(&STRING), "";
-  Path = "path", Whole, set true, Ty::String, "The path this request matched, query excluded, locale prefix included. Empty under an action, whose path is the action endpoint rather than the document's.";
-  Session = "session", Key, set true, Ty::Named("Session"), "";
-  Identity = "identity", WholeOrPath, set true, Ty::Union(&[Ty::Named("Identity"), Ty::Null]), "";
-  Locale = "locale", Whole, set true, Ty::String, "";
-  Locales = "locales", Whole, set true, Ty::Array(&STRING), "The locales the application serves, in the order `[locales]` declares them. The same on every request, so a body reading it still prerenders.";
-  Host = "host", Whole, set true, Ty::Union(&[Ty::String, Ty::Null]), "The host the request named, when `[server] hosts` lists it; null when it does not, null whenever that key is unset.";
-  Origin = "origin", Whole, set true, Ty::Union(&[Ty::String, Ty::Null]), "`document.origin` for this deployment, the scheme and host it is reached over; null when the configuration names none. The same on every request, so a body reading it still prerenders.";
-  Address = "address", Whole, set false, Ty::Union(&[Ty::Named("Address"), Ty::Null]), "The navigation's own request when this render is an intercept, null otherwise. A layout the document keeps loads under the document's request, so `params`, `query` and `path` are the document's there and this is the navigation's.";
-  Config = "config", Key, set true, Ty::Named("Config"), "`[public]` from the configuration, one field per key, typed from the value written there.";
-  Services = "services", Calls, set true, Ty::Named("Services"), "";
-  Native = "native", Calls, set false, Ty::Named("Natives"), "The application's own Rust, in this process. A method the build read as `fn` answers a value; an `async fn` answers a promise.";
-  Now = "now", Whole, set false, Ty::BigInt, "Milliseconds since the Unix epoch.";
+  Params = "params", KeyOrWhole, ties Route, set true, Ty::Named("Routes[P]"), "";
+  Query = "query", KeyOrWhole, ties Request, set true, Ty::Record(&STRING), "";
+  Path = "path", Whole, ties Route, set true, Ty::String, "The path this request matched, query excluded, locale prefix included. Empty under an action, whose path is the action endpoint rather than the document's.";
+  Session = "session", Key, ties Request, set true, Ty::Named("Session"), "";
+  Identity = "identity", WholeOrPath, ties Visitor, set true, Ty::Union(&[Ty::Named("Identity"), Ty::Null]), "";
+  Locale = "locale", Whole, ties Nothing, set true, Ty::String, "";
+  Locales = "locales", Whole, ties Nothing, set true, Ty::Array(&STRING), "The locales the application serves, in the order `[locales]` declares them. The same on every request, so a body reading it still prerenders.";
+  Host = "host", Whole, ties Request, set true, Ty::Union(&[Ty::String, Ty::Null]), "The host the request named, when `[server] hosts` lists it; null when it does not, null whenever that key is unset.";
+  Origin = "origin", Whole, ties Nothing, set true, Ty::Union(&[Ty::String, Ty::Null]), "`document.origin` for this deployment, the scheme and host it is reached over; null when the configuration names none. The same on every request, so a body reading it still prerenders.";
+  Address = "address", Whole, ties Request, set false, Ty::Union(&[Ty::Named("Address"), Ty::Null]), "The navigation's own request when this render is an intercept, null otherwise. A layout the document keeps loads under the document's request, so `params`, `query` and `path` are the document's there and this is the navigation's.";
+  Config = "config", Key, ties Nothing, set true, Ty::Named("Config"), "`[public]` from the configuration, one field per key, typed from the value written there.";
+  Services = "services", Calls, ties Call, set true, Ty::Named("Services"), "";
+  Native = "native", Calls, ties Route, set false, Ty::Named("Natives"), "The application's own Rust, in this process. A method the build read as `fn` answers a value; an `async fn` answers a promise.";
+  Now = "now", Whole, ties Request, set false, Ty::BigInt, "Milliseconds since the Unix epoch.";
 }
 
 /// The members of the `Ctx` interface, one line per field under its comment.

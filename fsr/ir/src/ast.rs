@@ -1269,48 +1269,6 @@ impl Expr {
     })
   }
 
-  /// True when the expression reads anything that differs between requests:
-  /// a parameter, the query, the session, the identity, the input or the clock.
-  /// The locale is not counted: a route reading only it renders once per
-  /// configured locale, which is what prerendering does with it. Neither is
-  /// the path, which a prerendered route has one of.
-  pub fn reads_request(&self) -> bool {
-    match self {
-      Expr::Markup(tmpl) => {
-        let mut reads = false;
-        tmpl.visit(&mut |e| reads |= e.reads_request());
-        reads
-      }
-      Expr::Folded(_) | Expr::Param(_) | Expr::Query(_) | Expr::ParamsAll | Expr::QueryAll | Expr::Session(_) | Expr::Store(_) | Expr::Context(_) | Expr::Identity(_) | Expr::Input | Expr::Now | Expr::Host | Expr::Address => true,
-      Expr::Locale | Expr::Locales | Expr::Path | Expr::Document | Expr::Origin | Expr::Config(_) | Expr::Handler(_) | Expr::HoistId(_) => false,
-      Expr::Call { args, .. } | Expr::NativeCall { args, .. } => args.iter().any(|(_, e)| e.reads_request()),
-      Expr::Next(_) | Expr::After(_) => true,
-      Expr::Var(_) | Expr::Const(_) | Expr::Lit(_) => false,
-      Expr::Object(entries) | Expr::Array(entries) => entries.iter().any(|entry| match entry {
-        Entry::Field(_, e) | Entry::Item(e) | Entry::Spread(e) => e.reads_request(),
-        Entry::Baked(_) => false,
-        Entry::Computed(k, v) => k.reads_request() || v.reads_request(),
-      }),
-      Expr::Field(e, _) | Expr::Not(e) | Expr::Entries(e) | Expr::Keys(e) | Expr::Values(e)
-      | Expr::Length(e) | Expr::Str(e) | Expr::Num(e) | Expr::BigInt(e) => e.reads_request(),
-      Expr::Index(a, b) | Expr::Arith(_, a, b) | Expr::Compare(_, a, b) | Expr::Logic(_, a, b)
-      | Expr::Coalesce(a, b) | Expr::Map(a, b) | Expr::Filter(a, b) | Expr::Find(a, b) | Expr::FindIndex(a, b)
-      | Expr::Some(a, b) | Expr::Every(a, b) | Expr::Sort(a, b) | Expr::FlatMap(a, b) => a.reads_request() || b.reads_request(),
-      Expr::Ternary(a, b, c) | Expr::Reduce(a, b, c) | Expr::ReplaceWith(a, b, c) => a.reads_request() || b.reads_request() || c.reads_request(),
-      Expr::Template(parts) => parts.iter().any(Expr::reads_request),
-      Expr::Ext { module, name, args } => crate::ext::reads_request(module, name) || args.iter().any(Expr::reads_request),
-      Expr::Builtin { args, .. } => args.iter().any(Expr::reads_request),
-      Expr::Apply { f, args } | Expr::Memo { f, args, .. } => f.reads_request() || args.iter().any(Expr::reads_request),
-      Expr::ApplyOf(f, args) => f.reads_request() || args.reads_request(),
-      Expr::Lambda { body, .. } => body.reads_request(),
-      Expr::Fix { f, .. } => f.reads_request(),
-      Expr::Block(body) => body_reads_request(body),
-      Expr::Hoist { expr, .. } => expr.reads_request(),
-      Expr::Cell(e) | Expr::ReadCell(e) | Expr::WriteStore(_, e) => e.reads_request(),
-      Expr::WriteCell(a, b) | Expr::ModuleCell { key: a, init: b } => a.reads_request() || b.reads_request(),
-    }
-  }
-
   pub fn has_call(&self) -> bool {
     match self {
       Expr::Markup(tmpl) => {
@@ -1444,37 +1402,6 @@ pub fn body_free_vars(body: &Body) -> Vec<String> {
   let mut out = Vec::new();
   walk(body, &mut Vec::new(), &mut out);
   out
-}
-
-/// True when any statement of the body reads the request or writes the
-/// session, so the body's result is not the same for every request.
-pub fn body_reads_request(body: &Body) -> bool {
-  body.iter().any(|stmt| match stmt {
-    Stmt::Let { expr, .. } | Stmt::Set { expr, .. } | Stmt::Return(expr) | Stmt::Expr(expr) => expr.reads_request(),
-    Stmt::Break | Stmt::Continue => false,
-    Stmt::If { cond, then, r#else } => cond.reads_request() || body_reads_request(then) || body_reads_request(r#else),
-    Stmt::ForOf { over, body, .. } => over.reads_request() || body_reads_request(body),
-    Stmt::While { cond, body, step } => cond.reads_request() || body_reads_request(body) || body_reads_request(step),
-    Stmt::Guard { cond, message, .. } => cond.reads_request() || message.reads_request(),
-    Stmt::Try { body, handler, finally, .. } => body_reads_request(body) || handler.as_ref().is_some_and(|handler| body_reads_request(handler)) || body_reads_request(finally),
-    Stmt::SessionSet { .. } | Stmt::SessionDelete { .. } | Stmt::SessionExtend { .. } | Stmt::Act { .. } => true,
-  })
-}
-
-/// True when a body reads anything of the request other than its input: a
-/// parameter, the query, the session, the identity or the clock. A `meta`
-/// body's input is its loader's data, which is not the request and the
-/// locale is left out for the reason `reads_request` gives.
-pub fn body_reads_ambient(body: &Body) -> bool {
-  let mut found = false;
-  for expr in body_exprs(body) {
-    expr.visit(&mut |e| {
-      if matches!(e, Expr::Param(_) | Expr::Query(_) | Expr::ParamsAll | Expr::QueryAll | Expr::Session(_) | Expr::Store(_) | Expr::Context(_) | Expr::Identity(_) | Expr::Now) {
-        found = true;
-      }
-    });
-  }
-  found
 }
 
 /// Every expression a body holds, in order, branches and loops included.

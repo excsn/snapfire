@@ -82,6 +82,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
 * [12. The Request Context](#12-the-request-context)
   * [`Access`](#access)
   * [`ContextField`](#contextfield)
+  * [`Ties`](#ties)
   * [`ctx_members`](#ctx_members)
   * [`field_names`, `mock_keys` and `test_imports`](#field_names-mock_keys-and-test_imports)
   * [`BodyKind`](#bodykind)
@@ -844,9 +845,16 @@ A field of the request context. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Ha
 * `pub fn name(self) -> &'static str`: the name a body reads the field by.
 * `pub fn from_name(name: &str) -> Option<ContextField>`
 * `pub fn access(self) -> Access`
+* `pub fn ties(self) -> Ties`: what reading the field ties a body's answer to.
 * `pub fn mocked(self) -> bool`: whether a test's `ctx({ ... })` may set the field.
 * `pub fn ty(self) -> Ty`: the field's type as the `Ctx` interface declares it.
 * `pub fn doc(self) -> &'static str`: the comment the `Ctx` interface carries above the field. Empty for a field that has none.
+
+### `Ties`
+
+What reading a field ties a body's answer to. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`.
+
+* `pub enum Ties { Nothing, Route, Visitor, Request, Call }`: `Nothing` is a field that is the same on every request. `Route` is the route the request matched, which a prerendered page has one of. `Visitor` is one answer for every request with no identity. `Call` is whatever the method the body calls reads.
 
 ### `ctx_members`
 

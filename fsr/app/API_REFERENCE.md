@@ -345,7 +345,8 @@ One thing a body reads. `Debug`, `Clone`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`
 * `Input`: a loader's input.
 * `Cached(String)`: a `cached` function the body calls, by id. What the function reads is read too.
 * `Display` names the read for a message: ``the session key `user` ``, `the clock`, ``the query key `q` ``, ``the cached function `<id>` ``.
-* `pub fn class(&self) -> Static`: how much of the request this read alone ties a body to. `Fixed` for a route parameter, the path, the document's path, a native call, an application extension, a `cached` function and a call through no bearer service. `Anonymous` for the identity and a call through a bearer service. `Dynamic` otherwise.
+* `pub fn field(&self) -> Option<ContextField>`: the context field this is a read of, whole or by key. `None` for any other read.
+* `pub fn class(&self) -> Static`: how much of the request this read alone ties a body to. `Fixed` for a route parameter, the path, the document's path, a native call, an application extension, a `cached` function and a call through no bearer service. `Anonymous` for the identity and a call through a bearer service. `Dynamic` otherwise. A read of a context field takes its class from `ContextField::ties`: `Fixed` for a field tied to nothing or to the route, `Anonymous` for one tied to the visitor and `Dynamic` for one tied to the request. Route parameters read whole class as one parameter does.
 
 ### `named`
 

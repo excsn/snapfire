@@ -27,8 +27,6 @@ The translated form of FSR's server TypeScript, its two text forms, the interpre
   * [`body_visit_mut`](#body_visit_mut)
   * [`body_free_vars`](#body_free_vars)
   * [`set_targets`](#set_targets)
-  * [`body_reads_request`](#body_reads_request)
-  * [`body_reads_ambient`](#body_reads_ambient)
   * [`body_params_read`](#body_params_read)
   * [`media_sources`](#media_sources)
   * [`read_by_host`](#read_by_host)
@@ -260,9 +258,6 @@ Queries:
 * `of_context(field: ContextField) -> Option<Expr>`: the read of a context field as a value. `None` for a field a body reads by key or by a call alone.
 * `of_context_key(field: ContextField, key: String) -> Option<Expr>`: the read of `key` under a context field. `None` for a field that has no read by key.
 * `context_field(&self) -> Option<ContextField>`: the context field the expression reads, as a value or by key. `None` for any other expression.
-* `reads_request(&self) -> bool`: true when the tree reads anything that differs between requests.
-* `reads_request` counts `Param`, `Query`, `ParamsAll`, `QueryAll`, `Session`, `Store`, `Context`, `Identity`, `Input`, `Now`, `Host`, `Address`, `Next`, `After` and an `Ext` whose standard reach is not `Render`.
-* `reads_request` does not count `Locale`, `Locales`, `Path`, `Document`, `Origin` or `Config`.
 
 ### Builtin
 
@@ -414,14 +409,6 @@ All in `snapfire_fsr_ir::ast`. Those marked as root re-exports are also at the c
 ### set_targets
 
 * `pub fn set_targets(body: &Body) -> Vec<String>`: the names a body's `Set` statements write, at any depth.
-
-### body_reads_request
-
-* `pub fn body_reads_request(body: &Body) -> bool`: true when any statement reads the request as `Expr::reads_request` counts it. Also true when any statement writes the session. Root re-export.
-
-### body_reads_ambient
-
-* `pub fn body_reads_ambient(body: &Body) -> bool`: true when a body reads anything of the request other than its input: a parameter, the query, the session, the identity or the clock. The locale is not counted. Root re-export.
 
 ### body_params_read
 
