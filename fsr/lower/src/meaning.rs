@@ -202,7 +202,7 @@ pub(crate) enum Construct {
   Placement(&'static str),
   /// The store's `key`, which names a store key by its string.
   StoreKey,
-  /// A store key the client exports, by the string it holds: `online` and `updateReady`.
+  /// A store key the client exports, by the string it holds: `online`, `updateReady` and `installable`.
   NamedKey(&'static str),
   /// The store's `derive`, which computes a key from its sources.
   Derive,
@@ -339,6 +339,14 @@ fn rows() -> &'static [(&'static str, &'static str, Construct)] {
   })
 }
 
+/// The string the store key `name` of `@snapfire/fsr/client` holds, which `useStore` reads it as. `None` for a name that is no store key of the client.
+pub fn named_key(name: &str) -> Option<&'static str> {
+  LIBRARY.iter().find_map(|(module, export, construct)| match construct {
+    Construct::NamedKey(key) if *module == CLIENT_ROOT && *export == name => Some(*key),
+    _ => None,
+  })
+}
+
 /// Every library export the build gives a meaning, by module and export name.
 pub(crate) const LIBRARY: &[(&str, &str, Construct)] = &[
   ("react", "createContext", Construct::CreateContext { react: true }),
@@ -383,6 +391,7 @@ pub(crate) const LIBRARY: &[(&str, &str, Construct)] = &[
   ("@snapfire/fsr/client", "key", Construct::StoreKey),
   ("@snapfire/fsr/client", "online", Construct::NamedKey("sf/online")),
   ("@snapfire/fsr/client", "updateReady", Construct::NamedKey("sf/update-ready")),
+  ("@snapfire/fsr/client", "installable", Construct::NamedKey("sf/installable")),
   ("@snapfire/fsr/client/store", "derive", Construct::Derive),
   ("@snapfire/fsr/client", "derive", Construct::Derive),
   ("@snapfire/fsr/client/store", "set", Construct::StoreCall("set")),

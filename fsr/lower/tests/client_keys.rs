@@ -36,3 +36,29 @@ fn use_store_of_the_clients_online_and_update_keys_lowers() {
   let out = html("keys", &[("src/Status.tsx", status), ("routes/page.tsx", page)]);
   assert!(out.as_ref().is_ok_and(|h| h.contains("online current")), "{out:?}");
 }
+
+/// DEFECTS 1.397.
+#[test]
+fn use_store_of_the_clients_installable_key_lowers() {
+  let install = "import { installable } from \"@snapfire/fsr/client\";\nimport { useStore } from \"@snapfire/fsr/client/react\";\n\nexport default function Install() {\n  const [offered] = useStore(installable, false);\n  return <p>{offered ? \"install\" : \"installed\"}</p>;\n}\n";
+  let page = "import Install from \"@src/Install\";\n\nexport default function Page() {\n  return <main><Install /></main>;\n}\n";
+  let out = html("installable", &[("src/Install.tsx", install), ("routes/page.tsx", page)]);
+  assert!(out.as_ref().is_ok_and(|h| h.contains("installed")), "{out:?}");
+}
+
+/// DEFECTS 1.397.
+#[test]
+fn every_store_key_the_client_exports_is_one_the_lowerer_reads() {
+  let pwa = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../client/src/pwa.ts")).unwrap();
+  let index = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../client/src/index.ts")).unwrap();
+  let mut keys = 0;
+  for line in pwa.lines() {
+    let Some(rest) = line.strip_prefix("export const ") else { continue };
+    let Some((name, held)) = rest.split_once(": StoreKey<") else { continue };
+    let string = held.split('"').nth(1).unwrap_or_else(|| panic!("{line}"));
+    assert!(index.contains(&format!(" {name},")) || index.contains(&format!("{{ {name},")) || index.contains(&format!(" {name} }}")), "`{name}` is not exported by client/src/index.ts");
+    assert_eq!(snapfire_fsr_lower::meaning::named_key(name), Some(string), "`{name}` holds `{string}` in client/src/pwa.ts");
+    keys += 1;
+  }
+  assert!(keys >= 3, "{keys} keys were read from client/src/pwa.ts");
+}

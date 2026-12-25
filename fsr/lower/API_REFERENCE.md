@@ -678,6 +678,7 @@ The hoist candidates of one component as the lowerer meets them. `Default`, `#[n
 
 ### Meaning Functions
 
+* `pub fn named_key(name: &str) -> Option<&'static str>`: the string the store key `name` of `@snapfire/fsr/client` holds, which `useStore` reads it as: `sf/online` for `online`, `sf/update-ready` for `updateReady` and `sf/installable` for `installable`. `None` for a name that is no store key of the client.
 * `pub fn side_modules(side: Side) -> Vec<(&'static str, Vec<&'static str>)>`: each standard module under `side` with its members, from `snapfire_fsr_ir::STANDARD` by reach.
 * `pub fn platform_spelling(module: &str, name: &str) -> Option<&'static str>`: how an application writes `module.name` when no side has a member of that name, such as `new Intl.NumberFormat(locale, options).format(n)` for `intl.number`. `None` for a member a side has and for a name the standard library does not know.
 * `pub fn module_types(module: &str) -> &'static [&'static str]`: the types a standard module exports beside its members.
