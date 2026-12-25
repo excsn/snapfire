@@ -85,7 +85,7 @@ impl Host {
   ) -> Option<Response<Body>> {
     let query = parse_query(raw_query);
     let header = |name: &str| req.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
-    let referer = header("referer").as_deref().and_then(referer_path);
+    let referer = referer_path(req.headers(), self.origin.as_deref());
     let asked = query.get("return_to").and_then(|p| same_origin_path(p));
     let method = query.get("method").cloned();
     let json = header("accept").is_some_and(|accept| accept.contains("application/json"));

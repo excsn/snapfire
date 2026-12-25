@@ -9550,6 +9550,29 @@ fn the_reference_lists_the_sections_the_host_reads() {
   assert!(stale.is_empty(), "these differ from `host_sections`; FSR_WRITE_REFERENCE=1 rewrites them:\n{}", stale.join("\n"));
 }
 
+/// DEFECTS 1.356.
+#[test]
+fn a_referer_names_a_page_of_this_origin_or_nothing() {
+  use snapfire_fsr_host::{calling_page, referer_path};
+  let asked = |pairs: &[(&str, &str)]| {
+    let mut headers = http::HeaderMap::new();
+    for (name, value) in pairs {
+      headers.insert(http::HeaderName::from_bytes(name.as_bytes()).unwrap(), http::HeaderValue::from_str(value).unwrap());
+    }
+    headers
+  };
+  let own = Some("/tool/3?tab=a".to_owned());
+  assert_eq!(referer_path(&asked(&[("host", "shop.example"), ("referer", "https://shop.example/tool/3?tab=a")]), None), own);
+  assert_eq!(referer_path(&asked(&[("host", "10.0.0.4:8080"), ("referer", "https://shop.example/tool/3?tab=a")]), Some("https://shop.example")), own, "behind a proxy the configured origin is the page's");
+  assert_eq!(referer_path(&asked(&[("referer", "/tool/3?tab=a")]), None), own);
+  assert_eq!(referer_path(&asked(&[("host", "shop.example"), ("referer", "https://evil.example/tool/3?tab=a")]), None), None, "a page of another origin");
+  assert_eq!(referer_path(&asked(&[("host", "shop.example"), ("referer", "https://shop.example//evil.example/x")]), None), None);
+  assert_eq!(referer_path(&asked(&[("host", "shop.example")]), None), None);
+  assert_eq!(calling_page(&asked(&[("host", "shop.example"), ("x-sf-from", "/fr/tool/3?tab=a"), ("referer", "https://shop.example/other")]), None), Some("/fr/tool/3".to_owned()), "the client's own word first, its query cut off");
+  assert_eq!(calling_page(&asked(&[("host", "shop.example"), ("referer", "https://shop.example/tool/3?tab=a#top")]), None), Some("/tool/3".to_owned()));
+  assert_eq!(calling_page(&asked(&[("host", "shop.example"), ("x-sf-from", "//evil.example/x"), ("referer", "https://shop.example/tool/3")]), None), None, "a page the client names wrongly is no page");
+}
+
 /// DEFECTS 1.347.
 #[test]
 fn a_section_the_host_reads_is_never_reported_as_the_applications_own() {

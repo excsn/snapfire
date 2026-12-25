@@ -112,7 +112,7 @@ const STRING: Ty = Ty::String;
 context_fields! {
   Params = "params", KeyOrWhole, ties Route, set true, Ty::Named("Routes[P]"), "";
   Query = "query", KeyOrWhole, ties Request, set true, Ty::Record(&STRING), "";
-  Path = "path", Whole, ties Route, set true, Ty::String, "The path this request matched, query excluded, locale prefix included. Empty under an action, whose path is the action endpoint rather than the document's.";
+  Path = "path", Whole, ties Route, set true, Ty::String, "The path this request matched, query excluded, locale prefix included. Under an action it is the path of the page that called it, which the browser names and nothing checks. It is empty when no page called it.";
   Session = "session", Key, ties Request, set true, Ty::Named("Session"), "";
   Identity = "identity", WholeOrPath, ties Visitor, set true, Ty::Union(&[Ty::Named("Identity"), Ty::Null]), "";
   Locale = "locale", Whole, ties Nothing, set true, Ty::String, "The request's locale as the configuration spells it, `fr_FR` or `fr`; `en` without a `[locales]` section.";

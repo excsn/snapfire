@@ -934,7 +934,7 @@ Everything a loader or action may know about the request. `Clone`, `Default`, `#
 
 * `pub params: Params`: the matched params.
 * `pub query: Params`: the decoded query string, one value per key, the last repeat winning. Keys starting with `__` are dropped.
-* `pub path: String`: the path the request matched, locale prefix included and query excluded. Empty under an action and under a context nothing resolved.
+* `pub path: String`: the path the request matched, locale prefix included and query excluded. Under an action it is the path of the page that called it, as the request's `x-sf-from` or `Referer` names it. Empty when no page called the action and under a context nothing resolved.
 * `pub document: Option<String>`: on an intercept, the path of the page the document is showing, the `x-sf-from` value with its locale prefix stripped. `None` otherwise.
 * `pub address: Option<Address>`: on an intercept, the navigation's own request. `None` otherwise.
 * `pub session: SessionCell`

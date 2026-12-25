@@ -987,7 +987,7 @@ fn is_form(headers: &[(String, String)]) -> bool {
 /// Where a form post lands again: the `Referer`'s path on this origin, else
 /// `/`, carrying the fragment the action's own query asked for.
 fn back_to(headers: &[(String, String)], query: &str) -> String {
-  let back = header_of(headers, "referer").and_then(snapfire_fsr_host::referer_path).unwrap_or_else(|| "/".to_owned());
+  let back = snapfire_fsr_host::referer_path(&header_map(headers), None).unwrap_or_else(|| "/".to_owned());
   match snapfire_fsr_host::fragment_of(query) {
     Some(slot) => snapfire_fsr_host::with_fragment(&back, slot.as_deref()),
     None => back,
@@ -1150,8 +1150,9 @@ impl FetchHooks {
           Ok(step) => step,
           Err((status, json)) => return json_response(status.as_u16(), json),
         };
+        let caller = snapfire_fsr_host::calling_page(&header_map(&headers), None).unwrap_or_default();
         for (id, input) in &step.acts {
-          if let Err(failed) = self.run_action(id, input.clone(), false).await {
+          if let Err(failed) = self.run_action(id, &caller, input.clone(), false).await {
             return failed.response();
           }
         }
@@ -1198,7 +1199,8 @@ impl FetchHooks {
         None => mock.input.clone().unwrap_or(Value::Null),
       }
     };
-    match self.run_action(&id, input, form).await {
+    let caller = snapfire_fsr_host::calling_page(&header_map, None).unwrap_or_default();
+    match self.run_action(&id, &caller, input, form).await {
       Ok((_, Some(to))) if form && !answers_json => match snapfire_fsr_host::fragment_of(&query) {
         Some(slot) => see_other(&snapfire_fsr_host::with_fragment(&to, slot.as_deref())),
         None => see_other(&to),
@@ -1223,7 +1225,8 @@ impl FetchHooks {
   /// A lowered action run under the current ctx: the input read against the
   /// action's declared type, as text when `form`, then the body, answering
   /// its value and the path it redirected to.
-  async fn run_action(&self, id: &str, mut input: Value, form: bool) -> Result<(Value, Option<String>), ActionFailed> {
+  /// Runs the action `id` as the host does for a post from the page at `caller`, which is the `path` it reads.
+  async fn run_action(&self, id: &str, caller: &str, mut input: Value, form: bool) -> Result<(Value, Option<String>), ActionFailed> {
     let Some((input_type, body_ir)) = self.actions.get(id).cloned() else {
       return Err(ActionFailed::new(501, "internal", format!("`{id}` is not a lowered action; a test can only call what the build lowered")));
     };
@@ -1244,7 +1247,9 @@ impl FetchHooks {
       None if form => snapfire_fsr_service::last_of_each_repeated(&mut input),
       None => {}
     }
-    let ran = self.interpreter.run(&body_ir, &mock.ctx, Some(input)).await;
+    let mut ctx = mock.ctx.clone();
+    ctx.path = caller.to_owned();
+    let ran = self.interpreter.run(&body_ir, &ctx, Some(input)).await;
     for work in mock.ctx.after.take() {
       work.await;
     }

@@ -328,6 +328,17 @@ pub(crate) fn origin_of(url: &str) -> Option<String> {
   (!scheme.is_empty() && !authority.is_empty()).then(|| format!("{}://{}", scheme.to_ascii_lowercase(), authority.to_ascii_lowercase()))
 }
 
+/// Whether `authority` is the one the request was sent to: its `Host`, or the configured origin's. A request with neither names nothing to compare with and is taken as sent there.
+pub(crate) fn sent_to(authority: &str, headers: &hyper::HeaderMap, configured: Option<&str>) -> bool {
+  let theirs = authority.to_ascii_lowercase();
+  let host = headers.get("host").and_then(|v| v.to_str().ok()).map(str::to_ascii_lowercase);
+  let own = configured.and_then(|url| url.split_once("://")).map(|(_, rest)| rest.split('/').next().unwrap_or(rest).to_ascii_lowercase());
+  match (&host, &own) {
+    (None, None) => true,
+    _ => host.as_deref() == Some(theirs.as_str()) || own.as_deref() == Some(theirs.as_str()),
+  }
+}
+
 /// Whether a request that acts on the visitor's session came from this site's own pages or from an origin in `trusted`. A browser says where a request came from: `Sec-Fetch-Site` on every request, `Origin` on a WebSocket handshake and on any cross-origin POST. It carries the visitor's cookie with either. `same-origin` and `none`, a typed URL or a bookmark, pass; another site, a sibling subdomain included, is refused. A browser that sends no `Sec-Fetch-Site` is judged by `Origin` against the request's host or `configured`. A client that sends neither is not a browser carrying someone else's cookie.
 pub(crate) fn from_this_site(headers: &hyper::HeaderMap, configured: Option<&str>, trusted: &[String]) -> bool {
   let origin = headers.get("origin").and_then(|v| v.to_str().ok());

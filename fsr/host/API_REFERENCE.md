@@ -961,7 +961,7 @@ The running host: the tables a request reads and the sessions, which outlive a r
 * `invalidate_tags<I, S>(&self, tags: I) where I: IntoIterator<Item = S>, S: AsRef<str>`: moves the named tags on in the services' one `Tags` registry, dropping every data cache answer, every load memo entry and every `cached` function answer under them.
 * `async fn refresh_sitemap(&self) -> Result<(), HostError>`: builds the sitemap again from what the host serves now and swaps it in. Requests meanwhile get the one held. A failed build keeps it and returns `HostError::Sitemap`. `Ok(())` without `[crawl] sitemap`.
 * `async fn call_action(&self, id: &str, session: SessionCell, input: Value) -> Result<Value, ActionError>`: `call_action_in` under the default locale.
-* `async fn call_action_in(&self, id: &str, session: SessionCell, locale: Locale, input: Value) -> Result<Value, ActionError>`: runs the action with `locale` as `ctx.locale`.
+* `async fn call_action_in(&self, id: &str, session: SessionCell, locale: Locale, input: Value) -> Result<Value, ActionError>`: runs the action with `locale` as `ctx.locale`. Its `ctx.path` is empty, since no page called it.
 * `async fn call_handler(&self, method: &str, path: &str, session: SessionCell, input: Value) -> Result<Value, ActionError>`: the handler matching `method` and `path`, run with `input` as the request body.
   * The locale prefix is stripped and resolved into `ctx.locale`. The query string becomes `ctx.query`.
   * `NotFound` when no handler matches.
@@ -1055,7 +1055,7 @@ The running host: the tables a request reads and the sessions, which outlive a r
 
 * `async fn handle(&self, req: Request<Bytes>) -> Response<Body>`: answers one request. The steps below run in order. The [framework routes](#framework-routes) that answer before statics, middleware and sessions come first.
 * Static roots, by prefix.
-* The locale: `Locales::resolve` over the path, the `Cookie` header and `Accept-Language`. The action route resolves over the path in the `x-sf-from` header instead. The stripped path stands in for the rest of the steps.
+* The locale: `Locales::resolve` over the path, the `Cookie` header and `Accept-Language`. The action route and the island route resolve over `calling_page` instead, the page the request says it came from. The stripped path stands in for the rest of the steps.
 * A locale-prefixed `/_sf/`, `/__fsr/` or (with a provider mounted) `/auth/` path is 404.
 * With a provider mounted, the identity routes. Each answers the `Step` `Auth` returns.
   * `GET /auth/login` calls `Auth::begin` with `Start::sign_in`. Its `return_to` is the query's when that is a path on this origin, else the `Referer`'s path, else `/`. Its `method` is the query's.
@@ -1208,7 +1208,8 @@ Every page or payload response also carries the following.
 * `pub fn preview_of(raw_query: &str) -> bool`: whether any pair's decoded key is `__prerendered`.
 * `pub fn payload_of(raw_query: &str) -> bool`: whether any pair's decoded key is `__payload`, whatever its value.
 * `pub fn with_fragment(location: &str, slot: Option<&str>) -> String`: `location` with `__fragment` asked for again.
-* `pub fn referer_path(referer: &str) -> Option<String>`: the path of a `Referer` on this origin. `None` for another origin.
+* `pub fn referer_path(headers: &HeaderMap, origin: Option<&str>) -> Option<String>`: the path and query of the request's `Referer` when it names a page of this origin. A `Referer` is of this origin when it is a bare path or its authority is the request's `Host` or the authority of `origin`, the configured one. `None` for another origin and for a request with no `Referer`.
+* `pub fn calling_page(headers: &HeaderMap, origin: Option<&str>) -> Option<String>`: the path of the page a write says it came from, its query cut off. It is `x-sf-from`, which the client sends on an action call and an island step, else the `Referer` a form post carries. An action reads it as `ctx.path` and runs in its locale. An island step does the same. `None` when the request names no page of this origin, which leaves `ctx.path` empty. The browser says it, so a body must not decide anything that matters by it.
 * `pub fn percent_decoded(segment: &str) -> String`: a path segment with each `%` and two hex digits decoded. `+` and any other `%` are kept. A segment that decodes to invalid UTF-8 is returned as given.
 * `pub async fn form_input(body: &[u8], boundary: Option<&str>, max_upload: usize) -> Result<(ValueMap, String), Unread>`: a form body's fields and its `_csrf` token, taken out of the fields. Multipart when `boundary` names one, urlencoded otherwise.
   * A multipart part with a filename is an upload map of `filename`, `content_type`, `size` and `bytes`. One past `max_upload` (0 is no cap) is 413.

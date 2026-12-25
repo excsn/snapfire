@@ -144,3 +144,61 @@ fn a_theme_that_answers_a_scheme_other_than_light_or_dark_fails_the_render() {
   assert!(!refused.contains("data-sf-scheme"), "{}", &refused[..refused.len().min(600)]);
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+const WHERE: &str = "import { action, fail } from \"@snapfire/fsr/host\";\n\nexport const where = action(async ({ path, locale }) => {\n  fail(\"invalid\", `called from [${path}] in ${locale}`);\n});\n";
+
+const LOT: &str = "import { action } from \"@snapfire/fsr/client\";\n\nconst where = action(\"$root.where\");\n\nexport function Lot() {\n  return <button onClick={() => void where(null)}>ask</button>;\n}\n";
+
+const LOT_PAGE: &str = "import { Island } from \"@snapfire/fsr/client/react\";\nimport { Lot } from \"@src/Lot\";\n\nexport default function Page({ seen }: { seen: string }) {\n  return <main><p id=\"loader\">loader {seen}</p><Island mode=\"server\"><Lot /></Island></main>;\n}\n";
+
+fn posted(host: &Host, request: http::Request<Bytes>) -> String {
+  tokio::runtime::Runtime::new().unwrap().block_on(async {
+    use http_body_util::BodyExt as _;
+    let response = host.handle(request).await;
+    let status = response.status();
+    format!("{status} {}", String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap())
+  })
+}
+
+/// DEFECTS 1.356.
+#[test]
+fn an_action_reads_the_path_of_the_page_that_called_it_however_it_is_called() {
+  let root = project("caller", &[("routes/probe/[id]/page.tsx", LOT_PAGE), ("routes/probe/[id]/page.loader.ts", LOADER), ("routes/actions.ts", WHERE), ("src/Lot.tsx", LOT)]);
+  let host = boot(&root);
+  let action = || http::Request::post("/_sf/action/$root.where").header("host", "shop.example");
+  let called = posted(&host, action().header("content-type", "application/json").header("x-sf-from", "/probe/3?tab=sold").body(Bytes::from("null")).unwrap());
+  assert!(called.contains("called from [/probe/3] in en"), "a client call: {called}");
+  let form = || action().header("content-type", "application/x-www-form-urlencoded").header("accept", "application/json");
+  let submitted = posted(&host, form().header("referer", "http://shop.example/probe/3?tab=sold").body(Bytes::new()).unwrap());
+  assert!(submitted.contains("called from [/probe/3] in en"), "a form post: {submitted}");
+  let stepped = posted(&host, http::Request::post("/_sf/island/src/Lot.tsx%23Lot").header("host", "shop.example").header("content-type", "application/json").header("x-sf-from", "/probe/3").body(Bytes::from(r#"{"props":{},"state":{},"handler":0,"event":null}"#)).unwrap());
+  assert!(stepped.contains("called from [/probe/3] in en"), "an island step: {stepped}");
+  let direct = tokio::runtime::Runtime::new().unwrap().block_on(host.call_action("$root.where", Default::default(), snapfire_fsr_core::Value::Null)).err().map(|e| e.message).unwrap_or_default();
+  assert!(direct.contains("called from [] in en"), "a call from Rust: {direct}");
+  for (what, request) in [
+    ("a path on another host", action().header("content-type", "application/json").header("x-sf-from", "//evil.example/x").body(Bytes::from("null")).unwrap()),
+    ("a page of another site", form().header("referer", "http://evil.example/steal").body(Bytes::new()).unwrap()),
+    ("no page named", action().header("content-type", "application/json").body(Bytes::from("null")).unwrap()),
+  ] {
+    let answered = posted(&host, request);
+    assert!(answered.contains("called from [] in en"), "{what}: {answered}");
+  }
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// DEFECTS 1.356.
+#[test]
+fn an_action_runs_in_the_locale_of_the_page_that_called_it_however_it_is_called() {
+  let root = project("caller-locale", &[("routes/probe/[id]/page.tsx", LOT_PAGE), ("routes/probe/[id]/page.loader.ts", LOADER), ("routes/actions.ts", WHERE), ("src/Lot.tsx", LOT)]);
+  let config = root.join("config/fsr.common.toml");
+  std::fs::write(&config, format!("{}\n[locales]\nsupported = [\"en\", \"fr\"]\n", std::fs::read_to_string(&config).unwrap())).unwrap();
+  let host = boot(&root);
+  let action = || http::Request::post("/_sf/action/$root.where").header("host", "shop.example");
+  let called = posted(&host, action().header("content-type", "application/json").header("x-sf-from", "/fr/probe/3").body(Bytes::from("null")).unwrap());
+  assert!(called.contains("called from [/fr/probe/3] in fr"), "a client call: {called}");
+  let submitted = posted(&host, action().header("content-type", "application/x-www-form-urlencoded").header("accept", "application/json").header("referer", "http://shop.example/fr/probe/3").body(Bytes::new()).unwrap());
+  assert!(submitted.contains("called from [/fr/probe/3] in fr"), "a form post: {submitted}");
+  let stepped = posted(&host, http::Request::post("/_sf/island/src/Lot.tsx%23Lot").header("host", "shop.example").header("content-type", "application/json").header("x-sf-from", "/fr/probe/3").body(Bytes::from(r#"{"props":{},"state":{},"handler":0,"event":null}"#)).unwrap());
+  assert!(stepped.contains("called from [/fr/probe/3] in fr"), "an island step: {stepped}");
+  std::fs::remove_dir_all(&root).unwrap();
+}

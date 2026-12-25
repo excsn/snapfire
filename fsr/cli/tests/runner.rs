@@ -199,6 +199,20 @@ fn a_spec_fetch_of_an_action_decodes_only_a_percent_and_two_hex_digits() {
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+/// DEFECTS 1.356.
+#[test]
+fn an_action_reads_the_page_it_was_called_from_in_a_body_test_and_in_a_spec() {
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("routes/actions.ts", "import { action, fail } from \"@snapfire/fsr/host\";\n\nexport const where = action(async ({ path, locale }) => {\n  fail(\"invalid\", `called from [${path}] in ${locale}`);\n});\n"),
+    ("tests/where.test.ts", "import { where } from \"@routes/actions\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"the path is the one the context names\", async () => {\n  await expect(where(ctx({ path: \"/probe/3\" }))).rejects.toThrow(\"called from [/probe/3] in en\");\n  await expect(where(ctx({}))).rejects.toThrow(\"called from [] in en\");\n});\n"),
+    ("tests/where.spec.ts", "import { ctx, expect, load, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"the path is the page the post names\", async () => {\n  await load(\"/\", { ctx: ctx({}) });\n  const called = await fetch(\"/_sf/action/$root.where\", { method: \"POST\", headers: { \"content-type\": \"application/json\", \"x-sf-from\": \"/probe/3?tab=sold\" }, body: \"null\" });\n  expect(await called.text()).toContain(\"called from [/probe/3] in en\");\n  const posted = await fetch(\"/_sf/action/$root.where\", { method: \"POST\", headers: { \"content-type\": \"application/x-www-form-urlencoded\", accept: \"application/json\", referer: \"/probe/4?x=1\" }, body: \"_csrf=t\" });\n  expect(await posted.text()).toContain(\"called from [/probe/4] in en\");\n  const bare = await fetch(\"/_sf/action/$root.where\", { method: \"POST\", headers: { \"content-type\": \"application/json\", \"x-sf-from\": \"//evil.example/x\" }, body: \"null\" });\n  expect(await bare.text()).toContain(\"called from [] in en\");\n});\n"),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (2, 0), "{summary}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 /// DEFECTS 1.389.
 #[test]
 fn a_body_test_and_a_spec_are_looked_for_in_the_same_folders() {

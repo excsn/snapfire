@@ -109,7 +109,7 @@ pub use config::{
   SitesSection,
 };
 pub use actions::{IslandBody, IslandStep, Unread, form_input, island_body, island_step, multipart_boundary, typed_back, wants_json};
-pub use auth::referer_path;
+pub use auth::{calling_page, referer_path};
 pub use builder::HostBuilder;
 pub use snapfire_fsr::BindError;
 pub use edge::{middleware_request, percent_decoded};

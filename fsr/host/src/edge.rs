@@ -745,11 +745,10 @@ impl Host {
       return self.live_events(topics);
     }
 
-    let is_action = req.method() == Method::POST && path.starts_with("/_sf/action/");
-    let visit = if is_action {
-      let from = header("x-sf-from")
-        .map(|f| f.split('?').next().unwrap_or(&f).to_owned())
-        .unwrap_or_else(|| "/".to_owned());
+    // An action call and an island step run for the page that sent them, so its locale is theirs.
+    let for_a_page = req.method() == Method::POST && (path.starts_with("/_sf/action/") || path.starts_with("/_sf/island/"));
+    let visit = if for_a_page {
+      let from = crate::auth::calling_page(req.headers(), self.origin.as_deref()).unwrap_or_else(|| "/".to_owned());
       let resolved = t.locales.resolve(&from, cookie.as_deref(), accept_language.as_deref());
       Resolution {
         locale: resolved.locale,
@@ -911,7 +910,8 @@ impl Host {
             let mut failed = None;
             for (id, input) in &step.acts {
               let incoming = self.incoming(opened, self.matched_host(req.headers()));
-              if let Err(e) = self.dispatch_action(t, id, incoming, &visit.path, visit.locale.clone(), input.clone()).await {
+              let caller = crate::auth::calling_page(req.headers(), self.origin.as_deref()).unwrap_or_default();
+              if let Err(e) = self.dispatch_action(t, id, incoming, &caller, visit.locale.clone(), input.clone()).await {
                 failed = Some(e);
                 break;
               }
@@ -965,8 +965,9 @@ impl Host {
             Err((status, answer)) => return json_response(status, &answer),
           }
         };
+        let caller = crate::auth::calling_page(req.headers(), self.origin.as_deref()).unwrap_or_default();
         let mut response = match self
-          .dispatch_action_to(t, id, self.incoming(opened, self.matched_host(req.headers())), &visit.path, visit.locale.clone(), input)
+          .dispatch_action_to(t, id, self.incoming(opened, self.matched_host(req.headers())), &caller, visit.locale.clone(), input)
           .await
         {
           Ok((_, Some(to))) if is_form && !wants_json(req.headers()) => match fragment_of(raw_query) {
@@ -975,12 +976,7 @@ impl Host {
           },
           Ok((value, to)) if is_form && wants_json(req.headers()) => redirecting(json_response(StatusCode::OK, &snapfire_fsr_payload::value_to_json(&value)), to),
           Ok(_) if is_form => {
-            let back = req
-              .headers()
-              .get(header::REFERER)
-              .and_then(|v| v.to_str().ok())
-              .and_then(referer_path)
-              .unwrap_or_else(|| "/".to_owned());
+            let back = referer_path(req.headers(), self.origin.as_deref()).unwrap_or_else(|| "/".to_owned());
             match fragment_of(raw_query) {
               Some(slot) => see_other(&with_fragment(&back, slot.as_deref())),
               None => see_other(&back),
@@ -996,12 +992,7 @@ impl Host {
             failure.insert("message".to_owned(), Value::str(e.message.clone()));
             failure.insert("fields".to_owned(), Value::Map(posted));
             opened.cell.insert(snapfire_fsr_runtime::FAILURE_KEY, Value::Map(failure.into()));
-            let back = req
-              .headers()
-              .get(header::REFERER)
-              .and_then(|v| v.to_str().ok())
-              .and_then(referer_path)
-              .unwrap_or_else(|| "/".to_owned());
+            let back = referer_path(req.headers(), self.origin.as_deref()).unwrap_or_else(|| "/".to_owned());
             match fragment_of(raw_query) {
               Some(slot) => see_other(&with_fragment(&back, slot.as_deref())),
               None => see_other(&back),

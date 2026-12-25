@@ -268,7 +268,7 @@ export async function load({ query, path }: Ctx) {
 }
 ```
 
-Reading it leaves a route prerenderable, the way reading the locale does, since a prerendered route has one path. An action reads the empty string: an action's own path is the endpoint it was posted to, not the document that called it, so a body that needs the document's path takes it as input.
+Reading it leaves a route prerenderable, the way reading the locale does, since a prerendered route has one path. An action reads the path of the page that called it, with its locale prefix and without its query. The client sends that path with every action call and island step and a plain form post carries it as its `Referer`. The browser says it and nothing checks it, so an action must not decide what a visitor may do by it. It is the empty string when no page called the action: a call from Rust, a client that names no page or a `Referer` from another origin.
 
 ## Filling a Layout's Slots
 
