@@ -676,6 +676,13 @@ function bind(container: () => ParentNode): BoundQueries {
   return out as unknown as BoundQueries;
 }
 
+/** Whether two sets of names are the same set. */
+type SameNames<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+
+/** Does not type-check unless `BoundQueries` declares each of the six queries for each kind `bind` makes them for and nothing else. */
+const boundQueriesAreEveryQueryOfEveryKind: SameNames<keyof BoundQueries, `${"queryAllBy" | "queryBy" | "getAllBy" | "getBy" | "findAllBy" | "findBy"}${Kind}`> = true;
+void boundQueriesAreEveryQueryOfEveryKind;
+
 /** Markup for a failure message or a log: `node`'s outer HTML, the document's body by default, cut at `maxLength`. */
 export function prettyDOM(node?: Element | Document | null, maxLength = 7000): string {
   const target = node ?? document.body;

@@ -24,7 +24,7 @@ type Target = Element | Document | Window;
 export type EventInit = Record<string, unknown> & { target?: Record<string, unknown> };
 
 /** Each event `fireEvent` names: the DOM type, its constructor, whether it bubbles and whether it can be cancelled. */
-const TABLE: Record<string, [string, string, boolean, boolean]> = {
+const TABLE = {
   click: ["click", "MouseEvent", true, true],
   dblClick: ["dblclick", "MouseEvent", true, true],
   mouseDown: ["mousedown", "MouseEvent", true, true],
@@ -77,7 +77,7 @@ const TABLE: Record<string, [string, string, boolean, boolean]> = {
   animationStart: ["animationstart", "AnimationEvent", true, false],
   animationEnd: ["animationend", "AnimationEvent", true, false],
   transitionEnd: ["transitionend", "TransitionEvent", true, true],
-};
+} as const satisfies Record<string, readonly [string, string, boolean, boolean]>;
 
 /** The constructors linkedom lacks stand in for the nearest it has. */
 const FALLBACK: Record<string, string> = { PointerEvent: "MouseEvent", WheelEvent: "MouseEvent", DragEvent: "MouseEvent", TouchEvent: "UIEvent", ClipboardEvent: "Event", AnimationEvent: "Event", TransitionEvent: "Event" };
@@ -109,7 +109,7 @@ function applyTarget(el: Element, target: Record<string, unknown>): void {
 
 /** An event of the kind `name` names, ready to dispatch on `node`. */
 export function createEvent(name: string, node: Target, init: EventInit = {}): Event {
-  const spec = TABLE[name];
+  const spec = (TABLE as Record<string, readonly [string, string, boolean, boolean] | undefined>)[name];
   if (!spec) throw new Error(`createEvent: no event named ${JSON.stringify(name)}`);
   const { target, ...rest } = init;
   if (target && isElement(node)) applyTarget(node, target);
@@ -282,8 +282,8 @@ export const fireEvent: FireEvent = Object.assign(
     await settle();
     return ok;
   },
-  Object.fromEntries(Object.keys(TABLE).map((name) => [name, method(name)])),
-) as FireEvent;
+  Object.fromEntries(Object.keys(TABLE).map((name) => [name, method(name)])) as { [name in keyof typeof TABLE]: Fire },
+);
 
 // ---- userEvent ----
 

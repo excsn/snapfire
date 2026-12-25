@@ -471,7 +471,7 @@ const unsupported = (name: string): MatcherFunction =>
     throw new AssertionError(`${name}: fsr test keeps no snapshot files; assert on the value itself`);
   };
 
-const matchers: Record<string, MatcherFunction> = {
+const builtin = {
   toBe(received, expected) {
     const pass = Object.is(received, expected) || sameInteger(received, expected);
     return result(pass, show(expected), received, !pass && equals(received, expected) ? "The values are equal but not the same; toEqual compares by value." : "");
@@ -754,9 +754,9 @@ const matchers: Record<string, MatcherFunction> = {
   toMatchInlineSnapshot: unsupported("toMatchInlineSnapshot"),
   toThrowErrorMatchingSnapshot: unsupported("toThrowErrorMatchingSnapshot"),
   toThrowErrorMatchingInlineSnapshot: unsupported("toThrowErrorMatchingInlineSnapshot"),
-};
+} satisfies Record<string, MatcherFunction>;
 
-const aliases: Record<string, string> = {
+const aliases = {
   toThrowError: "toThrow",
   toBeCalled: "toHaveBeenCalled",
   toBeCalledTimes: "toHaveBeenCalledTimes",
@@ -768,7 +768,16 @@ const aliases: Record<string, string> = {
   toReturnWith: "toHaveReturnedWith",
   lastReturnedWith: "toHaveLastReturnedWith",
   nthReturnedWith: "toHaveNthReturnedWith",
-};
+} satisfies Record<string, keyof typeof builtin>;
+
+/** Whether two sets of names are the same set. */
+type SameNames<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+
+/** Does not type-check unless every matcher `Matchers` declares is in the table or an alias of one there, and every one of those is declared. */
+const declaredMatchersAreTheTable: SameNames<keyof Matchers, keyof typeof builtin | keyof typeof aliases> = true;
+void declaredMatchersAreTheTable;
+
+const matchers: Record<string, MatcherFunction> = { ...builtin };
 for (const [alias, name] of Object.entries(aliases)) matchers[alias] = matchers[name];
 
 // ---- assertion counting ----

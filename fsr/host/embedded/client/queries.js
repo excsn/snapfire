@@ -598,6 +598,8 @@ function bind(container) {
     }
     return out;
 }
+const boundQueriesAreEveryQueryOfEveryKind = true;
+void boundQueriesAreEveryQueryOfEveryKind;
 export function prettyDOM(node, maxLength = 7000) {
     const target = node ?? document.body;
     const html = target.nodeType === 9 ? target.documentElement?.outerHTML ?? "" : target.outerHTML;

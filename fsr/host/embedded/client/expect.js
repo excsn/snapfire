@@ -402,7 +402,7 @@ function returns(mock) {
 const unsupported = (name)=>function() {
         throw new AssertionError(`${name}: fsr test keeps no snapshot files; assert on the value itself`);
     };
-const matchers = {
+const builtin = {
     toBe (received, expected) {
         const pass = Object.is(received, expected) || sameInteger(received, expected);
         return result(pass, show(expected), received, !pass && equals(received, expected) ? "The values are equal but not the same; toEqual compares by value." : "");
@@ -708,6 +708,11 @@ const aliases = {
     toReturnWith: "toHaveReturnedWith",
     lastReturnedWith: "toHaveLastReturnedWith",
     nthReturnedWith: "toHaveNthReturnedWith"
+};
+const declaredMatchersAreTheTable = true;
+void declaredMatchersAreTheTable;
+const matchers = {
+    ...builtin
 };
 for (const [alias, name] of Object.entries(aliases))matchers[alias] = matchers[name];
 let counted = 0;
