@@ -891,6 +891,19 @@ fn a_react_island_placed_with_mode_browser_mounts_as_one_with_no_mode() {
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+/// REQUESTS 11.135.
+#[test]
+fn an_island_reads_the_release_environment_in_the_browser() {
+  let page = "import { Env } from \"@src/Env\";\n\nexport default function Page() {\n  return <main><Env /></main>;\n}\n";
+  let env = "import { useState } from \"react\";\nimport { releaseEnv } from \"@snapfire/fsr/config\";\n\nexport function Env() {\n  const [n, setN] = useState(0);\n  return <button onClick={() => setN(n + 1)}>{`${releaseEnv} ${n}`}</button>;\n}\n";
+  let spec = "import { expect, fireEvent, load, screen, test } from \"@snapfire/fsr/client/testing\";\n\ntest(\"the island shows the release environment after it re-renders in the browser\", async () => {\n  await load(\"/\");\n  await fireEvent.click(screen.getByText(\"development 0\"));\n  expect(screen.getByText(\"development 1\")).toBeTruthy();\n});\n";
+  let dir = react_app(&[("routes/page.tsx", page), ("src/Env.tsx", env), ("tests/env.spec.tsx", spec)]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  let report = summary.to_string();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{report}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 /// DEFECTS 1.419.
 #[test]
 fn a_spec_loads_an_island_that_imports_the_config_module() {

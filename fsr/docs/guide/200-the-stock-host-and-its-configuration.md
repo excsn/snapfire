@@ -214,7 +214,18 @@ import { environment } from "@snapfire/fsr/config";
 export const appId = { staging: "372225166219819", production: "190191627665278" }[environment];
 ```
 
-A component, a helper or a module-level constant reads it the way a loader reads `ctx.config`, on the server and in an island alike: the host writes the values into each document as a JSON script the browser's module reads. They are the same on every request, so a route that reads them still prerenders.
+A component, a helper or a module-level constant reads it the way a loader reads `ctx.config`, on the server and in an island alike: the host writes the values as a JSON script the browser's module reads, into each document of an application that has a `[public]` key of its own or whose bundle imports the config module. They are the same on every request, so a route that reads them still prerenders.
+
+The host fills one value itself. `releaseEnv` is the release environment the host was started under, the `RELEASE_ENV` that also chooses the overlays, `development` when it is unset. A body reads it as `ctx.config.releaseEnv` and any other module imports it:
+
+```ts
+// src/analytics.ts
+import { releaseEnv } from "@snapfire/fsr/config";
+
+export const reporting = releaseEnv === "production";
+```
+
+It is the string as the deployment names it, so a deployment started with `RELEASE_ENV=staging` reads `staging`. A `[public]` key named `releaseEnv` is refused when the configuration loads, since `RELEASE_ENV` sets it.
 
 The values are public in the plain sense: a loader returns them, a page renders them, a store seeds the browser with them, every document carries them. A secret does not go in `[public]`. Put it in a `[clients]` credential or somewhere the application's own Rust reads. The boot report lists every key with its value on a `public` row. `fsr doctor` reports a body reading a key the section does not declare.
 

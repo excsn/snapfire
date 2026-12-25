@@ -125,6 +125,7 @@ Module `config`. Every table refuses a key it does not declare.
 The three environment values that choose the overlay files.
 
 * `pub struct config::Deployment { pub release_env: String, pub app_env: String, pub region: Option<String> }`, `#[non_exhaustive]`.
+* `Deployment::PUBLIC_KEY: &str = "releaseEnv"`: the name a body and the config module read the release environment by. Every loaded `Config` holds it in `public`, from `Deployment::from_env()` and then from the loader's own deployment. A `[public]` key of that name is refused.
 * `Deployment::from_env() -> Deployment`: `RELEASE_ENV` (default `development`), `APP_ENV` (default `local`) and `APP_REGION` (none). An empty value counts as unset.
 * `Default`: the same defaults without reading the environment.
 * `release_env(self, release_env: String) -> Self`, `app_env(self, app_env: String) -> Self`, `region(self, region: Option<String>) -> Self`: setters for each field.
@@ -375,6 +376,7 @@ Text the document carries: a literal or a message key with the literal it falls 
 The bundle's own facts, read from `dist/.snapfire-build.json`.
 
 * `pub struct config::Bundle { pub route: String, pub graph: BTreeMap<String, Vec<String>>, pub externals: Vec<String>, pub minified: Option<String>, pub outputs: BTreeSet<String>, pub styles: Vec<String>, pub dir: PathBuf, .. }`. `None` on `Config` when no facts file was read.
+* `Bundle::imports(&self, output: &str) -> bool`: whether a module of the bundle imports `output`, a file in the bundle's own terms.
 * `route`: the URL prefix the bundle is served under, with no trailing slash.
 * `graph`: each entry's transitive static imports, as paths in the output directory.
 * `externals`: the bare specifiers the bundle imports.
@@ -869,6 +871,7 @@ A built application as the host reads it.
 * `keyring(self, ring: Arc<Keyring>) -> Self`: the ring the stock codec and a `derived` scheme sign with, in place of one built from `key` and `previous_keys`. A reload leaves it alone and installs the same ring again.
 * `http2(self, on: bool) -> Self`: overrides `server.http2`.
 * `every_locale(self) -> Self`: the host formats from every locale's data, built in by `intl_compiled`, and leaves `generated/locale.data` unread.
+* `public_in_document(self) -> Self`: every document carries `[public]` for the browser's config module, whatever the bundle's facts say. For a program whose browser modules the host holds no facts for, as a test runner is.
 * `earlier(self, dirs: impl IntoIterator<Item = PathBuf>) -> Self`: earlier versions of this artifact on disk, each a directory holding its configuration. A file with a hashed name that a static root lacks is served from the same route in theirs. A name with no hash is never served from them. A reload starts from none.
 * `topics<F>(self, rule: F) -> Self where F: Fn(&str, &SessionCell, Option<&Identity>) -> bool + Send + Sync + 'static`: who may follow which topic on `/_sf/live` and `/_sf/socket`.
   * Asked once per topic when a stream opens, with the session the request's cookie names.
@@ -1281,6 +1284,7 @@ A site's artifact as a host mounts it.
 * `resolve(&self, path: &str, cookie: Option<&str>, accept_language: Option<&str>) -> Resolution`: the sources in `order`, the first that answers. The default when none does.
 * `pub const locale::DATA_FILE: &str = "generated/locale.data"`: where a build writes the locale data and the host reads it, relative to the application.
 * `pub const config::COLLECTIONS_FILE: &str = "generated/collections.json"`: where a site's build writes its collections as data and a mount reads them, relative to the application. The file is an object of collection names, each a list of entries in the payload's JSON.
+* `pub const config::CONFIG_MODULE_FILE: &str = "generated/config"`: the module `@snapfire/fsr/config` names, without its extension. A document carries `[public]` when the application wrote a key of its own, when a module of the bundle imports this file or when `dev` is on with a bundle.
 * `pub fn locale::cut(section: Option<&LocalesSection>, plan: &str) -> snapfire_fsr_ir::intl_data::Cut`: what an application's locale data is cut for. The locales are `supported` then `formats` as BCP 47 tags, `en` alone without a section. The word dictionaries are in when `plan` splits words or `dictionaries` is set.
 * `pub fn locale::install_data(config: &Config, plan: &str, lowers: bool) -> Result<(), String>`: installs the data at `DATA_FILE` as what the program formats from. `Host::build` calls it.
   * A site's build writes no locale data. A site run alone formats from the `generated/locale.data` beside the `shell.json` its `[site] shell` names, as the shell cut it, the data it formats from when mounted.

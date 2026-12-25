@@ -1336,7 +1336,10 @@ pub fn tsconfig_build(app: &Path, files: &[String], generated: &[String], jsx: &
 }
 
 /// The generated modules every browser bundle compiles.
-pub(crate) const BROWSER_GENERATED: [&str; 3] = ["generated/islands.ts", "generated/client.ts", "generated/config.ts"];
+pub(crate) const BROWSER_GENERATED: [&str; 3] = ["generated/islands.ts", "generated/client.ts", CONFIG_FILE];
+
+/// The config module as the build writes it.
+pub(crate) const CONFIG_FILE: &str = "generated/config.ts";
 
 /// The modules the browser loads that are on disk, sorted so a build writes the same list whatever order its roots were reached in, then [`BROWSER_GENERATED`]. `generated` are the ones the bundle overlay alone holds.
 fn browser_modules(files: &[String], generated: &[String]) -> Vec<String> {
@@ -1824,6 +1827,14 @@ pub mod range {
 
 #[cfg(test)]
 mod tests {
+  /// REQUESTS 11.135.
+  #[test]
+  fn the_config_module_is_one_file_to_the_build_the_typecheck_and_the_host() {
+    let stem = snapfire_fsr_host::config::CONFIG_MODULE_FILE;
+    assert_eq!(super::CONFIG_FILE, format!("{stem}.ts"));
+    assert_eq!(super::CONFIG_MODULE.1, format!("./{stem}"));
+  }
+
   #[test]
   fn a_package_with_its_own_declarations_brings_the_dependencies_they_import() {
     let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-types-imports-{}", std::process::id()));

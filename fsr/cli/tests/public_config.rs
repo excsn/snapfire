@@ -67,3 +67,41 @@ fn an_app_with_public_values_typechecks() {
   assert_eq!(checked.errors(), 0, "{errors:#?}");
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+const ENV_PAGE: &str = "import { releaseEnv } from \"@snapfire/fsr/config\";\n\nexport default function Page() {\n  return <main><p>{releaseEnv === \"production\" ? \"live\" : releaseEnv}</p></main>;\n}\n";
+
+/// REQUESTS 11.135. Needs `snapfiretc` on PATH, as `fsr build` does.
+#[test]
+fn a_module_reads_the_release_environment_the_host_was_started_under() {
+  use snapfire_fsr_host::config::{Deployment, Loader};
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-public-config-{}-env", std::process::id()));
+  let _ = std::fs::remove_dir_all(&root);
+  create(&root, NewOptions::default().fetch(false)).unwrap();
+  std::fs::write(root.join("app/routes/page.tsx"), ENV_PAGE).unwrap();
+  for env in ["staging", "production"] {
+    std::fs::write(root.join(format!("config/fsr.{env}.toml")), "[session]\nkey = \"public-config-test-key-0123456789abcdef\"\n").unwrap();
+  }
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  write(&app, &built).unwrap();
+  let module = std::fs::read_to_string(app.join("generated/config.ts")).unwrap();
+  assert!(module.contains("export const releaseEnv = config.releaseEnv;"), "{module}");
+  let checked = typecheck::run(&app, &Typecheck::default().enabled(true)).unwrap().expect("snapfiretc is on PATH");
+  let errors: Vec<String> = checked.diagnostics.iter().map(|d| d.to_string()).collect();
+  assert_eq!(checked.errors(), 0, "{errors:#?}");
+  let under = |env: &str| {
+    let config = Loader::at(&root).deployment(Deployment::default().release_env(env.to_owned())).config().unwrap();
+    let host = Host::from_config(config).unwrap().build().unwrap_or_else(|e| panic!("boots: {e}"));
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+      let response = host.handle(Request::get("/").body(Bytes::new()).unwrap()).await;
+      String::from_utf8_lossy(&response.into_body().collect().await.unwrap().to_bytes()).into_owned()
+    })
+  };
+  let staging = under("staging");
+  assert!(staging.contains("<p>staging</p>"), "{staging}");
+  let production = under("production");
+  assert!(production.contains("<p>live</p>"), "{production}");
+  assert!(!production.contains("id=\"sf-config\""), "nothing the browser loads reads the config module, so the document does not carry it: {production}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+

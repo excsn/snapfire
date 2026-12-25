@@ -197,7 +197,7 @@ export async function load({ config }: Ctx) {
 export const store = ({ data }: { data: { analyticsId: string } }) => ({ "site/analytics": data.analyticsId });
 ```
 
-The values are the same on every request, so a source reading only them still prerenders. They are public: a loader returns them, a page renders them and a store seeds the browser with them, so a secret does not belong there. Chapter 200 covers the section and its overlays.
+The values are the same on every request, so a source reading only them still prerenders. They are public: a loader returns them, a page renders them and a store seeds the browser with them, so a secret does not belong there. `config.releaseEnv` is the one value the host fills: the release environment it was started under. Chapter 200 covers the section, its overlays and that value.
 
 ## Page props
 

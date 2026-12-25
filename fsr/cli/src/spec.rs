@@ -339,7 +339,7 @@ fn page_host(
   let artifact = snapfire_fsr_host::Artifact::new(config, built.manifest.to_sexpr(), Some((**contract).clone()));
   let host = Host::from_artifact(artifact)
     .and_then(|builder| {
-      let mut builder = builder.services_over(transport).every_locale().extension("content.collection", snapfire_fsr_ir::Reach::Body, crate::collections_beside(app));
+      let mut builder = builder.services_over(transport).every_locale().public_in_document().extension("content.collection", snapfire_fsr_ir::Reach::Body, crate::collections_beside(app));
       for name in natives {
         builder = builder.extension(name.clone(), snapfire_fsr_ir::Reach::Render, browser_half(name.clone()));
       }

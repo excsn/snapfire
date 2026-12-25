@@ -1963,6 +1963,9 @@ pub enum DesktopCookies {
 /// when it mounts the site.
 pub const COLLECTIONS_FILE: &str = "generated/collections.json";
 
+/// The module `@snapfire/fsr/config` names, without its extension: `.ts` as the build writes it and `.js` as the bundle holds it.
+pub const CONFIG_MODULE_FILE: &str = "generated/config";
+
 /// `[mdx]`. The host reads none of it: `fsr` built with its `mdx` feature
 /// does, and refuses a key whose feature it was built without.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
@@ -2316,6 +2319,9 @@ pub struct Deployment {
 }
 
 impl Deployment {
+  /// The name a body and the config module read the release environment by.
+  pub const PUBLIC_KEY: &'static str = "releaseEnv";
+
   pub fn release_env(mut self, release_env: String) -> Self {
     self.release_env = release_env;
     self
@@ -2572,6 +2578,13 @@ pub struct Bundle {
   /// The directory the outputs are in.
   pub dir: PathBuf,
   hashed: std::sync::OnceLock<BTreeMap<String, String>>,
+}
+
+impl Bundle {
+  /// Whether a module of the bundle imports `output`, a file in the bundle's own terms.
+  pub fn imports(&self, output: &str) -> bool {
+    self.graph.values().any(|imports| imports.iter().any(|import| import == output))
+  }
 }
 
 /// The application file `url` names under the bundle served at `route`, `src/ui/wall.css` for

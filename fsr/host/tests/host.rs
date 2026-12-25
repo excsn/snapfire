@@ -7503,6 +7503,22 @@ fn the_image_origins_and_the_asset_origin_are_read_and_their_mistakes_are_named(
   }
 }
 
+/// REQUESTS 11.135.
+#[test]
+fn the_release_environment_is_a_public_value_the_host_fills() {
+  use snapfire_fsr_host::config::{Deployment, Loader};
+  let dir = app_dir();
+  let file = dir.join("fsr.common.toml");
+  let base = std::fs::read_to_string(&file).unwrap();
+  let under = |env: &str| Loader::at(&file).deployment(Deployment::default().release_env(env.to_owned())).config();
+  for env in ["production", "staging", "development"] {
+    assert_eq!(under(env).unwrap().public.get("releaseEnv").map(|v| v.to_value()), Some(Value::str(env)), "{env}");
+  }
+  std::fs::write(&file, format!("{base}\n[public]\nreleaseEnv = \"x\"\n")).unwrap();
+  let err = under("production").unwrap_err().to_string();
+  assert!(err.contains("public.releaseEnv: `RELEASE_ENV` sets it"), "{err}");
+}
+
 #[tokio::test]
 async fn the_image_origins_and_the_asset_origin_widen_img_src() {
   let host = csp_host("[images]\norigins = [\"https://cdn.example\"]\n\n[assets]\norigin = \"https://art.example\"\n\n[document.csp]\ndefault-src = [\"'self'\"]", false);

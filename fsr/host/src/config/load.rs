@@ -100,6 +100,7 @@ impl Loader {
     let (store, _mgr) = create_c5store(located.sources.clone(), Some(options))
       .map_err(|e| HostError::Config(located.sources[0].clone(), e.to_string()))?;
     let mut config = Config::from_store_keeping(&store, located, self.keep_undecrypted)?;
+    config.public.insert(Deployment::PUBLIC_KEY.to_owned(), PublicValue::Str(self.deployment.release_env.clone()));
     config.deployment = Some(self.deployment.clone());
     if !config.dev() {
       if let Some((file, name)) = config.plain_secrets().into_iter().next() {
@@ -975,6 +976,10 @@ impl Config {
         return Err(HostError::Config(at.clone(), format!("images.origins: `{origin}` must be `scheme://host` with an optional port, `http` or `https`, nothing after the host")));
       }
     }
+    if public.contains_key(Deployment::PUBLIC_KEY) {
+      return Err(HostError::Config(at.clone(), format!("public.{}: `RELEASE_ENV` sets it", Deployment::PUBLIC_KEY)));
+    }
+    public.insert(Deployment::PUBLIC_KEY.to_owned(), PublicValue::Str(Deployment::from_env().release_env));
     let assets: AssetsSection = section(store, "assets", &at, sources)?;
     if let Some(origin) = &assets.origin {
       if !is_origin(origin) {

@@ -301,7 +301,7 @@ impl Host {
       };
       extra.push(snapfire_fsr_core::Node::raw(shell::dev_script(&bundle, &t.styles, incoming.nonce.as_deref())));
     }
-    if matches!(mode, RenderMode::Html) && !t.public.is_empty() {
+    if matches!(mode, RenderMode::Html) && t.public_in_document {
       extra.push(snapfire_fsr_core::Node::raw(shell::public_config(&t.public)));
     }
     if visit.prefixed && visit.locale.is_default {

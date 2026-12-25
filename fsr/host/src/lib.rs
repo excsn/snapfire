@@ -404,6 +404,8 @@ struct Tables {
   title_template: Option<config::Text>,
   /// `[public]` as values, cloned into every request's `ctx.config`.
   public: ValueMap,
+  /// Whether a document carries `public` for the browser's config module: the application wrote a `[public]` key of its own, a module of the bundle imports the config module or `dev` is on with a bundle, which changes under the host.
+  public_in_document: bool,
   /// `document.origin`, checked at boot, read by every request's `ctx.origin`.
   origin: Option<String>,
   /// The bundle's build facts file, read for its id when `dev` is on; the
@@ -657,6 +659,7 @@ impl Host {
       mounts: Vec::new(),
       http2: None,
       every_locale: false,
+      public_in_document: false,
       earlier: Vec::new(),
       lowers,
       carried: Vec::new(),

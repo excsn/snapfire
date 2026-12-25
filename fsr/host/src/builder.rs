@@ -51,6 +51,7 @@ pub struct HostBuilder {
   /// Overrides `server.http2` for a host built in Rust.
   pub(crate) http2: Option<bool>,
   pub(crate) every_locale: bool,
+  pub(crate) public_in_document: bool,
   pub(crate) earlier: Vec<PathBuf>,
   /// Whether the plan holds a lowered body, the only code that formats with locale data.
   pub(crate) lowers: bool,
@@ -217,6 +218,12 @@ impl HostBuilder {
   /// `server.http2` also sets. The listener carries no TLS, so this is h2c.
   pub fn http2(mut self, on: bool) -> Self {
     self.http2 = Some(on);
+    self
+  }
+
+  /// Every document carries `[public]` for the browser's config module, whatever the bundle's facts say. For a program whose browser modules the host holds no facts for, as a test runner is.
+  pub fn public_in_document(mut self) -> Self {
+    self.public_in_document = true;
     self
   }
 
@@ -1264,6 +1271,9 @@ impl HostBuilder {
     let absent_statics: Vec<(String, PathBuf)> = static_rows.iter().filter(|(_, dir)| !dir.is_dir()).cloned().collect();
     crate::config::longest_route_first(&mut statics, |root| root.route.as_str());
     let public: ValueMap = public_values(&config);
+    let public_in_document = self.public_in_document
+      || config.public.keys().any(|key| key != crate::config::Deployment::PUBLIC_KEY)
+      || config.bundle.as_ref().is_some_and(|bundle| dev || bundle.imports(&format!("{}.js", crate::config::CONFIG_MODULE_FILE)));
     let statics: Vec<StaticServed> = statics
       .into_iter()
       .map(|s| StaticServed { route: s.route, serve: ServeDir::new(&s.dir), dir: s.dir, fallback: s.fallback, earlier: s.earlier.iter().map(ServeDir::new).collect() })
@@ -1471,6 +1481,7 @@ impl HostBuilder {
         title: config.document.title.clone(),
         title_template: config.document.title_template.clone(),
         public,
+        public_in_document,
         origin: config.origin()?,
         dev_bundle,
         styles,
