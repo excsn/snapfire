@@ -1070,6 +1070,7 @@ A field of `c.trace`, what a body test reads back of what a body did.
 What the generated testing module declares from the rows.
 
 * `pub fn modified_type() -> String`: the `Modified` type, which gives a `test` or a `describe` every modifier.
+* `pub fn modifier_list() -> String`: the modifiers as the constant a spec's runtime walks. `client/src/testing.ts` carries it and `modified_type` between two marks.
 * `pub fn mock_function_members() -> String`: the methods of the `MockFunction` interface, one line each.
 * `pub fn assert_object() -> String`: the `assert` object, one method per row.
 * `pub fn any_of_type() -> String`: the type of what `expect.any` takes, the constructor of every row of `AnyOf`.

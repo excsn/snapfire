@@ -59,40 +59,34 @@ export interface Each {
     (table: readonly unknown[]) : (name: string, body: (...args: any[]) => unknown, timeout?: number) => void;
     (strings: TemplateStringsArray, ...values: unknown[]) : (name: string, body: (row: any) => unknown, timeout?: number) => void;
 }
-export interface TestApi extends Register {
-    only: Register & {
-        each: Each;
-    };
-    skip: Register & {
-        each: Each;
-    };
+// <!-- fsr:spec-modified -->
+type Modified<F, R, T = {
+}> = F & T & {
+    each: R;
+} & {
+    [M in "skip" | "only" | "concurrent" | "sequential"]: Modified<F, R, T>;
+};
+/** What a test has beside the modifiers a body test has too. A body test has `todo` and none of the other three, since its file is lowered before any condition can be read. */
+interface TestExtra {
     todo(name: string): void;
-    each: Each;
     skipIf(condition: unknown): Register;
     runIf(condition: unknown): Register;
     /** Passes when the body fails. */
     fails: Register;
-    /** Runs in order like any other test: the runner runs one test at a time. */
-    concurrent: Register;
 }
+export type TestApi = Modified<Register, Each, TestExtra>;
 export declare const test: TestApi;
 export declare const it: TestApi;
 export declare const xit: Register;
 export declare const xtest: Register;
 export declare const fit: Register;
 type Group = (name: string, body: () => void) => void;
-export interface DescribeApi extends Group {
-    only: Group & {
-        each: DescribeEach;
-    };
-    skip: Group & {
-        each: DescribeEach;
-    };
-    each: DescribeEach;
+/** What a `describe` has beside the modifiers a body test has too. */
+interface DescribeExtra {
     skipIf(condition: unknown): Group;
     runIf(condition: unknown): Group;
-    concurrent: Group;
 }
+export type DescribeApi = Modified<Group, DescribeEach, DescribeExtra>;
 export interface DescribeEach {
     (table: readonly unknown[]) : (name: string, body: (...args: any[]) => void) => void;
     (strings: TemplateStringsArray, ...values: unknown[]) : (name: string, body: (row: any) => void) => void;

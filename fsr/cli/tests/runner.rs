@@ -223,6 +223,22 @@ fn a_specs_assert_throws_takes_a_run_as_a_body_tests_does() {
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 
+/// DEFECTS 1.383.
+#[test]
+fn a_spec_takes_the_modifiers_a_body_test_takes_in_any_order() {
+  let cases = "describe.sequential(\"group\", () => {\n  test.concurrent.skip(\"skipped\", () => {\n    expect(1).toBe(2);\n  });\n  test.sequential(\"in order\", () => {\n    expect(1).toBe(1);\n  });\n  test.skip.concurrent(\"also skipped\", () => {\n    expect(1).toBe(2);\n  });\n  test.concurrent.each([[1], [2]])(\"row %d\", (n) => {\n    expect(n).toBeGreaterThan(0);\n  });\n});\n";
+  let dir = app(&[
+    ("routes/page.tsx", "export default function Page() {\n  return <p>page</p>;\n}\n"),
+    ("tests/modified.test.ts", &format!("import {{ describe, expect, test }} from \"@snapfire/fsr/testing\";\n\n{cases}")),
+    ("tests/modified.spec.ts", &format!("import {{ describe, expect, test }} from \"@snapfire/fsr/client/testing\";\n\n{cases}")),
+  ]);
+  let summary = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  let text = summary.to_string();
+  assert_eq!((summary.passed, summary.failed), (6, 0), "{text}");
+  assert_eq!(text.matches("in order ... ok").count(), 2, "{text}");
+  std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
 /// DEFECTS 1.382.
 #[test]
 fn a_json_placeholder_in_an_each_name_prints_the_same_in_a_body_test_and_a_spec() {

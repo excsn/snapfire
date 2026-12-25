@@ -262,6 +262,25 @@ function eachOf(register) {
             rowsOf(table, values).forEach((args, index)=>register(titled(name, args, index), ()=>body(...args)));
         };
 }
+const MODIFIERS = [
+    "skip",
+    "only",
+    "concurrent",
+    "sequential"
+];
+function modified(make, each, extra, mode = "run") {
+    const api = Object.assign(make(mode), extra(mode), {
+        each: each(make(mode))
+    });
+    for (const modifier of MODIFIERS){
+        const next = modifier === "skip" ? "skip" : modifier === "only" && mode !== "skip" ? "only" : mode;
+        Object.defineProperty(api, modifier, {
+            get: ()=>modified(make, each, extra, next),
+            enumerable: true
+        });
+    }
+    return api;
+}
 function registerAs(mode) {
     return (name, body)=>{
         cases.push({
@@ -283,20 +302,12 @@ function inverted(body) {
         if (!threw) throw new AssertionError("test.fails: the test passed");
     };
 }
-export const test = Object.assign(registerAs("run"), {
-    only: Object.assign(registerAs("only"), {
-        each: eachOf(registerAs("only"))
-    }),
-    skip: Object.assign(registerAs("skip"), {
-        each: eachOf(registerAs("skip"))
-    }),
-    todo: (name)=>registerAs("todo")(name),
-    each: eachOf(registerAs("run")),
-    skipIf: (condition)=>condition ? registerAs("skip") : registerAs("run"),
-    runIf: (condition)=>condition ? registerAs("run") : registerAs("skip"),
-    fails: (name, body)=>registerAs("run")(name, body ? inverted(body) : undefined),
-    concurrent: registerAs("run")
-});
+export const test = modified(registerAs, eachOf, (mode)=>({
+        todo: (name)=>registerAs("todo")(name),
+        skipIf: (condition)=>condition ? registerAs("skip") : registerAs(mode),
+        runIf: (condition)=>condition ? registerAs(mode) : registerAs("skip"),
+        fails: (name, body)=>registerAs(mode)(name, body ? inverted(body) : undefined)
+    }));
 export const it = test;
 export const xit = test.skip;
 export const xtest = test.skip;
@@ -318,18 +329,10 @@ function describeEachOf(group) {
             rowsOf(table, values).forEach((args, index)=>group(titled(name, args, index), ()=>body(...args)));
         };
 }
-export const describe = Object.assign(groupAs("run"), {
-    only: Object.assign(groupAs("only"), {
-        each: describeEachOf(groupAs("only"))
-    }),
-    skip: Object.assign(groupAs("skip"), {
-        each: describeEachOf(groupAs("skip"))
-    }),
-    each: describeEachOf(groupAs("run")),
-    skipIf: (condition)=>condition ? groupAs("skip") : groupAs("run"),
-    runIf: (condition)=>condition ? groupAs("run") : groupAs("skip"),
-    concurrent: groupAs("run")
-});
+export const describe = modified(groupAs, describeEachOf, (mode)=>({
+        skipIf: (condition)=>condition ? groupAs("skip") : groupAs(mode),
+        runIf: (condition)=>condition ? groupAs(mode) : groupAs("skip")
+    }));
 export const xdescribe = describe.skip;
 export const fdescribe = describe.only;
 export function beforeAll(body, _timeout) {

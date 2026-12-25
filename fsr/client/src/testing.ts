@@ -337,18 +337,31 @@ function eachOf(register: (name: string, body: TestBody) => void): Each {
     }) as Each;
 }
 
-export interface TestApi extends Register {
-  only: Register & { each: Each };
-  skip: Register & { each: Each };
+// <!-- fsr:spec-modified -->
+type Modified<F, R, T = {}> = F & T & { each: R } & { [M in "skip" | "only" | "concurrent" | "sequential"]: Modified<F, R, T> };
+const MODIFIERS = ["skip", "only", "concurrent", "sequential"] as const;
+// <!-- /fsr:spec-modified -->
+
+/** `fn` under each modifier in any order, with its `each` and what `extra` adds for a mode. A `skip` anywhere skips. An `only` anywhere runs it alone unless a `skip` is there too. */
+function modified<F extends object, E, T extends object>(make: (mode: Mode) => F, each: (made: F) => E, extra: (mode: Mode) => T, mode: Mode = "run"): Modified<F, E, T> {
+  const api = Object.assign(make(mode), extra(mode), { each: each(make(mode)) });
+  for (const modifier of MODIFIERS) {
+    const next: Mode = modifier === "skip" ? "skip" : modifier === "only" && mode !== "skip" ? "only" : mode;
+    Object.defineProperty(api, modifier, { get: () => modified(make, each, extra, next), enumerable: true });
+  }
+  return api as Modified<F, E, T>;
+}
+
+/** What a test has beside the modifiers a body test has too. A body test has `todo` and none of the other three, since its file is lowered before any condition can be read. */
+interface TestExtra {
   todo(name: string): void;
-  each: Each;
   skipIf(condition: unknown): Register;
   runIf(condition: unknown): Register;
   /** Passes when the body fails. */
   fails: Register;
-  /** Runs in order like any other test: the runner runs one test at a time. */
-  concurrent: Register;
 }
+
+export type TestApi = Modified<Register, Each, TestExtra>;
 
 function registerAs(mode: Mode): Register {
   return (name, body) => {
@@ -368,16 +381,12 @@ function inverted(body: TestBody): TestBody {
   };
 }
 
-export const test: TestApi = Object.assign(registerAs("run"), {
-  only: Object.assign(registerAs("only"), { each: eachOf(registerAs("only")) }),
-  skip: Object.assign(registerAs("skip"), { each: eachOf(registerAs("skip")) }),
+export const test: TestApi = modified<Register, Each, TestExtra>(registerAs, eachOf, (mode) => ({
   todo: (name: string) => registerAs("todo")(name),
-  each: eachOf(registerAs("run")),
-  skipIf: (condition: unknown) => (condition ? registerAs("skip") : registerAs("run")),
-  runIf: (condition: unknown) => (condition ? registerAs("run") : registerAs("skip")),
-  fails: ((name: string, body?: TestBody) => registerAs("run")(name, body ? inverted(body) : undefined)) as Register,
-  concurrent: registerAs("run"),
-});
+  skipIf: (condition: unknown) => (condition ? registerAs("skip") : registerAs(mode)),
+  runIf: (condition: unknown) => (condition ? registerAs(mode) : registerAs("skip")),
+  fails: ((name: string, body?: TestBody) => registerAs(mode)(name, body ? inverted(body) : undefined)) as Register,
+}));
 
 export const it: TestApi = test;
 export const xit: Register = test.skip;
@@ -386,14 +395,13 @@ export const fit: Register = test.only;
 
 type Group = (name: string, body: () => void) => void;
 
-export interface DescribeApi extends Group {
-  only: Group & { each: DescribeEach };
-  skip: Group & { each: DescribeEach };
-  each: DescribeEach;
+/** What a `describe` has beside the modifiers a body test has too. */
+interface DescribeExtra {
   skipIf(condition: unknown): Group;
   runIf(condition: unknown): Group;
-  concurrent: Group;
 }
+
+export type DescribeApi = Modified<Group, DescribeEach, DescribeExtra>;
 
 export interface DescribeEach {
   (table: readonly unknown[]): (name: string, body: (...args: any[]) => void) => void;
@@ -420,14 +428,10 @@ function describeEachOf(group: Group): DescribeEach {
     }) as DescribeEach;
 }
 
-export const describe: DescribeApi = Object.assign(groupAs("run"), {
-  only: Object.assign(groupAs("only"), { each: describeEachOf(groupAs("only")) }),
-  skip: Object.assign(groupAs("skip"), { each: describeEachOf(groupAs("skip")) }),
-  each: describeEachOf(groupAs("run")),
-  skipIf: (condition: unknown) => (condition ? groupAs("skip") : groupAs("run")),
-  runIf: (condition: unknown) => (condition ? groupAs("run") : groupAs("skip")),
-  concurrent: groupAs("run"),
-});
+export const describe: DescribeApi = modified<Group, DescribeEach, DescribeExtra>(groupAs, describeEachOf, (mode) => ({
+  skipIf: (condition: unknown) => (condition ? groupAs("skip") : groupAs(mode)),
+  runIf: (condition: unknown) => (condition ? groupAs(mode) : groupAs("skip")),
+}));
 
 export const xdescribe: Group = describe.skip;
 export const fdescribe: Group = describe.only;

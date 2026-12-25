@@ -376,6 +376,12 @@ pub fn mock_function_members() -> String {
   MockMethod::ALL.iter().map(|method| format!("  {}({}): this;\n", method.name(), method.params())).collect()
 }
 
+/// The modifiers as the constant a spec's runtime walks, written beside [`modified_type`].
+pub fn modifier_list() -> String {
+  let names: Vec<String> = Modifier::ALL.iter().map(|modifier| format!("\"{}\"", modifier.name())).collect();
+  format!("const MODIFIERS = [{}] as const;\n", names.join(", "))
+}
+
 /// The `Modified` type of the testing module: a `test` or a `describe` of type `F` with `each` of type `R`, what `T` adds and every modifier, each answering the same again.
 pub fn modified_type() -> String {
   let names: Vec<String> = Modifier::ALL.iter().map(|modifier| format!("\"{}\"", modifier.name())).collect();

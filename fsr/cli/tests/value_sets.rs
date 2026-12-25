@@ -55,3 +55,12 @@ fn a_specs_mock_is_the_one_the_table_writes_and_its_ctx_sends_every_field() {
   }
 }
 
+/// DEFECTS 1.383.
+#[test]
+fn a_specs_modifiers_are_the_ones_the_table_writes() {
+  use snapfire_fsr_core::testing::{modified_type, modifier_list};
+  let fsr = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+  let stale = snapfire_fsr_test_internal::stale_lists(&fsr, &[("client/src/testing.ts", "spec-modified", format!("\n{}{}// ", modified_type(), modifier_list()))]);
+  assert!(stale.is_empty(), "written from the table with FSR_WRITE_REFERENCE=1: {stale:?}");
+}
+

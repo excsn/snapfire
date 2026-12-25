@@ -1582,7 +1582,8 @@ The clipboard of a terminal program. Terminal only.
 ### test and it
 
 * `test(name: string, body?: TestBody, timeout?: number): void`: registers a test. `it` is the same function.
-* `test.only`, `test.skip`, `test.todo(name: string)`, `test.each`, `test.skipIf(condition)`, `test.runIf(condition)`, `test.fails` and `test.concurrent`. `xit` and `xtest` are `test.skip`. `fit` is `test.only`.
+* `test.skip`, `test.only`, `test.concurrent` and `test.sequential` are the modifiers a body test has too. They chain in any order, as `test.concurrent.skip` does. Each has `each`. A `skip` anywhere skips. An `only` anywhere runs the test alone unless a `skip` is there too.
+* `test.todo(name: string)`, `test.skipIf(condition)`, `test.runIf(condition)` and `test.fails`. A body test has `todo` and none of the other three. `xit` and `xtest` are `test.skip`. `fit` is `test.only`.
 * `type TestBody = (done: DoneCallback) => unknown`
 * `interface DoneCallback { (error?: unknown): void; fail(error?: unknown): void }`
 * A body may be async or take `done` and call it.
@@ -1590,11 +1591,11 @@ The clipboard of a terminal program. Terminal only.
 * The name takes `%s`, `%d`, `%i`, `%f`, `%j`, `%o`, `%O` and `%p` for the arguments in order, `%#` for the row's index, `%$` for its number, `%%` for a percent sign and `$field` for a field of an object row. `%j` is the argument as JSON, as in a body test. A value JSON cannot write, a bigint among them, prints as `%o` prints it.
 * An `only` anywhere in the file skips every test it does not cover.
 * A test with no body is a todo. `fails` passes when its body throws.
-* `concurrent` runs in order like any other test. `timeout` is ignored.
+* `concurrent` and `sequential` run in order like any other test. `timeout` is ignored.
 
 ### describe
 
-* `describe(name: string, body: () => void): void`: groups tests. With `only`, `skip`, `each`, `skipIf`, `runIf` and `concurrent`. `xdescribe` and `fdescribe`.
+* `describe(name: string, body: () => void): void`: groups tests. It has the same four modifiers in any order with `each`. It also has `skipIf` and `runIf`. `xdescribe` and `fdescribe`.
 * The body runs at once and throws when it returns a promise.
 * A test's reported name is the names of its enclosing blocks and its own, joined with ` > `.
 
@@ -1632,7 +1633,7 @@ The clipboard of a terminal program. Terminal only.
 * `expect.any(type)`, `expect.anything()`, `expect.objectContaining(object)`, `expect.arrayContaining(array)`, `expect.stringContaining(string)`, `expect.stringMatching(string | RegExp)` and `expect.closeTo(n, digits?)`.
 * `expect.not.objectContaining`, `expect.not.arrayContaining`, `expect.not.stringContaining` and `expect.not.stringMatching`.
 * `interface AsymmetricMatcher { $$typeof: symbol; asymmetricMatch(other: unknown): boolean; toString(): string }`
-* `any(String)`, `any(Number)`, `any(Boolean)`, `any(BigInt)`, `any(Symbol)`, `any(Function)` and `any(Object)` match those kinds of value. Any other constructor matches its instances.
+* `any(String)`, `any(Number)`, `any(Boolean)`, `any(BigInt)`, `any(Symbol)`, `any(Function)` and `any(Object)` match those kinds of value. Any other constructor matches its instances. A body test's `expect.any` takes the constructors of the values a body can hold and no class, since a body test declares none.
 * `anything` matches anything but `null` and `undefined`.
 
 ### Mock Functions
@@ -1651,7 +1652,7 @@ The clipboard of a terminal program. Terminal only.
 
 * `ctx(mock?: Mock): TestCtx`: the request an action runs under when a rendered page calls it or a route loads.
 * `interface Mock<Input = unknown> { session?: Record<string, unknown>; host?: string; path?: string; locale?: string; services?: Record<string, Record<string, Method>>; native?: Record<string, Record<string, Method>>; input?: Input; params?: Record<string, string>; query?: Record<string, string>; identity?: { subject: string; claims?: Record<string, unknown> } }`: what `ctx` takes. The declaration is written from the table a body test's `Mock` is written from. A spec has no `origin`, `config`, `locales` or `request`: it reads the first three from the configuration beside the application and sends real requests.
-* `interface TestCtx { readonly id: number; readonly locale: string; readonly session: Record<string, unknown>; readonly trace: { calls: ServiceCall[] } }`
+* `interface TestCtx { readonly id: number; readonly locale: string; readonly session: Record<string, unknown>; readonly trace: { calls: ServiceCall[] } }`. It differs from a body test's `TestCtx`, which is the context a body reads with `trace` beside it. A spec's is a handle on a context the runner holds, so it has no `params` or `query` to read and its `trace` has `calls` alone: a redirect and a notice show in the page a spec loads.
 * `interface ServiceCall { service: string; method: string; args: Record<string, unknown> }`
 * A service method is a mock function or a function of its arguments that answers synchronously.
 * `native` answers the application's own Rust modules.
