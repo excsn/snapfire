@@ -46,6 +46,11 @@ const ALWAYS: &[&str] = &[AUTHORING_PACKAGE, CLIENT_PACKAGE, DESKTOP_PACKAGE];
 /// The client's are the host's, which is what serves the modules they declare.
 const FSR_CLIENT: &[(&str, &str)] = snapfire_fsr_host::client::TYPES;
 const FSR_DESKTOP: &[(&str, &str)] = &[("index.d.ts", snapfire_fsr_host::client::DESKTOP_TYPES)];
+/// The authoring module's own declarations, `index.d.ts`.
+pub(crate) fn authoring_index() -> &'static str {
+  FSR_AUTHORING.iter().find(|(file, _)| *file == "index.d.ts").map(|(_, text)| *text).expect("the authoring declarations have an index")
+}
+
 const FSR_AUTHORING: &[(&str, &str)] = &[
   ("index.d.ts", include_str!("../embedded/authoring/index.d.ts")),
   ("template.d.ts", include_str!("../embedded/authoring/template.d.ts")),

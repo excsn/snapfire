@@ -49,9 +49,24 @@ fn the_host_module_exports_every_function_the_authoring_module_declares() {
   let host = generated(&root, "generated/host.ts");
   let declared: Vec<&str> = AUTHORING.lines().filter_map(|line| line.strip_prefix("export function ")).filter_map(|rest| rest.split(['<', '(']).next()).collect();
   assert!(declared.contains(&"taint"), "{declared:?}");
-  for name in declared {
-    let exported = host.contains(&format!("export function {name}")) || host.lines().any(|line| line.starts_with("export {") && line.split(['{', '}', ',']).any(|item| item.trim() == name));
-    assert!(exported, "`{name}` is not exported from generated/host.ts:\n{host}");
+  let exported = |name: &str| host.contains(&format!("export function {name}")) || host.lines().any(|line| line.starts_with("export {") && line.split(['{', '}', ',']).any(|item| item.trim() == name));
+  for name in &declared {
+    assert!(exported(name), "`{name}` is not exported from generated/host.ts:\n{host}");
+  }
+  // DEFECTS 1.400: the lowerer's list, the authoring declarations and the host module name the same functions.
+  let mut read: Vec<&str> = snapfire_fsr_lower::meaning::HOST_FUNCTIONS.to_vec();
+  let mut written: Vec<&str> = declared.iter().copied().chain(["action"]).collect();
+  read.sort_unstable();
+  written.sort_unstable();
+  assert_eq!(read, written, "the functions the lowerer reads from `@snapfire/fsr/host` are `action` and the ones the authoring module declares");
+  for name in read {
+    assert!(exported(name), "the lowerer reads `{name}` from `@snapfire/fsr/host`, which generated/host.ts does not export");
+  }
+  let types: Vec<&str> = AUTHORING.lines().filter_map(|line| line.strip_prefix("export interface ").or_else(|| line.strip_prefix("export type "))).filter_map(|rest| rest.split(|c: char| !c.is_alphanumeric()).next()).collect();
+  assert!(types.contains(&"FailureKind") && types.contains(&"CachePolicy"), "{types:?}");
+  for name in types {
+    let exported = host.lines().any(|line| line.starts_with("export type {") && line.split(['{', '}', ',']).any(|item| item.trim() == name));
+    assert!(exported, "the type `{name}` the authoring module declares is not exported from generated/host.ts");
   }
 }
 

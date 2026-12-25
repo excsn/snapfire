@@ -684,6 +684,7 @@ The hoist candidates of one component as the lowerer meets them. `Default`, `#[n
 
 ### Meaning Functions
 
+* `pub const HOST_FUNCTIONS: [&str; 7]`: the functions `@snapfire/fsr/host` exports that the build reads as its own: `action`, `fail`, `notice`, `redirect`, `after`, `taint` and `cached`.
 * `pub fn library_exports() -> impl Iterator<Item = (&'static str, &'static str)>`: every export of a library the build gives a meaning, as the module and the name it is imported under.
 * `pub const REFUSED_EXPORTS: &[&str]`: the names the build recognises under a module that does not export them, each a spelling it refuses with a message of its own. `tree` is the one there is.
 * `pub fn root_members(side: Side) -> &'static [(&'static str, &'static str)]`: the members of a standard module that a side's root exports under their own names, each with its module: `t` of `i18n` under the client and the host and `localeTag` of `intl` under the client. The client's `standard.ts` and the host's `index.ts` are written from it.

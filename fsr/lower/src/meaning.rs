@@ -340,7 +340,7 @@ fn rows() -> &'static [(&'static str, &'static str, Construct)] {
       rows.extend(root_members(side).iter().map(|(name, module)| (side.root(), *name, Construct::StdMember(side, module, name))));
     }
     rows.push(("@snapfire/fsr", "native", Construct::Std("native")));
-    for server in ["action", "fail", "notice", "redirect", "after", "taint", "cached"] {
+    for server in HOST_FUNCTIONS {
       rows.push((HOST_ROOT, server, Construct::Server(server)));
     }
     let react_hooks: Vec<(&'static str, Construct)> = LIBRARY.iter().filter(|(m, _, c)| *m == "react" && matches!(c, Construct::Hook(_))).map(|(_, e, c)| (*e, *c)).collect();
@@ -359,6 +359,9 @@ pub fn root_members(side: Side) -> &'static [(&'static str, &'static str)] {
     Side::Terminal => &[],
   }
 }
+
+/// The functions `@snapfire/fsr/host` exports that the build reads as its own: `action`, which the generated host module declares, and the six the authoring declarations do.
+pub const HOST_FUNCTIONS: [&str; 7] = ["action", "fail", "notice", "redirect", "after", "taint", "cached"];
 
 /// Every export of a library the build gives a meaning, as the module and the name it is imported under.
 pub fn library_exports() -> impl Iterator<Item = (&'static str, &'static str)> {
