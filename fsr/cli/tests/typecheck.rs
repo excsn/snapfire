@@ -349,3 +349,35 @@ fn a_svelte_components_script_and_template_are_typechecked_and_named_where_they_
   assert_eq!(checked.errors(), 1, "{errors:#?}");
   std::fs::remove_dir_all(app.parent().unwrap()).unwrap();
 }
+
+/// DEFECTS 1.335. Needs `snapfiretc` on PATH and `snapfirec-svelte` built in the root workspace.
+#[test]
+fn a_svelte_component_that_places_fsrs_components_typechecks_against_the_svelte_ones_the_bundle_gives_it() {
+  use snapfire_fsr_cli::{check, Options};
+  let plugin = snapfire_fsr_test_internal::snapfire_root().join("target/debug/snapfirec-svelte");
+  if !plugin.is_file() {
+    snapfire_fsr_test_internal::skipped("a_svelte_component_that_places_fsrs_components_typechecks_against_the_svelte_ones_the_bundle_gives_it", &format!("no plugin at {}; `cargo build -p snapfire_svelte` in the root workspace", plugin.display()));
+    return;
+  }
+  let path = std::env::var_os("PATH").unwrap_or_default();
+  let mut dirs = vec![plugin.parent().unwrap().to_path_buf()];
+  dirs.extend(std::env::split_paths(&path));
+  unsafe { std::env::set_var("PATH", std::env::join_paths(dirs).unwrap()) };
+  let page = "export default function Page() {\n  return <p>page</p>;\n}\n";
+  let app = shadowed_app("svelte-places", page);
+  std::fs::remove_file(app.join("src/ui/Card.svelte.ts")).unwrap();
+  std::fs::write(app.join("src/ui/Card.svelte"), "<p>card</p>\n").unwrap();
+  let holds = "<script lang=\"ts\">\n  import { Link, Place } from \"@snapfire/fsr/components\";\n\n  let n: number = 0;\n</script>\n\n<section>\n  <p>{n}</p>\n  <Place name=\"held\" />\n  <Link href=\"/\">home</Link>\n</section>\n";
+  std::fs::write(app.join("src/ui/Holds.svelte"), holds).unwrap();
+  for (rel, text) in SVELTE_DECLARATIONS {
+    let file = app.join(rel);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+  }
+  let (_, checked) = check(&app, &Options::default(), &Typecheck::default().enabled(true), |_| {}).unwrap_or_else(|e| panic!("{e}"));
+  let checked = checked.expect("snapfiretc is on PATH");
+  let errors: Vec<String> = checked.diagnostics.iter().map(|d| d.to_string()).collect();
+  assert_eq!(checked.errors(), 0, "{errors:#?}");
+  std::fs::remove_dir_all(app.parent().unwrap()).unwrap();
+}
+

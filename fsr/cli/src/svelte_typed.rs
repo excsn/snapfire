@@ -12,6 +12,20 @@ use crate::BuildError;
 /// Where the converted components and the declarations they read are written, under the application.
 pub const DIR: &str = "generated/svelte";
 
+/// The module a converted component reads FSR's components from, in [`DIR`] without its extension.
+const COMPONENTS: &str = "fsr-components";
+
+/// FSR's components as the Svelte components the bundle gives a `.svelte` file, for the checker: each of `SVELTE_COMPONENT_FILES` as a Svelte component over the props the template dialect declares for it, with `children` a snippet and `class` where the dialect writes `className`. The dialect's declarations are read whatever framework the application's own `@snapfire/fsr/components` types as. Every type of that module is exported as it is. `types` is the application's types directory.
+fn components(types: &str) -> String {
+  let up = "../".repeat(DIR.matches('/').count() + 1);
+  let module = format!("{up}{}/{}/template", types.trim_end_matches('/'), crate::types::AUTHORING_PACKAGE);
+  let mut out = format!("import type {{ Component, ComponentConstructorOptions, Snippet, SvelteComponent }} from \"svelte\";\nimport type * as fsr from \"{module}\";\n\nexport type * from \"{module}\";\n\ntype Props<C> = C extends (props: infer P) => unknown ? Omit<P, \"children\" | \"className\"> & {{ class?: string; children?: Snippet }} : never;\ntype Of<C> = Component<Props<C>> & (new (options: ComponentConstructorOptions<Props<C>>) => SvelteComponent<Props<C>> & {{ $on(event: string, handler: (event: any) => any): () => void }});\n\n");
+  for (name, _) in crate::SVELTE_COMPONENT_FILES {
+    out.push_str(&format!("export declare const {name}: Of<typeof fsr.{name}>;\n"));
+  }
+  out
+}
+
 /// The tsconfig the converted components are checked under, in [`DIR`]: `tsconfig.json`'s options over the converted components alone.
 pub const CONFIG: &str = "generated/svelte/tsconfig.json";
 
@@ -34,7 +48,7 @@ fn typescript(source: &str) -> bool {
 }
 
 /// The `.svelte` files under the application's source directories, relative to it, sorted.
-fn components(app: &Path) -> Vec<String> {
+fn sources(app: &Path) -> Vec<String> {
   fn walk(app: &Path, dir: &Path, into: &mut Vec<String>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
@@ -58,7 +72,7 @@ fn components(app: &Path) -> Vec<String> {
 
 /// The files a build writes for the checker: each component as `<DIR>/<file>.tsx` with its map beside it and the declarations that code reads. Empty when the application has no Svelte component or its plugin answers no typed request. A component that does not parse is left to the build's own reading of it.
 pub(crate) fn files(app: &Path, plugins: &mut Plugins) -> Result<Vec<(String, String)>, BuildError> {
-  let files = components(app);
+  let files = sources(app);
   if files.is_empty() {
     return Ok(Vec::new());
   }
@@ -89,6 +103,8 @@ pub(crate) fn files(app: &Path, plugins: &mut Plugins) -> Result<Vec<(String, St
   }
   if !out.is_empty() {
     out.extend(declarations.into_iter().map(|(name, text)| (format!("{DIR}/{name}"), text)));
+    let layout = crate::layout::Layout::of(app)?;
+    out.push((format!("{DIR}/{COMPONENTS}.d.ts"), components(&layout.types)));
   }
   Ok(out)
 }
@@ -117,6 +133,8 @@ fn referenced(code: &str, file: &str, entry: Option<&str>) -> String {
     Some((dir, _)) => format!("{up}{dir}/"),
     None => up.clone(),
   };
+  let module = snapfire_fsr_lower::COMPONENTS_MODULE;
+  let components = format!("{up}{DIR}/{COMPONENTS}");
   let mut out = String::with_capacity(code.len());
   for line in code.split_inclusive('\n') {
     let bare = line.trim().replace(' ', "");
@@ -127,7 +145,7 @@ fn referenced(code: &str, file: &str, entry: Option<&str>) -> String {
         out.push('\n');
       }
     } else {
-      out.push_str(&homed(line, &home));
+      out.push_str(&homed(line, &home).replace(&format!("\"{module}\""), &format!("\"{components}\"")).replace(&format!("'{module}'"), &format!("'{components}'")));
     }
   }
   out
