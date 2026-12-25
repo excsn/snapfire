@@ -298,7 +298,7 @@ A type imported from `@prisma/client` is imported from `@generated/client`, whic
 
 ## Public environment variables
 
-A `process.env.NEXT_PUBLIC_*` read in a page, a layout or a loader becomes a `[public]` key in `config/fsr.common.toml`, the prefix dropped and the name lowercased, declared empty for each deployment to set. A page or layout receives it as a prop its loader returns from `config`:
+A `process.env.NEXT_PUBLIC_*` read becomes a `[public]` key in `config/fsr.common.toml`, the prefix dropped and the name lowercased, declared empty for each deployment to set. A page, a layout or any module below one imports the value from the config module, where the variable was read:
 
 ```tsx
 // app/layout.tsx, before
@@ -307,16 +307,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 ```
 
-```ts
-// app/routes/layout.loader.ts, after
-import type { Ctx } from "@snapfire/fsr/host";
+```tsx
+// app/routes/layout.tsx, after
+import { ga_id } from "@snapfire/fsr/config";
 
-export async function load({ config }: Ctx) {
-  return { gaId: config.ga_id };
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return <html><GoogleAnalytics gaId={ga_id as string} /><body>{children}</body></html>;
 }
 ```
 
-The layout destructures `gaId` beside `children` and reads it where the variable was. A module constant that held the variable, `const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_API_KEY`, becomes the prop of that name. A read in a component below the route is a note, as is one anywhere else a prop does not reach.
+A module constant that held the variable, `const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_API_KEY`, keeps its name and reads `google_api_key`. A file that already uses the key's name imports it under another, `import { key as keyValue }`. A loader reads the value from its context instead, as `config.ga_id`. It takes `config` beside what it destructures. A read in `actions.ts`, `route.ts`, `middleware.ts` or `theme.ts` is a note, since those bodies read `config` from their context too.
+
+`process.env.NODE_ENV` becomes `releaseEnv`, the release environment the host was started under (chapter 200), imported the same way or read as `config.releaseEnv` in a loader. No `[public]` key is declared for it, since the host fills it.
 
 ## What is left for you
 
