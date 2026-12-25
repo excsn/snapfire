@@ -991,35 +991,22 @@ impl Session {
   /// identity unless the subtree is `Fixed`, the token only when it is
   /// `Dynamic`, so a render the memo shares carries nothing of the visitor.
   fn inject_ctx_props(&self, props: &mut Data, node: u32, class: Static, path: bool, csrf: bool) {
-    props.insert("params".to_owned(), params_value(&self.ctx_of(node).params));
-    if path {
-      props.insert(PATH_PROP.to_owned(), Value::str(self.ctx.path.clone()));
-      props.insert(DOCUMENT_PROP.to_owned(), Value::str(self.ctx.document.clone().unwrap_or_else(|| self.ctx.path.clone())));
-    }
-    if !self.ctx.locale.tag.is_empty() {
-      props.insert("locale".to_owned(), Value::str(self.ctx.locale.tag.clone()));
-    }
-    if class != Static::Fixed {
-      if let Some(identity) = self.ctx.identity_value() {
-        props.insert("identity".to_owned(), identity);
+    for prop in crate::HostProp::ALL.into_iter().filter(|prop| class >= prop.class()) {
+      let value = match prop {
+        crate::HostProp::Params => Some(params_value(&self.ctx_of(node).params)),
+        crate::HostProp::Locale => (!self.ctx.locale.tag.is_empty()).then(|| Value::str(self.ctx.locale.tag.clone())),
+        crate::HostProp::Identity => self.ctx.identity_value(),
+        crate::HostProp::CspNonce => self.ctx.csp_nonce.as_ref().map(|nonce| Value::str(nonce.as_str())),
+        crate::HostProp::CsrfToken => csrf.then(|| self.ctx.csrf.get()).flatten().map(Value::str),
+        crate::HostProp::ActionFailure => self.ctx.failure.clone(),
+        crate::HostProp::ActionNotice => self.ctx.notice.clone(),
+      };
+      if let Some(value) = value {
+        props.insert(prop.name().to_owned(), value);
       }
-    }
-    if class == Static::Dynamic {
-      if let Some(nonce) = &self.ctx.csp_nonce {
-        props.insert("csp_nonce".to_owned(), Value::str(nonce.as_str()));
-      }
-    }
-    if class == Static::Dynamic && csrf {
-      if let Some(csrf) = self.ctx.csrf.get() {
-        props.insert("csrf_token".to_owned(), Value::str(csrf));
-      }
-    }
-    if class == Static::Dynamic {
-      if let Some(failure) = &self.ctx.failure {
-        props.insert("action_failure".to_owned(), failure.clone());
-      }
-      if let Some(notice) = &self.ctx.notice {
-        props.insert("action_notice".to_owned(), notice.clone());
+      if prop == crate::HostProp::Params && path {
+        props.insert(PATH_PROP.to_owned(), Value::str(self.ctx.path.clone()));
+        props.insert(DOCUMENT_PROP.to_owned(), Value::str(self.ctx.document.clone().unwrap_or_else(|| self.ctx.path.clone())));
       }
     }
   }

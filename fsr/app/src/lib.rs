@@ -15,7 +15,7 @@ use snapfire_fsr_ir::{body_visit, Component, Expr, Extensions, Interpreter, IrAc
 use snapfire_fsr_runtime::store::Derived;
 use snapfire_fsr_runtime::{
   ActionError, ActionHandler, ActionRegistry, DataSource, DataSources, Evaluator, Evaluators,
-  HandlerMatch, HandlerMatcher, LoadCache, LoadError, Matcher, Metadata, NodeCache, PathMatcher, Paths, Reads, RequestCtx, Runtime, Seeds, Static, SubtreeReads, TableResolver, subtree_shape,
+  HandlerMatch, HandlerMatcher, HostProp, LoadCache, LoadError, Matcher, Metadata, NodeCache, PathMatcher, Paths, Reads, RequestCtx, Runtime, Seeds, Static, SubtreeReads, TableResolver, subtree_shape,
 };
 use snapfire_fsr_service::{Contract, Services, Type};
 
@@ -1901,10 +1901,8 @@ fn plan_reads_request_props(plan: &snapfire_fsr_core::PlanNode, components: &[(S
   let module = plan.module.to_string();
   let mut class = Static::Fixed;
   for (_, component) in components.iter().filter(|(name, _)| *name == module) {
-    if component.reads_prop("csrf_token") || component.reads_prop("csp_nonce") || component.reads_prop("action_failure") || component.reads_prop("action_notice") {
-      class = Static::Dynamic;
-    } else if component.reads_prop("identity") {
-      class = class.max(Static::Anonymous);
+    for prop in HostProp::ALL.into_iter().filter(|prop| component.reads_prop(prop.name())) {
+      class = class.max(prop.class());
     }
   }
   for (_, child) in &plan.children {
@@ -1940,15 +1938,15 @@ fn subtree_reads(node: &snapfire_fsr_core::PlanNode, source_class: &dyn Fn(&Stri
       notice = true;
     }
     Some((_, component)) => {
-      nonce = component.reads_prop("csp_nonce");
-      failure = component.reads_prop("action_failure");
-      notice = component.reads_prop("action_notice");
-      if component.reads_prop("csrf_token") {
+      nonce = component.reads_prop(HostProp::CspNonce.name());
+      failure = component.reads_prop(HostProp::ActionFailure.name());
+      notice = component.reads_prop(HostProp::ActionNotice.name());
+      if component.reads_prop(HostProp::CsrfToken.name()) {
         class = Static::Dynamic;
         csrf = true;
       } else if nonce || failure || notice {
         class = Static::Dynamic;
-      } else if component.reads_prop("identity") {
+      } else if component.reads_prop(HostProp::Identity.name()) {
         class = class.max(Static::Anonymous);
       }
       let mut seen = HashSet::new();
@@ -2033,9 +2031,9 @@ fn unshared_reads(node: &PlanNode, unfixed_source: &dyn Fn(&String) -> Vec<Strin
   match components.iter().find(|(name, _)| *name == module) {
     None => out.push(format!("`{module}`, which the host cannot see into")),
     Some((_, component)) => {
-      for prop in ["identity", "csrf_token", "csp_nonce", "action_failure", "action_notice"] {
-        if component.reads_prop(prop) {
-          out.push(format!("the `{prop}` prop in `{module}`"));
+      for prop in HostProp::ALL.into_iter().filter(|prop| prop.class() != Static::Fixed) {
+        if component.reads_prop(prop.name()) {
+          out.push(format!("the `{}` prop in `{module}`", prop.name()));
         }
       }
     }

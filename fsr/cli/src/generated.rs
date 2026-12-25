@@ -514,9 +514,6 @@ pub(crate) fn testing_module() -> String {
   out
 }
 
-/// What `inject_ctx_props` in the runtime gives every page and layout beside
-/// its loader's data.
-pub(crate) const HOST_PROPS: &str = "export interface HostProps {\n  params?: Record<string, string>;\n  locale?: string;\n  identity?: { subject: string; claims: Record<string, unknown> };\n  csrf_token?: string;\n  csp_nonce?: string;\n  action_failure?: { kind: string; message: string; fields?: Record<string, string | string[]> };\n  action_notice?: string;\n}\n\n";
 
 /// `generated/client.ts`: the contract's types as the browser sees them, the
 /// props of every page inferred from its loader's return and one typed callable
@@ -527,7 +524,8 @@ pub(crate) fn client_module(contract: &Contract, routes: &[Route], layouts: &[St
   out.push_str("import { action as call } from \"@snapfire/fsr/client\";\n\n");
   out.push_str(&typescript::type_declarations(contract, Flavour::Client));
   if !routes.is_empty() || !layouts.is_empty() {
-    out.push_str(HOST_PROPS);
+    out.push_str(&snapfire_fsr_runtime::HostProp::interface());
+    out.push('\n');
   }
 
   if sources.iter().any(|s| typed_export(s.module.as_deref(), s.export.as_deref().unwrap_or("load")).is_some()) || actions.iter().any(|a| a.body.is_some()) {

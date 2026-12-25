@@ -32,6 +32,7 @@ The request pipeline of SnapFire FSR: matching, resolution, data sources, evalua
   * [`Runtime`](#runtime)
   * [`RuntimeBuilder`](#runtimebuilder)
   * [`Static`](#static)
+  * [`HostProp`](#hostprop)
   * [`SubtreeReads`](#subtreereads)
   * [`Reads`](#reads)
   * [`subtree_shape`](#subtree_shape)
@@ -355,6 +356,17 @@ How much of the request a body or a subtree depends on.
 
 * `pub enum Static { Fixed, Anonymous, Dynamic }`. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Default` (`Dynamic`).
 * `Fixed`: nothing. `Anonymous`: the identity alone. `Dynamic`: more.
+
+### HostProp
+
+A prop the host adds to every page and layout beside its loader's data. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`.
+
+* `pub enum HostProp { Params, Locale, Identity, CspNonce, CsrfToken, ActionFailure, ActionNotice }`.
+* `HostProp::ALL: [HostProp; 7]`: every prop, in the order the host writes them.
+* `name(self) -> &'static str`: `params`, `locale`, `identity`, `csp_nonce`, `csrf_token`, `action_failure` or `action_notice`.
+* `ty(self) -> &'static str`: the TypeScript type a page declares the prop with.
+* `class(self) -> Static`: the least a render depends on the request when a component reads the prop. `Fixed` for `params` and `locale`, `Anonymous` for `identity` and `Dynamic` for the other four. The host gives the prop only to a render of at least this class.
+* `HostProp::interface() -> String`: `export interface HostProps`, every prop optional, which the generated `client.ts` declares.
 
 ### SubtreeReads
 
@@ -1036,6 +1048,7 @@ The request's locale as the application spells it, `fr_FR` or `fr`. `Debug`, `Cl
 * `pub fn parse_query(raw: &str) -> Params`: decodes `+` and `%XX`, drops empty keys and `__`-prefixed keys and keeps a repeated key's last value.
 * `pub fn unix_now() -> u64`: seconds since the Unix epoch.
 * `pub const FAILURE_KEY: &str = "$failure"`: the session key a form post's failure waits under for the render it redirected to.
+* `pub fn action_failure(kind: &str, message: &str, fields: ValueMap) -> Value`: what waits under `FAILURE_KEY` and a page receives as `action_failure`: the failure's `kind`, its `message` and the `fields` that were posted.
 * `pub const NOTICE_KEY: &str = "$notice"`: the session key an action's `notice` waits under for the next render.
 
 ## 12. Services

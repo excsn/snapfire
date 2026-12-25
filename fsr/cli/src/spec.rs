@@ -1193,11 +1193,7 @@ impl FetchHooks {
         None => json_response(200, value_to_json(&value)),
       },
       Err(failed) if form && !answers_json => {
-        let mut failure = ValueMap::default();
-        failure.insert("kind".to_owned(), Value::str(failed.kind));
-        failure.insert("message".to_owned(), Value::str(failed.message));
-        failure.insert("fields".to_owned(), Value::Map(posted));
-        mock.ctx.session.insert(snapfire_fsr_runtime::FAILURE_KEY, Value::Map(failure));
+        mock.ctx.session.insert(snapfire_fsr_runtime::FAILURE_KEY, snapfire_fsr_runtime::action_failure(&failed.kind, &failed.message, posted));
         see_other(&back_to(&headers, &query))
       }
       Err(failed) => failed.response(),

@@ -12,6 +12,64 @@ pub enum Static {
   Dynamic,
 }
 
+/// A prop the host adds to every page and layout beside its loader's data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostProp {
+  Params,
+  Locale,
+  Identity,
+  CspNonce,
+  CsrfToken,
+  ActionFailure,
+  ActionNotice,
+}
+
+impl HostProp {
+  /// Every prop, in the order the host writes them.
+  pub const ALL: [HostProp; 7] = [HostProp::Params, HostProp::Locale, HostProp::Identity, HostProp::CspNonce, HostProp::CsrfToken, HostProp::ActionFailure, HostProp::ActionNotice];
+
+  pub fn name(self) -> &'static str {
+    match self {
+      HostProp::Params => "params",
+      HostProp::Locale => "locale",
+      HostProp::Identity => "identity",
+      HostProp::CsrfToken => "csrf_token",
+      HostProp::CspNonce => "csp_nonce",
+      HostProp::ActionFailure => "action_failure",
+      HostProp::ActionNotice => "action_notice",
+    }
+  }
+
+  /// The TypeScript type a page declares the prop with.
+  pub fn ty(self) -> &'static str {
+    match self {
+      HostProp::Params => "Record<string, string>",
+      HostProp::Locale | HostProp::CsrfToken | HostProp::CspNonce | HostProp::ActionNotice => "string",
+      HostProp::Identity => "{ subject: string; claims: Record<string, unknown> }",
+      HostProp::ActionFailure => "{ kind: string; message: string; fields?: Record<string, string | string[]> }",
+    }
+  }
+
+  /// The least a render depends on the request when a component reads the prop: nothing for `params` and `locale`, the identity for `identity` and the request itself for the four a request alone gives. The host gives the prop only to a render of at least this class.
+  pub fn class(self) -> Static {
+    match self {
+      HostProp::Params | HostProp::Locale => Static::Fixed,
+      HostProp::Identity => Static::Anonymous,
+      HostProp::CsrfToken | HostProp::CspNonce | HostProp::ActionFailure | HostProp::ActionNotice => Static::Dynamic,
+    }
+  }
+
+  /// `export interface HostProps`, every prop optional, in the order of [`HostProp::ALL`].
+  pub fn interface() -> String {
+    let mut out = String::from("export interface HostProps {\n");
+    for prop in HostProp::ALL {
+      out.push_str(&format!("  {}?: {};\n", prop.name(), prop.ty()));
+    }
+    out.push_str("}\n");
+    out
+  }
+}
+
 /// What a subtree of a plan reads of the request: its class, the most any
 /// node in it reads, the store keys any component in it reads and whether
 /// any of them renders the path the request matched.
@@ -109,4 +167,20 @@ pub fn subtree_shape(node: &PlanNode) -> u64 {
   let mut h = xxhash_rust::xxh3::Xxh3::new();
   walk(node, &mut h);
   h.digest()
+}
+
+#[cfg(test)]
+mod host_prop_tests {
+  use super::{HostProp, Static};
+
+  /// DEFECTS 1.405.
+  #[test]
+  fn the_declaration_has_every_prop_optional_in_the_order_the_host_writes_them() {
+    assert_eq!(
+      HostProp::interface(),
+      "export interface HostProps {\n  params?: Record<string, string>;\n  locale?: string;\n  identity?: { subject: string; claims: Record<string, unknown> };\n  csp_nonce?: string;\n  csrf_token?: string;\n  action_failure?: { kind: string; message: string; fields?: Record<string, string | string[]> };\n  action_notice?: string;\n}\n"
+    );
+    let per_request: Vec<&str> = HostProp::ALL.into_iter().filter(|prop| prop.class() == Static::Dynamic).map(HostProp::name).collect();
+    assert_eq!(per_request, ["csp_nonce", "csrf_token", "action_failure", "action_notice"]);
+  }
 }

@@ -30,7 +30,7 @@ pub use assembler::{
   AssembleError, Assembly, Evaluators, Origin, PENDING_PROP, PendingResolution, Resolved, Runtime, RuntimeBuilder, assemble, assemble_shared, assemble_under, assemble_under_shared,
 };
 pub use cache::{CacheEntry, CachedLoad, FibreCache, FibreLoadCache, LoadCache, MemoryCache, MemoryLoadCache, NoCache, NoLoadCache, NodeCache, WarmLoads, WarmRenders};
-pub use ctx::{Address, AfterHandle, CsrfHandle, FAILURE_KEY, Identity, Locale, NOTICE_KEY, RedirectHandle, Request, RequestCtx, SessionCell, unix_now, parse_query};
+pub use ctx::{action_failure, Address, AfterHandle, CsrfHandle, FAILURE_KEY, Identity, Locale, NOTICE_KEY, RedirectHandle, Request, RequestCtx, SessionCell, unix_now, parse_query};
 pub use data::{DataSource, DataSources, Keep, LoadError, LoadKeyer, NoLoadKey};
 pub use evaluator::{slot_regions, Chunk, EvalError, Evaluator, NodeChunks, NullEvaluator};
 pub use islands::{IslandEvent, IslandHandler, IslandRegistry, island_data};
@@ -59,6 +59,6 @@ pub use paths::Paths;
 pub use policy::{CachePolicy, CachePolicyError, CacheScope, RenderPolicies};
 pub use tags::Tags;
 pub use refresh::{Refresher, Spawn};
-pub use reads::{subtree_shape, Reads, Static, SubtreeReads, DOCUMENT_PROP, PATH_PROP};
+pub use reads::{subtree_shape, HostProp, Reads, Static, SubtreeReads, DOCUMENT_PROP, PATH_PROP};
 pub use store::{Contribution, Seeds, contribution_order, merge_contributions, pending_keys};
 pub use stream::{FILL_SCRIPT, fragment_html, html_stream, contributions_to_json, meta_to_json, segments_from_json, segments_to_json, wire_stream};

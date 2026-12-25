@@ -989,11 +989,7 @@ impl Host {
           // failure or not: a JSON body is not something a visitor can read.
           // The failure waits on the session for that render.
           Err(e) if is_form && !wants_json(req.headers()) => {
-            let mut failure = snapfire_fsr_core::Fields::default();
-            failure.insert("kind".to_owned(), Value::str(e.kind.as_str()));
-            failure.insert("message".to_owned(), Value::str(e.message.clone()));
-            failure.insert("fields".to_owned(), Value::Map(posted));
-            opened.cell.insert(snapfire_fsr_runtime::FAILURE_KEY, Value::Map(failure.into()));
+            opened.cell.insert(snapfire_fsr_runtime::FAILURE_KEY, snapfire_fsr_runtime::action_failure(e.kind.as_str(), &e.message, posted));
             let back = referer_path(req.headers(), self.origin.as_deref()).unwrap_or_else(|| "/".to_owned());
             match fragment_of(raw_query) {
               Some(slot) => see_other(&with_fragment(&back, slot.as_deref())),

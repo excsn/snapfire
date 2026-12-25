@@ -38,6 +38,15 @@ struct SessionState {
 /// is not one a schema can declare, so it never collides with an application's
 /// own key.
 pub const FAILURE_KEY: &str = "$failure";
+
+/// What waits under [`FAILURE_KEY`] and a page receives as `action_failure`: the failure's kind, its message and the fields that were posted.
+pub fn action_failure(kind: &str, message: &str, fields: ValueMap) -> Value {
+  let mut failure = ValueMap::default();
+  failure.insert("kind".to_owned(), Value::str(kind));
+  failure.insert("message".to_owned(), Value::str(message));
+  failure.insert("fields".to_owned(), Value::Map(fields));
+  Value::Map(failure)
+}
 /// Where the notice an action left with `notice` waits for the next render, under the same rule as [`FAILURE_KEY`].
 pub const NOTICE_KEY: &str = "$notice";
 
