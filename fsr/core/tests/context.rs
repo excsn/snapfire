@@ -1,6 +1,8 @@
 //! The tables of the request context and of the kinds of body: each field is found by its own name and declared with its type, and each kind names what it is read from.
 
-use snapfire_fsr_core::context::{ctx_members, Access, BodyKind, ContextField, Exports};
+use std::path::Path;
+
+use snapfire_fsr_core::context::{ctx_members, field_names, mock_keys, test_imports, Access, BodyKind, ContextField, Exports};
 
 #[test]
 fn every_field_is_found_by_its_name_and_no_other_name_finds_one() {
@@ -45,4 +47,34 @@ fn every_kind_names_a_file_and_an_export_to_be_read_from() {
     assert!(!kind.files().is_empty(), "{}", kind.label());
     assert!(!matches!(kind.exports(), Exports::Named([])), "{}", kind.label());
   }
+}
+
+/// Each document and the lists it carries between `<!-- fsr:<name> -->` and `<!-- /fsr:<name> -->`.
+#[test]
+fn the_documents_carry_the_lists_the_tables_write() {
+  let write = std::env::var_os("FSR_WRITE_REFERENCE").is_some_and(|v| v == "1");
+  let fsr = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+  let carried: [(&str, &str, String); 4] = [
+    ("lower/API_REFERENCE.md", "context-fields", field_names()),
+    ("lower/API_REFERENCE.md", "test-imports", test_imports()),
+    ("cli/API_REFERENCE.md", "context-fields", field_names()),
+    ("docs/guide/103-testing-a-body.md", "test-context", mock_keys()),
+  ];
+  let mut stale = Vec::new();
+  for (document, name, list) in carried {
+    let path = fsr.join(document);
+    let text = std::fs::read_to_string(&path).unwrap();
+    let (open, close) = (format!("<!-- fsr:{name} -->"), format!("<!-- /fsr:{name} -->"));
+    let start = text.find(&open).unwrap_or_else(|| panic!("{document} has no {open}")) + open.len();
+    let end = start + text[start..].find(&close).unwrap_or_else(|| panic!("{document} has no {close}"));
+    if text[start..end] == list {
+      continue;
+    }
+    if write {
+      std::fs::write(&path, format!("{}{list}{}", &text[..start], &text[end..])).unwrap();
+    } else {
+      stale.push(format!("{document}: {name}"));
+    }
+  }
+  assert!(stale.is_empty(), "these differ from the tables; FSR_WRITE_REFERENCE=1 rewrites them:\n{}", stale.join("\n"));
 }

@@ -881,7 +881,7 @@ The locale data a build writes for the host.
 * `host.ts` re-exports every host standard module from `@snapfire/fsr/host/index`, imports the base package as `@snapfire/fsr/authoring`, re-exports `fail` and `Services` and imports `Session`.
 * Each context type but `Ctx` is written from its kind's row in `snapfire_fsr_core::context::BodyKind`: `Ctx` less the fields the kind lacks, then the kind's one extra value, then `session` as `Session & SessionControl` when the kind may extend it, then `next` when the kind is given it.
 * `host.ts` declares `Routes`, one key per page and handler pattern, each value with a `string` field per parameter.
-* `host.ts` declares `Ctx<P extends keyof Routes = keyof Routes>` with `params`, `query`, `session`, `identity`, `locale`, `services` and `now`.
+* `host.ts` declares `Ctx<P extends keyof Routes = keyof Routes>` with <!-- fsr:context-fields -->`params`, `query`, `path`, `session`, `identity`, `locale`, `locales`, `host`, `origin`, `address`, `config`, `services`, `native` and `now`<!-- /fsr:context-fields -->.
 * `host.ts` declares `ActionCtx<Input>`, which has `input` and no `params` or `query`, `HandlerCtx<Input, P>`, which has `input`, and `action<Input, Out>`.
 * `ActionCtx`, `HandlerCtx` and `MiddlewareCtx` type `session` as `Session & SessionControl`, which adds `extend(seconds: number)`. `Ctx` does not.
 * `host.ts` declares `RequestLine` and `MiddlewareCtx` for `middleware.ts`. `RequestLine` has `method`, `path`, `search`, the optional `payload` and `headers`. `MiddlewareCtx` has no `params`. `MiddlewareCtx.next` runs the route.

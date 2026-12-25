@@ -279,3 +279,36 @@ body_kinds! {
   Theme = "a theme", ctx "ThemeCtx", route false, test false, files &["theme"], exports Exports::Named(&["theme"]), extra Some(Extra { name: "theme", ty: Ty::Named("RouteTheme"), param: None, mocked: false }), value false, extend false, redirect false, next false, without &[];
   Images = "a card image list", ctx "Ctx", route true, test false, files &["opengraph-image", "twitter-image"], exports Exports::Named(&["images", "generateImageMetadata"]), extra None, value false, extend false, redirect false, next false, without &[];
 }
+
+/// `a`, `b` and `c`, each name in backticks.
+fn listed(names: &[&str], last: &str) -> String {
+  let ticked: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
+  match ticked.split_last() {
+    Some((end, rest)) if !rest.is_empty() => format!("{} {last} {end}", rest.join(", ")),
+    _ => ticked.concat(),
+  }
+}
+
+/// The names of the context's fields as a sentence lists them.
+pub fn field_names() -> String {
+  listed(&ContextField::ALL.iter().map(|field| field.name()).collect::<Vec<_>>(), "and")
+}
+
+/// The keys a test's `ctx({ ... })` takes as a sentence lists them: the fields a test may set, then the values it holds for a body.
+pub fn mock_keys() -> String {
+  let keys: Vec<&str> = ContextField::ALL.iter().filter(|field| field.mocked()).map(|field| field.name()).chain(BodyKind::mocked().iter().map(|extra| extra.name)).collect();
+  listed(&keys, "and")
+}
+
+/// What a body test may import as a sentence lists it, one part for each kind of body a test runs.
+pub fn test_imports() -> String {
+  let each: Vec<String> = BodyKind::ALL
+    .iter()
+    .filter(|kind| kind.tested())
+    .map(|kind| match kind.exports() {
+      Exports::Named(names) => format!("{} from {}", listed(names, "or"), listed(kind.files(), "or")),
+      Exports::Any => format!("an export of {}", listed(kind.files(), "or")),
+    })
+    .collect();
+  each.join(", ")
+}

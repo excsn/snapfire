@@ -83,6 +83,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`Access`](#access)
   * [`ContextField`](#contextfield)
   * [`ctx_members`](#ctx_members)
+  * [`field_names`, `mock_keys` and `test_imports`](#field_names-mock_keys-and-test_imports)
   * [`BodyKind`](#bodykind)
   * [`Extra`](#extra)
   * [`Exports`](#exports)
@@ -850,6 +851,14 @@ A field of the request context. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Ha
 ### `ctx_members`
 
 * `pub fn ctx_members() -> String`: the members of the `Ctx` interface, one line per field under its comment.
+
+### `field_names`, `mock_keys` and `test_imports`
+
+The lists the documents carry between `<!-- fsr:<name> -->` and `<!-- /fsr:<name> -->`, which the crate's `context` test compares with the tables. `FSR_WRITE_REFERENCE=1` has that test rewrite a stale one.
+
+* `pub fn field_names() -> String`: the names of the context's fields as a sentence lists them. Carried as `context-fields`.
+* `pub fn mock_keys() -> String`: the keys a test's `ctx({ ... })` takes. Carried as `test-context`.
+* `pub fn test_imports() -> String`: what a body test may import, one part for each kind of body a test runs. Carried as `test-imports`.
 
 ### `BodyKind`
 

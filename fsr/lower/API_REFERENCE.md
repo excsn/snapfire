@@ -730,7 +730,7 @@ What lowers. Anything not listed is a `Residue`.
 ### Modules
 
 * The context is the body's first parameter: an identifier or an object pattern.
-* Pattern keys are `params`, `query`, `session`, `services`, `identity`, `input` or `now`, each optionally renamed with `key: local`. Any other key, a nested pattern or a rest element is residue.
+* Pattern keys are the context's fields, <!-- fsr:context-fields -->`params`, `query`, `path`, `session`, `identity`, `locale`, `locales`, `host`, `origin`, `address`, `config`, `services`, `native` and `now`<!-- /fsr:context-fields -->, less the ones the kind of body lacks. The one extra value `BodyKind::extra` gives the kind is a key too. Each is optionally renamed with `key: local`. Any other key, a nested pattern or a rest element is residue.
 * Imports, type declarations and non-action exports are ignored.
 * A default import of a relative specifier naming an image binds to `{ src, width, height, sources }` through the set's `AssetResolver`. A font or a media file binds to its URL. An import the resolver does not know stays unbound.
 * A `.json` file the application imports is its value as the default export.
@@ -1282,7 +1282,7 @@ A described `.svelte` module lowers to a `Component` with `owner` `Owner::Svelte
 
 * `pub fn lower_tests(file: &str, source: &str) -> Result<TestFile, LowerError>`: the test file at `file`, relative to the app.
 * The file holds imports, `const` fixtures, mock functions, `let` bindings, hooks, `describe` blocks and tests. Anything else is a `LowerError::Residue` naming its line.
-* A test imports the loader, its `meta` or `store`, an action, a route handler or the middleware by path or alias. Helpers come from `@snapfire/fsr/testing`.
+* A test imports <!-- fsr:test-imports -->`load` from `page.loader` or `layout.loader`, `meta` from `page.loader` or `layout.loader`, `store` from `page.loader` or `layout.loader`, `defaults` from `page.loader` or `layout.loader`, `paths` from `page.loader`, an export of `actions`, `GET`, `POST`, `PUT`, `PATCH` or `DELETE` from `route`, `middleware` from `middleware`<!-- /fsr:test-imports -->, by path or alias. Helpers come from `@snapfire/fsr/testing`.
 * An `only` anywhere in the file gives every case it does not cover `Mode::Skip`.
 
 ### TestFile

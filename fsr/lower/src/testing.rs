@@ -6,7 +6,7 @@
 //! fails the file with its line, since a test that silently did less than it
 //! says is worse than none.
 
-use snapfire_fsr_core::context::{Access, BodyKind, ContextField, Exports};
+use snapfire_fsr_core::context::{Access, BodyKind, ContextField};
 use snapfire_fsr_ir::ast::{Entry, Expr, Lit};
 use oxc_span::{GetSpan, Span};
 use oxc_ast::ast as js;
@@ -26,20 +26,6 @@ pub struct Target {
   pub file: String,
   /// The export the body is.
   pub export: String,
-}
-
-/// What a test may import, written from the kinds of body a test runs.
-fn importable() -> String {
-  let ticked = |names: &[&str]| names.iter().map(|name| format!("`{name}`")).collect::<Vec<_>>().join(" or ");
-  let each: Vec<String> = BodyKind::ALL
-    .iter()
-    .filter(|kind| kind.tested())
-    .map(|kind| match kind.exports() {
-      Exports::Named(names) => format!("{} from {}", ticked(names), ticked(kind.files())),
-      Exports::Any => format!("an export of {}", ticked(kind.files())),
-    })
-    .collect();
-  each.join(", ")
 }
 
 /// The `ctx({ ... })` literal, each part an expression the runner evaluates.
@@ -348,7 +334,7 @@ fn imports_of(file: &str, parsed: &Parsed) -> Result<(Vec<(String, Target)>, Vec
       let target_file = format!("{resolved}.ts");
       let stem = source.rsplit('/').next().unwrap_or(&source);
       let Some(kind) = BodyKind::ALL.iter().copied().find(|kind| kind.tested() && kind.files().contains(&stem) && kind.exports().names(&imported)) else {
-        return Err(parsed.residue(named.span, format!("`{imported}` from `{source}`; a test imports {}", importable())).into());
+        return Err(parsed.residue(named.span, format!("`{imported}` from `{source}`; a test imports {}", snapfire_fsr_core::context::test_imports())).into());
       };
       let target = Target { kind, file: target_file, export: imported };
       imports.push((local, target));
