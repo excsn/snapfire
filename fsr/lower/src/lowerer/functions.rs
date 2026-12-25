@@ -209,7 +209,7 @@ impl<'a> Lowerer<'a> {
           at += 1;
         }
       }
-      self.roots.push((name, Root::Services));
+      self.roots.push((name, Root::Field(ContextField::Services)));
     }
     roots
   }
@@ -218,7 +218,7 @@ impl<'a> Lowerer<'a> {
   pub(crate) fn is_services_root(&self, e: &js::Expression) -> bool {
     let e = crate::meaning::bare(e);
     if let js::Expression::Identifier(id) = e {
-      return !self.scope.iter().any(|(n, _)| n == id.name.as_str()) && self.root_of(id) == Some(Root::Services);
+      return !self.scope.iter().any(|(n, _)| n == id.name.as_str()) && self.root_of(id) == Some(Root::Field(ContextField::Services));
     }
     match e.as_member_expression() {
       Some(m) => match m.object() {

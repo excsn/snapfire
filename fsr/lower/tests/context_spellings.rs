@@ -1,5 +1,6 @@
 //! A context field reads the same whether a body destructures it or reaches it through its `ctx` parameter, in every kind of body.
 
+use snapfire_fsr_core::context::{Access, ContextField};
 use snapfire_fsr_lower::{lower_loader, lower_meta_with, lower_middleware, lower_theme, SessionDefaults};
 
 fn destructured(field: &str, read: &str) -> String {
@@ -14,7 +15,7 @@ const FILE: &str = "routes/page.loader.ts";
 
 #[test]
 fn a_field_read_whole_lowers_alike_destructured_and_through_ctx() {
-  for field in ["locale", "locales", "path", "host", "origin", "address", "identity", "now", "params", "query"] {
+  for field in ContextField::ALL.iter().filter(|field| field.access().whole()).map(|field| field.name()) {
     let plain = lower_loader(FILE, &destructured(field, field)).unwrap_or_else(|e| panic!("`{field}` destructured: {e}"));
     let via = lower_loader(FILE, &through_ctx(field)).unwrap_or_else(|e| panic!("`ctx.{field}`: {e}"));
     assert_eq!(via, plain, "{field}");
@@ -23,8 +24,8 @@ fn a_field_read_whole_lowers_alike_destructured_and_through_ctx() {
 
 #[test]
 fn a_field_read_by_key_lowers_alike_destructured_and_through_ctx() {
-  for (field, key) in [("params", "id"), ("query", "tab"), ("session", "cart"), ("config", "brand"), ("identity", "subject")] {
-    let read = format!("{field}.{key}");
+  for field in ContextField::ALL.iter().filter(|field| field.access().keyed() || field.access() == Access::WholeOrPath).map(|field| field.name()) {
+    let read = format!("{field}.subject");
     let plain = lower_loader(FILE, &destructured(field, &read)).unwrap_or_else(|e| panic!("`{read}` destructured: {e}"));
     let via = lower_loader(FILE, &through_ctx(&read)).unwrap_or_else(|e| panic!("`ctx.{read}`: {e}"));
     assert_eq!(via, plain, "{read}");
@@ -33,11 +34,21 @@ fn a_field_read_by_key_lowers_alike_destructured_and_through_ctx() {
 
 #[test]
 fn a_field_read_only_by_key_is_refused_whole_in_both_spellings() {
-  for field in ["session", "config"] {
+  for field in ContextField::ALL.iter().filter(|field| field.access() == Access::Key).map(|field| field.name()) {
     let plain = lower_loader(FILE, &destructured(field, field)).unwrap_err().to_string();
     let via = lower_loader(FILE, &through_ctx(field)).unwrap_err().to_string();
     assert!(plain.contains(&format!("`{field}` as a whole; read one of its fields")), "{plain}");
     assert!(via.contains(&format!("`ctx.{field}` as a whole; read one of its fields")), "{via}");
+  }
+}
+
+#[test]
+fn a_field_read_only_by_a_call_is_refused_as_a_value_in_both_spellings() {
+  for field in ContextField::ALL.iter().filter(|field| field.access() == Access::Calls).map(|field| field.name()) {
+    let plain = lower_loader(FILE, &destructured(field, field)).unwrap_err().to_string();
+    let via = lower_loader(FILE, &through_ctx(field)).unwrap_err().to_string();
+    assert!(plain.contains(&format!("`{field}` as a value; call a method on it")), "{plain}");
+    assert!(via.contains(&format!("`ctx.{field}` as a value; call a method on it")), "{via}");
   }
 }
 

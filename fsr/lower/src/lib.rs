@@ -39,6 +39,7 @@ pub(crate) use members::*;
 pub(crate) use parse::*;
 
 use component::{arrow_body, FunctionBody};
+use snapfire_fsr_core::context::{Access, ContextField};
 use snapfire_fsr_ir::ast::{ArithOp, Body, Builtin, CompareOp, Entry, Expr, Lit, LogicOp, Stmt};
 use snapfire_fsr_ir::{standard_reach, Reach};
 use oxc_allocator::Allocator;
@@ -553,21 +554,8 @@ struct Bindings(Vec<(String, Span, bool)>);
 #[derive(Clone)]
 #[derive(PartialEq, Eq, Copy)]
 enum Root {
-  Params,
-  Query,
-  Session,
-  Services,
-  Native,
-  Identity,
-  Locale,
-  Locales,
-  Path,
-  Host,
-  Origin,
-  Address,
-  Config,
+  Field(ContextField),
   Input,
-  Now,
   Ctx,
   /// Middleware's `next`.
   Next,

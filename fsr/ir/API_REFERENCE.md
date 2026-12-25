@@ -257,6 +257,9 @@ Queries:
 * `visit(&self, f: &mut dyn FnMut(&Expr))`: calls `f` on the expression and every expression beneath it, in tree order.
 * `visit_mut(&mut self, f: &mut dyn FnMut(&mut Expr))`: the same, each expression open to change.
 * `has_call(&self) -> bool`: true when a `Call`, `NativeCall`, `Next` or `ApplyOf` appears in the tree. `After` and `Ext` do not count.
+* `of_context(field: ContextField) -> Option<Expr>`: the read of a context field as a value. `None` for a field a body reads by key or by a call alone.
+* `of_context_key(field: ContextField, key: String) -> Option<Expr>`: the read of `key` under a context field. `None` for a field that has no read by key.
+* `context_field(&self) -> Option<ContextField>`: the context field the expression reads, as a value or by key. `None` for any other expression.
 * `reads_request(&self) -> bool`: true when the tree reads anything that differs between requests.
 * `reads_request` counts `Param`, `Query`, `ParamsAll`, `QueryAll`, `Session`, `Store`, `Context`, `Identity`, `Input`, `Now`, `Host`, `Address`, `Next`, `After` and an `Ext` whose standard reach is not `Render`.
 * `reads_request` does not count `Locale`, `Locales`, `Path`, `Document`, `Origin` or `Config`.

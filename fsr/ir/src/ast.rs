@@ -1,4 +1,6 @@
 
+use snapfire_fsr_core::context::ContextField;
+
 /// A body is a statement list. A loader body ends in a `return` of an object;
 /// an action body may return anything or nothing.
 pub type Body = Vec<Stmt>;
@@ -1217,6 +1219,54 @@ impl Expr {
         b.visit_mut(f);
       }
     }
+  }
+
+  /// The read of `field` as a value. `None` for a field a body reads by key or by a call alone.
+  pub fn of_context(field: ContextField) -> Option<Expr> {
+    match field {
+      ContextField::Params => Some(Expr::ParamsAll),
+      ContextField::Query => Some(Expr::QueryAll),
+      ContextField::Path => Some(Expr::Path),
+      ContextField::Identity => Some(Expr::Identity(Vec::new())),
+      ContextField::Locale => Some(Expr::Locale),
+      ContextField::Locales => Some(Expr::Locales),
+      ContextField::Host => Some(Expr::Host),
+      ContextField::Origin => Some(Expr::Origin),
+      ContextField::Address => Some(Expr::Address),
+      ContextField::Now => Some(Expr::Now),
+      ContextField::Session | ContextField::Config | ContextField::Services | ContextField::Native => None,
+    }
+  }
+
+  /// The read of `key` under `field`. `None` for a field that has no read by key.
+  pub fn of_context_key(field: ContextField, key: String) -> Option<Expr> {
+    match field {
+      ContextField::Params => Some(Expr::Param(key)),
+      ContextField::Query => Some(Expr::Query(key)),
+      ContextField::Session => Some(Expr::Session(key)),
+      ContextField::Identity => Some(Expr::Identity(vec![key])),
+      ContextField::Config => Some(Expr::Config(key)),
+      ContextField::Path | ContextField::Locale | ContextField::Locales | ContextField::Host | ContextField::Origin | ContextField::Address | ContextField::Services | ContextField::Native | ContextField::Now => None,
+    }
+  }
+
+  /// The context field this expression reads, as a value or by key. `None` for any other expression.
+  pub fn context_field(&self) -> Option<ContextField> {
+    Some(match self {
+      Expr::Param(_) | Expr::ParamsAll => ContextField::Params,
+      Expr::Query(_) | Expr::QueryAll => ContextField::Query,
+      Expr::Path => ContextField::Path,
+      Expr::Session(_) => ContextField::Session,
+      Expr::Identity(_) => ContextField::Identity,
+      Expr::Locale => ContextField::Locale,
+      Expr::Locales => ContextField::Locales,
+      Expr::Host => ContextField::Host,
+      Expr::Origin => ContextField::Origin,
+      Expr::Address => ContextField::Address,
+      Expr::Config(_) => ContextField::Config,
+      Expr::Now => ContextField::Now,
+      _ => return None,
+    })
   }
 
   /// True when the expression reads anything that differs between requests:

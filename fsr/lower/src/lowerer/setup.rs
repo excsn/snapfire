@@ -186,9 +186,9 @@ impl<'a> Lowerer<'a> {
     matches!(init, Some(js::Expression::Identifier(id)) if matches!(self.root_of(id), Some(Root::Ctx)))
   }
 
-  /// `params`, `query`, `session` or `config`, by name or as a field of the context: a root read only by key.
+  /// A field read one key at a time, by name or as a field of the context.
   pub(crate) fn keyed_root(&self, init: &js::Expression) -> Option<Root> {
-    let keyed = |root: Root| matches!(root, Root::Params | Root::Query | Root::Session | Root::Config).then_some(root);
+    let keyed = |root: Root| matches!(root, Root::Field(field) if field.access().keyed()).then_some(root);
     match init {
       js::Expression::ParenthesizedExpression(p) => self.keyed_root(&p.expression),
       js::Expression::Identifier(id) if !self.scope.iter().any(|(n, _)| n == id.name.as_str()) => self.root_of(id).and_then(keyed),
@@ -206,12 +206,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
 
   /// `const { id, slug: s = "a" } = params`: each name bound to its key's read.
   pub(crate) fn bind_keyed(&mut self, fields: &js::ObjectPattern, root: Root) -> Lowered<()> {
-    let read = |lowerer: &Self, key: String| match root {
-      Root::Params => Expr::Param(key),
-      Root::Query => Expr::Query(key),
-      Root::Session => lowerer.session_read(key),
-      _ => Expr::Config(key),
-    };
+    let read = |lowerer: &Self, key: String| lowerer.root_keyed(root, key).expect("a root read by key");
     for field in crate::syntax::pat_props(fields) {
       match field {
         crate::syntax::PatProp::Assign(a) => {
@@ -254,34 +249,31 @@ let m = m_expr.as_member_expression().expect("matched as a member");
     let prefix = if through_ctx { "ctx." } else { "" };
     match root {
       Root::Input => Ok(Expr::Input),
-      Root::Now => Ok(Expr::Now),
-      Root::Locale => Ok(Expr::Locale),
-      Root::Locales => Ok(Expr::Locales),
-      Root::Path => Ok(Expr::Path),
-      Root::Host => Ok(Expr::Host),
-      Root::Origin => Ok(Expr::Origin),
-      Root::Address => Ok(Expr::Address),
-      Root::Identity => Ok(Expr::Identity(Vec::new())),
-      Root::Params => Ok(Expr::ParamsAll),
-      Root::Query => Ok(Expr::QueryAll),
-      Root::Session | Root::Config => Err(self.residue(span, format!("`{prefix}{name}` as a whole; read one of its fields"))),
-      Root::Services => Err(self.residue(span, format!("`{prefix}services` as a value; call a method on it"))),
-      Root::Native => Err(self.residue(span, format!("`{prefix}native` as a value; call a method on it"))),
+      Root::Field(field) => match Expr::of_context(field) {
+        Some(read) => Ok(read),
+        None if field.access() == Access::Calls => Err(self.residue(span, format!("`{prefix}{}` as a value; call a method on it", field.name()))),
+        None => Err(self.residue(span, format!("`{prefix}{name}` as a whole; read one of its fields"))),
+      },
       Root::Ctx => Err(self.residue(span, "`ctx` as a value; read one of its fields")),
       Root::Next => Err(self.residue(span, "`next` as a value; call it")),
     }
   }
 
   /// The read of key `name` of `root`. `None` for a root that is not read by key.
-  pub(crate) fn root_keyed(&mut self, root: Root, name: String) -> Option<Expr> {
-    Some(match root {
-      Root::Params => Expr::Param(name),
-      Root::Query => Expr::Query(name),
-      Root::Session => self.session_read(name),
-      Root::Identity => Expr::Identity(vec![name]),
-      Root::Config => Expr::Config(name),
-      _ => return None,
-    })
+  pub(crate) fn root_keyed(&self, root: Root, name: String) -> Option<Expr> {
+    match root {
+      Root::Field(ContextField::Session) => Some(self.session_read(name)),
+      Root::Field(field) => Expr::of_context_key(field, name),
+      Root::Input | Root::Ctx | Root::Next => None,
+    }
+  }
+
+  /// The field `root` is, when a body reads a key or a path under it.
+  pub(crate) fn read_under(root: Root) -> Option<ContextField> {
+    match root {
+      Root::Field(field) if field.access().keyed() || field.access() == Access::WholeOrPath => Some(field),
+      _ => None,
+    }
   }
 
   /// Each binding `var` declares, with the locals a destructuring holds its parts in.

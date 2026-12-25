@@ -390,22 +390,8 @@ pub(crate) fn fresh_array(e: &js::Expression) -> bool {
 }
 
 pub(crate) fn root_named(name: &str) -> Option<Root> {
-  Some(match name {
-    "params" => Root::Params,
-    "query" => Root::Query,
-    "session" => Root::Session,
-    "services" => Root::Services,
-    "native" => Root::Native,
-    "identity" => Root::Identity,
-    "locale" => Root::Locale,
-    "locales" => Root::Locales,
-    "path" => Root::Path,
-    "host" => Root::Host,
-    "origin" => Root::Origin,
-    "address" => Root::Address,
-    "config" => Root::Config,
-    "input" => Root::Input,
-    "now" => Root::Now,
-    _ => return None,
-  })
+  match name {
+    "input" => Some(Root::Input),
+    _ => ContextField::from_name(name).map(Root::Field),
+  }
 }

@@ -1027,6 +1027,7 @@ The locale data a build writes for the host.
 
 * `pub enum infer::Ts { Undefined, Str, Num, Big, Bool, Null, Unknown, Never, Named(String), TsExpr(String), List(Box<Ts>), Map(Box<Ts>), Tuple(Vec<Ts>), Record(Vec<(String, Ts)>), Union(Vec<Ts>), Inter(Vec<Ts>) }`.
 * `Never` is what an empty array literal holds. `TsExpr` is a TypeScript type expression written as is.
+* `Ts::of(ty: &Ty) -> Ts`: the inference type of a type FSR declares. A function or a promise is a `TsExpr`.
 * `Ts::print(&self, flavour: Flavour) -> String`. `Big` prints as `bigint` on the server and `bigint | number` on the client.
 * A union or a `Big` inside a list or an intersection is parenthesised.
 
@@ -1037,7 +1038,7 @@ The locale data a build writes for the host.
 * `config` is `[public]` as the build read it. A key it lacks is `unknown`.
 * `natives` are the `#[native]` modules. A `ctx.native` call types as the method's declared return.
 * `Inferer::returns(&self, body: &Body) -> Ts`: the union of every `return`, `Null` when none.
-* `Inferer::expr(&self, expr: &Expr, env: &[(String, Ts)]) -> Ts`.
+* `Inferer::expr(&self, expr: &Expr, env: &[(String, Ts)]) -> Ts`. A context field read as a value is typed as `ContextField::ty` declares it. `params` is `Record<string, string>`, since the inferer holds no route.
 * `expr` types a read by its root, a call by its method's return, a native call by its Rust return and a session key by the `Session` record.
 * `expr` types `map` by its lambda's body over the element, `filter` by its operand and `Object.entries` as `[string, V][]`.
 * `expr` types an object literal as a record intersected with its spreads. A coalesce against an empty object or array types as its left side.

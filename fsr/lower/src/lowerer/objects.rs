@@ -31,12 +31,12 @@ impl<'a> Lowerer<'a> {
 
   /// `native.<name>` or `ctx.native.<name>`.
   pub(crate) fn native_of(&self, obj: &js::Expression) -> Option<(String, bool)> {
-    self.rooted_at(obj, Root::Native, "native")
+    self.rooted_at(obj, Root::Field(ContextField::Native), "native")
   }
 
   /// `services.<name>` or `ctx.services.<name>`.
   pub(crate) fn service_of(&self, obj: &js::Expression) -> Option<(String, bool)> {
-    self.rooted_at(obj, Root::Services, "services")
+    self.rooted_at(obj, Root::Field(ContextField::Services), "services")
   }
 
   /// `<root>.<name>` bare or `ctx.<field>.<name>`; the bool says which.

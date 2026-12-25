@@ -411,18 +411,12 @@ impl<'a> Lowerer<'a> {
         }
       }
       if !self.scope.iter().any(|(n, _)| n == id.name.as_str()) {
-        match self.root_of(id) {
-          Some(root @ (Root::Params | Root::Query | Root::Session | Root::Identity | Root::Config)) => {
-            let computed = match root {
-              Root::Params => "a computed param name",
-              Root::Query => "a computed query key",
-              Root::Session => "a computed session key",
-              Root::Identity => "a computed identity field",
-              _ => "a computed config key",
-            };
-            let Ok(name) = prop(self)? else { return Err(self.residue(member.span(), computed)) };
-            return Ok(self.root_keyed(root, name).expect("a root read by key"));
-          }
+        let root = self.root_of(id);
+        if let Some(field) = root.and_then(Self::read_under) {
+          let Ok(name) = prop(self)? else { return Err(self.residue(member.span(), format!("a computed key of `{}`", field.name()))) };
+          return Ok(self.root_keyed(Root::Field(field), name).expect("a root read by key"));
+        }
+        match root {
           Some(Root::Ctx) => {
             let Ok(name) = prop(self)? else { return Err(self.residue(member.span(), "a computed context field")) };
             return match self.root_named(&name) {
@@ -430,8 +424,7 @@ impl<'a> Lowerer<'a> {
               None => Err(self.residue(member.span(), format!("`{name}` is not a field of the context"))),
             };
           }
-          Some(Root::Services) => return Err(self.residue(member.span(), "a service as a value; call a method on it")),
-          Some(Root::Native) => return Err(self.residue(member.span(), "a native module as a value; call a method on it")),
+          Some(Root::Field(field)) if field.access() == Access::Calls => return Err(self.residue(member.span(), format!("a member of `{}` as a value; call a method on it", field.name()))),
           _ => {}
         }
       }
@@ -442,12 +435,12 @@ impl<'a> Lowerer<'a> {
         if !self.scope.iter().any(|(n, _)| n == id.name.as_str()) {
           if let Some(Root::Ctx) = self.root_of(id) {
             let root = self.member_name(inner).and_then(|via| self.root_named(&via));
-            if let Some(root @ (Root::Params | Root::Query | Root::Session | Root::Identity | Root::Config)) = root {
+            if let Some(field) = root.and_then(Self::read_under) {
               let Ok(name) = prop(self)? else { return Err(self.residue(member.span(), "a computed context field")) };
-              return Ok(self.root_keyed(root, name).expect("a root read by key"));
+              return Ok(self.root_keyed(Root::Field(field), name).expect("a root read by key"));
             }
           }
-          if let Some(Root::Identity) = self.root_of(id) {
+          if let Some(Root::Field(ContextField::Identity)) = self.root_of(id) {
             let Some(first) = self.member_name(inner) else { return Err(self.residue(inner.span(), "a computed identity field")) };
             let Ok(name) = prop(self)? else { return Err(self.residue(member.span(), "a computed identity field")) };
             return Ok(Expr::Identity(vec![first, name]));

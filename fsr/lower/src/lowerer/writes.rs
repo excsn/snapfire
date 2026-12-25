@@ -144,7 +144,7 @@ impl<'a> Lowerer<'a> {
       return false;
     }
     match member.object() {
-      js::Expression::Identifier(id) => self.root_of(id) == Some(Root::Session),
+      js::Expression::Identifier(id) => self.root_of(id) == Some(Root::Field(ContextField::Session)),
       via_expr if via_expr.is_member_expression() => {
 let via = via_expr.as_member_expression().expect("matched as a member");
         let js::Expression::Identifier(id) = via.object() else { return false };
@@ -185,7 +185,7 @@ let via = via_expr.as_member_expression().expect("matched as a member");
     let mut steps = chain.into_iter();
     let root = self.root_of(root_ident);
     let first = match root {
-      Some(Root::Session) => steps.next(),
+      Some(Root::Field(ContextField::Session)) => steps.next(),
       Some(Root::Ctx) => {
         let via = steps.next().ok_or_else(|| self.residue(member.span(), "a write to `ctx` itself"))?;
         if self.member_name(via).as_deref() != Some("session") {

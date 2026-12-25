@@ -3,6 +3,7 @@
 //! root, so this is a walk over the IR with the contract at hand; anything it
 //! cannot settle is `unknown`, never a guess.
 
+use snapfire_fsr_core::ext::Ty;
 use snapfire_fsr_ir::ast::{ArithOp, Body, Builtin, CompareOp, Consts, Entry, Expr, Lit, LogicOp, Stmt};
 use snapfire_fsr_service::typescript::{type_name_for, Flavour};
 use snapfire_fsr_service::{Contract, Type, TypeDef};
@@ -35,6 +36,25 @@ pub enum Ts {
 }
 
 impl Ts {
+  /// The inference type of a type FSR declares.
+  pub fn of(ty: &Ty) -> Ts {
+    match ty {
+      Ty::String => Ts::Str,
+      Ty::Number => Ts::Num,
+      Ty::Boolean => Ts::Bool,
+      Ty::Unknown => Ts::Unknown,
+      Ty::Void | Ty::Undefined => Ts::Undefined,
+      Ty::Null => Ts::Null,
+      Ty::BigInt => Ts::Big,
+      Ty::Named(name) => Ts::Named((*name).to_owned()),
+      Ty::Object(fields) => Ts::Record(fields.iter().map(|field| (field.name.to_owned(), if field.optional { Ts::Union(vec![Ts::of(&field.ty), Ts::Undefined]) } else { Ts::of(&field.ty) })).collect()),
+      Ty::Union(members) => Ts::Union(members.iter().map(Ts::of).collect()),
+      Ty::Array(inner) => Ts::List(Box::new(Ts::of(inner))),
+      Ty::Record(inner) => Ts::Map(Box::new(Ts::of(inner))),
+      Ty::Function(..) | Ty::Promise(_) => Ts::TsExpr(ty.typescript()),
+    }
+  }
+
   pub fn print(&self, flavour: Flavour) -> String {
     match self {
       Ts::Str => "string".into(),
@@ -268,24 +288,21 @@ impl<'a> Inferer<'a> {
         None => self.consts.get(key).map(|held| self.expr(held, env)).unwrap_or(Ts::Unknown),
       },
       Expr::Param(_) | Expr::Query(_) => Ts::Str,
-      Expr::ParamsAll | Expr::QueryAll => Ts::Map(Box::new(Ts::Str)),
+      // `params` is `Routes[P]` in the interface and the inferer holds no route to put for `P`.
+      Expr::ParamsAll => Ts::Map(Box::new(Ts::Str)),
+      Expr::QueryAll | Expr::Locale | Expr::Locales | Expr::Now | Expr::Path | Expr::Host | Expr::Origin | Expr::Address => Ts::of(&expr.context_field().expect("a read of the context").ty()),
       Expr::Session(key) => match self.session {
         Some(name) => self.field_of(&Ts::Named(name.to_owned()), key),
         None => Ts::Unknown,
       },
       Expr::Store(_) | Expr::Context(_) => Ts::Unknown,
-      Expr::Locale => Ts::Str,
-      Expr::Locales => Ts::List(Box::new(Ts::Str)),
       Expr::Identity(path) => match path.first().map(String::as_str) {
+        None => Ts::of(&expr.context_field().expect("a read of the context").ty()),
         Some("subject") => Ts::Str,
-        _ => Ts::Unknown,
+        Some(_) => Ts::Unknown,
       },
       Expr::Input => self.input_type.clone().or_else(|| self.input.map(|n| Ts::Named(n.to_owned()))).unwrap_or(Ts::Unknown),
-      Expr::Now => Ts::Big,
-      Expr::Path | Expr::Document => Ts::Str,
-      Expr::Host => Ts::Str,
-      Expr::Origin => Ts::Union(vec![Ts::Str, Ts::Null]),
-      Expr::Address => Ts::Union(vec![Ts::Named("Address".to_owned()), Ts::Null]),
+      Expr::Document => Ts::Str,
       Expr::Config(key) => self.config.iter().find(|(k, _)| k == key).map(|(_, t)| t.clone()).unwrap_or(Ts::Unknown),
       Expr::Folded(_) => Ts::Unknown,
       Expr::Var(name) => env.iter().rev().find(|(n, _)| n == name).map(|(_, t)| t.clone()).unwrap_or(Ts::Unknown),
@@ -483,6 +500,7 @@ fn element(t: Ts) -> Ts {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use snapfire_fsr_core::context::ContextField;
   use snapfire_fsr_service::{Field, Method, Service};
 
   fn contract() -> Contract {
@@ -542,5 +560,18 @@ mod tests {
     let inferer = Inferer { contract: &c, session: None, input: None, input_type: None, consts: &Consts::new(), config: &[], natives: &[] };
     let body = vec![Stmt::Return(Expr::object(vec![("a", Expr::Session("cart".into())), ("b", Expr::call("nope", "x", vec![]))]))];
     assert_eq!(inferer.returns(&body).print(Flavour::Server), "{ a: unknown; b: unknown }");
+  }
+
+  #[test]
+  fn a_field_read_as_a_value_is_typed_as_the_context_declares_it() {
+    let contract = Contract::default();
+    let consts = Consts::new();
+    let inferer = Inferer { contract: &contract, session: None, input: None, input_type: None, config: &[], consts: &consts, natives: &[] };
+    for field in ContextField::ALL {
+      let Some(read) = Expr::of_context(*field) else { continue };
+      // `params` is `Routes[P]` in the interface and the inferer holds no route to put for `P`.
+      let declared = if *field == ContextField::Params { "Record<string, string>".to_owned() } else { field.ty().typescript() };
+      assert_eq!(inferer.expr(&read, &[]).print(Flavour::Server), declared, "{}", field.name());
+    }
   }
 }
