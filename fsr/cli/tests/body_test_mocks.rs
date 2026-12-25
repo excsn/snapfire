@@ -191,3 +191,15 @@ test(\"a chain in a test answers once then from then on\", async () => {{\n  con
   let summary = run(&spec).unwrap_or_else(|e| panic!("{e}"));
   assert_eq!((summary.passed, summary.failed), (2, 0), "{summary}");
 }
+
+/// DEFECTS 1.367.
+#[test]
+fn a_service_method_takes_a_plain_value_by_shorthand_as_it_does_by_its_key() {
+  let spec = format!(
+    "{HEAD}const product = {{ id: \"1\", name: \"coat\" }};\n\ntest(\"a value of the test by shorthand\", async () => {{\n  const getProduct = product;\n  const c = ctx({{ services: {{ shop: {{ getProduct }} }} }});\n  const data = await load(c);\n  expect(data.name).toEqual(\"coat\");\n}});\n\n\
+test(\"the same value by its key\", async () => {{\n  const c = ctx({{ services: {{ shop: {{ getProduct: product }} }} }});\n  const data = await load(c);\n  expect(data.name).toEqual(\"coat\");\n}});\n\n\
+test(\"a mock function by shorthand still records its calls\", async () => {{\n  const getProduct = fn(() => product);\n  const c = ctx({{ services: {{ shop: {{ getProduct }} }} }});\n  await look(c);\n  expect(getProduct).toHaveBeenCalledTimes(1);\n}});\n"
+  );
+  let summary = run(&spec).unwrap();
+  assert_eq!((summary.passed, summary.failed), (3, 0), "{summary}");
+}

@@ -1405,25 +1405,15 @@ impl<'a> TestLowerer<'a> {
             };
             for method in &methods.properties {
               let (method_name, body) = match method {
-                object_entry @ (js::ObjectPropertyKind::ObjectProperty(_) | js::ObjectPropertyKind::MethodProperty(_)) => match crate::syntax::entry_prop(object_entry).expect("an entry other than a spread") {
-                  crate::syntax::Prop::Shorthand(id) => (id.name.to_string(), None),
-                  _ => {
-                    let (k, v) = self.key_value(method)?;
-                    (k, Some(v))
-                  }
+                js::ObjectPropertyKind::ObjectProperty(entry) if matches!(crate::syntax::prop_of(entry), crate::syntax::Prop::Shorthand(_)) => match &entry.value {
+                  js::Expression::Identifier(id) => (id.name.to_string(), &entry.value),
+                  other => return Err(self.lowerer.residue(other.span(), "a mock entry must be `key: value`")),
                 },
+                js::ObjectPropertyKind::ObjectProperty(_) | js::ObjectPropertyKind::MethodProperty(_) => self.key_value(method)?,
                 js::ObjectPropertyKind::SpreadProperty(s) => return Err(self.lowerer.residue(s.span, "a spread in a mock")),
               };
-              let named = match body {
-                None => Some(method_name.clone()),
-                Some(js::Expression::Identifier(id)) if self.fns.contains(&id.name.to_string()) || self.lets.contains(&id.name.to_string()) => Some(id.name.to_string()),
-                _ => None,
-              };
-              if let Some(fn_name) = named {
-                mock.mock_fns.push((name.clone(), method_name, fn_name));
-                continue;
-              }
-              match body.expect("a body when no mock function is named") {
+              match body {
+                js::Expression::Identifier(id) if self.fns.contains(&id.name.to_string()) || self.lets.contains(&id.name.to_string()) => mock.mock_fns.push((name.clone(), method_name, id.name.to_string())),
                 js::Expression::ArrowFunctionExpression(arrow) => mock.services.push((name.clone(), method_name, self.lowerer.lambda(arrow)?)),
                 other => mock.values.push((name.clone(), method_name, self.read(other)?)),
               }
