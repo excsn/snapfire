@@ -98,7 +98,7 @@ pub(crate) fn bundle_id(facts: &Path) -> String {
     .flatten()
     .filter_map(|o| o.as_str())
   {
-    if output.ends_with(".map") || output.ends_with(".snapfire-build.json") || output.ends_with(".css") {
+    if output.ends_with(".map") || output.ends_with(crate::config::BUILD_FACTS_FILE) || output.ends_with(".css") {
       continue;
     }
     output.hash(&mut hasher);

@@ -448,13 +448,10 @@ pub(crate) fn graft(shell: &Manifest, site: &mut Manifest, shell_module: &str) {
 /// build facts or any output importing one, is a leak. No facts file means
 /// no bundle to check.
 pub(crate) fn leaks(config: &Config, server: &ServerModules) -> Result<(), HostError> {
-  let facts = config.app.join("dist/.snapfire-build.json");
-  let Ok(text) = std::fs::read_to_string(&facts) else {
+  let Some(facts) = crate::config::BuildFacts::read(&config.app.join("dist")).map_err(|(path, e)| HostError::Config(path, e))? else {
     return Ok(());
   };
-  let json: serde_json::Value =
-    serde_json::from_str(&text).map_err(|e| HostError::Config(facts.clone(), e.to_string()))?;
-  let found = leaked_outputs(server, &json);
+  let found = leaked_outputs(server, &facts);
   if found.is_empty() {
     Ok(())
   } else {
@@ -497,25 +494,18 @@ impl ServerModules {
 
 /// Every bundle output that is a server module or imports one, each with
 /// the reason.
-pub(crate) fn leaked_outputs(server: &ServerModules, facts: &serde_json::Value) -> Vec<String> {
+pub(crate) fn leaked_outputs(server: &ServerModules, facts: &crate::config::BuildFacts) -> Vec<String> {
   let server = &server.0;
   let mut found = Vec::new();
-  for output in facts["outputs"]
-    .as_array()
-    .into_iter()
-    .flatten()
-    .filter_map(|o| o.as_str())
-  {
-    if let Some(reason) = server.get(output) {
+  for output in &facts.outputs {
+    if let Some(reason) = server.get(output.as_str()) {
       found.push(format!("{output} is {reason}"));
     }
   }
-  if let Some(graph) = facts["graph"].as_object() {
-    for (importer, imports) in graph {
-      for imported in imports.as_array().into_iter().flatten().filter_map(|i| i.as_str()) {
-        if server.contains_key(imported) {
-          found.push(format!("{importer} imports {imported}"));
-        }
+  for (importer, imports) in &facts.graph {
+    for imported in imports {
+      if server.contains_key(imported.as_str()) {
+        found.push(format!("{importer} imports {imported}"));
       }
     }
   }

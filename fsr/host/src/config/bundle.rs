@@ -86,9 +86,7 @@ impl Bundle {
 pub(super) fn build_facts(app: &Path, statics: &[StaticRoot]) -> Option<(String, BuildFacts)> {
   let dirs = std::iter::once("dist".to_owned()).chain(statics.iter().map(|root| root.dir.clone()));
   for dir in dirs {
-    let path = app.join(&dir).join(".snapfire-build.json");
-    let Ok(text) = std::fs::read_to_string(&path) else { continue };
-    if let Ok(facts) = serde_json::from_str::<BuildFacts>(&text) {
+    if let Ok(Some(facts)) = BuildFacts::read(&app.join(&dir)) {
       return Some((dir, facts));
     }
   }

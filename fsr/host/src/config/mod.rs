@@ -2511,29 +2511,48 @@ impl<P: AsRef<Path>> From<P> for Loader {
   }
 }
 
-#[derive(Deserialize, Default, schemars::JsonSchema)]
-struct BuildFacts {
+/// The name of the file the compiler writes its facts about a bundle to, in the bundle's output directory.
+pub const BUILD_FACTS_FILE: &str = ".snapfire-build.json";
+
+/// What the compiler wrote about a bundle in [`BUILD_FACTS_FILE`], as far as the host and the build read it. The compiler also writes `version`, `sheets` and `assets`, which nothing here reads.
+#[derive(Debug, Clone, Deserialize, Default, schemars::JsonSchema)]
+#[non_exhaustive]
+pub struct BuildFacts {
   #[serde(default, rename = "publicPath")]
-  public_path: Option<String>,
+  pub public_path: Option<String>,
   #[serde(default)]
-  entries: Vec<String>,
+  pub entries: Vec<String>,
   /// Stylesheets the compiler's plugins produced beside their components,
   /// which nothing in the bundle imports.
   #[serde(default)]
-  styles: Vec<String>,
+  pub styles: Vec<String>,
   /// Each entry's transitive static imports, in the output directory's own
   /// terms. A module an island loads through `import()` is not an edge here.
   #[serde(default)]
-  graph: BTreeMap<String, Vec<String>>,
+  pub graph: BTreeMap<String, Vec<String>>,
   /// The bare specifiers the bundle carries, which the page's import map
   /// resolves.
   #[serde(default)]
-  externals: Vec<String>,
+  pub externals: Vec<String>,
   /// The suffix of the minified twin the compiler wrote beside each output, when it wrote one.
   #[serde(default)]
-  minified: Option<String>,
+  pub minified: Option<String>,
   #[serde(default)]
-  outputs: Vec<String>,
+  pub outputs: Vec<String>,
+}
+
+impl BuildFacts {
+  /// The keys of the file this type reads.
+  pub const KEYS: [&'static str; 7] = ["publicPath", "entries", "styles", "graph", "externals", "minified", "outputs"];
+  /// The keys the compiler writes that nothing reads.
+  pub const UNREAD: [&'static str; 3] = ["version", "sheets", "assets"];
+
+  /// The facts in `dir`, a bundle's output directory. `Ok(None)` when the file is not there and the error when it is not what the compiler writes.
+  pub fn read(dir: &Path) -> Result<Option<Self>, (PathBuf, String)> {
+    let path = dir.join(BUILD_FACTS_FILE);
+    let Ok(text) = std::fs::read_to_string(&path) else { return Ok(None) };
+    serde_json::from_str(&text).map(Some).map_err(|e| (path, e.to_string()))
+  }
 }
 
 /// What the bundle's facts say about its module graph, kept for `server.preload`.

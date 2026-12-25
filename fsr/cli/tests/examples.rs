@@ -205,6 +205,20 @@ fn every_example_builds_tests_and_boots_from_a_checkout() {
         continue;
       }
     }
+    // DEFECTS 1.415: what the compiler wrote about the bundle is what the host's reader takes.
+    let facts = app.join("dist").join(snapfire_fsr_host::config::BUILD_FACTS_FILE);
+    if let Ok(text) = std::fs::read_to_string(&facts) {
+      use snapfire_fsr_host::config::BuildFacts;
+      let written: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", facts.display()));
+      for key in written.as_object().into_iter().flat_map(|keys| keys.keys()) {
+        if !BuildFacts::KEYS.contains(&key.as_str()) && !BuildFacts::UNREAD.contains(&key.as_str()) {
+          failed.push(format!("{name}: the compiler wrote `{key}` in {}, which the host's reader does not know", snapfire_fsr_host::config::BUILD_FACTS_FILE));
+        }
+      }
+      if let Err((_, e)) = BuildFacts::read(&app.join("dist")) {
+        failed.push(format!("{name}: {} is not what the host reads: {e}", snapfire_fsr_host::config::BUILD_FACTS_FILE));
+      }
+    }
     if app.join("tests").is_dir() {
       match test::run(&app, &Options::beside(&app), &snapfire_fsr_cli::typecheck::Typecheck::beside(&app), None) {
         Ok(summary) if summary.failed == 0 => {

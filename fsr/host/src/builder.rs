@@ -1201,7 +1201,7 @@ impl HostBuilder {
     }
     head.origin = config.origin()?;
     let dev = config.dev();
-    let dev_bundle = dev.then(|| config.app.join("dist/.snapfire-build.json"));
+    let dev_bundle = dev.then(|| config.app.join("dist").join(crate::config::BUILD_FACTS_FILE));
 
     let empty_icon = config.document.head.iter().any(|t| t.get("href").is_some_and(|href| href == "data:,"));
     let script_origins: Vec<String> = app.report.scripts.iter().filter_map(|(_, src)| src.as_deref().and_then(other_origin)).collect();

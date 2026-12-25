@@ -1182,12 +1182,10 @@ struct Bundled {
 
 /// The facts file `dist` holds, as [`Bundled`]; empty when the bundle has not run.
 fn bundled(dist: &Path) -> Bundled {
-  let Ok(text) = std::fs::read_to_string(dist.join(".snapfire-build.json")) else { return Bundled::default() };
-  let Ok(facts) = serde_json::from_str::<serde_json::Value>(&text) else { return Bundled::default() };
-  let listed = |key: &str| -> Vec<String> { facts[key].as_array().into_iter().flatten().filter_map(|o| o.as_str()).map(str::to_owned).collect() };
-  let mut sheets: Vec<String> = listed("outputs").into_iter().filter(|o| o.ends_with(".css")).collect();
+  let Ok(Some(facts)) = snapfire_fsr_host::config::BuildFacts::read(dist) else { return Bundled::default() };
+  let mut sheets: Vec<String> = facts.outputs.into_iter().filter(|o| o.ends_with(".css")).collect();
   sheets.sort();
-  let mut externals = listed("externals");
+  let mut externals = facts.externals;
   externals.sort();
   Bundled { sheets, externals }
 }
