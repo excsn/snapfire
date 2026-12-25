@@ -239,8 +239,7 @@ fn imported_packages(tree: &Tree) -> Vec<String> {
     let Some(text) = tree.text(path) else { continue };
     let allocator = oxc_allocator::Allocator::default();
     let Ok(parsed) = syntax::parse(&allocator, path, text) else { continue };
-    const ALIASES: &[&str] = &["@src/", "@generated/", "@schemas/", "@routes/", "@snapfire/"];
-    let bare = |s: &String| !s.starts_with('.') && !s.starts_with('/') && !ALIASES.iter().any(|a| s.starts_with(a));
+    let bare = |s: &String| !s.starts_with('/') && !s.starts_with("@snapfire/") && snapfire_fsr_lower::resolve_specifier(path, s).is_none();
     out.extend(syntax::specifiers(&parsed).into_iter().map(|s| s.value).filter(bare));
   }
   out
@@ -284,7 +283,7 @@ pub fn migrate(input: &Tree) -> (Tree, Report) {
       }
       let imported = imported_packages(&tree);
       let absent = std::mem::take(&mut report.absent);
-      report.packages.retain(|name, _| !absent.contains(name) && imported.iter().any(|spec| spec == name || spec.starts_with(&format!("{name}/"))));
+      report.packages.retain(|name, _| !absent.contains(name) && imported.iter().any(|spec| snapfire_fsr_lower::names_module(spec, name)));
       report.passes.push("eslint");
       eslint::translate(input, &mut tree, &mut report);
     }

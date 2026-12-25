@@ -116,9 +116,9 @@ fn imports_of(path: &str, text: &str) -> Option<Imports> {
   Some(Imports { needed, later: later.found.into_iter().map(|(source, span)| (source, parsed.range(span))).collect(), types, exports })
 }
 
-/// The absent package `source` names: the package itself or a path inside it.
-fn package_of<'p>(absent: &'p BTreeSet<String>, source: &str) -> Option<&'p String> {
-  absent.iter().find(|package| source == package.as_str() || source.strip_prefix(package.as_str()).is_some_and(|rest| rest.starts_with('/')))
+/// The module of `absent` that `source` names: the module itself or a path inside it. An entry of the map is any module, so `source` is not cut to its package first.
+fn absent_module<'p>(absent: &'p BTreeSet<String>, source: &str) -> Option<&'p String> {
+  absent.iter().find(|module| snapfire_fsr_lower::names_module(source, module))
 }
 
 /// Why nothing loads a package the map marks absent.
@@ -127,13 +127,13 @@ const ABSENT: &str = "which the map marks absent, so nothing could load it";
 /// Each script of `tree` a spec cannot load, with why. Either it imports a module only a host or a terminal program has, for a value, or it imports a script that does.
 pub(crate) fn beyond_a_spec(tree: &Tree) -> BTreeMap<String, String> {
   use snapfire_fsr_lower::meaning::{HOST_ROOT, TERMINAL_ROOT};
-  let beyond = |source: &str| [HOST_ROOT, TERMINAL_ROOT].into_iter().any(|root| source == root || source.strip_prefix(root).is_some_and(|rest| rest.starts_with('/'))).then(|| source.to_owned());
+  let beyond = |source: &str| [HOST_ROOT, TERMINAL_ROOT].into_iter().any(|root| snapfire_fsr_lower::names_module(source, root)).then(|| source.to_owned());
   closure(tree, &read(tree), beyond, "which a spec cannot load").into_iter().map(|(path, (_, why))| (path, why)).collect()
 }
 
 /// Each script of `tree` that cannot load without a package in `absent`, with why. Either it imports the package for a value or it imports a script that cannot load.
 pub(crate) fn unloadable(tree: &Tree, absent: &BTreeSet<String>) -> BTreeMap<String, String> {
-  closure(tree, &read(tree), |source| package_of(absent, source).cloned(), ABSENT).into_iter().map(|(path, (_, why))| (path, why)).collect()
+  closure(tree, &read(tree), |source| absent_module(absent, source).cloned(), ABSENT).into_iter().map(|(path, (_, why))| (path, why)).collect()
 }
 
 fn read(tree: &Tree) -> BTreeMap<String, Imports> {
@@ -175,7 +175,7 @@ fn closure(tree: &Tree, scripts: &BTreeMap<String, Imports>, missing: impl Fn(&s
 /// Writes each `import()` that cannot load without a package in `absent` as the rejection and each type read from a script that cannot load as `any`. The scripts themselves are left out when the migration ends.
 pub(crate) fn apply(tree: &mut Tree, absent: &BTreeSet<String>, report: &mut Report) {
   let scripts = read(tree);
-  let unloadable = closure(tree, &scripts, |source| package_of(absent, source).cloned(), ABSENT);
+  let unloadable = closure(tree, &scripts, |source| absent_module(absent, source).cloned(), ABSENT);
   for (path, imports) in &scripts {
     if unloadable.contains_key(path) {
       continue;
@@ -183,7 +183,7 @@ pub(crate) fn apply(tree: &mut Tree, absent: &BTreeSet<String>, report: &mut Rep
     let mut edits = Edits::default();
     let mut changed = false;
     for (source, range) in &imports.later {
-      let package = package_of(absent, source).cloned().or_else(|| crate::unused::resolve(tree, path, source).and_then(|target| unloadable.get(&target).map(|(package, _)| package.clone())));
+      let package = absent_module(absent, source).cloned().or_else(|| crate::unused::resolve(tree, path, source).and_then(|target| unloadable.get(&target).map(|(package, _)| package.clone())));
       if let Some(package) = package {
         edits.replace(range.clone(), rejection(&package));
         changed = true;

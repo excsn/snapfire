@@ -205,15 +205,10 @@ pub fn disk_modules(app: &Path, layout: &Layout) -> Result<Vec<DiskModule>, Buil
 
 /// The package part of a bare specifier.
 pub fn package_of(specifier: &str) -> String {
-  if specifier == "@snapfire/fsr" || specifier.starts_with("@snapfire/fsr/") {
+  if snapfire_fsr_lower::names_module(specifier, "@snapfire/fsr") {
     return crate::types::CLIENT_PACKAGE.to_owned();
   }
-  let parts: Vec<&str> = specifier.split('/').collect();
-  if specifier.starts_with('@') && parts.len() >= 2 {
-    format!("{}/{}", parts[0], parts[1])
-  } else {
-    parts[0].to_owned()
-  }
+  snapfire_fsr_lower::package_of(specifier).to_owned()
 }
 
 pub fn client() -> Result<fibre_http::SyncClient, BuildError> {
