@@ -19,6 +19,39 @@ const DOM: &str = include_str!("dom.js");
 /// The specifier `dom.js` imports linkedom under.
 const DOM_SPECIFIER: &str = "__sf_dom__";
 
+/// The names the engine and the JavaScript it runs call each other by, each written once.
+pub mod bridge {
+  /// What the engine gives the page: the functions its prelude wraps as `__sf`.
+  pub const LOG: &str = "__sf_log";
+  pub const FETCH: &str = "__sf_fetch";
+  pub const CTX: &str = "__sf_ctx";
+  pub const USE: &str = "__sf_use";
+  pub const SESSION: &str = "__sf_session";
+  pub const LOCALE: &str = "__sf_locale";
+  pub const CALLS: &str = "__sf_calls";
+  pub const RENDER: &str = "__sf_render";
+  pub const EXT: &str = "__sf_ext";
+  pub const GIVEN: [&str; 9] = [LOG, FETCH, CTX, USE, SESSION, LOCALE, CALLS, RENDER, EXT];
+
+  /// What the engine's own prelude gives the engine to call.
+  pub const NATIVE: &str = "__sf_native";
+  pub const COMPLETE: &str = "__sf_complete";
+  pub const TICK: &str = "__sf_tick";
+  pub const FLUSH_IDLE: &str = "__sf_flush_idle";
+  pub const BEGIN_TEST: &str = "__sf_begin_test";
+  pub const END_TEST: &str = "__sf_end_test";
+  pub const FROM_PRELUDE: [&str; 6] = [NATIVE, COMPLETE, TICK, FLUSH_IDLE, BEGIN_TEST, END_TEST];
+
+  /// What the testing module a spec imports gives the engine to call.
+  pub const CALL: &str = "__sf_call";
+  pub const TESTS: &str = "__sf_tests";
+  pub const MODES: &str = "__sf_modes";
+  pub const RUN: &str = "__sf_run";
+  pub const FINISH: &str = "__sf_finish";
+  pub const CLEANUP: &str = "__sf_cleanup";
+  pub const FROM_TESTING: [&str; 6] = [CALL, TESTS, MODES, RUN, FINISH, CLEANUP];
+}
+
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum EngineError {
@@ -270,7 +303,7 @@ fn with_native_scope<R>(native: &NativeFn<'_>, run: impl FnOnce() -> R) -> R {
 }
 
 fn call_native(ctx: &Ctx<'_>, name: &str, args: &str) -> Result<String, String> {
-  let f: Function = ctx.globals().get("__sf_native").map_err(|e| js_error(ctx, e).to_string())?;
+  let f: Function = ctx.globals().get(bridge::NATIVE).map_err(|e| js_error(ctx, e).to_string())?;
   f.call::<_, String>((name, args)).map_err(|e| js_error(ctx, e).to_string())
 }
 
@@ -343,10 +376,10 @@ impl Engine {
     self.context.with(|ctx| {
       let globals = ctx.globals();
       let s = state.clone();
-      globals.set("__sf_log", Function::new(ctx.clone(), move |level: String, text: String| s.console.borrow_mut().push((level, text)))?)?;
+      globals.set(bridge::LOG, Function::new(ctx.clone(), move |level: String, text: String| s.console.borrow_mut().push((level, text)))?)?;
       let s = state.clone();
       globals.set(
-        "__sf_fetch",
+        bridge::FETCH,
         Function::new(ctx.clone(), move |url: String, method: String, body: Option<String>, flat: Vec<String>| -> u32 {
           let id = s.next_fetch.get() + 1;
           s.next_fetch.set(id);
@@ -356,24 +389,24 @@ impl Engine {
         })?,
       )?;
       let h = hooks.clone();
-      globals.set("__sf_ctx", Function::new(ctx.clone(), move |ctx: Ctx<'_>, spec: String| h.ctx(&spec).map_err(|m| throw(&ctx, m)))?)?;
+      globals.set(bridge::CTX, Function::new(ctx.clone(), move |ctx: Ctx<'_>, spec: String| h.ctx(&spec).map_err(|m| throw(&ctx, m)))?)?;
       let h = hooks.clone();
-      globals.set("__sf_use", Function::new(ctx.clone(), move |ctx: Ctx<'_>, id: u32| h.use_ctx(id).map_err(|m| throw(&ctx, m)))?)?;
+      globals.set(bridge::USE, Function::new(ctx.clone(), move |ctx: Ctx<'_>, id: u32| h.use_ctx(id).map_err(|m| throw(&ctx, m)))?)?;
       let h = hooks.clone();
-      globals.set("__sf_session", Function::new(ctx.clone(), move |ctx: Ctx<'_>, id: u32| h.session(id).map_err(|m| throw(&ctx, m)))?)?;
+      globals.set(bridge::SESSION, Function::new(ctx.clone(), move |ctx: Ctx<'_>, id: u32| h.session(id).map_err(|m| throw(&ctx, m)))?)?;
       let h = hooks.clone();
-      globals.set("__sf_locale", Function::new(ctx.clone(), move |ctx: Ctx<'_>, id: u32| h.locale(id).map_err(|m| throw(&ctx, m)))?)?;
+      globals.set(bridge::LOCALE, Function::new(ctx.clone(), move |ctx: Ctx<'_>, id: u32| h.locale(id).map_err(|m| throw(&ctx, m)))?)?;
       let h = hooks.clone();
-      globals.set("__sf_calls", Function::new(ctx.clone(), move |ctx: Ctx<'_>, id: u32| h.calls(id).map_err(|m| throw(&ctx, m)))?)?;
+      globals.set(bridge::CALLS, Function::new(ctx.clone(), move |ctx: Ctx<'_>, id: u32| h.calls(id).map_err(|m| throw(&ctx, m)))?)?;
       let h = hooks.clone();
       globals.set(
-        "__sf_render",
+        bridge::RENDER,
         Function::new(ctx.clone(), move |ctx: Ctx<'_>, module: String, props: String| {
           with_native_scope(&|name, args| call_native(&ctx, name, args), || h.render(&module, &props)).map_err(|m| throw(&ctx, m))
         })?,
       )?;
       let h = hooks.clone();
-      globals.set("__sf_ext", Function::new(ctx.clone(), move |ctx: Ctx<'_>, name: String, args: String, locale: String| h.ext(&name, &args, &locale).map_err(|m| throw(&ctx, m)))?)?;
+      globals.set(bridge::EXT, Function::new(ctx.clone(), move |ctx: Ctx<'_>, name: String, args: String, locale: String| h.ext(&name, &args, &locale).map_err(|m| throw(&ctx, m)))?)?;
       ctx.eval::<(), _>(PRELUDE).catch(&ctx).map_err(|e| EngineError::Js(e.to_string()))?;
       Ok::<(), EngineError>(())
     })
@@ -464,7 +497,7 @@ impl Engine {
       let Some(call) = self.calls.0.lock().pop_front() else { break };
       served = true;
       let result: Result<String, String> = self.context.with(|ctx| {
-        let f: Function = ctx.globals().get("__sf_call").map_err(|e| js_error(&ctx, e).to_string())?;
+        let f: Function = ctx.globals().get(bridge::CALL).map_err(|e| js_error(&ctx, e).to_string())?;
         f.call::<_, String>((call.key.as_str(), call.args.as_str())).map_err(|e| js_error(&ctx, e).to_string())
       });
       let _ = call.reply.send(result);
@@ -479,7 +512,7 @@ impl Engine {
     }
     for (id, response) in done {
       let headers: Vec<String> = response.headers.into_iter().flat_map(|(name, value)| [name, value]).collect();
-      self.call_global::<()>("__sf_complete", (id, response.status, response.body, headers))?;
+      self.call_global::<()>(bridge::COMPLETE, (id, response.status, response.body, headers))?;
     }
     Ok(true)
   }
@@ -498,10 +531,10 @@ impl Engine {
         tokio::task::yield_now().await;
         continue;
       }
-      if self.call_global::<bool>("__sf_tick", ())? {
+      if self.call_global::<bool>(bridge::TICK, ())? {
         continue;
       }
-      if self.call_global::<bool>("__sf_flush_idle", ())? {
+      if self.call_global::<bool>(bridge::FLUSH_IDLE, ())? {
         continue;
       }
       return Ok(());
@@ -510,31 +543,31 @@ impl Engine {
 
   /// The names the loaded spec files registered with `test(...)`.
   pub fn test_names(&self) -> Result<Vec<String>, EngineError> {
-    self.call_global("__sf_tests", ())
+    self.call_global(bridge::TESTS, ())
   }
 
   /// What each registered test is, in `test_names` order: `run`, `skip` or
   /// `todo`. A runner that names no modes runs every test.
   pub fn test_modes(&self) -> Result<Vec<String>, EngineError> {
-    if !self.has_global("__sf_modes") {
+    if !self.has_global(bridge::MODES) {
       return Ok(vec!["run".to_owned(); self.test_names()?.len()]);
     }
-    self.call_global("__sf_modes", ())
+    self.call_global(bridge::MODES, ())
   }
 
   /// Runs test `index` to completion; a rejection is the failure text.
   pub async fn run_test(&self, index: usize) -> Result<Result<(), String>, EngineError> {
-    self.await_global("__sf_run", (index as u32,)).await
+    self.await_global(bridge::RUN, (index as u32,)).await
   }
 
   /// Runs what a spec file does after its last test, its `afterAll` hooks; a
   /// rejection is the failure text. Nothing to run when the runner names no
   /// such step.
   pub async fn finish(&self) -> Result<Result<(), String>, EngineError> {
-    if !self.has_global("__sf_finish") {
+    if !self.has_global(bridge::FINISH) {
       return Ok(Ok(()));
     }
-    self.await_global("__sf_finish", ()).await
+    self.await_global(bridge::FINISH, ()).await
   }
 
   fn has_global(&self, name: &str) -> bool {

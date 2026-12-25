@@ -36,3 +36,15 @@ proptest::proptest! {
     proptest::prop_assert_eq!(resolution.resolve(&specifier), expected);
   }
 }
+
+/// DEFECTS 1.388.
+#[test]
+fn the_prelude_reads_every_name_the_engine_gives_and_defines_every_name_it_calls() {
+  let prelude = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/prelude.js")).unwrap();
+  for name in snapfire_fsr_engine::bridge::GIVEN {
+    assert!(prelude.contains(name), "prelude.js reads no `{name}`, which the engine registers");
+  }
+  for name in snapfire_fsr_engine::bridge::FROM_PRELUDE {
+    assert!(prelude.contains(&format!("globalThis.{name} = ")), "prelude.js defines no `{name}`, which the engine calls");
+  }
+}

@@ -64,3 +64,16 @@ fn a_specs_modifiers_are_the_ones_the_table_writes() {
   assert!(stale.is_empty(), "written from the table with FSR_WRITE_REFERENCE=1: {stale:?}");
 }
 
+
+/// DEFECTS 1.388.
+#[test]
+fn the_testing_module_defines_every_name_the_engine_calls_it_by() {
+  let testing = read("client/src/testing.ts");
+  let assigned = testing.split_once("Object.assign(globalThis, {").map(|(_, rest)| rest.split_once("\n});").map_or(rest, |(body, _)| body)).expect("the testing module assigns its globals in one place");
+  let defined: Vec<&str> = assigned.lines().filter_map(|line| line.strip_prefix("  __sf_")).filter_map(|rest| rest.split(':').next()).collect();
+  let mut expected: Vec<&str> = snapfire_fsr_engine::bridge::FROM_TESTING.iter().filter_map(|name| name.strip_prefix("__sf_")).collect();
+  let mut found = defined.clone();
+  expected.sort_unstable();
+  found.sort_unstable();
+  assert_eq!(found, expected, "the globals the testing module assigns are the ones the engine and the runner call");
+}

@@ -258,7 +258,7 @@ pub fn run(app: &Path, built: &Built, contract: &Arc<Contract>, filter: Option<&
         }
         engine.take_console();
         hooks.reset();
-        engine.eval_string("__sf_begin_test(); \"\"").map_err(|e| BuildError::Dev(format!("{rel}: {e}")))?;
+        engine.eval_string(&format!("{}(); \"\"", snapfire_fsr_engine::bridge::BEGIN_TEST)).map_err(|e| BuildError::Dev(format!("{rel}: {e}")))?;
         let result = match engine.run_test(i).await {
           Ok(result) => result,
           Err(e) => Err(e.to_string()),
@@ -272,7 +272,7 @@ pub fn run(app: &Path, built: &Built, contract: &Arc<Contract>, filter: Option<&
           (Err(failure), _) if log.is_empty() => Outcome::Failed(indent(&failure)),
           (Err(failure), _) => Outcome::Failed(format!("{}\nconsole during the test:\n{}", indent(&failure), indent(&log))),
         };
-        let cleaned = engine.eval_string("try { if (globalThis.__sf_cleanup) __sf_cleanup(); else __sf.discard(document.body); } finally { document.body.innerHTML = \"\"; __sf_end_test(); } \"\"");
+        let cleaned = engine.eval_string(&format!("try {{ if (globalThis.{cleanup}) {cleanup}(); else __sf.discard(document.body); }} finally {{ document.body.innerHTML = \"\"; {end}(); }} \"\"", cleanup = snapfire_fsr_engine::bridge::CLEANUP, end = snapfire_fsr_engine::bridge::END_TEST));
         let result = match (result, cleaned) {
           (result, Ok(_)) => result,
           (Outcome::Failed(failure), Err(e)) => Outcome::Failed(format!("{failure}\ncleaning up after the test:\n{}", indent(&e.to_string()))),
