@@ -1960,7 +1960,8 @@ pub const COLLECTIONS_FILE: &str = "generated/collections.json";
 
 /// `[mdx]`. The host reads none of it: `fsr` built with its `mdx` feature
 /// does, and refuses a key whose feature it was built without.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
 pub struct MdxSection {
   /// GFM tables, strikethrough, task lists, footnotes and literal autolinks; on unless set.
@@ -2248,17 +2249,7 @@ pub fn config_schema() -> serde_json::Value {
     ("pwa", of::<PwaSection>(&mut generator)),
     ("files", of::<FilesSection>(&mut generator)),
     ("fetch", of::<FetchSection>(&mut generator)),
-    ("mdx", serde_json::json!({
-      "type": "object",
-      "properties": {
-        "gfm": { "type": "boolean", "default": true },
-        "heading_ids": { "type": "boolean", "default": true },
-        "frontmatter": { "type": "boolean", "default": false },
-        "highlight": { "type": "boolean" },
-        "collections": { "type": "object", "additionalProperties": { "type": "string" } }
-      },
-      "additionalProperties": false
-    })),
+    ("mdx", of::<MdxSection>(&mut generator)),
     ("site", of::<SiteSection>(&mut generator)),
     ("shell", of::<ShellSection>(&mut generator)),
     ("sites", serde_json::json!({

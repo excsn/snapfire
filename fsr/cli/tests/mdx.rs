@@ -220,7 +220,7 @@ fn raw_html_in_markdown_is_reported() {
 fn an_unknown_mdx_key_is_refused() {
   let app = project("[mdx]\nplugins = [\"remark-gfm\"]\n", &[("routes/page.mdx", "# x\n")]);
   let error = build(&app, &Options::default()).err().expect("refused").to_string();
-  assert!(error.contains("mdx.plugins is not a key"), "{error}");
+  assert!(error.contains("mdx: unknown field `plugins`"), "{error}");
   cleanup(&app);
 }
 

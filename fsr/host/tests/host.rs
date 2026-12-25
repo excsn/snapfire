@@ -2025,6 +2025,45 @@ async fn a_prerendered_page_is_answered_from_what_the_host_holds_not_read_from_d
   std::fs::remove_dir_all(&out).unwrap();
 }
 
+/// The keys serde says `T` takes, read from its refusal of a key no section has.
+fn keys_of<T: serde::de::DeserializeOwned>() -> Vec<String> {
+  let refusal = serde_json::from_str::<T>("{\"no such key\": 1}").err().expect("an unknown key is refused").to_string();
+  let listed = refusal.split_once("expected ").map(|(_, listed)| listed).unwrap_or_default();
+  let mut keys: Vec<String> = listed.split('`').skip(1).step_by(2).map(str::to_owned).collect();
+  keys.sort();
+  keys
+}
+
+/// DEFECTS 1.393.
+#[test]
+fn the_key_lists_the_host_exports_are_the_keys_their_sections_take() {
+  use snapfire_fsr_host::config::{DesktopSection, ToolsSection, DESKTOP_KEYS, TOOLS_KEYS};
+  let sorted = |keys: &[&str]| {
+    let mut keys: Vec<String> = keys.iter().map(|key| (*key).to_owned()).collect();
+    keys.sort();
+    keys
+  };
+  assert_eq!(keys_of::<DesktopSection>(), sorted(&DESKTOP_KEYS));
+  assert_eq!(keys_of::<ToolsSection>(), sorted(&TOOLS_KEYS));
+}
+
+/// DEFECTS 1.393 and 1.394.
+#[test]
+fn a_section_refuses_a_key_in_the_words_its_type_writes() {
+  for (section, key) in [("build", "entry"), ("vendor", "mirror"), ("regex", "steps"), ("desktop", "titel"), ("tools", "htpp"), ("pwa", "colour"), ("mdx", "plugins")] {
+    let dir = app_dir();
+    std::fs::write(dir.join("fsr.common.toml"), format!("[app]\ndir = \".\"\n[session]\nkey = \"k\"\n[{section}]\n{key} = \"x\"\n")).unwrap();
+    let err = match Host::from(dir.join("fsr.common.toml")) {
+      Err(e) => e.to_string(),
+      Ok(host) => match host.build() {
+        Ok(_) => panic!("[{section}] took `{key}`"),
+        Err(e) => e.to_string(),
+      },
+    };
+    assert!(err.contains(&format!("{section}: unknown field `{key}`, expected")), "[{section}] {key}: {err}");
+  }
+}
+
 /// DEFECTS 1.348.
 #[test]
 fn a_key_a_section_does_not_take_refuses_to_start_whichever_section_it_is_in() {
@@ -6641,7 +6680,7 @@ fn the_build_section_reads_before_and_after_in_order_and_refuses_a_key_it_does_n
   assert_eq!(build.after, ["generate", "sitemap"]);
   assert!(read("[build]\ntarget = \"es2023\"").unwrap().build.unwrap().after.is_empty());
   for (toml, why) in [
-    ("[build]\nentry = \"generate\"", "build.entry is not a key; [build] takes strict, target, lib, before and after"),
+    ("[build]\nentry = \"generate\"", "build: unknown field `entry`"),
     ("[build]\nafter = [\"\"]", "build.after names an empty project"),
     ("[build]\nbefore = \"contents\"", "build: invalid type: string"),
   ] {
@@ -8036,7 +8075,7 @@ fn a_desktop_key_the_section_does_not_take_is_refused() {
   let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
   std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[desktop]\nidentifer = \"com.example.notes\"\n")).unwrap();
   let err = snapfire_fsr_host::config::Config::load(dir.join("fsr.common.toml")).err().expect("refused").to_string();
-  assert!(err.contains("desktop.identifer"), "{err}");
+  assert!(err.contains("desktop: unknown field `identifer`") && err.contains("`identifier`"), "{err}");
 }
 
 fn packaged_app(root: &std::path::Path) -> PathBuf {
@@ -9623,7 +9662,7 @@ fn regex_sets_the_backtracker_budget_and_refuses_what_it_does_not_take() {
   assert_eq!(snapfire_fsr_ir::jsregex::limits(), snapfire_fsr_ir::jsregex::Limits { step_factor: 8, step_ceiling: 1000, stack_bytes: 4096 });
   std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[regex]\nsteps = 1\n")).unwrap();
   let err = Host::from(dir.join("fsr.common.toml")).err().expect("refused").to_string();
-  assert!(err.contains("regex.steps is not a key"), "{err}");
+  assert!(err.contains("regex: unknown field `steps`"), "{err}");
   std::fs::write(dir.join("fsr.common.toml"), format!("{toml}\n[regex]\nstep_factor = 0\n")).unwrap();
   let err = Host::from(dir.join("fsr.common.toml")).err().expect("refused").to_string();
   assert!(err.contains("regex.step_factor is 0"), "{err}");

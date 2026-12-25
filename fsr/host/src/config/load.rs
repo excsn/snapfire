@@ -311,32 +311,54 @@ impl Config {
       store.get_into_struct::<T>(key).map_err(|e| blamed(store, sources, at, key, e.to_string()))
     }
 
-    /// The keys the configuration writes directly under `section`, each once.
-    fn written<S: C5Store>(store: &S, section: &str) -> Vec<String> {
-      let under = format!("{section}.");
-      let mut keys: Vec<String> = Vec::new();
-      for path in store.key_paths_with_prefix(Some(section)) {
-        let Some(key) = path.strip_prefix(&under).and_then(|rest| key_segments(rest).into_iter().next()) else { continue };
-        if !keys.contains(&key) {
-          keys.push(key);
-        }
-      }
-      keys
-    }
-
     /// A section read whole, `None` when the configuration writes nothing under it. Every key written there reaches `T`, so one `T` does not take is refused by name beside the ones it takes.
     fn whole<S: C5Store, T: for<'de> Deserialize<'de>>(store: &S, section: &str, at: &Path) -> Result<Option<T>, HostError> {
-      let keys = written(store, section);
-      if keys.is_empty() && !store.path_exists(section) {
-        return Ok(None);
+      match read(store, section) {
+        Some(json) => typed(section, json, at).map(Some),
+        None => Ok(None),
       }
-      let mut json = serde_json::Map::new();
-      for key in keys {
-        if let Some(value) = store.get(&format!("{section}.{key}")) {
-          json.insert(key, to_json(&value));
+    }
+
+    /// What the configuration writes under `section`, by key; `None` when it writes nothing there. The store holds a table as one value or as a key for each of its leaves, so both are read and a leaf is put under the tables its path names.
+    fn read<S: C5Store>(store: &S, section: &str) -> Option<serde_json::Map<String, serde_json::Value>> {
+      fn place(into: &mut serde_json::Map<String, serde_json::Value>, path: &[String], value: serde_json::Value) {
+        match path {
+          [] => {}
+          [key] => match (into.get_mut(key), value) {
+            (Some(serde_json::Value::Object(held)), serde_json::Value::Object(more)) => held.extend(more),
+            (_, value) => {
+              into.insert(key.clone(), value);
+            }
+          },
+          [key, rest @ ..] => {
+            let under = into.entry(key.clone()).or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
+            if let Some(under) = under.as_object_mut() {
+              place(under, rest, value);
+            }
+          }
         }
       }
-      serde_json::from_value(serde_json::Value::Object(json)).map(Some).map_err(|e| HostError::Config(at.to_path_buf(), format!("{section}: {e}")))
+      let mut json = serde_json::Map::new();
+      let mut any = store.path_exists(section);
+      if let Some(c5store::value::C5DataValue::Map(held)) = store.get(section) {
+        any = true;
+        for (key, value) in held.iter() {
+          json.insert(key.clone(), to_json(value));
+        }
+      }
+      let under = format!("{section}.");
+      for path in store.key_paths_with_prefix(Some(section)) {
+        let Some(rest) = path.strip_prefix(&under) else { continue };
+        let Some(value) = store.get(&path) else { continue };
+        any = true;
+        place(&mut json, &key_segments(rest), to_json(&value));
+      }
+      any.then_some(json)
+    }
+
+    /// `json` as the type of `section`, whose refusal of a key or a value is answered under the section's name.
+    fn typed<T: for<'de> Deserialize<'de>>(section: &str, json: serde_json::Map<String, serde_json::Value>, at: &Path) -> Result<T, HostError> {
+      serde_json::from_value(serde_json::Value::Object(json)).map_err(|e| HostError::Config(at.to_path_buf(), format!("{section}: {e}")))
     }
 
     let app_section: AppSection = section(store, "app", &at, sources)?;
@@ -542,19 +564,8 @@ impl Config {
         None
       };
     let typecheck: Option<TypecheckSection> = whole(store, "typecheck", &at)?;
-    let vendor: Option<VendorSection> = if store.path_exists("vendor") || !store.key_paths_with_prefix(Some("vendor")).is_empty() {
-      let mut json = serde_json::Map::new();
-      for key in store.key_paths_with_prefix(Some("vendor")) {
-        let name = key.strip_prefix("vendor.").and_then(|rest| rest.split('.').next()).unwrap_or_default();
-        if !name.is_empty() && !["hosts", "registry", "token_env", "sources"].contains(&name) {
-          return Err(HostError::Config(at.clone(), format!("vendor.{name} is not a key; [vendor] takes hosts, registry, token_env and sources")));
-        }
-      }
-      for key in ["hosts", "registry", "token_env"] {
-        if let Some(value) = store.get(&format!("vendor.{key}")) {
-          json.insert(key.to_owned(), to_json(&value));
-        }
-      }
+    let vendor: Option<VendorSection> = if let Some(mut json) = read(store, "vendor") {
+      json.remove("sources");
       let mut sources = serde_json::Map::new();
       for path in store.key_paths_with_prefix(Some("vendor.sources")) {
         let Some(rest) = path.strip_prefix("vendor.sources.") else { continue };
@@ -576,26 +587,12 @@ impl Config {
       if !sources.is_empty() {
         json.insert("sources".to_owned(), serde_json::Value::Object(sources));
       }
-      Some(serde_json::from_value(serde_json::Value::Object(json)).map_err(|e| HostError::Config(at.clone(), format!("vendor: {e}")))?)
+      Some(typed("vendor", json, &at)?)
     } else {
       None
     };
 
-    let build: Option<BuildSection> = if store.path_exists("build") || !store.key_paths_with_prefix(Some("build")).is_empty() {
-      const KEYS: [&str; 5] = ["strict", "target", "lib", "before", "after"];
-      for key in store.key_paths_with_prefix(Some("build")) {
-        let name = key.strip_prefix("build.").and_then(|rest| rest.split('.').next()).unwrap_or_default();
-        if !name.is_empty() && !KEYS.contains(&name) {
-          return Err(HostError::Config(at.clone(), format!("build.{name} is not a key; [build] takes strict, target, lib, before and after")));
-        }
-      }
-      let mut json = serde_json::Map::new();
-      for key in KEYS {
-        if let Some(value) = store.get(&format!("build.{key}")) {
-          json.insert(key.to_owned(), to_json(&value));
-        }
-      }
-      let section: BuildSection = serde_json::from_value(serde_json::Value::Object(json)).map_err(|e| HostError::Config(at.clone(), format!("build: {e}")))?;
+    let build: Option<BuildSection> = if let Some(section) = whole::<_, BuildSection>(store, "build", &at)? {
       section.check().map_err(|why| HostError::Config(at.clone(), why))?;
       Some(section)
     } else {
@@ -615,21 +612,7 @@ impl Config {
       }
     };
 
-    let regex: Option<RegexSection> = if store.path_exists("regex") || !store.key_paths_with_prefix(Some("regex")).is_empty() {
-      const KEYS: [&str; 3] = ["step_factor", "step_ceiling", "stack_bytes"];
-      for key in store.key_paths_with_prefix(Some("regex")) {
-        let name = key.strip_prefix("regex.").and_then(|rest| rest.split('.').next()).unwrap_or_default();
-        if !name.is_empty() && !KEYS.contains(&name) {
-          return Err(HostError::Config(at.clone(), format!("regex.{name} is not a key; [regex] takes step_factor, step_ceiling and stack_bytes")));
-        }
-      }
-      let mut json = serde_json::Map::new();
-      for key in KEYS {
-        if let Some(value) = store.get(&format!("regex.{key}")) {
-          json.insert(key.to_owned(), to_json(&value));
-        }
-      }
-      let section: RegexSection = serde_json::from_value(serde_json::Value::Object(json)).map_err(|e| HostError::Config(at.clone(), format!("regex: {e}")))?;
+    let regex: Option<RegexSection> = if let Some(section) = whole::<_, RegexSection>(store, "regex", &at)? {
       for (key, value) in [("step_factor", section.step_factor), ("step_ceiling", section.step_ceiling), ("stack_bytes", section.stack_bytes)] {
         if value == Some(0) {
           return Err(HostError::Config(at.clone(), format!("regex.{key} is 0, which ends every search before it starts")));
@@ -658,26 +641,13 @@ impl Config {
       None
     };
 
-    let desktop: Option<DesktopSection> = if store.path_exists("desktop") || !store.key_paths_with_prefix(Some("desktop")).is_empty() {
-      for key in store.key_paths_with_prefix(Some("desktop")) {
-        let name = key.strip_prefix("desktop.").and_then(|rest| rest.split('.').next()).unwrap_or_default();
-        if !name.is_empty() && !DESKTOP_KEYS.contains(&name) {
-          return Err(HostError::Config(at.clone(), format!("desktop.{name} is not a key; [desktop] takes {}", DESKTOP_KEYS.join(", "))));
-        }
-      }
-      let mut json = serde_json::Map::new();
-      for key in DESKTOP_KEYS {
-        if let Some(value) = store.get(&format!("desktop.{key}")) {
-          json.insert(key.to_owned(), to_json(&value));
-        }
-      }
+    let desktop: Option<DesktopSection> = if let Some(json) = read(store, "desktop") {
       for key in ["width", "height"] {
         if let Some(length) = json.get(key) {
           serde_json::from_value::<WindowLength>(length.clone()).map_err(|e| HostError::Config(at.clone(), format!("desktop.{key}: {e}")))?;
         }
       }
-      let section: DesktopSection = serde_json::from_value(serde_json::Value::Object(json))
-        .map_err(|e| HostError::Config(at.clone(), format!("desktop: {e}")))?;
+      let section: DesktopSection = typed("desktop", json, &at)?;
       if let Some(category) = &section.category
         && !APP_CATEGORIES.contains(&category.as_str())
       {
@@ -691,70 +661,21 @@ impl Config {
       None
     };
 
-    let tools: ToolsSection = {
-      for key in store.key_paths_with_prefix(Some("tools")) {
-        let name = key.strip_prefix("tools.").and_then(|rest| rest.split('.').next()).unwrap_or_default();
-        if !name.is_empty() && !TOOLS_KEYS.contains(&name) {
-          return Err(HostError::Config(at.clone(), format!("tools.{name} is not a key; [tools] takes {}", TOOLS_KEYS.join(", "))));
-        }
-      }
-      let mut json = serde_json::Map::new();
-      for key in TOOLS_KEYS {
-        if let Some(value) = store.get(&format!("tools.{key}")) {
-          json.insert(key.to_owned(), to_json(&value));
-        }
-      }
-      let section: ToolsSection = serde_json::from_value(serde_json::Value::Object(json)).map_err(|e| HostError::Config(at.clone(), format!("tools: {e}")))?;
-      section
-    };
+    let tools: ToolsSection = typed("tools", read(store, "tools").unwrap_or_default(), &at)?;
 
-    let pwa: Option<PwaSection> = if store.path_exists("pwa") || !store.key_paths_with_prefix(Some("pwa")).is_empty() {
-      const KEYS: [&str; 13] = ["name", "short_name", "description", "theme_color", "background_color", "display", "start_url", "id", "file", "worker", "offline", "related", "prefer_related"];
-      let mut written: Vec<String> = store.key_paths_with_prefix(Some("pwa")).into_iter().filter_map(|k| k.strip_prefix("pwa.").map(|rest| rest.split('.').next().unwrap_or(rest).to_owned())).collect();
-      if let Some(c5store::value::C5DataValue::Map(map)) = store.get("pwa") {
-        written.extend(map.keys().cloned());
-      }
-      if let Some(unknown) = written.iter().find(|key| !KEYS.contains(&key.as_str())) {
-        return Err(HostError::Config(at.clone(), format!("pwa has no key `{unknown}`; it takes {}", KEYS.join(", "))));
-      }
-      let mut json = serde_json::Map::new();
-      for key in KEYS {
-        if let Some(value) = store.get(&format!("pwa.{key}")) {
-          json.insert(key.to_owned(), to_json(&value));
-        }
-      }
-      let section: PwaSection = serde_json::from_value(serde_json::Value::Object(json)).map_err(|e| HostError::Config(at.clone(), format!("pwa: {e}")))?;
+    let pwa: Option<PwaSection> = if let Some(section) = whole::<_, PwaSection>(store, "pwa", &at)? {
       section.check().map_err(|why| HostError::Config(at.clone(), format!("pwa {why}")))?;
       Some(section)
     } else {
       None
     };
 
-    let mut mdx = MdxSection::default();
-    let mdx_keys: Vec<String> = store.key_paths_with_prefix(Some("mdx")).into_iter().filter_map(|k| k.strip_prefix("mdx.").map(str::to_owned)).collect();
-    for key in &mdx_keys {
-      let value = store.get(&format!("mdx.{key}"));
-      let flag = |value: Option<c5store::value::C5DataValue>| match value.as_ref().map(to_json) {
-        Some(serde_json::Value::Bool(b)) => Ok(b),
-        _ => Err(HostError::Config(at.clone(), format!("mdx.{key} must be true or false"))),
-      };
-      match key.split('.').next().unwrap_or(key) {
-        "gfm" => mdx.gfm = flag(value)?,
-        "heading_ids" => mdx.heading_ids = flag(value)?,
-        "frontmatter" => mdx.frontmatter = flag(value)?,
-        "highlight" => mdx.highlight = Some(flag(value)?),
-        "collections" => {
-          let Some(name) = key.strip_prefix("collections.") else { continue };
-          match value.as_ref().map(to_json) {
-            Some(serde_json::Value::String(dir)) if !dir.starts_with('/') && !dir.split('/').any(|part| part == "..") => {
-              mdx.collections.insert(name.to_owned(), dir.trim_end_matches('/').to_owned());
-            }
-            Some(serde_json::Value::Object(_)) => {}
-            _ => return Err(HostError::Config(at.clone(), format!("mdx.collections.{name} must be a directory under the app, as \"content/posts\""))),
-          }
-        }
-        other => return Err(HostError::Config(at.clone(), format!("mdx.{other} is not a key; [mdx] takes gfm, heading_ids, frontmatter, highlight and collections"))),
+    let mut mdx: MdxSection = typed("mdx", read(store, "mdx").unwrap_or_default(), &at)?;
+    for (name, dir) in mdx.collections.iter_mut() {
+      if dir.starts_with('/') || dir.split('/').any(|part| part == "..") {
+        return Err(HostError::Config(at.clone(), format!("mdx.collections.{name} must be a directory under the app, as \"content/posts\"")));
       }
+      *dir = dir.trim_end_matches('/').to_owned();
     }
 
     let crawl: Option<CrawlSection> = if let Some(section) = whole::<_, CrawlSection>(store, "crawl", &at)? {
