@@ -4,6 +4,7 @@
 //! into the payload's eager head row.
 
 use super::*;
+use snapfire_fsr_core::context::{listed, SCHEMES};
 use snapfire_fsr_runtime::DocumentTheme;
 
 /// The theme a route sets: down the `content` chain from the document to the page, the deepest
@@ -106,8 +107,9 @@ impl Tables {
 
 impl Host {
   /// The document's theme for a request to `path`. A body that fails is logged and leaves the
-  /// choice where the levels before it put it.
-  pub(crate) async fn document_theme(&self, t: &Tables, path: &str, raw_query: &str, incoming: &Incoming, locale: &Locale) -> DocumentTheme {
+  /// choice where the levels before it put it. `Err` for a body that answers a scheme outside
+  /// `SCHEMES`: no stylesheet has colours for one, so the document is refused with the scheme named.
+  pub(crate) async fn document_theme(&self, t: &Tables, path: &str, raw_query: &str, incoming: &Incoming, locale: &Locale) -> Result<DocumentTheme, String> {
     let ((mut name, forced), params) = match self.plan_for(t, path) {
       Some((plan, params)) => (static_theme(&plan, &t.themes), params),
       None => ((None, false), Params::new()),
@@ -121,6 +123,10 @@ impl Host {
       input.insert("name".to_owned(), name.clone().map(Value::str).unwrap_or(Value::Null));
       input.insert("forced".to_owned(), Value::Bool(forced));
       match body.call(ctx, Value::Map(input)).await.map_err(|e| e.message).and_then(|value| choice_of(&value)) {
+        Ok((_, Some(other))) if !SCHEMES.contains(&other.as_str()) => {
+          let taken: Vec<&str> = SCHEMES.iter().copied().chain(["null"]).collect();
+          return Err(format!("theme.ts answered the scheme `{other}`; a scheme is {}", listed(&taken, "or")));
+        }
         Ok((chosen, chosen_scheme)) => {
           name = chosen;
           scheme = chosen_scheme;
@@ -129,7 +135,7 @@ impl Host {
       }
     }
     let kept = forced && name == static_name;
-    DocumentTheme::default().name(name).scheme(scheme).forced(kept)
+    Ok(DocumentTheme::default().name(name).scheme(scheme).forced(kept))
   }
 }
 

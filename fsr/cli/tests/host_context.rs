@@ -129,3 +129,18 @@ fn a_head_attribute_takes_a_number_as_text_and_a_boolean_as_present_or_absent() 
   assert!(document.contains("<meta name=\"note\" content>"), "{}", &document[..document.len().min(1500)]);
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+const SEPIA: &str = "export function theme({ theme, query }) {\n  return { name: theme.name, scheme: query.tab === \"sold\" ? \"sepia\" : \"dark\" };\n}\n";
+
+/// DEFECTS 1.359.
+#[test]
+fn a_theme_that_answers_a_scheme_other_than_light_or_dark_fails_the_render() {
+  let root = project("scheme", &[("routes/probe/[id]/page.tsx", PAGE), ("routes/probe/[id]/page.loader.ts", LOADER), ("theme.ts", SEPIA)]);
+  let host = boot(&root);
+  let dark = get(&host, "/probe/3?tab=open");
+  assert!(dark.contains("data-sf-scheme=\"dark\""), "{}", &dark[..dark.len().min(600)]);
+  let refused = get(&host, "/probe/3?tab=sold");
+  assert!(refused.contains("`sepia`") && refused.contains("`light`") && refused.contains("`dark`"), "{}", &refused[..refused.len().min(600)]);
+  assert!(!refused.contains("data-sf-scheme"), "{}", &refused[..refused.len().min(600)]);
+  std::fs::remove_dir_all(&root).unwrap();
+}

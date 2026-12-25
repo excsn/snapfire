@@ -1147,7 +1147,7 @@ Every page or payload response also carries the following.
 
 * The theme, when the plan or a mounted site's plan has `theme-of` rows or a `theme` body.
   * After the middleware, the route's static theme is read down its plan's `content` chain. The deepest row wins unless a row above it forces its own. Of two forced rows the outer wins.
-  * The shell's `theme` body runs with `{ name, forced }` as input, then the mounted site's with the shell's answer as `name`. Each answers `{ name, scheme }`, strings or null.
+  * The shell's `theme` body runs with `{ name, forced }` as input, then the mounted site's with the shell's answer as `name`. Each answers `{ name, scheme }`, strings or null. A body that fails is logged and the document keeps the theme so far. A `scheme` other than `light`, `dark` or null answers the request with a 500 that names it, since no stylesheet has colours for another.
   * A body that fails or answers another shape is logged on target `fsr::theme` and leaves the choice as it was.
   * The answer is written onto the opening `<html>` of every document, live and prerendered, as `data-sf-theme` and `data-sf-scheme`. An empty `data-sf-theme-forced` is added when the route forces its theme and the answer kept it.
   * An attribute already there is replaced and one the answer leaves out is removed.

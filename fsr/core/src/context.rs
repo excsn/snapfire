@@ -138,6 +138,14 @@ pub fn ctx_members() -> String {
   out
 }
 
+/// The schemes a theme answers, each written as `<html data-sf-scheme>`. A build writes a theme's colours for these and for a document with no scheme.
+pub const SCHEMES: &[&str] = &["light", "dark"];
+
+/// The `Scheme` type of the host module: one of [`SCHEMES`].
+pub fn scheme_type() -> String {
+  SCHEMES.iter().map(|scheme| format!("\"{scheme}\"")).collect::<Vec<_>>().join(" | ")
+}
+
 /// Whether a test's `ctx({ request: { ... } })` writes a field of the request line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Written {

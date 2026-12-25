@@ -86,6 +86,7 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`ctx_members`](#ctx_members)
   * [`field_names`, `mock_keys` and `test_imports`](#field_names-mock_keys-and-test_imports)
   * [`listed`](#listed)
+  * [`SCHEMES`](#schemes)
   * [`RequestField`](#requestfield)
   * [`Written`](#written)
   * [`request_line_members` and `mock_request_type`](#request_line_members-and-mock_request_type)
@@ -886,6 +887,11 @@ The lists the documents carry between `<!-- fsr:<name> -->` and `<!-- /fsr:<name
 ### `listed`
 
 * `pub fn listed(names: &[&str], last: &str) -> String`: the names as a sentence lists them, each in backticks with `last` before the final one, as `` `a`, `b` and `c` `` for `and`. A message that says what is taken writes its list with it.
+
+### `SCHEMES`
+
+* `pub const SCHEMES: &[&str]`: the schemes a theme answers, `light` and `dark`, each written as `<html data-sf-scheme>`. The host refuses any other and the `Scheme` type of the host module is written from the list.
+* `pub fn scheme_type() -> String`: that type, `"light" | "dark"`.
 
 ### `RequestField`
 

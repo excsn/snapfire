@@ -295,7 +295,9 @@ pub(crate) fn ctx_module(routes: &[Route], session_import: Option<&str>, config:
   );
   let names: Vec<String> = themes.iter().map(|t| format!("{t:?}")).collect();
   let _ = writeln!(out, "\n/** A named theme: one per file under `styles/themes/` or the root theme as `default`. */\nexport type Theme = {};", if names.is_empty() { "never".to_owned() } else { names.join(" | ") });
-  out.push_str("\n/** Light or dark, written as `<html data-sf-scheme>` and independent of the theme. */\nexport type Scheme = \"light\" | \"dark\";\n\n/** The theme the route's layouts and page set: the deepest one, unless a level above it forces its own. */\nexport interface RouteTheme {\n  name: Theme | null;\n  forced: boolean;\n}\n\n");
+  out.push_str("\n/** Light or dark, written as `<html data-sf-scheme>` and independent of the theme. */\nexport type Scheme = ");
+  out.push_str(&snapfire_fsr_core::context::scheme_type());
+  out.push_str(";\n\n/** The theme the route's layouts and page set: the deepest one, unless a level above it forces its own. */\nexport interface RouteTheme {\n  name: Theme | null;\n  forced: boolean;\n}\n\n");
   out.push_str(&ctx_type(BodyKind::Theme).expect("a context type of its own"));
   out.push_str("\n/** What `theme.ts` decides for the document: no `name` is the root theme, no `scheme` leaves the attribute off. */\nexport interface ThemeChoice {\n  name?: Theme | null;\n  scheme?: Scheme | null;\n}\n");
   out.push_str("\nexport type { HeadEl } from \"./head\";\n");

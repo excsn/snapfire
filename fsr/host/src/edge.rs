@@ -1136,7 +1136,10 @@ impl Host {
     let theme = match mode {
       RenderMode::Html | RenderMode::Payload if t.themed() => {
         let (theme_path, theme_query) = target.split_once('?').unwrap_or((target.as_str(), ""));
-        Some(self.document_theme(t, theme_path, theme_query, &self.incoming(opened, self.matched_host(req.headers())), &visit.locale).await)
+        match self.document_theme(t, theme_path, theme_query, &self.incoming(opened, self.matched_host(req.headers())), &visit.locale).await {
+          Ok(theme) => Some(theme),
+          Err(why) => return text_response(StatusCode::INTERNAL_SERVER_ERROR, why),
+        }
       }
       _ => None,
     };
