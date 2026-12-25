@@ -233,3 +233,21 @@ fn a_helper_imported_under_another_name_is_the_helper_it_names() {
   assert!(errors.is_empty(), "{errors:#?}");
   assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
 }
+
+const TITLED: &str = "import type { Ctx, DataOf, MetaCtx } from \"@snapfire/fsr/host\";\n\nexport async function load(_ctx: Ctx<\"/m\">) {\n  return { greeting: \"x\" };\n}\n\nexport const meta = ({ data, locale }: MetaCtx<DataOf<typeof load>, \"/m\">) => ({ title: `${data.greeting} in ${locale}` });\n";
+
+const TITLED_PAGE: &str = "export default function M({ greeting }: { greeting: string }) {\n  return <p>{greeting}</p>;\n}\n";
+
+/// DEFECTS 1.370.
+#[test]
+fn a_meta_is_called_with_its_argument_however_the_test_writes_it() {
+  let Some(checker) = checker("a_meta_is_called_with_its_argument_however_the_test_writes_it") else { return };
+  let source = "import { load, meta } from \"@routes/m/page.loader\";\nimport { beforeEach, ctx, expect, test } from \"@snapfire/fsr/testing\";\n\nconst withData = (c: Parameters<typeof meta>[0], greeting: string) => ({ ...c, data: { greeting } });\n\nlet c: Parameters<typeof load>[0] & ReturnType<typeof ctx>;\nlet held: Parameters<typeof meta>[0];\n\nbeforeEach(() => {\n  c = ctx<void, \"/m\">({ locale: \"fr\" });\n  held = { ...c, data: { greeting: \"hook\" } };\n});\n\ntest(\"a literal\", async () => {\n  const data = await load(c);\n  const head = meta({ ...c, data });\n  expect(head.title).toEqual(\"x in fr\");\n});\n\ntest(\"a variable\", async () => {\n  const data = await load(c);\n  const arg = { ...c, data };\n  const head = meta(arg);\n  expect(head.title).toEqual(\"x in fr\");\n});\n\ntest(\"one a hook assigned\", async () => {\n  const head = meta(held);\n  expect(head.title).toEqual(\"hook in fr\");\n});\n\ntest(\"one a helper returns\", async () => {\n  const head = meta(withData(held, \"helper\"));\n  expect(head.title).toEqual(\"helper in fr\");\n});\n\ntest(\"a field that differs from the context is refused\", async () => {\n  const head = meta({ ...held, locale: \"de\" });\n  expect(head.title).toEqual(\"hook in de\");\n});\n";
+  let (_root, app) = written_beside("testing-declared-meta-arg", source, &[("routes/m/page.loader.ts", TITLED), ("routes/m/page.tsx", TITLED_PAGE)]);
+  let errors = diagnostics(&app, &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+  let summary = test::run(&app, &Options::beside(&app), &Typecheck::default(), None).unwrap_or_else(|e| panic!("{e}"));
+  assert_eq!((summary.passed, summary.failed), (4, 1), "{summary}");
+  let report = summary.to_string();
+  assert!(report.contains("a field that differs from the context is refused ... FAILED") && report.contains("`locale`"), "{report}");
+}

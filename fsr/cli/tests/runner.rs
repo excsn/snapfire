@@ -1081,7 +1081,7 @@ fn a_key_beside_the_spread_context_and_the_data_is_refused() {
     ("tests/page.test.ts", "import { load, meta } from \"@routes/page.loader\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"a locale written in the call\", async () => {\n  const c = ctx({});\n  const data = await load(c);\n  const head = meta({ ...c, data, locale: \"de\" });\n  expect(head.title).toEqual(\"Drill de\");\n});\n"),
   ]);
   let refused = test::run(&dir, &Options::beside(&dir), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).map(|summary| summary.to_string()).unwrap_or_else(|e| e.to_string());
-  assert!(refused.contains("`meta(...)` takes `{ ...c, data }` with `c` the `ctx(...)` it runs against"), "{refused}");
+  assert!(refused.contains("`meta` was passed `locale` as \"de\", where its `ctx(...)` holds \"en\"") && refused.contains("another `ctx(...)` carries another value"), "{refused}");
   std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
 }
 

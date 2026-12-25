@@ -18,7 +18,7 @@ use snapfire_fsr_core::{Params, Value, ValueMap};
 use snapfire_fsr_ir::ast::Consts;
 use snapfire_fsr_ir::ast::Stmt;
 use snapfire_fsr_ir::{Body, Expr, Fail, Interpreter};
-use snapfire_fsr_lower::testing::{lower_tests, Answer, Assertion, Binding, CallMatcher, Matcher, Mock, Mode, Pattern, Step, Subject, Target, TestCase, TestFile, ValueMatcher, EXPECT_MARK};
+use snapfire_fsr_lower::testing::{lower_tests, Answer, Assertion, Binding, CallMatcher, Matcher, Mock, Mode, Pattern, Step, Subject, Target, TestCase, TestFile, ValueMatcher, CTX_MARK, EXPECT_MARK};
 use snapfire_fsr_plan::Manifest;
 use snapfire_fsr_runtime::{FailureKind, Identity, RequestCtx, ServiceError, SessionCell};
 use snapfire_fsr_service::{Call, Contract, Services, Transport};
@@ -391,6 +391,8 @@ fn kind_of(kind: &str) -> Option<FailureKind> {
 /// One `ctx(...)`: the request it stands for and what the test reads back.
 #[derive(Clone)]
 struct MockCtx {
+  /// The name the test bound the context to, which its value carries under [`CTX_MARK`].
+  name: String,
   ctx: RequestCtx,
   /// Each value a kind of body is given from the context, under the name its row gives it.
   held: Vec<(String, Value)>,
@@ -401,6 +403,8 @@ struct MockCtx {
   redirect: Option<String>,
   /// The requests a middleware handed `next`, each as its path and query; `next` answers each with a 200 and no body.
   next: Arc<parking_lot::Mutex<Vec<String>>>,
+  /// `c.now`, read once when the context is made, so a copy of `c` taken before a run still agrees with it after.
+  now: Option<Value>,
 }
 
 impl MockCtx {
@@ -441,6 +445,10 @@ impl MockCtx {
       trace.insert(field.name().to_owned(), seen);
     }
     map.insert("trace".to_owned(), Value::Map(trace));
+    map.insert(CTX_MARK.to_owned(), Value::str(self.name.clone()));
+    if let Some(now) = &self.now {
+      map.insert(ContextField::Now.name().to_owned(), now.clone());
+    }
     Value::Map(map)
   }
 
@@ -610,8 +618,12 @@ impl<'a> Run<'a> {
       });
       Box::pin(async move { answered })
     }));
-    let mock = MockCtx { ctx, held, transport, written: Vec::new(), extended: None, redirect: None, next: asked };
+    let mut mock = MockCtx { name: name.to_owned(), ctx, held, transport, written: Vec::new(), extended: None, redirect: None, next: asked, now: None };
     let value = mock.value(&self.interpreter).await;
+    mock.now = match &value {
+      Value::Map(made) => made.get(ContextField::Now.name()).cloned(),
+      _ => None,
+    };
     self.bind(name, value);
     self.mocks.insert(name.to_owned(), mock);
     Ok(())
@@ -630,8 +642,42 @@ impl<'a> Run<'a> {
     Ok(out)
   }
 
-  /// Runs `body`, a body of `target`'s kind, against the `ctx(...)` the call passed it, an empty one when it passed none. `written` is the value the call wrote beside the context.
-  async fn run(&mut self, body: &Body, target: &Target, ctx_name: &str, written: Option<Value>) -> Result<Result<Value, Fail>, String> {
+  /// What a call passed a body of `target`'s kind: the name of the `ctx(...)` it runs against, empty for none, and the value written beside it, as `meta({ ...c, data })` writes `data`. The context is the one whose mark the value carries, so a literal, a name and what a helper returned are read alike. A field that differs from the context's own is refused: the body reads the context and would never see it.
+  async fn passed(&self, target: &Target, arg: Option<Value>) -> Result<(String, Option<Value>), String> {
+    let beside = target.kind.extra().filter(|extra| !extra.mocked).map(|extra| extra.name);
+    let Some(arg) = arg else { return Ok((String::new(), None)) };
+    let takes = match beside {
+      Some(name) => format!("`{{ ...c, {name} }}` with `c` the `ctx(...)` it runs against"),
+      None => "the `ctx(...)` it runs against".to_owned(),
+    };
+    let Value::Map(fields) = &arg else { return Err(format!("{} was passed {}; it takes {takes}", describe(target), show(&arg))) };
+    let written = beside.and_then(|name| fields.get(name).cloned());
+    let Some(Value::Str(ctx_name)) = fields.get(CTX_MARK) else {
+      return match (beside, fields.iter().map(|(key, _)| key.as_str()).find(|key| Some(*key) != beside)) {
+        (Some(_), None) => Ok((String::new(), written)),
+        (Some(_), Some(other)) => Err(format!("{} was passed `{other}` with no `ctx(...)`; it takes {takes}, which carries every other field", describe(target))),
+        (None, _) => Err(format!("{} was passed {}; it takes {takes}", describe(target), show(&arg))),
+      };
+    };
+    let mock = self.mocks.get(ctx_name.as_ref()).ok_or_else(|| format!("`{ctx_name}` is not a ctx"))?;
+    let Value::Map(own) = mock.value(&self.interpreter).await else { unreachable!("a context is an object") };
+    for (key, value) in fields.iter() {
+      if key == CTX_MARK || key == "trace" || Some(key.as_str()) == beside {
+        continue;
+      }
+      match own.get(key) {
+        Some(held) if same(held, value) => {}
+        Some(held) => return Err(format!("{} was passed `{key}` as {}, where its `ctx(...)` holds {}; a body reads its context, so another `ctx(...)` carries another value", describe(target), show(value), show(held))),
+        None => return Err(format!("{} was passed `{key}`, which is no field of a context; it takes {takes}", describe(target))),
+      }
+    }
+    Ok((ctx_name.to_string(), written))
+  }
+
+  /// Runs `body`, a body of `target`'s kind, with the argument the call passed it. No argument runs under an empty context.
+  async fn run(&mut self, body: &Body, target: &Target, arg: Option<Value>) -> Result<Result<Value, Fail>, String> {
+    let (ctx_name, written) = self.passed(target, arg).await?;
+    let ctx_name = ctx_name.as_str();
     if ctx_name.is_empty() && !self.mocks.contains_key("") {
       self.mock("", &Mock::default()).await?;
     }
@@ -928,13 +974,13 @@ async fn perform_at(run: &mut Run<'_>, targets: &mut Targets, line: usize, step:
 async fn perform(run: &mut Run<'_>, targets: &mut Targets, step: &Step) -> Result<(), String> {
   match step {
     Step::Mock { name, mock } => run.mock(name, mock).await,
-    Step::Run { binding, target, ctx, input } => {
+    Step::Run { binding, target, arg } => {
       let body = targets.body(target)?;
-      let input = match input {
+      let arg = match arg {
         Some(expr) => Some(run.value(expr).await?),
         None => None,
       };
-      let value = match run.run(&body, target, ctx, input).await? {
+      let value = match run.run(&body, target, arg).await? {
         Ok(value) => value,
         Err(fail) => return Err(format!("{} failed: {}: {}", describe(target), fail.kind.as_str(), fail.message)),
       };
@@ -1011,13 +1057,13 @@ async fn check(run: &mut Run<'_>, targets: &mut Targets, assertion: &Assertion) 
       }
       Ok(())
     }
-    Assertion::Rejects { target, ctx, input, kind } => {
+    Assertion::Rejects { target, arg, kind } => {
       let body = targets.body(target)?;
-      let input = match input {
+      let arg = match arg {
         Some(expr) => Some(run.value(expr).await?),
         None => None,
       };
-      match run.run(&body, target, ctx, input).await? {
+      match run.run(&body, target, arg).await? {
         Ok(value) => Err(format!("assert.rejects: {} returned {}", describe(target), show(&value))),
         Err(fail) => match kind {
           Some(kind) if fail.kind.as_str() != kind => Err(format!("assert.rejects: {} failed with `{}`, not `{kind}`: {}", describe(target), fail.kind.as_str(), fail.message)),
@@ -1084,13 +1130,13 @@ async fn expect(run: &mut Run<'_>, targets: &mut Targets, subject: &Subject, not
         Matcher::Value(matcher) => return Err(format!("`{}` reads a value, not a mock function", matcher.name())),
       }
     }
-    Subject::Settled { target, ctx, input, rejects } => {
+    Subject::Settled { target, arg, rejects } => {
       let body = targets.body(target)?;
-      let input = match input {
+      let arg = match arg {
         Some(expr) => Some(run.value(expr).await?),
         None => None,
       };
-      let value = match (run.run(&body, target, ctx, input).await?, *rejects) {
+      let value = match (run.run(&body, target, arg).await?, *rejects) {
         (Ok(value), false) => value,
         (Err(fail), false) => return Err(format!("{header}\n    {} failed instead of returning: {}: {}", describe(target), fail.kind.as_str(), fail.message)),
         (Ok(value), true) => return Err(format!("{header}\n    {} returned instead of failing: {}", describe(target), show(&value))),
@@ -1558,7 +1604,7 @@ fn write_value(value: &Value, out: &mut String) {
         return;
       }
       out.push_str("{ ");
-      for (i, (k, v)) in map.iter().enumerate() {
+      for (i, (k, v)) in map.iter().filter(|(k, _)| k.as_str() != CTX_MARK).enumerate() {
         if i > 0 {
           out.push_str(", ");
         }

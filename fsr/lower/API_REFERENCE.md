@@ -1314,9 +1314,10 @@ A described `.svelte` module lowers to a `Component` with `owner` `Owner::Svelte
 
 ### Step
 
-* `pub enum Step { Mock { name: String, mock: Mock }, Run { binding: Option<Binding>, target: Target, ctx: String, input: Option<Expr> }, Let { name: String, value: Expr }, Assert(Assertion), Fn { name: String, answer: Option<Answer> }, Answer { name: String, answer: Answer, once: bool }, Clear { name: String, reset: bool } }`
+* `pub enum Step { Mock { name: String, mock: Mock }, Run { binding: Option<Binding>, target: Target, arg: Option<Expr> }, Let { name: String, value: Expr }, Assert(Assertion), Fn { name: String, answer: Option<Answer> }, Answer { name: String, answer: Answer, once: bool }, Clear { name: String, reset: bool } }`
 * `Mock` is a `ctx(...)` bound or assigned to a name.
-* `Run`'s `ctx` is the `ctx(...)` the call passes the body. It is empty for a call that passes none, which runs with an empty context. `input` is the value the call writes beside the context, as `meta({ ...c, data })` writes `data`.
+* `Run`'s `arg` is the call's argument as the value it is: `c`, `{ ...c, data }`, a name or a call. The runner finds the `ctx(...)` by the `CTX_MARK` field the value carries, which a spread copies, and reads `data` from it. `None` is a call that passes nothing, which runs with an empty context. A `ctx(...)` written in the call lowers to a `Mock` step before the run under a name of its own.
+* `pub const CTX_MARK: &str = "$sf.ctx"`: the field of a context's value that names it.
 * `Let` is a local `const` or an assignment to a `let`.
 * `Fn` is `fn(impl)`, `vi.fn(impl)` or `jest.fn(impl)`.
 * `Answer` is `mockReturnValue`, `mockResolvedValue`, `mockRejectedValue`, `mockImplementation` and their `Once` forms.
@@ -1325,14 +1326,14 @@ A described `.svelte` module lowers to a `Component` with `owner` `Owner::Svelte
 
 ### Assertion
 
-* `pub enum Assertion { Ok { value: Expr, message: Option<Expr> }, Equal { actual: Expr, expected: Expr, message: Option<Expr> }, Rejects { target: Target, ctx: String, input: Option<Expr>, kind: Option<String> }, Expect { subject: Subject, not: bool, matcher: Matcher, message: Option<Expr> } }`
+* `pub enum Assertion { Ok { value: Expr, message: Option<Expr> }, Equal { actual: Expr, expected: Expr, message: Option<Expr> }, Rejects { target: Target, arg: Option<Expr>, kind: Option<String> }, Expect { subject: Subject, not: bool, matcher: Matcher, message: Option<Expr> } }`
 * `assert` has <!-- fsr:assert-methods -->`ok`, `equal`, `match`, `rejects` and `throws`<!-- /fsr:assert-methods -->. `Ok`, `Equal` and `Rejects` are `assert.ok`, `assert.equal` and `assert.rejects`. `assert.throws` lowers to `Rejects` too. A `message` is the call's last argument, any value, which leads the report when the assertion fails. `assert.match` and `expect` read theirs the same way.
 * `assert.match(actual, pattern, message?)` lowers to an `Expect` with `Matcher::Match`.
 * `Expect` is `expect(subject, message?)` with `.not` and a matcher. The message is any value, a name among them. Between `expect` and the matcher it takes `.resolves` or `.rejects` once and `.not` once after it. Any other order is refused.
 
 ### Subject
 
-* `pub enum Subject { Value(Expr), Settled { target: Target, ctx: String, input: Option<Expr>, rejects: bool }, Mock(String) }`
+* `pub enum Subject { Value(Expr), Settled { target: Target, arg: Option<Expr>, rejects: bool }, Mock(String) }`
 * A subject under `.resolves` or `.rejects` is `Settled`, a run settled when the step runs. Its failure reads as `{ kind, message }`.
 * A call matcher reads a mock function by name as `Mock`.
 
