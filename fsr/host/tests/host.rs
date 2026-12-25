@@ -2025,6 +2025,30 @@ async fn a_prerendered_page_is_answered_from_what_the_host_holds_not_read_from_d
   std::fs::remove_dir_all(&out).unwrap();
 }
 
+/// DEFECTS 1.348.
+#[test]
+fn a_key_a_section_does_not_take_refuses_to_start_whichever_section_it_is_in() {
+  for (section, written, key) in [
+    ("locales", "supported = [\"en\"]\nsuported = [\"fr\"]", "suported"),
+    ("auth", "logn = \"/login\"", "logn"),
+    ("typecheck", "versoin = \"7.0.2\"", "versoin"),
+    ("trace", "not_a_key = true", "not_a_key"),
+    ("crawl", "sitemaps = \"/s.xml\"", "sitemaps"),
+    ("site", "nmae = \"blog\"", "nmae"),
+  ] {
+    let dir = app_dir();
+    std::fs::write(dir.join("fsr.common.toml"), format!("[app]\ndir = \".\"\n[session]\nkey = \"k\"\n[{section}]\n{written}\n")).unwrap();
+    let err = match Host::from(dir.join("fsr.common.toml")) {
+      Err(e) => e.to_string(),
+      Ok(host) => match host.build() {
+        Ok(_) => panic!("[{section}] took `{key}`"),
+        Err(e) => e.to_string(),
+      },
+    };
+    assert!(err.contains(section) && err.contains(&format!("`{key}`")), "[{section}] {key}: {err}");
+  }
+}
+
 #[test]
 fn a_bad_locales_section_refuses_to_start() {
   let dir = app_dir();

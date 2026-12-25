@@ -311,6 +311,34 @@ impl Config {
       store.get_into_struct::<T>(key).map_err(|e| blamed(store, sources, at, key, e.to_string()))
     }
 
+    /// The keys the configuration writes directly under `section`, each once.
+    fn written<S: C5Store>(store: &S, section: &str) -> Vec<String> {
+      let under = format!("{section}.");
+      let mut keys: Vec<String> = Vec::new();
+      for path in store.key_paths_with_prefix(Some(section)) {
+        let Some(key) = path.strip_prefix(&under).and_then(|rest| key_segments(rest).into_iter().next()) else { continue };
+        if !keys.contains(&key) {
+          keys.push(key);
+        }
+      }
+      keys
+    }
+
+    /// A section read whole, `None` when the configuration writes nothing under it. Every key written there reaches `T`, so one `T` does not take is refused by name beside the ones it takes.
+    fn whole<S: C5Store, T: for<'de> Deserialize<'de>>(store: &S, section: &str, at: &Path) -> Result<Option<T>, HostError> {
+      let keys = written(store, section);
+      if keys.is_empty() && !store.path_exists(section) {
+        return Ok(None);
+      }
+      let mut json = serde_json::Map::new();
+      for key in keys {
+        if let Some(value) = store.get(&format!("{section}.{key}")) {
+          json.insert(key, to_json(&value));
+        }
+      }
+      serde_json::from_value(serde_json::Value::Object(json)).map(Some).map_err(|e| HostError::Config(at.to_path_buf(), format!("{section}: {e}")))
+    }
+
     let app_section: AppSection = section(store, "app", &at, sources)?;
     let server: ServerConfig = section(store, "server", &at, sources)?;
     let files: FilesSection = section(store, "files", &at, sources)?;
@@ -436,32 +464,10 @@ impl Config {
       None => Vec::new(),
     };
 
-    let locales: Option<LocalesSection> =
-      if store.path_exists("locales") || !store.key_paths_with_prefix(Some("locales")).is_empty() {
-        let mut json = serde_json::Map::new();
-        for key in ["supported", "default", "order", "remember", "cookie", "unlisted", "dictionaries", "formats"] {
-          if let Some(value) = store.get(&format!("locales.{key}")) {
-            json.insert(key.to_owned(), to_json(&value));
-          }
-        }
-        Some(
-          serde_json::from_value(serde_json::Value::Object(json))
-            .map_err(|e| HostError::Config(at.clone(), format!("locales: {e}")))?,
-        )
-      } else {
-        None
-      };
+    let locales: Option<LocalesSection> = whole(store, "locales", &at)?;
 
     let auth: Option<AuthSection> =
-      if store.path_exists("auth") || !store.key_paths_with_prefix(Some("auth")).is_empty() {
-        let mut json = serde_json::Map::new();
-        for key in ["provider", "login", "users", "client", "methods", "second_factor", "issuer", "preset", "tenant", "client_id", "client_secret", "scopes", "claims", "team_id", "key_id", "signing_key", "store", "rp_name", "verification"] {
-          if let Some(value) = store.get(&format!("auth.{key}")) {
-            json.insert(key.to_owned(), to_json(&value));
-          }
-        }
-        let section: AuthSection = serde_json::from_value(serde_json::Value::Object(json))
-          .map_err(|e| HostError::Config(at.clone(), format!("auth: {e}")))?;
+      if let Some(section) = whole::<_, AuthSection>(store, "auth", &at)? {
         match (&section.provider, section.methods.is_empty()) {
           (None, true) => return Err(HostError::Config(at.clone(), "auth names no `provider` and no `[[auth.methods]]`".to_owned())),
           (Some(_), false) => return Err(HostError::Config(at.clone(), "auth names both a `provider` and `[[auth.methods]]`; one method is `provider`, several are `[[auth.methods]]`".to_owned())),
@@ -535,21 +541,7 @@ impl Config {
       } else {
         None
       };
-    let typecheck: Option<TypecheckSection> =
-      if store.path_exists("typecheck") || !store.key_paths_with_prefix(Some("typecheck")).is_empty() {
-        let mut json = serde_json::Map::new();
-        for key in ["version", "sha512", "tsc", "enabled"] {
-          if let Some(value) = store.get(&format!("typecheck.{key}")) {
-            json.insert(key.to_owned(), to_json(&value));
-          }
-        }
-        Some(
-          serde_json::from_value(serde_json::Value::Object(json))
-            .map_err(|e| HostError::Config(at.clone(), format!("typecheck: {e}")))?,
-        )
-      } else {
-        None
-      };
+    let typecheck: Option<TypecheckSection> = whole(store, "typecheck", &at)?;
     let vendor: Option<VendorSection> = if store.path_exists("vendor") || !store.key_paths_with_prefix(Some("vendor")).is_empty() {
       let mut json = serde_json::Map::new();
       for key in store.key_paths_with_prefix(Some("vendor")) {
@@ -649,15 +641,7 @@ impl Config {
       None
     };
 
-    let trace: Option<TraceSection> = if store.path_exists("trace") || !store.key_paths_with_prefix(Some("trace")).is_empty() {
-      let mut json = serde_json::Map::new();
-      for key in ["expose", "inline", "report"] {
-        if let Some(value) = store.get(&format!("trace.{key}")) {
-          json.insert(key.to_owned(), to_json(&value));
-        }
-      }
-      let section: TraceSection = serde_json::from_value(serde_json::Value::Object(json))
-        .map_err(|e| HostError::Config(at.clone(), format!("trace: {e}")))?;
+    let trace: Option<TraceSection> = if let Some(section) = whole::<_, TraceSection>(store, "trace", &at)? {
       for (key, patterns) in [("expose", &section.expose), ("inline", &section.inline), ("report", &section.report)] {
         let mut router = matchit::Router::new();
         for pattern in patterns {
@@ -773,15 +757,7 @@ impl Config {
       }
     }
 
-    let crawl: Option<CrawlSection> = if store.path_exists("crawl") || !store.key_paths_with_prefix(Some("crawl")).is_empty() {
-      let mut json = serde_json::Map::new();
-      for key in ["robots", "sitemap", "disallow"] {
-        if let Some(value) = store.get(&format!("crawl.{key}")) {
-          json.insert(key.to_owned(), to_json(&value));
-        }
-      }
-      let section: CrawlSection = serde_json::from_value(serde_json::Value::Object(json))
-        .map_err(|e| HostError::Config(at.clone(), format!("crawl: {e}")))?;
+    let crawl: Option<CrawlSection> = if let Some(section) = whole::<_, CrawlSection>(store, "crawl", &at)? {
       for (key, path) in [("robots", &section.robots), ("sitemap", &section.sitemap)] {
         if let Some(path) = path.as_deref().filter(|p| !p.starts_with('/')) {
           return Err(HostError::Config(at.clone(), format!("crawl.{key} `{path}` must be a path")));
@@ -819,17 +795,7 @@ impl Config {
       }
     }
 
-    let site: Option<SiteSection> = if store.path_exists("site")
-      || !store.key_paths_with_prefix(Some("site")).is_empty()
-    {
-      let mut json = serde_json::Map::new();
-      for key in ["name", "at", "shell", "probe"] {
-        if let Some(value) = store.get(&format!("site.{key}")) {
-          json.insert(key.to_owned(), to_json(&value));
-        }
-      }
-      let section: SiteSection = serde_json::from_value(serde_json::Value::Object(json))
-        .map_err(|e| HostError::Config(at.clone(), format!("site: {e}")))?;
+    let site: Option<SiteSection> = if let Some(section) = whole::<_, SiteSection>(store, "site", &at)? {
       if section.name.is_empty()
         || !section
           .name
