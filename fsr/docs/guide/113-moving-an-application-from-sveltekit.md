@@ -229,6 +229,68 @@ A component that reads the address through `page` from `$app/state` reads FSR's 
 
 A component that already has a `path` or a `params` of its own is left as it was.
 
+## Translations from svelte-i18n
+
+An application that imports svelte-i18n has its locale files and its uses of them moved onto FSR's catalogs and `t`.
+
+Each `<tag>.json` under `locales/`, `lang/`, `langs/`, `i18n/`, `translations/` or `messages/` becomes `app/locales/<tag>.yaml`. svelte-i18n writes ICU MessageFormat, which is what FSR reads, so each message is kept as it is.
+
+| svelte-i18n | FSR |
+| --- | --- |
+| `{$_('shelf.title')}` | `{t('shelf.title')}` |
+| `{$_('shelf.books', { values: { n } })}` | `{t('shelf.books', { n })}` |
+| `{$_({ id: 'shelf.owner', values: { name }, default: 'Kept' })}` | `{t('shelf.owner', { name })}` |
+| `import { _ } from 'svelte-i18n'` | `import { t } from "@snapfire/fsr/client";` |
+| `import { locale } from 'svelte-i18n'`, read as `$locale` | `const locale = useLocale();` from `@snapfire/fsr/client/svelte` |
+
+`$t` and `$format` are rewritten as `$_` is. The locales the files were written for become `[locales]` in the configuration. The default is what `fallbackLocale` names, else `en`.
+
+These are left with a note:
+
+- A call that names a `locale` of its own or takes a `format`.
+- `locale` where the file sets it, with `locale.set`, an assignment or `bind:value`. A change of language in FSR is a link to the page under the other locale.
+- `$number`, `$date` and `$time`. A number or a date is formatted with `Intl` and `localeTag()` from `@snapfire/fsr/client`.
+- `locales`, `isLoading`, `waitLocale` and `json`.
+- The file that calls `init` and `register`. FSR reads its catalogs itself, so the file and each import of it can go.
+
+## Translations from paraglide-js
+
+An application with an inlang project, `project.inlang/settings.json`, has its message files and its message functions moved onto FSR's catalogs and `t`.
+
+Each file the project's `pathPattern` names, `messages/<tag>.json` unless it says otherwise, becomes `app/locales/<tag>.yaml`. A message with variants becomes one ICU plural or select:
+
+```json
+{
+  "greeting": "Hello {name}",
+  "books": [{
+    "declarations": ["input count", "local countPlural = count: plural"],
+    "selectors": ["countPlural"],
+    "match": { "countPlural=one": "{count} book", "countPlural=other": "{count} books" }
+  }]
+}
+```
+
+```yaml
+greeting: "Hello {name}"
+books: "{count, plural, one {{count} book} other {{count} books}}"
+```
+
+| paraglide-js | FSR |
+| --- | --- |
+| `m.greeting({ name })` | `t("greeting", { name })` |
+| `m.title()` | `t("title")` |
+| `m["nav.home"]()` | `t("nav.home")` |
+| `getLocale()` | `localeTag()` |
+| `import * as m from '$lib/paraglide/messages.js'` | `import { t } from "@snapfire/fsr/client";` |
+
+The locales become `[locales]` in the configuration, with `baseLocale` as the default. The files the paraglide compiler wrote under `paraglide/` are left out once nothing imports them.
+
+These are left with a note:
+
+- A message that matches on more than one input or has no variant for every other value.
+- A message function called with a `locale` of its own or handed on without being called.
+- `setLocale`, `localizeHref` and the other names of `paraglide/runtime` that read or write a locale in a URL. A link in FSR is the path it names, so the locale's prefix is written into it.
+
 ## What is left for you
 
 Each of these is a note naming the file and, where there is one, the line:

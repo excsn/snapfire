@@ -131,11 +131,25 @@ fn a_migration_writes_its_results_into_the_project() {
   std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Builds the migrated project at `to` and answers a path's status and body from its host.
+fn served(to: &Path) -> impl Fn(&str) -> (u16, String) {
+  use http_body_util::BodyExt as _;
+  snapfire_fsr_test_internal::use_tree_tools();
+  let app = to.join("app");
+  let built = snapfire_fsr_cli::build(&app, &snapfire_fsr_cli::Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  snapfire_fsr_cli::write(&app, &built).unwrap();
+  let host = snapfire_fsr_host::Host::from_config(snapfire_fsr_host::config::Config::load(to).unwrap()).unwrap().build().unwrap();
+  move |path: &str| {
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+      let response = host.handle(http::Request::get(path).body(bytes::Bytes::new()).unwrap()).await;
+      (response.status().as_u16(), String::from_utf8_lossy(&response.into_body().collect().await.unwrap().to_bytes()).into_owned())
+    })
+  }
+}
+
 /// REQUESTS 11.141.
 #[test]
 fn a_nuxt_application_translated_with_vue_i18n_serves_each_locale_from_fsrs_catalogs() {
-  use http_body_util::BodyExt as _;
-  snapfire_fsr_test_internal::use_tree_tools();
   let dir = scratch();
   let from = dir.join("nuxt");
   write(
@@ -155,16 +169,7 @@ fn a_nuxt_application_translated_with_vue_i18n_serves_each_locale_from_fsrs_cata
   let page = std::fs::read_to_string(to.join("app/routes/page.vue")).unwrap();
   assert!(page.contains("import { t } from \"@snapfire/fsr/client\";") && page.contains("{{ t('shelf.books', { count: count }) }}") && !page.contains("useI18n"), "{page}");
   assert!(!migrated.report.notes.iter().any(|note| note.message.contains("i18n")), "{:?}", migrated.report.notes);
-  let app = to.join("app");
-  let built = snapfire_fsr_cli::build(&app, &snapfire_fsr_cli::Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
-  snapfire_fsr_cli::write(&app, &built).unwrap();
-  let host = snapfire_fsr_host::Host::from_config(snapfire_fsr_host::config::Config::load(&to).unwrap()).unwrap().build().unwrap();
-  let get = |path: &str| {
-    tokio::runtime::Runtime::new().unwrap().block_on(async {
-      let response = host.handle(http::Request::get(path).body(bytes::Bytes::new()).unwrap()).await;
-      (response.status().as_u16(), String::from_utf8_lossy(&response.into_body().collect().await.unwrap().to_bytes()).into_owned())
-    })
-  };
+  let get = served(&to);
   let (status, english) = get("/");
   assert_eq!(status, 200, "{english}");
   assert!(english.contains("<h1>The shelf</h1>") && english.contains("3 books") && english.contains("Kept by Ada"), "{}", &english[english.find("<body").unwrap_or(0)..]);
@@ -172,5 +177,70 @@ fn a_nuxt_application_translated_with_vue_i18n_serves_each_locale_from_fsrs_cata
   assert_eq!(status, 200, "{french}");
   assert!(french.contains("L&#39;étagère") || french.contains("L'étagère"), "{}", &french[french.find("<body").unwrap_or(0)..]);
   assert!(french.contains("3 livres") && french.contains("Tenue par Ada"), "{}", &french[french.find("<body").unwrap_or(0)..]);
+  std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// REQUESTS 11.141.
+#[test]
+fn a_sveltekit_application_translated_with_svelte_i18n_serves_each_locale_from_fsrs_catalogs() {
+  let dir = scratch();
+  let from = dir.join("kit");
+  write(
+    &from,
+    &[
+      ("package.json", r#"{ "dependencies": { "@sveltejs/kit": "2", "svelte": "5", "svelte-i18n": "4" } }"#),
+      ("src/lib/i18n/locales/en.json", r#"{ "shelf": { "title": "The shelf", "books": "{n, plural, =0 {no books} one {# book} other {# books}}", "owner": "Kept by {name}" } }"#),
+      ("src/lib/i18n/locales/sv.json", r#"{ "shelf": { "title": "Hyllan", "books": "{n, plural, =0 {inga böcker} one {# bok} other {# böcker}}", "owner": "Sköts av {name}" } }"#),
+      ("src/routes/+page.svelte", "<script lang=\"ts\">\n  import { _ } from 'svelte-i18n';\n  const n = 3;\n</script>\n\n<h1>{$_('shelf.title')}</h1>\n<p class=\"books\">{$_('shelf.books', { values: { n } })}</p>\n<p class=\"owner\">{$_('shelf.owner', { values: { name: 'Ada' } })}</p>\n"),
+    ],
+  );
+  let to = dir.join("fsr");
+  let migrated = run(&from, &to, false, None).unwrap();
+  let config = std::fs::read_to_string(to.join("config/fsr.common.toml")).unwrap();
+  assert!(config.contains("[locales]\nsupported = [\"en\", \"sv\"]\ndefault = \"en\"\n"), "{config}");
+  let page = std::fs::read_to_string(to.join("app/routes/page.svelte")).unwrap();
+  assert!(page.contains("import { t } from \"@snapfire/fsr/client\";") && page.contains("{t('shelf.books', { n })}") && !page.contains("svelte-i18n"), "{page}");
+  assert!(migrated.report.notes.is_empty(), "{:?}", migrated.report.notes);
+  let get = served(&to);
+  let (status, english) = get("/");
+  assert_eq!(status, 200, "{english}");
+  assert!(english.contains("<h1>The shelf</h1>") && english.contains("3 books") && english.contains("Kept by Ada"), "{}", &english[english.find("<body").unwrap_or(0)..]);
+  let (status, swedish) = get("/sv");
+  assert_eq!(status, 200, "{swedish}");
+  assert!(swedish.contains("<h1>Hyllan</h1>") && swedish.contains("3 böcker") && swedish.contains("Sköts av Ada"), "{}", &swedish[swedish.find("<body").unwrap_or(0)..]);
+  std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// REQUESTS 11.141.
+#[test]
+fn a_sveltekit_application_translated_with_paraglide_serves_each_locale_from_fsrs_catalogs() {
+  let dir = scratch();
+  let from = dir.join("kit");
+  write(
+    &from,
+    &[
+      ("package.json", r#"{ "dependencies": { "@sveltejs/kit": "2", "svelte": "5", "@inlang/paraglide-js": "2" } }"#),
+      ("project.inlang/settings.json", r#"{ "baseLocale": "en", "locales": ["en", "de"], "plugin.inlang.messageFormat": { "pathPattern": "./messages/{locale}.json" } }"#),
+      ("messages/en.json", r#"{ "$schema": "https://inlang.com/schema/inlang-message-format", "title": "The shelf", "greeting": "Hello {name}", "books": [{ "declarations": ["input count", "local countPlural = count: plural"], "selectors": ["countPlural"], "match": { "countPlural=one": "{count} book", "countPlural=other": "{count} books" } }] }"#),
+      ("messages/de.json", r#"{ "title": "Das Regal", "greeting": "Hallo {name}", "books": [{ "declarations": ["input count", "local countPlural = count: plural"], "selectors": ["countPlural"], "match": { "countPlural=one": "{count} Buch", "countPlural=other": "{count} Bücher" } }] }"#),
+      ("src/lib/paraglide/messages.js", "export const title = () => \"The shelf\";\n"),
+      ("src/routes/+page.svelte", "<script lang=\"ts\">\n  import * as m from '$lib/paraglide/messages.js';\n  const count = 3;\n</script>\n\n<h1>{m.title()}</h1>\n<p class=\"books\">{m.books({ count })}</p>\n<p class=\"owner\">{m.greeting({ name: 'Ada' })}</p>\n"),
+    ],
+  );
+  let to = dir.join("fsr");
+  let migrated = run(&from, &to, false, None).unwrap();
+  let config = std::fs::read_to_string(to.join("config/fsr.common.toml")).unwrap();
+  assert!(config.contains("[locales]\nsupported = [\"en\", \"de\"]\ndefault = \"en\"\n"), "{config}");
+  let page = std::fs::read_to_string(to.join("app/routes/page.svelte")).unwrap();
+  assert!(page.contains("import { t } from \"@snapfire/fsr/client\";") && page.contains("{t(\"books\", { count })}") && !page.contains("paraglide"), "{page}");
+  assert!(!to.join("app/src/lib/paraglide").exists());
+  assert!(migrated.report.notes.is_empty(), "{:?}", migrated.report.notes);
+  let get = served(&to);
+  let (status, english) = get("/");
+  assert_eq!(status, 200, "{english}");
+  assert!(english.contains("<h1>The shelf</h1>") && english.contains("3 books") && english.contains("Hello Ada"), "{}", &english[english.find("<body").unwrap_or(0)..]);
+  let (status, german) = get("/de");
+  assert_eq!(status, 200, "{german}");
+  assert!(german.contains("<h1>Das Regal</h1>") && german.contains("3 Bücher") && german.contains("Hallo Ada"), "{}", &german[german.find("<body").unwrap_or(0)..]);
   std::fs::remove_dir_all(&dir).unwrap();
 }

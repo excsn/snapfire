@@ -17,7 +17,7 @@ use crate::syntax::{argument, export_ident, import_specifiers, key_name, lossy, 
 use crate::{Pass, Report, Tree};
 
 pub(crate) fn passes() -> Vec<Box<dyn Pass>> {
-  vec![Box::new(Layout), Box::new(crate::sveltekit_actions::Actions), Box::new(Loads), Box::new(crate::sveltekit_handlers::Handlers), Box::new(Components)]
+  vec![Box::new(crate::svelte_i18n::SvelteI18n), Box::new(crate::paraglide::Paraglide), Box::new(Layout), Box::new(crate::sveltekit_actions::Actions), Box::new(Loads), Box::new(crate::sveltekit_handlers::Handlers), Box::new(Components)]
 }
 
 const ROUTES: &str = "src/routes/";
@@ -95,6 +95,9 @@ impl Pass for Layout {
         moves.insert(path.to_owned(), format!("app/src/lib/{rest}"));
       } else if let Some(rest) = path.strip_prefix("static/") {
         moves.insert(path.to_owned(), format!("app/public/{rest}"));
+      } else if path.starts_with("app/locales/") && path.ends_with(".yaml") {
+        // A catalog a translation pass wrote where FSR reads it.
+        moves.insert(path.to_owned(), path.to_owned());
       } else if path.starts_with("src/hooks.") {
         report.note(path, 0, "a hooks file; what `handle` does to each request belongs in `app/middleware.ts`, which takes the request and answers a `Response` or lets the route run");
       } else if path.starts_with("src/params/") {
