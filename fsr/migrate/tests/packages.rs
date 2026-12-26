@@ -126,6 +126,15 @@ fn ink_link_is_fsrs_link() {
   assert_eq!(out.text("app/src/docs.tsx").unwrap(), "import React from 'react';\nimport {Text} from \"@snapfire/fsr/terminal/ink\";\nimport Link from \"@snapfire/fsr/terminal/link\";\n\nexport default function Docs() {\n  return <Text><Link url=\"https://x.dev\">docs</Link></Text>;\n}\n");
 }
 
+/// REQUESTS 11.145.
+#[test]
+fn figures_log_symbols_and_is_unicode_supported_are_fsrs_symbols() {
+  let marks = "import figures, {mainSymbols} from 'figures';\nimport logSymbols from 'log-symbols';\nimport isUnicodeSupported from 'is-unicode-supported';\nimport symbols from 'log-symbols';\n\nexport const tick = isUnicodeSupported() ? figures.tick + mainSymbols.cross : logSymbols.success + symbols.error;\n";
+  let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/marks.ts", marks)]);
+  let (out, _) = migrate(&t);
+  assert_eq!(out.text("app/src/marks.ts").unwrap(), "import figures, {mainSymbols} from \"@snapfire/fsr/terminal/symbols\";\nimport { logSymbols } from \"@snapfire/fsr/terminal/symbols\";\nimport { isUnicodeSupported } from \"@snapfire/fsr/terminal/symbols\";\nimport { logSymbols as symbols } from \"@snapfire/fsr/terminal/symbols\";\n\nexport const tick = isUnicodeSupported() ? figures.tick + mainSymbols.cross : logSymbols.success + symbols.error;\n");
+}
+
 #[test]
 fn ink_big_text_draws_the_cfonts_font_files_the_application_now_ships() {
   let title = "import React from 'react';\nimport {Box} from 'ink';\nimport BigText from 'ink-big-text';\n\nexport default function Title() {\n  return <Box><BigText text=\"hi\" /><BigText text=\"hi\" font=\"simple3d\" colors={['red']} /></Box>;\n}\n";

@@ -15,17 +15,24 @@ pub const INK_SOURCE: &str = include_str!("../terminal/ink.tsx");
 pub const INK_MODULE: &str = "@snapfire/fsr/terminal/ink";
 
 /// The modules FSR provides beside Ink, each with the file the build provides under the specifier and that file's source: `(specifier, file, source)`.
-pub const COMPANIONS: [(&str, &str, &str); 6] = [
+pub const COMPANIONS: [(&str, &str, &str); 7] = [
   ("@snapfire/fsr/terminal/spinners", "$fsr/terminal/spinners.ts", include_str!("../terminal/spinners.ts")),
   ("@snapfire/fsr/terminal/spinner", "$fsr/terminal/spinner.tsx", include_str!("../terminal/spinner.tsx")),
   ("@snapfire/fsr/terminal/text-input", "$fsr/terminal/text-input.tsx", include_str!("../terminal/text-input.tsx")),
   ("@snapfire/fsr/terminal/big-text", "$fsr/terminal/big-text.tsx", include_str!("../terminal/big-text.tsx")),
   ("@snapfire/fsr/terminal/link", "$fsr/terminal/link.tsx", include_str!("../terminal/link.tsx")),
   ("@snapfire/fsr/terminal/select-input", "$fsr/terminal/select-input.tsx", include_str!("../terminal/select-input.tsx")),
+  (SYMBOLS_MODULE, "$fsr/terminal/symbols.ts", include_str!("../terminal/symbols.ts")),
 ];
 
+/// The module that holds the symbols a terminal draws: `figures`' as its default with `mainSymbols`, `fallbackSymbols` and `replaceSymbols`, `log-symbols`' as `logSymbols` and `is-unicode-supported`'s as `isUnicodeSupported`.
+pub const SYMBOLS_MODULE: &str = "@snapfire/fsr/terminal/symbols";
+
+/// The npm packages whose default export is one member of [`SYMBOLS_MODULE`]: `(package, member)`. `fsr migrate` writes the import of the one as the other.
+pub const SYMBOL_PACKAGES: [(&str, &str); 2] = [("log-symbols", "logSymbols"), ("is-unicode-supported", "isUnicodeSupported")];
+
 /// The npm packages FSR provides its own of, each with the module of FSR's to import instead: `fsr migrate` writes the one for the other and the build refuses the npm name.
-pub const REPLACED: [(&str, &str); 7] = [
+pub const REPLACED: [(&str, &str); 8] = [
   ("ink", INK_MODULE),
   ("cli-spinners", "@snapfire/fsr/terminal/spinners"),
   ("ink-spinner", "@snapfire/fsr/terminal/spinner"),
@@ -33,6 +40,7 @@ pub const REPLACED: [(&str, &str); 7] = [
   ("ink-big-text", "@snapfire/fsr/terminal/big-text"),
   ("ink-link", "@snapfire/fsr/terminal/link"),
   ("ink-select-input", "@snapfire/fsr/terminal/select-input"),
+  ("figures", SYMBOLS_MODULE),
 ];
 
 /// A focusable a terminal can move focus to, `{ id, autoFocus, isActive }`, one per `useFocus`, in render order.

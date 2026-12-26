@@ -1615,6 +1615,16 @@ fn fsrs_select_input_moves_with_the_arrows_and_selects_with_return_or_a_number()
   assert_eq!(lines(session.press(&press(KeyCode::Down)).unwrap()), ["  Second", "\u{276f} Third", "picked  over third"], "past the last line shown the list turns");
 }
 
+/// REQUESTS 11.145.
+#[test]
+fn fsrs_symbols_are_the_figures_and_the_log_marks_a_terminal_draws() {
+  let page = "import { Box, Text } from \"@snapfire/fsr/terminal/ink\";\nimport figures, { fallbackSymbols, isUnicodeSupported, logSymbols, replaceSymbols } from \"@snapfire/fsr/terminal/symbols\";\n\nexport default function Page() {\n  return (\n    <Box flexDirection=\"column\">\n      <Text>\n        {figures.tick} {figures.pointer} {figures.arrowRight} {String(isUnicodeSupported())} {fallbackSymbols.tick} {replaceSymbols(\"\u{2714} ok\", { useFallback: true })}\n      </Text>\n      <Text>\n        {logSymbols.success} done {logSymbols.error} failed\n      </Text>\n    </Box>\n  );\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  let lines: Vec<String> = snapfire_fsr_terminal::render(&session.view().unwrap(), 40).lines().iter().map(|l| l.trim_end().to_owned()).collect();
+  assert_eq!(lines[0], "\u{2714} \u{276f} \u{2192} true \u{221a} \u{221a} ok");
+  assert!(lines[1].contains("\u{2714}") && lines[1].contains("done") && lines[1].contains("\u{2716}") && lines[1].contains("failed"), "{:?}", lines[1]);
+}
+
 #[test]
 fn a_component_reads_a_context_the_file_that_places_it_exports() {
   let page = "import { createContext } from \"react\";\nimport { Child } from \"@src/Child\";\n\nexport const Settings = createContext({ name: \"default\", count: 0 });\n\nexport default function Page() {\n  return (\n    <Settings.Provider value={{ name: \"given\", count: 2 }}>\n      <Child />\n    </Settings.Provider>\n  );\n}\n";

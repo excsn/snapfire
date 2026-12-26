@@ -23,6 +23,13 @@ pub(crate) fn passes() -> Vec<Box<dyn Pass>> {
 /// The packages a terminal tool reaches for whose functions FSR's terminal module has, by package and member.
 const TERMINAL: &[(&str, &str)] = &[("ms", "ms"), ("strip-ansi", "stripAnsi"), ("string-width", "stringWidth"), ("wrap-ansi", "wrapAnsi"), ("terminal-link", "terminalLink")];
 
+/// The module and the member a package's default export is in FSR: one of [`TERMINAL`] in the terminal module or one of the symbol packages in the symbols module.
+fn provided_member(package: &str) -> Option<(&'static str, &'static str)> {
+  use snapfire_fsr_lower::terminal::{SYMBOLS_MODULE, SYMBOL_PACKAGES};
+  let terminal = TERMINAL.iter().find(|(held, _)| *held == package).map(|(_, member)| (TERMINAL_ROOT, *member));
+  terminal.or_else(|| SYMBOL_PACKAGES.iter().find(|(held, _)| *held == package).map(|(_, member)| (SYMBOLS_MODULE, *member)))
+}
+
 /// `ms`, `strip-ansi`, `string-width`, `wrap-ansi` and `terminal-link` imported by default as the member of `@snapfire/fsr/terminal` that does what each does, under the name the file used; `ink`, `ink-spinner`, `ink-text-input` and `cli-spinners` imported from FSR's module of each, with the names the file imported.
 struct Terminal;
 
@@ -35,7 +42,7 @@ impl Pass for Terminal {
     let paths: Vec<String> = tree.paths().filter(|p| p.starts_with("app/") && is_script(p)).map(str::to_owned).collect();
     for path in paths {
       let Some(text) = tree.text(&path).map(str::to_owned) else { continue };
-      if !TERMINAL.iter().map(|(package, _)| package).chain(REPLACED.iter().map(|(package, _)| package)).any(|package| text.contains(package)) {
+      if !TERMINAL.iter().chain(REPLACED.iter()).chain(snapfire_fsr_lower::terminal::SYMBOL_PACKAGES.iter()).any(|(package, _)| text.contains(package)) {
         continue;
       }
       let allocator = Allocator::default();
@@ -48,11 +55,11 @@ impl Pass for Terminal {
           edits.replace(parsed.range(import.source.span), format!("\"{fsr}\""));
           continue;
         }
-        let Some((_, member)) = TERMINAL.iter().find(|(package, _)| *package == source) else { continue };
+        let Some((module, member)) = provided_member(&source) else { continue };
         let [ImportDeclarationSpecifier::ImportDefaultSpecifier(d)] = import_specifiers(import) else { continue };
         let local = d.local.name.to_string();
-        let named = if local == *member { local } else { format!("{member} as {local}") };
-        edits.replace(parsed.range(import.span), format!("import {{ {named} }} from \"@snapfire/fsr/terminal\";"));
+        let named = if local == member { local } else { format!("{member} as {local}") };
+        edits.replace(parsed.range(import.span), format!("import {{ {named} }} from \"{module}\";"));
       }
       let written = edits.apply(&text);
       if written != text {

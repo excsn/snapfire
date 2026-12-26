@@ -15,13 +15,14 @@
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { Box, Text, useInput } from "@snapfire/fsr/terminal/ink";
+import figures from "@snapfire/fsr/terminal/symbols";
 
 export type IndicatorProps = {
   readonly isSelected?: boolean;
 };
 
 export function Indicator({ isSelected = false }: IndicatorProps): ReactElement {
-  return <Box marginRight={1}>{isSelected ? <Text color="blue">{"\u276f"}</Text> : <Text> </Text>}</Box>;
+  return <Box marginRight={1}>{isSelected ? <Text color="blue">{figures.pointer}</Text> : <Text> </Text>}</Box>;
 }
 
 export type ItemProps = {
