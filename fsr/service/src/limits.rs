@@ -27,7 +27,7 @@ fn number(schema: &Map<String, Json>, key: &str) -> Result<Option<Finite>, Strin
   }
 }
 
-/// One end of a range from `key` and its exclusive form. Draft 4 and OpenAPI 3.0 write the exclusive form as a flag beside `key`. Later drafts write it as a number of its own, and the tighter of the two holds when both are written.
+/// One end of a range from `key` and its exclusive form. Draft 4 and OpenAPI 3.0 write the exclusive form as a flag beside `key`. Later drafts write it as a number of its own. The tighter of the two holds when both are written.
 fn bound(schema: &Map<String, Json>, key: &str, exclusive_key: &str, tighter: fn(f64, f64) -> bool) -> Result<Option<Bound>, String> {
   let inclusive = number(schema, key)?;
   let flagged = schema.get(exclusive_key).and_then(Json::as_bool).unwrap_or(false);
