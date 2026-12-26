@@ -550,3 +550,29 @@ fn deep_equal_compares_all_the_way_down() {
   assert!(!equal(&function(3), &function(4)), "two functions are two functions");
   assert!(call("", "deep.equal", vec![n(1.0)]).unwrap() == Value::Bool(false), "one argument compares with undefined");
 }
+
+/// REQUESTS 11.145.
+#[test]
+fn gradient_colours_each_character_between_its_stops_as_gradient_string_does() {
+  let colours = |list: &[&str]| Value::seq(list.iter().map(|c| s(c)).collect::<Vec<_>>());
+  let options = |pairs: &[(&str, &str)]| {
+    let mut map = snapfire_fsr_core::ValueMap::default();
+    for (key, value) in pairs {
+      map.insert((*key).to_owned(), s(value));
+    }
+    Value::Map(map)
+  };
+  let painted = |r: u8, g: u8, b: u8, c: char| format!("\u{1b}[38;2;{r};{g};{b}m{c}\u{1b}[39m");
+  let rgb = call("en", "terminal.gradient", vec![s("abc"), colours(&["#ff0000", "#0000ff"])]).unwrap();
+  assert_eq!(rgb, s(&[painted(255, 0, 0, 'a'), painted(128, 0, 128, 'b'), painted(0, 0, 255, 'c')].concat()));
+  let short = call("en", "terminal.gradient", vec![s("abc"), colours(&["#f00", "#00f"]), options(&[("interpolation", "hsv")])]).unwrap();
+  assert_eq!(short, s(&[painted(255, 0, 0, 'a'), painted(255, 0, 255, 'b'), painted(0, 0, 255, 'c')].concat()), "the short way round the hues, through magenta");
+  let long = call("en", "terminal.gradient", vec![s("abc"), colours(&["#ff0000", "rgb(0, 0, 255)"]), options(&[("interpolation", "hsv"), ("hsvSpin", "long")])]).unwrap();
+  assert_eq!(long, s(&[painted(255, 0, 0, 'a'), painted(0, 255, 0, 'b'), painted(0, 0, 255, 'c')].concat()), "the long way round, through green");
+  let lines = call("en", "terminal.gradient", vec![s("abc\nx"), colours(&["#ff0000", "#0000ff"])]).unwrap();
+  assert_eq!(lines, s(&[painted(255, 0, 0, 'a'), painted(128, 0, 128, 'b'), painted(0, 0, 255, 'c'), "\n".to_owned(), painted(255, 0, 0, 'x')].concat()), "each line starts the gradient again, spread over the longest");
+  let one = call("en", "terminal.gradient", vec![s("a"), colours(&["#ff0000", "#0000ff"])]).unwrap();
+  assert_eq!(one, s(&painted(255, 0, 0, 'a')), "fewer characters than stops takes the first colours");
+  assert!(call("en", "terminal.gradient", vec![s("a"), colours(&["#ff0000"])]).unwrap_err().contains("two colours"));
+  assert!(call("en", "terminal.gradient", vec![s("a"), colours(&["#ff0000", "tomato"])]).unwrap_err().contains("`tomato`"));
+}

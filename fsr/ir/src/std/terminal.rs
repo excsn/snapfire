@@ -12,6 +12,7 @@ pub fn register(extensions: &mut Extensions) {
   extensions.register("terminal.terminalLink", Reach::Terminal, terminal_link);
   extensions.register("terminal.styleAnsi", Reach::Terminal, style_ansi);
   extensions.register("terminal.ansiStyle", Reach::Terminal, ansi_style);
+  extensions.register("terminal.gradient", Reach::Terminal, gradient);
 }
 
 /// The flags of a style, as `Text` names them, each with the codes that turn it on and off and the name `ansiStyle` knows it by.
@@ -151,6 +152,192 @@ fn terminal_link(_: &Ambient, args: &[Value]) -> Result<Value, Fail> {
     None | Some(Value::Bool(true) | Value::Null | Value::Undefined) => Ok(Value::str(format!("{shown} (\u{200b}{url}\u{200b})"))),
     Some(_) => Err(Fail::internal(format!("{what}: a `fallback` that is not true or false; write the text it would answer in place of the call"))),
   }
+}
+
+// The gradient below follows tinygradient 2.0.1 (MIT, Copyright (c) 2014-2025 Damien Sorel), the colour conversions of tinycolor2 (MIT, Copyright (c) Brian Grinstead) and `multiline` of gradient-string 3.0.0 (MIT, Copyright (c) 2017 Boris K).
+
+/// A colour of a gradient as red, green and blue from 0 to 255, each a fraction between its stops.
+type Rgb = [f64; 3];
+
+/// A colour a gradient takes: `#rgb`, `#rrggbb` or `rgb(r, g, b)`.
+fn gradient_colour(written: &str) -> Option<Rgb> {
+  let written = written.trim();
+  if let Some(hex) = written.strip_prefix('#').filter(|hex| hex.is_ascii()) {
+    let byte = |text: &str| u8::from_str_radix(text, 16).ok().map(f64::from);
+    return match hex.len() {
+      3 => Some([byte(&hex[0..1].repeat(2))?, byte(&hex[1..2].repeat(2))?, byte(&hex[2..3].repeat(2))?]),
+      6 => Some([byte(&hex[0..2])?, byte(&hex[2..4])?, byte(&hex[4..6])?]),
+      _ => None,
+    };
+  }
+  let inner = written.strip_prefix("rgb(")?.strip_suffix(')')?;
+  let parts: Vec<f64> = inner.split(',').map(|part| part.trim().parse::<u8>().ok().map(f64::from)).collect::<Option<_>>()?;
+  match parts[..] {
+    [r, g, b] => Some([r, g, b]),
+    _ => None,
+  }
+}
+
+/// tinycolor's `rgbToHsv` with the hue in degrees, as its `toHsv` answers.
+fn to_hsv([r, g, b]: Rgb) -> [f64; 3] {
+  let (r, g, b) = (r / 255.0, g / 255.0, b / 255.0);
+  let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+  let d = max - min;
+  let s = if max == 0.0 { 0.0 } else { d / max };
+  let h = if max == min {
+    0.0
+  } else if max == r {
+    (g - b) / d + if g < b { 6.0 } else { 0.0 }
+  } else if max == g {
+    (b - r) / d + 2.0
+  } else {
+    (r - g) / d + 4.0
+  };
+  [h / 6.0 * 360.0, s, max]
+}
+
+/// tinycolor's reading of `{ h, s, v }`: a saturation and a value up to 1 are read as percentages cut to two places, then `hsvToRgb`.
+fn from_hsv([h, s, v]: [f64; 3]) -> Rgb {
+  let percent = |n: f64| {
+    let n = if n <= 1.0 { n * 100.0 } else { n };
+    let n = (n.clamp(0.0, 100.0) * 100.0).trunc() / 100.0;
+    if (n - 100.0).abs() < 0.000001 { 1.0 } else { (n % 100.0) / 100.0 }
+  };
+  let h = h.clamp(0.0, 360.0);
+  let h = (if (h - 360.0).abs() < 0.000001 { 1.0 } else { (h % 360.0) / 360.0 }) * 6.0;
+  let (s, v) = (percent(s), percent(v));
+  let i = h.floor();
+  let f = h - i;
+  let (p, q, t) = (v * (1.0 - s), v * (1.0 - f * s), v * (1.0 - (1.0 - f) * s));
+  let (r, g, b) = match (i as i64).rem_euclid(6) {
+    0 => (v, t, p),
+    1 => (q, v, p),
+    2 => (p, v, t),
+    3 => (p, q, v),
+    4 => (t, p, v),
+    _ => (v, p, q),
+  };
+  [r * 255.0, g * 255.0, b * 255.0]
+}
+
+/// tinygradient's `interpolate` for one channel: a value under zero wraps up by `max` and one that is not a fraction wraps at `max`.
+fn stepped(step: f64, start: f64, i: f64, max: f64) -> f64 {
+  let value = step * i + start;
+  if value < 0.0 {
+    value + max
+  } else if max != 1.0 {
+    value % max
+  } else {
+    value
+  }
+}
+
+/// tinygradient's `interpolateRgb`: `from` and the colours after it up to `to`, which is left out.
+fn between_rgb(from: Rgb, to: Rgb, steps: usize) -> Vec<Rgb> {
+  let step: Vec<f64> = (0..3).map(|k| if steps == 0 { 0.0 } else { (to[k] - from[k]) / steps as f64 }).collect();
+  let mut out = vec![from];
+  for i in 1..steps {
+    out.push([stepped(step[0], from[0], i as f64, 256.0), stepped(step[1], from[1], i as f64, 256.0), stepped(step[2], from[2], i as f64, 256.0)]);
+  }
+  out
+}
+
+/// tinygradient's `interpolateHsv`: the same through hue, saturation and value, the hue turning the short way or the long way. A grey end has no hue, so the colours are taken through red, green and blue.
+fn between_hsv(from: Rgb, to: Rgb, steps: usize, long: bool) -> Vec<Rgb> {
+  let (start, end) = (to_hsv(from), to_hsv(to));
+  if start[1] == 0.0 || end[1] == 0.0 {
+    return between_rgb(from, to, steps);
+  }
+  let shortest = (start[0] < end[0] && end[0] - start[0] < 180.0) || (start[0] > end[0] && start[0] - end[0] > 180.0);
+  let trigonometric = (long && shortest) || (!long && !shortest);
+  let diff = if (start[0] <= end[0] && !trigonometric) || (start[0] >= end[0] && trigonometric) {
+    end[0] - start[0]
+  } else if trigonometric {
+    360.0 - end[0] + start[0]
+  } else {
+    360.0 - start[0] + end[0]
+  };
+  let per = |k: usize| if steps == 0 { 0.0 } else { (end[k] - start[k]) / steps as f64 };
+  let hue = (if trigonometric { -1.0 } else { 1.0 }) * diff.abs() / steps as f64;
+  let mut out = vec![from];
+  for i in 1..steps {
+    out.push(from_hsv([stepped(hue, start[0], i as f64, 360.0), stepped(per(1), start[1], i as f64, 1.0), stepped(per(2), start[2], i as f64, 1.0)]));
+  }
+  out
+}
+
+/// tinygradient's `computeSubsteps`: how many colours each pair of neighbouring stops is given, `steps` in all with the last stop.
+fn substeps(stops: usize, steps: usize) -> Vec<usize> {
+  let mut out: Vec<usize> = (1..stops).map(|_| (((steps - 1) as f64) / (stops - 1) as f64).round().max(1.0) as usize).collect();
+  let mut total: usize = 1 + out.iter().sum::<usize>();
+  while total != steps {
+    if total < steps {
+      let least = *out.iter().min().expect("two stops at least");
+      let at = out.iter().position(|n| *n == least).expect("the least is among them");
+      out[at] += 1;
+      total += 1;
+    } else {
+      let most = *out.iter().max().expect("two stops at least");
+      let at = out.iter().position(|n| *n == most).expect("the most is among them");
+      out[at] -= 1;
+      total -= 1;
+    }
+  }
+  out
+}
+
+/// `gradient(text, colors, { interpolation, hsvSpin })`: what gradient-string's `multiline` answers. Each line is coloured from the first colour on, one colour a character, the colours spread over the longest line through the stops. `interpolation` is `rgb` or `hsv` and `hsvSpin` is `short` or `long`. Each character stands between the codes of its colour as 24-bit.
+fn gradient(_: &Ambient, args: &[Value]) -> Result<Value, Fail> {
+  let what = "terminal.gradient";
+  let shown = text(what, args, 0)?;
+  let Some(Value::Seq(written)) = args.get(1) else { return Err(Fail::internal(format!("{what}: the colours are a list, `[\"#ff0000\", \"#0000ff\"]`"))) };
+  let mut stops: Vec<Rgb> = Vec::new();
+  for colour in written.iter() {
+    let Value::Str(colour) = colour else { return Err(Fail::internal(format!("{what}: a colour is a string, `#rgb`, `#rrggbb` or `rgb(r, g, b)`"))) };
+    stops.push(gradient_colour(colour).ok_or_else(|| Fail::internal(format!("{what}: `{colour}` is not a colour this reads; a colour is `#rgb`, `#rrggbb` or `rgb(r, g, b)`")))?);
+  }
+  if stops.len() < 2 {
+    return Err(Fail::internal(format!("{what}: a gradient runs between two colours at least")));
+  }
+  let word = |key: &str, default: &str| -> Result<String, Fail> {
+    match option(what, args, 2, key)? {
+      None => Ok(default.to_owned()),
+      Some(Value::Str(word)) => Ok(word.to_ascii_lowercase()),
+      Some(_) => Err(Fail::internal(format!("{what}: `{key}` is a word"))),
+    }
+  };
+  let hsv = match word("interpolation", "rgb")?.as_str() {
+    "rgb" => false,
+    "hsv" => true,
+    other => return Err(Fail::internal(format!("{what}: `interpolation` is `rgb` or `hsv`, got `{other}`"))),
+  };
+  let long = match word("hsvSpin", "short")?.as_str() {
+    "short" => false,
+    "long" => true,
+    other => return Err(Fail::internal(format!("{what}: `hsvSpin` is `short` or `long`, got `{other}`"))),
+  };
+  let lines: Vec<&str> = shown.split('\n').collect();
+  let steps = lines.iter().map(|line| line.encode_utf16().count()).max().unwrap_or(0).max(stops.len());
+  let mut colours: Vec<Rgb> = Vec::with_capacity(steps);
+  for (pair, count) in substeps(stops.len(), steps).into_iter().enumerate() {
+    colours.extend(match hsv {
+      true => between_hsv(stops[pair], stops[pair + 1], count, long),
+      false => between_rgb(stops[pair], stops[pair + 1], count),
+    });
+  }
+  colours.push(stops[stops.len() - 1]);
+  let byte = |channel: f64| channel.clamp(0.0, 255.0).round() as u8;
+  let mut out = String::with_capacity(shown.len() * 20);
+  for (at, line) in lines.iter().enumerate() {
+    if at > 0 {
+      out.push('\n');
+    }
+    for (column, c) in line.chars().enumerate() {
+      let [r, g, b] = colours.get(column).copied().unwrap_or([0.0, 0.0, 0.0]);
+      out.push_str(&format!("\u{1b}[38;2;{};{};{}m{c}\u{1b}[39m", byte(r), byte(g), byte(b)));
+    }
+  }
+  Ok(Value::str(out))
 }
 
 /// `wrapAnsi(s, columns, { hard, trim, wordWrap })`.

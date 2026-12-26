@@ -718,10 +718,10 @@ The hoist candidates of one component as the lowerer meets them. `Default`, `#[n
 * `pub const INK_FILE: &str = "$fsr/terminal.tsx"`: the name `INK_SOURCE` is provided under.
 * `pub const INK_SOURCE: &str`: Ink's hooks written over the terminal primitives, `lower/terminal/ink.tsx`.
 * `pub const INK_MODULE: &str = "@snapfire/fsr/terminal/ink"`
-* `pub const COMPANIONS: [(&str, &str, &str); 7]`: `(specifier, file, source)` for `@snapfire/fsr/terminal/spinners`, `/spinner`, `/text-input`, `/big-text`, `/link`, `/select-input` and `/symbols`, provided under `$fsr/terminal/`.
+* `pub const COMPANIONS: [(&str, &str, &str); 8]`: `(specifier, file, source)` for `@snapfire/fsr/terminal/spinners`, `/spinner`, `/text-input`, `/big-text`, `/link`, `/select-input`, `/symbols` and `/gradient`, provided under `$fsr/terminal/`.
 * `pub const SYMBOLS_MODULE: &str = "@snapfire/fsr/terminal/symbols"` and `pub const SYMBOL_PACKAGES: [(&str, &str); 2]`: `log-symbols` and `is-unicode-supported`, each with the member of the symbols module its default export is.
 * `pub use snapfire_fsr_ir::std::terminal::ansi_style_named`: the style key a name such as `red`, `bgRed` or `bold` sets, with the color it sets it to.
-* `pub const REPLACED: [(&str, &str); 8]`: `ink`, `cli-spinners`, `ink-spinner`, `ink-text-input`, `ink-big-text`, `ink-link`, `ink-select-input` and `figures`, each with FSR's module to import instead.
+* `pub const REPLACED: [(&str, &str); 9]`: `ink`, `cli-spinners`, `ink-spinner`, `ink-text-input`, `ink-big-text`, `ink-link`, `ink-select-input`, `figures` and `ink-gradient`, each with FSR's module to import instead.
 * `pub const FOCUSABLE: &str = "focusable"`: the emitted key for `{ id, autoFocus, isActive }`, one per `useFocus`, in render order.
 * `pub const CURSOR: &str = "cursor"`: the emitted key for `{ x, y }`, null to hide the cursor. The last one a step emits holds.
 * `pub const EFFECT: &str = "effect"`: the emitted key for `{ event, deps }` of an effect whose dependencies change.

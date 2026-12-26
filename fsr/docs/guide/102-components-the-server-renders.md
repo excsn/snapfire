@@ -155,6 +155,7 @@ One bare specifier is not residue: `@snapfire/fsr/client`, the standard library'
 | `terminalLink` | `@snapfire/fsr/terminal` | a terminal program |
 | `styleAnsi` | `@snapfire/fsr/terminal` | a terminal program |
 | `ansiStyle` | `@snapfire/fsr/terminal` | a terminal program |
+| `gradient` | `@snapfire/fsr/terminal` | a terminal program |
 | `bigText` | `@snapfire/fsr/terminal` | a terminal program |
 <!-- /fsr:reference -->
 

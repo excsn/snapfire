@@ -1625,6 +1625,18 @@ fn fsrs_symbols_are_the_figures_and_the_log_marks_a_terminal_draws() {
   assert!(lines[1].contains("\u{2714}") && lines[1].contains("done") && lines[1].contains("\u{2716}") && lines[1].contains("failed"), "{:?}", lines[1]);
 }
 
+/// REQUESTS 11.145.
+#[test]
+fn fsrs_gradient_colours_what_it_wraps_by_name_or_by_its_colours() {
+  let page = "import { Box, Text } from \"@snapfire/fsr/terminal/ink\";\nimport Gradient from \"@snapfire/fsr/terminal/gradient\";\n\nexport default function Page() {\n  return (\n    <Box flexDirection=\"column\">\n      <Gradient colors={[\"#ff0000\", \"#0000ff\"]}>\n        <Text>abc</Text>\n      </Gradient>\n      <Gradient name=\"summer\">\n        <Text>ab</Text>\n      </Gradient>\n    </Box>\n  );\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  let frame = snapfire_fsr_terminal::render(&session.view().unwrap(), 10);
+  assert_eq!(frame.lines()[..2].iter().map(|l| l.trim_end().to_owned()).collect::<Vec<_>>(), ["abc", "ab"]);
+  use snapfire_fsr_terminal::Color;
+  assert_eq!([frame.cell(0, 0).style.color, frame.cell(1, 0).style.color, frame.cell(2, 0).style.color], [Some(Color::Rgb(255, 0, 0)), Some(Color::Rgb(128, 0, 128)), Some(Color::Rgb(0, 0, 255))]);
+  assert_eq!([frame.cell(0, 1).style.color, frame.cell(1, 1).style.color], [Some(Color::Rgb(0xfd, 0xbb, 0x2d)), Some(Color::Rgb(0x22, 0xc1, 0xc3))], "summer runs from #fdbb2d to #22c1c3");
+}
+
 #[test]
 fn a_component_reads_a_context_the_file_that_places_it_exports() {
   let page = "import { createContext } from \"react\";\nimport { Child } from \"@src/Child\";\n\nexport const Settings = createContext({ name: \"default\", count: 0 });\n\nexport default function Page() {\n  return (\n    <Settings.Provider value={{ name: \"given\", count: 2 }}>\n      <Child />\n    </Settings.Provider>\n  );\n}\n";

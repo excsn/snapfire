@@ -2316,6 +2316,7 @@ The table is written from the build's own list, so it holds what the build reads
 | `terminalLink` | `@snapfire/fsr/terminal` | a terminal program |
 | `styleAnsi` | `@snapfire/fsr/terminal` | a terminal program |
 | `ansiStyle` | `@snapfire/fsr/terminal` | a terminal program |
+| `gradient` | `@snapfire/fsr/terminal` | a terminal program |
 | `bigText` | `@snapfire/fsr/terminal` | a terminal program |
 <!-- /fsr:reference -->
 

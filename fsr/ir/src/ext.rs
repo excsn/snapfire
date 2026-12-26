@@ -151,6 +151,12 @@ pub const STANDARD: &[Member] = &[
     params: &[Field::required("name", Ty::String), Field::optional("base", Ty::Object(ANSI_STYLE))],
     returns: Ty::Union(&[Ty::Object(ANSI_STYLE), Ty::Undefined]),
   }], platform: None },
+  Member { module: "terminal", name: "gradient", reach: Reach::Terminal, signatures: &[Signature {
+    doc: "`text` with each character in a colour of the gradient between `colors`, as escape codes. Each line starts from the first colour and the colours are spread over the longest line. A colour is `#rgb`, `#rrggbb` or `rgb(r, g, b)`. `interpolation` is `rgb` or `hsv` and `hsvSpin` turns the hue the `short` way or the `long` way.",
+    generics: &[],
+    params: &[Field::required("text", Ty::String), Field::required("colors", Ty::Array(&Ty::String)), Field::optional("options", Ty::Object(&[Field::optional("interpolation", Ty::String), Field::optional("hsvSpin", Ty::String)]))],
+    returns: Ty::String,
+  }], platform: None },
   Member { module: "terminal", name: "bigText", reach: Reach::Terminal, signatures: &[Signature {
     doc: "`text` drawn in `font`, a font file of cfonts' format, as rows joined by newlines with the font's colours as escape codes. A character the font lacks is left out and `|` starts a row.",
     generics: &[],
