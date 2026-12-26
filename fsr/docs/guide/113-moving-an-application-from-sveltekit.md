@@ -32,6 +32,13 @@ A route file keeps its language and takes the name FSR reads:
 
 `vite.config.js`, `svelte.config.js`, `package.json` and the rest of the tooling are left out.
 
+A page that breaks out of the layouts above it moves, with its loader, into the route group `(reset)` beside the directories whose layouts it left. A group adds nothing to the address, so the page answers where it did:
+
+| SvelteKit | FSR |
+| --- | --- |
+| `src/routes/item/embed/+page@.svelte` | `app/routes/(reset)/item/embed/page.svelte` |
+| `src/routes/(app)/item/[id]/embed/+page@(app).svelte` | `app/routes/(app)/(reset)/item/[id]/embed/page.svelte` |
+
 ## A `load` becomes a loader
 
 ```js
@@ -309,5 +316,5 @@ Each of these is a note naming the file and, where there is one, the line:
 * `src/hooks.server.js` and the other hooks files, whose work belongs in `app/middleware.ts`.
 * A parameter matcher: `[page=integer]` becomes `[page]` and the check belongs in the loader.
 * An optional parameter, `[[lang]]`, which is two routes in FSR.
-* `+page@.svelte` and `+layout@.svelte`, which break out of the layouts above them. In FSR the page moves into a route group outside those layouts.
+* `+layout@.svelte`, which breaks out of the layouts above it. In FSR the layout moves into a route group outside those layouts.
 * `src/app.html`. FSR writes the document from `[document]` in the configuration and the root layout.

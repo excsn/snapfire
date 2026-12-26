@@ -244,3 +244,34 @@ fn a_sveltekit_application_translated_with_paraglide_serves_each_locale_from_fsr
   assert!(german.contains("<h1>Das Regal</h1>") && german.contains("3 Bücher") && german.contains("Hallo Ada"), "{}", &german[german.find("<body").unwrap_or(0)..]);
   std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// REQUESTS 11.144.
+#[test]
+fn a_sveltekit_page_that_breaks_out_of_a_layout_is_served_without_it_at_the_same_address() {
+  let dir = scratch();
+  let from = dir.join("kit");
+  let layout = |class: &str| format!("<script>\n\tlet {{ children }} = $props();\n</script>\n\n<div class=\"{class}\">{{@render children()}}</div>\n");
+  let (root, frame) = (layout("root"), layout("item-frame"));
+  write(
+    &from,
+    &[
+      ("package.json", r#"{ "dependencies": { "@sveltejs/kit": "2", "svelte": "5" } }"#),
+      ("src/routes/+layout.svelte", &root),
+      ("src/routes/item/+layout.svelte", &frame),
+      ("src/routes/item/+page.svelte", "<p class=\"item\">item</p>\n"),
+      ("src/routes/item/embed/+page@.svelte", "<p class=\"embed\">embed</p>\n"),
+    ],
+  );
+  let to = dir.join("fsr");
+  let migrated = run(&from, &to, false, None).unwrap();
+  assert!(to.join("app/routes/(reset)/item/embed/page.svelte").is_file());
+  assert!(migrated.report.notes.is_empty(), "{:?}", migrated.report.notes);
+  let get = served(&to);
+  let (status, item) = get("/item");
+  assert_eq!(status, 200, "{item}");
+  assert!(item.contains("class=\"root\"") && item.contains("class=\"item-frame\"") && item.contains("class=\"item\""), "{}", &item[item.find("<body").unwrap_or(0)..]);
+  let (status, embed) = get("/item/embed");
+  assert_eq!(status, 200, "{embed}");
+  assert!(embed.contains("class=\"root\"") && embed.contains("class=\"embed\"") && !embed.contains("item-frame"), "{}", &embed[embed.find("<body").unwrap_or(0)..]);
+  std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -28,7 +28,7 @@ const HOST: &str = "@snapfire/fsr/host";
 fn route_file(name: &str, server_beside: bool) -> Option<(String, Option<&'static str>)> {
   let (stem, ext) = name.rsplit_once('.')?;
   let script = matches!(ext, "js" | "ts");
-  let broke_out = "it breaks out of the layouts above it; in FSR a page takes every layout on its path, so move it into a route group that sits outside the ones it left";
+  let broke_out = "it breaks out of the layouts above it; in FSR a route file takes every layout on its path, so move it into a route group that sits outside the ones it left";
   Some(match (stem, ext) {
     ("+page", "svelte") => (format!("{}.svelte", route_files::PAGE), None),
     ("+layout", "svelte") => (format!("{}.svelte", route_files::LAYOUT), None),
@@ -43,6 +43,20 @@ fn route_file(name: &str, server_beside: bool) -> Option<(String, Option<&'stati
     ("+server", _) if script => (route_files::HANDLER.to_owned(), None),
     _ => return None,
   })
+}
+
+/// The route group a page that breaks out of its layouts moves into.
+const RESET_GROUP: &str = "(reset)";
+
+/// How many of the directories of `dir` a page there keeps the layouts of, when a `+page@<name>.svelte` in it breaks out of the rest: none for `+page@.svelte`, those up to `<name>` otherwise. None when the directory has no such page or names a directory that is not above it.
+fn reset_of(tree: &Tree, dir: &str) -> Option<usize> {
+  let prefix = format!("{ROUTES}{}", if dir.is_empty() { String::new() } else { format!("{dir}/") });
+  let target = tree.paths().find_map(|path| path.strip_prefix(&prefix)?.strip_prefix("+page@")?.strip_suffix(".svelte").filter(|target| !target.contains('/')).map(str::to_owned))?;
+  let segments: Vec<&str> = dir.split('/').filter(|segment| !segment.is_empty()).collect();
+  match target.as_str() {
+    "" => Some(0),
+    named => segments.iter().rposition(|segment| *segment == named).map(|at| at + 1),
+  }
 }
 
 /// Moves `src/routes/` to `app/routes/`, `src/lib/` to `app/src/lib/` and `static/` to `app/public/`, renaming each route file. Imports are rewritten to follow. Everything else configures SvelteKit or its tooling and is left out.
@@ -73,6 +87,16 @@ impl Pass for Layout {
             _ => segments.push(segment.to_owned()),
           }
         }
+        // A page that breaks out of the layouts above it, `+page@.svelte` or `+page@(app).svelte`, moves with its loader into a route group beside the directories whose layouts it left. A group adds nothing to the address.
+        let page_family = name.starts_with("+page");
+        let reset = page_family.then(|| reset_of(tree, dir)).flatten();
+        let moved_out = match &reset {
+          Some(kept) if *kept < segments.len() => {
+            segments.insert(*kept, RESET_GROUP.to_owned());
+            true
+          }
+          _ => false,
+        };
         let beside = |stem: &str| ["js", "ts"].iter().any(|ext| tree.contains(&format!("{}{}{stem}.{ext}", ROUTES, if dir.is_empty() { String::new() } else { format!("{dir}/") })));
         let universal = matches!(name.rsplit_once('.'), Some(("+page" | "+layout", "js" | "ts")));
         let server_beside = universal && beside(&format!("{}.server", name.rsplit_once('.').map_or(name, |(stem, _)| stem)));
@@ -82,7 +106,7 @@ impl Pass for Layout {
         }
         let to = match route_file(name, server_beside) {
           Some((renamed, note)) => {
-            if let Some(note) = note {
+            if let Some(note) = note.filter(|_| !moved_out) {
               report.note(path, 0, note);
             }
             renamed
@@ -652,7 +676,7 @@ mod tests {
       ("src/routes/+page.svelte", page),
       ("src/routes/[[lang]]/+page.svelte", "<p>x</p>\n"),
       ("src/routes/[page=integer]/+page.svelte", "<p>x</p>\n"),
-      ("src/routes/out/+page@.svelte", "<p>x</p>\n"),
+      ("src/routes/out/+layout@.svelte", "<p>x</p>\n"),
       ("src/hooks.server.js", "export function handle() {}\n"),
       ("src/params/integer.js", "export function match() {}\n"),
     ]);
@@ -668,11 +692,32 @@ mod tests {
       "app/routes/page.svelte:4: reads `form`",
       "src/routes/[[lang]]/+page.svelte: `[[lang]]` is an optional parameter",
       "src/routes/[page=integer]/+page.svelte: `[page=integer]` matches only what `src/params/integer` accepts",
-      "src/routes/out/+page@.svelte: it breaks out of the layouts above it",
+      "src/routes/out/+layout@.svelte: it breaks out of the layouts above it",
       "src/hooks.server.js: a hooks file",
       "src/params/integer.js: a parameter matcher",
     ] {
       assert!(notes.iter().any(|note| note.starts_with(expected)), "no note starting `{expected}` among {notes:#?}");
     }
   }
+  /// REQUESTS 11.144.
+  #[test]
+  fn a_page_that_breaks_out_of_its_layouts_moves_into_a_group_beside_them() {
+    let (tree, report) = migrated(&[
+      ("src/routes/+layout.svelte", "<script>\n\tlet { children } = $props();\n</script>\n\n{@render children()}\n"),
+      ("src/routes/(app)/+layout.svelte", "<script>\n\tlet { children } = $props();\n</script>\n\n<nav>app</nav>{@render children()}\n"),
+      ("src/routes/(app)/item/+layout.svelte", "<script>\n\tlet { children } = $props();\n</script>\n\n<aside>item</aside>{@render children()}\n"),
+      ("src/routes/(app)/item/[id]/+page.svelte", "<p>item</p>\n"),
+      ("src/routes/(app)/item/[id]/embed/+page@(app).svelte", "<script>\n\timport { label } from '../../label.js';\n\tlet { data } = $props();\n</script>\n\n<p>{label} {data.id}</p>\n"),
+      ("src/routes/(app)/item/[id]/embed/+page.server.js", "export function load({ params }) {\n\treturn { id: params.id };\n}\n"),
+      ("src/routes/(app)/item/label.js", "export const label = 'embed';\n"),
+      ("src/routes/(app)/print/+page@.svelte", "<p>print</p>\n"),
+    ]);
+    let mut paths: Vec<&str> = tree.paths().filter(|path| path.contains("embed") || path.contains("print")).collect();
+    paths.sort();
+    assert_eq!(paths, ["app/routes/(app)/(reset)/item/[id]/embed/page.loader.ts", "app/routes/(app)/(reset)/item/[id]/embed/page.svelte", "app/routes/(reset)/(app)/print/page.svelte"]);
+    assert!(tree.text("app/routes/(app)/(reset)/item/[id]/embed/page.svelte").unwrap().contains("import { label } from '../../../../item/label.js';"), "{}", tree.text("app/routes/(app)/(reset)/item/[id]/embed/page.svelte").unwrap());
+    assert!(tree.contains("app/routes/(app)/item/[id]/page.svelte") && tree.contains("app/routes/(app)/item/layout.svelte"));
+    assert!(!report.notes.iter().any(|note| note.message.contains("breaks out")), "{:?}", report.notes);
+  }
+
 }

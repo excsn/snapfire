@@ -4,7 +4,7 @@ tutorial-advanced-sveltekit-advanced-loading-invalidation	refused: routes/[...ti
 tutorial-advanced-sveltekit-advanced-loading-refresh-all	refused: routes/[...timezone]/page.svelte:19:3: a `timeZone` that is not written in place	pages 2	notes 2
 tutorial-advanced-sveltekit-advanced-loading-universal-load-functions	refused: routes/blue/blue.svelte: 1:15: Expected a semicolon or an implicit semicolon after a statement, but found none	pages 4	notes 2
 tutorial-advanced-sveltekit-advanced-loading-using-both-load-functions	lowered	pages 1	notes 2
-tutorial-advanced-sveltekit-advanced-routing-breaking-out-of-layouts	lowered	pages 4	notes 2
+tutorial-advanced-sveltekit-advanced-routing-breaking-out-of-layouts	lowered	pages 4	notes 1
 tutorial-advanced-sveltekit-advanced-routing-optional-params	lowered	pages 1	notes 3
 tutorial-advanced-sveltekit-advanced-routing-param-matchers	lowered	pages 2	notes 2
 tutorial-advanced-sveltekit-advanced-routing-rest-params	lowered	pages 1	notes 1
