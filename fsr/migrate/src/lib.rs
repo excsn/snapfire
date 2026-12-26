@@ -38,6 +38,7 @@ mod scripts;
 mod stats;
 mod style_ansi;
 mod sveltekit;
+mod sveltekit_actions;
 mod syntax;
 mod terminal_size;
 mod unused;

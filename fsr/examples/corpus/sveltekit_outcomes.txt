@@ -8,8 +8,8 @@ tutorial-advanced-sveltekit-advanced-routing-breaking-out-of-layouts	lowered	pag
 tutorial-advanced-sveltekit-advanced-routing-optional-params	lowered	pages 1	notes 3
 tutorial-advanced-sveltekit-advanced-routing-param-matchers	lowered	pages 2	notes 2
 tutorial-advanced-sveltekit-advanced-routing-rest-params	lowered	pages 1	notes 1
-tutorial-advanced-sveltekit-advanced-routing-route-groups	refused: routes/(authed)/layout.loader.ts:3:30: `cookies` is not a field of the context	pages 7	notes 8
-tutorial-advanced-sveltekit-environment-variables-env-private	refused: routes/page.loader.ts:4:30: `cookies` is not a field of the context	pages 2	notes 7
+tutorial-advanced-sveltekit-advanced-routing-route-groups	refused: routes/(authed)/layout.loader.ts:3:30: `cookies` is not a field of the context	pages 6	notes 10
+tutorial-advanced-sveltekit-environment-variables-env-private	refused: routes/page.loader.ts:4:30: `cookies` is not a field of the context	pages 2	notes 10
 tutorial-advanced-sveltekit-environment-variables-env-public	refused: routes/page.svelte:9:20: `THEME_BACKGROUND` comes from `$app/env/public`, which the build cannot follow	pages 1	notes 1
 tutorial-advanced-sveltekit-hooks-event	refused: routes/page.loader.ts:3:29: `locals` is not a field of the context	pages 1	notes 3
 tutorial-advanced-sveltekit-hooks-handle	lowered	pages 1	notes 2
@@ -31,11 +31,11 @@ tutorial-sveltekit-errors-and-redirects-custom-error-messages	refused: routes/er
 tutorial-sveltekit-errors-and-redirects-error-pages	refused: routes/error.svelte:6:6: `page` comes from `$app/state`, which the build cannot follow	pages 3	notes 2
 tutorial-sveltekit-errors-and-redirects-fallback-errors	refused: routes/error.svelte:6:6: `page` comes from `$app/state`, which the build cannot follow	pages 3	notes 2
 tutorial-sveltekit-errors-and-redirects-redirects	refused: routes/a/page.loader.ts:4:2: a call to `redirect`, which the build cannot follow	pages 3	notes 2
-tutorial-sveltekit-forms-customizing-use-enhance	refused: routes/page.loader.ts:4:30: `cookies` is not a field of the context	pages 1	notes 5
-tutorial-sveltekit-forms-form-validation	refused: routes/page.loader.ts:4:30: `cookies` is not a field of the context	pages 1	notes 4
-tutorial-sveltekit-forms-named-form-actions	refused: routes/page.loader.ts:3:30: `cookies` is not a field of the context	pages 1	notes 3
-tutorial-sveltekit-forms-progressive-enhancement	refused: routes/page.loader.ts:4:30: `cookies` is not a field of the context	pages 1	notes 5
-tutorial-sveltekit-forms-the-form-element	refused: routes/page.loader.ts:3:30: `cookies` is not a field of the context	pages 1	notes 3
+tutorial-sveltekit-forms-customizing-use-enhance	refused: routes/page.loader.ts:3:30: `cookies` is not a field of the context	pages 1	notes 9
+tutorial-sveltekit-forms-form-validation	refused: routes/page.loader.ts:3:30: `cookies` is not a field of the context	pages 1	notes 8
+tutorial-sveltekit-forms-named-form-actions	refused: routes/page.loader.ts:3:30: `cookies` is not a field of the context	pages 1	notes 6
+tutorial-sveltekit-forms-progressive-enhancement	refused: routes/page.loader.ts:3:30: `cookies` is not a field of the context	pages 1	notes 9
+tutorial-sveltekit-forms-the-form-element	refused: routes/page.loader.ts:3:30: `cookies` is not a field of the context	pages 1	notes 4
 tutorial-sveltekit-headers-and-cookies-cookies	refused: routes/page.loader.ts:1:30: `cookies` is not a field of the context	pages 1	notes 2
 tutorial-sveltekit-headers-and-cookies-headers	refused: routes/page.loader.ts:1:30: `setHeaders` is not a field of the context	pages 1	notes 2
 tutorial-sveltekit-loading-data-layout-data	lowered	pages 3	notes 1

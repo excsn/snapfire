@@ -16,7 +16,7 @@ use crate::syntax::{argument, export_ident, import_specifiers, key_name, lossy, 
 use crate::{Pass, Report, Tree};
 
 pub(crate) fn passes() -> Vec<Box<dyn Pass>> {
-  vec![Box::new(Layout), Box::new(Loads), Box::new(Components)]
+  vec![Box::new(Layout), Box::new(crate::sveltekit_actions::Actions), Box::new(Loads), Box::new(Components)]
 }
 
 const ROUTES: &str = "src/routes/";
@@ -563,16 +563,16 @@ mod tests {
 
   #[test]
   fn a_server_file_with_no_load_is_no_loader() {
-    let (tree, report) = migrated(&[("src/routes/+page.svelte", "<p>x</p>\n"), ("src/routes/+page.server.js", "export const ssr = false;\n"), ("src/routes/form/+page.svelte", "<p>y</p>\n"), ("src/routes/form/+page.server.js", "export const actions = {\n\tdefault: async () => {}\n};\n")]);
+    let (tree, report) = migrated(&[("src/routes/+page.svelte", "<p>x</p>\n"), ("src/routes/+page.server.js", "export const ssr = false;\n"), ("src/routes/form/+page.svelte", "<p>y</p>\n"), ("src/routes/form/+page.server.js", "export const actions = {\n\tdefault: async (event) => {}\n};\n")]);
     assert!(!tree.contains("app/routes/page.loader.ts") && !tree.contains("app/routes/form/page.loader.ts"));
-    assert_eq!(tree.text("app/routes/form/page.server.ts").unwrap(), "export const actions = {\n\tdefault: async () => {}\n};\n");
+    assert_eq!(tree.text("app/routes/form/page.server.ts").unwrap(), "export const actions = {\n\tdefault: async (event) => {}\n};\n");
     let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
     assert!(notes.iter().any(|note| note.starts_with("app/routes/page.loader.ts:1: the page option `ssr`")) && notes.iter().any(|note| note.starts_with("app/routes/form/page.loader.ts: exports no `load`")), "{notes:#?}");
   }
 
   #[test]
   fn what_has_no_counterpart_is_left_with_a_note() {
-    let server = "import { redirect } from '@sveltejs/kit';\n\nexport function load({ cookies, parent }) {\n\tif (!cookies.get('user')) redirect(307, '/login');\n\treturn {};\n}\n\nexport const actions = {\n\tdefault: async () => {}\n};\n";
+    let server = "import { redirect } from '@sveltejs/kit';\n\nexport function load({ cookies, parent }) {\n\tif (!cookies.get('user')) redirect(307, '/login');\n\treturn {};\n}\n\nexport const actions = {\n\tdefault: async (event) => {}\n};\n";
     let page = "<script>\n\timport { page } from '$app/state';\n\timport { enhance } from '$app/forms';\n\tlet { data, form } = $props();\n</script>\n\n<p>{page.status}</p>\n";
     let (tree, report) = migrated(&[
       ("src/routes/+page.server.js", server),

@@ -72,7 +72,52 @@ export async function load({ params, query }) {
 
 A route with both a server `load` and a universal one keeps the server's. The other file is left out with a note.
 
-A `+page.server.js` that exports no `load` is no loader. One holding only page options is left out. Any other, a file of form actions for one, is kept beside the page as `page.server.ts`, which the build does not read.
+A `+page.server.js` that exports no `load` is no loader. One holding only page options is left out. Any other is kept beside the page as `page.server.ts`, which the build does not read.
+
+## Form actions
+
+The `actions` a page's server file exports become the exports of `actions.ts` beside the page and each form posts to its action by name:
+
+```js
+// before, src/routes/todos/+page.server.js
+import { fail } from '@sveltejs/kit';
+import * as db from '$lib/server/database.js';
+
+export const actions = {
+	create: async ({ request }) => {
+		const data = await request.formData();
+		if (!data.get('description')) return fail(422, 'Write something');
+		db.createTodo(data.get('description'));
+	}
+};
+```
+
+```ts
+// after, app/routes/todos/actions.ts
+import { action, fail } from "@snapfire/fsr/host";
+import type { ActionCtx } from "@snapfire/fsr/host";
+import * as db from '@src/lib/server/database.js';
+
+export const create = action(async ({ input }: ActionCtx) => {
+		if (!input.description) return fail("unprocessable_content", 'Write something');
+		db.createTodo(input.description);
+	});
+```
+
+```svelte
+<!-- before -->
+<form method="POST" action="?/create">
+
+<!-- after -->
+<form method="POST" action="/_sf/action/todos.create">
+```
+
+* The form's fields are `input`: `data.get('description')` is `input.description` and the `request.formData()` line goes.
+* `fail(status, message)` is `fail(kind, message)` and `redirect(status, to)` is `redirect(to)`.
+* The `default` action is exported as `submit` and a form with `method="POST"` and no `action` posts to it. Another name JavaScript keeps for itself takes `Action` after it: `delete` is `deleteAction`.
+* When the session checks a token, each form carries it as a hidden `_csrf` field. The note on the page says so.
+
+The actions stay where they were, with a note saying why, when one reads its request any other way than `formData()` and `get("key")`, when one takes its event whole and when the route has no page of its own.
 
 ## The address
 
@@ -108,7 +153,7 @@ Each of these is a note naming the file and, where there is one, the line:
 
 * `cookies`, `locals`, `parent`, `depends`, `setHeaders` and `request` in a `load`. A cookie the application sets is a field of `session`. A page does not read its layout's data.
 * A `redirect()` in a `load`, which belongs in `app/middleware.ts`.
-* Form actions. Each becomes an export of `actions.ts` beside the page, taking the form's fields as its input.
+* Form actions the pass could not write again.
 * The `form` prop of a page, which is `action_failure` and `action_notice` in FSR.
 * The page options `ssr`, `csr`, `prerender` and `trailingSlash`.
 * An import of `$app/state` beyond the address, `$app/navigation`, `$app/forms`, `$app/environment`, `$app/paths` and `$env/`.
