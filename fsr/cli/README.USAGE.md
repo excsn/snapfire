@@ -435,7 +435,7 @@ export async function POST({ headers, cookies, input }: HandlerCtx) {
 }
 ```
 
-An action, a route handler and a middleware set and delete a cookie. `cookies.set(name, value)` takes the defaults: the whole site, until the browser closes, `SameSite=Lax` and hidden from scripts. The object form names what differs:
+The same bodies set and delete a cookie. `cookies.set(name, value)` takes the defaults: the whole site, until the browser closes, `SameSite=Lax` and hidden from scripts. The object form names what differs:
 
 ```ts
 // app/routes/actions.ts
@@ -475,7 +475,7 @@ export async function load({ response, services }: Ctx<"/prices">) {
 }
 ```
 
-The build refuses `cookies.set` and `cookies.delete` in a loader and any of these writes inside `after`. Guide chapter 100 has each option of a cookie and what a write changes for caching.
+A loader sets a cookie the same way. The build refuses any of these writes inside `after`. Guide chapter 100 has each option of a cookie and what a write changes for caching.
 
 ## Styling with Tailwind
 

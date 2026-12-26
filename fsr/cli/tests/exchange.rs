@@ -155,19 +155,21 @@ fn a_loader_and_an_action_set_a_header_on_the_response() {
   std::fs::remove_dir_all(&root).unwrap();
 }
 
-/// GAPS 9.100.
+const VISITED: &str = "export async function load({ cookies, response }) {\n  const before = cookies.get(\"visited\")?.value ?? \"no\";\n  cookies.set(\"visited\", \"yes\");\n  response.headers.append(\"Set-Cookie\", \"raw=1; Path=/\");\n  return { seen: `${before}|${cookies.get(\"visited\")?.value}` };\n}\n";
+
+/// QUESTIONS 7.47.
 #[test]
-fn a_loader_that_writes_a_cookie_is_refused_when_the_application_is_built() {
-  for (tag, loader, wanted) in [
-    ("set", "export async function load({ cookies }) {\n  cookies.set(\"visited\", \"1\");\n  return { seen: \"x\" };\n}\n", "`cookies.set`"),
-    ("header", "export async function load({ response }) {\n  response.headers.append(\"Set-Cookie\", \"visited=1\");\n  return { seen: \"x\" };\n}\n", "`set-cookie`"),
-  ] {
-    let root = project(&format!("refused-{tag}"), &[("routes/probe/page.tsx", PAGE), ("routes/probe/page.loader.ts", loader)]);
-    let app = root.join("app");
-    let refused = build(&app, &Options::beside(&app)).err().unwrap_or_else(|| panic!("{tag}: the loader builds")).to_string();
-    assert!(refused.contains(wanted) && refused.contains("a loader"), "{tag}: {refused}");
-    std::fs::remove_dir_all(&root).unwrap();
-  }
+fn a_loader_sets_a_cookie_as_it_writes_the_session() {
+  let root = project("loader-sets", &[("routes/probe/page.tsx", PAGE), ("routes/probe/page.loader.ts", VISITED)]);
+  let host = boot(&root);
+  let first = send(&host, http::Request::get("/probe").body(Bytes::new()).unwrap());
+  assert_eq!(first.status, 200, "{}", first.body);
+  assert!(first.body.contains("loader no|yes"), "{}", &first.body[..first.body.len().min(900)]);
+  assert_eq!(first.cookie("visited"), Some("visited=yes; Path=/; HttpOnly; SameSite=Lax"), "{:?}", first.headers);
+  assert_eq!(first.cookie("raw"), Some("raw=1; Path=/"), "{:?}", first.headers);
+  let again = send(&host, http::Request::get("/probe").header("cookie", "visited=yes").body(Bytes::new()).unwrap());
+  assert!(again.body.contains("loader yes|yes"), "{}", &again.body[..again.body.len().min(900)]);
+  std::fs::remove_dir_all(&root).unwrap();
 }
 
 /// GAPS 9.100.

@@ -1031,7 +1031,6 @@ A kind of body: what file and export it is read from, the one value it is given 
 * `pub fn next(self) -> bool`: whether the body is given `next`. True for a middleware.
 * `pub fn without(self) -> &'static [ContextField]`: the context fields the host has nothing to fill for the kind. `params` and `query` for an action. `params` and `response` for a middleware.
 * `pub fn has(self, field: ContextField) -> bool`: whether the kind's context has `field`.
-* `pub fn sets_cookies(self) -> bool`: whether the body may set and delete a cookie. The kinds `extends` is true for.
 * `pub fn at_root(self) -> bool`: whether the kind's one file sits at the top of the application and not under the routes. True for a middleware and a theme.
 * `pub mod context::route_files`: the names of the files a build reads in a route's directory and at the top of an application. `PAGE`, `LAYOUT`, `NOT_FOUND` and `LOADING` are component files without their extension. `PAGE_LOADER`, `LAYOUT_LOADER`, `ACTIONS`, `HANDLER`, `MIDDLEWARE` and `THEME` are whole names. `LOADER_ENDING` is what a loader's name ends with, `.loader.ts`.
 * `pub fn names_file(name: &str) -> bool`: whether `name`, a file's name with its extension, is one a kind lists in `files` as a `.ts` file.

@@ -201,7 +201,7 @@ export async function load({ cookies }: Ctx<"/">) {
 }
 ```
 
-An action, a route handler and a middleware write one. `cookies.set(name, value)` sets it for the whole site until the browser closes. The object form takes the rest:
+Any of them writes one. `cookies.set(name, value)` sets it for the whole site until the browser closes. The object form takes the rest:
 
 ```ts
 export const choose = action(async ({ input, cookies }: ActionCtx<{ theme: string }>) => {
@@ -223,7 +223,7 @@ export const choose = action(async ({ input, cookies }: ActionCtx<{ theme: strin
 
 A value is sent as it is written. A name or a value holding a `;` or a control character is refused, so pass free text through `encodeURIComponent` and read it back with `decodeURIComponent`.
 
-A loader sets no cookie and the build refuses `cookies.set` there. A loader also runs when the pointer rests on a link and the browser fetches the page ahead of the click, so a write there would happen for a page nobody opened.
+A loader sets a cookie too, as it writes the session. A loader also runs when the pointer rests on a link and the browser fetches the page ahead of the click, so a cookie it sets is set for a page the visitor may never open. Set one there when that does no harm, a visitor's id for one, and leave a write that means the page was opened to an action.
 
 The session stays the place for what the application keeps about a visitor: it is one cookie, it is typed and the visitor cannot change it. A named cookie is for a value something else reads by that name, such as a script in the page or another service on the domain.
 

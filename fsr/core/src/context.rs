@@ -125,7 +125,7 @@ context_fields! {
   Native = "native", Calls, ties Route, set false, Ty::Named("Natives"), "The application's own Rust, in this process. A method the build read as `fn` answers a value; an `async fn` answers a promise.";
   Now = "now", Whole, ties Request, set false, Ty::BigInt, "Milliseconds since the Unix epoch.";
   Headers = "headers", Calls, ties Request, set true, Ty::Named("RequestHeaders"), "The headers the request came with. A name is matched without regard to case.";
-  Cookies = "cookies", Calls, ties Request, set true, Ty::Named("Cookies"), "The cookies the request came with, by name, with the ones this request has set since. An action, a route handler and a middleware set and delete one.";
+  Cookies = "cookies", Calls, ties Request, set true, Ty::Named("Cookies"), "The cookies the request came with, by name, with the ones this request has set since.";
   Response = "response", Calls, ties Request, set false, Ty::Named("ResponseHead"), "The headers this body adds to the response the request is answered with.";
 }
 
@@ -455,11 +455,6 @@ macro_rules! body_kinds {
       /// Whether the kind's context has `field`.
       pub fn has(self, field: ContextField) -> bool {
         !self.without().contains(&field)
-      }
-
-      /// Whether the body may set and delete a cookie: the kinds that answer a write or stand in front of every request.
-      pub fn sets_cookies(self) -> bool {
-        self.extends()
       }
     }
   };

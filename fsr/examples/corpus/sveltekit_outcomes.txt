@@ -22,8 +22,8 @@ tutorial-advanced-sveltekit-page-options-prerender	lowered	pages 1	notes 2
 tutorial-advanced-sveltekit-page-options-ssr	refused: routes/page.svelte:1:6: `window` is not bound here; an import the build cannot follow or a name from outside the body	pages 1	notes 2
 tutorial-advanced-sveltekit-page-options-trailingslash	lowered	pages 4	notes 3
 tutorial-sveltekit-api-routes-get-handlers	lowered	pages 1	notes 1
-tutorial-sveltekit-api-routes-other-handlers	refused: routes/page.loader.ts:8:3: `cookies.set` in a loader; a loader also runs for a page the browser fetches ahead, so it sets no cookie. Set it in an action, a route handler or middleware	pages 1	notes 5
-tutorial-sveltekit-api-routes-post-handlers	refused: routes/page.loader.ts:8:3: `cookies.set` in a loader; a loader also runs for a page the browser fetches ahead, so it sets no cookie. Set it in an action, a route handler or middleware	pages 1	notes 4
+tutorial-sveltekit-api-routes-other-handlers	refused: src/lib/server/database.js:1:7: `database`, a module-level `let` a function writes; a body reads module state through the store	pages 1	notes 4
+tutorial-sveltekit-api-routes-post-handlers	refused: src/lib/server/database.js:1:7: `database`, a module-level `let` a function writes; a body reads module state through the store	pages 1	notes 3
 tutorial-sveltekit-app-state-navigating-state	refused: routes/page.loader.ts:3:3: a call to `setTimeout`, which the build cannot follow	pages 2	notes 2
 tutorial-sveltekit-app-state-page-state	lowered	pages 2	notes 1
 tutorial-sveltekit-app-state-updated-state	refused: routes/page.loader.ts:3:3: a call to `setTimeout`, which the build cannot follow	pages 2	notes 2
@@ -31,12 +31,12 @@ tutorial-sveltekit-errors-and-redirects-custom-error-messages	refused: routes/er
 tutorial-sveltekit-errors-and-redirects-error-pages	refused: routes/error.svelte:6:6: `page` comes from `$app/state`, which the build cannot follow	pages 3	notes 2
 tutorial-sveltekit-errors-and-redirects-fallback-errors	refused: routes/error.svelte:6:6: `page` comes from `$app/state`, which the build cannot follow	pages 3	notes 2
 tutorial-sveltekit-errors-and-redirects-redirects	refused: routes/a/page.loader.ts:4:2: a call to `redirect`, which the build cannot follow	pages 3	notes 2
-tutorial-sveltekit-forms-customizing-use-enhance	refused: routes/page.loader.ts:8:3: `cookies.set` in a loader; a loader also runs for a page the browser fetches ahead, so it sets no cookie. Set it in an action, a route handler or middleware	pages 1	notes 8
-tutorial-sveltekit-forms-form-validation	refused: routes/page.loader.ts:8:3: `cookies.set` in a loader; a loader also runs for a page the browser fetches ahead, so it sets no cookie. Set it in an action, a route handler or middleware	pages 1	notes 7
-tutorial-sveltekit-forms-named-form-actions	refused: routes/page.loader.ts:8:3: `cookies.set` in a loader; a loader also runs for a page the browser fetches ahead, so it sets no cookie. Set it in an action, a route handler or middleware	pages 1	notes 5
-tutorial-sveltekit-forms-progressive-enhancement	refused: routes/page.loader.ts:8:3: `cookies.set` in a loader; a loader also runs for a page the browser fetches ahead, so it sets no cookie. Set it in an action, a route handler or middleware	pages 1	notes 8
-tutorial-sveltekit-forms-the-form-element	refused: routes/page.loader.ts:8:3: `cookies.set` in a loader; a loader also runs for a page the browser fetches ahead, so it sets no cookie. Set it in an action, a route handler or middleware	pages 1	notes 4
-tutorial-sveltekit-headers-and-cookies-cookies	refused: routes/page.loader.ts:4:2: `cookies.set` in a loader; a loader also runs for a page the browser fetches ahead, so it sets no cookie. Set it in an action, a route handler or middleware	pages 1	notes 3
+tutorial-sveltekit-forms-customizing-use-enhance	refused: src/lib/server/database.js:3:7: `db`, a module-level `let` a function writes; a body reads module state through the store	pages 1	notes 7
+tutorial-sveltekit-forms-form-validation	refused: src/lib/server/database.js:3:7: `db`, a module-level `let` a function writes; a body reads module state through the store	pages 1	notes 6
+tutorial-sveltekit-forms-named-form-actions	refused: src/lib/server/database.js:3:7: `db`, a module-level `let` a function writes; a body reads module state through the store	pages 1	notes 4
+tutorial-sveltekit-forms-progressive-enhancement	refused: src/lib/server/database.js:3:7: `db`, a module-level `let` a function writes; a body reads module state through the store	pages 1	notes 7
+tutorial-sveltekit-forms-the-form-element	refused: src/lib/server/database.js:3:7: `db`, a module-level `let` a function writes; a body reads module state through the store	pages 1	notes 3
+tutorial-sveltekit-headers-and-cookies-cookies	lowered	pages 1	notes 2
 tutorial-sveltekit-headers-and-cookies-headers	lowered	pages 1	notes 1
 tutorial-sveltekit-loading-data-layout-data	lowered	pages 3	notes 1
 tutorial-sveltekit-loading-data-page-data	lowered	pages 3	notes 1

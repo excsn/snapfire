@@ -161,15 +161,7 @@ export const choose = action(async ({ input, cookies }: ActionCtx) => {
 * `setHeaders({ ... })` is one `response.headers.set(name, value)` for each header.
 * SvelteKit passed a cookie's value through `encodeURIComponent` and FSR sends it as written. Each file that reads or writes a cookie gets one note saying so.
 
-A `load` that sets a cookie gets a note and the build refuses it there, since an FSR loader also runs when the browser fetches a page ahead of a click. The write belongs in `app/middleware.ts` or in an action. A cookie a middleware sets is the one the loader reads in the same request:
-
-```ts
-// app/middleware.ts
-export async function middleware({ cookies, next }: MiddlewareCtx) {
-	if (!cookies.get('userid')) cookies.set('userid', crypto.randomUUID());
-	return next();
-}
-```
+A `load` that sets a cookie keeps the write, since an FSR loader sets one too. It also runs when the browser fetches a page ahead of a click, as SvelteKit's does for a link with `data-sveltekit-preload-data`.
 
 ## Handlers
 
@@ -241,7 +233,6 @@ A component that already has a `path` or a `params` of its own is left as it was
 
 Each of these is a note naming the file and, where there is one, the line:
 
-* A cookie a `load` sets, which belongs in `app/middleware.ts` or an action.
 * `locals`, `parent` and `depends` in a `load`. A page does not read its layout's data.
 * A `request` a `load` reads for more than its headers.
 * A `redirect()` in a `load`, which belongs in `app/middleware.ts`.

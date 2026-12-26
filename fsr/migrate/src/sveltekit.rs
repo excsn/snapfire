@@ -311,9 +311,6 @@ impl Pass for Loads {
         LoadBody::Block(block) => crate::sveltekit_exchange::scan(block, names),
         LoadBody::Expression(expression) => crate::sveltekit_exchange::scan_expression(expression, names),
       };
-      for write in &exchange.writes {
-        report.note(&path, parsed.line(write.call), "`load` writes a cookie, which an FSR loader does not: a loader also runs for a page the browser fetches ahead of a click. Write it in the action that changes it or in `app/middleware.ts`, which runs before the route and whose cookie the loader then reads");
-      }
       if exchange.cookies() && !report.notes.iter().any(|note| note.file == path && note.message == crate::sveltekit_exchange::ENCODING) {
         report.note(&path, 0, crate::sveltekit_exchange::ENCODING);
       }
@@ -628,7 +625,7 @@ mod tests {
   }
 
   #[test]
-  fn a_cookie_a_load_writes_takes_fsrs_form_and_a_note_on_where_it_belongs() {
+  fn a_cookie_a_load_writes_takes_fsrs_form() {
     let server = "export function load({ cookies }) {\n\tlet id = cookies.get('userid');\n\tif (!id) {\n\t\tid = crypto.randomUUID();\n\t\tcookies.set('userid', id, { path: '/', encode: (v) => v });\n\t\tcookies.set('seen', 'yes');\n\t\tcookies.delete('old', {});\n\t}\n\treturn cookies.get('userid');\n}\n";
     let (tree, report) = migrated(&[("src/routes/+page.server.js", server), ("src/routes/+page.svelte", "<p>x</p>\n")]);
     assert_eq!(
@@ -636,9 +633,10 @@ mod tests {
       "export async function load({ cookies }) {\n\tlet id = cookies.get('userid')?.value;\n\tif (!id) {\n\t\tid = crypto.randomUUID();\n\t\tcookies.set({ name: 'userid', value: id, path: '/', encode: (v) => v });\n\t\tcookies.set('seen', 'yes');\n\t\tcookies.delete({ name: 'old' });\n\t}\n\treturn { data: cookies.get('userid')?.value };\n}\n"
     );
     let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
-    for expected in ["app/routes/page.loader.ts:5: `cookies.set` is given `encode`", "app/routes/page.loader.ts:5: `load` writes a cookie", "app/routes/page.loader.ts:6: `load` writes a cookie", "app/routes/page.loader.ts:7: `load` writes a cookie", "app/routes/page.loader.ts: SvelteKit wrote a cookie's value"] {
+    for expected in ["app/routes/page.loader.ts:5: `cookies.set` is given `encode`", "app/routes/page.loader.ts: SvelteKit wrote a cookie's value"] {
       assert!(notes.iter().any(|note| note.starts_with(expected)), "no note starting `{expected}` among {notes:#?}");
     }
+    assert_eq!(notes.len(), 2, "{notes:#?}");
   }
 
   #[test]

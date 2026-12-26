@@ -862,7 +862,6 @@ What lowers. Anything not listed is a `Residue`.
 * `response.headers.set`, `.append` and `.delete` as statements on a local rebind it through `ResponseHeaderSet`. They fail at run time on anything but a `Response`.
 * On the context, `headers.get(name)` is `Expr::Headers` indexed by the lowercase name and `headers.has(name)` is `HasKey` over it. `cookies.get(name)` is `Expr::Cookies` indexed by the name and `cookies.getAll()` is its values. A missing one reads as null.
 * On the context, `cookies.set(...)`, `cookies.delete(...)` and `response.headers.set`, `.append` and `.delete` are statements, each a `Reply` builtin. An awaited one is the same. In an expression each is residue.
-* `cookies.set` and `cookies.delete` are residue in a body whose kind does not set cookies, `BodyKind::sets_cookies`. So is a `set-cookie` written through `response.headers` there.
 * A function declared in a body is a `Let` of its lambda before the body's first statement. It is a `Fix` when it calls itself.
 * A body function that calls a function declared after it in the same body is residue.
 * Any other expression statement is `Stmt::Expr`.

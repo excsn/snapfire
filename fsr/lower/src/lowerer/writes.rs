@@ -302,16 +302,6 @@ let via = via_expr.as_member_expression().expect("matched as a member");
     for arg in &call.arguments {
       args.push(self.expr(crate::syntax::arg_expr(arg))?);
     }
-    let kind = self.kind;
-    let elsewhere = "a loader also runs for a page the browser fetches ahead, so it sets no cookie. Set it in an action, a route handler or middleware";
-    let sets = kind.is_some_and(BodyKind::sets_cookies);
-    let label = kind.map(BodyKind::label).unwrap_or("this body");
-    if field == ContextField::Cookies && !sets {
-      return Err(self.residue(call.span, format!("`{written}` in {label}; {elsewhere}")));
-    }
-    if field == ContextField::Response && !sets && matches!(args.get(1), Some(Expr::Lit(Lit::Str(name))) if name.eq_ignore_ascii_case("set-cookie")) {
-      return Err(self.residue(call.span, format!("`set-cookie` written in {label}; {elsewhere}")));
-    }
     Ok(Some(Stmt::Expr(Expr::Builtin { name: Builtin::Reply, args })))
   }
 
