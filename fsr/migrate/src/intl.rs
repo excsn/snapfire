@@ -42,6 +42,24 @@ impl Pass for NextIntl {
       return;
     }
     catalogs(tree, report);
+    for path in &scripts {
+      let Some(text) = tree.text(path).map(str::to_owned) else { continue };
+      if !text.contains("messages") {
+        continue;
+      }
+      let allocator = Allocator::default();
+      let Ok(parsed) = parse(&allocator, path, &text) else { continue };
+      let mut handed = Handed { text: &text, parsed: &parsed, found: Vec::new() };
+      handed.visit_program(&parsed.program);
+      if handed.found.is_empty() {
+        continue;
+      }
+      let mut edits = Edits::default();
+      for range in handed.found {
+        edits.replace(range, "");
+      }
+      tree.insert(path.clone(), edits.apply(&text));
+    }
     for path in scripts {
       let Some(text) = tree.text(&path).map(str::to_owned) else { continue };
       if !text.contains("next-intl") {
@@ -131,6 +149,29 @@ fn merge(into: &mut Vec<Entry>, more: Vec<Entry>) {
       },
       None => into.push(entry),
     }
+  }
+}
+
+/// Each `messages` property that loads message files, with its comma and its lines: what a loader handed the page for next-intl's provider. A page reads its messages from the document, so the property goes.
+struct Handed<'t, 'p, 'a> {
+  text: &'t str,
+  parsed: &'p Parsed<'a>,
+  found: Vec<Range<usize>>,
+}
+
+impl<'a> Visit<'a> for Handed<'_, '_, 'a> {
+  fn visit_object_property(&mut self, property: &js::ObjectProperty<'a>) {
+    let named = matches!(&property.key, js::PropertyKey::StaticIdentifier(name) if name.name == "messages");
+    let range = self.parsed.range(property.span);
+    let value = &self.text[self.parsed.range(property.value.span())];
+    let loads = (value.contains("require(") || value.contains("import(")) && MESSAGE_DIRS.iter().any(|dir| value.contains(&format!("{dir}/")));
+    if !(named && loads) {
+      return walk::walk_object_property(self, property);
+    }
+    let after = &self.text[range.end..];
+    let spaces = after.len() - after.trim_start_matches([' ', '\t']).len();
+    let end = if after[spaces..].starts_with(',') { range.end + spaces + 1 } else { range.end };
+    self.found.push(line_range(self.text, range.start..end));
   }
 }
 
@@ -521,6 +562,13 @@ mod tests {
     let moved = tree.text("app/routes/layout.tsx").unwrap();
     assert_eq!(moved, "import { useLocale } from \"@snapfire/fsr/client/react\";\n\nexport default function Layout({ children, messages }) {\n  const locale = useLocale();\n  return (\n    <>\n      <div lang={locale}>{children}</div>\n    </>\n  );\n}\n");
     assert!(report.notes.iter().any(|note| note.message.contains("`timeZone`")), "{:?}", report.notes);
+  }
+
+  #[test]
+  fn a_loader_stops_handing_the_page_its_messages() {
+    let loader = "export async function load({ locale }) {\n  return {\n    messages: {\n      ...require(`../messages/shared/${locale}.json`),\n      ...require(`../messages/index/${locale}.json`),\n    },\n    now: new Date().getTime(),\n  };\n}\n";
+    let (tree, _) = run(&[("app/routes/page.tsx", PAGE), ("app/routes/page.loader.ts", loader), ("messages/index/en.json", "{ \"Cart\": { \"title\": \"Cart\" } }")]);
+    assert_eq!(tree.text("app/routes/page.loader.ts").unwrap(), "export async function load({ locale }) {\n  return {\n    now: new Date().getTime(),\n  };\n}\n");
   }
 
   #[test]

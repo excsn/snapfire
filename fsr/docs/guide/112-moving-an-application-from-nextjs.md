@@ -361,6 +361,8 @@ A translator is a function next-intl hands back for a namespace. FSR has one `t`
 
 Each translator keeps its own namespace, so two components of one file may each call theirs `t`.
 
+A `messages` property that loads the message files, as a loader returned it for the provider, goes from the object that held it.
+
 A file is left as it was, with a note on the line, when a translator in it cannot be followed: a key that is not a string written out, a translator handed on as a value, `t.raw`, `t.markup` or `t.has`. The provider's `timeZone`, `now` and `formats` go with it and get a note. `useFormatter`, `getMessages` and the other exports stay imported and are noted.
 
 ## What is left for you
