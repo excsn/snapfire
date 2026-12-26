@@ -238,6 +238,9 @@ fn specifier_edits(old: &Tree, moves: &BTreeMap<String, String>, aliases: &Alias
       report.note(from, spec.line, format!("imports `{}`, which is not part of the migrated application", spec.value));
       continue;
     };
+    if from == to && target == *new_target {
+      continue;
+    }
     let new_spec = match new_target.strip_prefix("app/src/") {
       Some(rest) if !relative_spec => format!("@src/{rest}"),
       _ => relative(dirname(to), new_target),

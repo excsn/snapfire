@@ -302,6 +302,47 @@ These are left with a note:
 - A message function called with a `locale` of its own or handed on without being called.
 - `setLocale`, `localizeHref` and the other names of `paraglide/runtime` that read or write a locale in a URL. A link in FSR is the path it names, so the locale's prefix is written into it.
 
+## A route directory named for the locale
+
+An application that routes its locales itself keeps its pages under `src/routes/[lang]/`. Once the migration has declared `[locales]`, FSR takes a supported locale off the front of the path before it routes, so `/sv/about` asks for the page at `/about` and nothing under `[lang]` would be reached. The migration moves those files up one directory, so the addresses stay what they were. The directory may be named `[lang]`, `[locale]`, `[lng]` or `[language]`.
+
+What read the parameter reads the request's locale. `src/routes/[lang]/+page.server.ts` and its page:
+
+```ts
+export function load({ params }) {
+  return { lang: params.lang };
+}
+```
+
+```svelte
+<script>
+  import { page } from '$app/state';
+</script>
+
+<p>{page.params.lang}</p>
+```
+
+become `app/routes/page.loader.ts` and `app/routes/page.svelte`:
+
+```ts
+export async function load({ locale }) {
+  return { lang: locale };
+}
+```
+
+```svelte
+<script>
+  import { useLocale } from "@snapfire/fsr/client/svelte";
+  const locale = useLocale();
+</script>
+
+<p>{$locale}</p>
+```
+
+Imports follow the files. A component that has a `locale` of its own keeps its read with a note.
+
+When the directory above has a layout or another file of the same name, the files move into a route group, `app/routes/(lang)/`, which adds nothing to the path. When it has a page for the same address, the directory is left as it is with a note naming both files.
+
 ## What is left for you
 
 Each of these is a note naming the file and, where there is one, the line:

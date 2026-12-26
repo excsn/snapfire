@@ -20,6 +20,7 @@ mod intl;
 mod items;
 mod layout;
 mod lingui;
+mod locale_directory;
 mod vue_i18n;
 mod lift;
 mod map;
@@ -245,11 +246,11 @@ pub trait Pass {
 /// The passes for `source`, in the order they run.
 pub fn passes(source: Source) -> Vec<Box<dyn Pass>> {
   match source {
-    Source::NextApp => workspace_pass().into_iter().chain(next::app_passes()).chain(modules::passes()).chain(packages::passes()).chain(lift::passes()).chain(promises::passes()).chain(zod_pass()).chain(prisma_pass()).chain(env_pass()).chain(tests_pass()).collect(),
-    Source::NextPages => workspace_pass().into_iter().chain(pages::passes()).chain(modules::passes()).chain(packages::passes()).chain(lift::passes()).chain(promises::passes()).chain(zod_pass()).chain(prisma_pass()).chain(env_pass()).chain(tests_pass()).collect(),
+    Source::NextApp => workspace_pass().into_iter().chain(next::app_passes()).chain(modules::passes()).chain(packages::passes()).chain(lift::passes()).chain(locale_pass()).chain(promises::passes()).chain(zod_pass()).chain(prisma_pass()).chain(env_pass()).chain(tests_pass()).collect(),
+    Source::NextPages => workspace_pass().into_iter().chain(pages::passes()).chain(modules::passes()).chain(packages::passes()).chain(lift::passes()).chain(locale_pass()).chain(promises::passes()).chain(zod_pass()).chain(prisma_pass()).chain(env_pass()).chain(tests_pass()).collect(),
     Source::Ink => workspace_pass().into_iter().chain(ink::passes()).chain(packages::passes()).chain(exits::passes()).chain(node::passes()).chain(stats::passes()).chain(callbacks::passes()).chain(promises::passes()).chain(tests_pass()).collect(),
-    Source::SvelteKit => sveltekit::passes(),
-    Source::Nuxt => nuxt::passes(),
+    Source::SvelteKit => sveltekit::passes().into_iter().chain(locale_pass()).collect(),
+    Source::Nuxt => nuxt::passes().into_iter().chain(locale_pass()).collect(),
   }
 }
 
@@ -273,6 +274,10 @@ fn workspace_pass() -> Vec<Box<dyn Pass>> {
 /// The pass that runs last, so each file is judged by what the other passes left in it.
 fn tests_pass() -> Vec<Box<dyn Pass>> {
   vec![Box::new(unused::Finish)]
+}
+
+fn locale_pass() -> Vec<Box<dyn Pass>> {
+  vec![Box::new(locale_directory::LocaleDirectory)]
 }
 
 fn zod_pass() -> Vec<Box<dyn Pass>> {

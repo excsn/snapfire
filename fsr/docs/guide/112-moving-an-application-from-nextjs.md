@@ -523,8 +523,6 @@ next-translate differs from i18next in these ways:
 
 `i18n.json` is read for `defaultLocale` and `defaultNS` and is not carried over. The locales become `[locales]` in the configuration.
 
-A route directory named for the locale, `app/[lang]/`, gets a note. With `[locales]` declared FSR takes a supported locale off the front of the path before it routes, so the files under `[lang]` belong one directory up.
-
 ## Translations from Lingui
 
 An application that imports Lingui's macros has its PO files and its uses of them moved onto FSR's catalogs and `t`.
@@ -541,7 +539,7 @@ messages:
   hello_read_the_terms: "Hej {name}, läs <t0>villkoren</t0>"
 ```
 
-A numbered tag takes a name, `<t0>`, and a numbered argument does too, `{arg0}`. A message whose PO entry carries an id of its own keeps that id as its key.
+A numbered tag takes a name, `<t0>`. A numbered argument does too, `{arg0}`. A message whose PO entry carries an id of its own keeps that id as its key.
 
 | Lingui | FSR |
 | --- | --- |
@@ -584,6 +582,46 @@ return Promise.resolve({ default: {} }).then((module) => module.default);
 ```
 
 What hands the table on, a prop or a provider's `messages`, can go.
+
+## A route directory named for the locale
+
+An application that routes its locales itself keeps its pages under `app/[lang]/` or `pages/[lang]/`. Once the migration has declared `[locales]`, FSR takes a supported locale off the front of the path before it routes, so `/de/about` asks for the page at `/about` and nothing under `[lang]` would be reached. The migration moves those files up one directory. The addresses stay what they were.
+
+The directory may be named `[lang]`, `[locale]`, `[lng]` or `[language]`. What read the parameter reads the request's locale:
+
+```ts
+// app/[lang]/blog/[slug]/page.tsx, as its loader stood before the move
+export async function load({ params, services }: Ctx<"/{lang}/blog/{slug}">) {
+  const { lang, slug } = params;
+  return { post: await services.posts.read(lang, slug) };
+}
+```
+
+```ts
+// app/routes/blog/[slug]/page.loader.ts
+export async function load({ params, services, locale }: Ctx<"/blog/{slug}">) {
+  const { slug } = params;
+  const lang = locale;
+  return { post: await services.posts.read(lang, slug) };
+}
+```
+
+| Before | After |
+| --- | --- |
+| `params.lang` in a loader | `locale` from the loader's context |
+| `ctx.params.lang` | `ctx.locale` |
+| `const params = useParams()` then `params.lang` | `const locale = useLocale()` then `locale` |
+| `const { lang, slug } = useParams()` | `const { slug } = useParams()` and `const lang = useLocale()` |
+| `generateStaticParams` or `paths` of a route with no other parameter | gone |
+
+Imports follow the files. A `paths` that lists the locale beside another parameter is left with a note. So is a read of the parameter the migration did not rewrite.
+
+Two cases keep the migration from moving the files straight up:
+
+- The directory above has a layout or another file of the same name. The files move into a route group, `app/routes/(lang)/`, which adds nothing to the path and keeps their layout under the one above.
+- The directory above has a page or a handler for the same address, such as an `app/page.tsx` beside `app/[lang]/page.tsx`. The directory is left as it is with a note naming both files, since one of the two has to go.
+
+Without `[locales]` the directory is an ordinary parameter and stays.
 
 ## zod schemas
 

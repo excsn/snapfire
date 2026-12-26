@@ -226,6 +226,18 @@ These are left with a note:
 - `useLocalePath`, `useSwitchLocalePath` and `<NuxtLinkLocale>`. A link is the path it names, so the locale's prefix is written into it.
 - `<i18n-t>` and a component's own `<i18n>` block.
 
+## A route directory named for the locale
+
+Pages kept under `pages/[lang]/` move up one directory once the migration has declared `[locales]`, since FSR takes a supported locale off the front of the path before it routes. The addresses stay what they were. A read of the parameter is left with a note at its line:
+
+```vue
+<template>
+  <p>{{ route.params.lang }}</p>
+</template>
+```
+
+Read the locale there with `useLocale()` from `@snapfire/fsr/client/vue`. A loader reads it as `ctx.locale`.
+
 ## What is left for you
 
 Each of these is a note naming the file and, where there is one, the line:

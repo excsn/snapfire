@@ -304,3 +304,114 @@ fn a_nuxt_page_nested_under_another_keeps_that_pages_markup_under_the_layout_it_
   assert!(special.contains("class=\"wide\"") && special.contains("class=\"parent\"") && special.contains("class=\"special\"") && !special.contains("class=\"default\""), "{}", &special[special.find("<body").unwrap_or(0)..]);
   std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// REQUESTS 11.148.
+#[test]
+fn a_next_application_with_its_pages_under_a_locale_directory_serves_each_locale_from_the_directory_above() {
+  let dir = scratch();
+  let from = dir.join("next");
+  let page = |key: &str| format!("import useTranslation from \"next-translate/useTranslation\";\n\nexport async function generateStaticParams() {{\n  return [{{ lang: \"en\" }}, {{ lang: \"ca\" }}];\n}}\n\nexport default async function Page({{ params }}: {{ params: Promise<{{ lang: string }}> }}) {{\n  const {{ lang }} = await params;\n  const {{ t }} = useTranslation(\"common\");\n  return (\n    <main>\n      <h1>{{t(\"{key}\")}}</h1>\n      <p className=\"lang\">{{lang}}</p>\n    </main>\n  );\n}}\n");
+  write(
+    &from,
+    &[
+      ("package.json", r#"{ "dependencies": { "next": "15", "react": "19", "next-translate": "2" } }"#),
+      ("i18n.json", r#"{ "locales": ["en", "ca"], "defaultLocale": "en", "pages": { "*": ["common"] } }"#),
+      ("locales/en/common.json", r#"{ "title": "The shelf", "about": "About the shelf" }"#),
+      ("locales/ca/common.json", r#"{ "title": "El prestatge", "about": "Sobre el prestatge" }"#),
+      ("app/layout.tsx", "export default function RootLayout({ children }) {\n  return (\n    <html>\n      <body>{children}</body>\n    </html>\n  );\n}\n"),
+      ("app/[lang]/page.tsx", &page("title")),
+      ("app/[lang]/about/page.tsx", &page("about")),
+    ],
+  );
+  let to = dir.join("fsr");
+  let migrated = run(&from, &to, false, None).unwrap();
+  assert!(!to.join("app/routes/[lang]").exists(), "{:?}", migrated.written);
+  let loader = std::fs::read_to_string(to.join("app/routes/page.loader.ts")).unwrap();
+  assert!(loader.contains("load({ locale }: Ctx<\"/\">)") && loader.contains("const lang = locale;") && !loader.contains("params"), "{loader}");
+  let about = std::fs::read_to_string(to.join("app/routes/about/page.loader.ts")).unwrap();
+  assert!(about.contains("load({ locale }: Ctx<\"/about\">)"), "{about}");
+  let home = std::fs::read_to_string(to.join("app/routes/page.tsx")).unwrap();
+  assert!(home.contains("RootProps") && !home.contains("LangProps") && !home.contains("generateStaticParams"), "{home}");
+  let notes: Vec<String> = migrated.report.notes.iter().map(ToString::to_string).collect();
+  assert_eq!(notes.len(), 1, "{notes:#?}");
+  assert!(notes[0].starts_with("app/routes: `[lang]` held the locale in the path, which FSR reads from the front of the path itself, so its files moved up one directory."), "{notes:#?}");
+  let get = served(&to);
+  let body = |text: &str| text[text.find("<body").unwrap_or(0)..].to_owned();
+  let (status, english) = get("/");
+  assert_eq!(status, 200, "{english}");
+  assert!(english.contains("<h1>The shelf</h1>") && english.contains("<p class=\"lang\">en</p>"), "{}", body(&english));
+  let (status, catalan) = get("/ca");
+  assert_eq!(status, 200, "{catalan}");
+  assert!(catalan.contains("<h1>El prestatge</h1>") && catalan.contains("<p class=\"lang\">ca</p>"), "{}", body(&catalan));
+  let (status, about) = get("/ca/about");
+  assert_eq!(status, 200, "{about}");
+  assert!(about.contains("<h1>Sobre el prestatge</h1>") && about.contains("<p class=\"lang\">ca</p>"), "{}", body(&about));
+  std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// REQUESTS 11.148.
+#[test]
+fn a_sveltekit_application_with_its_pages_under_a_locale_directory_serves_each_locale_from_the_directory_above() {
+  let dir = scratch();
+  let from = dir.join("kit");
+  write(
+    &from,
+    &[
+      ("package.json", r#"{ "dependencies": { "@sveltejs/kit": "2", "svelte": "5", "svelte-i18n": "4" } }"#),
+      ("src/lib/i18n/locales/en.json", r#"{ "shelf": { "title": "The shelf" } }"#),
+      ("src/lib/i18n/locales/sv.json", r#"{ "shelf": { "title": "Hyllan" } }"#),
+      ("src/routes/[lang]/+page.server.ts", "export function load({ params }) {\n  return { lang: params.lang };\n}\n"),
+      ("src/routes/[lang]/+page.svelte", "<script lang=\"ts\">\n  import { _ } from 'svelte-i18n';\n  import { page } from '$app/state';\n  let { data } = $props();\n</script>\n\n<h1>{$_('shelf.title')}</h1>\n<p class=\"lang\">{data.lang}</p>\n<p class=\"address\">{page.params.lang}</p>\n"),
+    ],
+  );
+  let to = dir.join("fsr");
+  let migrated = run(&from, &to, false, None).unwrap();
+  assert!(!to.join("app/routes/[lang]").exists(), "{:?}", migrated.written);
+  let loader = std::fs::read_to_string(to.join("app/routes/page.loader.ts")).unwrap();
+  assert!(loader.contains("load({ locale })") && loader.contains("lang: locale") && !loader.contains("params"), "{loader}");
+  let page = std::fs::read_to_string(to.join("app/routes/page.svelte")).unwrap();
+  assert!(page.contains("import { useLocale } from \"@snapfire/fsr/client/svelte\";") && page.contains("const locale = useLocale();") && page.contains("{$locale}") && !page.contains("params"), "{page}");
+  let notes: Vec<String> = migrated.report.notes.iter().map(ToString::to_string).collect();
+  assert_eq!(notes.len(), 1, "{notes:#?}");
+  assert!(notes[0].starts_with("app/routes: `[lang]` held the locale in the path"), "{notes:#?}");
+  let get = served(&to);
+  let body = |text: &str| text[text.find("<body").unwrap_or(0)..].to_owned();
+  let (status, english) = get("/");
+  assert_eq!(status, 200, "{english}");
+  assert!(english.contains("<h1>The shelf</h1>") && english.contains("<p class=\"lang\">en</p>") && english.contains("<p class=\"address\">en</p>"), "{}", body(&english));
+  let (status, swedish) = get("/sv");
+  assert_eq!(status, 200, "{swedish}");
+  assert!(swedish.contains("<h1>Hyllan</h1>") && swedish.contains("<p class=\"lang\">sv</p>") && swedish.contains("<p class=\"address\">sv</p>"), "{}", body(&swedish));
+  std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// REQUESTS 11.148.
+#[test]
+fn a_locale_directory_with_a_layout_of_its_own_under_the_root_layout_is_served_from_a_route_group() {
+  let dir = scratch();
+  let from = dir.join("next");
+  write(
+    &from,
+    &[
+      ("package.json", r#"{ "dependencies": { "next": "15", "react": "19", "next-translate": "2" } }"#),
+      ("i18n.json", r#"{ "locales": ["en", "ca"], "defaultLocale": "en", "pages": { "*": ["common"] } }"#),
+      ("locales/en/common.json", r#"{ "title": "The shelf" }"#),
+      ("locales/ca/common.json", r#"{ "title": "El prestatge" }"#),
+      ("app/layout.tsx", "export default function RootLayout({ children }) {\n  return (\n    <html>\n      <body>{children}</body>\n    </html>\n  );\n}\n"),
+      ("app/[lang]/layout.tsx", "export default function Shelf({ children }) {\n  return <section className=\"shelf\">{children}</section>;\n}\n"),
+      ("app/[lang]/page.tsx", "import useTranslation from \"next-translate/useTranslation\";\n\nexport default function Page() {\n  const { t } = useTranslation(\"common\");\n  return <h1>{t(\"title\")}</h1>;\n}\n"),
+    ],
+  );
+  let to = dir.join("fsr");
+  run(&from, &to, false, None).unwrap();
+  assert!(to.join("app/routes/(lang)/layout.tsx").exists() && to.join("app/routes/(lang)/page.tsx").exists() && to.join("app/routes/layout.tsx").exists() && !to.join("app/routes/[lang]").exists());
+  let get = served(&to);
+  let (status, catalan) = get("/ca");
+  assert_eq!(status, 200, "{catalan}");
+  let shelf = catalan.find("<section class=\"shelf\">").unwrap_or_else(|| panic!("{}", &catalan[catalan.find("<body").unwrap_or(0)..]));
+  assert!(catalan[shelf..].contains("<h1>El prestatge</h1>"), "{}", &catalan[shelf..]);
+  let (status, english) = get("/");
+  assert_eq!(status, 200, "{english}");
+  assert!(english.contains("<h1>The shelf</h1>"), "{}", &english[english.find("<body").unwrap_or(0)..]);
+  std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -201,7 +201,7 @@ fn field(object: &str, key: &str) -> String {
 }
 
 /// `range` with the comma that follows it and the space after, else with the comma before it: an element of a list taken out whole.
-fn with_comma(text: &str, range: Range<usize>) -> Range<usize> {
+pub(crate) fn with_comma(text: &str, range: Range<usize>) -> Range<usize> {
   let after = &text[range.end..];
   let spaces = after.len() - after.trim_start_matches([' ', '\t']).len();
   if after[spaces..].starts_with(',') {

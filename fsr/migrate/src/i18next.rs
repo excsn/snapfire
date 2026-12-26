@@ -835,8 +835,7 @@ mod tests {
     assert!(!tree.contains("app/src/i18n.json"));
     assert_eq!(report.config, ["[locales]\nsupported = [\"ca\", \"en\"]\ndefault = \"ca\"\n"]);
     let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
-    assert_eq!(notes.len(), 1, "{notes:#?}");
-    assert!(notes[0].starts_with("app/routes/[lang]: `[lang]` held the locale in the path."), "{notes:#?}");
+    assert!(notes.is_empty(), "{notes:#?}");
   }
 
 }
