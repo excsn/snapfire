@@ -55,6 +55,12 @@ fn compiler_options(tree: &Tree, file: &str, config: serde_json::Value, depth: u
 }
 
 impl Aliases {
+  /// These aliases with `pattern` naming `target` as well, as `compilerOptions.paths` writes one: `$lib/*` for `src/lib/*`.
+  pub(crate) fn with(mut self, pattern: &str, target: &str) -> Self {
+    self.paths.push((pattern.to_owned(), vec![target.to_owned()]));
+    self
+  }
+
   /// The paths, without extension, that `spec` may name.
   pub(crate) fn candidates(&self, spec: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -170,6 +176,7 @@ pub(crate) fn relocate(old: &Tree, moves: &BTreeMap<String, String>, aliases: &A
     let Some(bytes) = old.get(from) else { continue };
     let rewritten = match old.text(from) {
       Some(text) if is_script(from) || from.ends_with(".d.ts") => rewrite(old, moves, aliases, from, to, text, report).map(String::into_bytes),
+      Some(text) if is_component(from) => rewrite_component(old, moves, aliases, from, to, text, report).map(String::into_bytes),
       _ => None,
     };
     out.insert(to.clone(), rewritten.unwrap_or_else(|| bytes.to_vec()));
@@ -177,16 +184,52 @@ pub(crate) fn relocate(old: &Tree, moves: &BTreeMap<String, String>, aliases: &A
   out
 }
 
+/// Whether `path` is a Svelte or a Vue component, whose scripts sit in `<script>` blocks.
+pub(crate) fn is_component(path: &str) -> bool {
+  path.ends_with(".svelte") || path.ends_with(".vue")
+}
+
+/// The text of each `<script>` block in a Svelte or Vue component, as the byte range between its tags.
+pub(crate) fn script_blocks(text: &str) -> Vec<std::ops::Range<usize>> {
+  let mut out = Vec::new();
+  let mut at = 0;
+  while let Some(open) = text[at..].find("<script") {
+    let open = at + open;
+    let Some(start) = text[open..].find('>').map(|end| open + end + 1) else { break };
+    let Some(end) = text[start..].find("</script>").map(|end| start + end) else { break };
+    out.push(start..end);
+    at = end;
+  }
+  out
+}
+
+/// `rewrite` for a Svelte or Vue component: each `<script>` block's specifiers follow the moved files.
+fn rewrite_component(old: &Tree, moves: &BTreeMap<String, String>, aliases: &Aliases, from: &str, to: &str, text: &str, report: &mut Report) -> Option<String> {
+  let mut edits = Edits::default();
+  for block in script_blocks(text) {
+    specifier_edits(old, moves, aliases, from, to, &text[block.clone()], block.start, &mut edits, report);
+  }
+  (!edits.is_empty()).then(|| edits.apply(text))
+}
+
 fn rewrite(old: &Tree, moves: &BTreeMap<String, String>, aliases: &Aliases, from: &str, to: &str, text: &str, report: &mut Report) -> Option<String> {
+  let mut edits = Edits::default();
+  specifier_edits(old, moves, aliases, from, to, text, 0, &mut edits, report);
+  (!edits.is_empty()).then(|| edits.apply(text))
+}
+
+/// The edits that make each specifier of the script `text` reach its file at its new path. `base` is where `text` starts in the file the edits apply to.
+#[allow(clippy::too_many_arguments)]
+fn specifier_edits(old: &Tree, moves: &BTreeMap<String, String>, aliases: &Aliases, from: &str, to: &str, text: &str, base: usize, edits: &mut Edits, report: &mut Report) {
   let allocator = oxc_allocator::Allocator::default();
-  let parsed = match parse(&allocator, from, text) {
+  let script = if is_component(from) { "component.ts" } else { from };
+  let parsed = match parse(&allocator, script, text) {
     Ok(p) => p,
     Err(e) => {
       report.note(from, 0, format!("does not parse, so its imports were not rewritten: {e}"));
-      return None;
+      return;
     }
   };
-  let mut edits = Edits::default();
   for spec in specifiers(&parsed) {
     let relative_spec = spec.value.starts_with("./") || spec.value.starts_with("../") || spec.value == "." || spec.value == "..";
     let candidates = if relative_spec { normalize(dirname(from), &spec.value).into_iter().collect() } else { aliases.candidates(&spec.value) };
@@ -201,10 +244,9 @@ fn rewrite(old: &Tree, moves: &BTreeMap<String, String>, aliases: &Aliases, from
     };
     let new_spec = restyle(new_spec, &reached);
     if new_spec != spec.value {
-      edits.replace(spec.range, new_spec);
+      edits.replace(base + spec.range.start..base + spec.range.end, new_spec);
     }
   }
-  (!edits.is_empty()).then(|| edits.apply(text))
 }
 
 #[cfg(test)]

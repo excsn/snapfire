@@ -1,0 +1,139 @@
+# 114. Moving an application from Nuxt
+
+The question this chapter answers: you have a Nuxt application. What does `fsr migrate` rewrite, what does it leave for you and what do you run next?
+
+**For:** app developers moving a Nuxt application.
+
+## The command
+
+```sh
+fsr migrate ./my-nuxt-app ./my-fsr-app
+```
+
+The first directory holds the Nuxt application's `package.json`. It is read and never written. The second is a new project, scaffolded the way `fsr new --with vue` scaffolds one, with the migrated application written over its `app/`. The command prints what it wrote, a note for each thing it left for you and the commands to run next. `migration_results.md` in the new project holds the same notes by file and line.
+
+## Where the files go
+
+A page keeps its language and becomes a route file. The files may sit at the project's root or under `app/`, as Nuxt 4 lays them out.
+
+| Nuxt | FSR |
+| --- | --- |
+| `pages/index.vue` | `app/routes/page.vue` |
+| `pages/about.vue` | `app/routes/about/page.vue` |
+| `pages/users/[id].vue` | `app/routes/users/[id]/page.vue` |
+| `pages/parent.vue` beside `pages/parent/` | `app/routes/parent/layout.vue` |
+| `app.vue` with a `<NuxtPage>` | `app/routes/layout.vue` |
+| `app.vue` with none | `app/routes/page.vue` |
+| `error.vue` | `app/routes/error.vue` |
+| `components/`, `composables/`, `utils/`, `assets/`, `stores/` | the same name under `app/src/` |
+| `public/` | `app/public/` |
+| `server/api/hello.ts` | `app/routes/api/hello/route.ts` |
+
+An import through `~/` or `@/` is written again for the new place.
+
+## Layouts
+
+A Nuxt layout is chosen by name. An FSR layout is the `layout.vue` of a directory, so a named layout becomes a route group and the pages that name it move into the group:
+
+| Nuxt | FSR |
+| --- | --- |
+| `layouts/default.vue` | `app/routes/(default)/layout.vue` |
+| a page naming no layout | under `app/routes/(default)/` |
+| `layouts/custom.vue` | `app/routes/(custom)/layout.vue` |
+| a page with `definePageMeta({ layout: 'custom' })` | under `app/routes/(custom)/` |
+| a page with `definePageMeta({ layout: false })` | under `app/routes/` with no group |
+
+A group adds nothing to the address. The `definePageMeta` call goes once the page has moved. A layout no page names is left out with a note.
+
+## Templates
+
+* `<NuxtPage />` is the layout's `<slot />`.
+* `<NuxtLayout>` goes, since a route's directory names its layout.
+* `<NuxtLink to="/about">` is `<Link href="/about">` from `@snapfire/fsr/client/vue`. A bound `:to` is `:href`.
+* `<NuxtLoadingIndicator />` and `<NuxtRouteAnnouncer />` go.
+
+## Imports Nuxt writes for you
+
+Nuxt lets a component use Vue's functions, the components under `components/` and what `composables/` and `utils/` export without importing them. FSR resolves a name through an import, so the pass writes each one:
+
+```vue
+<!-- before -->
+<script setup lang="ts">
+const count = ref(0)
+const label = useLabel()
+</script>
+
+<template>
+  <TheQuote :id="1" />
+</template>
+```
+
+```vue
+<!-- after -->
+<script setup lang="ts">
+import { ref } from "vue";
+import { useLabel } from "@src/composables/useLabel";
+import TheQuote from "@src/components/TheQuote.vue";
+const count = ref(0)
+const label = useLabel()
+</script>
+
+<template>
+  <TheQuote :id="1" />
+</template>
+```
+
+A component is named as Nuxt names it: `components/base/Button.vue` is `BaseButton` and `<base-button>`.
+
+## A fetch moves into the loader
+
+Only a loader fetches in FSR. A page's `useFetch` of a fixed address moves into the route's loader and the page takes the answer as a prop under the name it read it by:
+
+```vue
+<!-- before, pages/quote.vue -->
+<script setup>
+const { data: quote } = await useFetch('https://quotes.example.com/1')
+</script>
+
+<template>
+  <pre>{{ quote }}</pre>
+</template>
+```
+
+```ts
+// after, app/routes/quote/page.loader.ts
+export async function load() {
+  const response0 = await fetch("https://quotes.example.com/1");
+  const quote = await response0.json();
+  return { quote };
+}
+```
+
+```vue
+<!-- after, app/routes/quote/page.vue -->
+<script setup>
+defineProps<{ quote: any }>();
+</script>
+
+<template>
+  <pre>{{ quote }}</pre>
+</template>
+```
+
+The fetch stays where it is, with a note, when its address is worked out as the page runs, when the page reads `pending`, `error` or `refresh` beside `data`, when the script reads the name again, when the page declares props of its own and when the fetch is in a component that is no page.
+
+## What is left for you
+
+Each of these is a note naming the file and, where there is one, the line:
+
+* `useFetch`, `useAsyncData` and `$fetch` the pass did not move.
+* `useState`, which is a store key in FSR. `useCookie`, which is a field of `session`.
+* `useRuntimeConfig` and `useAppConfig`.
+* `useRoute`, `useRouter` and `navigateTo`.
+* `useHead` and `useSeoMeta`, which are the `meta` a loader module exports.
+* `setPageLayout`. A route's layout is fixed by its directory.
+* `useNuxtApp`, a plugin under `plugins/` and a module under `modules/`.
+* A middleware under `middleware/`, which is a branch of `app/middleware.ts`.
+* A server route, which is moved and still written with `defineEventHandler`.
+* A `definePageMeta` key other than `layout`.
+* A page whose file name mixes text with a parameter, `static-[id].vue`.

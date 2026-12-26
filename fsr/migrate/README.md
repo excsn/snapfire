@@ -66,6 +66,7 @@ A migrated application still has to build. `fsr check` builds and typechecks it,
 ## More information
 
 * [Moving an application from Next.js](https://github.com/excsn/snapfire/blob/main/fsr/docs/guide/112-moving-an-application-from-nextjs.md) walks through the command, where each file goes and what to run next.
+* [Moving an application from SvelteKit](https://github.com/excsn/snapfire/blob/main/fsr/docs/guide/113-moving-an-application-from-sveltekit.md) and [from Nuxt](https://github.com/excsn/snapfire/blob/main/fsr/docs/guide/114-moving-an-application-from-nuxt.md) do the same for those two.
 * [`fsr migrate` in the CLI](https://github.com/excsn/snapfire/blob/main/fsr/cli/README.md) lists the command beside the rest of `fsr`.
 
 ## License

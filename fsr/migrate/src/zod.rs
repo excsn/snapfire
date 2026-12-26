@@ -668,7 +668,7 @@ fn owner(declared: &[Declared], name: &str, within: &[Span]) -> Option<usize> {
 }
 
 /// Whether `text` holds `name` as a whole word.
-fn mentions(text: &str, name: &str) -> bool {
+pub(crate) fn mentions(text: &str, name: &str) -> bool {
   let word = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$';
   text.match_indices(name).any(|(at, _)| !text[..at].chars().next_back().is_some_and(word) && !text[at + name.len()..].chars().next().is_some_and(word))
 }

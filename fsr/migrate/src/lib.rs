@@ -26,6 +26,7 @@ mod modules;
 mod navigation;
 mod next;
 mod node;
+mod nuxt;
 mod packages;
 mod pages;
 mod prisma;
@@ -35,6 +36,7 @@ mod results;
 mod scripts;
 mod stats;
 mod style_ansi;
+mod sveltekit;
 mod syntax;
 mod terminal_size;
 mod unused;
@@ -233,7 +235,8 @@ pub fn passes(source: Source) -> Vec<Box<dyn Pass>> {
     Source::NextApp => workspace_pass().into_iter().chain(next::app_passes()).chain(modules::passes()).chain(packages::passes()).chain(lift::passes()).chain(promises::passes()).chain(zod_pass()).chain(prisma_pass()).chain(env_pass()).chain(tests_pass()).collect(),
     Source::NextPages => workspace_pass().into_iter().chain(pages::passes()).chain(modules::passes()).chain(packages::passes()).chain(lift::passes()).chain(promises::passes()).chain(zod_pass()).chain(prisma_pass()).chain(env_pass()).chain(tests_pass()).collect(),
     Source::Ink => workspace_pass().into_iter().chain(ink::passes()).chain(packages::passes()).chain(exits::passes()).chain(node::passes()).chain(stats::passes()).chain(callbacks::passes()).chain(promises::passes()).chain(tests_pass()).collect(),
-    Source::SvelteKit | Source::Nuxt => Vec::new(),
+    Source::SvelteKit => sveltekit::passes(),
+    Source::Nuxt => nuxt::passes(),
   }
 }
 

@@ -38,6 +38,8 @@ A chapter marked **everyone** is one both need. Nothing in the app developer cha
 - [110. MDX and markdown](110-mdx-and-markdown.md), a page or a piece of content written in MDX or markdown and lowered like any component, a page that picks a file by its data, collections an index reads, the component map, highlighted code and a file an island renders in the browser. App developers.
 - [111. Values the server and browser disagree on](111-values-the-server-and-browser-disagree-on.md), a component that reads the viewer's clock, time zone, `Math.random` or `window`, why Next.js turns it into a hydration error and fsr does not, `console` calls logged on the server and left to the browser when they log such a value, `Intl` formatting that hydrates with the server's answer in every browser whatever its locale data plus the other parts of a component the browser runs. App developers.
 - [112. Moving an application from Next.js](112-moving-an-application-from-nextjs.md), `fsr migrate`: where each file of an App Router or Pages Router application goes, the metadata, data functions, async components, links, images and fonts it rewrites and the notes it leaves for a person. App developers moving a Next.js application.
+- [113. Moving an application from SvelteKit](113-moving-an-application-from-sveltekit.md), `fsr migrate`: where each route file goes in its own language, what a `load` becomes and what is left with a note.
+- [114. Moving an application from Nuxt](114-moving-an-application-from-nuxt.md), `fsr migrate`: pages as route files, named layouts as route groups, the imports Nuxt writes for you and a fetch moved into the loader.
 
 **The host:**
 

@@ -90,6 +90,15 @@ impl<'a> Node<'a> for js::Program<'a> {
   }
 }
 
+/// A property's key when it is written out: an identifier or a string.
+pub(crate) fn key_name<'k>(key: &'k js::PropertyKey<'_>) -> Option<&'k str> {
+  match key {
+    js::PropertyKey::StaticIdentifier(id) => Some(id.name.as_str()),
+    js::PropertyKey::StringLiteral(text) => text.value.as_str(),
+    _ => None,
+  }
+}
+
 /// A property written `name: value` with an identifier for its key, as its
 /// key and value. A shorthand, a method, a getter or a setter is none.
 pub(crate) fn key_value<'b, 'a>(prop: &'b js::ObjectPropertyKind<'a>) -> Option<(&'b str, &'b Expression<'a>)> {
