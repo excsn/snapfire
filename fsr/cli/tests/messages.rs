@@ -53,7 +53,9 @@ fn a_page_writes_icu_messages_from_the_yaml_catalogs_under_the_request_locale() 
   write(&app, &built).unwrap();
   let compiled = std::fs::read_to_string(app.join("generated/messages.json")).expect("the build writes the compiled catalogs");
   assert!(compiled.contains("\"cart.title\":\"Your cart\"") && compiled.contains("\"fr-FR\""), "{compiled}");
+  assert!(compiled.starts_with("{\"browser\":[],"), "the page lowers whole, so no browser code names a message: {compiled}");
   let pages = documents(&root, &["/", "/fr-FR/"]);
+  assert!(!pages[0].contains("data-sf-i18n"), "a document carries no table when the browser names no message: {}", pages[0]);
   for written in ["<h1>Your cart</h1>", "<p>Nothing yet</p>", "<p>1 item</p>", "<p>1,234 items</p>", "<p>Total $12.50</p>", "<p>Ann&#x27;s cart</p>"] {
     assert!(pages[0].contains(written) || pages[0].contains(&written.replace("&#x27;", "'")), "`{written}` in {}", pages[0]);
   }

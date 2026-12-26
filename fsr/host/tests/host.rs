@@ -233,13 +233,18 @@ const CONTRACT: &str = r#"{
 
 /// Writes the compiled catalogs a build leaves under `dir`: each locale's messages by dotted key, parsed from ICU MessageFormat.
 fn compiled_catalogs(dir: &std::path::Path, locales: &[(&str, &[(&str, &str)])]) {
+  compiled_catalogs_carrying(dir, locales, None);
+}
+
+/// `compiled_catalogs` with the keys the build found the browser's code to name, which is all a document carries. `None` is every key.
+fn compiled_catalogs_carrying(dir: &std::path::Path, locales: &[(&str, &[(&str, &str)])], browser: Option<&[&str]>) {
   let whole: serde_json::Map<String, serde_json::Value> = locales
     .iter()
     .map(|(tag, messages)| ((*tag).to_owned(), serde_json::Value::Object(messages.iter().map(|(key, source)| ((*key).to_owned(), snapfire_fsr_core::message::Message::parse(source).unwrap().to_wire())).collect())))
     .collect();
   let file = dir.join(snapfire_fsr_host::locale::MESSAGES_FILE);
   std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-  std::fs::write(file, serde_json::to_string(&whole).unwrap()).unwrap();
+  std::fs::write(file, serde_json::to_string(&serde_json::json!({ "browser": browser, "locales": whole })).unwrap()).unwrap();
 }
 
 fn app_dir() -> PathBuf {
@@ -3795,6 +3800,42 @@ async fn a_keyed_title_and_template_read_the_catalog_of_the_request_locale() {
   let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
   let html = host.render_to_string("/named", RenderMode::Html, SessionCell::default()).await.unwrap();
   assert!(html.contains("<title>Nozzle - Test &lt;app&gt;</title>"), "without catalogs both keys fall back to their literals: {html}");
+}
+
+/// REQUESTS 11.141.
+#[tokio::test]
+async fn a_document_carries_the_messages_the_browser_names_and_the_host_reads_them_all() {
+  const ROUTE: &str = r#"(plan 2)
+(route /
+  (node 0 shell#document (slot content (node 1 routes/index/page.tsx#default (source index)))))
+(source index
+  lowered
+  (module routes/index/page.loader.ts)
+  (body
+    (ret
+      (obj
+        (hi (ext i18n t "hello.world" (obj (name "Norm"))))
+        (n (ext i18n t "server.only"))))))
+"#;
+  let messages: &[(&str, &str)] = &[("hello.world", "Hello {name}"), ("server.only", "Only the server writes this"), ("button.save", "Save")];
+  let dir = app_dir();
+  compiled_catalogs_carrying(&dir, &[("en", messages)], Some(&["button.save"]));
+  write_plan(&dir, ROUTE);
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
+  let html = host.render_to_string("/", RenderMode::Html, SessionCell::default()).await.unwrap();
+  assert!(html.contains("<script type=\"application/json\" data-sf-i18n=\"en\">{\"button.save\":\"Save\"}</script>"), "the document carries the one message the browser's code names: {html}");
+  assert!(html.contains("Hello Norm") && html.contains("Only the server writes this"), "the host reads every message: {html}");
+  let payload = host.render_to_string("/", RenderMode::Payload, SessionCell::default()).await.unwrap();
+  assert!(payload.contains("\nD {\"button.save\":\"Save\"}"), "{payload}");
+
+  let dir = app_dir();
+  compiled_catalogs_carrying(&dir, &[("en", messages)], Some(&[]));
+  write_plan(&dir, ROUTE);
+  let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
+  let html = host.render_to_string("/", RenderMode::Html, SessionCell::default()).await.unwrap();
+  assert!(!html.contains("data-sf-i18n") && html.contains("Hello Norm"), "no browser code names a message, so the document carries none: {html}");
+  let payload = host.render_to_string("/", RenderMode::Payload, SessionCell::default()).await.unwrap();
+  assert!(!payload.contains("\nD "), "{payload}");
 }
 
 #[tokio::test]

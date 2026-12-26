@@ -146,9 +146,12 @@ impl Catalogs {
     out
   }
 
-  /// The text of the file the host loads: each locale's tag to its own messages by dotted key, each in the form a message is sent in. The host lays each locale over the default's.
-  pub(crate) fn file(&self) -> String {
-    let whole: serde_json::Map<String, serde_json::Value> = self.locales.iter().map(|(tag, messages)| (tag.clone(), serde_json::Value::Object(messages.iter().map(|(key, message)| (key.clone(), message.to_wire())).collect()))).collect();
+  /// The text of the file the host loads. `locales` holds each locale's tag with its own messages by dotted key, each in the form a message is sent in, which the host lays over the default's. `browser` lists the keys a document carries, null for every key.
+  pub(crate) fn file(&self, browser: Option<&std::collections::BTreeSet<String>>) -> String {
+    let locales: serde_json::Map<String, serde_json::Value> = self.locales.iter().map(|(tag, messages)| (tag.clone(), serde_json::Value::Object(messages.iter().map(|(key, message)| (key.clone(), message.to_wire())).collect()))).collect();
+    let mut whole = serde_json::Map::new();
+    whole.insert("browser".to_owned(), serde_json::json!(browser));
+    whole.insert("locales".to_owned(), serde_json::Value::Object(locales));
     serde_json::to_string(&whole).expect("a message table serialises") + "\n"
   }
 }
@@ -168,7 +171,7 @@ pub(crate) struct Use {
 /// The directories of an application no script of its own is under.
 const NOT_SOURCES: [&str; 8] = ["generated", "types", "vendor", "dist", ".fsr", "node_modules", "public", DIR];
 
-/// Every call of `t` and `rich` in the scripts under `app`, read from each file's imports of the client and the host modules: the function by its own name or another, or as a member of `i18n`.
+/// Every call of `t` and `rich` in the scripts under `app`, read from each file's imports of the client and the host modules. A call is found by the function's own name, by another name it was imported under and as a member of `i18n`.
 pub(crate) fn uses(app: &Path) -> Vec<Use> {
   let mut files = Vec::new();
   scripts(app, &mut files);
@@ -266,6 +269,28 @@ impl<'a> oxc_ast_visit::Visit<'a> for Calls {
   }
 }
 
+/// The keys a document carries: each key a call in a file the browser loads names. None when the browser may name any key, which is when one of those calls works its key out as the program runs or the browser loads a Vue or a Svelte component, whose calls [`uses`] does not read. A part of a page the build moved into a file of its own, `page.island0.tsx`, counts as the page it came from.
+pub(crate) fn carried(uses: &[Use], browser_files: &[String]) -> Option<std::collections::BTreeSet<String>> {
+  if browser_files.iter().any(|file| file.ends_with(".vue") || file.ends_with(".svelte")) {
+    return None;
+  }
+  let loaded: std::collections::BTreeSet<String> = browser_files.iter().map(|file| origin(file)).collect();
+  let mut keys = std::collections::BTreeSet::new();
+  for used in uses.iter().filter(|used| loaded.contains(&used.file)) {
+    keys.insert(used.key.clone()?);
+  }
+  Some(keys)
+}
+
+/// `file` without the `.island<n>` the build names a part of it with: `routes/page.tsx` for `routes/page.island0.tsx`.
+fn origin(file: &str) -> String {
+  let Some((stem, extension)) = file.rsplit_once('.') else { return file.to_owned() };
+  match stem.rsplit_once(".island") {
+    Some((page, number)) if !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()) => format!("{page}.{extension}"),
+    _ => file.to_owned(),
+  }
+}
+
 /// How many single-character edits turn `a` into `b`.
 fn distance(a: &str, b: &str) -> usize {
   let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
@@ -283,7 +308,7 @@ fn distance(a: &str, b: &str) -> usize {
 }
 
 impl Catalogs {
-  /// What `uses` get wrong against `default`'s catalog, one line each with the file and the line: a key written out that the catalog lacks, with the nearest key it has, and `t` reading a message that holds a tag.
+  /// What `uses` get wrong against `default`'s catalog, one line each with the file and the line. One is a key written out that the catalog lacks, named with the nearest key it has. The other is `t` reading a message that holds a tag.
   pub(crate) fn misused(&self, default: &str, uses: &[Use]) -> Vec<String> {
     let Some(messages) = self.tag_of(default).and_then(|tag| self.locales.get(tag)) else { return Vec::new() };
     let mut out = Vec::new();
@@ -372,8 +397,8 @@ fn has_components(app: &Path) -> bool {
   any(app)
 }
 
-/// What a build does with the catalogs under `app`: the text of the file the host loads and of [`TYPES_FILE`], none when the application has no catalog, with what the build reports. `default` is the locale every other falls back to. `kept` are the keys the configuration reads, which no script names.
-pub(crate) fn compiled(app: &Path, default: &str, kept: &[String]) -> Result<(Option<(String, String)>, Vec<String>), crate::BuildError> {
+/// What a build does with the catalogs under `app`: the text of the file the host loads and of [`TYPES_FILE`], none when the application has no catalog, with what the build reports. `default` is the locale every other falls back to. `kept` are the keys the configuration reads, which no script names. `browser_files` are the files the browser loads, whose calls decide what a document carries.
+pub(crate) fn compiled(app: &Path, default: &str, kept: &[String], browser_files: &[String]) -> Result<(Option<(String, String)>, Vec<String>), crate::BuildError> {
   let refuse = |lines: Vec<String>| crate::BuildError::Catalogs(lines.join("\n"));
   let dir = app.join(DIR);
   let mut first_form: Vec<PathBuf> = std::fs::read_dir(&dir).map(|entries| entries.filter_map(|entry| entry.ok().map(|entry| entry.path())).filter(|path| path.extension().is_some_and(|ext| ext == "toml")).collect()).unwrap_or_default();
@@ -402,7 +427,8 @@ pub(crate) fn compiled(app: &Path, default: &str, kept: &[String]) -> Result<(Op
       lines.push(format!("{DIR}/{}.{EXTENSION} holds {}, which no code names", catalogs.tag_of(default).unwrap_or(default), listed(&unused.iter().map(String::as_str).collect::<Vec<_>>())));
     }
   }
-  Ok((Some((catalogs.file(), catalogs.types(default))), lines))
+  let browser = carried(&uses, browser_files);
+  Ok((Some((catalogs.file(browser.as_ref()), catalogs.types(default))), lines))
 }
 
 /// Each plural a message holds at any depth: whether it is ordinal and the categories its cases name.
@@ -498,6 +524,17 @@ mod tests {
   }
 
   #[test]
+  fn a_document_carries_the_keys_the_files_the_browser_loads_name() {
+    let used = |file: &str, key: Option<&str>| Use { file: file.to_owned(), line: 1, call: "t", key: key.map(str::to_owned) };
+    let uses = vec![used("routes/page.tsx", Some("page.save")), used("src/Cart.tsx", Some("cart.count")), used("routes/page.loader.ts", Some("server.only")), used("src/Pick.tsx", None)];
+    let browser = |files: &[&str]| carried(&uses, &files.iter().map(|file| (*file).to_owned()).collect::<Vec<_>>());
+    assert_eq!(browser(&["routes/page.island0.tsx", "src/Cart.tsx", "generated/islands.ts"]), Some(std::collections::BTreeSet::from(["cart.count".to_owned(), "page.save".to_owned()])));
+    assert_eq!(browser(&["generated/islands.ts"]), Some(std::collections::BTreeSet::new()), "no browser code names a message");
+    assert_eq!(browser(&["src/Pick.tsx"]), None, "a key worked out as the program runs may be any");
+    assert_eq!(browser(&["src/Cart.tsx", "src/Card.svelte"]), None, "a Svelte component's calls are not read");
+  }
+
+  #[test]
   fn another_locale_is_held_against_the_default() {
     let mut catalogs = Catalogs::default();
     catalogs.locales.insert("en".to_owned(), one("title: Title\ncount: \"{count, plural, one {# item} other {# items}}\"\nhello: \"Hello {name}\"\n").unwrap());
@@ -512,9 +549,12 @@ mod tests {
     assert!(found.iter().any(|line| line.starts_with("uk-UA: `hello` reads `user`")), "{found:#?}");
     assert!(found.iter().any(|line| line.starts_with("uk-UA: `count` has no case for `few`, `many`")), "{found:#?}");
     assert!(!found.iter().any(|line| line.starts_with("en:")), "{found:#?}");
-    let file: serde_json::Value = serde_json::from_str(&catalogs.file()).unwrap();
-    assert_eq!(file["uk-UA"]["extra"], serde_json::json!("Зайве"));
-    assert_eq!(file["uk-UA"]["title"], serde_json::Value::Null, "the file holds each locale's own messages and the host lays them over the default's");
-    assert_eq!(file["en"]["hello"], serde_json::json!(["Hello ", ["a", "name"]]));
+    let file: serde_json::Value = serde_json::from_str(&catalogs.file(None)).unwrap();
+    assert_eq!(file["locales"]["uk-UA"]["extra"], serde_json::json!("Зайве"));
+    assert_eq!(file["locales"]["uk-UA"]["title"], serde_json::Value::Null, "the file holds each locale's own messages and the host lays them over the default's");
+    assert_eq!(file["locales"]["en"]["hello"], serde_json::json!(["Hello ", ["a", "name"]]));
+    assert_eq!(file["browser"], serde_json::Value::Null);
+    let keys = std::collections::BTreeSet::from(["hello".to_owned()]);
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&catalogs.file(Some(&keys))).unwrap()["browser"], serde_json::json!(["hello"]));
   }
 }

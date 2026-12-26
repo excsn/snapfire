@@ -634,7 +634,8 @@ Message catalogs, one table per locale, each merged over the default locale's. `
 * `pub fn default_tag(&self) -> &str`
 * `pub fn rows(&self) -> Vec<(String, usize)>`: every locale and how many keys its own table held, sorted by tag.
 * `pub fn table(&self, tag: &str) -> Option<&Arc<Table>>`: the merged table for `tag`. The default's when `tag` has none.
-* `pub fn json(&self, tag: &str) -> Option<Arc<str>>`: `table` as JSON, each message in the form `Message::to_wire` writes.
+* `pub fn carrying(self, keys: &BTreeSet<String>) -> Catalogs`: these catalogs with what a document carries cut to `keys`. `lookup` and `table` still answer every message.
+* `pub fn json(&self, tag: &str) -> Option<Arc<str>>`: what a document in `tag` carries as JSON, each message in the form `Message::to_wire` writes: `table`, cut to the keys `carrying` was given. `None` when that is nothing.
 * `pub fn lookup(&self, tag: &str, key: &str) -> Option<&Message>`
 * `pub fn text(&self, tag: &str, key: &str) -> Option<String>`: the message as text with each plain argument left as `{name}`. `None` for a message that formats a value, chooses a case or holds a tag.
 

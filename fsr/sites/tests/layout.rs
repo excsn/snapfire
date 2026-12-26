@@ -101,7 +101,7 @@ fn the_compiled_message_catalogs_ship() {
   let at = project("locales", "[locales]\nsupported = [\"en\", \"fr\"]\ndefault = \"en\"\n");
   write(&at.join("app/locales/en.yaml"), "greeting: hello\n");
   write(&at.join("app/locales/fr.yaml"), "greeting: bonjour\n");
-  write(&at.join("app/generated/messages.json"), "{\"en\":{\"greeting\":\"hello\"},\"fr\":{\"greeting\":\"bonjour\"}}\n");
+  write(&at.join("app/generated/messages.json"), "{\"browser\":null,\"locales\":{\"en\":{\"greeting\":\"hello\"},\"fr\":{\"greeting\":\"bonjour\"}}}\n");
   let (_, laid) = laid(&at);
   let rows: Vec<String> = laid.rows().unwrap().into_iter().map(|r| r.path).collect();
   assert!(rows.contains(&"app/generated/messages.json".to_owned()), "{rows:?}");
@@ -186,7 +186,7 @@ fn a_tree_lays_out_as_itself() {
   );
   write(&at.join("../../shared/dist/main.js"), "export {}\n");
   write(&at.join("app/clients/billing.openapi.json"), "{}");
-  write(&at.join("app/generated/messages.json"), "{\"en\":{\"a\":\"b\"}}\n");
+  write(&at.join("app/generated/messages.json"), "{\"browser\":null,\"locales\":{\"en\":{\"a\":\"b\"}}}\n");
 
   let tree = dir("idempotent-tree");
   let (_, project) = laid(&at);

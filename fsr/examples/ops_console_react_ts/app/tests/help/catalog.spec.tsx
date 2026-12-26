@@ -12,7 +12,8 @@ test("t reads the catalog of the document's locale, with plural forms and placeh
   await load("/fr-FR/help", { ctx: c });
   expect(screen.getByText("Comment ça marche")).toBeTruthy();
   expect(catalog("fr-FR"), "the document embedded the French table").toBeTruthy();
-  expect(catalog("fr-FR")?.["help.title"]).toEqual("Comment ça marche");
+  expect(catalog("fr-FR")?.["header.help"], "the table holds what the header island names").toEqual("Aide");
+  expect(catalog("fr-FR")?.["help.title"], "a message only the server writes is not carried").toBeUndefined();
   expect(t("help.title")).toEqual("Comment ça marche");
   expect(t("agents.watching", { count: 1 })).toEqual("1 agent suivi");
   expect(t("agents.watching", { count: 3 })).toEqual("3 agents suivis");

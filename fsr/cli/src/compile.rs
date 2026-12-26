@@ -1086,7 +1086,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       }
       report.locales = unlisted.into_iter().map(|tag| (tag, cut.locales.clone(), cut.default.clone())).collect();
       let kept: Vec<String> = snapfire_fsr_host::config::Config::read(serve::project_root(app)).ok().map(|config| [Some(&config.document.title), config.document.title_template.as_ref()].into_iter().flatten().filter_map(|text| match text { snapfire_fsr_host::config::Text::Keyed { key, .. } => Some(key.clone()), _ => None }).collect()).unwrap_or_default();
-      let (compiled, lines) = crate::catalogs::compiled(app, &cut.default, &kept)?;
+      let (compiled, lines) = crate::catalogs::compiled(app, &cut.default, &kept, &browser_files)?;
       report.messages = lines;
       messages_file = compiled;
       vec![(crate::intl::DATA_FILE.to_owned(), crate::intl::data(&cut, std::fs::read(app.join(crate::intl::DATA_FILE)).ok())?)]

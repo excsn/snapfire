@@ -1005,7 +1005,7 @@ agents:
   watching: "{count, plural, one {# agent suivi} other {# agents suivis}}"
 ```
 
-`fsr build` reads the catalogs, stops on a message that does not parse and writes them compiled to `generated/messages.json`. The host reads that file at boot and on reload, so a catalog that changed takes a build before the host shows it. A host that finds catalogs under `locales/` and no compiled file refuses to start and says to build. It holds each locale's table merged over the default's and hands them to `t` in every body and component. The document embeds the request locale's table for the browser's `t` and a payload carries it as a `D` row until the navigator says it holds it. The report says what was read:
+`fsr build` reads the catalogs, stops on a message that does not parse and writes them compiled to `generated/messages.json`. The host reads that file at boot and on reload, so a catalog that changed takes a build before the host shows it. A host that finds catalogs under `locales/` and no compiled file refuses to start and says to build. It holds each locale's table merged over the default's and hands them to `t` in every body and component. The document embeds the request locale's table for the browser's `t`, cut to the messages the build found the browser's code to name. A payload carries it as a `D` row until the navigator says it holds it. With no such message neither carries a table. The report says what was read:
 
 ```
 catalogs  en-US 5 keys, fr-FR 5 keys

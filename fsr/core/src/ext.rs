@@ -660,6 +660,19 @@ impl Catalogs {
     Self { default, merged, json, own }
   }
 
+  /// These catalogs with what a document carries cut to `keys`, the messages the application's browser code names. The host's own `t` reads every message still. With no key a document carries no table.
+  pub fn carrying(mut self, keys: &std::collections::BTreeSet<String>) -> Self {
+    self.json = self
+      .merged
+      .iter()
+      .filter_map(|(tag, table)| {
+        let wire: serde_json::Map<String, serde_json::Value> = table.iter().filter(|(key, _)| keys.contains(*key)).map(|(key, message)| (key.clone(), message.to_wire())).collect();
+        (!wire.is_empty()).then(|| (tag.clone(), Arc::from(serde_json::to_string(&wire).expect("a message table serialises").as_str())))
+      })
+      .collect();
+    self
+  }
+
   pub fn is_empty(&self) -> bool {
     self.merged.is_empty()
   }
@@ -678,7 +691,7 @@ impl Catalogs {
     self.merged.get(&tag_key(tag)).or_else(|| self.merged.get(&tag_key(&self.default)))
   }
 
-  /// `table` as JSON.
+  /// What a document in `tag` carries, as JSON: `table`, cut to the keys [`Catalogs::carrying`] was given. None when that is nothing.
   pub fn json(&self, tag: &str) -> Option<Arc<str>> {
     self.json.get(&tag_key(tag)).or_else(|| self.json.get(&tag_key(&self.default))).cloned()
   }

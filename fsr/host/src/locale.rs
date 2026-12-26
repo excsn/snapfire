@@ -484,7 +484,7 @@ mod tests {
   }
 }
 
-/// Where a build writes the catalogs it read and the host reads them, relative to the application: each locale's tag to its own messages by dotted key, each in the form [`snapfire_fsr_core::message::Message::to_wire`] writes.
+/// Where a build writes the catalogs it read and the host reads them, relative to the application. `locales` holds each locale's tag with its own messages by dotted key, each in the form [`snapfire_fsr_core::message::Message::to_wire`] writes. `browser` lists the keys the application's browser code names, which are all a document carries. It is null when that code may name any key.
 pub const MESSAGES_FILE: &str = "generated/messages.json";
 
 /// The directory of the application that holds its catalogs as they are written, one `<tag>.yaml` per locale. The build reads them.
@@ -508,9 +508,15 @@ pub fn load_catalogs(app: &std::path::Path, default: &str) -> Result<snapfire_fs
     Err(e) => return Err(format!("{}: {e}", file.display())),
   };
   let stale = |what: String| format!("{}: {what}; `fsr build` writes it again", file.display());
-  let whole: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&text).map_err(|e| stale(e.to_string()))?;
+  let mut whole: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&text).map_err(|e| stale(e.to_string()))?;
+  let browser = match whole.remove("browser") {
+    None | Some(serde_json::Value::Null) => None,
+    Some(serde_json::Value::Array(keys)) => Some(keys.iter().map(|key| key.as_str().map(str::to_owned).ok_or_else(|| stale("`browser` holds a key that is not a string".to_owned()))).collect::<Result<std::collections::BTreeSet<String>, String>>()?),
+    Some(_) => return Err(stale("`browser` is not a list of keys".to_owned())),
+  };
+  let Some(serde_json::Value::Object(locales)) = whole.remove("locales") else { return Err(stale("it holds no `locales`".to_owned())) };
   let mut tables = std::collections::BTreeMap::new();
-  for (tag, messages) in whole {
+  for (tag, messages) in locales {
     if let Some(other) = tables.keys().find(|other: &&String| normalise(other) == normalise(&tag)) {
       return Err(stale(format!("`{other}` and `{tag}` are one locale")));
     }
@@ -522,5 +528,9 @@ pub fn load_catalogs(app: &std::path::Path, default: &str) -> Result<snapfire_fs
     }
     tables.insert(tag, table);
   }
-  Ok(Catalogs::from_tables(default, tables))
+  let catalogs = Catalogs::from_tables(default, tables);
+  Ok(match browser {
+    Some(keys) => catalogs.carrying(&keys),
+    None => catalogs,
+  })
 }

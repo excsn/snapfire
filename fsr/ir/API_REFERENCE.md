@@ -1045,7 +1045,8 @@ Message tables by locale. Re-exported from `snapfire_fsr_core::ext` with `Table`
 * `default_tag(&self) -> &str`
 * `rows(&self) -> Vec<(String, usize)>`: each locale with how many keys its own table held.
 * `table(&self, tag: &str) -> Option<&Arc<Table>>`: the merged table for `tag`. The default locale's when `tag` has none.
-* `json(&self, tag: &str) -> Option<Arc<str>>`: `table` as JSON, each message in parts.
+* `carrying(self, keys: &BTreeSet<String>) -> Catalogs`: what a document carries cut to `keys`.
+* `json(&self, tag: &str) -> Option<Arc<str>>`: what a document in `tag` carries as JSON, each message in parts. `None` when that is nothing.
 * `lookup(&self, tag: &str, key: &str) -> Option<&Message>`
 * `text(&self, tag: &str, key: &str) -> Option<String>`: the message as text with each plain argument left as `{name}`.
 

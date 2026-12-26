@@ -1290,7 +1290,7 @@ A site's artifact as a host mounts it.
   * A site's build writes no locale data. A site run alone formats from the `generated/locale.data` beside the `shell.json` its `[site] shell` names, as the shell cut it, the data it formats from when mounted.
   * A file that is not locale data, one another ICU4X release wrote and one cut for other locales, another default, another `unlisted` or without the word dictionaries the plan calls for are each refused.
   * No file is refused unless the host is built with `intl_compiled`.
-* `pub const locale::MESSAGES_FILE: &str = "generated/messages.json"`: where a build writes the catalogs it read, relative to the application. Each locale's tag names its own messages by dotted key, each in the form `Message::to_wire` writes.
+* `pub const locale::MESSAGES_FILE: &str = "generated/messages.json"`: where a build writes the catalogs it read, relative to the application. `locales` holds each locale's tag with its own messages by dotted key, each in the form `Message::to_wire` writes. `browser` lists the keys a document carries and is null for every key.
 * `pub const locale::CATALOGS_DIR: &str = "locales"`: the directory that holds the catalogs as written, one `<tag>.yaml` per locale. The build reads it.
 * `pub fn locale::load_catalogs(app: &Path, default: &str) -> Result<Catalogs, String>`: the catalogs in `MESSAGES_FILE`.
   * No file and no catalog under `CATALOGS_DIR` is no messages.
