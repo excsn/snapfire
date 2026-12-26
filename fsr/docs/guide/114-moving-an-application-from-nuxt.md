@@ -124,7 +124,61 @@ defineProps(["quote"]);
 
 The page takes what the fetch answered as a prop. A script with `lang="ts"` declares it with its type, `defineProps<{ quote: any }>()`. Any other script declares it by name.
 
-The fetch stays where it is, with a note, when its address is worked out as the page runs, when the page reads `pending`, `error` or `refresh` beside `data`, when the script reads the name again, when the page declares props of its own and when the fetch is in a component that is no page.
+A page may read `pending`, `status` and `error` beside `data`. The fetch has answered by the time the page renders, so the script declares what an answered fetch holds: `const pending = false;`, `const status = "success";` and `const error = null;`.
+
+`useLazyFetch` does not hold the page back in Nuxt and does not here. When the template shows one element while the fetch is pending and the next once it has answered, the loader does not wait for the fetch and the two elements become the slots of `<Await>`:
+
+```vue
+<!-- before -->
+<script setup>
+const { data: posts, pending } = useLazyFetch('https://api.example.com/posts')
+</script>
+
+<template>
+  <p v-if="pending">Loading</p>
+  <ul v-else>
+    <li v-for="post in posts" :key="post.id">{{ post.title }}</li>
+  </ul>
+</template>
+```
+
+```ts
+// after, app/routes/posts/page.loader.ts
+async function read(address: string) {
+  const response = await fetch(address);
+  return await response.json();
+}
+
+export async function load() {
+  const posts = read("https://api.example.com/posts");
+  return { posts };
+}
+```
+
+```vue
+<!-- after, app/routes/posts/page.vue -->
+<script setup>
+import { Await } from "@snapfire/fsr/client/vue";
+defineProps(["posts"]);
+</script>
+
+<template>
+  <Await :resolve="posts">
+    <template #default="{ value: posts }">
+      <ul>
+        <li v-for="post in posts" :key="post.id">{{ post.title }}</li>
+      </ul>
+    </template>
+    <template #fallback>
+      <p>Loading</p>
+    </template>
+  </Await>
+</template>
+```
+
+The page ships with "Loading" and the list arrives when the fetch answers. A lazy fetch whose template has no such pair is moved as any other fetch and waited for.
+
+The fetch stays where it is, with a note, when its address is worked out as the page runs, when the page reads `refresh` or `execute` beside `data`, when the script reads one of the names again, when the page declares props of its own and when the fetch is in a component that is no page.
 
 A cookie a page only shows moves the same way. `const theme = useCookie('theme')` read by the template alone becomes a line of the loader and a prop of the page:
 

@@ -327,6 +327,8 @@ fn route_dir(path: &str) -> Option<&str> {
 enum Moved {
   /// A `useFetch` of this address.
   Fetch(String),
+  /// A `useLazyFetch` of this address, which the loader does not wait for.
+  Late(String),
   /// A `useCookie` of this name.
   Cookie(String),
 }
@@ -351,6 +353,10 @@ impl Pass for Fetches {
         continue;
       }
       let mut moved: Vec<(String, Moved)> = Vec::new();
+      // Each pending and answered pair of the template with the `<Await>` that takes its place.
+      let mut awaits: Vec<(String, String)> = Vec::new();
+      // What a fetch that has answered holds beside its data, declared for the template to read.
+      let mut settled: Vec<String> = Vec::new();
       let mut edits = Edits::default();
       for item in parsed.body() {
         let Statement::VariableDeclaration(var) = item else { continue };
@@ -364,14 +370,23 @@ impl Pass for Fetches {
         let Expression::Identifier(callee) = &call.callee else { continue };
         let [address] = call.arguments.as_slice() else { continue };
         let Expression::StringLiteral(address) = argument(address) else { continue };
+        // What the fetch hands over beside its data, each by the key it has and the name the page calls it.
+        let mut beside: Vec<(&str, String)> = Vec::new();
         let name = match (callee.name.as_str(), &declarator.id) {
-          ("useFetch", BindingPattern::ObjectPattern(pattern)) => {
-            let [property] = pattern.properties.as_slice() else { continue };
-            let (Some(key), BindingPattern::BindingIdentifier(name)) = (key_name(&property.key), &property.value) else { continue };
-            if key != "data" || pattern.rest.is_some() {
-              continue;
+          ("useFetch" | "useLazyFetch", BindingPattern::ObjectPattern(pattern)) => {
+            let mut data = None;
+            let mut read = pattern.rest.is_none();
+            for property in &pattern.properties {
+              match (key_name(&property.key), &property.value) {
+                (Some("data"), BindingPattern::BindingIdentifier(name)) => data = Some(name),
+                (Some(key @ ("pending" | "status" | "error")), BindingPattern::BindingIdentifier(name)) => beside.push((key, name.name.to_string())),
+                _ => read = false,
+              }
             }
-            name
+            match (data, read) {
+              (Some(name), true) => name,
+              _ => continue,
+            }
           }
           ("useCookie", BindingPattern::BindingIdentifier(name)) => name,
           _ => continue,
@@ -381,6 +396,11 @@ impl Pass for Fetches {
         let own = parsed.range(var.span);
         let mut reads = Reads { name: &name, own: var.span, found: false };
         reads.visit_program(&parsed.program);
+        for (_, held) in &beside {
+          let mut other = Reads { name: held, own: var.span, found: false };
+          other.visit_program(&parsed.program);
+          reads.found |= other.found;
+        }
         if reads.found {
           continue;
         }
@@ -392,7 +412,25 @@ impl Pass for Fetches {
           if address.starts_with('/') {
             report.note(&path, 0, format!("its loader fetches `{address}` from this application over HTTP, since the page did; call what that route calls from the loader"));
           }
-          moved.push((name, Moved::Fetch(address)));
+          // A lazy fetch whose template shows one element while it is pending and the next once it has answered is a field the loader does not wait for. Any other fetch has answered by the time the page renders.
+          let pair = (callee.name == "useLazyFetch").then(|| beside.iter().find(|(key, _)| *key == "pending").and_then(|(_, pending)| pending_pair(&text, pending))).flatten();
+          match pair {
+            Some((whole, shown, waiting)) => {
+              let indent: String = text[..whole.start].chars().rev().take_while(|c| matches!(c, ' ' | '\t')).collect();
+              awaits.push((text[whole].to_owned(), format!("<Await :resolve=\"{name}\">\n{indent}  <template #default=\"{{ value: {name} }}\">\n{indent}    {shown}\n{indent}  </template>\n{indent}  <template #fallback>\n{indent}    {waiting}\n{indent}  </template>\n{indent}</Await>")));
+              moved.push((name, Moved::Late(address)));
+            }
+            None => {
+              for (key, held) in &beside {
+                settled.push(format!("const {held} = {};", match *key {
+                  "pending" => "false",
+                  "status" => "\"success\"",
+                  _ => "null",
+                }));
+              }
+              moved.push((name, Moved::Fetch(address)));
+            }
+          }
         }
         edits.replace(line_range(script, own), "");
       }
@@ -405,10 +443,13 @@ impl Pass for Fetches {
         continue;
       }
       let takes = if moved.iter().any(|(_, moved)| matches!(moved, Moved::Cookie(_))) { "{ cookies }" } else { "" };
-      let mut loader = format!("export async function load({takes}) {{\n");
+      // A fetch the loader does not wait for is an `async` function it calls without `await`, which is what the build reads as a field that arrives late.
+      let reader = if moved.iter().any(|(_, moved)| matches!(moved, Moved::Late(_))) { "async function read(address: string) {\n  const response = await fetch(address);\n  return await response.json();\n}\n\n" } else { "" };
+      let mut loader = format!("{reader}export async function load({takes}) {{\n");
       for (at, (name, moved)) in moved.iter().enumerate() {
         match moved {
           Moved::Fetch(address) => loader.push_str(&format!("  const response{at} = await fetch({address:?});\n  const {name} = await response{at}.json();\n")),
+          Moved::Late(address) => loader.push_str(&format!("  const {name} = read({address:?});\n")),
           Moved::Cookie(cookie) => loader.push_str(&format!("  const {name} = cookies.get({cookie:?})?.value ?? null;\n")),
         }
       }
@@ -416,17 +457,89 @@ impl Pass for Fetches {
       // A script that names no language is JavaScript, which has no type to declare the props by.
       let typed = text[..block.start].rfind("<script").is_some_and(|open| text[open..block.start].contains("lang=\"ts\"") || text[open..block.start].contains("lang='ts'"));
       let props = match typed {
-        true => format!("defineProps<{{ {} }}>();\n", moved.iter().map(|(name, _)| format!("{name}: any")).collect::<Vec<_>>().join("; ")),
+        true => format!("defineProps<{{ {} }}>();\n", moved.iter().map(|(name, moved)| format!("{name}: {}", if matches!(moved, Moved::Late(_)) { "Promise<any>" } else { "any" })).collect::<Vec<_>>().join("; ")),
         false => format!("defineProps([{}]);\n", moved.iter().map(|(name, _)| format!("{name:?}")).collect::<Vec<_>>().join(", ")),
       };
       let kept = edits.apply(script);
-      let kept = kept.trim_matches('\n');
-      let script = if kept.is_empty() { format!("\n{props}") } else { format!("\n{kept}\n{props}") };
-      let rewritten = format!("{}{script}{}", &text[..block.start], &text[block.end..]);
+      let mut lines: Vec<String> = Vec::new();
+      if !awaits.is_empty() {
+        lines.push(format!("import {{ Await }} from \"{VUE_ADAPTER}\";"));
+      }
+      lines.extend(Some(kept.trim_matches('\n').to_owned()).filter(|kept| !kept.is_empty()));
+      lines.extend(settled);
+      let script = match lines.is_empty() {
+        true => format!("\n{props}"),
+        false => format!("\n{}\n{props}", lines.join("\n")),
+      };
+      let mut rewritten = format!("{}{script}{}", &text[..block.start], &text[block.end..]);
+      for (pair, with) in &awaits {
+        rewritten = rewritten.replacen(pair.as_str(), with, 1);
+      }
       tree.insert(path, rewritten);
       tree.insert(loader_path, loader);
     }
   }
+}
+
+/// The element that opens at `open`, a `<` in `text`, through its closing tag. Elements of the same name inside it are passed over.
+fn element_at(text: &str, open: usize) -> Option<Range<usize>> {
+  let tag_end = |from: usize| {
+    let mut quote: Option<char> = None;
+    text[from..].char_indices().find_map(|(at, c)| match (quote, c) {
+      (Some(q), c) if c == q => {
+        quote = None;
+        None
+      }
+      (Some(_), _) => None,
+      (None, '"' | '\'') => {
+        quote = Some(c);
+        None
+      }
+      (None, '>') => Some(from + at + 1),
+      _ => None,
+    })
+  };
+  let name: String = text[open + 1..].chars().take_while(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.')).collect();
+  let head = tag_end(open)?;
+  if name.is_empty() || text[open..head].ends_with("/>") {
+    return (!name.is_empty()).then_some(open..head);
+  }
+  let (opening, closing) = (format!("<{name}"), format!("</{name}>"));
+  let (mut depth, mut at) = (1usize, head);
+  loop {
+    let close = text[at..].find(&closing).map(|found| at + found)?;
+    let nested = text[at..close].find(&opening).map(|found| at + found).filter(|found| !text[found + opening.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '-'));
+    match nested {
+      Some(found) => {
+        let end = tag_end(found)?;
+        depth += usize::from(!text[found..end].ends_with("/>"));
+        at = end;
+      }
+      None => {
+        depth -= 1;
+        if depth == 0 {
+          return Some(open..close + closing.len());
+        }
+        at = close + closing.len();
+      }
+    }
+  }
+}
+
+/// The two elements a template shows for a lazy fetch, one under `v-if` on `pending` and the next under `v-else`: the range of both, then the one shown once the fetch has answered and the one shown while it is pending, each without its condition.
+fn pending_pair(text: &str, pending: &str) -> Option<(Range<usize>, String, String)> {
+  let template = template_range(text)?;
+  let (condition, waits_first) = [(format!(" v-if=\"{pending}\""), true), (format!(" v-if=\"!{pending}\""), false)].into_iter().find(|(condition, _)| text[template.clone()].contains(condition.as_str()))?;
+  let at = template.start + text[template.clone()].find(&condition)?;
+  let first = element_at(text, text[..at].rfind('<')?)?;
+  let gap = text[first.end..].len() - text[first.end..].trim_start().len();
+  let second = element_at(text, first.end + gap).filter(|_| text[first.end + gap..].starts_with('<'))?;
+  let head = &text[second.start..second.start + text[second.clone()].find('>')?];
+  let otherwise = head.find(" v-else").filter(|found| !head[found + " v-else".len()..].starts_with("-if"))?;
+  let (first_text, mut second_text) = (text[first.clone()].replacen(&condition, "", 1), text[second.clone()].to_owned());
+  second_text.replace_range(otherwise..otherwise + " v-else".len(), "");
+  let (shown, waiting) = if waits_first { (second_text, first_text) } else { (first_text, second_text) };
+  Some((first.start..second.end, shown, waiting))
 }
 
 /// Whether a script reads `name` anywhere but in the declaration at `own`.
@@ -738,6 +851,28 @@ mod tests {
     let (tree, _) = migrated(&[("pages/plain.vue", plain.as_str()), ("pages/typed.vue", typed.as_str())]);
     assert!(tree.text("app/routes/plain/page.vue").unwrap().starts_with("<script setup>\ndefineProps([\"quote\"]);\n</script>"));
     assert!(tree.text("app/routes/typed/page.vue").unwrap().starts_with("<script setup lang=\"ts\">\ndefineProps<{ quote: any }>();\n</script>"));
+  }
+
+  /// REQUESTS 11.144.
+  #[test]
+  fn a_lazy_fetch_moves_into_the_loader_unawaited_and_its_pending_branch_is_the_fallback() {
+    let page = "<script setup>\nconst { data: posts, pending } = useLazyFetch('https://api.example.com/posts')\n</script>\n\n<template>\n  <div>\n    <p v-if=\"pending\">Loading</p>\n    <ul v-else>\n      <li v-for=\"post in posts\" :key=\"post.id\">{{ post.title }}</li>\n    </ul>\n  </div>\n</template>\n";
+    let (tree, report) = migrated(&[("pages/posts.vue", page)]);
+    assert_eq!(tree.text("app/routes/posts/page.loader.ts").unwrap(), "async function read(address: string) {\n  const response = await fetch(address);\n  return await response.json();\n}\n\nexport async function load() {\n  const posts = read(\"https://api.example.com/posts\");\n  return { posts };\n}\n");
+    assert_eq!(
+      tree.text("app/routes/posts/page.vue").unwrap(),
+      "<script setup>\nimport { Await } from \"@snapfire/fsr/client/vue\";\ndefineProps([\"posts\"]);\n</script>\n\n<template>\n  <div>\n    <Await :resolve=\"posts\">\n      <template #default=\"{ value: posts }\">\n        <ul>\n      <li v-for=\"post in posts\" :key=\"post.id\">{{ post.title }}</li>\n    </ul>\n      </template>\n      <template #fallback>\n        <p>Loading</p>\n      </template>\n    </Await>\n  </div>\n</template>\n"
+    );
+    assert!(report.notes.is_empty(), "{:?}", report.notes);
+  }
+
+  /// REQUESTS 11.144.
+  #[test]
+  fn what_a_fetch_hands_over_beside_its_data_is_what_a_fetch_that_has_answered_holds() {
+    let page = "<script setup>\nconst { data: quote, pending, error } = await useFetch('https://quotes.example.com/1')\n</script>\n\n<template>\n  <p v-if=\"error\">failed</p>\n  <pre :class=\"{ dim: pending }\">{{ quote }}</pre>\n</template>\n";
+    let (tree, _) = migrated(&[("pages/quote.vue", page)]);
+    assert_eq!(tree.text("app/routes/quote/page.vue").unwrap(), "<script setup>\nconst pending = false;\nconst error = null;\ndefineProps([\"quote\"]);\n</script>\n\n<template>\n  <p v-if=\"error\">failed</p>\n  <pre :class=\"{ dim: pending }\">{{ quote }}</pre>\n</template>\n");
+    assert!(tree.text("app/routes/quote/page.loader.ts").unwrap().contains("const quote = await response0.json();"));
   }
 
   #[test]

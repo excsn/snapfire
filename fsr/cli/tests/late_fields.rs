@@ -398,6 +398,50 @@ fn a_promise_a_sveltekit_load_does_not_wait_for_still_streams_after_the_migratio
   std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// REQUESTS 11.144.
+#[test]
+fn a_nuxt_lazy_fetch_still_shows_its_pending_element_first_after_the_migration() {
+  snapfire_fsr_test_internal::use_tree_tools();
+  let (base, release) = backend();
+  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-late-nuxt-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&dir);
+  let page = format!("<script setup>\nconst {{ data: policy, pending }} = useLazyFetch('{base}/policy')\n</script>\n\n<template>\n  <main>\n    <h1>shop</h1>\n    <p v-if=\"pending\" class=\"waiting\">Reading the policy</p>\n    <p v-else class=\"policy\">Returns within {{{{ policy.text }}}}</p>\n  </main>\n</template>\n");
+  for (name, text) in [("package.json", r#"{ "dependencies": { "nuxt": "3", "vue": "3" } }"#), ("nuxt.config.ts", "export default defineNuxtConfig({})\n"), ("pages/index.vue", page.as_str())] {
+    let path = dir.join("nuxt").join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+  }
+  let root = dir.join("fsr");
+  snapfire_fsr_cli::migrate::run(&dir.join("nuxt"), &root, false, None).unwrap();
+  let config = root.join("config/fsr.common.toml");
+  let mut text = std::fs::read_to_string(&config).unwrap();
+  text.push_str(&format!("\n[fetch]\norigins = [\"{base}\"]\n"));
+  std::fs::write(&config, text).unwrap();
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  write(&app, &built).unwrap();
+  let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
+  let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+  runtime.block_on(async {
+    use http_body_util::BodyExt as _;
+    let response = host.handle(http::Request::get("/").body(Bytes::new()).unwrap()).await;
+    assert_eq!(response.status().as_u16(), 200);
+    let mut body = response.into_body();
+    let mut first = String::new();
+    while !first.contains("</h1>") {
+      let frame = tokio::time::timeout(std::time::Duration::from_secs(10), body.frame()).await.expect("the page starts before the policy answers").expect("a first part").unwrap();
+      if let Ok(data) = frame.into_data() {
+        first.push_str(&String::from_utf8_lossy(&data));
+      }
+    }
+    assert!(first.contains("<h1>shop</h1>") && first.contains("Reading the policy") && !first.contains("thirty days"), "the page ships with its pending element: {}", &first[first.find("<body").unwrap_or(0)..]);
+    release.send(()).unwrap();
+    let rest = String::from_utf8_lossy(&body.collect().await.unwrap().to_bytes()).into_owned();
+    assert!(rest.contains("Returns within thirty days"), "{rest}");
+  });
+  std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// DEFECTS 1.428.
 #[test]
 fn a_nuxt_fetch_moved_into_the_loader_builds_in_a_script_that_names_no_language() {
