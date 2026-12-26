@@ -552,6 +552,8 @@ impl<'a> Lowerer<'a> {
     }
     match call.arguments.first().and_then(|a| meanings.of_expr(crate::syntax::arg_expr(a))) {
       Some(meaning::Meaning::Context { id, default, .. }) => Ok(Some(Expr::Coalesce(Box::new(Expr::Context(id)), Box::new(default)))),
+      // A body holds no promise: a prop the loader did not wait for is its value by the time a component reads it.
+      _ if hook == "use" && call.arguments.first().is_some_and(|a| promise_prop(self.parsed.module(), crate::syntax::arg_expr(a))) => Ok(Some(self.expr(crate::syntax::arg_expr(&call.arguments[0]))?)),
       _ => Err(match hook {
         "use" => self.residue(call.span, "`use` of something other than a `createContext` value; a promise is awaited in the browser"),
         _ => self.residue(call.span, "`useContext` of something the build cannot follow to a `createContext`"),
@@ -589,6 +591,99 @@ impl<'a> Lowerer<'a> {
       },
     }
   }
+}
+
+fn is_promise(ty: &js::TSType) -> bool {
+  match ty {
+    js::TSType::TSParenthesizedType(inner) => is_promise(&inner.type_annotation),
+    js::TSType::TSUnionType(union) => union.types.iter().any(is_promise),
+    js::TSType::TSTypeReference(named) => matches!(&named.type_name, js::TSTypeName::IdentifierReference(id) if matches!(id.name.as_str(), "Promise" | "PromiseLike")),
+    _ => false,
+  }
+}
+
+/// Whether the member `key` of the object type `ty` is typed as a promise. `ty` is written in place or names an interface or an alias `module` declares.
+fn member_is_promise(module: &js::Program, ty: &js::TSType, key: &str, depth: usize) -> bool {
+  let among = |members: &[js::TSSignature]| {
+    members.iter().any(|member| match member {
+      js::TSSignature::TSPropertySignature(property) => matches!(&property.key, js::PropertyKey::StaticIdentifier(id) if id.name == key) && property.type_annotation.as_ref().is_some_and(|annotation| is_promise(&annotation.type_annotation)),
+      _ => false,
+    })
+  };
+  match ty {
+    js::TSType::TSTypeLiteral(literal) => among(&literal.members),
+    js::TSType::TSTypeReference(named) if depth < 4 => {
+      let js::TSTypeName::IdentifierReference(id) = &named.type_name else { return false };
+      module.body.iter().any(|item| {
+        let declaration = match item {
+          js::Statement::ExportDeclaration(export) => Some(&export.declaration),
+          other => other.as_declaration(),
+        };
+        match declaration {
+          Some(js::Declaration::TSInterfaceDeclaration(interface)) if interface.id.name == id.name => among(&interface.body.body),
+          Some(js::Declaration::TSTypeAliasDeclaration(alias)) if alias.id.name == id.name => member_is_promise(module, &alias.type_annotation, key, depth + 1),
+          _ => false,
+        }
+      })
+    }
+    _ => false,
+  }
+}
+
+/// Whether `arg` names a prop that the parameter of the function around it types as a promise: `{ policy }: { policy: Promise<Policy> }`.
+fn promise_prop(module: &js::Program, arg: &js::Expression) -> bool {
+  struct Typed<'m, 'a> {
+    module: &'m js::Program<'a>,
+    name: &'m str,
+    at: Span,
+    found: Option<bool>,
+  }
+  impl Typed<'_, '_> {
+    fn params(&mut self, span: Span, params: &js::FormalParameters) {
+      if !(span.start <= self.at.start && self.at.end <= span.end) {
+        return;
+      }
+      for param in &params.items {
+        let Some(annotation) = &param.type_annotation else { continue };
+        match &param.pattern {
+          js::BindingPattern::BindingIdentifier(id) if id.name == self.name => self.found = Some(is_promise(&annotation.type_annotation)),
+          js::BindingPattern::ObjectPattern(object) => {
+            for property in &object.properties {
+              let local = match &property.value {
+                js::BindingPattern::BindingIdentifier(id) => Some(id.name.as_str()),
+                js::BindingPattern::AssignmentPattern(assign) => match &assign.left {
+                  js::BindingPattern::BindingIdentifier(id) => Some(id.name.as_str()),
+                  _ => None,
+                },
+                _ => None,
+              };
+              if let (Some(local), js::PropertyKey::StaticIdentifier(key)) = (local, &property.key) {
+                if local == self.name {
+                  self.found = Some(member_is_promise(self.module, &annotation.type_annotation, key.name.as_str(), 0));
+                }
+              }
+            }
+          }
+          _ => {}
+        }
+      }
+    }
+  }
+  impl<'a> oxc_ast_visit::Visit<'a> for Typed<'_, 'a> {
+    fn visit_function(&mut self, function: &js::Function<'a>, flags: oxc_syntax::scope::ScopeFlags) {
+      self.params(function.span, &function.params);
+      oxc_ast_visit::walk::walk_function(self, function, flags);
+    }
+
+    fn visit_arrow_function_expression(&mut self, arrow: &js::ArrowFunctionExpression<'a>) {
+      self.params(arrow.span, &arrow.params);
+      oxc_ast_visit::walk::walk_arrow_function_expression(self, arrow);
+    }
+  }
+  let js::Expression::Identifier(id) = crate::meaning::bare(arg) else { return false };
+  let mut typed = Typed { module, name: id.name.as_str(), at: id.span, found: None };
+  oxc_ast_visit::Visit::visit_program(&mut typed, module);
+  typed.found == Some(true)
 }
 
 /// The standard constructors and functions `typeof` answers `"function"` for where nothing binds their name.

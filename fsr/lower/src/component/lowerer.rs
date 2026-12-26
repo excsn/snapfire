@@ -22,8 +22,13 @@ impl<'p> Placer<'p> for ComponentLowerer<'_, 'p> {
 }
 
 impl ComponentLowerer<'_, '_> {
+  /// Whether a prop may stand for a segment the plan fills. A layout's may and so may one of a page with a part that arrives late.
+  pub(super) fn hosts_slots(&self) -> bool {
+    self.layout_root || !self.slot_names.is_empty()
+  }
+
   pub(super) fn slot(&self, name: &str) -> Tmpl {
-    if self.layout_root {
+    if self.hosts_slots() {
       let attrs = if name == "content" { Vec::new() } else { vec![Entry::Field("data-sf-name".to_owned(), Expr::lit_str(name))] };
       Tmpl::Element { tag: "sf-s".to_owned(), attrs, children: vec![Tmpl::Slot(name.to_owned())] }
     } else {
@@ -80,7 +85,7 @@ let m = m_expr.as_member_expression().expect("matched as a member");
         if prop == "children" {
           return Some("content".to_owned());
         }
-        (self.layout_root && self.slot_names.iter().any(|n| n == prop)).then(|| prop.to_owned())
+        (self.hosts_slots() && self.slot_names.iter().any(|n| n == prop)).then(|| prop.to_owned())
       }
       _ => None,
     }

@@ -1,0 +1,147 @@
+//! A loader field the loader does not wait for: the part of the page that reads it under `<Suspense>` arrives after the rest.
+
+use std::io::{BufRead, BufReader, Write};
+use std::sync::mpsc;
+
+use bytes::Bytes;
+use snapfire_fsr_cli::new::{create, NewOptions};
+use snapfire_fsr_cli::{build, write, Options};
+use snapfire_fsr_host::config::Config;
+use snapfire_fsr_host::Host;
+
+/// Answers `/name` at once and `/policy` only after `release` is sent to; the address.
+fn backend() -> (String, mpsc::Sender<()>) {
+  let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+  let base = format!("http://{}", listener.local_addr().unwrap());
+  let (release, held) = mpsc::channel::<()>();
+  std::thread::spawn(move || {
+    for stream in listener.incoming() {
+      let Ok(stream) = stream else { return };
+      let mut reader = BufReader::new(stream);
+      let mut first = String::new();
+      let _ = reader.read_line(&mut first);
+      loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+          break;
+        }
+      }
+      let body = if first.contains("/policy") {
+        let _ = held.recv_timeout(std::time::Duration::from_secs(20));
+        r#"{"text":"thirty days"}"#
+      } else if first.contains("/broken") {
+        "no policy here"
+      } else {
+        r#"{"name":"shop"}"#
+      };
+      let mut stream = reader.into_inner();
+      let _ = write!(stream, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+    }
+  });
+  (base, release)
+}
+
+const PAGE: &str = r#"import { Suspense, use } from "react";
+
+interface Policy {
+  text: string;
+}
+
+function PolicyLine({ policy }: { policy: Promise<Policy> }) {
+  const held = use(policy);
+  return <p className="policy">Returns within {held.text}</p>;
+}
+
+export default function Page({ name, policy }: { name: string; policy: Promise<Policy> }) {
+  return (
+    <main>
+      <h1>{name}</h1>
+      <Suspense fallback={<p className="waiting">Reading the policy</p>}>
+        <PolicyLine policy={policy} />
+      </Suspense>
+    </main>
+  );
+}
+"#;
+
+fn loader(base: &str) -> String {
+  format!(
+    r#"async function read(path: string) {{
+  const response = await fetch(`{base}${{path}}`);
+  return await response.json();
+}}
+
+export async function load() {{
+  const shop = await read("/name");
+  const policy = read("/policy");
+  return {{ name: shop.name, policy }};
+}}
+"#
+  )
+}
+
+fn host(name: &str, base: &str) -> (Host, std::path::PathBuf) {
+  host_with(name, base, &loader(base))
+}
+
+fn host_with(name: &str, base: &str, loader: &str) -> (Host, std::path::PathBuf) {
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-late-{name}-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&root);
+  create(&root, NewOptions::default().fetch(false)).unwrap();
+  std::fs::write(root.join("app/routes/page.tsx"), PAGE).unwrap();
+  std::fs::write(root.join("app/routes/page.loader.ts"), loader).unwrap();
+  let config = root.join("config/fsr.common.toml");
+  let mut text = std::fs::read_to_string(&config).unwrap();
+  text.push_str(&format!("\n[fetch]\norigins = [\"{base}\"]\n"));
+  std::fs::write(&config, text).unwrap();
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  write(&app, &built).unwrap();
+  (Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap(), root)
+}
+
+/// REQUESTS 11.140.
+#[test]
+fn a_field_the_loader_does_not_wait_for_arrives_after_the_rest_of_the_page() {
+  let (base, release) = backend();
+  let (host, root) = host("streams", &base);
+  let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+  runtime.block_on(async {
+    use http_body_util::BodyExt as _;
+    let response = host.handle(http::Request::get("/").body(Bytes::new()).unwrap()).await;
+    assert_eq!(response.status().as_u16(), 200);
+    let mut body = response.into_body();
+    let mut first = String::new();
+    while !first.contains("</h1>") {
+      let frame = tokio::time::timeout(std::time::Duration::from_secs(10), body.frame()).await.expect("the page starts before the policy answers").expect("a first part").unwrap();
+      if let Ok(data) = frame.into_data() {
+        first.push_str(&String::from_utf8_lossy(&data));
+      }
+    }
+    assert!(first.contains("<h1>shop</h1>"), "the part that waits for nothing is sent: {first}");
+    assert!(first.contains("Reading the policy"), "with the fallback where the late part goes: {first}");
+    assert!(!first.contains("thirty days"), "{first}");
+    release.send(()).unwrap();
+    let rest = String::from_utf8_lossy(&body.collect().await.unwrap().to_bytes()).into_owned();
+    assert!(rest.contains("Returns within thirty days"), "the late part is streamed in when its field is ready: {rest}");
+  });
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// REQUESTS 11.140.
+#[test]
+fn a_late_field_that_fails_shows_the_error_boundary_in_its_place_and_the_rest_of_the_page_stands() {
+  let (base, _release) = backend();
+  let (host, root) = host_with("fails", &base, &loader(&base).replace("read(\"/policy\")", "read(\"/broken\")"));
+  let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+  runtime.block_on(async {
+    use http_body_util::BodyExt as _;
+    let response = host.handle(http::Request::get("/").body(Bytes::new()).unwrap()).await;
+    assert_eq!(response.status().as_u16(), 200, "the page had answered before the field failed");
+    let whole = String::from_utf8_lossy(&response.into_body().collect().await.unwrap().to_bytes()).into_owned();
+    assert!(whole.contains("<h1>shop</h1>"), "{whole}");
+    assert!(whole.contains("That did not load"), "the route's error boundary takes the late part's place: {whole}");
+    assert!(!whole.contains("Returns within"), "{whole}");
+  });
+  std::fs::remove_dir_all(&root).unwrap();
+}

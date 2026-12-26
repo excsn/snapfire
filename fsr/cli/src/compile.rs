@@ -373,8 +373,15 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       true => lowered!(set.lower_meta(&page_source)),
       false => None,
     };
+    let mut late = Vec::new();
     let source = if loader.is_file() {
       let module = format!("{rel}/{}", route_files::PAGE_LOADER);
+      if !terminal {
+        if let Some(split) = set.split_late(&page, &module) {
+          report.waits.extend(split.waits);
+          late = split.regions;
+        }
+      }
       let body = lowered!(set.lower_loader(&module));
       let meta = match (lowered!(set.lower_meta(&module)), page_meta) {
         (Some(_), Some(_)) => return Err(BuildError::MetaTwice { module, page: page_source }),
@@ -427,6 +434,26 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       }
     }
 
+    let mut arriving = Vec::new();
+    for region in late {
+      let module = format!("{}#default", region.file);
+      let fallback = format!("{}#default", region.fallback_file);
+      let id = format!("{}{LATE_SOURCE}{}", route.id, region.slot);
+      let body = lowered!(set.lower_loader(&region.loader_file));
+      sources.push(SourceEntry::lowered(id.clone(), region.loader_file.clone(), body));
+      report.sources.push((id.clone(), region.loader_file));
+      report.late.push((module.clone(), region.fields.join(", ")));
+      for placed in [&module, &fallback] {
+        if !islands.contains(placed) {
+          islands.push(placed.clone());
+        }
+      }
+      arriving.push(snapfire_fsr_plan::Child {
+        slot: region.slot,
+        node: Node { id: 0, module: module.clone(), source: Some(id), deferred: true, fallback: Some(fallback), error: boundary.module.clone(), error_kinds: boundary.kinds.clone(), cache_key: Some(module), children: Vec::new(), keep: Vec::new() },
+      });
+    }
+
     let content = Node {
       id: 0,
       module: page.clone(),
@@ -436,7 +463,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       error: boundary.module.clone(),
       error_kinds: boundary.kinds.clone(),
       cache_key: Some(page),
-      children: Vec::new(),
+      children: arriving,
       keep: Vec::new(),
     };
     let content = wrap_in_layouts(content, &wrapping, &root_boundary);
@@ -1401,6 +1428,9 @@ fn refuse_reserved_client(file: &str, name: &str) -> Result<(), BuildError> {
   };
   Err(BuildError::ReservedClient { document: format!("clients/{file}"), file: file_name, holds: holds.to_owned() })
 }
+
+/// What joins a route's id and the slot of a part that arrives late into the id of the source that part waits for.
+const LATE_SOURCE: &str = "$";
 
 /// How a JSON Schema file under `schemas/` ends. Its types join the ones the TypeScript files there declare.
 const JSON_SCHEMA_ENDING: &str = ".schema.json";

@@ -377,6 +377,10 @@ pub struct Report {
   pub extracted: Vec<(String, String, Vec<String>)>,
   /// Each page or layout that holds state composition cannot and stays a framework root, with the reason.
   pub kept: Vec<(String, String)>,
+  /// Each part of a page that arrives after the rest: the module it moved into and the loader fields it waits for.
+  pub late: Vec<(String, String)>,
+  /// Each part under `<Suspense>` that reads a field its loader does not wait for and still waits with its page, with the reason.
+  pub waits: Vec<String>,
   /// Each export under `ext/` as `file#name` and whether it is `lowered`, `native render` or `native body`.
   pub extensions: Vec<(String, String)>,
   /// Each derived key with `lowered` and the file deriving it, else with `browser` and `file:line:column: reason`.
@@ -572,6 +576,14 @@ impl Report {
     for (i, (module, why)) in self.kept.iter().enumerate() {
       let label = if i == 0 { "kept" } else { "" };
       writeln!(f, "{label:<9} {module:<34} {why}")?;
+    }
+    for (i, (module, fields)) in self.late.iter().filter(|_| verbose).enumerate() {
+      let label = if i == 0 { "late" } else { "" };
+      writeln!(f, "{label:<9} {module:<34} {fields}")?;
+    }
+    for (i, why) in self.waits.iter().enumerate() {
+      let label = if i == 0 { "waits" } else { "" };
+      writeln!(f, "{label:<9} {why}")?;
     }
     for (i, (module, handlers)) in self.islands.iter().filter(|_| verbose).enumerate() {
       let label = if i == 0 { "islands" } else { "" };

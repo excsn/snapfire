@@ -219,6 +219,58 @@ A `loading.tsx` marks the route deferred: the document ships with the loading mo
 
 A `routes/not-found.tsx` answers a path no route matches. The host renders it like any page, inside the shell with its islands, with status 404 and `params.path` carrying the path asked for; without one the answer is a line of text. It is not a route, so it has no loader and no pattern and a link to it from a page is a full load rather than a client navigation.
 
+## A part of the page that arrives late
+
+A loader may return a field it does not wait for. The part of the page that reads the field sits under `<Suspense>` and the rest of the page is sent without it:
+
+```ts
+// routes/shop/[id]/page.loader.ts
+export async function load({ services, params }) {
+  const shop = await services.shops.get({ id: params.id });
+  const policy = services.policy.get({ shop: params.id });
+  return { shop, policy };
+}
+```
+
+```tsx
+// routes/shop/[id]/page.tsx
+import { Suspense, use } from "react";
+import type { Policy, Shop } from "@generated/client";
+
+function PolicyLine({ policy }: { policy: Promise<Policy> }) {
+  return <p>Returns within {use(policy).days} days</p>;
+}
+
+export default function Page({ shop, policy }: { shop: Shop; policy: Promise<Policy> }) {
+  return (
+    <main>
+      <h1>{shop.name}</h1>
+      <Suspense fallback={<p>Reading the policy</p>}>
+        <PolicyLine policy={policy} />
+      </Suspense>
+    </main>
+  );
+}
+```
+
+The document ships with the heading and the fallback. The policy line streams in when `policy.get` answers and takes the fallback's place, the way a page behind `loading.tsx` fills its slot.
+
+A field is late when the loader returns a call it does not `await`: a service's method, `fetch`, an `async` function or a `then` on one of them. The build moves what is under the `<Suspense>` into a segment of its own, with the part of the loader the field needs. The page's own loader no longer makes the call. `fsr build --verbose` lists each such part under `late`.
+
+`use(policy)` is the value. A body holds no promise, so by the time a component renders, a prop typed `Promise<T>` holds what it resolved to. The type is written in the parameter, `{ policy }: { policy: Promise<Policy> }`. It may also be an interface or a type alias of the same file.
+
+A part still waits with the rest of the page when the build cannot move it. The build names each one under `waits`:
+
+* The field is read outside the `<Suspense>` as well.
+* The part reads a value the component works out in its own body. Pass it what it needs from the loader.
+* The fallback reads a prop or a value of the body. A fallback is shown before its segment has data.
+* The field is worked out from a `let` or a `var`. Hold what it needs in a `const`.
+* The page's parameter is not written as `{ a, b }`.
+
+A part that also reads a field the page waited for loads that field again in its own half of the loader. Where the call behind that field is not cached, pass a late part only what arrives late.
+
+A late field that fails shows the route's error boundary where the part would stand. The rest of the page has been sent by then and its status stays `200`.
+
 ## Layouts
 
 `layout.tsx` in a routes directory renders around every page under it, the page appearing where the layout puts `children`. Its props come from `layout.loader.ts` beside it, independent of the page's loader: the storefront's header takes the cart count from the root layout's loader. Layouts nest by directory.

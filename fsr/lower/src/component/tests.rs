@@ -1419,12 +1419,25 @@ fn the_template_use_of_something_other_than_a_context_is_residue() {
 
 #[test]
 fn use_of_something_other_than_a_context_stays_residue() {
-  let files = [("routes/a/page.tsx", "import { use } from \"react\";\nexport default function A({ pending }: { pending: Promise<string> }) {\n  const name = use(pending);\n  return <p>{name}</p>;\n}\n")];
+  let files = [("routes/a/page.tsx", "import { use } from \"react\";\nexport default function A({ pending }: { pending: string }) {\n  const name = use(pending);\n  return <p>{name}</p>;\n}\n")];
   let err = lower(&files, "routes/a/page.tsx#default").unwrap_err().to_string();
   assert!(err.contains("`use` of something other than a `createContext`"), "{err}");
-  let inline = [("routes/a/page.tsx", "import { use } from \"react\";\nexport default function A({ pending }: { pending: Promise<string> }) {\n  return <p>{use(pending)}</p>;\n}\n")];
+  let inline = [("routes/a/page.tsx", "import { use } from \"react\";\nexport default function A({ pending }) {\n  return <p>{use(pending)}</p>;\n}\n")];
   let err = lower(&inline, "routes/a/page.tsx#default").unwrap_err().to_string();
   assert!(err.contains("`use` of something other than a `createContext`"), "{err}");
+}
+
+/// REQUESTS 11.140.
+#[test]
+fn use_of_a_prop_typed_as_a_promise_is_the_prop() {
+  for typed in ["{ pending }: { pending: Promise<string> }", "{ pending }: Props", "{ pending: held }: Held"] {
+    let read = if typed.contains("held") { "held" } else { "pending" };
+    let source = format!("import {{ use }} from \"react\";\ninterface Props {{\n  pending: Promise<string>;\n}}\ntype Held = Props;\nexport default function A({typed}) {{\n  const name = use({read});\n  return <p>{{name}}</p>;\n}}\n");
+    let files = [("routes/a/page.tsx", source.as_str())];
+    let lowered = lower(&files, "routes/a/page.tsx#default").unwrap_or_else(|e| panic!("{typed}: {e}"));
+    let (_, component) = lowered.iter().find(|(m, _)| m == "routes/a/page.tsx#default").unwrap();
+    assert!(component.body.contains(&Stmt::Let { name: "name".to_owned(), expr: Expr::Field(Box::new(Expr::Var("$props".to_owned())), "pending".to_owned()) }), "{typed}: {:?}", component.body);
+  }
 }
 
 #[test]

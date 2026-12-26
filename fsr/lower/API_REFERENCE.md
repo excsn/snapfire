@@ -86,6 +86,8 @@ Turns the TypeScript an FSR application runs on the server into the IR trees `sn
 * [10. Route Extraction](#10-route-extraction)
   * [extract::Extraction](#extractextraction)
   * [extract::Kept](#extractkept)
+  * [late::LateSplit](#latelatesplit)
+  * [late::LateRegion](#latelateregion)
 * [11. The Recognised Language](#11-the-recognised-language)
   * [Modules](#modules)
   * [Names and Bindings](#names-and-bindings)
@@ -348,6 +350,7 @@ Components:
 * A TSX component's `owner` is `Owner::React` when it has state, handlers, an element whose handler did not lower or a context provider. Otherwise it is `Owner::Fsr`.
 * A component it renders that does not lower is recorded in `browser_only` and does not fail it.
 * `lower_route(&mut self, module: &str) -> Result<Option<Extracted>, LowerError>`: `lower` for a route module. When the residue sits in the module's own body, the statement or element holding it moves into an island beside the page and the page lowers again. `Ok(Some(_))` names the split. Any other error is returned as `lower` gives it.
+* `split_late(&mut self, page: &str, loader_file: &str) -> Option<late::LateSplit>`: splits a route page and its loader around each `<Suspense>` that reads a field the loader does not wait for: a call of `fetch`, of a service's method, of an `async` function or a `then` on one, returned without `await`. Afterwards the set reads the page, the loader and each moved part from what the split wrote and the page takes each part's slot as a prop. `None` when no `<Suspense>` reads such a field, when the page is not TypeScript or JavaScript and when the page's parameter is not an object pattern.
 * `extract_route(&mut self, module: &str) -> Result<Option<Extracted>, String>`: splits a page or a layout whose default export holds state, handlers or effects into composition and an island beside it, before lowering. `Ok(None)` when nothing needs moving. `Err` names why the module cannot be split.
 * The island is the smallest JSX subtree holding every use of the state, handlers and effects outside a callback. It is the whole returned tree when an early return chooses between trees.
 * The hooks, handlers and functions the island needs move with it. Every value it reads from the page becomes a prop.
@@ -741,6 +744,20 @@ The hoist candidates of one component as the lowerer meets them. `Default`, `#[n
 ### extract::Kept
 
 * `pub struct Kept(pub String)`: why a page cannot be split.
+
+### late::LateSplit
+
+* `pub struct LateSplit { pub page: String, pub loader: String, pub regions: Vec<LateRegion>, pub waits: Vec<String> }`: a page and its loader with every part that waits for a late field moved out. `#[non_exhaustive]`.
+* `page` places a slot where each moved part stood and takes each slot as a prop. `loader` is the loader without the fields only the moved parts read and without each `const` only those fields read.
+* `waits` holds one line for each part under `<Suspense>` that reads a late field and could not move, with the reason. `regions` may be empty while `waits` is not. Then `page` and `loader` are the sources as they were.
+
+### late::LateRegion
+
+* `pub struct LateRegion { pub slot: String, pub file: String, pub source: String, pub fallback_file: String, pub fallback: String, pub loader_file: String, pub loader: String, pub fields: Vec<String> }`: one part of a page that arrives after the rest. `#[non_exhaustive]`.
+* `slot` is `late0`, `late1` and so on. The three files sit beside the page: `page.late0.tsx`, `page.late0.fallback.tsx` and `page.late0.loader.ts`.
+* `source` holds the page's imports, each module-level declaration the part reads and a default export that renders what stood under the `<Suspense>`. `fallback` is the same for the boundary's `fallback`.
+* `loader` is the page's loader with `load` returning the fields the part reads and holding the `const`s those fields reach.
+* `fields` are the late fields the part reads.
 
 ## 11. The Recognised Language
 

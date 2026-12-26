@@ -90,6 +90,7 @@ How to lay out an application's routes, clients and schemas, run a build and rea
 * **Shell** is the module every route's root node renders through, `shell#document` unless told otherwise.
 * **Error module** is a route's own `error.tsx`, falling back to `routes/error.tsx` for every page. `error.<kind>.tsx` beside it answers one failure kind on its own, `error.not-found.tsx` for `not_found`; a route that declares any boundary supplies every kind itself.
 * **Loading module** is a route's `loading.tsx`; its presence marks the node deferred with that fallback.
+* **Late part** is what a page holds under `<Suspense>` around a field its loader returns without waiting for it. The build moves it into a deferred segment of its own with the boundary's `fallback`.
 * **Not-found module** is `routes/not-found.tsx`, rendered with status 404 for a path no route matches; it receives `params.path`.
 * **Lowered** is the owner of every source and action the build emits; the host may override any of them in Rust.
 * **Client** is a document under `clients/`, `<name>.openapi.json`, `<name>.proto` or `<name>.graphql`, imported as the service `<name>`; the host reaches the first over HTTP, the second over gRPC and the third by posting each operation to the endpoint.
@@ -2421,6 +2422,13 @@ kept      routes/shop/layout.tsx#default     its state reaches the slot `modal`,
 ```
 
 `export default tree(Layout)` stops the build. A layout is composition, so it is exported as itself and state it shares with the page goes through the store.
+
+A part of a page under `<Suspense>` that reads a field the loader returns without waiting for it moves into a segment of its own, which the host streams in behind the boundary's `fallback`. The `late` rows, printed under `--verbose`, name each such part with the fields it waits for. A `waits` row names a part that could not move, which waits with its page:
+
+```
+late      routes/shop/[id]/page.late0.tsx#default policy
+waits     routes/cart/page.tsx: `totals` is read outside `<Suspense>` as well, so the page waits for it
+```
 
 ## Reading the Plan File
 

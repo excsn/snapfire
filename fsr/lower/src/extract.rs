@@ -57,7 +57,7 @@ fn bound_params(params: &js::FormalParameters, out: &mut Vec<String>) {
   }
 }
 
-fn bound(pat: &js::BindingPattern, out: &mut Vec<String>) {
+pub(crate) fn bound(pat: &js::BindingPattern, out: &mut Vec<String>) {
   match pat {
     js::BindingPattern::BindingIdentifier(id) => out.push(id.name.to_string()),
     js::BindingPattern::ArrayPattern(array) => {
@@ -89,7 +89,7 @@ impl<'a> oxc_ast_visit::Visit<'a> for Names {
   }
 }
 
-fn names_of<'a, N: crate::syntax::Walk<'a> + ?Sized>(node: &N) -> BTreeSet<String> {
+pub(crate) fn names_of<'a, N: crate::syntax::Walk<'a> + ?Sized>(node: &N) -> BTreeSet<String> {
   let mut names = Names::default();
   node.walk(&mut names);
   names.0
@@ -542,7 +542,7 @@ pub(crate) fn extract(parsed: &Parsed, file: &str, slots: &[String], residue: Op
   Ok(Some(Extraction { page, island_file, island, holds }))
 }
 
-fn decl_names(decl: &js::Declaration) -> Vec<String> {
+pub(crate) fn decl_names(decl: &js::Declaration) -> Vec<String> {
   let mut out = Vec::new();
   match decl {
     js::Declaration::FunctionDeclaration(f) => out.extend(f.id.iter().map(|id| id.name.to_string())),

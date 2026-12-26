@@ -613,7 +613,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
           },
           _ => None,
         };
-        if self.layout_root {
+        if self.hosts_slots() {
           for prop in crate::syntax::pat_props(obj) {
             let (local, key) = match prop {
               crate::syntax::PatProp::Assign(a) => (a.key.name.to_string(), a.key.name.to_string()),
