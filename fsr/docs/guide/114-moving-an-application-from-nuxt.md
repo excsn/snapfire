@@ -45,6 +45,8 @@ A Nuxt layout is chosen by name. An FSR layout is the `layout.vue` of a director
 
 A group adds nothing to the address. The `definePageMeta` call goes once the page has moved. A layout no page names is left out with a note.
 
+A page nested under another keeps that page's markup whatever layout it names. So when `pages/parent/special.vue` names `wide` and `pages/parent.vue` does not, `parent.vue` is written in both groups, as `app/routes/(default)/parent/layout.vue` and `app/routes/(wide)/parent/layout.vue`, with a note. Move what the two share into a component under `app/src/` to keep one copy.
+
 ## Templates
 
 * `<NuxtPage />` is the layout's `<slot />`.

@@ -112,6 +112,8 @@ impl Pass for Layout {
     let page_files: Vec<String> = tree.paths().filter(|path| path.starts_with(&pages) && path.ends_with(".vue")).map(str::to_owned).collect();
     let mut moves = BTreeMap::new();
     let mut used_layouts: BTreeSet<String> = BTreeSet::new();
+    // Each page as it is placed: its source, the group of the layout it names, its segments and whether it holds pages nested under it.
+    let mut placed: Vec<(String, Option<String>, Vec<String>, bool)> = Vec::new();
     for path in &page_files {
       let rest = &path[pages.len()..];
       let segments = page_route(rest);
@@ -138,6 +140,7 @@ impl Pass for Layout {
         used_layouts.insert(layout.clone());
         to.push(format!("({layout})"));
       }
+      placed.push((path.clone(), layout.clone(), segments.clone(), parent));
       to.extend(segments);
       to.push(if parent { format!("{}.vue", route_files::LAYOUT) } else { format!("{}.vue", route_files::PAGE) });
       moves.insert(path.clone(), to.join("/"));
@@ -183,6 +186,19 @@ impl Pass for Layout {
       aliases = aliases.with(&format!("{alias}/*"), "*");
     }
     *tree = relocate(tree, &moves, &aliases, report);
+    // A page nested under another takes that page's markup whatever layout it names. A route group holds every layout on a page's path, so a parent page whose child names another layout is written in that layout's group too.
+    let group = |layout: &Option<String>| layout.as_ref().map(|name| format!("({name})/")).unwrap_or_default();
+    for (source, layout, segments, _) in placed.iter().filter(|(_, _, _, parent)| *parent) {
+      let held = format!("app/routes/{}{}/{}.vue", group(layout), segments.join("/"), route_files::LAYOUT);
+      let others: BTreeSet<&Option<String>> = placed.iter().filter(|(_, other, under, _)| other != layout && under.len() > segments.len() && under[..segments.len()] == segments[..]).map(|(_, other, _, _)| other).collect();
+      for other in others {
+        let again = format!("app/routes/{}{}/{}.vue", group(other), segments.join("/"), route_files::LAYOUT);
+        let Some(bytes) = tree.get(&held).filter(|_| !tree.contains(&again)).map(<[u8]>::to_vec) else { continue };
+        tree.insert(again.clone(), bytes);
+        let named = other.as_deref().map_or("no layout".to_owned(), |name| format!("the layout `{name}`"));
+        report.note(source, 0, format!("a page nested under this one names {named}, where this one does not. A route group holds every layout on a page's path, so this page is written twice, as `{held}` and as `{again}`; move what they share into a component under `app/src/` to keep one copy"));
+      }
+    }
   }
 }
 
@@ -736,4 +752,24 @@ mod tests {
       assert!(notes.iter().any(|note| note.starts_with(expected)), "no note starting `{expected}` among {notes:#?}");
     }
   }
+  /// REQUESTS 11.144.
+  #[test]
+  fn a_parent_page_is_written_in_the_group_of_each_layout_its_nested_pages_name() {
+    let (tree, report) = migrated(&[
+      ("layouts/default.vue", "<template>\n  <div class=\"default\"><slot /></div>\n</template>\n"),
+      ("layouts/wide.vue", "<template>\n  <div class=\"wide\"><slot /></div>\n</template>\n"),
+      ("pages/parent.vue", "<template>\n  <h1>Parent</h1>\n  <NuxtPage />\n</template>\n"),
+      ("pages/parent/index.vue", "<template>\n  <p>child</p>\n</template>\n"),
+      ("pages/parent/special.vue", "<script setup>\ndefinePageMeta({ layout: 'wide' })\n</script>\n\n<template>\n  <p>special</p>\n</template>\n"),
+      ("nuxt.config.ts", "export default defineNuxtConfig({})\n"),
+    ]);
+    let mut paths: Vec<&str> = tree.paths().collect();
+    paths.sort();
+    assert_eq!(paths, ["app/routes/(default)/layout.vue", "app/routes/(default)/parent/layout.vue", "app/routes/(default)/parent/page.vue", "app/routes/(wide)/layout.vue", "app/routes/(wide)/parent/layout.vue", "app/routes/(wide)/parent/special/page.vue"]);
+    assert_eq!(tree.text("app/routes/(wide)/parent/layout.vue"), tree.text("app/routes/(default)/parent/layout.vue"));
+    assert!(tree.text("app/routes/(wide)/parent/layout.vue").unwrap().contains("<slot />"));
+    let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
+    assert!(notes.iter().any(|note| note.starts_with("pages/parent.vue: a page nested under this one names the layout `wide`, where this one does not.")), "{notes:#?}");
+  }
+
 }

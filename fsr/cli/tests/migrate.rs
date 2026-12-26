@@ -275,3 +275,32 @@ fn a_sveltekit_page_that_breaks_out_of_a_layout_is_served_without_it_at_the_same
   assert!(embed.contains("class=\"root\"") && embed.contains("class=\"embed\"") && !embed.contains("item-frame"), "{}", &embed[embed.find("<body").unwrap_or(0)..]);
   std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// REQUESTS 11.144.
+#[test]
+fn a_nuxt_page_nested_under_another_keeps_that_pages_markup_under_the_layout_it_names() {
+  let dir = scratch();
+  let from = dir.join("nuxt");
+  write(
+    &from,
+    &[
+      ("package.json", r#"{ "dependencies": { "nuxt": "3", "vue": "3" } }"#),
+      ("nuxt.config.ts", "export default defineNuxtConfig({})\n"),
+      ("layouts/default.vue", "<template>\n  <div class=\"default\"><slot /></div>\n</template>\n"),
+      ("layouts/wide.vue", "<template>\n  <div class=\"wide\"><slot /></div>\n</template>\n"),
+      ("pages/parent.vue", "<template>\n  <section class=\"parent\"><NuxtPage /></section>\n</template>\n"),
+      ("pages/parent/index.vue", "<template>\n  <p class=\"child\">child</p>\n</template>\n"),
+      ("pages/parent/special.vue", "<script setup>\ndefinePageMeta({ layout: 'wide' })\n</script>\n\n<template>\n  <p class=\"special\">special</p>\n</template>\n"),
+    ],
+  );
+  let to = dir.join("fsr");
+  run(&from, &to, false, None).unwrap();
+  let get = served(&to);
+  let (status, child) = get("/parent");
+  assert_eq!(status, 200, "{child}");
+  assert!(child.contains("class=\"default\"") && child.contains("class=\"parent\"") && child.contains("class=\"child\"") && !child.contains("class=\"wide\""), "{}", &child[child.find("<body").unwrap_or(0)..]);
+  let (status, special) = get("/parent/special");
+  assert_eq!(status, 200, "{special}");
+  assert!(special.contains("class=\"wide\"") && special.contains("class=\"parent\"") && special.contains("class=\"special\"") && !special.contains("class=\"default\""), "{}", &special[special.find("<body").unwrap_or(0)..]);
+  std::fs::remove_dir_all(&dir).unwrap();
+}
