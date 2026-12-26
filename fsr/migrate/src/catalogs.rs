@@ -95,6 +95,12 @@ pub(crate) fn setting<'t>(text: &'t str, key: &str) -> Option<&'t str> {
   rest[1..].split_once(quote).map(|(value, _)| value)
 }
 
+/// The default locale a pass declared in `[locales]`.
+pub(crate) fn declared_default(report: &crate::Report) -> Option<String> {
+  let table = report.config.iter().find(|table| table.starts_with("[locales]"))?;
+  table.lines().find_map(|line| line.strip_prefix("default = \"")?.strip_suffix('"')).map(str::to_owned)
+}
+
 /// Declares every locale the tree holds a catalog for as `[locales]`: `default` when a catalog is named for it, else `en`, else the first. Nothing is declared when a pass already did or when one locale alone has a catalog. A route directory named for the locale, `[lang]`, is noted, since the host takes the locale off the path before it routes.
 pub(crate) fn declare(tree: &crate::Tree, report: &mut crate::Report, default: Option<&str>) {
   if report.config.iter().any(|table| table.starts_with("[locales]")) {

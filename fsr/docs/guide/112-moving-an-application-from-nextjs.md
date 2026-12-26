@@ -378,6 +378,29 @@ The hooks of `next/navigation` that read the address are imported from the React
 
 The `const router = useRouter()` line goes and `router` leaves any dependency list that held it.
 
+## Locales from `next.config`
+
+The Pages Router routes locales from `i18n` in `next.config`. FSR routes them the same way: a locale is the path's first segment and the default locale has none. So the block becomes `[locales]` in the configuration:
+
+```js
+module.exports = {
+  i18n: { locales: ["en", "fr", "de"], defaultLocale: "fr", localeDetection: false },
+};
+```
+
+```toml
+[locales]
+supported = ["en", "fr", "de"]
+default = "fr"
+order = ["prefix"]
+```
+
+`localeDetection: false` is `order = ["prefix"]`: the locale comes from the path and never from the cookie or `Accept-Language`. `domains` has no counterpart and gets a note. The `i18n` block of `next-i18next.config` is read the same way.
+
+`defaultLocale` in a data function's context is that default written out, `const defaultLocale = "fr";`. `locale` and `locales` are fields of FSR's loader context already.
+
+A translation pass declares no locales of its own once this block has.
+
 ## Translations from next-intl
 
 An application that imports next-intl has its messages and its translator calls moved onto FSR's catalogs and `t`.

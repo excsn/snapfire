@@ -19,7 +19,7 @@ use crate::syntax::{import_specifiers, is_script, jsx_ident, lossy, params, pars
 use crate::{Pass, Report, Tree};
 
 pub(crate) fn passes() -> Vec<Box<dyn Pass>> {
-  vec![Box::new(Layout), Box::new(AppShell), Box::new(DataFunctions)]
+  vec![Box::new(crate::next_locales::NextLocales), Box::new(Layout), Box::new(AppShell), Box::new(DataFunctions)]
 }
 
 /// Moves `pages/` to `app/routes/`, each page into a directory of its own:
@@ -587,7 +587,8 @@ fn rewrite_data_function(path: &str, text: &str, parsed: &Parsed, item: &Stateme
 }
 
 /// Fields of Next's context FSR's loader context has no counterpart for.
-/// Draft mode is off, so `preview` and `draftMode` are `false`; the others
+/// Draft mode is off, so `preview` and `draftMode` are `false`.
+/// `defaultLocale` is the default `[locales]` declares, when it is declared. The others
 /// are notes.
 const UNREAD_CONTEXT: &[&str] = &["preview", "previewData", "draftMode", "defaultLocale", "req", "res", "resolvedUrl"];
 
@@ -598,6 +599,7 @@ const UNREAD_CONTEXT: &[&str] = &["preview", "previewData", "draftMode", "defaul
 #[allow(clippy::too_many_arguments)]
 fn context(path: &str, text: &str, parsed: &Parsed, param: Option<&Param>, body: Option<usize>, item: Range<usize>, edits: &mut Edits, report: &mut Report) {
   let Some(Param::Plain(param)) = param else { return };
+  let default = crate::catalogs::declared_default(report);
   let mut declared = Vec::new();
   match &param.pattern {
     BindingPattern::ObjectPattern(object) => {
@@ -612,8 +614,9 @@ fn context(path: &str, text: &str, parsed: &Parsed, param: Option<&Param>, body:
               (BindingPattern::BindingIdentifier(i), false) => i.name.to_string(),
               _ => key.clone(),
             };
-            match key.as_str() {
-              "preview" | "draftMode" => declared.push(format!("const {local} = false;")),
+            match (key.as_str(), &default) {
+              ("preview" | "draftMode", _) => declared.push(format!("const {local} = false;")),
+              ("defaultLocale", Some(default)) => declared.push(format!("const {local} = \"{default}\";")),
               _ => report.note(path, parsed.line(prop.span), format!("`{key}` has no counterpart in FSR's loader context, so it was taken out of the parameter")),
             }
           }
@@ -638,9 +641,10 @@ fn context(path: &str, text: &str, parsed: &Parsed, param: Option<&Param>, body:
         if at.start < item.start || at.end > item.end {
           continue;
         }
-        match field.as_str() {
-          "preview" | "draftMode" => edits.replace(shift(at, item.start), "false"),
-          f if UNREAD_CONTEXT.contains(&f) => report.note(path, parsed.line(span), format!("`{f}` has no counterpart in FSR's loader context")),
+        match (field.as_str(), &default) {
+          ("preview" | "draftMode", _) => edits.replace(shift(at, item.start), "false"),
+          ("defaultLocale", Some(default)) => edits.replace(shift(at, item.start), format!("\"{default}\"")),
+          (f, _) if UNREAD_CONTEXT.contains(&f) => report.note(path, parsed.line(span), format!("`{f}` has no counterpart in FSR's loader context")),
           _ => {}
         }
       }
@@ -817,6 +821,22 @@ mod tests {
     );
     assert_eq!(out.text("app/routes/q/page.loader.ts").unwrap(), "export const load = async (context) => {\n  return { q: false ? 1 : 0 };\n};\n");
     assert_eq!(report.notes.iter().filter(|n| n.message.contains("`locales`")).count(), 0, "`ctx.locales` reads them: {:?}", report.notes);
+  }
+
+  /// REQUESTS 11.141.
+  #[test]
+  fn the_locales_of_next_config_are_declared_and_the_default_locale_a_data_function_reads_is_bound() {
+    let config = "/** @type {import('next').NextConfig} */\nmodule.exports = {\n  i18n: {\n    locales: [\"en\", \"fr\", \"de\"],\n    defaultLocale: \"fr\",\n    localeDetection: false,\n    domains: [{ domain: \"example.fr\", defaultLocale: \"fr\" }],\n  },\n};\n";
+    let page = "export default function P({ same }) {\n  return <p>{same}</p>;\n}\n\nexport async function getStaticProps({ locale, defaultLocale }) {\n  return { props: { same: locale === defaultLocale } };\n}\n";
+    let other = "export default function Q({ q }) {\n  return <p>{q}</p>;\n}\n\nexport const getServerSideProps = async (context) => {\n  return { props: { q: context.defaultLocale } };\n};\n";
+    let input = tree(&[("package.json", PACKAGE), ("next.config.js", config), ("pages/index.js", page), ("pages/q.js", other)]);
+    let (out, report) = migrate(&input);
+    assert_eq!(report.config, ["[locales]\nsupported = [\"en\", \"fr\", \"de\"]\ndefault = \"fr\"\norder = [\"prefix\"]\n"]);
+    assert_eq!(out.text("app/routes/page.loader.ts").unwrap(), "export async function load({ locale }) {\n  const defaultLocale = \"fr\";\n  return { same: locale === defaultLocale };\n}\n");
+    assert_eq!(out.text("app/routes/q/page.loader.ts").unwrap(), "export const load = async (context) => {\n  return { q: \"fr\" };\n};\n");
+    let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
+    assert!(!notes.iter().any(|note| note.contains("`defaultLocale`")), "{notes:#?}");
+    assert!(notes.iter().any(|note| note.starts_with("next.config.js:7: `domains` gives a locale a domain of its own")), "{notes:#?}");
   }
 
   #[test]

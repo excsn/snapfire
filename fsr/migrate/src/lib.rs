@@ -28,6 +28,7 @@ mod meta;
 mod modules;
 mod navigation;
 mod next;
+mod next_locales;
 mod node;
 mod nuxt;
 mod packages;
