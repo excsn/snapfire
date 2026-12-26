@@ -172,3 +172,21 @@ fn a_route_file_its_compiler_could_not_read_is_refused_with_the_compilers_reason
     assert!(!refused.contains("Expected `>`") && !refused.contains("Unexpected token"), "it is not read as TypeScript: {refused}");
   }
 }
+
+/// REQUESTS 11.141.
+#[test]
+fn a_svelte_and_a_vue_route_file_read_a_message_with_t() {
+  let loader = ("routes/page.loader.ts", "export async function load() {\n  return { count: 2 };\n}\n");
+  let catalog = ("locales/en.yaml", "shelf:\n  title: \"The shelf\"\n  books: \"{count, plural, one {# book} other {# books}}\"\n");
+  for (name, page) in [
+    ("svelte", ("routes/page.svelte", "<script lang=\"ts\">\n  import { t } from \"@snapfire/fsr/client\";\n  let { count }: { count: number } = $props();\n</script>\n\n<h1>{t(\"shelf.title\")}</h1>\n<p>{t(\"shelf.books\", { count })}</p>\n")),
+    ("vue", ("routes/page.vue", "<script setup lang=\"ts\">\nimport { t } from \"@snapfire/fsr/client\";\ndefineProps<{ count: number }>();\n</script>\n\n<template>\n  <h1>{{ t(\"shelf.title\") }}</h1>\n  <p>{{ t(\"shelf.books\", { count }) }}</p>\n</template>\n")),
+  ] {
+    let (root, _) = built(&format!("t-{name}"), &[page, loader, catalog]);
+    let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
+    let (status, body) = get(&host, "/");
+    assert_eq!(status, 200, "{name}: {body}");
+    assert!(body.contains("<h1>The shelf</h1>") && body.contains("2 books"), "{name}: {}", &body[body.find("<body").unwrap_or(0)..]);
+    std::fs::remove_dir_all(&root).unwrap();
+  }
+}

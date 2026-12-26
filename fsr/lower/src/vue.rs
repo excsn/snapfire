@@ -1303,8 +1303,27 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
     self.lowerer.context_key("vue", key)
   }
 
+  /// A template expression parsed where it is written. A name the script imports is marked as the module's own, so it means in the template what it means in the script: `t` from the client is the catalog's `t`.
+  fn parsed_at(&self, source: &str, line: usize, column: usize) -> Result<js::Expression<'p>, String> {
+    struct Imported<'m, 'a> {
+      lowerer: &'m Lowerer<'a>,
+    }
+    impl<'a> oxc_ast_visit::Visit<'a> for Imported<'_, '_> {
+      fn visit_identifier_reference(&mut self, id: &js::IdentifierReference<'a>) {
+        let name = id.name.as_str();
+        let imported = self.lowerer.meanings.as_ref().is_some_and(|meanings| meanings.bindings.contains_key(name));
+        if imported && !self.lowerer.scope.iter().any(|(bound, _)| bound == name) {
+          self.lowerer.parsed.scope.mark_top(id);
+        }
+      }
+    }
+    let expr = self.lowerer.parsed.parse_expr_at(source, line, column)?;
+    oxc_ast_visit::Visit::visit_expression(&mut Imported { lowerer: &self.lowerer }, &expr);
+    Ok(expr)
+  }
+
   fn expr_at(&mut self, source: &str, line: usize, column: usize) -> Lowered<Expr> {
-    let expr = self.lowerer.parsed.parse_expr_at(source, line, column).map_err(|message| self.at(line, column, format!("`{}`: {message}", source.trim())))?;
+    let expr = self.parsed_at(source, line, column).map_err(|message| self.at(line, column, format!("`{}`: {message}", source.trim())))?;
     self.lowerer.expr(&expr)
   }
 
@@ -1679,7 +1698,7 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
         "if" | "else-if" | "else" | "for" | "on" => {}
         "bind" => {
           let Some(exp) = &prop.exp else { return Err(self.at(prop.line, prop.column, "`v-bind` without an expression")) };
-          let expr = self.lowerer.parsed.parse_expr_at(exp, prop.exp_line, prop.exp_column).map_err(|message| self.at(prop.exp_line, prop.exp_column, format!("`{}`: {message}", exp.trim())))?;
+          let expr = self.parsed_at(exp, prop.exp_line, prop.exp_column).map_err(|message| self.at(prop.exp_line, prop.exp_column, format!("`{}`: {message}", exp.trim())))?;
           match (&prop.arg, prop.arg_static) {
             (Some(name), true) => out.push(Attr { name: name.clone(), value: Value::Script(self.lowerer.parsed.arena().alloc(expr)), at }),
             (None, _) => out.push(Attr { name: String::new(), value: Value::Spread(self.lowerer.parsed.arena().alloc(expr)), at }),
@@ -1925,7 +1944,7 @@ impl VueLowerer<'_, '_> {
       return Err(self.at(prop.line, prop.column, format!("`.{modifier}` on `@{event}`, a modifier the build does not lower")));
     }
     let Some(exp) = &prop.exp else { return Err(self.at(prop.line, prop.column, format!("`@{event}` without a handler"))) };
-    let expr = self.lowerer.parsed.parse_expr_at(exp, prop.exp_line, prop.exp_column).map_err(|message| self.at(prop.exp_line, prop.exp_column, format!("`{}`: {message}", exp.trim())))?;
+    let expr = self.parsed_at(exp, prop.exp_line, prop.exp_column).map_err(|message| self.at(prop.exp_line, prop.exp_column, format!("`{}`: {message}", exp.trim())))?;
     let hoisting = self.lowerer.hoisting.take();
     let was_handler = std::mem::replace(&mut self.lowerer.in_handler, true);
     let depth = self.lowerer.scope.len();
