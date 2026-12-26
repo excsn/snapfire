@@ -23,6 +23,7 @@ mod lingui;
 mod vue_i18n;
 mod lift;
 mod map;
+mod message_imports;
 mod meta;
 mod modules;
 mod navigation;

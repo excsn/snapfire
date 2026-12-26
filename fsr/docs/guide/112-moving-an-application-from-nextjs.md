@@ -448,6 +448,8 @@ Each `<tag>.json` under `lang/`, `compiled-lang/`, `locales/`, `messages/`, `tra
 
 A message written with no id, `<FormattedMessage defaultMessage="Hello" description="Greeting" />`, is found in the message files by its text and its description and read by the id it has there. `const intl = useIntl()` goes when nothing reads `intl` any more and the import of react-intl keeps only what is still used.
 
+The locales the message files were written for become `[locales]` in the configuration.
+
 A use is left as it was, with a note, when its message carries no id and no file holds it, when it hands the message a function for a tag, when it takes an option the pass has no place for and when it is `<FormattedRelativeTime>`, `<FormattedPlural>` or another export the pass does not write.
 
 ## Translations from i18next
@@ -531,6 +533,16 @@ A message the PO files do not hold is added to the catalog of the locale `lingui
 `i18n` from `@lingui/core`, `useLingui`, `msg` and `defineMessage` are left with a note. What loads and activates a catalog can go, since FSR reads its catalogs itself.
 
 The locales the PO files were written for become `[locales]` in the configuration, with `sourceLocale` as the default.
+
+## An `import()` of a locale's messages
+
+A react-intl, i18next or rosetta application often loads a locale's messages with an `import()` that names the file, `` import(`../lang/${locale}.json`) ``. FSR reads `app/locales/<tag>.yaml` itself. So each such import is rewritten to answer an empty table, with a note:
+
+```ts
+return Promise.resolve({ default: {} }).then((module) => module.default);
+```
+
+What hands the table on, a prop or a provider's `messages`, can go.
 
 ## zod schemas
 

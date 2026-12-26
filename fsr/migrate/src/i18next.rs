@@ -735,6 +735,7 @@ impl Pass for I18next {
     for path in settings {
       tree.remove(&path);
     }
+    crate::message_imports::emptied(tree, &RESOURCE_DIRS, report);
     crate::catalogs::declare(tree, report, fallback.as_deref());
   }
 }

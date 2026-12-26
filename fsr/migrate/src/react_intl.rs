@@ -421,6 +421,8 @@ impl Pass for ReactIntl {
         tree.insert(path, moved);
       }
     }
+    crate::message_imports::emptied(tree, &MESSAGE_DIRS, report);
+    crate::catalogs::declare(tree, report, None);
   }
 }
 
