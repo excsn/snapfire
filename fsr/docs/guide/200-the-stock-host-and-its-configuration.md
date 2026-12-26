@@ -78,7 +78,7 @@ A crawler reads `rel=canonical` and `rel=alternate` as absolute URLs only. A cra
 origin = "https://example.com"
 ```
 
-The host then writes every path href on those two rels absolute, whichever of two places it came from: a `canonical()` or `alternate()` a route's `meta` returned or the host's own locale canonical, the one pointing `/en_US/about` at `/about` so a prefixed request for the default locale is not a second page. An href that is already absolute is left exactly as written, which is how a cross-domain `alternate` still works. Every other `rel` keeps its path, since a crawler reads those relative to the document.
+The host then writes every path href on those two rels absolute, whichever of two places it came from: a `canonical()` or `alternate()` a route's `meta` returned or the host's own locale canonical, the one pointing `/en-US/about` at `/about` so a prefixed request for the default locale is not a second page. An href that is already absolute is left exactly as written, which is how a cross-domain `alternate` still works. Every other `rel` keeps its path, since a crawler reads those relative to the document.
 
 The value holds the scheme and the host only. A trailing slash or a path is refused at boot rather than producing `https://example.com//about` on a live page. A value with no scheme is refused the same way, since the scheme is the part a host name cannot supply on its own.
 
@@ -111,7 +111,7 @@ export const meta = ({ data }: MetaCtx<Data>) => ({ title: data.post.title, head
 
 The value is a W3C date, `2026-06-01` or `2026-06-01T09:30:00Z`. A response with a `Last-Modified` header and no such row takes the header's date. A page that names neither has no `lastmod`, which is better than a guessed one: a crawler that finds the dates on a site inaccurate stops reading them. An index entry takes the newest date in its document.
 
-The candidates are the fixed routes plus one path per value of a route's `paths` export, the one `fsr prerender` reads. A route with a parameter and no `paths` has nothing to list. The boot report names it on the `crawl` rows. With `[locales]` serving prefixes, each page is listed once per locale with `xhtml:link` alternates naming the others, `fr_FR` written as `fr-FR` and the default locale as `x-default`.
+The candidates are the fixed routes plus one path per value of a route's `paths` export, the one `fsr prerender` reads. A route with a parameter and no `paths` has nothing to list. The boot report names it on the `crawl` rows. With `[locales]` serving prefixes, each page is listed once per locale with `xhtml:link` alternates naming the others, `fr-FR` written as `fr-FR` and the default locale as `x-default`.
 
 Past 50,000 URLs the sitemap becomes an index, the pages going in `sitemap-1.xml`, `sitemap-2.xml` and so on beside it. A mounted site is part of the shell's routes and needs nothing of its own.
 

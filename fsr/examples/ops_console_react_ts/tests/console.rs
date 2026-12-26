@@ -215,27 +215,27 @@ fn nothing_prerenders_under_a_layout_that_reads_the_session() {
 #[test]
 fn a_prefixed_locale_renders_the_help_page_in_french_and_the_default_is_unprefixed() {
   let app = console(fleet());
-  assert_eq!(app.report().locales, vec!["en_US".to_owned(), "fr_FR".to_owned()]);
+  assert_eq!(app.report().locales, vec!["en-US".to_owned(), "fr-FR".to_owned()]);
 
-  let french = block_on(app.render_to_string("/fr_FR/help", RenderMode::Html, SessionCell::default())).unwrap();
-  assert!(french.contains("<html lang=\"fr-FR\" data-sf-locale=\"fr_FR\">"), "{french}");
+  let french = block_on(app.render_to_string("/fr-FR/help", RenderMode::Html, SessionCell::default())).unwrap();
+  assert!(french.contains("<html lang=\"fr-FR\" data-sf-locale=\"fr-FR\">"), "{french}");
   assert!(french.contains("<h1>Comment ça marche</h1>"), "{french}");
-  assert!(french.contains("<!--sf-g:routes/help/page.tsx#default@fr_FR-->"), "every segment key carries the locale: {french}");
-  assert!(french.contains("<!--sf-g:routes/layout.tsx#default@fr_FR-->"), "{french}");
+  assert!(french.contains("<!--sf-g:routes/help/page.tsx#default@fr-FR-->"), "every segment key carries the locale: {french}");
+  assert!(french.contains("<!--sf-g:routes/layout.tsx#default@fr-FR-->"), "{french}");
   assert!(french.contains("<title>Console ops</title>"), "a route with no meta takes the document title from the French catalog: {french}");
 
   let english = block_on(app.render_to_string("/help", RenderMode::Html, SessionCell::default())).unwrap();
-  assert!(english.contains("<html lang=\"en-US\" data-sf-locale=\"en_US\">"), "{english}");
+  assert!(english.contains("<html lang=\"en-US\" data-sf-locale=\"en-US\">"), "{english}");
   assert!(english.contains("<h1>How this works</h1>"), "{english}");
   assert!(english.contains("<title>Ops console</title>"), "{english}");
   assert!(english.contains("<!--sf-g:routes/help/page.tsx#default-->"), "the default locale leaves the key bare: {english}");
 
-  let prefixed = block_on(app.render_to_string("/en_US/help", RenderMode::Html, SessionCell::default())).unwrap();
+  let prefixed = block_on(app.render_to_string("/en-US/help", RenderMode::Html, SessionCell::default())).unwrap();
   assert!(prefixed.contains("<h1>How this works</h1>"), "{prefixed}");
   assert!(prefixed.contains("<link rel=\"canonical\" href=\"/help\">"), "{prefixed}");
 
   let payload = block_on(app.render_to_string("/fr-fr/help", RenderMode::Payload, SessionCell::default())).unwrap();
-  assert!(payload.contains("\nL \"fr_FR\"\n"), "{payload}");
+  assert!(payload.contains("\nL \"fr-FR\"\n"), "{payload}");
   assert!(payload.contains("<h1>Comment ça marche</h1>"), "{payload}");
 }
 
@@ -245,12 +245,12 @@ fn the_edge_remembers_a_chosen_locale_and_an_action_takes_the_documents() {
   use http::{header, Request};
   let app = console(fleet());
 
-  let response = block_on(app.handle(Request::get("/fr_FR/settings").body(Bytes::new()).unwrap()));
+  let response = block_on(app.handle(Request::get("/fr-FR/settings").body(Bytes::new()).unwrap()));
   assert_eq!(response.status(), 200);
   let cookies: Vec<String> = response.headers().get_all(header::SET_COOKIE).iter().map(|v| v.to_str().unwrap().to_owned()).collect();
-  assert!(cookies.iter().any(|c| c.starts_with("sf_locale=fr_FR;")), "{cookies:?}");
+  assert!(cookies.iter().any(|c| c.starts_with("sf_locale=fr-FR;")), "{cookies:?}");
 
-  let response = block_on(app.handle(Request::get("/help").header(header::COOKIE, "sf_locale=fr_FR").body(Bytes::new()).unwrap()));
+  let response = block_on(app.handle(Request::get("/help").header(header::COOKIE, "sf_locale=fr-FR").body(Bytes::new()).unwrap()));
   let html = block_on(async { String::from_utf8(http_body_util::BodyExt::collect(response.into_body()).await.unwrap().to_bytes().to_vec()).unwrap() });
   assert!(html.contains("<h1>Comment ça marche</h1>"), "an unprefixed link keeps the chosen language: {html}");
 
@@ -262,7 +262,7 @@ fn the_edge_remembers_a_chosen_locale_and_an_action_takes_the_documents() {
   watching(&session, &[]);
   let mut input = ValueMap::default();
   input.insert("density".to_owned(), Value::str("compact"));
-  let value = block_on(app.call_action_in("settings.setDensity", session, app.locales().locale("fr_FR"), Value::Map(input))).unwrap();
+  let value = block_on(app.call_action_in("settings.setDensity", session, app.locales().locale("fr-FR"), Value::Map(input))).unwrap();
   let Value::Map(map) = value else { panic!("a map") };
   assert_eq!(map.get("density"), Some(&Value::str("compact")));
 }

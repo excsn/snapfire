@@ -385,7 +385,7 @@ The status must lie between 200 and 599 and a redirect's must be 301, 302, 303, 
 
 ## Writing Middleware
 
-`middleware.ts` exports `middleware`. It runs before the action route, the handlers and the pages, with a `request` that holds <!-- fsr:request-fields -->`method`, `path`, `search`, `payload`, `site` and `headers`<!-- /fsr:request-fields -->. `search` is the query as it arrived with its leading `?`, its encoding untouched. It is empty when there is none. `payload` is true for a navigation's payload and false for a document. `site` names the mounted site the path belongs to and is null on a route of the application's own. `headers` holds the headers `[server] request_headers` lists, by lowercase name. The middleware also gets the same `query`, `session`, `identity`, `locale` and `services` a loader gets. `request.path` has no locale prefix: the host strips it before anything reads the path, so `/fr_FR/basket` reaches the middleware as `/basket` with `locale` set to `fr_FR`. It works with `Request` and `Response` only. A `Response` it returns is the answer, so `Response.redirect` or `new Response(body, { status })` ends the request there. `await next()` runs the route and answers its `Response`, whose headers the middleware may change before returning it; `next(new Request("/"))` runs the route for another path under the same URL. `next` also takes a path as a string and the `request` itself, changed or not: `next({ ...request, path: "/shop" })` runs `/shop` with the query the request came with. Returning nothing goes on to the route.
+`middleware.ts` exports `middleware`. It runs before the action route, the handlers and the pages, with a `request` that holds <!-- fsr:request-fields -->`method`, `path`, `search`, `payload`, `site` and `headers`<!-- /fsr:request-fields -->. `search` is the query as it arrived with its leading `?`, its encoding untouched. It is empty when there is none. `payload` is true for a navigation's payload and false for a document. `site` names the mounted site the path belongs to and is null on a route of the application's own. `headers` holds the headers `[server] request_headers` lists, by lowercase name. The middleware also gets the same `query`, `session`, `identity`, `locale` and `services` a loader gets. `request.path` has no locale prefix: the host strips it before anything reads the path, so `/fr-FR/basket` reaches the middleware as `/basket` with `locale` set to `fr-FR`. It works with `Request` and `Response` only. A `Response` it returns is the answer, so `Response.redirect` or `new Response(body, { status })` ends the request there. `await next()` runs the route and answers its `Response`, whose headers the middleware may change before returning it; `next(new Request("/"))` runs the route for another path under the same URL. `next` also takes a path as a string and the `request` itself, changed or not: `next({ ...request, path: "/shop" })` runs `/shop` with the query the request came with. Returning nothing goes on to the route.
 
 ```ts
 import type { MiddlewareCtx } from "@snapfire/fsr/host";
@@ -1949,12 +1949,12 @@ highlight = true
 
 ## Serving Locales
 
-A `[locales]` section in `config/fsr.common.toml` names the locales, spelled as the application wants to read them and the default, which serves unprefixed. Every other locale serves under its tag: `/fr_FR/about` is `/about` in French, the prefix matched in any case or separator and stripped before the route matches. A request without a prefix follows the cookie, then `Accept-Language`, then the default; `remember = true` writes the cookie when a prefix chose the locale, so an unprefixed link from a French page stays French. The default may be prefixed too, `/en_US/about`, which renders `/about` with a canonical link pointing at it.
+A `[locales]` section in `config/fsr.common.toml` names the locales, spelled as the application wants to read them and the default, which serves unprefixed. Every other locale serves under its tag: `/fr-FR/about` is `/about` in French, the prefix matched in any case or separator and stripped before the route matches. A request without a prefix follows the cookie, then `Accept-Language`, then the default; `remember = true` writes the cookie when a prefix chose the locale, so an unprefixed link from a French page stays French. The default may be prefixed too, `/en-US/about`, which renders `/about` with a canonical link pointing at it.
 
 ```toml
 [locales]
-supported = ["en_US", "fr_FR"]
-default = "en_US"
+supported = ["en-US", "fr-FR"]
+default = "en-US"
 remember = true
 ```
 
@@ -1962,7 +1962,7 @@ The same list is what the server formats in. `fsr build` cuts the locale data to
 
 ```toml
 [locales]
-supported = ["en_US", "fr_FR"]
+supported = ["en-US", "fr-FR"]
 formats = ["de"]              # formatted in, never a path prefix
 unlisted = "error"            # "fallback" when absent
 dictionaries = true           # keeps Intl.Segmenter's word dictionaries; the build adds them itself when a body splits words
@@ -1987,15 +1987,15 @@ export async function load({ locale, services }: Ctx) {
 ```tsx
 export default function Help() {
   const locale = useLocale();
-  return locale === "fr_FR" ? <h1>Comment ça marche</h1> : <h1>How this works</h1>;
+  return locale === "fr-FR" ? <h1>Comment ça marche</h1> : <h1>How this works</h1>;
 }
 ```
 
-The shell writes `<html lang="fr-FR" data-sf-locale="fr_FR">`. Every segment key outside the default locale carries `@fr_FR`, so a switch re-renders every segment and swaps the ones whose output moved. A body test names the locale with `ctx({ locale: "fr_FR" })`; a page spec loads a prefixed path, `load("/fr_FR/help")`. Without the section every request is `en`.
+The shell writes `<html lang="fr-FR" data-sf-locale="fr-FR">`. Every segment key outside the default locale carries `@fr-FR`, so a switch re-renders every segment and swaps the ones whose output moved. A body test names the locale with `ctx({ locale: "fr-FR" })`; a page spec loads a prefixed path, `load("/fr-FR/help")`. Without the section every request is `en`.
 
 ## Prerendering
 
-`fsr prerender app` warms every loader that reads nothing of the request and renders every route that does the same once per locale, into `--out`, else `server.prerender` from the configuration, else `dist/prerender` under the app. The default locale lands at the top and every other under its tag, `fr_FR/about/index.html`. It prints what it wrote, `prerender.build` among it, the hash of the build it rendered from. A production host serves those files from then on and a host of a different build ignores them; the boot report's `prerender` rows say which routes qualify and whether the directory is this build's. Under `fsr dev` and `fsr serve` in development every page renders live; add `?__prerendered` to a URL to see the page as a prerender would write it, with no run needed first.
+`fsr prerender app` warms every loader that reads nothing of the request and renders every route that does the same once per locale, into `--out`, else `server.prerender` from the configuration, else `dist/prerender` under the app. The default locale lands at the top and every other under its tag, `fr-FR/about/index.html`. It prints what it wrote, `prerender.build` among it, the hash of the build it rendered from. A production host serves those files from then on and a host of a different build ignores them; the boot report's `prerender` rows say which routes qualify and whether the directory is this build's. Under `fsr dev` and `fsr serve` in development every page renders live; add `?__prerendered` to a URL to see the page as a prerender would write it, with no run needed first.
 
 ```sh
 fsr prerender app

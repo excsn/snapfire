@@ -16,9 +16,9 @@ function services() {
   return { fleet: { listAgents: () => agents, getAgent: ({ id }: { id: number }) => agents.find((a) => a.id === BigInt(id))!, getVisits: () => ({ count: 0n }), listJobs: () => [], listAlerts: () => alerts, acknowledgeAlert: () => [alerts[1]] } };
 }
 
-test("under /fr_FR/ the server paints the header, the list and the derived headline in French", async () => {
+test("under /fr-FR/ the server paints the header, the list and the derived headline in French", async () => {
   const c = ctx({ session: { watching: { "1": true } }, services: services() });
-  await load("/fr_FR/agents", { ctx: c });
+  await load("/fr-FR/agents", { ctx: c });
 
   expect(get(headline)).toEqual("2 à examiner, 1 suivi");
   expect(screen.getByText("2 à examiner, 1 suivi")).toBeTruthy();
@@ -27,14 +27,14 @@ test("under /fr_FR/ the server paints the header, the list and the derived headl
   expect(screen.getByText("ne plus suivre")).toBeTruthy();
   expect(screen.getByText("2 affichés")).toBeTruthy();
   await settle();
-  await load("/fr_FR/agents/1", { ctx: c });
+  await load("/fr-FR/agents/1", { ctx: c });
   expect(document.title, "the page's meta reads the French catalog").toEqual("builder-eu-1 · Console ops");
   await settle();
 });
 
-test("unwatching under /fr_FR/ recomputes the headline in French in the browser", async () => {
+test("unwatching under /fr-FR/ recomputes the headline in French in the browser", async () => {
   const c = ctx({ session: { watching: { "1": true } }, services: services() });
-  await load("/fr_FR/agents", { ctx: c });
+  await load("/fr-FR/agents", { ctx: c });
 
   await fireEvent.click(screen.getByText("ne plus suivre"));
   expect(get(watching)).toEqual(0);
@@ -46,7 +46,7 @@ test("unwatching under /fr_FR/ recomputes the headline in French in the browser"
 
 test("an agent's page offers whichever of watch and unwatch applies, and the revalidation flips it", async () => {
   const c = ctx({ session: { watching: {} }, services: services() });
-  await load("/fr_FR/agents/1", { ctx: c });
+  await load("/fr-FR/agents/1", { ctx: c });
 
   await fireEvent.click(screen.getByText("Suivre cet agent"));
   await settle();

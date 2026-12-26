@@ -2,7 +2,7 @@ import { localePath } from "@snapfire/fsr/client";
 import { useLocale } from "@snapfire/fsr/client/react";
 import { t } from "@snapfire/fsr/client";
 
-const NAMES: Record<string, string> = { en_US: "English", fr_FR: "Français" };
+const NAMES: Record<string, string> = { "en-US": "English", "fr-FR": "Français" };
 
 /** A document load either way, since the whole tree renders in the new locale. The href is the literal fallback a browser with no JavaScript follows; the click sends the reader to the page they are actually on under the other prefix, which is not always the page this control lives on. */
 export function LanguagePicker({ locales }: { locales: string[] }) {

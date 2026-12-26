@@ -19,8 +19,8 @@ ttl = "1m"
 enabled = true
 
 [locales]
-supported = ["en_US", "fr_FR"]
-default = "en_US"
+supported = ["en-US", "fr-FR"]
+default = "en-US"
 remember = true
 
 [auth]

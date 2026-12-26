@@ -531,7 +531,7 @@ The key the cache actually sees is composed by the assembler, not by the plan. I
 So a request for `/dash/servers` as `alice`, whose loader returned the fingerprint `3f2a...`, looks up:
 
 ```text
-dash_page|section=servers|ident=alice|csrf=-|locale=en_US|9c41…|3f2a9c1d40b7e558|0000000000000000
+dash_page|section=servers|ident=alice|csrf=-|locale=en-US|9c41…|3f2a9c1d40b7e558|0000000000000000
 ```
 
 Each field closes a way of serving the wrong bytes. Params are in the key, so `/dash/servers` and `/dash/network` are separate entries. The identity subject is in the key when the subtree reads it, so one user's page is never handed to another; an anonymous request keys on `-`. The CSRF token is injected into props for a subtree that reads it, so it is in the key too when a host sets one and `-` when none does.

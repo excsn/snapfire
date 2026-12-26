@@ -157,7 +157,7 @@ One bare specifier is not residue: `@snapfire/fsr/client`, the standard library'
 | `bigText` | `@snapfire/fsr/terminal` | a terminal program |
 <!-- /fsr:reference -->
 
-`t("help.title")` is the same idea for text: the message under that key in the locale's catalog, `locales/fr_FR.toml` beside the app, with `t("agents.watching", { count })` picking the plural form and filling `{count}`. The server reads the file, the browser reads the same table the document carried, so the console's help page is three `t` calls instead of two copies of the page.
+`t("help.title")` is the same idea for text: the message under that key in the locale's catalog, `locales/fr-FR.toml` beside the app, with `t("agents.watching", { count })` picking the plural form and filling `{count}`. The server reads the file, the browser reads the same table the document carried, so the console's help page is three `t` calls instead of two copies of the page.
 
 Some values are the server's alone: `Date.now()`, `crypto.randomUUID()`, `crypto.random` and `id.new` cannot run twice and agree. On a component's render path `Date.now()` and `crypto.randomUUID()` are left for the browser to fill in. `crypto.random` and `id.new` are refused with the line named. A loader, an action, middleware and an event handler may call any of them. `ext/` is where the application's own extensions live, reached as `@ext/labels`: every export there must lower and a `native("fleet.queueLabel", f)` declaration there pairs a browser function with a Rust one the host registers under that name, which is how the console's agent rows print `3 queued` from Rust and from React alike.
 

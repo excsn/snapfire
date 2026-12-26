@@ -1043,7 +1043,7 @@ The running host: the tables a request reads and the sessions, which outlive a r
   * First the warm pass: every source `App::warmable` names is loaded once per supported locale with no request behind it. The loads are written to `<out>/LOADS_FILE`. The result replaces the memo the host booted with.
   * A source whose load fails is logged and left out.
   * Then every prerenderable pattern, the anonymous class included, is rendered anonymously once per supported locale into `<out>/<path>/index.html` and `index.payload`.
-  * `/` is at the top of `out`. A locale other than the default is under its tag, `<out>/fr_FR/<path>/`.
+  * `/` is at the top of `out`. A locale other than the default is under its tag, `<out>/fr-FR/<path>/`.
   * A pattern in `App::paths` is rendered once per set its body returns for the locale, at the path the set fills in. A set missing a parameter or giving one an empty value is `HostError::Paths`.
   * Each file is written beside its place and renamed in.
   * A page whose loader fails is logged and keeps the file the last run wrote.
@@ -1342,13 +1342,13 @@ What the host bound. `Display` prints the full report and `brief` prints what ne
 * `dev`: one `dev` row naming the two development paths when true.
 * `http2`: one `http2` row when true, naming the ALPN list under TLS or saying h2c without.
 * `tls`: `Display` prints the two files and what re-reads them.
-* `locales`: the configured locales, the default first. Empty without `[locales]`. One `locales` row, `en_US (default, unprefixed), fr_FR`.
+* `locales`: the configured locales, the default first. Empty without `[locales]`. One `locales` row, `en-US (default, unprefixed), fr-FR`.
 * `hosts`: `server.hosts`. `origin`: `document.origin`.
 * `crawl`: `[crawl]` when configured. See [CrawlReport](#crawlreport).
 * `auth`: the provider name (`file`, `service via <client>`, else `custom` for one given to the builder) and the login page. One `auth` row naming both and the four routes. When `bearer` is empty it adds `bearer    none; no client carries a token`.
 * `bearer`: client and custody key for every client whose `bearer` names one. A `bearer` row each.
 * `extensions`: the native pairs registered beside the standard library, by name. `natives` rows labelled `rust`, after `bearer`.
-* `catalogs`: each locale with a file under `locales/` and its key count. One `catalogs` row, `en_US 5 keys, fr_FR 5 keys`.
+* `catalogs`: each locale with a file under `locales/` and its key count. One `catalogs` row, `en-US 5 keys, fr-FR 5 keys`.
 * `site`: the application's own `[site]` name and prefix. One `site` row.
 * `sites`: the mounted sites. A `sites` row each, `billing at /billing from <artifact> <version> <hash>`. Another row names what the mount ignored.
 * `import_map_csp`: the `script-src` source covering the document's inline import map, `'sha256-<base64>'`. `None` without an import map. It is computed from the merged map of the shell and every mounted site. A `csp` row after the `client` row.

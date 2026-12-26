@@ -110,13 +110,15 @@ export const paths = () => POSTS.map((p) => ({ slug: p.slug }));
 
 ## Locale
 
-With a `[locales]` section in the configuration, every request has a locale before anything runs: the path prefix, `/fr_FR/about`, then the cookie, then `Accept-Language`, then the default, which serves unprefixed. The prefix is stripped before the route matches, so no route carries a locale segment and the loader reads `locale` beside `params`. A component reads `useLocale()`, which the build lowers, so the server renders what the browser hydrates against. A link is served as written: `/fr_FR/help` is French, `/help` is whatever the request resolves to.
+With a `[locales]` section in the configuration, every request has a locale before anything runs: the path prefix, `/fr-FR/about`, then the cookie, then `Accept-Language`, then the default, which serves unprefixed. The prefix is stripped before the route matches, so no route carries a locale segment and the loader reads `locale` beside `params`. A component reads `useLocale()`, which the build lowers, so the server renders what the browser hydrates against. A link is served as written: `/fr-FR/help` is French, `/help` is whatever the request resolves to.
 
 ```ts
 export async function load({ locale, services }: Ctx) {
   return { copy: await services.content.page({ slug: "help", locale }) };
 }
 ```
+
+A tag is written the way BCP 47 writes it, `fr-FR`. The host reads `fr_FR` as the same locale wherever a tag is written: in `[locales]`, in a catalog's file name, in a path's prefix and in the cookie. What a body reads as `locale` and what a path is prefixed with is the spelling `[locales]` uses.
 
 `ctx.locales` is every tag `[locales]` declares, in its order, the same on every request, so a loader reading it still prerenders. A language switcher lists them rather than repeating the configuration in code:
 
@@ -132,7 +134,7 @@ The ops console picks its language from the settings drawer, whose loader hands 
 
 The server formats numbers, dates, lists and names in the locales `[locales] supported` lists and in no other. `fsr build` cuts the locale data down to those locales and the host reads nothing else, so a server for one locale carries about 0.9 MB of locale data where every locale takes about 19 MB. Without a `[locales]` section the one locale is `en`.
 
-A formatter given a tag takes the longest listed tag that the tag is or shortens to. With `en` and `fr_FR` listed, `en-AU` formats as `en`. To format as Australian English, list `en-AU`.
+A formatter given a tag takes the longest listed tag that the tag is or shortens to. With `en` and `fr-FR` listed, `en-AU` formats as `en`. To format as Australian English, list `en-AU`.
 
 ```ts
 new Intl.NumberFormat("en-AU").resolvedOptions().locale  // "en" on the server
@@ -148,7 +150,7 @@ warning   `de` is named in the code and is not in [locales] (en, fr-FR); the ser
 
 ```toml
 [locales]
-supported = ["en", "fr_FR"]
+supported = ["en", "fr-FR"]
 formats = ["de"]          # formatted in, never a path prefix
 unlisted = "error"        # "fallback" when absent
 ```

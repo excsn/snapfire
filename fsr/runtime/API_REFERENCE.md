@@ -1040,7 +1040,7 @@ The request the browser navigated to on an intercepted render. `Clone`, `Debug`,
 
 ### Locale
 
-The request's locale as the application spells it, `fr_FR` or `fr`. `Debug`, `Clone`, `PartialEq`, `Eq`, `#[non_exhaustive]`.
+The request's locale as the application spells it, `fr-FR` or `fr`. `Debug`, `Clone`, `PartialEq`, `Eq`, `#[non_exhaustive]`.
 
 * `pub struct Locale { pub tag: String, pub is_default: bool }`
 * `Default` is an empty tag with `is_default` true.

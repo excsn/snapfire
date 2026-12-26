@@ -1068,7 +1068,7 @@ One keyed map per document, shared by every island. `@snapfire/fsr/client/store`
 
 ## 9. The Locale
 
-The document's locale as the application spells it, `fr_FR` or `fr`. The server writes it as `<html lang="fr-FR" data-sf-locale="fr_FR">` and as each payload's `L` row.
+The document's locale as the application spells it, `fr-FR` or `fr`. The server writes it as `<html lang="fr-FR" data-sf-locale="fr-FR">` and as each payload's `L` row.
 
 ### currentLocale
 
@@ -1102,7 +1102,7 @@ The document's locale as the application spells it, `fr_FR` or `fr`. The server 
 
 * `localePath(to: string, from?: string): string`: the path of the page being shown, with the current locale's prefix replaced by `to`.
 * `from` defaults to `currentDocumentPath()`, then `location.pathname` and `location.search`. A given `from` is used as it stands.
-* A query is carried. The result always carries a prefix, the default locale's included: `/fr_FR/help` to `en_US` is `/en_US/help`.
+* A query is carried. The result always carries a prefix, the default locale's included: `/fr-FR/help` to `en-US` is `/en-US/help`.
 
 ### markLinks
 

@@ -568,7 +568,7 @@ Where a call may run. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`.
 
 What a call runs under. `Debug`, `Clone`, `PartialEq`, `Eq`, `Default`. `#[non_exhaustive]`: build one with `Default` and the setters.
 
-* `pub locale: String`: the request's locale as the application spells it, such as `fr_FR`. Empty when nothing set one.
+* `pub locale: String`: the request's locale as the application spells it, such as `fr-FR`. Empty when nothing set one.
 * `pub now: i128`: milliseconds since the Unix epoch.
 * `pub catalogs: Option<Arc<Catalogs>>`: the catalogs `i18n.t` reads.
 * `pub files: Option<Arc<FileRoots>>`: what `file` may reach in a web host. `None` in a terminal program, where a path is relative to the working directory.

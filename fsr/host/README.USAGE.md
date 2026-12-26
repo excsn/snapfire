@@ -174,8 +174,8 @@ enabled = true                    # turns it on; an empty [cache.data] is refuse
 capacity = 500                    # entries per policy; cache.capacity when absent
 
 [locales]                         # optional: without it every request is `en`
-supported = ["en_US", "fr_FR"]
-default = "en_US"                 # served unprefixed; the first supported one when absent
+supported = ["en-US", "fr-FR"]
+default = "en-US"                 # served unprefixed; the first supported one when absent
 remember = true                   # write the cookie when a prefix chose the locale
 unlisted = "fallback"             # the default: a locale outside `supported` formats in the default; "error" refuses it
 dictionaries = false              # the default; true keeps the word dictionaries of Intl.Segmenter in the locale data
@@ -685,7 +685,7 @@ let host = Host::from(".")?
 
 ## Prerendering the Routes That Never Change
 
-A route with no parameter whose every source is lowered and reads nothing of the request renders the same for everyone. The boot report lists it under `prerender`. `prerender` renders each once per locale, anonymously, into the configured directory: the default locale at the top, every other under its tag, `fr_FR/about/index.html`, plus the client modules the documents load under `static/js/fsr/`, minified ones under both their plain and their `.min.js` names, so the directory is a site anything can serve. From then on a host with `server.dev` off answers a `GET` for it from the file with `x-sf-prerendered: 1`, session cookie and middleware still applied, the file chosen by the locale the request resolved to. Under `dev` the host renders live and never reads the directory. A query carrying `__prerendered` answers with the page as `prerender` would write it now, marked `x-sf-prerendered: preview`. A route with no prerendered page answers `404` saying why. A Rust source keeps its route dynamic, since the host cannot read what a Rust function reads and so does a page or layout reading its `identity` or `csrf_token` prop, since a render for nobody cannot supply them. A route that reads only the locale still qualifies: that is what the render per locale is for.
+A route with no parameter whose every source is lowered and reads nothing of the request renders the same for everyone. The boot report lists it under `prerender`. `prerender` renders each once per locale, anonymously, into the configured directory: the default locale at the top, every other under its tag, `fr-FR/about/index.html`, plus the client modules the documents load under `static/js/fsr/`, minified ones under both their plain and their `.min.js` names, so the directory is a site anything can serve. From then on a host with `server.dev` off answers a `GET` for it from the file with `x-sf-prerendered: 1`, session cookie and middleware still applied, the file chosen by the locale the request resolved to. Under `dev` the host renders live and never reads the directory. A query carrying `__prerendered` answers with the page as `prerender` would write it now, marked `x-sf-prerendered: preview`. A route with no prerendered page answers `404` saying why. A Rust source keeps its route dynamic, since the host cannot read what a Rust function reads and so does a page or layout reading its `identity` or `csrf_token` prop, since a render for nobody cannot supply them. A route that reads only the locale still qualifies: that is what the render per locale is for.
 
 ```rust
 let written = host.prerender(&host.report().prerender.clone().unwrap()).await?;
@@ -969,27 +969,27 @@ Outside development the drawn bytes are kept for the path and the props and draw
 
 ## Serving Locales
 
-A `[locales]` section makes the locale a request attribute the host resolves before anything else, the way it resolves the session. The sources are consulted in `order`, `prefix`, `cookie` and `header` by default and the first that answers wins. A path prefix is a supported tag in any case or separator, `/fr_FR/about`, `/fr-fr/about` or `/FR_FR/about`, stripped before the route matches, so no route carries a locale segment. The cookie is `sf_locale` unless `cookie` says otherwise. `Accept-Language` is matched by weight, exact tag first and then language alone, so `fr-CA` reaches `fr_FR`. Nothing answering, the default serves.
+A `[locales]` section makes the locale a request attribute the host resolves before anything else, the way it resolves the session. The sources are consulted in `order`, `prefix`, `cookie` and `header` by default and the first that answers wins. A path prefix is a supported tag in any case or separator, `/fr-FR/about`, `/fr-fr/about` or `/FR_FR/about`, stripped before the route matches, so no route carries a locale segment. The cookie is `sf_locale` unless `cookie` says otherwise. `Accept-Language` is matched by weight, exact tag first and then language alone, so `fr-CA` reaches `fr-FR`. Nothing answering, the default serves.
 
 ```toml
 [locales]
-supported = ["en_US", "fr_FR", "de"]
-default = "en_US"
+supported = ["en-US", "fr-FR", "de"]
+default = "en-US"
 order = ["prefix", "cookie", "header"]
 remember = true
 cookie = "sf_locale"
 ```
 
-The default locale is served unprefixed and may be prefixed too: `/en_US/about` renders the same page as `/about` with a canonical link pointing at the bare path. With `remember` on, a prefix that chose a locale the cookie does not hold writes the cookie, so an unprefixed link from a French page stays French. A link is served exactly as written; the host never adds a prefix to a URL the application did not write.
+The default locale is served unprefixed and may be prefixed too: `/en-US/about` renders the same page as `/about` with a canonical link pointing at the bare path. With `remember` on, a prefix that chose a locale the cookie does not hold writes the cookie, so an unprefixed link from a French page stays French. A link is served exactly as written; the host never adds a prefix to a URL the application did not write.
 
-What the application sees: `ctx.locale` in every loader, action, handler and middleware, spelled as `supported` spells it; a `locale` prop on every node the assembler renders, which the shell writes as `<html lang="fr-FR" data-sf-locale="fr_FR">`; every segment key marked `@fr_FR` outside the default locale, so a switch misses the render memo and swaps every segment whose translated output moved; an `L` row in the payload. Middleware reads the stripped path. An action takes the locale of the document that called it, from the `x-sf-from` header the client sends, then the cookie and the header. Static roots, the action route and the live-refresh endpoints are never prefixed.
+What the application sees: `ctx.locale` in every loader, action, handler and middleware, spelled as `supported` spells it; a `locale` prop on every node the assembler renders, which the shell writes as `<html lang="fr-FR" data-sf-locale="fr-FR">`; every segment key marked `@fr-FR` outside the default locale, so a switch misses the render memo and swaps every segment whose translated output moved; an `L` row in the payload. Middleware reads the stripped path. An action takes the locale of the document that called it, from the `x-sf-from` header the client sends, then the cookie and the header. Static roots, the action route and the live-refresh endpoints are never prefixed.
 
 ```rust
 let host = Host::from(".")?.build()?;
-assert_eq!(host.locales().default, "en_US");
-let html = host.render_to_string("/fr_FR/about", RenderMode::Html, SessionCell::default()).await?;
-assert!(html.contains("<html lang=\"fr-FR\" data-sf-locale=\"fr_FR\">"));
-let value = host.call_action_in("cart.checkout", session, host.locales().locale("fr_FR"), input).await?;
+assert_eq!(host.locales().default, "en-US");
+let html = host.render_to_string("/fr-FR/about", RenderMode::Html, SessionCell::default()).await?;
+assert!(html.contains("<html lang=\"fr-FR\" data-sf-locale=\"fr-FR\">"));
+let value = host.call_action_in("cart.checkout", session, host.locales().locale("fr-FR"), input).await?;
 ```
 
 Without the section there is one locale, `en`, no source is consulted and nothing is a prefix.
@@ -997,7 +997,7 @@ Without the section there is one locale, `en`, no source is consulted and nothin
 Messages live beside the app in `locales/<tag>.toml`, one file per locale as the application spells it, nested tables flattened to dotted keys:
 
 ```toml
-# locales/fr_FR.toml
+# locales/fr-FR.toml
 [help]
 title = "Comment ça marche"
 
@@ -1009,7 +1009,7 @@ watching.other = "{count} agents suivis"
 The host reads them at boot and on reload, holds each locale's table merged over the default's and hands them to `t` in every body and component; the document embeds the request locale's table for the browser's `t` and a payload carries it as a `D` row until the navigator says it holds it. The report says what was read:
 
 ```
-catalogs  en_US 5 keys, fr_FR 5 keys
+catalogs  en-US 5 keys, fr-FR 5 keys
 ```
 
 ## Signing In on the Host
