@@ -1,0 +1,25 @@
+advanced-config-extends	refused: routes/page.vue:3:21: a call to `useRuntimeConfig`, which the build cannot follow	pages 1	notes 3
+advanced-error-handling	refused: routes/error.vue:13:3: `<NuxtExample>`, a component the script does not import from a `.vue` file; the build lowers a Vue child and the browser mounts anything else	pages 2	notes 5
+advanced-jsx	refused: routes/page.vue: 3:38: Unterminated regular expression	pages 1	notes 1
+advanced-locale	refused: src/composables/locale.ts:4:36: a call to `useState`, which the build cannot follow	pages 1	notes 2
+advanced-module-extend-pages	refused: routes/(default)/layout.vue:2:3: `<NuxtExample>`, a component the script does not import from a `.vue` file; the build lowers a Vue child and the browser mounts anything else	pages 1	notes 2
+advanced-teleport	refused: routes/page.vue:6:3: `<NuxtExample>`, a component the script does not import from a `.vue` file; the build lowers a Vue child and the browser mounts anything else	pages 1	notes 0
+advanced-testing	refused: routes/page.vue:2:3: `<NuxtExample>`, a component the script does not import from a `.vue` file; the build lowers a Vue child and the browser mounts anything else	pages 1	notes 0
+advanced-use-cookie	refused: routes/page.vue:3:14: a call to `useCookie`, which the build cannot follow	pages 1	notes 2
+advanced-use-custom-fetch-composable	refused: routes/page.vue:3:18: a top-level `await` in `<script setup>`; what it awaits belongs in the route's loader, `page.loader.ts`, which runs before the page renders	pages 1	notes 3
+auth-local	refused: routes/layout.vue:4:19: a call to `useNuxtApp`, which the build cannot follow	pages 4	notes 12
+experimental-wasm	refused: routes/page.vue:6:18: a top-level `await` in `<script setup>`; what it awaits belongs in the route's loader, `page.loader.ts`, which runs before the page renders	pages 1	notes 5
+features-auto-imports	refused: routes/page.vue:13:3: `<NuxtExample>`, a component the script does not import from a `.vue` file; the build lowers a Vue child and the browser mounts anything else	pages 1	notes 0
+features-data-fetching	refused: routes/layout.vue:19:3: `<NuxtExample>`, a component the script does not import from a `.vue` file; the build lowers a Vue child and the browser mounts anything else	pages 3	notes 5
+features-layouts	refused: routes/layout.vue:17:3: `<NuxtExample>`, a component the script does not import from a `.vue` file; the build lowers a Vue child and the browser mounts anything else	pages 4	notes 4
+features-meta-tags	refused: routes/layout.vue:2:1: a statement in `<script setup>` the build cannot follow	pages 2	notes 3
+features-state-management	refused: routes/page.vue:2:17: a call to `useState`, which the build cannot follow	pages 1	notes 2
+hello-world	lowered	pages 1	notes 0
+routing-middleware	refused: routes/layout.vue:8:15: a call to `useRoute`, which the build cannot follow	pages 4	notes 7
+routing-pages	refused: <app>/routes/parent/reload-[id]: `reload-[id]` is not a route segment; use a name of letters, digits, `-`, `_` and `.`, `[param]`, `[...rest]` or `(group)`	pages 7	notes 6
+routing-universal-router	refused: routes/page.vue:3:15: a call to `useState`, which the build cannot follow	pages 1	notes 3
+shared	refused: no `routes/` directory under <app>	pages 0	notes 1
+ui-daisyui	refused: routes/page.vue:63:19: a call to `useColorMode`, which the build cannot follow	pages 1	notes 0
+ui-sass	refused: routes/layout.vue: 4:18: Expected a semicolon or an implicit semicolon after a statement, but found none	pages 1	notes 0
+ui-tailwindcss	refused: routes/layout.vue:3:5: `<Head>`, a component the script does not import from a `.vue` file; the build lowers a Vue child and the browser mounts anything else	pages 2	notes 0
+ui-vuetify	refused: routes/page.vue: 2:8: Expected `>` but found `class`	pages 1	notes 1

@@ -423,7 +423,9 @@ fn address_stores(text: &str) -> Option<String> {
   let script = &text[block.clone()];
   let import = script.lines().find(|line| line.contains("$app/state") && line.trim_start().starts_with("import") && crate::zod::mentions(line, "page"))?;
   let reads: Vec<(&str, &str, &str, &str)> = [("page.url.pathname", "$path", "path", "usePath"), ("page.params.", "$params.", "params", "useParams")].into_iter().filter(|(read, ..)| text.contains(read)).collect();
-  if reads.is_empty() || reads.iter().any(|(_, _, name, _)| crate::zod::mentions(script, name)) {
+  // A name the component already holds would be bound twice. The reads themselves spell `params`, so they are set aside first.
+  let apart = reads.iter().fold(script.to_owned(), |script, (read, ..)| script.replace(read, ""));
+  if reads.is_empty() || reads.iter().any(|(_, _, name, _)| crate::zod::mentions(&apart, name)) {
     return None;
   }
   let mut rewritten = text.to_owned();
