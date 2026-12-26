@@ -13,6 +13,8 @@ pub(crate) struct Incoming {
   /// The locale whose catalog the navigator already holds, `x-sf-catalog`,
   /// so a payload for that locale carries no `D` row.
   pub(crate) held_catalog: Option<String>,
+  /// The path a navigation comes from, its locale prefix off: the page whose messages the navigator was sent.
+  pub(crate) from: Option<String>,
   /// The request's `Host`, already matched against `server.hosts`.
   pub(crate) host: Option<String>,
   /// Set on an intercepted render.
@@ -41,6 +43,7 @@ impl Incoming {
       csrf: CsrfHandle::default(),
       credentials: Arc::new(NoCredentials),
       held_catalog: None,
+      from: None,
       host: None,
       intercept: None,
       theme: None,
@@ -377,6 +380,7 @@ impl Host {
       csrf,
       credentials: Arc::new(opened.tokens.clone()),
       held_catalog: None,
+      from: None,
       host,
       intercept: None,
       theme: None,
@@ -1194,6 +1198,7 @@ impl Host {
     let incoming = || {
       let mut incoming = self.incoming_themed(opened, held_catalog.clone(), self.matched_host(req.headers()), theme.clone());
       incoming.nonce = nonce.clone();
+      incoming.from = from.as_deref().map(|from| t.locales.resolve(from.split('?').next().unwrap_or(from), None, None).path);
       incoming
     };
     let rendered = if intercepted {

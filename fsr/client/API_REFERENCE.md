@@ -444,7 +444,7 @@ Each row is a tag character, a space, then its body, ended by a newline. The eag
 | `L` | a JSON string | The locale the response was rendered in |
 | `E` | a JSON string | A module to import before the response's islands can mount |
 | `C` | a JSON array of strings | Stylesheets the response needs beyond the document's own |
-| `D` | a JSON object of strings | The locale's message catalog, omitted when the request's `x-sf-catalog` named that locale |
+| `D` | a JSON object of strings | The locale's messages the page names, which the navigator adds to those it holds. Omitted when the request's `x-sf-catalog` named that locale and the page `x-sf-from` named held every one of them |
 | `S` | slot id, a space, then `{"n": node row, "g": [segments]}` | One resolved slot |
 
 * `S` rows arrive in completion order, not slot order. A resolution may open further slots that arrive later in the same stream.
@@ -1097,6 +1097,7 @@ The document's locale as the application spells it, `fr-FR` or `fr`. The server 
 * `fill(message: Message, args: Args | undefined, locale: string): Piece[]` from the `message` module: the message filled under a BCP 47 tag. `Piece` is `string | { tag: string; children: Piece[] }`. `firstTag(pieces)` is the name of the first tag among them or null.
 * `catalog(tag: string): Catalog | null`: the table held for `tag`.
 * `setCatalog(tag: string, table: Catalog): void`: holds `table` for `tag`, replacing what was held.
+* `addCatalog(tag: string, table: Catalog): void`: adds the messages of `table` to those held for `tag`. The navigator calls it for a payload's `D` row. Exported by `locale.js` and not by the root.
 * `adoptCatalog(): void`: reads `<script type="application/json" data-sf-i18n="<tag>">` from the document. A script that does not parse is skipped.
 * A navigation sends `x-sf-catalog: <tag>` when a catalog for the current locale is held.
 

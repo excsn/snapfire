@@ -1,7 +1,7 @@
 import { loadMarkedScript } from "./script.js";
 import { addStyles, discard, keptBy, loadEntry, mountedIsland, owned, patchIsland, pruneStyles, release, remount, resume, scan } from "./boot.js";
 import { filledPlaces, placedPieces, recordFilled } from "./places.js";
-import { catalog, currentLocale, setCatalog, setLocale } from "./locale.js";
+import { addCatalog, catalog, currentLocale, setLocale } from "./locale.js";
 import { linesOf, parseRow } from "./reader.js";
 import { CHILDREN_ATTR, childrenOf, escapeKey, markupOf, nodeToHtml, PLACED_ATTR, PLACED_END, PLACED_ISLAND, PLACED_OPEN, PLACED_TO, propsScript, regionSources, renderSegment, subtreeAt } from "./render.js";
 import { parsed, previousMarker, previousRegion, readyRecords, recordMarker, recordMorphed, recordWritten } from "./rendered.js";
@@ -814,7 +814,7 @@ function applyEager(eager, force, keep) {
     for (const head of eager.heads)applyHead(head);
     if (!eager.heads.some((head)=>head.head !== undefined)) applyHeadRows([]);
     if (eager.locale !== null) {
-        if (eager.catalog !== null) setCatalog(eager.locale, eager.catalog);
+        if (eager.catalog !== null) addCatalog(eager.locale, eager.catalog);
         setLocale(eager.locale);
     }
     if (eager.entry !== null) loadEntry(eager.entry);

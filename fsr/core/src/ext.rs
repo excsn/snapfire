@@ -731,6 +731,12 @@ impl Catalogs {
     self.json.get(&tag_key(tag)).or_else(|| self.json.get(&tag_key(&self.default))).cloned()
   }
 
+  /// The table of `tag` cut to `keys`, as JSON with each message in the form [`Message::to_wire`] writes. None when it holds none of them.
+  pub fn cut(&self, tag: &str, keys: &std::collections::BTreeSet<String>) -> Option<String> {
+    let wire: serde_json::Map<String, serde_json::Value> = self.table(tag)?.iter().filter(|(key, _)| keys.contains(*key)).map(|(key, message)| (key.clone(), message.to_wire())).collect();
+    (!wire.is_empty()).then(|| serde_json::to_string(&wire).expect("a message table serialises"))
+  }
+
   pub fn lookup(&self, tag: &str, key: &str) -> Option<&Message> {
     self.table(tag)?.get(key)
   }

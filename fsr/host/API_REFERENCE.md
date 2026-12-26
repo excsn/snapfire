@@ -954,7 +954,7 @@ The running host: the tables a request reads and the sessions, which outlive a r
 * `route_patterns(&self) -> Vec<String>`: every page's route pattern, such as `/rooms/{id}`, as of the last reload.
 * `public(&self) -> ValueMap`: `[public]` as `ctx.config` sees it.
 * `catalogs(&self) -> Option<Arc<Catalogs>>`: the message catalogs loaded from the compiled file. `None` when there are none.
-* A document embeds the request locale's merged catalog as `<script type="application/json" data-sf-i18n="<tag>">`. A payload carries it as a `D` row, unless the request's `x-sf-catalog` header names that locale.
+* A document embeds the request locale's merged catalog as `<script type="application/json" data-sf-i18n="<tag>">`, cut to the keys its page's browser code names when the build wrote them by segment. A payload carries it as a `D` row, unless the request's `x-sf-catalog` header names that locale. With a table cut by page the row is also sent when the page `x-sf-from` names lacked one of this page's messages or `x-sf-from` is absent.
 * `lowered(&self) -> Option<Arc<IrEvaluator>>`: the lowered components and their interpreter. `None` when the plan lowered no component.
 * `services(&self) -> Arc<Services>`: the registry the routes call through.
 * `owner_of_source(&self, name: &str) -> Option<Owner>`

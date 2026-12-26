@@ -146,11 +146,15 @@ impl Catalogs {
     out
   }
 
-  /// The text of the file the host loads. `locales` holds each locale's tag with its own messages by dotted key, each in the form a message is sent in, which the host lays over the default's. `browser` lists the keys a document carries, null for every key.
-  pub(crate) fn file(&self, browser: Option<&std::collections::BTreeSet<String>>) -> String {
+  /// The text of the file the host loads. `locales` holds each locale's tag with its own messages by dotted key, each in the form a message is sent in, which the host lays over the default's. `browser` lists the keys the browser's code names, null for every key. `pages` cuts those by page: `every` for the keys every page carries and `segments` for those each segment's module adds.
+  pub(crate) fn file(&self, browser: Option<&std::collections::BTreeSet<String>>, pages: Option<&Pages>) -> String {
     let locales: serde_json::Map<String, serde_json::Value> = self.locales.iter().map(|(tag, messages)| (tag.clone(), serde_json::Value::Object(messages.iter().map(|(key, message)| (key.clone(), message.to_wire())).collect()))).collect();
     let mut whole = serde_json::Map::new();
     whole.insert("browser".to_owned(), serde_json::json!(browser));
+    if let (Some(_), Some(pages)) = (browser, pages) {
+      whole.insert("every".to_owned(), serde_json::json!(pages.every));
+      whole.insert("segments".to_owned(), serde_json::json!(pages.segments));
+    }
     whole.insert("locales".to_owned(), serde_json::Value::Object(locales));
     serde_json::to_string(&whole).expect("a message table serialises") + "\n"
   }
@@ -282,6 +286,32 @@ pub(crate) fn carried(uses: &[Use], browser_files: &[String]) -> Option<std::col
   Some(keys)
 }
 
+/// The keys the browser's code names, by the page that needs them.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Pages {
+  /// The keys named by a file no segment reaches, which every page carries.
+  pub(crate) every: std::collections::BTreeSet<String>,
+  /// The keys named by the browser's files a segment's module reaches, by module. A segment that names none is left out.
+  pub(crate) segments: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+}
+
+/// The keys of [`carried`] by page. `reach` is each segment's module with the files it imports, its own among them.
+pub(crate) fn pages(uses: &[Use], browser_files: &[String], reach: &[(String, Vec<String>)]) -> Pages {
+  let loaded: std::collections::BTreeSet<String> = browser_files.iter().map(|file| origin(file)).collect();
+  let mut reached: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+  let mut segments = std::collections::BTreeMap::new();
+  for (module, files) in reach {
+    let files: std::collections::BTreeSet<String> = files.iter().map(|file| origin(file)).filter(|file| loaded.contains(file)).collect();
+    let keys: std::collections::BTreeSet<String> = uses.iter().filter(|used| files.contains(&used.file)).filter_map(|used| used.key.clone()).collect();
+    reached.extend(files);
+    if !keys.is_empty() {
+      segments.insert(module.clone(), keys);
+    }
+  }
+  let every = uses.iter().filter(|used| loaded.contains(&used.file) && !reached.contains(&used.file)).filter_map(|used| used.key.clone()).collect();
+  Pages { every, segments }
+}
+
 /// `file` without the `.island<n>` the build names a part of it with: `routes/page.tsx` for `routes/page.island0.tsx`.
 fn origin(file: &str) -> String {
   let Some((stem, extension)) = file.rsplit_once('.') else { return file.to_owned() };
@@ -398,7 +428,7 @@ fn has_components(app: &Path) -> bool {
 }
 
 /// What a build does with the catalogs under `app`: the text of the file the host loads and of [`TYPES_FILE`], none when the application has no catalog, with what the build reports. `default` is the locale every other falls back to. `kept` are the keys the configuration reads, which no script names. `browser_files` are the files the browser loads, whose calls decide what a document carries.
-pub(crate) fn compiled(app: &Path, default: &str, kept: &[String], browser_files: &[String]) -> Result<(Option<(String, String)>, Vec<String>), crate::BuildError> {
+pub(crate) fn compiled(app: &Path, default: &str, kept: &[String], browser_files: &[String], reach: &[(String, Vec<String>)]) -> Result<(Option<(String, String)>, Vec<String>), crate::BuildError> {
   let refuse = |lines: Vec<String>| crate::BuildError::Catalogs(lines.join("\n"));
   let dir = app.join(DIR);
   let mut first_form: Vec<PathBuf> = std::fs::read_dir(&dir).map(|entries| entries.filter_map(|entry| entry.ok().map(|entry| entry.path())).filter(|path| path.extension().is_some_and(|ext| ext == "toml")).collect()).unwrap_or_default();
@@ -428,7 +458,8 @@ pub(crate) fn compiled(app: &Path, default: &str, kept: &[String], browser_files
     }
   }
   let browser = carried(&uses, browser_files);
-  Ok((Some((catalogs.file(browser.as_ref()), catalogs.types(default))), lines))
+  let pages = pages(&uses, browser_files, reach);
+  Ok((Some((catalogs.file(browser.as_ref(), Some(&pages)), catalogs.types(default))), lines))
 }
 
 /// Each plural a message holds at any depth: whether it is ordinal and the categories its cases name.
@@ -535,6 +566,22 @@ mod tests {
   }
 
   #[test]
+  fn the_keys_are_cut_by_the_segment_whose_files_name_them() {
+    let used = |file: &str, key: &str| Use { file: file.to_owned(), line: 1, call: "t", key: Some(key.to_owned()) };
+    let uses = vec![used("routes/page.tsx", "page.save"), used("src/Cart.tsx", "cart.count"), used("src/Nav.tsx", "nav.home"), used("src/entry.ts", "entry.ready"), used("routes/page.loader.ts", "server.only")];
+    let files: Vec<String> = ["routes/page.island0.tsx", "src/Cart.tsx", "src/Nav.tsx", "src/entry.ts"].iter().map(|file| (*file).to_owned()).collect();
+    let reach = vec![
+      ("routes/layout.tsx#default".to_owned(), vec!["routes/layout.tsx".to_owned(), "src/Nav.tsx".to_owned()]),
+      ("routes/page.tsx#default".to_owned(), vec!["routes/page.tsx".to_owned(), "src/Cart.tsx".to_owned(), "src/server.ts".to_owned()]),
+      ("routes/about/page.tsx#default".to_owned(), vec!["routes/about/page.tsx".to_owned()]),
+    ];
+    let cut = pages(&uses, &files, &reach);
+    let set = |keys: &[&str]| keys.iter().map(|key| (*key).to_owned()).collect::<std::collections::BTreeSet<String>>();
+    assert_eq!(cut.every, set(&["entry.ready"]), "a file no segment reaches is loaded by every page");
+    assert_eq!(cut.segments, std::collections::BTreeMap::from([("routes/layout.tsx#default".to_owned(), set(&["nav.home"])), ("routes/page.tsx#default".to_owned(), set(&["cart.count", "page.save"]))]));
+  }
+
+  #[test]
   fn another_locale_is_held_against_the_default() {
     let mut catalogs = Catalogs::default();
     catalogs.locales.insert("en".to_owned(), one("title: Title\ncount: \"{count, plural, one {# item} other {# items}}\"\nhello: \"Hello {name}\"\n").unwrap());
@@ -549,12 +596,12 @@ mod tests {
     assert!(found.iter().any(|line| line.starts_with("uk-UA: `hello` reads `user`")), "{found:#?}");
     assert!(found.iter().any(|line| line.starts_with("uk-UA: `count` has no case for `few`, `many`")), "{found:#?}");
     assert!(!found.iter().any(|line| line.starts_with("en:")), "{found:#?}");
-    let file: serde_json::Value = serde_json::from_str(&catalogs.file(None)).unwrap();
+    let file: serde_json::Value = serde_json::from_str(&catalogs.file(None, None)).unwrap();
     assert_eq!(file["locales"]["uk-UA"]["extra"], serde_json::json!("Зайве"));
     assert_eq!(file["locales"]["uk-UA"]["title"], serde_json::Value::Null, "the file holds each locale's own messages and the host lays them over the default's");
     assert_eq!(file["locales"]["en"]["hello"], serde_json::json!(["Hello ", ["a", "name"]]));
     assert_eq!(file["browser"], serde_json::Value::Null);
     let keys = std::collections::BTreeSet::from(["hello".to_owned()]);
-    assert_eq!(serde_json::from_str::<serde_json::Value>(&catalogs.file(Some(&keys))).unwrap()["browser"], serde_json::json!(["hello"]));
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&catalogs.file(Some(&keys), None)).unwrap()["browser"], serde_json::json!(["hello"]));
   }
 }

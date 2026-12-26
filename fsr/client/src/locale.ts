@@ -68,6 +68,12 @@ export function setCatalog(tag: string, table: Catalog): void {
   messagesChanged();
 }
 
+/** Adds the messages of `table` to those held for `tag`. A navigation carries the messages its page names that the page before it lacked. */
+export function addCatalog(tag: string, table: Catalog): void {
+  catalogs.set(tag, { ...catalogs.get(tag), ...table });
+  messagesChanged();
+}
+
 /** Reads the catalog the server embedded in the document, `<script type="application/json" data-sf-i18n="fr_FR">`. Nothing embedded leaves what is held. */
 export function adoptCatalog(): void {
   if (typeof document === "undefined") return;

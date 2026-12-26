@@ -42,6 +42,13 @@ export function setCatalog(tag, table) {
     catalogs.set(tag, table);
     messagesChanged();
 }
+export function addCatalog(tag, table) {
+    catalogs.set(tag, {
+        ...catalogs.get(tag),
+        ...table
+    });
+    messagesChanged();
+}
 export function adoptCatalog() {
     if (typeof document === "undefined") return;
     const script = document.querySelector("script[data-sf-i18n]");

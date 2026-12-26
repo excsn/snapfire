@@ -261,7 +261,7 @@ routes/page.tsx:6: `t("cart.titel")` names a key no catalog has; the nearest is 
 warning   locales/en-US.yaml holds `cart.since`, which no code names
 ```
 
-The same reading decides what a document carries. The host holds every message, so a loader or a page the server renders may read any of them. A document's table holds the messages the calls in the files the browser loads name and no others. An application whose browser code calls neither `t` nor `rich` sends no table at all. A call in one of those files that works its key out as the program runs makes the document carry the whole catalog, as does a Vue or a Svelte component among them.
+The same reading decides what a document carries. The host holds every message, so a loader or a page the server renders may read any of them. A document's table holds the messages the calls in the files its own page loads in the browser name and no others. Those are the files the page and its layouts import. A file no route imports, such as an entry script, counts for every page. A navigation carries the next page's messages when the page it comes from lacked one of them and the browser adds them to its table. A page whose browser code calls neither `t` nor `rich` sends no table at all. A call in one of those files that works its key out as the program runs makes the document carry the whole catalog, as does a Vue or a Svelte component among them.
 
 The build also declares the default locale's messages to the type checker in `generated/messages.d.ts`, so `fsr check` holds every call against the catalog:
 

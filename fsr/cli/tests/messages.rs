@@ -201,3 +201,53 @@ fn the_build_says_which_keys_no_code_names() {
   assert!(!built.report.messages.iter().any(|line| line.contains("no code names")), "a key worked out as the program runs may be any of them: {:?}", built.report.messages);
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// REQUESTS 11.141.
+#[test]
+fn a_page_carries_the_messages_its_own_browser_code_names_and_a_navigation_adds_the_next_pages() {
+  let island = |name: &str, key: &str| format!("import {{ useState }} from \"react\";\nimport {{ t }} from \"@snapfire/fsr/client\";\n\nexport default function {name}() {{\n  const [n, setN] = useState(0);\n  return <button onClick={{() => setN(n + 1)}}>{{t(\"{key}\")}} {{n}}</button>;\n}}\n");
+  let page = |name: &str| format!("import {name} from \"@src/{name}\";\nimport {{ t }} from \"@snapfire/fsr/client\";\n\nexport default function Page() {{\n  return (\n    <main>\n      <h1>{{t(\"pages.heading\")}}</h1>\n      <{name} />\n    </main>\n  );\n}}\n");
+  let (save, count) = (island("Save", "buttons.save"), island("Count", "cart.title"));
+  let (home, cart) = (page("Save"), page("Count"));
+  let root = project(
+    "per-page",
+    &[
+      ("locales/en-US.yaml", "pages:\n  heading: Only the server writes this\nbuttons:\n  save: Save\ncart:\n  title: Your cart\n"),
+      ("routes/page.tsx", &home),
+      ("routes/cart/page.tsx", &cart),
+      ("src/Save.tsx", &save),
+      ("src/Count.tsx", &count),
+      ("importmap.json", r#"{"imports":{"@snapfire/fsr/client":"/f","@snapfire/fsr/client/react":"/r","react":"/r","react-dom/client":"/d"}}"#),
+      ("vendor/.fsr-vendor.json", r#"{"packages":{"react":{"version":"19.3.1"},"react-dom":{"version":"19.3.1"}}}"#),
+    ],
+  );
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  write(&app, &built).unwrap();
+  let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap_or_else(|e| panic!("boots: {e}"));
+  let ask = |path: &str, headers: &[(&str, &str)]| {
+    let mut request = Request::get(path);
+    for (name, value) in headers {
+      request = request.header(*name, *value);
+    }
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+      let response = host.handle(request.body(Bytes::new()).unwrap()).await;
+      String::from_utf8_lossy(&response.into_body().collect().await.unwrap().to_bytes()).into_owned()
+    })
+  };
+  let table = |document: &str| {
+    let at = document.find("data-sf-i18n=").expect("the document carries a table");
+    document[at..document[at..].find("</script>").map_or(document.len(), |end| at + end)].to_owned()
+  };
+  let (home, cart) = (table(&ask("/", &[])), table(&ask("/cart", &[])));
+  assert!(home.contains("\"buttons.save\"") && !home.contains("cart.title") && !home.contains("pages.heading"), "the home page carries its own island's message alone: {home}");
+  assert!(cart.contains("\"cart.title\"") && !cart.contains("buttons.save"), "and the cart page its own: {cart}");
+
+  let from_home = ask("/cart?__payload", &[("x-sf-catalog", "en-US"), ("x-sf-from", "/")]);
+  assert!(from_home.lines().any(|row| row.starts_with("D ") && row.contains("\"cart.title\"")), "a navigation from a page that lacks a message carries it: {from_home}");
+  let from_cart = ask("/cart?__payload", &[("x-sf-catalog", "en-US"), ("x-sf-from", "/cart")]);
+  assert!(!from_cart.lines().any(|row| row.starts_with("D ")), "a navigation from a page that holds every message carries none: {from_cart}");
+  let unheld = ask("/cart?__payload", &[("x-sf-from", "/")]);
+  assert!(unheld.lines().any(|row| row.starts_with("D ") && row.contains("\"cart.title\"")), "a navigator holding no table gets the page's: {unheld}");
+  std::fs::remove_dir_all(&root).unwrap();
+}

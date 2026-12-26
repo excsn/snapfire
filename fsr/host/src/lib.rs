@@ -38,6 +38,7 @@ mod remote;
 mod render;
 mod report;
 mod lifeline;
+mod messages;
 mod held_port;
 mod contract;
 pub mod window;
@@ -475,6 +476,8 @@ struct Tables {
   renders: Arc<WarmRenders>,
   locales: Locales,
   catalogs: Arc<Catalogs>,
+  /// What each page carries of the catalogs, when the build wrote it by segment.
+  page_messages: Option<messages::PageMessages>,
   #[cfg(feature = "auth")]
   auth: Option<Mounted>,
   /// The mounted sites, longest prefix first.

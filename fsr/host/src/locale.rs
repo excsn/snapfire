@@ -484,7 +484,7 @@ mod tests {
   }
 }
 
-/// Where a build writes the catalogs it read and the host reads them, relative to the application. `locales` holds each locale's tag with its own messages by dotted key, each in the form [`snapfire_fsr_core::message::Message::to_wire`] writes. `browser` lists the keys the application's browser code names, which are all a document carries. It is null when that code may name any key.
+/// Where a build writes the catalogs it read and the host reads them, relative to the application. `every` and `segments` cut `browser` by page: the keys every page carries and those each segment's module adds. `locales` holds each locale's tag with its own messages by dotted key, each in the form [`snapfire_fsr_core::message::Message::to_wire`] writes. `browser` lists the keys the application's browser code names, which are all a document carries. It is null when that code may name any key.
 pub const MESSAGES_FILE: &str = "generated/messages.json";
 
 /// The directory of the application that holds its catalogs as they are written, one `<tag>.yaml` per locale. The build reads them.
@@ -492,6 +492,11 @@ pub const CATALOGS_DIR: &str = "locales";
 
 /// The message catalogs `fsr build` compiled into [`MESSAGES_FILE`]. An application with no catalogs has no file and no messages. One that has catalogs and no file was not built since they were written, which is refused.
 pub fn load_catalogs(app: &std::path::Path, default: &str) -> Result<snapfire_fsr_core::ext::Catalogs, String> {
+  load_messages(app, default).map(|(catalogs, _)| catalogs)
+}
+
+/// The catalogs of [`load_catalogs`] with what each page carries of them, when the build wrote the browser's keys by segment.
+pub(crate) fn load_messages(app: &std::path::Path, default: &str) -> Result<(snapfire_fsr_core::ext::Catalogs, Option<crate::messages::PageMessages>), String> {
   use snapfire_fsr_core::ext::Catalogs;
   use snapfire_fsr_core::message::Message;
   let file = app.join(MESSAGES_FILE);
@@ -502,7 +507,7 @@ pub fn load_catalogs(app: &std::path::Path, default: &str) -> Result<snapfire_fs
       let written = std::fs::read_dir(&dir).map(|entries| entries.filter_map(Result::ok).any(|entry| entry.path().extension().is_some_and(|ext| ext == "yaml" || ext == "toml"))).unwrap_or(false);
       return match written {
         true => Err(format!("{} holds message catalogs and {} is not there; `fsr build` reads the catalogs and writes it", dir.display(), file.display())),
-        false => Ok(Catalogs::from_tables(default, std::collections::BTreeMap::new())),
+        false => Ok((Catalogs::from_tables(default, std::collections::BTreeMap::new()), None)),
       };
     }
     Err(e) => return Err(format!("{}: {e}", file.display())),
@@ -513,6 +518,17 @@ pub fn load_catalogs(app: &std::path::Path, default: &str) -> Result<snapfire_fs
     None | Some(serde_json::Value::Null) => None,
     Some(serde_json::Value::Array(keys)) => Some(keys.iter().map(|key| key.as_str().map(str::to_owned).ok_or_else(|| stale("`browser` holds a key that is not a string".to_owned()))).collect::<Result<std::collections::BTreeSet<String>, String>>()?),
     Some(_) => return Err(stale("`browser` is not a list of keys".to_owned())),
+  };
+  let keys = |held: &serde_json::Value, what: &str| held.as_array().and_then(|keys| keys.iter().map(|key| key.as_str().map(str::to_owned)).collect::<Option<std::collections::BTreeSet<String>>>()).ok_or_else(|| stale(format!("{what} is not a list of keys")));
+  let page = match (&browser, whole.remove("every"), whole.remove("segments")) {
+    (Some(_), Some(every), Some(serde_json::Value::Object(segments))) => {
+      let mut by_module = std::collections::HashMap::new();
+      for (module, held) in &segments {
+        by_module.insert(module.clone(), keys(held, &format!("`segments` of `{module}`"))?);
+      }
+      Some(crate::messages::PageMessages::new(keys(&every, "`every`")?, by_module))
+    }
+    _ => None,
   };
   let Some(serde_json::Value::Object(locales)) = whole.remove("locales") else { return Err(stale("it holds no `locales`".to_owned())) };
   let mut tables = std::collections::BTreeMap::new();
@@ -530,7 +546,7 @@ pub fn load_catalogs(app: &std::path::Path, default: &str) -> Result<snapfire_fs
   }
   let catalogs = Catalogs::from_tables(default, tables);
   Ok(match browser {
-    Some(keys) => catalogs.carrying(&keys),
-    None => catalogs,
+    Some(keys) => (catalogs.carrying(&keys), page),
+    None => (catalogs, None),
   })
 }

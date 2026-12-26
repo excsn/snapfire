@@ -1100,9 +1100,8 @@ impl HostBuilder {
       })?,
       None => Locales::single(),
     };
-    let catalogs = Arc::new(
-      locale::load_catalogs(&config.app, &locales.default).map_err(|e| HostError::Config(config.root.clone(), e))?,
-    );
+    let (catalogs, page_messages) = locale::load_messages(&config.app, &locales.default).map_err(|e| HostError::Config(config.root.clone(), e))?;
+    let catalogs = Arc::new(catalogs);
     if !catalogs.is_empty() {
       app = app.catalogs(catalogs.clone());
     }
@@ -1510,6 +1509,7 @@ impl HostBuilder {
         renders,
         locales,
         catalogs,
+        page_messages,
         #[cfg(feature = "auth")]
         auth,
         site_roots: config.site.iter().map(|site| site.at.clone()).chain(sites.iter().map(|site| site.at.clone())).collect(),

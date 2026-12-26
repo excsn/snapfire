@@ -19,6 +19,8 @@ export type Catalog = {
 export declare function catalog(tag: string): Catalog | null;
 /** Holds `table` as the messages of `tag`, replacing what was held. */
 export declare function setCatalog(tag: string, table: Catalog): void;
+/** Adds the messages of `table` to those held for `tag`. A navigation carries the messages its page names that the page before it lacked. */
+export declare function addCatalog(tag: string, table: Catalog): void;
 /** Reads the catalog the server embedded in the document, `<script type="application/json" data-sf-i18n="fr_FR">`. Nothing embedded leaves what is held. */
 export declare function adoptCatalog(): void;
 export { };

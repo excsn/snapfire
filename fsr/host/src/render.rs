@@ -205,9 +205,10 @@ impl Host {
       None => (None, ""),
     };
     let from_bare = from_path.map(|f| t.locales.resolve(f, None, None).path);
+    let mut incoming = incoming;
+    incoming.from = from_bare.clone();
     match self.intercept_in(t, &visit.path, from_bare.as_deref(), into) {
       Some((plan, params)) => {
-        let mut incoming = incoming;
         incoming.intercept = from_bare.map(|document| {
           let (kept, params) = self.plan_for(t, &document).map(|(from_plan, params)| (kept_spine(&plan, &from_plan), params)).unwrap_or_default();
           Intercept { document, params, query: parse_query(from_query), kept }
@@ -317,7 +318,10 @@ impl Host {
     let site_manifest = site.and_then(|site| site.pwa.as_ref()).map(|pwa| pwa.route.clone());
     let mut styles: Vec<String> = site.map(SiteTables::styles).unwrap_or_default();
     segment_sheets(&t.sheets, plan, &mut styles);
-    let catalog = t.catalogs.json(&visit.locale.tag);
+    let catalog = match &t.page_messages {
+      Some(page) => page.json(&t.catalogs, plan, &visit.locale.tag),
+      None => t.catalogs.json(&visit.locale.tag),
+    };
     let mut payload_catalog = None;
     if let Some(json) = &catalog {
       match mode {
@@ -326,7 +330,13 @@ impl Host {
           json,
         ))),
         RenderMode::Payload => {
-          if incoming.held_catalog.as_deref() != Some(visit.locale.tag.as_str()) {
+          // A navigator that holds this locale holds every message when the table is one for the application. With a table by page it holds those of the page it comes from.
+          let held = incoming.held_catalog.as_deref() == Some(visit.locale.tag.as_str())
+            && match &t.page_messages {
+              Some(page) => incoming.from.as_deref().and_then(|from| self.plan_for(t, from)).is_some_and(|(from, _)| page.holds(&from, plan)),
+              None => true,
+            };
+          if !held {
             payload_catalog = Some(json.to_string());
           }
         }
