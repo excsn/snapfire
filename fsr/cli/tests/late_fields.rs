@@ -292,3 +292,96 @@ fn a_prerendered_page_holds_its_late_part_and_shows_no_fallback() {
   assert!(!page.contains("Reading the policy"), "a file written once has nothing to wait for: {page}");
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// REQUESTS 11.140.
+#[test]
+fn a_svelte_pages_await_block_shows_its_pending_branch_until_the_field_arrives() {
+  snapfire_fsr_test_internal::use_tree_tools();
+  let (base, release) = backend();
+  let page = "<script lang=\"ts\">\n  let { name, policy }: { name: string; policy: Promise<{ text: string }> } = $props();\n</script>\n\n<main>\n  <h1>{name}</h1>\n  {#await policy}\n    <p class=\"waiting\">Reading the policy</p>\n  {:then held}\n    <p class=\"policy\">Returns within {held.text}</p>\n  {/await}\n</main>\n";
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-late-svelte-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&root);
+  create(&root, NewOptions::default().fetch(false)).unwrap();
+  let app = root.join("app");
+  std::fs::remove_dir_all(app.join("routes")).unwrap();
+  std::fs::create_dir_all(app.join("routes")).unwrap();
+  std::fs::write(app.join("routes/page.svelte"), page).unwrap();
+  std::fs::write(app.join("routes/page.loader.ts"), loader(&base)).unwrap();
+  let config = root.join("config/fsr.common.toml");
+  let mut text = std::fs::read_to_string(&config).unwrap();
+  text.push_str(&format!("\n[fetch]\norigins = [\"{base}\"]\n"));
+  std::fs::write(&config, text).unwrap();
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  write(&app, &built).unwrap();
+  let islands = built.files.iter().find(|(file, _)| file == "generated/islands.ts").map(|(_, text)| text.clone()).unwrap_or_default();
+  assert!(!islands.contains(".svelte"), "nothing of the page is mounted by the browser: {islands}");
+  let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
+  let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+  runtime.block_on(async {
+    use http_body_util::BodyExt as _;
+    let response = host.handle(http::Request::get("/").body(Bytes::new()).unwrap()).await;
+    assert_eq!(response.status().as_u16(), 200);
+    let mut body = response.into_body();
+    let mut first = String::new();
+    while !first.contains("</h1>") {
+      let frame = tokio::time::timeout(std::time::Duration::from_secs(10), body.frame()).await.expect("the page starts before the policy answers").expect("a first part").unwrap();
+      if let Ok(data) = frame.into_data() {
+        first.push_str(&String::from_utf8_lossy(&data));
+      }
+    }
+    assert!(first.contains("<h1>shop</h1>"), "the part that waits for nothing is sent: {first}");
+    assert!(first.contains("Reading the policy"), "with the pending branch where the late part goes: {}", &first[first.find("<body").unwrap_or(0)..]);
+    assert!(!first.contains("thirty days"), "{first}");
+    release.send(()).unwrap();
+    let rest = String::from_utf8_lossy(&body.collect().await.unwrap().to_bytes()).into_owned();
+    assert!(rest.contains("Returns within thirty days"), "the then branch is streamed in when its field is ready: {rest}");
+  });
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// REQUESTS 11.140.
+#[test]
+fn a_promise_a_sveltekit_load_does_not_wait_for_still_streams_after_the_migration() {
+  snapfire_fsr_test_internal::use_tree_tools();
+  let (base, release) = backend();
+  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-late-kit-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&dir);
+  let server = format!("async function read(path) {{\n\tconst response = await fetch(`{base}${{path}}`);\n\treturn await response.json();\n}}\n\nexport async function load() {{\n\tconst shop = await read('/name');\n\treturn {{ name: shop.name, policy: read('/policy') }};\n}}\n");
+  let page = "<script>\n\tlet { data } = $props();\n</script>\n\n<h1>{data.name}</h1>\n{#await data.policy}\n\t<p class=\"waiting\">Reading the policy</p>\n{:then held}\n\t<p class=\"policy\">Returns within {held.text}</p>\n{:catch error}\n\t<p>{error.message}</p>\n{/await}\n";
+  for (name, text) in [("package.json", r#"{ "dependencies": { "@sveltejs/kit": "2", "svelte": "5" } }"#), ("src/routes/+page.server.js", server.as_str()), ("src/routes/+page.svelte", page)] {
+    let path = dir.join("kit").join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+  }
+  let root = dir.join("fsr");
+  snapfire_fsr_cli::migrate::run(&dir.join("kit"), &root, false, None).unwrap();
+  let loader = std::fs::read_to_string(root.join("app/routes/page.loader.ts")).unwrap();
+  assert!(loader.contains("return { data: { name: shop.name, policy: read('/policy') } };"), "{loader}");
+  let config = root.join("config/fsr.common.toml");
+  let mut text = std::fs::read_to_string(&config).unwrap();
+  text.push_str(&format!("\n[fetch]\norigins = [\"{base}\"]\n"));
+  std::fs::write(&config, text).unwrap();
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  write(&app, &built).unwrap();
+  let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
+  let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+  runtime.block_on(async {
+    use http_body_util::BodyExt as _;
+    let response = host.handle(http::Request::get("/").body(Bytes::new()).unwrap()).await;
+    assert_eq!(response.status().as_u16(), 200);
+    let mut body = response.into_body();
+    let mut first = String::new();
+    while !first.contains("</h1>") {
+      let frame = tokio::time::timeout(std::time::Duration::from_secs(10), body.frame()).await.expect("the page starts before the policy answers").expect("a first part").unwrap();
+      if let Ok(data) = frame.into_data() {
+        first.push_str(&String::from_utf8_lossy(&data));
+      }
+    }
+    assert!(first.contains("<h1>shop</h1>") && first.contains("Reading the policy") && !first.contains("thirty days"), "the page ships with the pending branch: {}", &first[first.find("<body").unwrap_or(0)..]);
+    release.send(()).unwrap();
+    let rest = String::from_utf8_lossy(&body.collect().await.unwrap().to_bytes()).into_owned();
+    assert!(rest.contains("Returns within thirty days"), "{rest}");
+  });
+  std::fs::remove_dir_all(&dir).unwrap();
+}

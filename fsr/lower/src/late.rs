@@ -53,13 +53,15 @@ fn statements<'b, 'a>(found: &'b Found<'a>) -> Option<(&'b js::FormalParameters<
 }
 
 /// What the loader's `load` returns and which of its fields it does not wait for.
-struct Loader<'b, 'a> {
+pub(crate) struct Loader<'b, 'a> {
   stmts: &'b [js::Statement<'a>],
   body: Span,
   returned: &'b js::ObjectExpression<'a>,
   /// Each field with the range of its property and of its value.
   fields: Vec<(String, Range<usize>, Range<usize>)>,
-  unawaited: Vec<String>,
+  pub(crate) unawaited: Vec<String>,
+  /// The one field the fields sit inside, when the loader returns them wrapped: `data` for `return { data: { post, comments } }`.
+  wrap: Option<String>,
 }
 
 fn key_name(key: &js::PropertyKey) -> Option<String> {
@@ -157,10 +159,26 @@ fn answers_later(parsed: &Parsed, expr: &js::Expression, imported_async: &dyn Fn
   }
 }
 
-fn loader_of<'b, 'a>(parsed: &'b Parsed<'a>, found: &'b Found<'a>, imported_async: &dyn Fn(&str, &str) -> bool) -> Option<Loader<'b, 'a>> {
+pub(crate) fn loader_of<'b, 'a>(parsed: &'b Parsed<'a>, found: &'b Found<'a>, imported_async: &dyn Fn(&str, &str) -> bool) -> Option<Loader<'b, 'a>> {
+  loader_of_in(parsed, found, imported_async, None)
+}
+
+/// The loader as [`loader_of`] reads it. With `within` its fields are those of the object it returns under that one name.
+pub(crate) fn loader_of_in<'b, 'a>(parsed: &'b Parsed<'a>, found: &'b Found<'a>, imported_async: &dyn Fn(&str, &str) -> bool, within: Option<&str>) -> Option<Loader<'b, 'a>> {
   let (_, stmts, body) = statements(found)?;
   let js::Statement::ReturnStatement(last) = stmts.last()? else { return None };
-  let js::Expression::ObjectExpression(returned) = bare(last.argument.as_ref()?) else { return None };
+  let js::Expression::ObjectExpression(outer) = bare(last.argument.as_ref()?) else { return None };
+  let returned = match within {
+    None => outer,
+    Some(name) => {
+      let [js::ObjectPropertyKind::ObjectProperty(only)] = outer.properties.as_slice() else { return None };
+      let js::Expression::ObjectExpression(inner) = bare(&only.value) else { return None };
+      if only.key.is_computed() || key_name(&only.key).as_deref() != Some(name) {
+        return None;
+      }
+      inner
+    }
+  };
   let mut fields = Vec::new();
   let mut unawaited = Vec::new();
   for property in &returned.properties {
@@ -178,7 +196,14 @@ fn loader_of<'b, 'a>(parsed: &'b Parsed<'a>, found: &'b Found<'a>, imported_asyn
     }
     fields.push((name, parsed.range(property.span), parsed.range(property.value.span())));
   }
-  Some(Loader { stmts, body, returned, fields, unawaited })
+  Some(Loader { stmts, body, returned, fields, unawaited, wrap: within.map(str::to_owned) })
+}
+
+impl Loader<'_, '_> {
+  /// The name of each field the loader returns.
+  pub(crate) fn fields(&self) -> impl Iterator<Item = &str> {
+    self.fields.iter().map(|(name, _, _)| name.as_str())
+  }
 }
 
 /// A `<Suspense>` in the page's markup that no function inside the markup encloses.
@@ -348,7 +373,7 @@ fn replaced(source: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
 }
 
 /// The loader's source with `load` returning only `kept` and holding only the `const`s those fields reach.
-fn loader_slice(parsed: &Parsed, loader: &Loader, kept: &[String]) -> Option<String> {
+pub(crate) fn loader_slice(parsed: &Parsed, loader: &Loader, kept: &[String]) -> Option<String> {
   let source = parsed.text();
   let mut needed = value_reads(parsed, loader, |name| kept.contains(&name.to_owned()));
   let entries: Vec<&str> = loader.fields.iter().filter(|(name, _, _)| kept.contains(name)).map(|(_, property, _)| &source[property.clone()]).collect();
@@ -379,7 +404,10 @@ fn loader_slice(parsed: &Parsed, loader: &Loader, kept: &[String]) -> Option<Str
       body.push('\n');
     }
   }
-  body.push_str(&format!("  return {{ {} }};\n}}", entries.join(", ")));
+  match &loader.wrap {
+    Some(name) => body.push_str(&format!("  return {{ {name}: {{ {} }} }};\n}}", entries.join(", "))),
+    None => body.push_str(&format!("  return {{ {} }};\n}}", entries.join(", "))),
+  }
   Some(replaced(source, vec![(parsed.range(loader.body), body)]))
 }
 
@@ -398,7 +426,7 @@ fn value_reads(parsed: &Parsed, loader: &Loader, fields: impl Fn(&str) -> bool) 
 }
 
 /// The loader's source without the fields `gone` and without each `const` only they read.
-fn loader_without(parsed: &Parsed, loader: &Loader, gone: &[String]) -> String {
+pub(crate) fn loader_without(parsed: &Parsed, loader: &Loader, gone: &[String]) -> String {
   let source = parsed.text();
   let kept: Vec<&str> = loader.fields.iter().filter(|(name, _, _)| !gone.contains(name)).map(|(_, property, _)| &source[property.clone()]).collect();
   let mut edits = vec![(parsed.range(loader.returned.span), if kept.is_empty() { "{}".to_owned() } else { format!("{{ {} }}", kept.join(", ")) })];

@@ -8,6 +8,7 @@ mod classes;
 mod create_element;
 pub mod extract;
 pub mod late;
+mod late_svelte;
 mod awaits;
 mod intl_calls;
 mod methods;

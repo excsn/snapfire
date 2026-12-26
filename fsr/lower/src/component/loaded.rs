@@ -703,9 +703,13 @@ impl ComponentSet {
       })
   }
 
-  /// The slots the plan fills for `module` when it is a layout.
+  /// The slots the plan fills for `module`: those of a layout and those of a page with a part that arrives late.
   fn plan_slots_of(&self, module: &str) -> Option<Vec<String>> {
-    self.layouts.iter().any(|layout| layout == module).then(|| self.slots.iter().find(|(held, _)| held == module).map(|(_, names)| names.clone()).unwrap_or_default())
+    let named = self.slots.iter().find(|(held, _)| held == module).map(|(_, names)| names.clone());
+    match self.layouts.iter().any(|layout| layout == module) {
+      true => Some(named.unwrap_or_default()),
+      false => named,
+    }
   }
 
   /// A Svelte component the plugin described, lowered through the Svelte front end the way `lower_vue` lowers a Vue one.

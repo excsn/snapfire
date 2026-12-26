@@ -993,18 +993,21 @@ impl ComponentSet {
     }
   }
 
-  /// Splits route module `page` and its loader around each `<Suspense>` that reads a field the loader does not wait for. Afterwards the set reads the page, the loader and each moved part from what the split wrote and the page takes each part's slot as a prop. `None` when no `<Suspense>` reads such a field.
+  /// Splits route module `page` and its loader around each `<Suspense>` that reads a field the loader does not wait for. A Svelte page is split around each `{#await}` that reads one. Afterwards the set reads the page, the loader and each moved part from what the split wrote and the page takes each part's slot as a prop. A Svelte page and its parts are to be described again from that source before they are lowered. `None` when no `<Suspense>` reads such a field.
   pub fn split_late(&mut self, page: &str, loader_file: &str) -> Option<crate::late::LateSplit> {
     let (file, export) = page.split_once('#').unwrap_or((page, "default"));
-    if export != "default" || is_transformed(file) {
+    let svelte = file.ends_with(".svelte");
+    if export != "default" || (is_transformed(file) && !svelte) {
       return None;
     }
     let file = file.to_owned();
-    self.load(&file).ok()?;
+    if !svelte {
+      self.load(&file).ok()?;
+    }
     self.load(loader_file).ok()?;
     let split = {
-      let (page_cached, loader_cached) = (self.parsed(&file), self.parsed(loader_file));
-      let (page_parsed, loader_parsed) = (page_cached.get(), loader_cached.get());
+      let loader_cached = self.parsed(loader_file);
+      let loader_parsed = loader_cached.get();
       let imported_async = |specifier: &str, export: &str| {
         let Some(path) = crate::resolve_specifier(loader_file, specifier) else { return false };
         [path.clone(), format!("{path}.ts"), format!("{path}.tsx"), format!("{path}/index.ts")].iter().any(|candidate| {
@@ -1013,7 +1016,17 @@ impl ComponentSet {
           parse_with(&arena, candidate, &text, crate::jsx_parses(candidate)).is_ok_and(|parsed| async_function_span(&parsed, export).is_some())
         })
       };
-      crate::late::split(&page_parsed, &file, &loader_parsed, loader_file, &imported_async)?
+      match svelte {
+        true => {
+          let source = self.provided.get(&file).cloned().or_else(|| std::fs::read_to_string(self.app.join(&file)).ok())?;
+          crate::late_svelte::split(&source, &file, &loader_parsed, loader_file, &imported_async)?
+        }
+        false => {
+          let page_cached = self.parsed(&file);
+          let page_parsed = page_cached.get();
+          crate::late::split(&page_parsed, &file, &loader_parsed, loader_file, &imported_async)?
+        }
+      }
     };
     if split.regions.is_empty() {
       return Some(split);

@@ -435,66 +435,76 @@ pub(crate) fn describe_foreign(app: &Path, set: &mut ComponentSet, report: &mut 
   for dir in types::source_dirs(app) {
     collect_plugin_files(&app.join(dir), &mut by_ext);
   }
-  // A missing compiler is refused with the vendored frameworks; here it only
-  // decides which compiler reads a component.
-  let compilers = crate::layout::Layout::of(app).ok().and_then(|layout| plugin_compilers(app, &layout).ok()).unwrap_or_default();
   for (ext, mut files) in by_ext {
     files.sort();
-    let options = snapfire_compiler_wire::Options { compiler: compilers.iter().find(|(e, _)| *e == ext).map(|(_, path)| path.to_string_lossy().into_owned()), ..Default::default() };
+    let options = snapfire_compiler_wire::Options { compiler: compiler_for(app, ext), ..Default::default() };
     let mut units = Vec::new();
     for path in &files {
       let filename = path.strip_prefix(app).unwrap_or(path).to_string_lossy().replace('\\', "/");
       let source = std::fs::read_to_string(path).map_err(|e| BuildError::Io(path.clone(), e))?;
       units.push(Unit { filename, path: path.to_string_lossy().into_owned(), source, options: options.clone(), files: Default::default() });
     }
-    for round in 0..2 {
-      let outcomes = match plugins.describe(ext, units.clone()) {
-        Ok(outcomes) => outcomes,
-        Err(plugins::Refusal::Missing { binary, hint }) => {
-          report.plugins.push(format!("`{binary}` is not on PATH, so no `.{ext}` component was read or compiled; `{hint}` puts it there, and until it does the bundle stops on the module the registry imports"));
-          break;
-        }
-        Err(plugins::Refusal::Failed(why)) => return Err(BuildError::Plugin(why)),
-      };
-      let mut again = Vec::new();
-      for (mut unit, outcome) in units.into_iter().zip(outcomes) {
-        match outcome {
-          Outcome::Described(described) if described.diagnostics.iter().any(|d| d.severity == snapfire_compiler_wire::Severity::Error) => {
-            if let Some(script) = described.script {
-              set.script_only(unit.filename.clone(), script);
-            }
-            set.undescribed(unit.filename, refusal(described.diagnostics.iter().filter(|d| d.severity == snapfire_compiler_wire::Severity::Error)));
-          }
-          Outcome::Described(described) => set.describe(unit.filename, described),
-          Outcome::Failed { diagnostics } => set.undescribed(unit.filename, refusal(&diagnostics)),
-          Outcome::Typed(_) => set.undescribed(unit.filename, format!("{} answered TypeScript where the component was to be described", plugins.name(ext))),
-          Outcome::Needs { files } => {
-            if round == 1 {
-              set.undescribed(unit.filename, format!("{} asked for {} again after being given it", plugins.name(ext), files.join(", ")));
-              continue;
-            }
-            let base = Path::new(&unit.path).parent().map(Path::to_path_buf).unwrap_or_default();
-            let mut missing = None;
-            for specifier in files {
-              match std::fs::read_to_string(base.join(&specifier)) {
-                Ok(content) => {
-                  unit.files.insert(specifier, content);
-                }
-                Err(e) => missing = Some(format!("`{specifier}`, which the component names, could not be read: {e}")),
-              }
-            }
-            match missing {
-              Some(why) => set.undescribed(unit.filename, why),
-              None => again.push(unit),
-            }
-          }
-          Outcome::Ok(_) => return Err(BuildError::Plugin(format!("{} compiled `{}` where it was asked to describe it", plugins.name(ext), unit.filename))),
-        }
-      }
-      units = again;
-      if units.is_empty() {
+    describe_units(set, report, plugins, ext, units)?;
+  }
+  Ok(())
+}
+
+/// The compiler the application vendors for `ext`, which its plugin reads a component with. A missing one is refused with the vendored frameworks, so here it only decides which compiler reads a component.
+pub(crate) fn compiler_for(app: &Path, ext: &str) -> Option<String> {
+  let compilers = crate::layout::Layout::of(app).ok().and_then(|layout| plugin_compilers(app, &layout).ok()).unwrap_or_default();
+  compilers.iter().find(|(held, _)| *held == ext).map(|(_, path)| path.to_string_lossy().into_owned())
+}
+
+/// Asks the plugin for `ext` to describe `units`, each a file with the source to read it from. What it answers is held in `set`. A unit the plugin asks more files for is asked once more with them.
+pub(crate) fn describe_units(set: &mut ComponentSet, report: &mut Report, plugins: &mut plugins::Plugins, ext: &str, mut units: Vec<snapfire_compiler_wire::Unit>) -> Result<(), BuildError> {
+  use snapfire_compiler_wire::Outcome;
+  for round in 0..2 {
+    let outcomes = match plugins.describe(ext, units.clone()) {
+      Ok(outcomes) => outcomes,
+      Err(plugins::Refusal::Missing { binary, hint }) => {
+        report.plugins.push(format!("`{binary}` is not on PATH, so no `.{ext}` component was read or compiled; `{hint}` puts it there, and until it does the bundle stops on the module the registry imports"));
         break;
       }
+      Err(plugins::Refusal::Failed(why)) => return Err(BuildError::Plugin(why)),
+    };
+    let mut again = Vec::new();
+    for (mut unit, outcome) in units.into_iter().zip(outcomes) {
+      match outcome {
+        Outcome::Described(described) if described.diagnostics.iter().any(|d| d.severity == snapfire_compiler_wire::Severity::Error) => {
+          if let Some(script) = described.script {
+            set.script_only(unit.filename.clone(), script);
+          }
+          set.undescribed(unit.filename, refusal(described.diagnostics.iter().filter(|d| d.severity == snapfire_compiler_wire::Severity::Error)));
+        }
+        Outcome::Described(described) => set.describe(unit.filename, described),
+        Outcome::Failed { diagnostics } => set.undescribed(unit.filename, refusal(&diagnostics)),
+        Outcome::Typed(_) => set.undescribed(unit.filename, format!("{} answered TypeScript where the component was to be described", plugins.name(ext))),
+        Outcome::Needs { files } => {
+          if round == 1 {
+            set.undescribed(unit.filename, format!("{} asked for {} again after being given it", plugins.name(ext), files.join(", ")));
+            continue;
+          }
+          let base = Path::new(&unit.path).parent().map(Path::to_path_buf).unwrap_or_default();
+          let mut missing = None;
+          for specifier in files {
+            match std::fs::read_to_string(base.join(&specifier)) {
+              Ok(content) => {
+                unit.files.insert(specifier, content);
+              }
+              Err(e) => missing = Some(format!("`{specifier}`, which the component names, could not be read: {e}")),
+            }
+          }
+          match missing {
+            Some(why) => set.undescribed(unit.filename, why),
+            None => again.push(unit),
+          }
+        }
+        Outcome::Ok(_) => return Err(BuildError::Plugin(format!("{} compiled `{}` where it was asked to describe it", plugins.name(ext), unit.filename))),
+      }
+    }
+    units = again;
+    if units.is_empty() {
+      break;
     }
   }
   Ok(())

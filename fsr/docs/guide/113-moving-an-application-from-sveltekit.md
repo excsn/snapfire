@@ -74,6 +74,10 @@ A route with both a server `load` and a universal one keeps the server's. The ot
 
 A `+page.server.js` that exports no `load` is no loader. One holding only page options is left out. Any other is kept beside the page as `page.server.ts`, which the build does not read.
 
+### A promise the load does not wait for
+
+SvelteKit streams a promise a `load` returns without `await`. The page shows it with `{#await data.comments}`. Both keep their code. The loader answers `{ data: { post: await getPost(), comments: getComments() } }`, the page ships with the block's pending branch and the `{:then}` branch arrives when `getComments` answers.
+
 ## Form actions
 
 The `actions` a page's server file exports become the exports of `actions.ts` beside the page and each form posts to its action by name:

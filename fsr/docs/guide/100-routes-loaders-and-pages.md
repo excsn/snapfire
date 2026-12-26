@@ -329,6 +329,23 @@ import { Await } from "@snapfire/fsr/client/react";
 
 The function is given the value and returns its markup directly. `<Await>` takes `resolve` and nothing else: a field that fails shows the route's error boundary. `<Await>` works under React 18 too, which has no `use`. The storefront example's `/dispatch/[id]` reads its warehouse line this way.
 
+A Svelte page reads a late field with its own `{#await}`:
+
+```svelte
+<script lang="ts">
+  let { shop, policy } = $props();
+</script>
+
+<h1>{shop.name}</h1>
+{#await policy}
+  <p>Reading the policy</p>
+{:then held}
+  <p>Returns within {held.days} days</p>
+{/await}
+```
+
+The pending branch is the fallback and the `{:then}` branch is the part that arrives. A `{:catch}` branch is not rendered: a field that fails shows the route's error boundary. The page waits for the field after all when the field is read outside the block, when the `{:then}` branch reads something the page's script works out for itself or when the pending branch reads a prop. `fsr build --verbose` says which under `waits`.
+
 A component that reads the field and also holds state is an island, so its code runs in the browser too. There it is handed the value the server waited for and `use(policy)` reads it as it does on the server. `settled(value)` from `@snapfire/fsr/client/react` is the same read for code that is not a component's own `use`: it answers a value as it is and suspends on a promise still pending.
 
 A part still waits with the rest of the page when the build cannot move it. The build names each one under `waits`:

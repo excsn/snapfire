@@ -378,6 +378,13 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       let module = format!("{rel}/{}", route_files::PAGE_LOADER);
       if !terminal {
         if let Some(split) = set.split_late(&page, &module) {
+          // A Svelte page and the parts moved out of it are sources the build wrote, which its compiler has not read yet.
+          if page_file.ends_with(".svelte") && !split.regions.is_empty() {
+            let written = std::iter::once((format!("{rel}/{page_file}"), split.page.clone())).chain(split.regions.iter().flat_map(|region| [(region.file.clone(), region.source.clone()), (region.fallback_file.clone(), region.fallback.clone())]));
+            let options = snapfire_compiler_wire::Options { compiler: checks::compiler_for(app, "svelte"), ..Default::default() };
+            let units = written.map(|(filename, source)| snapfire_compiler_wire::Unit { path: app.join(&filename).to_string_lossy().into_owned(), filename, source, options: options.clone(), files: Default::default() }).collect();
+            checks::describe_units(&mut set, &mut report, plugins, "svelte", units)?;
+          }
           report.waits.extend(split.waits);
           late = split.regions;
         }
