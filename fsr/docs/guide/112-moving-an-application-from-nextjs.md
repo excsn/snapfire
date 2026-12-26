@@ -450,6 +450,40 @@ A message written with no id, `<FormattedMessage defaultMessage="Hello" descript
 
 A use is left as it was, with a note, when its message carries no id and no file holds it, when it hands the message a function for a tag, when it takes an option the pass has no place for and when it is `<FormattedRelativeTime>`, `<FormattedPlural>` or another export the pass does not write.
 
+## Translations from i18next
+
+An application that imports react-i18next or next-i18next has its resource files and its uses of them moved onto FSR's catalogs and `t`.
+
+Each `<tag>/<namespace>.json` under `locales/`, `translations/`, `i18n/`, `lang/` or `messages/` goes into `app/locales/<tag>.yaml` under the namespace's name. A `<tag>.json` there is the locale's one namespace and its keys stand at the top. The messages are written as ICU MessageFormat:
+
+```json
+{ "title": "Your cart", "items_one": "{{count}} item", "items_other": "{{count}} items" }
+```
+
+```yaml
+cart:
+  title: "Your cart"
+  items: "{count, plural, one {# item} other {# items}}"
+```
+
+* `{{name}}` is `{name}`. A brace or an apostrophe ICU would read as syntax is quoted.
+* The keys of a plural fold into one message under the key they share. `_zero` is the case `=0`, since i18next reads it for a count of 0 in every language. `_ordinal_one` and the others fold into a `selectordinal`.
+* A numbered tag, `<0>text</0>`, takes a name: `<t0>text</t0>`.
+* `$t(key)` and an i18next format such as `{{when, datetime}}` have no ICU form and get a note with the key.
+
+| i18next | FSR |
+| --- | --- |
+| `const { t } = useTranslation("cart")` | gone |
+| `t("title")` | `t("cart.title")` |
+| `t("items", { count })` | `t("cart.items", { count })` |
+| `t("common:hello", { name, defaultValue: "Hello" })` | `t("common.hello", { name })` |
+| `useTranslation("cart", { keyPrefix: "summary" })` then `t("total")` | `t("cart.summary.total")` |
+| `<Trans i18nKey="note" count={n} components={{ bold: <strong /> }} />` | `{rich("common.note", { count: n }, { bold: (children) => <strong>{children}</strong> })}` |
+
+A call that names no namespace reads the one `defaultNS` names in the application's own setup, `common` under next-i18next and `translation` otherwise.
+
+A file's translations are left as they were, with a note for each reason, when a key is not a string written out, when a call takes `context` or another option `t` has no place for, when `t` or `i18n` is handed on as a value and when a `<Trans>` names its message by its children. The file that calls `i18next.init` gets a note saying it can go: FSR reads its catalogs itself and takes its locales from `[locales]` in the configuration.
+
 ## zod schemas
 
 A zod schema that checks what a backend answered becomes a type under `schemas/`, which the host holds the answer against. A schema with no check beyond its shape becomes an interface. One with checks becomes a JSON Schema file, since an interface cannot say a string's length or a number's range.
