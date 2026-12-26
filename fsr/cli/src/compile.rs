@@ -1093,7 +1093,10 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     Some(_) => Vec::new(),
   };
   let mut files = vec![(PLAN_FILE.to_owned(), plan_text)];
-  files.extend(messages_file.map(|text| (snapfire_fsr_host::locale::MESSAGES_FILE.to_owned(), text)));
+  if let Some((compiled, types)) = messages_file {
+    files.push((snapfire_fsr_host::locale::MESSAGES_FILE.to_owned(), compiled));
+    files.push((crate::catalogs::TYPES_FILE.to_owned(), types));
+  }
   files.extend(tailwind_file.map(|text| (tailwind::CLASSES_FILE.to_owned(), text)));
   files.extend(cards_file.map(|text| (tailwind::CARDS_FILE.to_owned(), text)));
   files.extend(contracts.into_iter().map(|(rel, c)| (rel, c.to_json() + "\n")));

@@ -1,5 +1,6 @@
 import { catalog, setLocale } from "@snapfire/fsr/client";
 import { t } from "@snapfire/fsr/client";
+import type { MessageKey } from "@snapfire/fsr/client/i18n";
 import { ctx, expect, load, screen, test } from "@snapfire/fsr/client/testing";
 
 function services() {
@@ -15,7 +16,7 @@ test("t reads the catalog of the document's locale, with plural forms and placeh
   expect(t("help.title")).toEqual("Comment ça marche");
   expect(t("agents.watching", { count: 1 })).toEqual("1 agent suivi");
   expect(t("agents.watching", { count: 3 })).toEqual("3 agents suivis");
-  expect(t("nothing.here")).toEqual("nothing.here");
+  expect(t("nothing.here" as MessageKey), "a key no catalog has answers as itself").toEqual("nothing.here");
 
   await load("/help", { ctx: c });
   expect(screen.getByText("How this works")).toBeTruthy();

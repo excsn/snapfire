@@ -619,22 +619,24 @@ export const crypto = {
         throw new Error(`crypto.digest: an encoding of \`${encoding}\`; \`hex\` and \`base64\` are read`);
     }
 };
-export function t(key, args) {
+export function t(key, ...args) {
+    const given = args[0] ?? undefined;
     const bridged_ = bridged("i18n.t", [
         key,
-        args ?? null
+        given ?? null
     ]);
     if (bridged_ !== undefined) return bridged_;
-    const filled = pieces(key, args);
+    const filled = pieces(key, given);
     const tag = firstTag(filled);
     if (tag !== null) throw new Error(`t: \`${key}\` holds the tag \`<${tag}>\`, which \`t\` has no element for; read it with \`rich\`, which takes what each tag becomes`);
     return filled.join("");
 }
 export function rich(key, args, tags) {
+    const given = args ?? undefined;
     return wrapped(bridged("i18n.rich", [
         key,
-        args ?? null
-    ]) ?? pieces(key, args ?? undefined), tags);
+        given ?? null
+    ]) ?? pieces(key, given), tags);
 }
 function pieces(key, args) {
     const table = catalog(currentLocale());

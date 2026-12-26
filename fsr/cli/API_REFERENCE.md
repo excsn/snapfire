@@ -215,7 +215,7 @@ Feature `web` (on by default) adds `fsr prerender`, `fsr bundle`, `fsr census`, 
 * Runs the `[build] before` programs, then `assemble`, then the `[build] after` programs, each through `dev::run_programs`.
 * Then builds each site `dev::path_sites` lists the same way, with the same flags but `--shell`, `--slot` and `--public-path`, after printing `site <name>: <dir>`. The exit status is a failure when the shell or any site failed.
 * Prints the report to stdout.
-* Writes `generated/plan.sexp`, `generated/locale.data`, `generated/contracts/<client>.json` per document, `generated/contracts/schemas.json`, `generated/uploads.d.ts`, `generated/native.d.ts`, `generated/tools.json`, `generated/services.d.ts`, `generated/elements.d.ts`, `generated/host.ts`, `generated/islands.ts`, `generated/client.ts`, `tsconfig.json` and `tsconfig.build.json`, each under `<app dir>`.
+* Writes `generated/plan.sexp`, `generated/locale.data`, `generated/messages.json` and `generated/messages.d.ts` when the application has catalogs, `generated/contracts/<client>.json` per document, `generated/contracts/schemas.json`, `generated/uploads.d.ts`, `generated/native.d.ts`, `generated/tools.json`, `generated/services.d.ts`, `generated/elements.d.ts`, `generated/host.ts`, `generated/islands.ts`, `generated/client.ts`, `tsconfig.json` and `tsconfig.build.json`, each under `<app dir>`.
 * Then bundles the browser modules into `<app dir>/dist/` with `snapfirec`.
 * `--public-path` defaults to `/static/js/app`. For a site it defaults to `<at>/static/js/app`.
 * `--snapfirec` defaults to `$SNAPFIREC`, else `snapfirec` beside this binary, else `PATH`.

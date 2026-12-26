@@ -126,3 +126,34 @@ fn a_host_with_catalogs_and_no_compiled_messages_says_to_build() {
   assert!(refused.contains("generated/messages.json") && refused.contains("fsr build"), "{refused}");
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+const TYPED_EN: &str = "cart:\n  title: Your cart\n  count: \"{count, plural, one {# item} other {# items}}\"\n  since: \"Since {when, date, long}\"\n  terms: \"Read <b>the <link>terms</link></b>, {name}.\"\n";
+
+const TYPED_PAGE: &str = "import { rich, t } from \"@snapfire/fsr/client\";\nimport type { MessageKey } from \"@snapfire/fsr/client/i18n\";\n\nconst heading: MessageKey = \"cart.title\";\n\nexport default function Page() {\n  return (\n    <main>\n      <h1>{t(\"cart.title\")}</h1>\n      <p>{t(\"cart.count\", { count: 2 })}</p>\n      <p>{t(\"cart.since\", { when: Date.UTC(2026, 0, 1) })}</p>\n      <p>{rich(\"cart.terms\", { name: \"Ann\" }, { b: (children, key) => <b key={key}>{children}</b>, link: (children, key) => <a key={key} href=\"/terms\">{children}</a> })}</p>\n      <p>{heading}</p>\n    </main>\n  );\n}\n";
+
+const MISTYPED_PAGE: &str = "import { rich, t } from \"@snapfire/fsr/client\";\n\nexport default function Page() {\n  return (\n    <main>\n      <h1>{t(\"cart.nope\")}</h1>\n      <p>{t(\"cart.count\")}</p>\n      <p>{t(\"cart.count\", { count: \"two\" })}</p>\n      <p>{t(\"cart.terms\", { name: \"Ann\" })}</p>\n      <p>{rich(\"cart.terms\", { name: \"Ann\" }, { b: (children, key) => <b key={key}>{children}</b> })}</p>\n    </main>\n  );\n}\n";
+
+/// Needs `snapfiretc` on PATH, as `fsr build` does.
+#[test]
+fn the_type_check_holds_each_call_against_the_catalog() {
+  use snapfire_fsr_cli::typecheck::{self, Typecheck};
+  let errors = |tag: &str, page: &str| {
+    let root = project(tag, &[("locales/en-US.yaml", TYPED_EN), ("routes/page.tsx", page)]);
+    let app = root.join("app");
+    let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+    write(&app, &built).unwrap();
+    let declared = std::fs::read_to_string(app.join("generated/messages.d.ts")).expect("the build declares the messages");
+    assert!(declared.contains("\"cart.count\": { args: { count: number | bigint }; tags: never };") && declared.contains("\"cart.terms\": { args: { name: string | number | boolean | bigint }; tags: \"b\" | \"link\" };"), "{declared}");
+    let checked = typecheck::run(&app, &Typecheck::default().enabled(true)).unwrap().expect("snapfiretc is on PATH");
+    let lines: Vec<String> = checked.diagnostics.iter().map(|d| d.to_string()).collect();
+    std::fs::remove_dir_all(&root).unwrap();
+    lines
+  };
+  let clean = errors("typed", TYPED_PAGE);
+  assert!(clean.is_empty(), "{clean:#?}");
+  let found = errors("mistyped", MISTYPED_PAGE);
+  for (line, what) in [(6, "a key no catalog has"), (7, "a missing argument"), (8, "an argument of the wrong kind"), (9, "a message with tags read by t"), (10, "a tag with no function")] {
+    assert!(found.iter().any(|error| error.contains(&format!("routes/page.tsx({line},"))), "{what} on line {line}: {found:#?}");
+  }
+  assert_eq!(found.len(), 5, "{found:#?}");
+}

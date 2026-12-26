@@ -104,6 +104,7 @@ pub fn platform_spelling(module: &str, name: &str) -> Option<&'static str> {
 pub fn module_types(module: &str) -> &'static [&'static str] {
   match module {
     "text" => &["FrontMatterOptions"],
+    "i18n" => &["Messages", "MessageKey", "TextKey", "MessageArgs", "MessageTags", "Rich", "Wrapped"],
     "file" => &["FileStat"],
     "content" => &["CollectionEntry", "InstallableApp"],
     "system" => &["SpawnOptions", "Spawned", "SpawnedInput", "SpawnedOutput"],

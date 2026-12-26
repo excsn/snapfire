@@ -1528,12 +1528,14 @@ Operations that go all the way down a value.
 
 ### i18n and t
 
-* `t(key: string, args?: { [name: string]: unknown }): string`: the message under `key` in `catalog(currentLocale())`. Also `i18n.t`.
+* `t<K extends TextKey>(key: K, ...args): string`: the message under `key` in `catalog(currentLocale())`. `args` is `MessageArgs<K>`, left out or null when the message reads none. Also `i18n.t`.
+* `interface Messages {}`: the application's messages by key, each `{ args, tags }`. The client declares none and `fsr build` adds an application's from its default catalog in `generated/messages.d.ts`.
+* `type MessageKey`: a key of `Messages`, any string when it is empty. `type TextKey`: a key whose message holds no tag. `type MessageArgs<K>` and `type MessageTags<K>`: what the message under `K` reads and holds. All are exported from the `i18n` module.
 * A message is ICU MessageFormat, held in parts the build compiled. `{name}` is `String(args[name])` for a scalar argument. A plural and an ordinal take the case of a number or a bigint, an exact `=n` case first. A select takes the case the argument's text names. A number, a date and a time are written by `Intl` under `localeTag()`, a date and a time in UTC.
 * An argument that is absent or of the wrong kind is written `{name}`.
 * Returns the key itself when the table has no such key or no table is held.
 * Throws for a message that holds a tag, which `rich` reads.
-* `rich<T>(key: string, args: { [name: string]: unknown } | null | undefined, tags: { [tag: string]: (children: Rich<T>[], key: number) => T }): Rich<T>[]`: the message filled as `t` fills it, each tag replaced by what its function makes of what the tag wraps. `key` is the tag's place among its siblings. A tag with no function is written as the list it wraps. `type Rich<T> = string | T | Rich<T>[]`. Also `i18n.rich`.
+* `rich<T, K extends MessageKey>(key: K, args: MessageArgs<K>, tags: { [N in MessageTags<K>]: (children: Wrapped, key: number) => T }): Rich<T>[]`: the message filled as `t` fills it, each tag replaced by what its function makes of what the tag wraps. `args` may be null when the message reads none. `Wrapped` is `any[]`, so a function hands it on as an element's children. `key` is the tag's place among its siblings. A tag with no function is written as the list it wraps. `type Rich<T> = string | T | Rich<T>[]`. Also `i18n.rich`.
 
 ### content
 

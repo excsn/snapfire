@@ -219,17 +219,41 @@ export declare const crypto: {
     /** The hash of the parts' UTF-8 bytes in order as `hex` or `base64`; `sha256` is the algorithm provided. */
     digest(algorithm: string, encoding: string, ...parts: string[]): string;
 };
-/** The message under `key` in the document's locale, filled with `args`. A message is ICU MessageFormat in the locale's catalog: `{name}`, a plural, a select and a number, a date or a time written for the locale. A key the catalog lacks answers as itself and an argument that is absent stays as written, `{name}`. A message that holds a tag is read with `rich`. Under `fsr test` the runner answers with the Rust half. */
-export declare function t(key: string, args?: {
+/** The application's messages by key, each with the arguments it reads and the tags it holds. The client declares none. `fsr build` declares an application's in `generated/messages.d.ts` from the default locale's catalog. */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface Messages {
+}
+/** A key of the application's catalogs. Any string for an application with no catalog. */
+export type MessageKey = keyof Messages extends never ? string : Extract<keyof Messages, string>;
+/** A key whose message holds no tag, which `t` reads. */
+export type TextKey = keyof Messages extends never ? string : Extract<{
+    [K in keyof Messages]: Messages[K] extends {
+        tags: never;
+    } ? K : never;
+}[keyof Messages], string>;
+/** The arguments the message under `K` reads. */
+export type MessageArgs<K> = K extends keyof Messages ? (Messages[K] extends {
+    args: infer A;
+} ? A : never) : {
     [name: string]: unknown;
-}): string;
+};
+/** The tags the message under `K` holds. */
+export type MessageTags<K> = K extends keyof Messages ? (Messages[K] extends {
+    tags: infer T;
+} ? Extract<T, string> : never) : string;
+type Given<A> = {
+} extends A ? [args?: A | null] : [args: A];
+/** The message under `key` in the document's locale, filled with `args`. A message is ICU MessageFormat in the locale's catalog: `{name}`, a plural, a select and a number, a date or a time written for the locale. A key the catalog lacks answers as itself and an argument that is absent stays as written, `{name}`. A message that holds a tag is read with `rich`. Under `fsr test` the runner answers with the Rust half. */
+export declare function t<K extends TextKey>(key: K, ...args: Given<MessageArgs<K>>): string;
 /** What `rich` answers: text, what a tag function made and, for a tag with no function, the list it wrapped. */
 export type Rich<T> = string | T | Rich<T>[];
+/** What a tag wraps, as its function is handed it: text, what the functions of the tags inside it made and lists of those. Typed loosely so a function hands it on as an element's children whatever the framework. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type Wrapped = any[];
 /** The message under `key` filled with `args`, each tag replaced by what its function in `tags` makes of what the tag wraps: `rich("about.lead", { name }, { b: (children, key) => <b key={key}>{children}</b> })`. A function is handed its place among its siblings as `key`, which a React element takes as its key. The answer is a list a component renders as its children. A tag `tags` has no function for is written as what it wraps. A key the catalog lacks answers as itself. Under `fsr test` the runner answers with the Rust half's pieces. */
-export declare function rich<T>(key: string, args: {
-    [name: string]: unknown;
-} | null | undefined, tags: {
-    [tag: string]: (children: Rich<T>[], key: number) => T;
+export declare function rich<T, K extends MessageKey = MessageKey>(key: K, args: {
+} extends MessageArgs<K> ? MessageArgs<K> | null | undefined : MessageArgs<K>, tags: {
+    [N in MessageTags<K>]: (children: Wrapped, key: number) => T;
 }): Rich<T>[];
 export declare const id: {
     /** A fresh identifier: a UUID, version 7 on the server. Server only on a render path. */
@@ -237,3 +261,4 @@ export declare const id: {
 };
 /** Declares the browser half of a native pair under `name`, `module.member`, whose Rust half the host registers under the same name. With `f`, the pair has `render` reach and `f` is what the browser runs; without, it has `body` reach and calling it in the browser throws. The build reads the declaration, so `name` must be a string literal. */
 export declare function native<F extends (...args: never[]) => unknown>(name: string, f?: F): F;
+export { };

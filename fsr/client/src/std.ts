@@ -612,11 +612,30 @@ export const crypto = {
   },
 };
 
+/** The application's messages by key, each with the arguments it reads and the tags it holds. The client declares none. `fsr build` declares an application's in `generated/messages.d.ts` from the default locale's catalog. */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface Messages {}
+
+/** A key of the application's catalogs. Any string for an application with no catalog. */
+export type MessageKey = keyof Messages extends never ? string : Extract<keyof Messages, string>;
+
+/** A key whose message holds no tag, which `t` reads. */
+export type TextKey = keyof Messages extends never ? string : Extract<{ [K in keyof Messages]: Messages[K] extends { tags: never } ? K : never }[keyof Messages], string>;
+
+/** The arguments the message under `K` reads. */
+export type MessageArgs<K> = K extends keyof Messages ? (Messages[K] extends { args: infer A } ? A : never) : { [name: string]: unknown };
+
+/** The tags the message under `K` holds. */
+export type MessageTags<K> = K extends keyof Messages ? (Messages[K] extends { tags: infer T } ? Extract<T, string> : never) : string;
+
+type Given<A> = {} extends A ? [args?: A | null] : [args: A];
+
 /** The message under `key` in the document's locale, filled with `args`. A message is ICU MessageFormat in the locale's catalog: `{name}`, a plural, a select and a number, a date or a time written for the locale. A key the catalog lacks answers as itself and an argument that is absent stays as written, `{name}`. A message that holds a tag is read with `rich`. Under `fsr test` the runner answers with the Rust half. */
-export function t(key: string, args?: { [name: string]: unknown }): string {
-  const bridged_ = bridged<string>("i18n.t", [key, args ?? null]);
+export function t<K extends TextKey>(key: K, ...args: Given<MessageArgs<K>>): string {
+  const given = (args[0] ?? undefined) as { [name: string]: unknown } | undefined;
+  const bridged_ = bridged<string>("i18n.t", [key, given ?? null]);
   if (bridged_ !== undefined) return bridged_;
-  const filled = pieces(key, args);
+  const filled = pieces(key, given);
   const tag = firstTag(filled);
   if (tag !== null) throw new Error(`t: \`${key}\` holds the tag \`<${tag}>\`, which \`t\` has no element for; read it with \`rich\`, which takes what each tag becomes`);
   return filled.join("");
@@ -625,9 +644,14 @@ export function t(key: string, args?: { [name: string]: unknown }): string {
 /** What `rich` answers: text, what a tag function made and, for a tag with no function, the list it wrapped. */
 export type Rich<T> = string | T | Rich<T>[];
 
+/** What a tag wraps, as its function is handed it: text, what the functions of the tags inside it made and lists of those. Typed loosely so a function hands it on as an element's children whatever the framework. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type Wrapped = any[];
+
 /** The message under `key` filled with `args`, each tag replaced by what its function in `tags` makes of what the tag wraps: `rich("about.lead", { name }, { b: (children, key) => <b key={key}>{children}</b> })`. A function is handed its place among its siblings as `key`, which a React element takes as its key. The answer is a list a component renders as its children. A tag `tags` has no function for is written as what it wraps. A key the catalog lacks answers as itself. Under `fsr test` the runner answers with the Rust half's pieces. */
-export function rich<T>(key: string, args: { [name: string]: unknown } | null | undefined, tags: { [tag: string]: (children: Rich<T>[], key: number) => T }): Rich<T>[] {
-  return wrapped(bridged<Piece[]>("i18n.rich", [key, args ?? null]) ?? pieces(key, args ?? undefined), tags);
+export function rich<T, K extends MessageKey = MessageKey>(key: K, args: {} extends MessageArgs<K> ? MessageArgs<K> | null | undefined : MessageArgs<K>, tags: { [N in MessageTags<K>]: (children: Wrapped, key: number) => T }): Rich<T>[] {
+  const given = (args ?? undefined) as { [name: string]: unknown } | undefined;
+  return wrapped(bridged<Piece[]>("i18n.rich", [key, given ?? null]) ?? pieces(key, given), tags as { [tag: string]: (children: Wrapped, key: number) => T });
 }
 
 function pieces(key: string, args: { [name: string]: unknown } | undefined): Piece[] {
@@ -636,7 +660,7 @@ function pieces(key: string, args: { [name: string]: unknown } | undefined): Pie
   return fill(table[key]!, args, localeTag());
 }
 
-function wrapped<T>(pieces: Piece[], tags: { [tag: string]: (children: Rich<T>[], key: number) => T }): Rich<T>[] {
+function wrapped<T>(pieces: Piece[], tags: { [tag: string]: (children: Wrapped, key: number) => T }): Rich<T>[] {
   return pieces.map((piece, at) => {
     if (typeof piece === "string") return piece;
     const children = wrapped(piece.children, tags);

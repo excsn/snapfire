@@ -219,6 +219,16 @@ Each function is handed what its tag wraps and its place among its siblings, whi
 warning   locales/fr-FR.yaml has no `cart.owner`, `cart.total`, so it shows the default locale's
 ```
 
+The build also declares the default locale's messages to the type checker in `generated/messages.d.ts`, so `fsr check` holds every call against the catalog:
+
+```
+routes/page.tsx(6,14): error TS2345: Argument of type '"cart.nope"' is not assignable to parameter of type '"cart.count" | "cart.since" | "cart.title"'.
+routes/page.tsx(7,11): error TS2554: Expected 2 arguments, but got 1.
+routes/page.tsx(8,29): error TS2322: Type 'string' is not assignable to type 'number | bigint'.
+```
+
+A key no catalog has, a missing argument, an argument of the wrong kind, a message with tags read by `t` and a tag `rich` is given no function for are each an error. A key held in a variable or a prop is typed `MessageKey`, from `@snapfire/fsr/client/i18n`. An application with no catalog takes any string.
+
 A catalog written as `locales/<tag>.toml` with `key.one` and `key.other` is the form FSR read before. `fsr migrate <project>` rewrites each into YAML with one plural message per key.
 
 Some values are the server's alone: `Date.now()`, `crypto.randomUUID()`, `crypto.random` and `id.new` cannot run twice and agree. On a component's render path `Date.now()` and `crypto.randomUUID()` are left for the browser to fill in. `crypto.random` and `id.new` are refused with the line named. A loader, an action, middleware and an event handler may call any of them. `ext/` is where the application's own extensions live, reached as `@ext/labels`: every export there must lower and a `native("fleet.queueLabel", f)` declaration there pairs a browser function with a Rust one the host registers under that name, which is how the console's agent rows print `3 queued` from Rust and from React alike.
