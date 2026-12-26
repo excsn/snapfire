@@ -11,6 +11,22 @@ pub fn is_module(path: &str) -> bool {
   path.len() > SUFFIX.len() && path[path.len() - SUFFIX.len()..].eq_ignore_ascii_case(SUFFIX)
 }
 
+/// What a module is named by: its path under the root the build compiles, with forward slashes, after `scope:` when the build has a scope. A scope tells apart two builds that share a document, a shell's and a site's, whose modules may sit at the same path.
+pub fn key(scope: Option<&str>, path: &str) -> String {
+  match scope {
+    Some(scope) if !scope.is_empty() => format!("{scope}:{path}"),
+    _ => path.to_owned(),
+  }
+}
+
+/// The path of the module `key` names, without the build's scope.
+pub fn path_of<'k>(scope: Option<&str>, key: &'k str) -> &'k str {
+  match scope {
+    Some(scope) if !scope.is_empty() => key.strip_prefix(scope).and_then(|rest| rest.strip_prefix(':')).unwrap_or(key),
+    _ => key,
+  }
+}
+
 /// The start of every scoped name of the module at `file`: its file name without the suffix, as an identifier.
 fn stem(file: &str) -> String {
   let name = file.rsplit('/').next().unwrap_or(file);
@@ -37,7 +53,7 @@ fn tag(file: &str) -> String {
   out
 }
 
-/// The name the class `local` of the module at `file` is written as, `Card_title_k3x9a1`. `file` is the module's path under the root the build compiles, with forward slashes.
+/// The name the class `local` of the module at `file` is written as, `card_title_htyun2`. `file` is the module's [`key`].
 pub fn scoped(file: &str, local: &str) -> String {
   format!("{}_{local}_{}", stem(file), tag(file))
 }
@@ -166,6 +182,11 @@ mod tests {
     assert_eq!(pattern("src/ui/Card.module.css"), title.replace("title", "[local]"));
     assert_ne!(scoped("src/ui/Card.module.css", "title"), scoped("src/shop/Card.module.css", "title"), "the path tells two modules of one name apart");
     assert!(scoped("src/2col.module.css", "a").starts_with("_2col_a_") && scoped("src/my card.module.css", "a").starts_with("my_card_a_"));
+    let (shell, site) = (key(None, "src/ui/Card.module.css"), key(Some("blog"), "src/ui/Card.module.css"));
+    assert_eq!((shell.as_str(), site.as_str()), ("src/ui/Card.module.css", "blog:src/ui/Card.module.css"));
+    assert_ne!(scoped(&shell, "title"), scoped(&site, "title"), "a scope tells a site's module from the shell's at the same path");
+    assert!(scoped(&site, "title").starts_with("Card_title_"));
+    assert_eq!((path_of(Some("blog"), &site), path_of(None, &shell), composed_file(&site, "../shared.module.css")), ("src/ui/Card.module.css", "src/ui/Card.module.css", "blog:src/shared.module.css".to_owned()));
   }
 
   #[test]

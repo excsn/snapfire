@@ -76,6 +76,10 @@ struct Args {
   #[arg(long)]
   public_path: Option<String>,
 
+  /// A name for this build among those whose pages share a document, which the class names of its CSS modules are worked out under
+  #[arg(long, value_name = "NAME")]
+  css_module_scope: Option<String>,
+
   /// The module whose `localeTag()` export is the page's locale: an `Intl` formatter, `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` or `localeCompare` written without a locale takes it
   #[arg(long, value_name = "SPECIFIER")]
   locale_from: Option<String>,
@@ -166,6 +170,7 @@ fn main() -> Result<()> {
     minify: args.minify,
     declaration: args.declaration,
     public_path: args.public_path.map(|p| if p.ends_with('/') { p } else { format!("{p}/") }),
+    css_module_scope: args.css_module_scope,
     locale_from: args.locale_from,
     intl_replay: args.intl_replay,
     import_map: args.import_map,

@@ -241,7 +241,9 @@ The lines `snapfirec --driven` and the process driving it exchange over the comp
 
 * `SUFFIX: &str`: `.module.css`.
 * `is_module(path: &str) -> bool`: whether `path` ends in `SUFFIX`, in any case and before a `?` or a `#`.
-* `scoped(file: &str, local: &str) -> String`: `<stem>_<local>_<tag>`, `card_title_htyun2`. `file` is the module's path under the root the build compiles, with forward slashes. The stem is the file name without the suffix, with every character that is no letter, digit, `_` or `-` written `_` and a `_` before a stem that starts with none of a letter and `_`. The tag is six base 36 characters of FNV-1a over `file`.
+* `key(scope: Option<&str>, path: &str) -> String`: what a module is named by. `path` is its path under the root the build compiles, with forward slashes. With a scope the key is `<scope>:<path>`. A scope tells apart two builds that share a document.
+* `path_of(scope: Option<&str>, key: &str) -> &str`: the path a key names, without the scope.
+* `scoped(file: &str, local: &str) -> String`: `<stem>_<local>_<tag>`, `card_title_htyun2`. `file` is the module's key. The stem is the file name without the suffix, with every character that is no letter, digit, `_` or `-` written `_` and a `_` before a stem that starts with none of a letter and `_`. The tag is six base 36 characters of FNV-1a over `file`.
 * `pattern(file: &str) -> String`: `scoped(file, "[local]")`, the pattern a CSS compiler is given.
 
 ### Export

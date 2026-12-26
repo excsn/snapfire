@@ -517,7 +517,7 @@ impl Compiler {
   pub fn compile_style(&self, path: &Path, content: String, minify: bool, map: MapRequest) -> Result<Output> {
     let dir = path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
 
-    let module = match self.urls.key(path) {
+    let module = match self.urls.module_key(path) {
       Some(key) if snapfire_compiler_wire::css_modules::is_module(&key) => Some(crate::css_modules::config(&key)?),
       _ => None,
     };

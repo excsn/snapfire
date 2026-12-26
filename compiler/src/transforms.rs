@@ -44,6 +44,8 @@ pub struct AssetUrls {
   pub out_dir: PathBuf,
   pub public_path: Option<String>,
   pub map: Option<std::sync::Arc<AssetMap>>,
+  /// What the names of this build's CSS module classes are worked out under, besides each module's path.
+  pub module_scope: Option<String>,
 }
 
 /// What a reference to an asset resolves to under a map.
@@ -58,6 +60,11 @@ pub enum Mapped<'a> {
 }
 
 impl AssetUrls {
+  /// What a CSS module at `source` is named by: its key under the build's scope.
+  pub fn module_key(&self, source: &Path) -> Option<String> {
+    self.key(source).map(|path| snapfire_compiler_wire::css_modules::key(self.module_scope.as_deref(), &path))
+  }
+
   /// The key a file is looked up under in the map: its path under the root
   /// with forward slashes.
   pub fn key(&self, source: &Path) -> Option<String> {
@@ -204,7 +211,7 @@ impl ImportRewriter {
   fn module_binding(&self, import: &swc_core::ecma::ast::ImportDecl, specifier: &str) -> Option<ModuleItem> {
     let (path, _) = assets::split_reference(specifier);
     let source = crate::graph::normalise(&self.dir.join(path));
-    let (classes, composed) = crate::css_modules::classes(&self.urls.root_dir, &source).ok()?;
+    let (classes, composed) = crate::css_modules::classes(&self.urls.root_dir, self.urls.module_scope.as_deref(), &source).ok()?;
     let whole = || {
       let props = classes
         .iter()

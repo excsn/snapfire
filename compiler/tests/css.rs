@@ -217,4 +217,14 @@ fn a_css_module_is_compiled_with_scoped_class_names_and_its_import_answers_them(
   }
   let facts: serde_json::Value = serde_json::from_str(&fs::read_to_string(dist.join(".snapfire-build.json")).unwrap()).unwrap();
   assert_eq!(facts["sheets"], serde_json::json!({ "ui/card.js": ["ui/card.module.css", "shared.module.css"] }), "{facts}");
+
+  let scope = Fixture::new("css-modules");
+  let mut cmd = get_snapfirec_cmd();
+  run_snapfirec(cmd.arg("--root").arg(scope.root()).arg("--css-module-scope").arg("blog"));
+  let named = scoped(&snapfire_compiler_wire::css_modules::key(Some("blog"), card), "title");
+  assert_ne!(named, scoped(card, "title"));
+  for emitted in ["ui/card.module.css", "ui/card.js"] {
+    let text = fs::read_to_string(scope.root().join("dist").join(emitted)).unwrap();
+    assert!(text.contains(&named) && !text.contains(&scoped(card, "title")), "{emitted} under a scope: {text}");
+  }
 }

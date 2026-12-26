@@ -37,6 +37,8 @@ pub struct Options {
   /// Prefix for the URLs the preload manifest names. Absent keeps the manifest in the output
   /// directory's own terms, which is what keeps a build usable at any mount point.
   pub public_path: Option<String>,
+  /// What the names of CSS module classes are worked out under, besides each module's path: a name for this build among those that share a document.
+  pub css_module_scope: Option<String>,
   /// The module whose `localeTag()` a formatter written without a locale takes.
   pub locale_from: Option<String>,
   /// The module every `Intl` call and every `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` and `localeCompare` call goes through.
@@ -320,7 +322,7 @@ pub fn full(opts: &Options, banner: bool) -> Result<Build> {
   }
 
   let overlay = overlay_dir.clone().map(|dir| (mirrored.clone(), dir));
-  let urls = AssetUrls { root_dir: selection.root_dir.clone(), out_dir: out_dir.clone(), public_path: opts.public_path.clone(), map: None };
+  let urls = AssetUrls { root_dir: selection.root_dir.clone(), out_dir: out_dir.clone(), public_path: opts.public_path.clone(), map: None, module_scope: opts.css_module_scope.clone() };
   let mut build = Build {
     out_dir,
     root_dir: selection.root_dir,

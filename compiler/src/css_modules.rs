@@ -8,7 +8,7 @@ use lightningcss::css_modules::{Config, CssModuleReference, Pattern};
 use lightningcss::stylesheet::{ParserFlags, ParserOptions, PrinterOptions, StyleSheet};
 use snapfire_compiler_wire::css_modules::{self as wire, Export, Reference};
 
-/// The configuration that gives the classes of the module at `key` their scoped names. `key` is the module's path under the root, with forward slashes.
+/// The configuration that gives the classes of the module at `key` their scoped names. `key` is `snapfire_compiler_wire::css_modules::key` of the module.
 pub fn config(key: &str) -> Result<Config> {
   let pattern = Pattern::parse(&wire::pattern(key)).map_err(|e| anyhow!("the class name pattern of {key}: {e}"))?;
   Ok(Config { pattern, ..Config::default() })
@@ -40,11 +40,12 @@ pub fn exports(key: &str, content: &str) -> Result<BTreeMap<String, Export>> {
   )
 }
 
-/// What an import of the module at `source` answers, each class by its own name, with the modules it composes from. `root` is the directory the build compiles.
-pub fn classes(root: &Path, source: &Path) -> Result<(BTreeMap<String, String>, Vec<PathBuf>)> {
-  let key = source.strip_prefix(root).map(crate::graph::slashed).map_err(|_| anyhow!("{} is outside {}", source.display(), root.display()))?;
-  let read = |key: &str| std::fs::read_to_string(root.join(key)).ok().and_then(|content| exports(key, &content).ok());
+/// What an import of the module at `source` answers, each class by its own name, with the modules it composes from. `root` is the directory the build compiles and `scope` the build's name among those that share a document.
+pub fn classes(root: &Path, scope: Option<&str>, source: &Path) -> Result<(BTreeMap<String, String>, Vec<PathBuf>)> {
+  let path = source.strip_prefix(root).map(crate::graph::slashed).map_err(|_| anyhow!("{} is outside {}", source.display(), root.display()))?;
+  let key = wire::key(scope, &path);
+  let read = |key: &str| std::fs::read_to_string(root.join(wire::path_of(scope, key))).ok().and_then(|content| exports(key, &content).ok());
   let held = exports(&key, &std::fs::read_to_string(source).map_err(|e| anyhow!("{}: {e}", source.display()))?)?;
-  let composed = wire::composed_files(&key, &held).into_iter().map(|file| root.join(file)).collect();
+  let composed = wire::composed_files(&key, &held).into_iter().map(|file| root.join(wire::path_of(scope, &file))).collect();
   Ok((wire::classes(&key, &held, &read), composed))
 }

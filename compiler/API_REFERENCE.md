@@ -47,6 +47,7 @@
 * `--declaration`: a `.d.ts` beside each TypeScript output. Same as `compilerOptions.declaration`.
 * `--minify [compact|full]`: a second, minified graph beside the plain one, each output named with `.min` before its extension. With no value, `compact`: whitespace stripped at codegen, identifiers kept. `full` mangles, inlines and drops dead code. `full` needs the `minify` feature and is refused without it.
 * `--public-path <prefix>`: the URL prefix the output is served under, recorded as `publicPath` in `.snapfire-build.json`. A trailing `/` is added when missing.
+* `--css-module-scope <name>`: a name for this build among those whose pages share a document. The class names of its CSS modules are worked out under it, so a module at the same path in another build gets other names.
 * `--import-map <path>`: an import map every bare specifier the output keeps is checked against. A specifier the map does not name fails the build.
 * `--asset-map <path>`: the asset map a driving process wrote, `snapfire_compiler_wire::driven::AssetMap` at version `1`. Every image and font a module or stylesheet names is rewritten from its row and none is emitted. A reference the map lacks fails its source.
 * `--tailwind-classes <path>`: the classes a stylesheet that imports Tailwind generates utilities for. One class per line, optionally followed by a tab and the modules using it.
