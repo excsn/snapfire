@@ -342,7 +342,7 @@ pub struct Ambient {
   pub types: Option<TypeChecks>,
 }
 
-/// Holds a value against a contract type by its name: the value conformed to the type, or why it is not one. `Item[]` names a list of `Item`.
+/// Holds a value against a contract type by its name: the value conformed to the type or why it is not one. `Item[]` names a list of `Item`.
 #[derive(Clone)]
 pub struct TypeChecks(Arc<dyn Fn(&str, Value) -> Result<Value, String> + Send + Sync>);
 

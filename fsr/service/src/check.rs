@@ -421,6 +421,48 @@ impl Contract {
     self.conform(ty, value);
   }
 
+  /// Drops every field of `value` that the record it is read as does not declare, at any depth and whether the record is open or closed. It is for a value another server wrote, which may carry more than the type names.
+  pub fn narrow(&self, ty: &Type, value: &mut Value) {
+    match ty {
+      Type::Optional(inner) => self.narrow(inner, value),
+      Type::List(inner) => {
+        if let Value::Seq(items) = value {
+          for item in items {
+            self.narrow(inner, item);
+          }
+        }
+      }
+      Type::Map(inner) => {
+        if let Value::Map(map) = value {
+          for item in map.values_mut() {
+            self.narrow(inner, item);
+          }
+        }
+      }
+      Type::Named(name) => match self.types.get(name) {
+        Some(TypeDef::Record { fields, .. }) => {
+          if let Value::Map(map) = value {
+            map.retain(|key, _| fields.iter().any(|field| *field.name == **key));
+            for field in fields {
+              if let Some(item) = map.get_mut(&field.name) {
+                self.narrow(&field.ty, item);
+              }
+            }
+          }
+        }
+        Some(TypeDef::Union { variants }) => {
+          if let Value::Variant { tag, payload: Some(payload) } = value {
+            if let Some(ty) = variants.iter().find(|v| &v.tag == tag).and_then(|v| v.payload.as_ref()) {
+              self.narrow(ty, payload);
+            }
+          }
+        }
+        None => {}
+      },
+      _ => {}
+    }
+  }
+
   /// `conform` against a method's return type; an unknown method changes nothing.
   pub fn conform_return(&self, service: &str, method: &str, value: &mut Value) {
     if let Some(signature) = self.method(service, method) {
@@ -429,7 +471,7 @@ impl Contract {
   }
 }
 
-/// What holds a value against one of `contract`'s types by name, for a body that reads an answer as that type: the value conformed to it, or why it is not one. `Item[]` names a list of `Item`. A name the contract has no type for is refused.
+/// What holds a value against one of `contract`'s types by name, for a body that reads an answer as that type: the value conformed to it or why it is not one. `Item[]` names a list of `Item`. A field of the value that the type does not name is dropped. A name the contract has no type for is refused.
 pub fn type_checks(contract: std::sync::Arc<Contract>) -> snapfire_fsr_core::ext::TypeChecks {
   snapfire_fsr_core::ext::TypeChecks::new(move |name, mut value| {
     let base = name.trim_end_matches("[]");
@@ -440,6 +482,7 @@ pub fn type_checks(contract: std::sync::Arc<Contract>) -> snapfire_fsr_core::ext
     for _ in 0..(name.len() - base.len()) / 2 {
       ty = Type::List(Box::new(ty));
     }
+    contract.narrow(&ty, &mut value);
     contract.conform(&ty, &mut value);
     contract.check_value(&ty, &value, "answer").map_err(|e| e.to_string())?;
     Ok(value)

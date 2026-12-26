@@ -124,6 +124,13 @@ fn an_answer_read_as_a_schema_type_is_held_against_it() {
   assert!(body.contains("remote 3"), "an answer that is an Item is read: {body}");
   std::fs::remove_dir_all(&root).unwrap();
 
+  let (base, _) = answering_with(r#"{"name":"remote","price":3,"internal":{"cost":1}}"#);
+  let (host, root) = host_reading("wider", &base, "const item = (await response.json()) as Item;\n  return { shown: `${item.name} ${Object.keys(item).join(\"+\")}` };");
+  let (status, body) = get(&host, "/");
+  assert_eq!(status, 200, "a field the type does not name is no fault of the backend: {body}");
+  assert!(body.contains("remote name+price"), "and the body is handed what the type names: {body}");
+  std::fs::remove_dir_all(&root).unwrap();
+
   let (base, _) = answering_with(r#"{"name":"remote","price":"three"}"#);
   let (host, root) = host_reading("mistyped", &base, AS_ITEM);
   let (status, body) = get(&host, "/");

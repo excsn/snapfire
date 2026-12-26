@@ -187,7 +187,7 @@ export async function load() {
 }
 ```
 
-`const item: Item = await response.json()` is held the same way. An answer that is not what the type says, a `price` that is a string or a `name` left out, fails the request with `502`, since the backend broke its word and the page would otherwise render it. A type the module declares itself or imports from anywhere else is TypeScript's alone and nothing is checked.
+`const item: Item = await response.json()` is held the same way. An answer that is not what the type says, a `price` that is a string or a `name` left out, fails the request with `502`, since the backend broke its word and the page would otherwise render it. A field of the answer that the type does not name is dropped before the body sees it. A type the module declares itself or imports from anywhere else is TypeScript's alone and nothing is checked.
 
 ## The host this deployment answers on
 
