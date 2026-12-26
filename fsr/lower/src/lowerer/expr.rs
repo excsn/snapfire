@@ -593,7 +593,7 @@ impl<'a> Lowerer<'a> {
 
 /// The standard constructors and functions `typeof` answers `"function"` for where nothing binds their name.
 impl Lowerer<'_> {
-  /// `expr` read as the type `ty`, by `as` or by the type its declaration writes. An awaited `json()` of a response read in a body as a type the module imports from `schemas/` is held against that type where the body runs, through `server.checked`. Anything else is `expr` alone.
+  /// `expr` read as the type `ty`, by `as` or by the type its declaration writes. An awaited `json()` of a response read in a body as a type the module imports from `schemas/` or from the generated types of its JSON Schema files is held against that type where the body runs, through `server.checked`. Anything else is `expr` alone.
   pub(crate) fn read_as(&mut self, expr: &js::Expression, ty: &js::TSType) -> Lowered<Expr> {
     let read = self.expr(expr)?;
     let answer = matches!(crate::meaning::bare(expr), js::Expression::AwaitExpression(awaited) if matches!(self.response_body(&awaited.argument), Some((_, "json"))));
@@ -603,7 +603,7 @@ impl Lowerer<'_> {
     }
   }
 
-  /// The contract's name for `ty` when it is a type the module imports from `schemas/` or a list of one, `Item[]`.
+  /// The contract's name for `ty` when the module imports it from `schemas/` or from `generated/schemas`. A list of one is `Item[]`.
   fn schema_name(&self, ty: &js::TSType) -> Option<String> {
     match ty {
       js::TSType::TSArrayType(list) => Some(format!("{}[]", self.schema_name(&list.element_type)?)),
@@ -613,7 +613,7 @@ impl Lowerer<'_> {
         self.parsed.module().body.iter().find_map(|stmt| {
           let js::Statement::ImportDeclaration(import) = stmt else { return None };
           let source = import.source.value.as_str()?;
-          if !(source.starts_with("@schemas/") || source.contains("/schemas/")) {
+          if !(source.starts_with("@schemas/") || source.contains("/schemas/") || source == "@generated/schemas" || source.ends_with("/generated/schemas")) {
             return None;
           }
           import.specifiers.iter().flatten().find_map(|specifier| match specifier {

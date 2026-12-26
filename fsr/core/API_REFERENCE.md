@@ -75,6 +75,8 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
 * [11. Records](#11-records)
   * [`Type`](#type)
   * [`Field`](#field)
+  * [`Limits`](#limits)
+  * [`Bound`, `Finite` and `TextFormat`](#bound-finite-and-textformat)
   * [`Variant`](#variant)
   * [`TypeDef`](#typedef)
   * [`Upload`](#upload)
@@ -799,9 +801,35 @@ A record member or a method parameter. Serialises its type under the key `type`.
 * `pub ty: Type`
 * `pub present: bool`: the key is in every value, so an `Optional` field is `null` when it holds nothing. Omitted from JSON when `false`.
 * `pub server_only: bool`: every string of at least `Taints::SHORTEST` characters an answer holds under the field is marked server only for the request that read it. OpenAPI's `x-sf-server-only: true` and the proto option `(snapfire.fsr.server_only)` set it. Omitted from JSON when `false`.
+* `pub limits: Option<Box<Limits>>`: what the field's value satisfies beyond its type. Omitted from JSON when `None`.
 * `pub fn new(name: impl Into<String>, ty: Type) -> Self`
 * `pub fn present(self, present: bool) -> Self`
 * `pub fn server_only(self, server_only: bool) -> Self`
+* `pub fn limits(self, limits: Limits) -> Self`: limits that set nothing leave the field with none.
+
+### `Limits`
+
+What a value satisfies beyond its type, by JSON Schema's validation keywords. A limit applies to the kind of value it is about and says nothing of any other. `Debug`, `Clone`, `Default`, `PartialEq`, `Eq`. `#[non_exhaustive]`. A field that is `None` or `false` is left out of JSON.
+
+* `pub min_length: Option<u64>` and `pub max_length: Option<u64>`: a string's length in characters.
+* `pub pattern: Option<String>`: a regular expression some part of a string matches, in JavaScript's syntax.
+* `pub format: Option<TextFormat>`
+* `pub minimum: Option<Bound>` and `pub maximum: Option<Bound>`
+* `pub multiple_of: Option<Finite>`: a number that divides the value with nothing left over.
+* `pub min_items: Option<u64>` and `pub max_items: Option<u64>`: a list's length.
+* `pub unique_items: bool`: no two items of a list are equal.
+* `pub items: Option<Box<Limits>>`: the limits on each item of a list.
+* `pub fn is_empty(&self) -> bool`: no limit is set.
+
+### `Bound`, `Finite` and `TextFormat`
+
+* `pub struct Bound { pub value: Finite, pub exclusive: bool }`: one end of a number's range. `exclusive` leaves the end itself out. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`.
+* `pub struct Finite`: a finite number. Two are equal when they are the same bits. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`.
+* `pub fn Finite::new(value: f64) -> Option<Self>`: `None` for a NaN or an infinity.
+* `pub fn Finite::get(self) -> f64`
+* `pub enum TextFormat { Email, Uri, Uuid, Date, DateTime }`: what a string is besides text, by JSON Schema's `format` names. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`. `#[non_exhaustive]`.
+* `pub fn TextFormat::named(name: &str) -> Option<Self>`: `email`, `uri`, `uuid`, `date` and `date-time`. Any other name is `None`.
+* `pub fn TextFormat::name(self) -> &'static str`
 
 ### `Variant`
 

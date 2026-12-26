@@ -2352,7 +2352,7 @@ The build lowers each call to the plan and Rust answers it from ICU4X or from th
 roots = ["content", "data"]
 ```
 
-`fetch(url, init)` is a call to the host's built-in `fetch` service, which reaches only the origins `[fetch] origins` names; any other origin is refused before the request is sent. An answer's `json()` read as a type imported from `schemas/`, `(await response.json()) as Item` or `const item: Item = await response.json()`, is held against that type and an answer that is not one fails with `502`. A field the type does not name is dropped. A terminal program may fetch any origin:
+`fetch(url, init)` is a call to the host's built-in `fetch` service, which reaches only the origins `[fetch] origins` names; any other origin is refused before the request is sent. An answer's `json()` read as a type imported from `schemas/`, `(await response.json()) as Item` or `const item: Item = await response.json()`, is held against that type and an answer that is not one fails with `502`. A field the type does not name is dropped. A JSON Schema file `schemas/<name>.schema.json` declares types too, which the build writes to `generated/schemas.d.ts` for a body to import from `@generated/schemas`. An answer read as one is also held against the limits the schema writes, such as `minLength`, `pattern`, `format` and `minimum`. A terminal program may fetch any origin:
 
 ```toml
 [fetch]

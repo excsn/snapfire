@@ -157,6 +157,24 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
       schemas.types.insert(ty.name, ty.def);
     }
   }
+  let mut described = Contract::new();
+  for schema in sorted_files(&app.join("schemas"), JSON_SCHEMA_ENDING)? {
+    let file = schema.file_name().unwrap_or_default().to_string_lossy().to_string();
+    let rel = format!("schemas/{file}");
+    let text = std::fs::read_to_string(&schema).map_err(|e| BuildError::Io(schema.clone(), e))?;
+    let types = snapfire_fsr_service::import_json_schema(&text, &pascal(file.trim_end_matches(JSON_SCHEMA_ENDING))).map_err(|error| BuildError::Import { document: rel.clone(), error })?;
+    for (name, def) in types {
+      if name == UPLOAD {
+        return Err(BuildError::DuplicateType { name, first: "the host's own".to_owned(), second: rel });
+      }
+      if let Some((_, first)) = report.schemas.iter().find(|(n, _)| *n == name) {
+        return Err(BuildError::DuplicateType { name, first: first.clone(), second: rel });
+      }
+      report.schemas.push((name.clone(), rel.clone()));
+      described.types.insert(name.clone(), def.clone());
+      schemas.types.insert(name, def);
+    }
+  }
   contract.merge(schemas.clone(), "schemas/")?;
   contracts.push((format!("{CONTRACTS_DIR}/{SCHEMAS_CONTRACT}"), schemas));
   contract.validate()?;
@@ -1178,6 +1196,9 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
     ("tsconfig.build.json".to_owned(), types::tsconfig_build(app, &browser_files, &bundle_files, types::jsx_source(app, &layout)?)),
     (typecheck::BROWSER_CONFIG.to_owned(), types::tsconfig_browser(app, &browser_files, &bundle_files, shim.is_some())?),
   ]);
+  if !described.types.is_empty() {
+    files.push((JSON_SCHEMA_TYPES.to_owned(), format!("// Generated from the JSON Schema files under schemas/ by fsr build. Do not edit.\n\n{}", typescript::type_declarations(&described, typescript::Flavour::Server))));
+  }
   if let Some(shim) = shim {
     files.push((format!("{}/{}", layout.types.trim_end_matches('/'), types::FOREIGN_SHIM), shim));
   }
@@ -1380,6 +1401,12 @@ fn refuse_reserved_client(file: &str, name: &str) -> Result<(), BuildError> {
   };
   Err(BuildError::ReservedClient { document: format!("clients/{file}"), file: file_name, holds: holds.to_owned() })
 }
+
+/// How a JSON Schema file under `schemas/` ends. Its types join the ones the TypeScript files there declare.
+const JSON_SCHEMA_ENDING: &str = ".schema.json";
+
+/// Where the build writes the types of the JSON Schema files, which a body imports from `@generated/schemas`.
+const JSON_SCHEMA_TYPES: &str = "generated/schemas.d.ts";
 
 /// The file under `CONTRACTS_DIR` holding the types of `schemas/` and every input type an action or a handler writes in its own module.
 const SCHEMAS_CONTRACT: &str = "schemas.json";

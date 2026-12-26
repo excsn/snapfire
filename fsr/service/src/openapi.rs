@@ -1,7 +1,7 @@
 use indexmap::IndexMap;
 use serde_json::{Map, Value as Json};
 
-use crate::contract::{Contract, Field, Method, Service, Type, TypeDef, Variant, Freshness};
+use crate::contract::{Contract, Field, Limits, Method, Service, Type, TypeDef, Variant, Freshness};
 use crate::http::Route;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -34,12 +34,17 @@ pub struct Imported {
   pub base_url: Option<String>,
 }
 
-struct Import<'d> {
-  components: &'d Map<String, Json>,
-  types: IndexMap<String, TypeDef>,
-  aliases: IndexMap<String, Type>,
-  taken: Vec<String>,
+pub(crate) struct Import<'d> {
+  pub(crate) components: &'d Map<String, Json>,
+  /// Where a `$ref` finds `components`: `#/components/schemas/` in an OpenAPI document.
+  pub(crate) prefixes: &'static [&'static str],
+  pub(crate) types: IndexMap<String, TypeDef>,
+  pub(crate) aliases: IndexMap<String, Type>,
+  pub(crate) taken: Vec<String>,
 }
+
+/// How many schemas deep the limits of a list's items are read, which ends a list schema that holds itself.
+const LIMITS_DEPTH: usize = 16;
 
 fn pascal(input: &str) -> String {
   let mut out = String::new();
@@ -91,10 +96,25 @@ impl<'d> Import<'d> {
         let ty = self.ty(property, &at, name)?;
         let ty = if required.contains(&name.as_str()) { ty } else { Type::optional(ty) };
         let server_only = property.get("x-sf-server-only").and_then(Json::as_bool).unwrap_or(false);
-        fields.push(Field::new(name.clone(), ty).server_only(server_only));
+        fields.push(Field::new(name.clone(), ty).server_only(server_only).limits(self.limits(property, &at, 0)?));
       }
     }
     Ok(fields)
+  }
+
+  /// The name a `$ref` gives, when it points among `components`.
+  fn referenced<'r>(&self, reference: &'r str) -> Option<&'r str> {
+    self.prefixes.iter().find_map(|prefix| reference.strip_prefix(prefix))
+  }
+
+  /// The limits `schema` or the schema it refers to writes on its value and on each item of a list.
+  pub(crate) fn limits(&self, schema: &Json, at: &str, depth: usize) -> Result<Limits, ImportError> {
+    let resolved = self.resolve(schema, at)?;
+    let items = match resolved.get("items") {
+      Some(items) if depth < LIMITS_DEPTH => Some(self.limits(items, &format!("{at}/items"), depth + 1)?),
+      _ => None,
+    };
+    crate::limits::read(&resolved, items).map_err(|what| malformed(at, what))
   }
 
   /// `allOf` is flattened: every branch must be an object or a reference to
@@ -122,8 +142,8 @@ impl<'d> Import<'d> {
     let Some(reference) = object.get("$ref").and_then(Json::as_str) else {
       return Ok(object.clone());
     };
-    let name = reference
-      .strip_prefix("#/components/schemas/")
+    let name = self
+      .referenced(reference)
       .ok_or_else(|| unsupported(at, format!("the reference `{reference}`")))?;
     let target = self
       .components
@@ -154,8 +174,8 @@ impl<'d> Import<'d> {
 
   fn ty(&mut self, schema: &Json, at: &str, hint: &str) -> Result<Type, ImportError> {
     if let Some(reference) = schema.get("$ref").and_then(Json::as_str) {
-      let name = reference
-        .strip_prefix("#/components/schemas/")
+      let name = self
+        .referenced(reference)
         .ok_or_else(|| unsupported(at, format!("the reference `{reference}`")))?;
       if self.types.contains_key(name) {
         return Ok(Type::named(name));
@@ -164,7 +184,7 @@ impl<'d> Import<'d> {
         return Ok(alias.clone());
       }
       let target = self.resolve(schema, at)?;
-      return self.register(name, &target, &format!("#/components/schemas/{name}"));
+      return self.register(name, &target, reference);
     }
 
     let object = schema
@@ -213,7 +233,7 @@ impl<'d> Import<'d> {
   /// Registers a named type and returns how to refer to it. A schema that is
   /// not a record or a union becomes an alias instead, since the contract
   /// names only those two.
-  fn register(&mut self, name: &str, schema: &Map<String, Json>, at: &str) -> Result<Type, ImportError> {
+  pub(crate) fn register(&mut self, name: &str, schema: &Map<String, Json>, at: &str) -> Result<Type, ImportError> {
     if self.types.contains_key(name) {
       return Ok(Type::named(name));
     }
@@ -345,6 +365,7 @@ pub fn import(document: &str, default_service: &str) -> Result<Imported, ImportE
 
   let mut import = Import {
     components,
+    prefixes: &["#/components/schemas/"],
     types: IndexMap::new(),
     aliases: IndexMap::new(),
     taken: components.keys().cloned().collect(),
@@ -413,7 +434,8 @@ pub fn import(document: &str, default_service: &str) -> Result<Imported, ImportE
         let ty = import.ty(schema, &format!("{at}/parameters/{pname}"), pname)?;
         let required = parameter.get("required").and_then(Json::as_bool).unwrap_or(false)
           || location == "path";
-        params.push(Field::new(pname, if required { ty } else { Type::optional(ty) }));
+        let limits = import.limits(schema, &format!("{at}/parameters/{pname}"), 0)?;
+        params.push(Field::new(pname, if required { ty } else { Type::optional(ty) }).limits(limits));
       }
 
       if let Some(body) = operation.get("requestBody") {
@@ -432,7 +454,9 @@ pub fn import(document: &str, default_service: &str) -> Result<Imported, ImportE
           // as arguments rather than one opaque envelope.
           for field in import.object(&resolved, &at)? {
             let ty = if body_required { field.ty } else { Type::optional(field.ty) };
-            params.push(Field::new(field.name, ty));
+            let mut param = Field::new(field.name, ty);
+            param.limits = field.limits;
+            params.push(param);
           }
         } else {
           let ty = import.ty(schema, &at, &format!("{name}Body"))?;

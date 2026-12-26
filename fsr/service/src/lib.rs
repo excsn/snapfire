@@ -5,6 +5,8 @@ pub mod contract;
 pub mod fetch;
 pub mod http;
 pub mod interceptor;
+pub mod json_schema;
+mod limits;
 pub mod openapi;
 pub mod options;
 #[cfg(feature = "grpc")]
@@ -22,7 +24,8 @@ pub mod typescript;
 pub use call::{Call, Credentials, NoCredentials};
 pub use check::{last_of_each_repeated, last_of_repeated, type_checks, ContractError};
 pub use cache::{DataCache, DataCacheError};
-pub use contract::{Contract, Field, Freshness, Method, Scope, Service, Type, TypeDef, TypedElement, Types, Variant};
+pub use contract::{Bound, Contract, Field, Finite, Freshness, Limits, Method, Scope, Service, TextFormat, Type, TypeDef, TypedElement, Types, Variant};
+pub use json_schema::import_json_schema;
 pub use http::{kind_for_status, Route};
 #[cfg(feature = "http")]
 pub use http::{HttpTransport, HTTP_TIMEOUT, HTTP_USER_AGENT};

@@ -101,11 +101,20 @@ pub struct Field {
   /// The field never reaches the browser: every string of at least `Taints::SHORTEST` characters an answer holds under it is marked server only for the request that read it. OpenAPI's `x-sf-server-only: true` and the proto option `(snapfire.fsr.server_only)` set it.
   #[serde(default, skip_serializing_if = "std::ops::Not::not")]
   pub server_only: bool,
+  /// What the field's value satisfies beyond its type. A JSON Schema's validation keywords set it.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub limits: Option<Box<Limits>>,
 }
 
 impl Field {
   pub fn new(name: impl Into<String>, ty: Type) -> Self {
-    Self { name: name.into(), ty, present: false, server_only: false }
+    Self { name: name.into(), ty, present: false, server_only: false, limits: None }
+  }
+
+  /// `limits` on the field's value. Limits that say nothing are left off.
+  pub fn limits(mut self, limits: Limits) -> Self {
+    self.limits = (!limits.is_empty()).then(|| Box::new(limits));
+    self
   }
 
   pub fn present(mut self, present: bool) -> Self {
@@ -116,6 +125,115 @@ impl Field {
   pub fn server_only(mut self, server_only: bool) -> Self {
     self.server_only = server_only;
     self
+  }
+}
+
+/// A finite number a limit names. Two are equal when they are the same bits.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Finite(f64);
+
+impl Finite {
+  /// `None` for a NaN or an infinity.
+  pub fn new(value: f64) -> Option<Self> {
+    value.is_finite().then_some(Self(value))
+  }
+
+  pub fn get(self) -> f64 {
+    self.0
+  }
+}
+
+impl PartialEq for Finite {
+  fn eq(&self, other: &Self) -> bool {
+    self.0.to_bits() == other.0.to_bits()
+  }
+}
+
+impl Eq for Finite {}
+
+/// One end of a number's range. `exclusive` leaves the end itself out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Bound {
+  pub value: Finite,
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub exclusive: bool,
+}
+
+/// What a string is besides text, by JSON Schema's `format` names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
+pub enum TextFormat {
+  Email,
+  Uri,
+  Uuid,
+  Date,
+  DateTime,
+}
+
+impl TextFormat {
+  /// The format JSON Schema calls `name`, when it is one that is held.
+  pub fn named(name: &str) -> Option<Self> {
+    Some(match name {
+      "email" => Self::Email,
+      "uri" => Self::Uri,
+      "uuid" => Self::Uuid,
+      "date" => Self::Date,
+      "date-time" => Self::DateTime,
+      _ => return None,
+    })
+  }
+
+  pub fn name(self) -> &'static str {
+    match self {
+      Self::Email => "email",
+      Self::Uri => "uri",
+      Self::Uuid => "uuid",
+      Self::Date => "date",
+      Self::DateTime => "date-time",
+    }
+  }
+}
+
+/// What a value satisfies beyond its type, by JSON Schema's validation keywords. A limit applies to the kind of value it is about and says nothing of any other: a length to a string, a range to a number, a count to a list.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Limits {
+  /// A string's length in characters.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub min_length: Option<u64>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub max_length: Option<u64>,
+  /// A regular expression some part of a string matches, in JavaScript's syntax.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub pattern: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub format: Option<TextFormat>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub minimum: Option<Bound>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub maximum: Option<Bound>,
+  /// A number that divides the value with nothing left over.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub multiple_of: Option<Finite>,
+  /// A list's length.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub min_items: Option<u64>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub max_items: Option<u64>,
+  /// No two items of a list are equal.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub unique_items: bool,
+  /// The limits on each item of a list.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub items: Option<Box<Limits>>,
+}
+
+impl Limits {
+  /// No limit is set.
+  pub fn is_empty(&self) -> bool {
+    *self == Self::default()
   }
 }
 

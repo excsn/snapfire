@@ -7,6 +7,8 @@ The typed service boundary for SnapFire FSR: the contract artifact, its checking
 * [1. The Contract Artifact](#1-the-contract-artifact)
   * [`Type`](#type)
   * [`Field`](#field)
+  * [`Limits`](#limits)
+  * [`Bound`, `Finite` and `TextFormat`](#bound-finite-and-textformat)
   * [`Variant`](#variant)
   * [`TypeDef`](#typedef)
   * [`Method`](#method)
@@ -45,6 +47,7 @@ The typed service boundary for SnapFire FSR: the contract artifact, its checking
   * [`kind_for_status`](#kind_for_status)
   * [`fetch`](#fetch)
   * [`import`](#import)
+  * [`import_json_schema`](#import_json_schema)
   * [`Imported`](#imported)
 * [7. Protobuf and gRPC](#7-protobuf-and-grpc)
   * [`import_proto`](#import_proto)
@@ -129,8 +132,34 @@ A record member or a method parameter. Serialises its type under the key `type`.
 * `pub name: String`
 * `pub ty: Type`
 * `pub present: bool`: the key is in every value, so an `Optional` field is `null` rather than absent. Omitted from JSON when `false`.
+* `pub limits: Option<Box<Limits>>`: what the field's value satisfies beyond its type. Omitted from JSON when `None`.
 * `pub fn new(name: impl Into<String>, ty: Type) -> Self`
 * `pub fn present(self, present: bool) -> Self`
+* `pub fn limits(self, limits: Limits) -> Self`: limits that set nothing leave the field with none.
+
+### `Limits`
+
+What a value satisfies beyond its type, by JSON Schema's validation keywords. A limit applies to the kind of value it is about and says nothing of any other. `Debug`, `Clone`, `Default`, `PartialEq`, `Eq`. `#[non_exhaustive]`. A field that is `None` or `false` is left out of JSON.
+
+* `pub min_length: Option<u64>` and `pub max_length: Option<u64>`: a string's length in characters.
+* `pub pattern: Option<String>`: a regular expression some part of a string matches, in JavaScript's syntax.
+* `pub format: Option<TextFormat>`
+* `pub minimum: Option<Bound>` and `pub maximum: Option<Bound>`
+* `pub multiple_of: Option<Finite>`: a number that divides the value with nothing left over.
+* `pub min_items: Option<u64>` and `pub max_items: Option<u64>`: a list's length.
+* `pub unique_items: bool`: no two items of a list are equal.
+* `pub items: Option<Box<Limits>>`: the limits on each item of a list.
+* `pub fn is_empty(&self) -> bool`: no limit is set.
+
+### `Bound`, `Finite` and `TextFormat`
+
+* `pub struct Bound { pub value: Finite, pub exclusive: bool }`: one end of a number's range. `exclusive` leaves the end itself out. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`.
+* `pub struct Finite`: a finite number. Two are equal when they are the same bits. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`.
+* `pub fn Finite::new(value: f64) -> Option<Self>`: `None` for a NaN or an infinity.
+* `pub fn Finite::get(self) -> f64`
+* `pub enum TextFormat { Email, Uri, Uuid, Date, DateTime }`: what a string is besides text, by JSON Schema's `format` names. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`. `#[non_exhaustive]`.
+* `pub fn TextFormat::named(name: &str) -> Option<Self>`: `email`, `uri`, `uuid`, `date` and `date-time`. Any other name is `None`.
+* `pub fn TextFormat::name(self) -> &'static str`
 
 ### `Variant`
 
@@ -230,8 +259,8 @@ Checking:
 * `pub fn validate(&self) -> Result<(), ContractError>`: every `Named` in every field, variant payload, parameter and return type resolves. Every `cache.ttl` and `cache.stale` is a duration and `stale` is only on `Shared` scope.
   * An unresolved name is `UnknownType`, with `path` `Type.field`, `Service.method.param` or `Service.method()`.
   * A bad cache policy is `Cache` at `Service.method`.
-* `pub fn check_value(&self, ty: &Type, value: &Value, path: &str) -> Result<(), ContractError>`: checks one value at `path`. Descending appends `[i]` for a list index and `.<key>` for a record field, a map key or a variant payload.
-* `pub fn check_call(&self, service: &str, method: &str, args: &ValueMap) -> Result<(), ContractError>`: checks arguments against the parameters at path `service.method`. An `Optional` parameter may be absent. Any other absent parameter is `MissingField` and an undeclared argument is `UnknownField`.
+* `pub fn check_value(&self, ty: &Type, value: &Value, path: &str) -> Result<(), ContractError>`: checks one value at `path`. Descending appends `[i]` for a list index and `.<key>` for a record field, a map key or a variant payload. A record field that holds a value is checked against its `limits` after its type and one past them is `Limit`.
+* `pub fn check_call(&self, service: &str, method: &str, args: &ValueMap) -> Result<(), ContractError>`: checks arguments against the parameters at path `service.method`. An `Optional` parameter may be absent. Any other absent parameter is `MissingField` and an undeclared argument is `UnknownField`. An argument past its parameter's `limits` is `Limit`.
 * `pub fn check_return(&self, service: &str, method: &str, value: &Value) -> Result<(), ContractError>`: checks a value against the return type at path `service.method()`.
 * A record is checked strictly. An absent non-optional field is `MissingField` and an undeclared field is `UnknownField`. `conform` has already dropped an open record's undeclared fields from an answer.
 * A union value must carry a declared tag. A unit arm carries no payload and a payload arm carries one.
@@ -584,8 +613,18 @@ Response handling:
 * Scalars: `string` is `Str` or `Bytes` for format `byte` or `binary`, `boolean` is `Bool`, `integer` is `I32`, `U32` or `U64` by format and `I64` otherwise, `number` is `F32` for format `float` and `F64` otherwise, `null` is `Null`.
 * `nullable: true` or a two-type `type` array with `null` is `Optional`. `items` is `List`. An object with only `additionalProperties` is `Map`.
 * `enum` of strings, `oneOf`, `anyOf`, `allOf` and objects become named types. `allOf` branches must be objects and merge with later branches winning.
+* A property and a parameter carry the limits their schema writes: `minLength`, `maxLength`, `pattern`, `format`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `minItems`, `maxItems` and `uniqueItems`, with those of `items` for each item of a list. The exclusive forms are read as a number or as the flag beside `minimum` and `maximum`. A `format` other than `email`, `uri`, `uuid`, `date` and `date-time` sets no limit. A keyword of the wrong kind and a `pattern` that does not compile are `Malformed`.
 * A reference outside `#/components/schemas/`, `additionalProperties: true` and a union of more than one non-null type are `Unsupported`.
 * The contract is validated before it is returned.
+
+### `import_json_schema`
+
+* `pub fn import_json_schema(document: &str, name: &str) -> Result<Types, ImportError>`: a JSON Schema document as contract types.
+* The document's own schema is a type named by its `title` when that is an identifier and by `name` otherwise. It must come to a record or a union: an object, an `enum`, a `oneOf`, an `anyOf` or an `allOf`. Any other schema is `Unsupported`.
+* Each schema under `$defs` and `definitions` is a type under its key. A key that is no identifier, a key both hold and a key that is the document's own name are `Malformed`.
+* A document that is only a `$ref` into its definitions adds no type of its own.
+* A `$ref` points at `#/$defs/` or `#/definitions/`. Any other reference is `Unsupported`.
+* Types, optional fields, open records and limits are read as `import` reads an OpenAPI schema.
 
 ### `Imported`
 
@@ -866,12 +905,14 @@ Returned by every checking call, by `merge` and `adopt` and by `Contract::from_j
 | `MissingField { path, field }` | ``{path}: missing field `{field}` `` |
 | `UnknownVariant { path, tag, expected }` | ``{path}: unknown variant `{tag}`, expected one of {expected}`` |
 | `Mismatch { path, expected, found }` | `{path}: expected {expected}, found {found}` |
+| `Limit { path, what }` | `{path}: {what}` |
 | `DuplicateType { name, file }` | ``type `{name}` is already defined and `{file}` defines it again`` |
 | `DuplicateService { name, file }` | ``service `{name}` is already defined and `{file}` defines it again`` |
 
 Every field is a `String`.
 
 * In `UnknownVariant`, `expected` is the union's tags joined with `, `.
+* In `Limit`, `what` names the limit the value is past, such as ``0 characters, under `minLength` 1``. A null and an absent value keep every limit.
 * In `Mismatch`, `expected` is `Type::describe` or `no payload`.
 * In `Mismatch`, `found` is the value's shape: `null`, `undefined`, `bool`, `int <n>`, `uint <n>`, `f32`, `f64`, `str`, `bytes`, `array<kind>`, `list`, `map`, ``variant `tag` ``, `ref` or `no payload`.
 
@@ -892,7 +933,7 @@ Returned by `DataCache::from_contract` and `ServicesBuilder::try_build`. `Debug`
 
 ### `ImportError`
 
-Returned by `import`, `import_proto`, `import_proto_source` and `import_graphql`. `Debug`, `Clone`, `PartialEq`, `Eq`, `std::error::Error`. `#[non_exhaustive]`.
+Returned by `import`, `import_json_schema`, `import_proto`, `import_proto_source` and `import_graphql`. `Debug`, `Clone`, `PartialEq`, `Eq`, `std::error::Error`. `#[non_exhaustive]`.
 
 * `Malformed { at: String, what: String }`: `{at}: {what}`. A contract that fails `validate` after an OpenAPI import is `Malformed` at `#`.
 * `Unsupported { at: String, what: String }`: `{at}: {what} is not supported`.

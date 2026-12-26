@@ -2,7 +2,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use snapfire_fsr_runtime::{CachePolicy, CachePolicyError, CacheScope};
 
-pub use snapfire_fsr_core::record::{Field, Type, TypeDef, Types, Variant};
+pub use snapfire_fsr_core::record::{Bound, Field, Finite, Limits, TextFormat, Type, TypeDef, Types, Variant};
 pub use snapfire_fsr_core::TypedElement;
 
 /// Who a cached answer may be served to. `Private` bypasses the cache for

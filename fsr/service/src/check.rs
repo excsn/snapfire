@@ -1,6 +1,6 @@
 use snapfire_fsr_core::{Value, ValueMap};
 
-use crate::contract::{Contract, Type, TypeDef};
+use crate::contract::{Contract, Field, Type, TypeDef};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -24,6 +24,9 @@ pub enum ContractError {
   UnknownVariant { path: String, tag: String, expected: String },
   #[error("{path}: expected {expected}, found {found}")]
   Mismatch { path: String, expected: String, found: String },
+  /// A value of the right type past a limit its field sets.
+  #[error("{path}: {what}")]
+  Limit { path: String, what: String },
   #[error("type `{name}` is already defined and `{file}` defines it again")]
   DuplicateType { name: String, file: String },
   #[error("service `{name}` is already defined and `{file}` defines it again")]
@@ -161,7 +164,7 @@ impl Contract {
             let Value::Map(map) = value else { return Err(mismatch(name.clone())) };
             for field in fields {
               match map.get(&field.name) {
-                Some(item) => self.check_value(&field.ty, item, &field_path(path, &field.name))?,
+                Some(item) => self.check_field(field, item, &field_path(path, &field.name))?,
                 None if matches!(field.ty, Type::Optional(_)) => {}
                 None => {
                   return Err(ContractError::MissingField {
@@ -216,6 +219,15 @@ impl Contract {
     }
   }
 
+  /// `value` against the type of `field` and then against its limits. A null or an absent value has no limits to keep.
+  fn check_field(&self, field: &Field, value: &Value, path: &str) -> Result<(), ContractError> {
+    self.check_value(&field.ty, value, path)?;
+    match &field.limits {
+      Some(limits) if !matches!(value, Value::Null | Value::Undefined) => crate::limits::check(limits, value).map_err(|what| ContractError::Limit { path: path.to_owned(), what }),
+      _ => Ok(()),
+    }
+  }
+
   /// The one call the plan-file validator, the registry and any generated stub
   /// all go through. An optional parameter may be omitted.
   pub fn check_call(&self, service: &str, method: &str, args: &ValueMap) -> Result<(), ContractError> {
@@ -232,7 +244,7 @@ impl Contract {
     let path = format!("{service}.{method}");
     for param in &signature.params {
       match args.get(&param.name) {
-        Some(value) => self.check_value(&param.ty, value, &field_path(&path, &param.name))?,
+        Some(value) => self.check_field(param, value, &field_path(&path, &param.name))?,
         None if matches!(param.ty, Type::Optional(_)) => {}
         None => {
           return Err(ContractError::MissingField { path: path.clone(), field: param.name.clone() })

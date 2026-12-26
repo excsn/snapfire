@@ -92,14 +92,21 @@ fn a_loader_is_refused_an_origin_the_config_does_not_name_before_any_request() {
   std::fs::remove_dir_all(&root).unwrap();
 }
 
+const ITEM_INTERFACE: (&str, &str, &str) = ("@schemas/item", "item.ts", "export interface Item {\n  name: string;\n  price: number;\n  note?: string;\n}\n");
+
 /// A host whose loader reads `{base}/item` as `Item` or as a list of them, the type declared under `schemas/`.
 fn host_reading(name: &str, base: &str, read: &str) -> (Host, std::path::PathBuf) {
+  host_reading_from(name, base, read, ITEM_INTERFACE)
+}
+
+/// `host_reading` with `Item` imported from `module`, which the file `schema` under `schemas/` declares as `text`.
+fn host_reading_from(name: &str, base: &str, read: &str, (module, schema, text): (&str, &str, &str)) -> (Host, std::path::PathBuf) {
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-fetch-{name}-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   create(&root, NewOptions::default().fetch(false)).unwrap();
-  let loader = format!("import type {{ Item }} from \"@schemas/item\";\n\nexport async function load() {{\n  const response = await fetch(\"{base}/item\");\n  {read}\n}}\n");
+  let loader = format!("import type {{ Item }} from \"{module}\";\n\nexport async function load() {{\n  const response = await fetch(\"{base}/item\");\n  {read}\n}}\n");
   std::fs::create_dir_all(root.join("app/schemas")).unwrap();
-  std::fs::write(root.join("app/schemas/item.ts"), "export interface Item {\n  name: string;\n  price: number;\n  note?: string;\n}\n").unwrap();
+  std::fs::write(root.join("app/schemas").join(schema), text).unwrap();
   std::fs::write(root.join("app/routes/page.tsx"), PAGE).unwrap();
   std::fs::write(root.join("app/routes/page.loader.ts"), loader).unwrap();
   let config = root.join("config/fsr.common.toml");
@@ -149,4 +156,61 @@ fn an_answer_read_as_a_schema_type_is_held_against_it() {
   assert_eq!(status, 200, "{body}");
   assert!(body.contains("a,b"), "a list of them is held item by item: {body}");
   std::fs::remove_dir_all(&root).unwrap();
+}
+
+const ITEM_SCHEMA: (&str, &str, &str) = (
+  "@generated/schemas",
+  "item.schema.json",
+  r##"{
+  "title": "Item",
+  "type": "object",
+  "required": ["name", "price"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 12, "pattern": "^[a-z ]+$" },
+    "price": { "type": "number", "minimum": 0, "exclusiveMaximum": 1000 },
+    "contact": { "type": "string", "format": "email" },
+    "tags": { "type": "array", "maxItems": 2, "items": { "$ref": "#/$defs/Tag" } }
+  },
+  "$defs": {
+    "Tag": { "type": "object", "required": ["label"], "properties": { "label": { "type": "string", "maxLength": 3 } } }
+  }
+}
+"##,
+);
+
+/// REQUESTS 11.139.
+#[test]
+fn an_answer_read_as_a_json_schema_type_is_held_against_its_limits() {
+  let held = |name: &str, answer: &'static str| {
+    let (base, _) = answering_with(answer);
+    let (host, root) = host_reading_from(name, &base, AS_ITEM, ITEM_SCHEMA);
+    let answered = get(&host, "/");
+    std::fs::remove_dir_all(&root).unwrap();
+    answered
+  };
+
+  let (base, _) = answering_with("{}");
+  let (_, root) = host_reading_from("declared", &base, AS_ITEM, ITEM_SCHEMA);
+  let declared = std::fs::read_to_string(root.join("app/generated/schemas.d.ts")).unwrap();
+  assert!(declared.contains("export interface Item {\n  name: string;\n  price: number;\n  contact?: string | null;\n  tags?: Tag[] | null;\n}"), "the build writes the type a body imports: {declared}");
+  assert!(declared.contains("export interface Tag {\n  label: string;\n}"), "and one for each definition: {declared}");
+  std::fs::remove_dir_all(&root).unwrap();
+
+  let (status, body) = held("fits", r#"{"name":"remote","price":3,"contact":"a@example.com","tags":[{"label":"new"}],"extra":true}"#);
+  assert_eq!(status, 200, "{body}");
+  assert!(body.contains("remote 3"), "an answer within every limit is read: {body}");
+
+  for (name, answer, limit) in [
+    ("short", r#"{"name":"","price":3}"#, "minLength"),
+    ("long", r#"{"name":"a name far too long","price":3}"#, "maxLength"),
+    ("pattern", r#"{"name":"Remote","price":3}"#, "pattern"),
+    ("low", r#"{"name":"remote","price":-1}"#, "minimum"),
+    ("high", r#"{"name":"remote","price":1000}"#, "exclusiveMaximum"),
+    ("format", r#"{"name":"remote","price":3,"contact":"nobody"}"#, "format"),
+    ("many", r#"{"name":"remote","price":3,"tags":[{"label":"a"},{"label":"b"},{"label":"c"}]}"#, "maxItems"),
+    ("nested", r#"{"name":"remote","price":3,"tags":[{"label":"long"}]}"#, "a limit inside a list"),
+  ] {
+    let (status, body) = held(name, answer);
+    assert_eq!(status, 502, "an answer past `{limit}` is the backend's fault: {body}");
+  }
 }

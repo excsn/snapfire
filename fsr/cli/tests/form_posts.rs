@@ -218,3 +218,40 @@ fn a_posted_file_reaches_an_action_with_the_fields_the_upload_record_declares() 
   let _ = std::fs::remove_dir_all(&root);
 }
 
+
+const TODO_SCHEMA: &str = r#"{
+  "title": "NewTodo",
+  "type": "object",
+  "required": ["todo"],
+  "properties": {
+    "todo": { "type": "string", "minLength": 1, "maxLength": 20 },
+    "priority": { "type": "integer", "minimum": 1, "maximum": 3 }
+  }
+}
+"#;
+
+const TODO_ACTIONS: &str = r#"import { action } from "@snapfire/fsr/host";
+import type { ActionCtx } from "@snapfire/fsr/host";
+import type { NewTodo } from "@generated/schemas";
+
+export const add = action(async ({ input }: ActionCtx<NewTodo>) => {
+  return { added: input.todo };
+});
+"#;
+
+/// REQUESTS 11.139.
+#[test]
+fn an_input_typed_by_a_json_schema_is_held_against_its_limits() {
+  let root = project(&[("routes/page.tsx", &PAGE.replace("$root.bulk", "$root.add")), ("routes/actions.ts", TODO_ACTIONS), ("schemas/todo.schema.json", TODO_SCHEMA)]);
+  let host = boot(&root);
+  let (cookie, token) = session(&host, "/");
+  let added = post(&host, &cookie, "/", "$root.add", format!("_csrf={token}&todo=milk&priority=2"), true);
+  assert_eq!(added.status, 200, "{}", added.body);
+  assert!(added.body.contains("milk"), "{}", added.body);
+  let empty = post(&host, &cookie, "/", "$root.add", format!("_csrf={token}&todo="), true);
+  assert_eq!(empty.status, 400, "an empty todo is under `minLength`: {}", empty.body);
+  assert!(empty.body.contains("minLength"), "the failure names the limit: {}", empty.body);
+  let urgent = post(&host, &cookie, "/", "$root.add", format!("_csrf={token}&todo=milk&priority=9"), true);
+  assert_eq!(urgent.status, 400, "a priority over `maximum`: {}", urgent.body);
+  let _ = std::fs::remove_dir_all(&root);
+}

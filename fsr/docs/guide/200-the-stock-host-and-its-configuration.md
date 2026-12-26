@@ -189,6 +189,47 @@ export async function load() {
 
 `const item: Item = await response.json()` is held the same way. An answer that is not what the type says, a `price` that is a string or a `name` left out, fails the request with `502`, since the backend broke its word and the page would otherwise render it. A field of the answer that the type does not name is dropped before the body sees it. A type the module declares itself or imports from anywhere else is TypeScript's alone and nothing is checked.
 
+A type can also come from a JSON Schema file, which says more than a TypeScript interface can: how long a string is, what it matches, the range a number is in. A file `schemas/<name>.schema.json` is read by the build beside the TypeScript files there:
+
+```json
+{
+  "title": "Item",
+  "type": "object",
+  "required": ["name", "price"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "price": { "type": "number", "minimum": 0 },
+    "contact": { "type": "string", "format": "email" },
+    "tags": { "type": "array", "maxItems": 5, "items": { "type": "string", "pattern": "^[a-z-]+$" } }
+  }
+}
+```
+
+The build writes the file's types to `generated/schemas.d.ts` and a body imports them from there:
+
+```ts
+import type { Item } from "@generated/schemas";
+
+export async function load() {
+  const response = await fetch("https://api.example.com/items/1");
+  const item = (await response.json()) as Item;
+  return { item };
+}
+```
+
+The answer is held against the type and against every limit the schema writes. An empty `name`, a negative `price` or a `contact` that is no email address fails the request with `502` and the log names the field and the limit.
+
+* The schema's own type is named by its `title` when that is an identifier and by the file's name in PascalCase otherwise, so `gift-card.schema.json` with no `title` is `GiftCard`. Each schema under `$defs` or `definitions` is a type under its key.
+* The limits held are `minLength`, `maxLength`, `pattern`, `format`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `minItems`, `maxItems` and `uniqueItems`.
+* The formats held are `email`, `uri`, `uuid`, `date` and `date-time`. Any other `format` is read as a note.
+* A `pattern` is a JavaScript regular expression and the build stops on one that does not compile.
+* An `integer` is a `bigint` in a body, as it is in a service's answer.
+* A `$ref` points inside the file. One that names another file stops the build.
+
+An action names one of these types as its input the same way, `ActionCtx<Item>`, and an input past a limit is refused with `400` before the body runs.
+
+The same limits written in an OpenAPI document under `clients/` are held on what a call sends and on what the service answers.
+
 ## The host this deployment answers on
 
 A body reads `ctx.host`. It is null until `[server]` lists the hosts the deployment answers on:
