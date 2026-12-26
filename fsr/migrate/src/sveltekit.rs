@@ -12,6 +12,7 @@ use snapfire_fsr_core::context::route_files;
 use crate::edit::Edits;
 use crate::items::{import_text, line_range, local};
 use crate::relocate::{relocate, script_blocks, Aliases};
+use crate::sveltekit_exchange::Names;
 use crate::syntax::{argument, export_ident, import_specifiers, key_name, lossy, parse, Parsed};
 use crate::{Pass, Report, Tree};
 
@@ -234,12 +235,11 @@ fn failure_kind(status: &str) -> Option<&'static str> {
 /// What an FSR loader's context has no field for, with where the same thing is read.
 fn context_note(name: &str) -> Option<&'static str> {
   Some(match name {
-    "cookies" => "a cookie the application sets is a field of `session`",
     "locals" => "what a hook left for the request is read from `session` or `identity`",
     "parent" => "a page does not read its layout's data: load what both need in each loader or share it through the store",
     "depends" | "untrack" => "a loader runs again on every navigation and after every action, with nothing to register",
-    "setHeaders" => "a response's headers are set in `app/middleware.ts` or by the route's cache policy",
-    "request" | "route" | "platform" | "isDataRequest" => "the loader takes `params`, `query`, `session`, `identity` and `services`",
+    "setHeaders" => "a loader sets a header with `response.headers.set(name, value)`, one at a time",
+    "request" | "route" | "platform" | "isDataRequest" => "the loader takes `params`, `query`, `headers`, `cookies`, `session`, `identity` and `services`",
     _ => return None,
   })
 }
@@ -295,6 +295,28 @@ impl Pass for Loads {
       }
 
       let mut url = None;
+      let bound_as = |wanted: &str| match load.params.items.as_slice() {
+        [param] => match &param.pattern {
+          BindingPattern::ObjectPattern(pattern) => pattern.properties.iter().find_map(|property| match (key_name(&property.key), &property.value) {
+            (Some(key), BindingPattern::BindingIdentifier(bound)) if key == wanted => Some(bound.name.to_string()),
+            _ => None,
+          }),
+          _ => None,
+        },
+        _ => None,
+      };
+      let (cookies, request, set_headers) = (bound_as("cookies"), bound_as("request"), bound_as("setHeaders"));
+      let names = Names { cookies: cookies.as_deref(), request: request.as_deref(), set_headers: set_headers.as_deref() };
+      let exchange = match load.body {
+        LoadBody::Block(block) => crate::sveltekit_exchange::scan(block, names),
+        LoadBody::Expression(expression) => crate::sveltekit_exchange::scan_expression(expression, names),
+      };
+      for write in &exchange.writes {
+        report.note(&path, parsed.line(write.call), "`load` writes a cookie, which an FSR loader does not: a loader also runs for a page the browser fetches ahead of a click. Write it in the action that changes it or in `app/middleware.ts`, which runs before the route and whose cookie the loader then reads");
+      }
+      if exchange.cookies() && !report.notes.iter().any(|note| note.file == path && note.message == crate::sveltekit_exchange::ENCODING) {
+        report.note(&path, 0, crate::sveltekit_exchange::ENCODING);
+      }
       if let [param] = load.params.items.as_slice() {
         match &param.pattern {
           BindingPattern::ObjectPattern(pattern) => {
@@ -309,6 +331,15 @@ impl Pass for Loads {
                 "url" => {
                   url = Some(bound.name.to_string());
                   kept.push("query".to_owned());
+                }
+                "cookies" => kept.push(text[parsed.range(property.span)].to_owned()),
+                "setHeaders" if exchange.sets_headers() => kept.push("response".to_owned()),
+                "request" if !exchange.headers.is_empty() => {
+                  kept.push("headers".to_owned());
+                  if exchange.request_other.is_some() {
+                    report.note(&path, parsed.line(property.span), "`load` reads `request` for more than its headers, which an FSR loader's context has no field for; the loader takes `params`, `query`, `headers`, `cookies`, `session`, `identity` and `services`");
+                    kept.push(text[parsed.range(property.span)].to_owned());
+                  }
                 }
                 other => {
                   if let Some(instead) = context_note(other) {
@@ -345,20 +376,33 @@ impl Pass for Loads {
         LoadBody::Block(block) => body.visit_function_body(block),
         LoadBody::Expression(expression) => body.visit_expression(expression),
       }
+      let rewritten_within = |range: &std::ops::Range<usize>| {
+        let within = |span: Span| range.start <= span.start as usize && span.end as usize <= range.end;
+        body.queries.iter().any(|(call, _)| within(*call)) || exchange.gets.iter().chain(&exchange.headers).any(|span| within(*span)) || exchange.writes.iter().any(|write| within(write.call))
+      };
       if let LoadBody::Expression(expression) = load.body {
         let range = parsed.range(expression.span());
-        let value = text[range.clone()].trim();
-        let value = value.strip_prefix('(').and_then(|inner| inner.strip_suffix(')')).filter(|inner| balanced(inner)).unwrap_or(value);
-        edits.replace(range, format!("({{ data: {value} }})"));
+        if rewritten_within(&range) {
+          edits.replace(range.start..range.start, "({ data: ");
+          edits.replace(range.end..range.end, " })");
+        } else {
+          let value = text[range.clone()].trim();
+          let value = value.strip_prefix('(').and_then(|inner| inner.strip_suffix(')')).filter(|inner| balanced(inner)).unwrap_or(value);
+          edits.replace(range, format!("({{ data: {value} }})"));
+        }
       }
       for (statement, value) in &body.returns {
         match value {
           Some(value) => {
             let range = parsed.range(*value);
-            edits.replace(range.clone(), format!("{{ data: {} }}", &text[range]));
+            edits.replace(range.start..range.start, "{ data: ");
+            edits.replace(range.end..range.end, " }");
           }
           None => edits.replace(parsed.range(*statement), "return { data: {} };"),
         }
+      }
+      for (call, note) in exchange.apply(&text, cookies.as_deref().unwrap_or("cookies"), &|span| parsed.range(span), &mut edits) {
+        report.note(&path, parsed.line(call), note);
       }
       for (call, key) in &body.queries {
         let read = if key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !key.starts_with(|c: char| c.is_ascii_digit()) { format!("(query.{key} ?? null)") } else { format!("(query[{key:?}] ?? null)") };
@@ -571,6 +615,33 @@ mod tests {
   }
 
   #[test]
+  fn cookies_the_requests_headers_and_set_headers_are_written_as_fsrs() {
+    let server = "export function load({ cookies, request, setHeaders }) {\n\tconst visited = cookies.get('visited');\n\tsetHeaders({\n\t\t'Cache-Control': 'max-age=60',\n\t\tage: String(1)\n\t});\n\treturn {\n\t\tvisited,\n\t\tagent: request.headers.get('user-agent')\n\t};\n}\n";
+    let (tree, report) = migrated(&[("src/routes/+page.server.js", server), ("src/routes/+page.svelte", "<p>x</p>\n")]);
+    assert_eq!(
+      tree.text("app/routes/page.loader.ts").unwrap(),
+      "export async function load({ cookies, headers, response }) {\n\tconst visited = cookies.get('visited')?.value;\n\tresponse.headers.set(\"cache-control\", 'max-age=60');\n\tresponse.headers.set(\"age\", String(1));\n\treturn { data: {\n\t\tvisited,\n\t\tagent: headers.get('user-agent')\n\t} };\n}\n"
+    );
+    let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
+    assert_eq!(notes.len(), 1, "{notes:#?}");
+    assert!(notes[0].starts_with("app/routes/page.loader.ts: SvelteKit wrote a cookie's value through `encodeURIComponent`"), "{notes:#?}");
+  }
+
+  #[test]
+  fn a_cookie_a_load_writes_takes_fsrs_form_and_a_note_on_where_it_belongs() {
+    let server = "export function load({ cookies }) {\n\tlet id = cookies.get('userid');\n\tif (!id) {\n\t\tid = crypto.randomUUID();\n\t\tcookies.set('userid', id, { path: '/', encode: (v) => v });\n\t\tcookies.set('seen', 'yes');\n\t\tcookies.delete('old', {});\n\t}\n\treturn cookies.get('userid');\n}\n";
+    let (tree, report) = migrated(&[("src/routes/+page.server.js", server), ("src/routes/+page.svelte", "<p>x</p>\n")]);
+    assert_eq!(
+      tree.text("app/routes/page.loader.ts").unwrap(),
+      "export async function load({ cookies }) {\n\tlet id = cookies.get('userid')?.value;\n\tif (!id) {\n\t\tid = crypto.randomUUID();\n\t\tcookies.set({ name: 'userid', value: id, path: '/', encode: (v) => v });\n\t\tcookies.set('seen', 'yes');\n\t\tcookies.delete({ name: 'old' });\n\t}\n\treturn { data: cookies.get('userid')?.value };\n}\n"
+    );
+    let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
+    for expected in ["app/routes/page.loader.ts:5: `cookies.set` is given `encode`", "app/routes/page.loader.ts:5: `load` writes a cookie", "app/routes/page.loader.ts:6: `load` writes a cookie", "app/routes/page.loader.ts:7: `load` writes a cookie", "app/routes/page.loader.ts: SvelteKit wrote a cookie's value"] {
+      assert!(notes.iter().any(|note| note.starts_with(expected)), "no note starting `{expected}` among {notes:#?}");
+    }
+  }
+
+  #[test]
   fn what_has_no_counterpart_is_left_with_a_note() {
     let server = "import { redirect } from '@sveltejs/kit';\n\nexport function load({ cookies, parent }) {\n\tif (!cookies.get('user')) redirect(307, '/login');\n\treturn {};\n}\n\nexport const actions = {\n\tdefault: async (event) => {}\n};\n";
     let page = "<script>\n\timport { page } from '$app/state';\n\timport { enhance } from '$app/forms';\n\tlet { data, form } = $props();\n</script>\n\n<p>{page.status}</p>\n";
@@ -588,7 +659,6 @@ mod tests {
     let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
     for expected in [
       "src/routes/+page.js: this route has a server `load` beside this one",
-      "app/routes/page.loader.ts:3: `load` takes `cookies`",
       "app/routes/page.loader.ts:3: `load` takes `parent`",
       "app/routes/page.loader.ts:4: a `redirect()` in the loader belongs in `middleware.ts`",
       "app/routes/page.loader.ts:8: form actions",

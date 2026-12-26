@@ -94,7 +94,7 @@ impl<'a> Node<'a> for js::Program<'a> {
 pub(crate) fn key_name<'k>(key: &'k js::PropertyKey<'_>) -> Option<&'k str> {
   match key {
     js::PropertyKey::StaticIdentifier(id) => Some(id.name.as_str()),
-    js::PropertyKey::StringLiteral(text) => text.value.as_str(),
+    js::PropertyKey::StaticStringLiteral(text) | js::PropertyKey::StringLiteral(text) => text.value.as_str(),
     _ => None,
   }
 }

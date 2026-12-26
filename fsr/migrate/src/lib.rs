@@ -39,6 +39,7 @@ mod stats;
 mod style_ansi;
 mod sveltekit;
 mod sveltekit_actions;
+mod sveltekit_exchange;
 mod syntax;
 mod terminal_size;
 mod unused;

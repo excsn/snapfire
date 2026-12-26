@@ -87,6 +87,13 @@ impl<'a> Visit<'a> for Body<'_> {
     walk::walk_call_expression(self, call);
   }
 
+  fn visit_static_member_expression(&mut self, member: &js::StaticMemberExpression<'a>) {
+    if member.property.name == "headers" && matches!(&member.object, Expression::Identifier(object) if self.request == Some(object.name.as_str())) {
+      return;
+    }
+    walk::walk_static_member_expression(self, member);
+  }
+
   fn visit_identifier_reference(&mut self, identifier: &js::IdentifierReference<'a>) {
     let name = identifier.name.as_str();
     if self.request == Some(name) || self.forms.iter().any(|(_, held)| held == name) {
@@ -109,6 +116,7 @@ fn converted(name: &str, value: &Expression, text: &str, parsed: &Parsed, kit: &
     _ => return Err("it is not a function written in place".to_owned()),
   };
   let mut request = None;
+  let mut cookies = None;
   let mut kept: Vec<String> = Vec::new();
   match params.items.as_slice() {
     [] => {}
@@ -118,9 +126,13 @@ fn converted(name: &str, value: &Expression, text: &str, parsed: &Parsed, kit: &
         let (Some(key), BindingPattern::BindingIdentifier(bound)) = (key_name(&property.key), &property.value) else { return Err("its parameter is destructured further".to_owned()) };
         match key {
           "request" => request = Some(bound.name.to_string()),
+          "cookies" => {
+            cookies = Some(bound.name.to_string());
+            kept.push(text[parsed.range(property.span)].to_owned());
+          }
           "fetch" if bound.name == "fetch" => {}
           other => {
-            report.note(path, parsed.line(property.span), format!("the action `{name}` takes `{other}`, which an FSR action's context has no field for; it takes `input`, `session`, `identity` and `services`"));
+            report.note(path, parsed.line(property.span), format!("the action `{name}` takes `{other}`, which an FSR action's context has no field for; it takes `input`, `headers`, `cookies`, `session`, `identity` and `services`"));
             kept.push(text[parsed.range(property.span)].to_owned());
           }
         }
@@ -140,6 +152,16 @@ fn converted(name: &str, value: &Expression, text: &str, parsed: &Parsed, kit: &
   };
   let source = &text[block.clone()];
   let mut edits = Edits::default();
+  let exchange = crate::sveltekit_exchange::scan(body, crate::sveltekit_exchange::Names { cookies: cookies.as_deref(), request: request.as_deref(), set_headers: None });
+  for (call, note) in exchange.apply(source, cookies.as_deref().unwrap_or("cookies"), &rel, &mut edits) {
+    report.note(path, parsed.line(call), note);
+  }
+  if exchange.cookies() && !report.notes.iter().any(|note| note.file == path && note.message == crate::sveltekit_exchange::ENCODING) {
+    report.note(path, 0, crate::sveltekit_exchange::ENCODING);
+  }
+  if !exchange.headers.is_empty() {
+    kept.push("headers".to_owned());
+  }
   for (statement, _) in &scan.forms {
     edits.replace(line_range(source, rel(*statement)), "");
   }
@@ -391,5 +413,19 @@ mod tests {
     let (tree, report) = migrated(&[("src/routes/+page.server.js", server), ("src/routes/+page.svelte", "<p>x</p>\n")]);
     assert!(!tree.contains("app/routes/actions.ts"));
     assert!(report.notes.iter().any(|note| note.message.starts_with("form actions the pass could not write as FSR actions, because of `default`: line 3 reads the request other than by `formData()`")), "{:?}", report.notes);
+  }
+
+  #[test]
+  fn an_action_keeps_its_cookies_and_reads_the_requests_headers_as_fsrs() {
+    let server = "export const actions = {\n\tdefault: async ({ cookies, request }) => {\n\t\tconst data = await request.formData();\n\t\tcookies.set('name', data.get('name'), { path: '/' });\n\t\tcookies.delete('old', { path: '/' });\n\t\tconsole.log(cookies.get('name'), request.headers.get('referer'));\n\t}\n};\n";
+    let (tree, report) = migrated(&[("src/routes/+page.server.js", server), ("src/routes/+page.svelte", "<form method=\"POST\"><input name=\"name\"></form>\n")]);
+    let actions = tree.text("app/routes/actions.ts").unwrap();
+    assert!(
+      actions.contains("export const submit = action(async ({ input, cookies, headers }: ActionCtx) => {\n\t\tcookies.set({ name: 'name', value: input.name, path: '/' });\n\t\tcookies.delete({ name: 'old', path: '/' });\n\t\tconsole.log(cookies.get('name')?.value, headers.get('referer'));\n\t});\n"),
+      "{actions}"
+    );
+    let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
+    assert!(!notes.iter().any(|note| note.contains("takes `cookies`")), "{notes:#?}");
+    assert_eq!(notes.iter().filter(|note| note.contains("SvelteKit wrote a cookie's value")).count(), 1, "{notes:#?}");
   }
 }

@@ -1,7 +1,8 @@
 use std::ops::Range;
 
 /// Replacements over one text, applied together. Two that overlap keep the
-/// one added first.
+/// one added first. An insertion goes before a replacement that starts where
+/// it does.
 #[derive(Default)]
 pub(crate) struct Edits {
   edits: Vec<(Range<usize>, String)>,
@@ -24,7 +25,7 @@ impl Edits {
         kept.push((range, with));
       }
     }
-    kept.sort_by_key(|(r, _)| r.start);
+    kept.sort_by_key(|(r, _)| (r.start, r.end > r.start));
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
     for (range, with) in kept {

@@ -117,7 +117,59 @@ export const create = action(async ({ input }: ActionCtx) => {
 * The `default` action is exported as `submit` and a form with `method="POST"` and no `action` posts to it. Another name JavaScript keeps for itself takes `Action` after it: `delete` is `deleteAction`.
 * When the session checks a token, each form carries it as a hidden `_csrf` field. The note on the page says so.
 
-The actions stay where they were, with a note saying why, when one reads its request any other way than `formData()` and `get("key")`, when one takes its event whole and when the route has no page of its own.
+The actions stay where they were, with a note saying why, when one reads its request any other way than `formData()`, `get("key")` and its headers, when one takes its event whole and when the route has no page of its own.
+
+## Cookies and headers
+
+A `load` and an action keep `cookies` and read the request's headers as `headers`:
+
+```js
+// src/routes/+page.server.js
+export function load({ cookies, request, setHeaders }) {
+	const theme = cookies.get('theme');
+	setHeaders({ 'cache-control': 'private, max-age=60' });
+	return { theme, agent: request.headers.get('user-agent') };
+}
+
+export const actions = {
+	choose: async ({ cookies, request }) => {
+		const data = await request.formData();
+		cookies.set('theme', data.get('theme'), { path: '/', maxAge: 31536000 });
+	}
+};
+```
+
+```ts
+// app/routes/page.loader.ts
+export async function load({ cookies, headers, response }) {
+	const theme = cookies.get('theme')?.value;
+	response.headers.set("cache-control", 'private, max-age=60');
+	return { data: { theme, agent: headers.get('user-agent') } };
+}
+```
+
+```ts
+// app/routes/actions.ts
+export const choose = action(async ({ input, cookies }: ActionCtx) => {
+	cookies.set({ name: 'theme', value: input.theme, path: '/', maxAge: 31536000 });
+});
+```
+
+* `cookies.get(name)` reads `?.value`, since FSR's answers `{ name, value }`.
+* `cookies.set(name, value, options)` and `cookies.delete(name, options)` take one object. An option FSR does not read, `encode` or `priority`, gets a note.
+* `request.headers` is `headers`.
+* `setHeaders({ ... })` is one `response.headers.set(name, value)` for each header.
+* SvelteKit passed a cookie's value through `encodeURIComponent` and FSR sends it as written. Each file that reads or writes a cookie gets one note saying so.
+
+A `load` that sets a cookie gets a note and the build refuses it there, since an FSR loader also runs when the browser fetches a page ahead of a click. The write belongs in `app/middleware.ts` or in an action. A cookie a middleware sets is the one the loader reads in the same request:
+
+```ts
+// app/middleware.ts
+export async function middleware({ cookies, next }: MiddlewareCtx) {
+	if (!cookies.get('userid')) cookies.set('userid', crypto.randomUUID());
+	return next();
+}
+```
 
 ## The address
 
@@ -151,7 +203,9 @@ A component that already has a `path` or a `params` of its own is left as it was
 
 Each of these is a note naming the file and, where there is one, the line:
 
-* `cookies`, `locals`, `parent`, `depends`, `setHeaders` and `request` in a `load`. A cookie the application sets is a field of `session`. A page does not read its layout's data.
+* A cookie a `load` sets, which belongs in `app/middleware.ts` or an action.
+* `locals`, `parent` and `depends` in a `load`. A page does not read its layout's data.
+* A `request` a `load` reads for more than its headers.
 * A `redirect()` in a `load`, which belongs in `app/middleware.ts`.
 * Form actions the pass could not write again.
 * The `form` prop of a page, which is `action_failure` and `action_notice` in FSR.
