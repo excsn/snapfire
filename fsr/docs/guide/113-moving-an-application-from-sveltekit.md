@@ -171,6 +171,44 @@ export async function middleware({ cookies, next }: MiddlewareCtx) {
 }
 ```
 
+## Handlers
+
+A `+server.js` becomes `route.ts` and each handler reads what FSR hands it:
+
+```js
+// before, src/routes/todo/+server.js
+import { json, error } from '@sveltejs/kit';
+import * as database from '$lib/server/database.js';
+
+export async function POST({ request, cookies, url }) {
+	const { description } = await request.json();
+	if (!request.headers.get('x-token')) error(401, 'no token');
+	const { id } = await database.createTodo({ userid: cookies.get('userid'), description, list: url.searchParams.get('list') });
+	return json({ id }, { status: 201 });
+}
+```
+
+```ts
+// after, app/routes/todo/route.ts
+import { fail } from "@snapfire/fsr/host";
+import * as database from '@src/lib/server/database.js';
+
+export async function POST({ input, headers, cookies, query }) {
+	const { description } = input;
+	if (!headers.get('x-token')) fail("unauthorized", 'no token');
+	const { id } = await database.createTodo({ userid: cookies.get('userid')?.value, description, list: (query.list ?? null) });
+	return Response.json({ id }, { status: 201 });
+}
+```
+
+* `await request.json()` is `input`, the body already read.
+* `url.searchParams.get("key")` is `query.key` and `params` stays.
+* `json(value, init)` is `Response.json(value, init)` and `text(body, init)` is `new Response(body, init)`.
+* `error(status, message)` is `fail(kind, message)`. `redirect(303, to)` is `redirect(to)` and one with another status returns `Response.redirect(to, status)`.
+* Cookies and headers are written as in a `load`.
+
+A handler that reads its body with `text()` or `formData()`, one that takes its event whole and an `OPTIONS` or `fallback` handler get a note. A `GET` handler answers `HEAD` in FSR.
+
 ## The address
 
 A component that reads the address through `page` from `$app/state` reads FSR's stores instead:

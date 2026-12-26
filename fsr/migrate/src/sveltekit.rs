@@ -17,7 +17,7 @@ use crate::syntax::{argument, export_ident, import_specifiers, key_name, lossy, 
 use crate::{Pass, Report, Tree};
 
 pub(crate) fn passes() -> Vec<Box<dyn Pass>> {
-  vec![Box::new(Layout), Box::new(crate::sveltekit_actions::Actions), Box::new(Loads), Box::new(Components)]
+  vec![Box::new(Layout), Box::new(crate::sveltekit_actions::Actions), Box::new(Loads), Box::new(crate::sveltekit_handlers::Handlers), Box::new(Components)]
 }
 
 const ROUTES: &str = "src/routes/";
