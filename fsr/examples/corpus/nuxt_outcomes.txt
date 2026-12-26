@@ -20,6 +20,6 @@ routing-pages	refused: <app>/routes/parent/reload-[id]: `reload-[id]` is not a r
 routing-universal-router	refused: routes/page.vue:3:15: a call to `useState`, which the build cannot follow	pages 1	notes 3
 shared	refused: no `routes/` directory under <app>	pages 0	notes 1
 ui-daisyui	refused: routes/page.vue:63:19: a call to `useColorMode`, which the build cannot follow	pages 1	notes 0
-ui-sass	refused: routes/layout.vue: 4:18: Expected a semicolon or an implicit semicolon after a statement, but found none	pages 1	notes 0
+ui-sass	refused: routes/layout.vue: 10:20: style lang="sass" needs a compiler this plugin does not carry	pages 1	notes 0
 ui-tailwindcss	refused: routes/layout.vue:3:5: `<Head>`, a component the script does not import from a `.vue` file; the build lowers a Vue child and the browser mounts anything else	pages 2	notes 0
-ui-vuetify	refused: routes/page.vue: 2:8: Expected `>` but found `class`	pages 1	notes 1
+ui-vuetify	refused: routes/page.vue: 15:20: style lang="sass" needs a compiler this plugin does not carry	pages 1	notes 1

@@ -1249,6 +1249,16 @@ impl ComponentSet {
       self.cyclic = true;
       return Ok(());
     }
+    let dialect = [".svelte", ".vue"].iter().find(|ext| file.ends_with(*ext)).map(|ext| &ext[1..]);
+    if let (Some(dialect), false) = (dialect, self.described.contains_key(file)) {
+      let message = match self.undescribed.get(file) {
+        Some(why) => why.clone(),
+        None => format!("nothing read it: `snapfirec-{dialect}` reads a `.{dialect}` file and is not on PATH"),
+      };
+      let error = LowerError::Parse { file: file.to_owned(), message };
+      self.failed.insert(module.to_owned(), error.clone());
+      return Err(error);
+    }
     let result = match is_foreign(file) && self.described.contains_key(file) {
       true => {
         self.resolving.push(module.to_owned());

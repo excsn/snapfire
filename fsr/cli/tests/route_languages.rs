@@ -162,3 +162,13 @@ fn a_svelte_page_with_state_is_mounted_whole_by_svelte() {
 fn a_vue_page_with_state_is_mounted_whole_by_vue() {
   a_page_with_state_mounts_whole("vue", VUE_COUNTER);
 }
+
+/// DEFECTS 1.426.
+#[test]
+fn a_route_file_its_compiler_could_not_read_is_refused_with_the_compilers_reason() {
+  for (name, file, text) in [("broken-vue", "routes/page.vue", "<template>\n  <div>\n</template>\n"), ("broken-svelte", "routes/page.svelte", "<div>\n  {#if open}\n</div>\n")] {
+    let refused = built_with(name, "", &[(file, text)]).err().unwrap_or_else(|| panic!("{file} builds"));
+    assert!(refused.contains(file), "{refused}");
+    assert!(!refused.contains("Expected `>`") && !refused.contains("Unexpected token"), "it is not read as TypeScript: {refused}");
+  }
+}
