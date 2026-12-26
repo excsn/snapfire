@@ -173,6 +173,20 @@ fn a_route_file_its_compiler_could_not_read_is_refused_with_the_compilers_reason
   }
 }
 
+/// DEFECTS 1.427.
+#[test]
+fn a_svelte_route_file_with_constants_and_nothing_for_the_browser_is_static() {
+  let page = "<script>\n  const n = 3;\n  const { a } = { a: 1 };\n</script>\n\n<h1>{n} and {a}</h1>\n";
+  let (root, built) = built_with("const-svelte", "", &[("routes/page.svelte", page)]).unwrap_or_else(|e| panic!("builds with no framework vendored: {e}"));
+  let islands = built.files.iter().find(|(file, _)| file == "generated/islands.ts").map(|(_, text)| text.clone()).unwrap_or_default();
+  assert!(!islands.contains("routes/page.svelte"), "the page is not registered for the browser: {islands}");
+  let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
+  let (status, body) = get(&host, "/");
+  assert_eq!(status, 200, "{body}");
+  assert!(body.contains("<h1>3 and 1</h1>"), "{}", &body[body.find("<body").unwrap_or(0)..]);
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
 /// REQUESTS 11.141.
 #[test]
 fn a_svelte_and_a_vue_route_file_read_a_message_with_t() {

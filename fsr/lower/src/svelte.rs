@@ -753,6 +753,7 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
   }
 
   fn declaration(&mut self, var: &'p js::VariableDeclaration<'p>, runes: bool) -> Lowered<()> {
+    let held = !runes && var.kind != js::VariableDeclarationKind::Const;
     for decl in &var.declarations {
       if let (js::BindingPattern::BindingIdentifier(id), Some(init)) = (&decl.id, decl.init.as_ref()) {
         let name = id.name.to_string();
@@ -862,7 +863,7 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
           }
           self.bind(name.clone(), Expr::Var(name));
         }
-        (_, js::BindingPattern::BindingIdentifier(name)) => self.binding(name.name.to_string(), init, decl.span, runes)?,
+        (_, js::BindingPattern::BindingIdentifier(name)) => self.binding(name.name.to_string(), init, decl.span, held)?,
         (_, pattern) => {
           if matches!(unwrap_types(init), js::Expression::ArrowFunctionExpression(_) | js::Expression::FunctionExpression(_)) {
             continue;
@@ -875,7 +876,7 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
           let bound: Vec<(String, Expr)> = self.lowerer.scope.drain(before..).collect();
           for (name, expr) in bound {
             self.lets.push(Stmt::Let { name: name.clone(), expr });
-            if !runes {
+            if held {
               self.state.push(name.clone());
             }
             self.bind(format!("${name}"), Expr::Var(name.clone()));
@@ -887,7 +888,8 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
     Ok(())
   }
 
-  fn binding(&mut self, name: String, init: &'p js::Expression<'p>, span: oxc_span::Span, runes: bool) -> Lowered<()> {
+  /// Binds `name` to `init`. `held` says the name is state: a `let` of a component with no rune, which an assignment anywhere may change.
+  fn binding(&mut self, name: String, init: &'p js::Expression<'p>, span: oxc_span::Span, held: bool) -> Lowered<()> {
     if let js::Expression::CallExpression(call) = init {
       if let Some(hook) = self.adapter_hook(call) {
         match hook {
@@ -954,7 +956,7 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
       return Ok(());
     }
     self.lets.push(Stmt::Let { name: name.clone(), expr });
-    if !runes {
+    if held {
       self.state.push(name.clone());
     }
     self.bind(name.clone(), Expr::Var(name.clone()));
