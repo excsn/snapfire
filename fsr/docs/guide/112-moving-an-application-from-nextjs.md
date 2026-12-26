@@ -486,6 +486,20 @@ A file's translations are left as they were, with a note for each reason, when a
 
 The locales the resource files were written for become `[locales]` in the configuration. The default is what `fallbackLng` names, else `en`.
 
+## Translations from next-translate
+
+An application that imports `next-translate/useTranslation` or `next-translate/Trans` is moved the way an i18next application is. Its `locales/<tag>/<namespace>.json` files become `app/locales/<tag>.yaml`, `t("home:title")` becomes `t("home.title")` and `<Trans i18nKey components>` becomes `rich`.
+
+next-translate differs from i18next in these ways:
+
+- A count written after a key, `cart_0`, is the case for that count alone: `{count, plural, =0 {No items} one {# item} other {# items}}`.
+- `lang` from `useTranslation()` becomes `const lang = useLocale();` from `@snapfire/fsr/client/react`.
+- An element of `components` with children of its own keeps them where the message's tag wraps nothing. `<1></1>` beside `<a href="/docs">the docs</a>` shows "the docs".
+
+`i18n.json` is read for `defaultLocale` and `defaultNS` and is not carried over. The locales become `[locales]` in the configuration.
+
+A route directory named for the locale, `app/[lang]/`, gets a note. With `[locales]` declared FSR takes a supported locale off the front of the path before it routes, so the files under `[lang]` belong one directory up.
+
 ## Translations from Lingui
 
 An application that imports Lingui's macros has its PO files and its uses of them moved onto FSR's catalogs and `t`.

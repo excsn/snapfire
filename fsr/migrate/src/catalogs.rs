@@ -95,7 +95,7 @@ pub(crate) fn setting<'t>(text: &'t str, key: &str) -> Option<&'t str> {
   rest[1..].split_once(quote).map(|(value, _)| value)
 }
 
-/// Declares every locale the tree holds a catalog for as `[locales]`: `default` when a catalog is named for it, else `en`, else the first. Nothing is declared when a pass already did or when one locale alone has a catalog.
+/// Declares every locale the tree holds a catalog for as `[locales]`: `default` when a catalog is named for it, else `en`, else the first. Nothing is declared when a pass already did or when one locale alone has a catalog. A route directory named for the locale, `[lang]`, is noted, since the host takes the locale off the path before it routes.
 pub(crate) fn declare(tree: &crate::Tree, report: &mut crate::Report, default: Option<&str>) {
   if report.config.iter().any(|table| table.starts_with("[locales]")) {
     return;
@@ -107,6 +107,13 @@ pub(crate) fn declare(tree: &crate::Tree, report: &mut crate::Report, default: O
   let default = default.filter(|named| tags.contains(named)).or_else(|| tags.contains(&"en").then_some("en")).unwrap_or(tags[0]);
   let supported: Vec<String> = std::iter::once(default).chain(tags.iter().copied().filter(|tag| *tag != default)).map(|tag| format!("\"{tag}\"")).collect();
   report.config.push(format!("[locales]\nsupported = [{}]\ndefault = \"{default}\"\n", supported.join(", ")));
+  let other = tags.iter().find(|tag| **tag != default).copied().unwrap_or(default);
+  for name in ["locale", "lang", "lng", "language"] {
+    let segment = format!("/[{name}]/");
+    let Some(dir) = tree.paths().find_map(|path| path.find(&segment).filter(|_| path.contains("routes/")).map(|at| path[..at + segment.len() - 1].to_owned())) else { continue };
+    report.note(&dir, 0, format!("`[{name}]` held the locale in the path. With `[locales]` declared FSR reads a supported locale from the front of the path itself and routes what follows, so `/{other}` asks for the page at `/` and no request for a locale reaches this directory. Move its files up one directory and read the locale with `useLocale()` in a component or `ctx.locale` in a loader"));
+    break;
+  }
 }
 
 /// `toml` as a YAML catalog of ICU messages that write what the first form wrote. A table whose keys are plural categories with an `other` among them becomes one plural over `count`. `called` says whether the application's code names a dotted key itself: a table one of whose category keys is called is a namespace and stays one.

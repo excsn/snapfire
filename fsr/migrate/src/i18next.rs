@@ -16,7 +16,10 @@ use crate::syntax::{import_specifiers, is_script, jsx_ident, key_name, lossy, pa
 use crate::{Pass, Report, Tree};
 
 const MODULES: [&str; 2] = ["react-i18next", "next-i18next"];
+/// next-translate, whose hook and `<Trans>` are the default exports of modules under it.
+const NEXT_TRANSLATE: &str = "next-translate/";
 const CLIENT: &str = "@snapfire/fsr/client";
+const ADAPTER: &str = "@snapfire/fsr/client/react";
 const CATALOGS: &str = "app/locales";
 
 /// The directories an i18next application keeps its resource files under, as `<dir>/<tag>/<namespace>.json` or `<dir>/<tag>.json`.
@@ -124,20 +127,25 @@ fn message(text: &str, in_plural: bool) -> (String, Vec<&'static str>) {
   (out, left)
 }
 
-/// The key a plural's member belongs to with whether it is an ordinal and its category: `item_other` is `item`, cardinal, `other`.
-fn plural_member(key: &str) -> Option<(&str, bool, &'static str)> {
+/// The key a plural's member belongs to with whether it is an ordinal and its case: `item_other` is `item`, cardinal, `other`. A number after the key, `item_0` as next-translate writes it, is the case for that count alone, `=0`.
+fn plural_member(key: &str) -> Option<(&str, bool, String)> {
   let (rest, category) = key.rsplit_once('_')?;
+  if !category.is_empty() && category.chars().all(|c| c.is_ascii_digit()) {
+    return Some((rest, false, format!("={category}")));
+  }
   let category = CATEGORIES.into_iter().find(|known| *known == category)?;
+  // i18next reads `_zero` for a count of 0 in every language. ICU's `zero` is a category only some languages have.
+  let case = if category == "zero" { "=0".to_owned() } else { category.to_owned() };
   match rest.strip_suffix("_ordinal") {
-    Some(base) => Some((base, true, category)),
-    None => Some((rest, false, category)),
+    Some(base) => Some((base, true, case)),
+    None => Some((rest, false, case)),
   }
 }
 
 /// One table of a resource file as catalog entries. The keys of a plural fold into one message under the key they share.
 fn entries(prefix: &str, object: &serde_json::Map<String, serde_json::Value>, catalog: &str, report: &mut Report) -> Vec<Entry> {
   let text_of = |key: &str| object.get(key).and_then(|value| value.as_str());
-  let mut folds: BTreeMap<(String, bool), Vec<(&'static str, &str)>> = BTreeMap::new();
+  let mut folds: BTreeMap<(String, bool), Vec<(String, &str)>> = BTreeMap::new();
   let mut folded: BTreeSet<&str> = BTreeSet::new();
   for key in object.keys() {
     let Some((base, ordinal, category)) = plural_member(key) else { continue };
@@ -149,7 +157,7 @@ fn entries(prefix: &str, object: &serde_json::Map<String, serde_json::Value>, ca
   for key in object.keys() {
     let Some(base) = key.strip_suffix("_plural") else { continue };
     if let (Some(one), Some(other), false) = (text_of(base), text_of(key), folds.contains_key(&(base.to_owned(), false))) {
-      folds.insert((base.to_owned(), false), vec![("one", one), ("other", other)]);
+      folds.insert((base.to_owned(), false), vec![("one".to_owned(), one), ("other".to_owned(), other)]);
       folded.extend([key.as_str(), base]);
     }
   }
@@ -181,14 +189,16 @@ fn entries(prefix: &str, object: &serde_json::Map<String, serde_json::Value>, ca
     }
   }
   for ((base, ordinal), mut cases) in folds {
-    cases.sort_by_key(|(category, _)| CATEGORIES.iter().position(|known| known == category));
+    cases.sort_by_key(|(case, _)| match case.strip_prefix('=') {
+      Some(count) => (0, count.parse::<usize>().unwrap_or(0)),
+      None => (1, CATEGORIES.iter().position(|known| known == case).unwrap_or(CATEGORIES.len())),
+    });
     let mut left = Vec::new();
     let mut text = format!("{{count, {}, ", if ordinal { "selectordinal" } else { "plural" });
     for (category, case) in cases {
       let (case, more) = message(case, true);
       left.extend(more);
-      // i18next reads `_zero` for a count of 0 in every language. ICU's `zero` is a category only some languages have.
-      text.push_str(&format!("{} {{{case}}} ", if category == "zero" { "=0" } else { category }));
+      text.push_str(&format!("{category} {{{case}}} "));
     }
     text.pop();
     text.push('}');
@@ -263,6 +273,8 @@ struct Bound {
   prefix: Option<String>,
   /// The other names the declaration binds, `i18n` and `ready`.
   beside: Vec<String>,
+  /// The name next-translate's hook binds to the locale, `lang`.
+  locale: Option<String>,
   declaration: Span,
   scope: Span,
 }
@@ -273,13 +285,15 @@ struct Placed {
   as_child: bool,
   key: Option<String>,
   namespace: Option<String>,
-  /// The source of `values`, `count` and each tag as `name: (children) => <element>`.
+  /// The source of `values`, `count` and each tag with its element and whether the element has children of its own.
   values: Option<Span>,
   count: Option<Span>,
-  tags: Result<Vec<(String, Span)>, &'static str>,
+  tags: Result<Vec<(String, Span, bool)>, &'static str>,
 }
 
 struct Found<'i> {
+  /// Whether the hook is next-translate's, which also hands over the locale as `lang`.
+  translate: bool,
   hook: Option<&'i str>,
   trans: Option<&'i str>,
   scopes: Vec<Span>,
@@ -341,7 +355,7 @@ impl<'i> Found<'i> {
         .iter()
         .map(|property| match property {
           js::ObjectPropertyKind::ObjectProperty(property) => match (key_name(&property.key), &property.value) {
-            (Some(name), Expression::JSXElement(tag)) if tag.children.is_empty() => Some((name.to_owned(), tag.span)),
+            (Some(name), Expression::JSXElement(tag)) => Some((name.to_owned(), tag.span, !tag.children.is_empty())),
             _ => None,
           },
           _ => None,
@@ -353,7 +367,7 @@ impl<'i> Found<'i> {
         .iter()
         .enumerate()
         .map(|(at, item)| match item.as_expression() {
-          Some(Expression::JSXElement(tag)) if tag.children.is_empty() => Some((format!("t{at}"), tag.span)),
+          Some(Expression::JSXElement(tag)) => Some((format!("t{at}"), tag.span, !tag.children.is_empty())),
           _ => None,
         })
         .collect::<Option<Vec<_>>>()
@@ -400,7 +414,9 @@ impl<'a, 'i> Visit<'a> for Found<'i> {
               }
               _ => {}
             }
-            if let Some((_, name)) = names.iter().find(|(key, _)| *key == Some("t")).cloned() {
+            let locale = names.iter().find(|(key, _)| self.translate && *key == Some("lang")).map(|(_, name)| name.clone());
+            let translator = names.iter().find(|(key, _)| *key == Some("t")).map(|(_, name)| name.clone());
+            if let Some(name) = translator.or_else(|| locale.is_some().then(String::new)) {
               let namespace = match call.arguments.first() {
                 None => Ok(None),
                 Some(Argument::StringLiteral(text)) => Ok(Some(lossy(text.value))),
@@ -419,8 +435,8 @@ impl<'a, 'i> Visit<'a> for Found<'i> {
                 _ => None,
               };
               let scope = self.scopes.last().copied().unwrap_or(Span::new(0, u32::MAX));
-              let beside = names.iter().filter(|(key, _)| *key != Some("t")).map(|(_, name)| name.clone()).collect();
-              self.bound.push(Bound { name, namespace, prefix, beside, declaration: declaration.span, scope });
+              let beside = names.iter().filter(|(key, name)| *key != Some("t") && Some(name) != locale.as_ref()).map(|(_, name)| name.clone()).collect();
+              self.bound.push(Bound { name, namespace, prefix, beside, locale, declaration: declaration.span, scope });
               self.taken.push(callee.span);
             }
           }
@@ -492,27 +508,35 @@ fn rewritten(path: &str, text: &str, parsed: &Parsed, default: &str, namespaced:
   for item in parsed.body() {
     let Statement::ImportDeclaration(import) = item else { continue };
     let module = lossy(import.source.value);
-    if !MODULES.contains(&module.as_str()) || import.import_kind.is_type() {
+    let default_of = module.strip_prefix(NEXT_TRANSLATE);
+    if !(MODULES.contains(&module.as_str()) || default_of.is_some()) || import.import_kind.is_type() {
       continue;
     }
     let mut named = Vec::new();
     for specifier in import_specifiers(import) {
-      let ImportDeclarationSpecifier::ImportSpecifier(specifier) = specifier else { continue };
-      let imported = match &specifier.imported {
-        ModuleExportName::IdentifierName(i) => i.name.to_string(),
-        ModuleExportName::IdentifierReference(i) => i.name.to_string(),
-        ModuleExportName::StringLiteral(s) => lossy(s.value),
-      };
-      named.push((imported, specifier.local.name.to_string(), text[parsed.range(specifier.span)].to_owned()));
+      match (specifier, default_of) {
+        (ImportDeclarationSpecifier::ImportSpecifier(specifier), _) => {
+          let imported = match &specifier.imported {
+            ModuleExportName::IdentifierName(i) => i.name.to_string(),
+            ModuleExportName::IdentifierReference(i) => i.name.to_string(),
+            ModuleExportName::StringLiteral(s) => lossy(s.value),
+          };
+          named.push((imported, specifier.local.name.to_string(), text[parsed.range(specifier.span)].to_owned()));
+        }
+        (ImportDeclarationSpecifier::ImportDefaultSpecifier(specifier), Some(export)) => named.push((export.to_owned(), specifier.local.name.to_string(), specifier.local.name.to_string())),
+        _ => {}
+      }
     }
     imports.push((line_range(text, parsed.range(import.span)), module, named));
   }
   if imports.is_empty() {
     return None;
   }
+  let translate = imports.iter().any(|(_, module, _)| module.starts_with(NEXT_TRANSLATE));
+  let library = if translate { "next-translate" } else { "i18next" };
   let local_of = |export: &str| imports.iter().flat_map(|(_, _, named)| named).find(|(imported, _, _)| imported == export).map(|(_, local, _)| local.clone());
   let (hook, trans) = (local_of("useTranslation"), local_of("Trans"));
-  let mut found = Found { hook: hook.as_deref(), trans: trans.as_deref(), scopes: Vec::new(), bound: Vec::new(), calls: Vec::new(), placed: Vec::new(), children: Vec::new(), taken: Vec::new(), references: Vec::new() };
+  let mut found = Found { translate, hook: hook.as_deref(), trans: trans.as_deref(), scopes: Vec::new(), bound: Vec::new(), calls: Vec::new(), placed: Vec::new(), children: Vec::new(), taken: Vec::new(), references: Vec::new() };
   found.visit_program(&parsed.program);
 
   let owner = |name: Option<&str>, at: Span| found.bound.iter().enumerate().filter(|(_, bound)| name.is_none_or(|name| bound.name == name) && bound.scope.start <= at.start && at.end <= bound.scope.end).min_by_key(|(_, bound)| bound.scope.end - bound.scope.start).map(|(index, _)| index);
@@ -521,13 +545,16 @@ fn rewritten(path: &str, text: &str, parsed: &Parsed, default: &str, namespaced:
   let mut taken = found.taken.clone();
   let (mut needs_t, mut needs_rich) = (false, false);
   let mut handled: Vec<(Range<usize>, String)> = Vec::new();
-  for bound in &found.bound {
+  for bound in found.bound.iter().filter(|bound| !bound.name.is_empty()) {
     if let Err(why) = &bound.namespace {
       obstacles.push((bound.declaration, format!("`{}` is a translator and {why}", bound.name)));
     }
   }
   for (name, callee, call, key, second, options) in &found.calls {
     let Some(index) = owner(Some(name), *callee) else { continue };
+    if name.is_empty() {
+      continue;
+    }
     taken.push(*callee);
     let bound = &found.bound[index];
     let Some(key) = key else {
@@ -586,11 +613,15 @@ fn rewritten(path: &str, text: &str, parsed: &Parsed, default: &str, namespaced:
     };
     let functions: Vec<String> = tags
       .iter()
-      .map(|(name, element)| {
+      .map(|(name, element, own)| {
         let written = text[parsed.range(*element)].trim_end();
         let open = written.strip_suffix("/>").map(str::trim_end).unwrap_or_else(|| written.split_once('>').map_or(written, |(open, _)| open));
         let tag = open.trim_start_matches('<').split(|c: char| c.is_whitespace()).next().unwrap_or_default();
-        format!("{name}: (children) => {open}>{{children}}</{tag}>")
+        // An element with children of its own keeps them where the message's tag wraps nothing.
+        match own {
+          true => format!("{name}: (children) => (children.length > 0 ? {open}>{{children}}</{tag}> : {written})"),
+          false => format!("{name}: (children) => {open}>{{children}}</{tag}>"),
+        }
       })
       .collect();
     let call = format!("rich({key}, {args}, {{ {} }})", functions.join(", "));
@@ -601,7 +632,7 @@ fn rewritten(path: &str, text: &str, parsed: &Parsed, default: &str, namespaced:
     if taken.contains(at) {
       continue;
     }
-    if owner(Some(name), *at).is_some() {
+    if !name.is_empty() && owner(Some(name), *at).is_some() {
       obstacles.push((*at, format!("`{name}` is a translator handed on as a value, which FSR's `t` replaces only where it is called")));
     }
     if let Some(bound) = found.bound.iter().find(|bound| bound.beside.contains(name) && bound.scope.start <= at.start && at.end <= bound.scope.end) {
@@ -613,9 +644,19 @@ fn rewritten(path: &str, text: &str, parsed: &Parsed, default: &str, namespaced:
   for (span, why) in &obstacles {
     report.note(path, parsed.line(*span), format!("{why}, so this file's translations were left for you"));
   }
+  let mut needs_locale = false;
   if moved {
     for bound in &found.bound {
-      edits.replace(line_range(text, parsed.range(bound.declaration)), "");
+      let line = line_range(text, parsed.range(bound.declaration));
+      let with = match &bound.locale {
+        Some(local) => {
+          needs_locale = true;
+          let indent: String = text[line.clone()].chars().take_while(|c| c.is_whitespace() && *c != '\n').collect();
+          format!("{indent}const {local} = useLocale();\n")
+        }
+        None => String::new(),
+      };
+      edits.replace(line, with);
     }
     for (range, with) in handled {
       edits.replace(range, with);
@@ -628,7 +669,7 @@ fn rewritten(path: &str, text: &str, parsed: &Parsed, default: &str, namespaced:
         "useTranslation" | "Trans" if moved => {}
         "useTranslation" | "Trans" => kept.push(written.clone()),
         other => {
-          report.note(path, 0, format!("`{other}` from i18next has no counterpart this pass writes, so it was left for you. FSR reads its catalogs itself and needs no provider and no `init`"));
+          report.note(path, 0, format!("`{other}` from {library} has no counterpart this pass writes, so it was left for you. FSR reads its catalogs itself and needs no provider and no `init`"));
           kept.push(written.clone());
         }
       }
@@ -637,13 +678,18 @@ fn rewritten(path: &str, text: &str, parsed: &Parsed, default: &str, namespaced:
   for (at, (range, module, named)) in imports.iter().enumerate() {
     let mine: Vec<&str> = named.iter().map(|(_, _, written)| written.as_str()).filter(|written| kept.iter().any(|held| held == written)).collect();
     let mut lines = String::new();
-    if !mine.is_empty() {
-      lines.push_str(&format!("import {{ {} }} from \"{module}\";\n", mine.join(", ")));
+    match (mine.as_slice(), module.starts_with(NEXT_TRANSLATE)) {
+      ([], _) => {}
+      ([local], true) => lines.push_str(&format!("import {local} from \"{module}\";\n")),
+      _ => lines.push_str(&format!("import {{ {} }} from \"{module}\";\n", mine.join(", "))),
     }
     if at == 0 && moved {
       let client: Vec<&str> = [(needs_t, "t"), (needs_rich, "rich")].iter().filter(|(needed, _)| *needed).map(|(_, name)| *name).collect();
       if !client.is_empty() {
         lines.push_str(&format!("import {{ {} }} from \"{CLIENT}\";\n", client.join(", ")));
+      }
+      if needs_locale {
+        lines.push_str(&format!("import {{ useLocale }} from \"{ADAPTER}\";\n"));
       }
     }
     edits.replace(range.clone(), lines);
@@ -659,14 +705,17 @@ impl Pass for I18next {
 
   fn run(&self, tree: &mut Tree, report: &mut Report) {
     let scripts: Vec<String> = tree.paths().filter(|p| p.starts_with("app/") && is_script(p)).map(str::to_owned).collect();
-    if !scripts.iter().any(|path| tree.text(path).is_some_and(|text| text.contains("i18next"))) {
+    let uses = |text: &str| text.contains("i18next") || text.contains(NEXT_TRANSLATE);
+    if !scripts.iter().any(|path| tree.text(path).is_some_and(uses)) {
       return;
     }
-    let default = default_namespace(tree, &scripts);
+    // next-translate's settings, which the layout carries over for this pass to read.
+    let settings: Vec<String> = tree.paths().filter(|path| *path == "app/src/i18n.json").map(str::to_owned).collect();
+    let default = default_namespace(tree, &scripts.iter().chain(&settings).cloned().collect::<Vec<_>>());
     let namespaced = catalogs(tree, report);
     for path in scripts {
       let Some(text) = tree.text(&path).map(str::to_owned) else { continue };
-      if !text.contains("i18next") {
+      if !uses(&text) {
         continue;
       }
       let allocator = Allocator::default();
@@ -678,7 +727,14 @@ impl Pass for I18next {
         tree.insert(path, moved);
       }
     }
-    let fallback = tree.paths().filter(|p| is_script(p)).find_map(|path| crate::catalogs::setting(tree.text(path)?, "fallbackLng")).map(str::to_owned);
+    let fallback = settings
+      .iter()
+      .find_map(|path| crate::catalogs::setting(tree.text(path)?, "defaultLocale"))
+      .or_else(|| tree.paths().filter(|p| is_script(p)).find_map(|path| crate::catalogs::setting(tree.text(path)?, "fallbackLng").or_else(|| crate::catalogs::setting(tree.text(path)?, "defaultLocale"))))
+      .map(str::to_owned);
+    for path in settings {
+      tree.remove(&path);
+    }
     crate::catalogs::declare(tree, report, fallback.as_deref());
   }
 }
@@ -758,4 +814,28 @@ mod tests {
       assert!(notes.iter().any(|note| note.starts_with(expected)), "no note starting `{expected}` among {notes:#?}");
     }
   }
+  #[test]
+  fn next_translate_moves_as_i18next_does_and_its_lang_is_the_adapters_locale() {
+    let page = "import Trans from \"next-translate/Trans\";\nimport useTranslation from \"next-translate/useTranslation\";\n\nexport default function Home({ count }) {\n  const { t, lang } = useTranslation(\"home\");\n  return (\n    <main lang={lang}>\n      <Trans i18nKey=\"home:title\" components={[<h1 className=\"title\" />, <a href=\"https://nextjs.org\">Next.js!</a>]} />\n      <p>{t(\"cart\", { count })} {t(\"common:powered\")}</p>\n    </main>\n  );\n}\n";
+    let (tree, report) = run(&[
+      ("app/routes/[lang]/page.js", page),
+      ("app/src/locales/en/home.json", r#"{ "title": "<0>Welcome to <1></1></0>", "cart_0": "No items", "cart_one": "{{count}} item", "cart_other": "{{count}} items" }"#),
+      ("app/src/locales/en/common.json", r#"{ "powered": "Powered by" }"#),
+      ("app/src/locales/ca/home.json", r#"{ "title": "<0>Benvingut a <1></1></0>", "cart_0": "Cap article", "cart_one": "{{count}} article", "cart_other": "{{count}} articles" }"#),
+      ("app/src/locales/ca/common.json", r#"{ "powered": "Fet amb" }"#),
+      ("app/src/i18n.json", r#"{ "locales": ["en", "ca"], "defaultLocale": "ca", "pages": { "*": ["common"] } }"#),
+    ]);
+    assert_eq!(
+      tree.text("app/routes/[lang]/page.js").unwrap(),
+      "import { t, rich } from \"@snapfire/fsr/client\";\nimport { useLocale } from \"@snapfire/fsr/client/react\";\n\nexport default function Home({ count }) {\n  const lang = useLocale();\n  return (\n    <main lang={lang}>\n      {rich(\"home.title\", null, { t0: (children) => <h1 className=\"title\">{children}</h1>, t1: (children) => (children.length > 0 ? <a href=\"https://nextjs.org\">{children}</a> : <a href=\"https://nextjs.org\">Next.js!</a>) })}\n      <p>{t(\"home.cart\", { count })} {t(\"common.powered\")}</p>\n    </main>\n  );\n}\n"
+    );
+    let english = tree.text("app/locales/en.yaml").unwrap();
+    assert!(english.contains("  title: \"<t0>Welcome to <t1></t1></t0>\"\n") && english.contains("=0 {No items} one {") && english.contains("  powered: \"Powered by\"\n"), "{english}");
+    assert!(!tree.contains("app/src/i18n.json"));
+    assert_eq!(report.config, ["[locales]\nsupported = [\"ca\", \"en\"]\ndefault = \"ca\"\n"]);
+    let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
+    assert_eq!(notes.len(), 1, "{notes:#?}");
+    assert!(notes[0].starts_with("app/routes/[lang]: `[lang]` held the locale in the path."), "{notes:#?}");
+  }
+
 }

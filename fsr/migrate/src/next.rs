@@ -159,7 +159,8 @@ pub(crate) fn source_path(path: &str, root: &str, report: &mut Report) -> Option
     return None;
   }
   let inner = path.strip_prefix(root).unwrap_or(path);
-  if !inner.contains('/') && !crate::syntax::is_script(inner) && !inner.ends_with(".d.ts") && !STYLESHEETS.iter().any(|e| inner.ends_with(e)) {
+  // `i18n.json` is next-translate's settings, which the pass that moves its messages reads and then leaves out.
+  if !inner.contains('/') && !crate::syntax::is_script(inner) && !inner.ends_with(".d.ts") && !STYLESHEETS.iter().any(|e| inner.ends_with(e)) && inner != "i18n.json" {
     return None;
   }
   if inner.split('/').next().is_some_and(|d| TEST_DIRS.contains(&d)) && inner.contains('/') {
