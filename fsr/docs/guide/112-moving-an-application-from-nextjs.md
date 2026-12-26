@@ -365,6 +365,35 @@ A `messages` property that loads the message files, as a loader returned it for 
 
 A file is left as it was, with a note on the line, when a translator in it cannot be followed: a key that is not a string written out, a translator handed on as a value, `t.raw`, `t.markup` or `t.has`. The provider's `timeZone`, `now` and `formats` go with it and get a note. `useFormatter`, `getMessages` and the other exports stay imported and are noted.
 
+### next-intl's navigation
+
+A module that exports what `createNavigation(routing)` hands back is taken apart. Each file that imported from it gets FSR's own:
+
+| From the navigation module | FSR |
+| --- | --- |
+| `Link` | `Link` from `@snapfire/fsr/components` |
+| `usePathname` | `usePath` from the React adapter |
+| `useRouter` | `navigate`, `refresh` and `prefetch`, as the navigation hooks above |
+| `redirect`, `permanentRedirect` | FSR's `redirect` |
+| `getPathname` | left imported, with a note |
+
+next-intl's `Link` wrote the request's language into each address. FSR's `Link` writes an address as it stands, so the language is written into each `href` and the site's addresses stay what they were:
+
+```tsx
+// before
+<Link href="/about">About</Link>
+<Link href="/" locale="de">Deutsch</Link>
+
+// after
+const locale = useLocale();
+<Link href={`/${locale}/about`}>About</Link>
+<Link href="/de">Deutsch</Link>
+```
+
+`const locale = useLocale();` is added once to the function that holds the links, unless it has a `locale` already. A link whose `href` is an object and one outside a function with a body get a note.
+
+`defineRouting({ locales, defaultLocale })` becomes `[locales]` in the configuration. Its `pathnames`, `localePrefix` and `domains` have no counterpart: a locale is a path prefix, the default locale is served without one and a path is the same in every language. The navigation module, the routing module and a `middleware.ts` that only exports `createMiddleware(routing)` are removed, each named with its reason.
+
 ## What is left for you
 
 Each of these is a note naming the line:
