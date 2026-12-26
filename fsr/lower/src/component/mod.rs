@@ -899,8 +899,9 @@ impl ComponentSet {
   }
 
   /// The stylesheets `file` brings, in source order: each local one it imports for its effect
-  /// (`import "./card.css"`) plus, for each Vue or Svelte component it imports, the sheet compiling
-  /// that component writes beside it (`Card.vue.css`), which exists only when it has a style block.
+  /// (`import "./card.css"`), each CSS module it imports with the modules that one composes from
+  /// and, for each Vue or Svelte component it imports, the sheet compiling that component writes
+  /// beside it (`Card.vue.css`), which exists only when it has a style block.
   pub fn sheets(&mut self, file: &str) -> Vec<String> {
     let Some(parsed_cached) = self.script_of(file) else { return Vec::new() };
     let parsed = parsed_cached.get();
@@ -919,6 +920,13 @@ impl ComponentSet {
       let ext = Path::new(&target).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
       if bare && ext == "css" {
         out.push(target);
+      } else if crate::assets::kind(&target) == Some(crate::assets::Kind::Styles) {
+        let composed = self.assets.styles(&target).map(|module| module.composed).unwrap_or_default();
+        for sheet in std::iter::once(target).chain(composed) {
+          if !out.contains(&sheet) {
+            out.push(sheet);
+          }
+        }
       } else if let Some(sheet) = component_sheet(&target) {
         out.push(sheet);
       }

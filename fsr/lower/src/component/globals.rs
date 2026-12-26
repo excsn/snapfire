@@ -27,8 +27,13 @@ impl ComponentSet {
           Some(assets::Kind::Image) => self.assets.image(&path, &ImageRequest::default()).map(|facts| (asset_object(&facts), key)),
           Some(assets::Kind::Font) => self.assets.font(&path).map(|url| (Expr::lit_str(url), key)),
           Some(assets::Kind::Media) => self.assets.media(&path).map(|url| (Expr::lit_str(url), key)),
+          Some(assets::Kind::Styles) => self.assets.styles(&path).map(|module| (Expr::Object(module.classes.into_iter().map(|(class, names)| Entry::Field(class, Expr::lit_str(names))).collect()), key)),
           None => None,
         });
+      }
+      Some(crate::meaning::Meaning::StyleClass { source, class }) => {
+        let Some(path) = asset_path(file, source) else { return Ok(None) };
+        return Ok(self.assets.styles(&path).and_then(|module| module.classes.into_iter().find(|(held, _)| held == class)).map(|(_, names)| (Expr::lit_str(names), key)));
       }
       Some(crate::meaning::Meaning::Own { file: declared, name: declared_name }) if declared != file => {
         let (declared, declared_name) = (declared.clone(), declared_name.clone());

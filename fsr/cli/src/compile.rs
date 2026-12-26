@@ -182,7 +182,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   let elements = element_templates(app)?;
   let sections = assets::Sections::of(app);
   let public_path = bundle_base(options.site.as_ref());
-  let resolver = std::rc::Rc::new(assets::Resolver::new(app, &public_path, sections.clone()));
+  let resolver = std::rc::Rc::new(assets::Resolver::new(app, &public_path, sections.clone()).module_scope(options.site.as_ref().map(|site| site.name.clone())));
   let layout = crate::layout::Layout::of_site(app, options.site.as_ref())?;
   let vendored = crate::vendor::VendorManifest::read(app, &layout)?.packages.into_values().flat_map(|package| package.entries).map(|(specifier, file)| (specifier, format!("{}/{file}", layout.vendor)));
   let mut set = ComponentSet::new(app).with_defaults(defaults.clone()).provide(snapfire_fsr_lower::HEAD_MODULE, HEAD_HELPERS).with_elements(elements.iter().cloned().collect()).with_assets(resolver.clone(), sections.images.rewrite).with_vendored(vendored);

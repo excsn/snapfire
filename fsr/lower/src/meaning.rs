@@ -527,8 +527,10 @@ pub(crate) enum Meaning {
   Provider { id: String, react: bool },
   /// A binding the application declares that is none of the above, a component, a helper or a value, by the file that declares it and the name it is declared under there: `default` for a default export.
   Own { file: String, name: String },
-  /// The default import of an image or a font, by the specifier it was imported from.
+  /// The default import of an image, a font, a media file or a CSS module, by the specifier it was imported from. A namespace import of a CSS module is one too.
   Asset { source: String },
+  /// One class imported by name from a CSS module, by the module's specifier.
+  StyleClass { source: String, class: String },
   /// An import from [`CONFIG_MODULE`]: `config` whole as `None`, one `[public]` key's value by its name.
   Config(Option<String>),
   /// An import from a package the table does not speak for.

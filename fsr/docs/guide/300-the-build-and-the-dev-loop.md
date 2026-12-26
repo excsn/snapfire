@@ -36,6 +36,37 @@ styles = ["/static/css/site.css", "/static/js/app/src/ui/wall.css"]
 
 The build reads `/static/js/app/src/ui/wall.css` as `src/ui/wall.css` and compiles it. When that file is not there the build fails and names both the link and the file. `/static/css/site.css` is not under the public path, so the build leaves it alone.
 
+A stylesheet named `<name>.module.css` is a CSS module. Its class names are scoped to the file, so two components may both write `.title`. A component imports the module to learn what each class was named:
+
+```css
+/* src/ui/card.module.css */
+.card {
+  padding: 1rem;
+}
+
+.title {
+  composes: card;
+  color: red;
+}
+```
+
+```tsx
+// src/ui/Card.tsx
+import styles from "./card.module.css";
+
+export function Card({ title }: { title: string }) {
+  return <h2 className={styles.title}>{title}</h2>;
+}
+```
+
+```html
+<h2 class="card_title_6d341r card_card_6d341r">Shelf</h2>
+```
+
+The server writes the same names the compiled sheet carries, whether it renders the component or the browser mounts it as an island. `composes` adds the names of the classes it lists, from the same module or from another with `composes: base from "../shared.module.css"`. The module is linked on the documents whose route reaches the component, as a stylesheet imported for its effect is, with each module it composes from.
+
+A site's modules are named under the site's name as well as their paths, so a site and its shell may both have `src/ui/card.module.css`.
+
 The bundle's own facts file, `dist/.snapfire-build.json`, is what the host reads to infer the public path, the entry script and the component stylesheets the bundle holds, so the two tools share a file instead of configuration. Which documents link a component's sheet the plan says: `fsr build` names under each layout and page the sheets its module reaches.
 
 A host started before any build finds no facts file. It boots and serves no bundle: its report has no `static /static/js/app` row and every URL under that prefix is a 404, a stylesheet `[document] styles` links there included. Run `fsr build` first. `fsr dev` builds before it serves.

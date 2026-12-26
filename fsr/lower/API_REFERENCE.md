@@ -49,6 +49,7 @@ Turns the TypeScript an FSR application runs on the server into the IR trees `sn
 * [4. Assets](#4-assets)
   * [AssetResolver](#assetresolver)
   * [ImageRequest](#imagerequest)
+  * [StyleModule](#stylemodule)
   * [ImageFacts](#imagefacts)
   * [NoAssets](#noassets)
   * [Kind](#kind)
@@ -492,6 +493,7 @@ Where an imported image, font or media file is looked up. `assets::AssetResolver
 * `fn image(&self, path: &str, request: &ImageRequest) -> Option<ImageFacts>`: the image's served URL, size and `<source>` rows. The resolver records `request` for the build. `None` when the file is not under the app.
 * `fn font(&self, path: &str) -> Option<String>`: a font file's served URL.
 * `fn media(&self, path: &str) -> Option<String>`: a video, audio or caption file's served URL. Default `None`.
+* `fn styles(&self, path: &str) -> Option<StyleModule>`: what an import of a CSS module answers. Default `None`.
 * `fn embed_still(&self, provider: &str, id: &str) -> Option<ImageFacts>`: the still an `<Embed>` shows before it plays. Default `youtube_still(provider, id)`.
 * `fn computed_still(&self, provider: &str) -> bool`: whether an `<Embed>` with a computed id shows the provider's still. Default `provider == "youtube"`.
 * `fn source(&self, name: &str) -> Option<String>`: a named remote source's URL template, with `{src}` and `{width}`.
@@ -500,6 +502,14 @@ Where an imported image, font or media file is looked up. `assets::AssetResolver
 ### ImageRequest
 
 * `pub struct ImageRequest { pub widths: Option<Vec<u32>>, pub quality: Option<BTreeMap<String, u8>> }`: a per-image override. `Debug`, `Clone`, `Default`, `PartialEq`, `Eq`, `#[non_exhaustive]`.
+
+### StyleModule
+
+* `pub struct StyleModule { pub classes: Vec<(String, String)>, pub composed: Vec<String> }`. `#[non_exhaustive]`, `Default`.
+* `classes`: each class by its own name with the class names an element takes for it, its scoped name first and then every name it composes.
+* `composed`: the modules a class composes from, by their paths under the app.
+* `StyleModule::new(classes: Vec<(String, String)>, composed: Vec<String>) -> StyleModule`
+* A default or namespace import of the module is bound to an object of `classes`. An import of one class by name is bound to that class's names.
 
 ### ImageFacts
 
@@ -513,7 +523,8 @@ Where an imported image, font or media file is looked up. `assets::AssetResolver
 
 ### Kind
 
-* `pub enum Kind { Image, Font, Media }`
+* `pub enum Kind { Image, Font, Media, Styles }`
+* `Styles`: a CSS module, a file whose name ends in `.module.css`.
 * `Image`: `png`, `jpg`, `jpeg`, `gif`, `webp`, `avif`, `svg`, `ico`, `bmp`.
 * `Font`: `woff2`, `woff`, `ttf`, `otf`.
 * `Media`: `mp4`, `m4v`, `webm`, `ogv`, `mov`, `mp3`, `m4a`, `aac`, `oga`, `ogg`, `opus`, `wav`, `vtt`.

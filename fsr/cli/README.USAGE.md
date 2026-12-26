@@ -1119,6 +1119,16 @@ fsr check app
 dev = true
 ```
 
+A stylesheet named `<name>.module.css` is a CSS module: its class names are scoped to the file and a component imports it for the names. The markup the server writes and the sheet the bundle compiles carry the same ones:
+
+```tsx
+import styles from "./card.module.css";
+
+export function Card({ title }: { title: string }) {
+  return <h2 className={styles.title}>{title}</h2>;
+}
+```
+
 A stylesheet outside `styles/` that no module imports is compiled when `[document] styles` links it under the bundle's route. The path after the route is the file under the app directory:
 
 ```toml

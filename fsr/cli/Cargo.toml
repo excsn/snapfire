@@ -103,6 +103,7 @@ snapfire_compiler_wire = { path = "../../compiler/wire", version = "0.6.0" }
 snapfire_lint = { path = "../../lint", version = "0.3.0" }
 snapfire_fsr_lint.workspace = true
 snapfire_tailwind = { path = "../../tailwind", version = "0.3.2" }
+lightningcss = { version = "1.0.0-alpha.72", default-features = false }
 snapfire_registry = { path = "../../registry", version = "0.1.0" }
 tar = "0.4.46"
 sha2 = "0.11"

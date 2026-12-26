@@ -47,7 +47,7 @@ pub const CONFIG: &str = "generated/svelte/tsconfig.json";
 
 /// [`CONFIG`]'s text.
 pub fn config() -> String {
-  "{\n  \"extends\": \"../../tsconfig.json\",\n  \"include\": [\"./**/*\"],\n  \"exclude\": []\n}\n".to_owned()
+  "{\n  \"extends\": \"../../tsconfig.json\",\n  \"include\": [\"./**/*\", \"../assets.d.ts\"],\n  \"exclude\": []\n}\n".to_owned()
 }
 
 /// Whether a component's script is TypeScript, `<script lang="ts">`. A component in JavaScript is left unchecked, as a JavaScript module is.

@@ -33,6 +33,7 @@ impl ComponentSet {
       let source = crate::lossy(import.source.value);
       for spec in import.specifiers.iter().flatten() {
         let (local, meant) = match spec {
+          js::ImportDeclarationSpecifier::ImportSpecifier(named) if !named.import_kind.is_type() && assets::kind(&source) == Some(assets::Kind::Styles) => (&named.local, Meaning::StyleClass { source: source.clone(), class: crate::schema::export_name(&named.imported) }),
           js::ImportDeclarationSpecifier::ImportSpecifier(named) if !named.import_kind.is_type() => (&named.local, self.imported_meaning(file, &source, &crate::schema::export_name(&named.imported))),
           js::ImportDeclarationSpecifier::ImportSpecifier(_) => continue,
           js::ImportDeclarationSpecifier::ImportDefaultSpecifier(d) if meaning::is_library(&source) => match meaning::library(&source, "default") {
@@ -41,6 +42,7 @@ impl ComponentSet {
           },
           js::ImportDeclarationSpecifier::ImportDefaultSpecifier(d) if assets::kind(&source).is_some() => (&d.local, Meaning::Asset { source: source.clone() }),
           js::ImportDeclarationSpecifier::ImportDefaultSpecifier(d) => (&d.local, self.imported_meaning(file, &source, "default")),
+          js::ImportDeclarationSpecifier::ImportNamespaceSpecifier(ns) if assets::kind(&source) == Some(assets::Kind::Styles) => (&ns.local, Meaning::Asset { source: source.clone() }),
           js::ImportDeclarationSpecifier::ImportNamespaceSpecifier(ns) => (&ns.local, self.namespace_meaning(file, &source)),
         };
         meanings.bindings.insert(local.name.to_string(), meant);

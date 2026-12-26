@@ -31,6 +31,10 @@ pub trait AssetResolver {
   fn computed_still(&self, provider: &str) -> bool {
     provider == "youtube"
   }
+  /// What an import of a CSS module answers, with the other modules its classes compose from. `None` when the file is not under the app or is no stylesheet.
+  fn styles(&self, _path: &str) -> Option<StyleModule> {
+    None
+  }
   /// The URL template of a named remote source, `{src}` and `{width}` in it.
   fn source(&self, name: &str) -> Option<String>;
   /// The policy's widths, for a remote image whose own width is unknown.
@@ -43,6 +47,22 @@ pub trait AssetResolver {
 pub struct ImageRequest {
   pub widths: Option<Vec<u32>>,
   pub quality: Option<BTreeMap<String, u8>>,
+}
+
+/// A CSS module as a component reads it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct StyleModule {
+  /// Each class by its own name with the class names an element takes for it: its scoped name, then every name it composes.
+  pub classes: Vec<(String, String)>,
+  /// The modules a class composes from, by their paths under the app.
+  pub composed: Vec<String>,
+}
+
+impl StyleModule {
+  pub fn new(classes: Vec<(String, String)>, composed: Vec<String>) -> Self {
+    Self { classes, composed }
+  }
 }
 
 /// One image as the markup names it.
@@ -112,6 +132,8 @@ pub enum Kind {
   Image,
   Font,
   Media,
+  /// A CSS module, `card.module.css`: its class names.
+  Styles,
 }
 
 /// What a relative specifier names by its extension, if an asset.
@@ -120,6 +142,9 @@ pub fn kind(specifier: &str) -> Option<Kind> {
   let ext = path.rsplit('.').next()?.to_ascii_lowercase();
   if path.rsplit('/').next().is_some_and(|name| !name.contains('.')) {
     return None;
+  }
+  if snapfire_compiler_wire::css_modules::is_module(path) {
+    return Some(Kind::Styles);
   }
   if IMAGES.contains(&ext.as_str()) {
     Some(Kind::Image)
@@ -149,6 +174,8 @@ mod tests {
     assert_eq!(kind("./Card"), None);
     assert_eq!(kind("./Card.tsx"), None);
     assert_eq!(kind("./data.json"), None);
+    assert_eq!(kind("./card.module.css"), Some(Kind::Styles));
+    assert_eq!(kind("./card.css"), None);
   }
 
   #[test]

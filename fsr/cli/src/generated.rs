@@ -315,16 +315,19 @@ pub(crate) fn ctx_module(routes: &[Route], session_import: Option<&str>, config:
 
 /// `generated/assets.d.ts`: what an import of an image, a font or a media file
 /// is, which the bundle turns into a URL and, for an image, its dimensions. A
-/// stylesheet has no exports, so only an import for its effect typechecks.
+/// stylesheet has no exports, so only an import for its effect typechecks. A
+/// CSS module answers its class names.
 pub(crate) fn asset_declarations() -> String {
   use snapfire_fsr_lower::assets::{FONTS, IMAGES, MEDIA};
-  let mut out = String::from("// Written by `fsr build`. An imported image is its URL and dimensions; an imported font or media file is its URL; a stylesheet is imported for its effect.\n");
+  let mut out = String::from("// Written by `fsr build`. An imported image is its URL and dimensions; an imported font or media file is its URL; a stylesheet is imported for its effect; a CSS module is its class names.\n");
   for ext in IMAGES {
     out.push_str(&format!("declare module \"*.{ext}\" {{ const asset: import(\"@snapfire/fsr/template\").ImageAsset; export default asset; }}\n"));
   }
   for ext in FONTS.iter().chain(&MEDIA) {
     out.push_str(&format!("declare module \"*.{ext}\" {{ const url: string; export default url; }}\n"));
   }
+  // Both patterns match `card.module.css` and the checker takes the first declared of two with the same prefix, so the module comes first.
+  out.push_str("declare module \"*.module.css\" { const classes: { readonly [name: string]: string }; export default classes; }\n");
   out.push_str("declare module \"*.css\" {}\n");
   out
 }
@@ -645,7 +648,9 @@ mod asset_declaration_tests {
     for ext in FONTS.iter().chain(&MEDIA) {
       assert!(declared.contains(&format!("declare module \"*.{ext}\" {{ const url: string; export default url; }}\n")), "{ext}");
     }
-    assert_eq!(declared.matches("declare module ").count(), IMAGES.len() + FONTS.len() + MEDIA.len() + 1, "each extension once and the stylesheet");
+    assert_eq!(declared.matches("declare module ").count(), IMAGES.len() + FONTS.len() + MEDIA.len() + 2, "each extension once, the stylesheet and the CSS module");
+    let (module, sheet) = (declared.find("declare module \"*.module.css\" { const classes: { readonly [name: string]: string }; export default classes; }\n"), declared.find("declare module \"*.css\" {}\n"));
+    assert!(module.is_some() && module < sheet, "the CSS module is declared before the stylesheet, whose pattern matches it too: {declared}");
     assert_eq!((IMAGES.len(), FONTS.len(), MEDIA.len()), (9, 4, 13));
   }
 }

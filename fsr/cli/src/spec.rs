@@ -93,7 +93,7 @@ pub fn prepare(app: &Path, browser_files: &[String], compositions: &[String], lo
     }
   }
   write_config(&app, &layout, &test_dir, &roots, generated)?;
-  compile(&app, &test_dir, &bundle, plugins)?;
+  compile(&app, &test_dir, &bundle, site.as_ref().map(|site| site.name.as_str()), plugins)?;
 
   let written = vendor::read_import_map(&app, &layout)?;
   let scopes = vendor::scopes_of(&written);
@@ -685,7 +685,7 @@ fn imports_of(map: &serde_json::Map<String, serde_json::Value>) -> serde_json::M
 }
 
 /// One driven build of the spec configuration, its plugin requests answered from the command's pool.
-fn compile(app: &Path, test_dir: &Path, bundle: &str, plugins: &mut crate::plugins::Plugins) -> Result<(), BuildError> {
+fn compile(app: &Path, test_dir: &Path, bundle: &str, site: Option<&str>, plugins: &mut crate::plugins::Plugins) -> Result<(), BuildError> {
   let snapfirec = dev::find_snapfirec(None);
   let config = format!("{TEST_DIR}/tsconfig.json");
   let import_map = format!("{TEST_DIR}/importmap.json");
@@ -693,6 +693,9 @@ fn compile(app: &Path, test_dir: &Path, bundle: &str, plugins: &mut crate::plugi
   command.current_dir(app).args(["--config", &config, "--source-map", "--public-path", bundle, "--import-map", &import_map, "--locale-from", snapfire_fsr_lower::meaning::PAGE_LOCALE_MODULE, "--intl-replay", snapfire_fsr_lower::meaning::INTL_REPLAY_MODULE]);
   if app.join(dev::BUNDLE_OVERLAY).is_dir() {
     command.args(["--overlay", dev::BUNDLE_OVERLAY]);
+  }
+  if let Some(site) = site {
+    command.args(["--css-module-scope", site]);
   }
   let layout = crate::layout::Layout::of(app)?;
   for (ext, path) in crate::plugin_compilers(app, &layout)? {

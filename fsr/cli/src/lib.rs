@@ -6,6 +6,7 @@
 pub mod add;
 pub mod bodies;
 mod catalogs;
+mod css_modules;
 pub mod sources;
 pub mod svelte_typed;
 pub mod assets;

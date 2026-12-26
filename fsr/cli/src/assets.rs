@@ -68,6 +68,7 @@ struct Seen {
 /// Answers the lowerer from the files, remembering every image asked for.
 pub struct Resolver {
   app: PathBuf,
+  module_scope: Option<String>,
   public_path: String,
   sections: Sections,
   policy: VariantPolicy,
@@ -88,7 +89,13 @@ pub const MAP_FILE: &str = "generated/assets.map.json";
 impl Resolver {
   pub fn new(app: &Path, public_path: &str, sections: Sections) -> Self {
     let policy = sections.policy();
-    Self { app: app.to_path_buf(), public_path: public_path.trim_end_matches('/').to_owned(), stills_failed: RefCell::new(Vec::new()), sections, policy, seen: RefCell::new(BTreeMap::new()), fonts: RefCell::new(BTreeMap::new()), media: RefCell::new(BTreeMap::new()), refused: RefCell::new(Vec::new()) }
+    Self { module_scope: None, app: app.to_path_buf(), public_path: public_path.trim_end_matches('/').to_owned(), stills_failed: RefCell::new(Vec::new()), sections, policy, seen: RefCell::new(BTreeMap::new()), fonts: RefCell::new(BTreeMap::new()), media: RefCell::new(BTreeMap::new()), refused: RefCell::new(Vec::new()) }
+  }
+
+  /// The build's name among those that share a document, a site's, which the names of its CSS module classes are worked out under.
+  pub fn module_scope(mut self, scope: Option<String>) -> Self {
+    self.module_scope = scope;
+    self
   }
 
   /// Defines every path the compiler reported as referenced and not in the
@@ -102,6 +109,7 @@ impl Resolver {
         Some(snapfire_fsr_lower::assets::Kind::Image) => self.image(path, &ImageRequest::default()).is_some(),
         Some(snapfire_fsr_lower::assets::Kind::Font) => self.font(path).is_some(),
         Some(snapfire_fsr_lower::assets::Kind::Media) => self.media(path).is_some(),
+        Some(snapfire_fsr_lower::assets::Kind::Styles) => self.styles(path).is_some(),
         None => false,
       };
       if !defined {
@@ -339,6 +347,10 @@ impl AssetResolver for Resolver {
     let url = self.url(self.sections.fonts.base.as_deref(), &out_path);
     self.fonts.borrow_mut().insert(path.to_owned(), FontFile { source: path.to_owned(), url: url.clone(), path: out_path });
     Some(url)
+  }
+
+  fn styles(&self, path: &str) -> Option<snapfire_fsr_lower::assets::StyleModule> {
+    crate::css_modules::read(&self.app, self.module_scope.as_deref(), path)
   }
 
   fn media(&self, path: &str) -> Option<String> {

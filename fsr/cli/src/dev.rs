@@ -201,6 +201,9 @@ impl App {
     if self.production {
       command.args(["--minify", "compact"]);
     }
+    if let Some(site) = &self.options.build.site {
+      command.args(["--css-module-scope", &site.name]);
+    }
     if self.dir.join(crate::tailwind::CLASSES_FILE).is_file() {
       command.args(["--tailwind-classes", crate::tailwind::CLASSES_FILE]);
     }

@@ -9,7 +9,7 @@ api-routes-rest	client: routes/page.island0.tsx:7:38 `useSwr`, a hook the build 
 auth	refused: routes/page.loader.ts:4:23: a call to `auth`, which the build cannot follow	pages 1	notes 2
 auth-with-stytch	no application
 auth0	refused: routes/advanced/ssr-profile/page.loader.ts:3:21: `load` is a call the build does not recognise	pages 5	notes 6
-basic-css	refused: src/styles.module.css: 1:1: Unexpected token	pages 1	notes 0
+basic-css	lowered	pages 1	notes 0
 blog	lowered	pages 0	notes 4
 blog-starter	refused: src/lib/api.ts:14:20: `join` from `path`, which is not FSR's	pages 2	notes 7
 blog-with-comment	refused: src/lib/getPost.ts:9:10: `fs` from `fs`, which is not FSR's	pages 3	notes 6
@@ -51,11 +51,11 @@ github-pages	lowered	pages 2	notes 1
 hello-world	lowered	pages 1	notes 0
 i18n-routing	refused: src/get-dictionary.ts:7:13: an expression outside the IR	pages 1	notes 4
 i18n-routing-pages	lowered	pages 4	notes 5
-image-component	refused: src/styles.module.css: 1:1: Unexpected token	pages 8	notes 11
+image-component	client: routes/background/page.island0.tsx:8:5 `public/mountains.jpg` is not an image under the app | routes/fill/page.island0.tsx:12:7 `public/mountains.jpg` is not an image under the app | routes/page.island0.tsx:10:5 `public/vercel.png` is not an image under the app | routes/placeholder/page.island0.tsx:7:5 `public/mountains.jpg` is not an image under the app | routes/responsive/page.island0.tsx:7:5 `public/mountains.jpg` is not an image under the app	pages 8	notes 11
 image-secure-compute	refused: routes/image-api/[...path]/route.ts:9:24: `url` is not a field of the context	pages 2	notes 1
 inngest	refused: src/inngest/inngest.config.ts:14:28: `new` of something other than a platform global or a class the build reads	pages 1	notes 1
 markdoc	lowered	pages 0	notes 1
-mdx	refused: routes/page.module.css: 1:1: Unexpected token	pages 3	notes 1
+mdx	lowered	pages 3	notes 1
 mdx-pages	lowered	pages 0	notes 0
 next-forms	refused: routes/page.loader.ts:9:21: a tagged template	pages 1	notes 7
 panda-css	refused: routes/page.tsx:7:16: a call to `css`, which the build cannot follow	pages 1	notes 1
@@ -69,7 +69,7 @@ with-ably	refused: routes/api/createTokenRequest/route.ts:7:12: `NextResponse` c
 with-absolute-imports	lowered	pages 1	notes 0
 with-algolia-react-instantsearch	client: src/components/Search.tsx:30:22 a call to `algoliasearch`, which the build cannot follow	pages 1	notes 0
 with-ant-design	client: routes/AntdRegistry.tsx:9:45 a call to `createCache`, which the build cannot follow | routes/page.island0.tsx:18:5 `SmileFilled` comes from `@ant-design/icons`, which the build cannot follow	pages 1	notes 1
-with-apivideo	client: routes/videos/[videoId]/page.island0.tsx:69:9 `ApiVideoPlayer` comes from `@api.video/react-player`, which the build cannot follow | src/components/Status/Status.module.css 1:1: Unexpected token	pages 4	notes 5
+with-apivideo	client: routes/videos/[videoId]/page.island0.tsx:69:9 `ApiVideoPlayer` comes from `@api.video/react-player`, which the build cannot follow	pages 4	notes 5
 with-apollo	refused: src/components/LatestMissionName.tsx:19:8: an `async` component; what it awaits belongs in the route's loader, `page.loader.ts`, which runs before the page renders	pages 1	notes 2
 with-apollo-and-redux	refused: src/lib/redux.js:5:5: `store`, a module-level `let` a function writes; a body reads module state through the store	pages 3	notes 7
 with-axiom	refused: routes/page.loader.ts:5:3: `log` comes from `next-axiom`, which the build cannot follow	pages 1	notes 3
@@ -84,11 +84,11 @@ with-cookies-next	refused: routes/ssr-cookies/page.loader.ts:4:3: a call to `set
 with-couchbase	refused: src/util/couchbase.js:27:5: `cached`, a module-level `let` a function writes; a body reads module state through the store	pages 1	notes 2
 with-custom-babel-config	refused: routes/page.js: 14:19: Unexpected token	pages 1	notes 1
 with-cxs	refused: routes/page.tsx:4:9: a call to `cxs`, which the build cannot follow	pages 1	notes 1
-with-cypress	refused: src/styles/Home.module.css: 1:1: Unexpected token	pages 2	notes 2
+with-cypress	lowered	pages 2	notes 2
 with-docker	lowered	pages 1	notes 3
-with-docker-compose/next-app	refused: src/styles/Home.module.css: 1:1: Unexpected token	pages 1	notes 1
+with-docker-compose/next-app	lowered	pages 1	notes 1
 with-docker-export-output	lowered	pages 1	notes 3
-with-docker-multi-env	refused: src/styles/Home.module.css: 1:1: Unexpected token	pages 1	notes 3
+with-docker-multi-env	lowered	pages 1	notes 3
 with-dynamic-import	client: routes/page.island0.tsx:13:27 a component made by `dynamic`, which the build does not lower | routes/page.island0.tsx:14:27 a component made by `dynamic`, which the build does not lower | routes/page.island0.tsx:4:27 a component made by `dynamic`, which the build does not lower | routes/page.island0.tsx:5:44 a component made by `dynamic`, which the build does not lower | routes/page.island0.tsx:9:36 a component made by `dynamic`, which the build does not lower	pages 1	notes 0
 with-edgedb	refused: routes/page.loader.ts:5:22: `e` comes from `../src/client`, which the build cannot follow	pages 4	notes 4
 with-elasticsearch	refused: src/lib/elasticsearch.ts:13:14: `new` of something other than a platform global or a class the build reads	pages 1	notes 3
@@ -105,14 +105,14 @@ with-firebase	refused: src/fetchData/getProfileData.js:4:14: `admin` comes from 
 with-firebase-cloud-messaging	lowered	pages 1	notes 0
 with-firebase-hosting	lowered	pages 2	notes 1
 with-flow	lowered	pages 3	notes 3
-with-formspree	refused: src/styles/Home.module.css: 1:1: Unexpected token	pages 1	notes 1
+with-formspree	client: src/components/contact-form.js:7:33 `useForm`, a hook the build cannot follow	pages 1	notes 1
 with-framer-motion	client: routes/layout.js:12:7 `AnimatePresence` comes from `framer-motion`, which the build cannot follow | src/components/Gallery.js:37:11 `motion` comes from `framer-motion`, which the build cannot follow | src/components/Gallery.js:74:7 `motion` comes from `framer-motion`, which the build cannot follow | src/components/SingleImage.js:29:7 `motion` comes from `framer-motion`, which the build cannot follow	pages 2	notes 2
 with-goober	refused: routes/layout.tsx:16:15: a call to `extractCss`, which the build cannot follow	pages 1	notes 1
 with-google-analytics	client: routes/layout.island0.tsx:6:5 `GoogleAnalytics` comes from `@next/third-parties/google`, which the build cannot follow | routes/layout.tsx:11:7 `GoogleAnalytics` comes from `@next/third-parties/google`, which the build cannot follow	pages 3	notes 1
 with-google-maps-embed	lowered	pages 1	notes 1
 with-google-tag-manager	client: routes/layout.island0.tsx:6:5 `GoogleTagManager` comes from `@next/third-parties/google`, which the build cannot follow | routes/layout.tsx:12:7 `GoogleTagManager` comes from `@next/third-parties/google`, which the build cannot follow	pages 1	notes 1
 with-grafbase	refused: src/lib/grafbase.ts:4:29: `new` of something other than a platform global or a class the build reads	pages 2	notes 5
-with-graphql-gateway	refused: src/styles/Home.module.css: 1:1: Unexpected token	pages 1	notes 2
+with-graphql-gateway	lowered	pages 1	notes 2
 with-graphql-hooks	client: src/client-components/client-context-provider.tsx:13:5 `<ClientContext.Provider>`: `ClientContext` is not a `createContext` value this file declares or imports | src/client-components/repo-list.tsx:12:36 `useQuery`, a hook the build cannot follow	pages 1	notes 1
 with-graphql-react	client: routes/layout.island0.tsx:5:31 `graphql` is not bound here; an import the build cannot follow or a name from outside the body | routes/layout.js:4:29 `graphql` is not bound here; an import the build cannot follow or a name from outside the body | routes/page.island0.tsx:4:50 `useGraphQL`, a hook the build cannot follow	pages 1	notes 2
 with-gsap	client: routes/page.island0.tsx:35:5 `CSSTransition` comes from `react-transition-group`, which the build cannot follow	pages 1	notes 1
@@ -124,9 +124,9 @@ with-ionic	lowered	pages 1	notes 0
 with-iron-session	no application
 with-iron-session-cache-components	refused: src/lib/session.ts:43:10: a call to `cookies`, which the build cannot follow	pages 3	notes 9
 with-jest	lowered	pages 2	notes 2
-with-jest-babel	refused: routes/index.module.css: 1:1: Unexpected token	pages 1	notes 2
+with-jest-babel	lowered	pages 1	notes 2
 with-joi	lowered	pages 0	notes 3
-with-jotai	refused: src/styles/Home.module.css: 1:1: Unexpected token	pages 1	notes 1
+with-jotai	client: routes/layout.island0.tsx:5:5 `Provider` comes from `jotai`, which the build cannot follow | routes/layout.tsx:11:9 `Provider` comes from `jotai`, which the build cannot follow | src/components/Canvas.tsx:39:29 `useAtom`, a hook the build cannot follow	pages 1	notes 1
 with-kea	client: routes/layout.island0.tsx:7:22 `store` is not bound here; an import the build cannot follow or a name from outside the body | routes/layout.js:7:22 `store` is not bound here; an import the build cannot follow or a name from outside the body	pages 1	notes 2
 with-knex	unmigrated: knexfile.js:1: `require`, which is CommonJS; fsr migrate reads ES modules, `import` and `export`	pages 0	notes 0
 with-linaria	lowered	pages 1	notes 0
@@ -149,13 +149,13 @@ with-next-page-transitions	client: routes/layout.island0.tsx:7:5 `PageTransition
 with-next-seo	client: routes/jsonld/page.island0.tsx:5:5 `ArticleJsonLd` comes from `next-seo`, which the build cannot follow | routes/layout.island0.tsx:6:5 `DefaultSeo` comes from `next-seo`, which the build cannot follow | routes/layout.js:14:7 `DefaultSeo` comes from `next-seo`, which the build cannot follow | routes/page.island0.tsx:6:5 `NextSeo` comes from `next-seo`, which the build cannot follow	pages 2	notes 1
 with-next-sitemap	lowered	pages 2	notes 0
 with-next-translate	lowered	pages 1	notes 1
-with-next-ui	refused: src/styles/Home.module.css: 1:1: Unexpected token	pages 1	notes 2
+with-next-ui	client: routes/layout.island0.tsx:6:5 `NextUIProvider` comes from `@nextui-org/react`, which the build cannot follow | routes/layout.tsx:7:5 `NextUIProvider` comes from `@nextui-org/react`, which the build cannot follow | routes/page.island0.tsx:8:5 `Avatar` comes from `@nextui-org/react`, which the build cannot follow | routes/page.tsx:7:24 a component made by `dynamic`, which the build does not lower | routes/page.tsx:8:21 a component made by `dynamic`, which the build does not lower	pages 1	notes 2
 with-nhost-auth-realtime-graphql	refused: src/utils/nhost.js:4:22: a call to `createClient`, which the build cannot follow	pages 3	notes 3
 with-opentelemetry	refused: src/shared/fetch-github-stars.ts:4:16: `trace` comes from `@opentelemetry/api`, which the build cannot follow	pages 1	notes 0
 with-orbit-components	client: routes/page.island0.tsx:5:5 `Alert` comes from `@kiwicom/orbit-components`, which the build cannot follow	pages 1	notes 2
 with-overmind	refused: routes/layout.js: no exported `default`	pages 2	notes 1
 with-oxlint	lowered	pages 1	notes 0
-with-particles	refused: src/styles/Home.module.css: 1:1: Unexpected token	pages 1	notes 1
+with-particles	client: src/components/particles.tsx:105:5 `Particles` comes from `react-tsparticles`, which the build cannot follow	pages 1	notes 1
 with-passport	client: src/lib/hooks.js:13:27 `useSWR`, a hook the build cannot follow	pages 4	notes 7
 with-passport-and-next-connect	client: routes/page.js:6:36 `useSWR`, a hook the build cannot follow | src/lib/hooks.jsx:6:39 `useSWR`, a hook the build cannot follow	pages 4	notes 7
 with-paste-typescript	client: routes/layout.island0.tsx:5:5 `<Theme.Provider>`: `Theme` is not a `createContext` value this file declares or imports | routes/layout.tsx:5:5 `<Theme.Provider>`: `Theme` is not a `createContext` value this file declares or imports | routes/page.island0.tsx:11:5 `Anchor` comes from `@twilio-paste/core/anchor`, which the build cannot follow	pages 1	notes 1
@@ -170,8 +170,8 @@ with-quill-js	client: routes/page.js:3:27 a component made by `dynamic`, which t
 with-rbx-bulma-pro	client: routes/about/page.island0.tsx:6:5 `Title` comes from `rbx`, which the build cannot follow | routes/contact/page.island0.tsx:15:5 `Title` comes from `rbx`, which the build cannot follow | routes/page.island0.tsx:7:5 `Title` comes from `rbx`, which the build cannot follow	pages 3	notes 1
 with-react-bootstrap	client: routes/page.island0.tsx:5:5 `Card` comes from `react-bootstrap`, which the build cannot follow	pages 1	notes 1
 with-react-ga4	client: routes/layout.js:7:18 `useRouter`, a hook the build cannot follow	pages 2	notes 3
-with-react-hook-form	client: src/styles/login.module.css 1:1: Unexpected token	pages 1	notes 2
-with-react-intl	refused: src/components/Nav.module.css: 1:1: Unexpected token	pages 2	notes 10
+with-react-hook-form	client: routes/page.island0.tsx:19:7 `useForm`, a hook the build cannot follow	pages 1	notes 2
+with-react-intl	client: routes/about/page.island0.tsx:7:5 `FormattedRelativeTime` comes from `react-intl`, which the build cannot follow	pages 2	notes 10
 with-react-md-typescript	client: routes/page.island0.tsx:6:5 `Text` comes from `react-md`, which the build cannot follow | routes/route-1/page.island0.tsx:6:5 `Text` comes from `react-md`, which the build cannot follow | src/components/Layout/Layout.tsx:26:9 JSX in a body	pages 2	notes 5
 with-react-multi-carousel	client: routes/page.island0.tsx:22:5 `Carousel` comes from `react-multi-carousel`, which the build cannot follow	pages 1	notes 5
 with-react-native-web	refused: routes/page.js:3:16: `StyleSheet` comes from `react-native`, which the build cannot follow	pages 2	notes 2
@@ -199,7 +199,7 @@ with-slate	refused: routes/api/editor-state/route.ts:2:29: `ctx` as a value; rea
 with-static-export	lowered	pages 2	notes 0
 with-stencil	unmigrated: not a Next.js application	pages 0	notes 1
 with-stitches	client: routes/page.tsx:11:14 a component made by `styled`, which the build does not lower | routes/page.tsx:17:19 a component made by `styled`, which the build does not lower | routes/page.tsx:4:13 a component made by `styled`, which the build does not lower | routes/page.tsx:6:14 a component made by `styled`, which the build does not lower	pages 1	notes 1
-with-storybook	refused: routes/page.module.css: 1:1: Unexpected token	pages 2	notes 1
+with-storybook	lowered	pages 2	notes 1
 with-strict-csp	refused: routes/page.loader.ts:5:29: a call to `headers`, which the build cannot follow	pages 1	notes 1
 with-stripe-typescript	refused: routes/actions.ts:14:26: a call to `headers`, which the build cannot follow	pages 7	notes 3
 with-styled-components	client: routes/_components/cards.tsx:13:14 a component made by a tagged template, which the build does not lower | routes/_components/cards.tsx:32:20 a component made by a tagged template, which the build does not lower | routes/_components/cards.tsx:4:23 a component made by a tagged template, which the build does not lower | routes/_components/globalstyles.tsx:3:21 a component made by a tagged template, which the build does not lower | routes/_components/sharedstyles.tsx:12:14 a component made by a tagged template, which the build does not lower | routes/_components/sharedstyles.tsx:21:15 a component made by a tagged template, which the build does not lower | routes/_components/sharedstyles.tsx:39:21 a component made by a tagged template, which the build does not lower | routes/_components/sharedstyles.tsx:3:19 a component made by a tagged template, which the build does not lower | routes/_components/sharedstyles.tsx:44:17 a component made by a tagged template, which the build does not lower | src/lib/client-layout.tsx:16:5 `ThemeProvider` comes from `styled-components`, which the build cannot follow | src/lib/styled-components-registry.tsx:12:59 `new` of something other than a platform global or a class the build reads	pages 2	notes 0
@@ -213,7 +213,7 @@ with-turso	refused: routes/todo-list.tsx:19:8: an `async` component; what it awa
 with-typescript	lowered	pages 4	notes 3
 with-typescript-graphql	refused: src/lib/apollo.ts:11:5: `apolloClient`, a module-level `let` a function writes; a body reads module state through the store	pages 2	notes 3
 with-typescript-types	lowered	pages 1	notes 0
-with-unsplash	refused: src/components/Layout/layout.module.css: 1:1: Unexpected token	pages 2	notes 16
+with-unsplash	client: src/components/Collections/index.tsx:11:27 `useSWR`, a hook the build cannot follow | src/components/Gallery/index.tsx:11:27 `useSWR`, a hook the build cannot follow | src/components/Stats/index.tsx:6:27 `useSWR`, a hook the build cannot follow | src/components/User/index.tsx:8:27 `useSWR`, a hook the build cannot follow	pages 2	notes 16
 with-urql	refused: src/graphql/client.js:3:23: a call to `createClient`, which the build cannot follow	pages 2	notes 0
 with-userbase	lowered	pages 1	notes 3
 with-vanilla-extract	refused: <app>/routes: `page.css.ts` names slot `css`, which no layout above it declares	pages 2	notes 0
