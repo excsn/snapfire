@@ -7,7 +7,7 @@ import { confirmOrder, failed, orderPlaced, removedFromCart } from "@src/ui/feed
 import { money } from "@src/ui/money";
 import { Thumb } from "@src/ui/Thumb";
 
-export default function Cart({ lines }: CartProps) {
+export default function Cart({ lines, delivery }: CartProps) {
   const [placing, setPlacing] = useState(false);
   const [placingItems, setPlacingItems] = useState(0);
   const [placingTotal, setPlacingTotal] = useState(0);
@@ -27,6 +27,14 @@ export default function Cart({ lines }: CartProps) {
     try {
       await actions.cart.removeFromCart({ product_id: productId });
       removedFromCart(name);
+    } catch (e) {
+      failed(e);
+    }
+  }
+
+  async function choose(wanted: string): Promise<void> {
+    try {
+      await actions.cart.chooseDelivery({ delivery: wanted });
     } catch (e) {
       failed(e);
     }
@@ -116,6 +124,14 @@ export default function Cart({ lines }: CartProps) {
             <p className="subtotal-line">
               Subtotal ({items} item{items === 1 ? "" : "s"}): <span className="price">{money(subtotal)}</span>
             </p>
+            <fieldset className="delivery">
+              <legend>Delivery</legend>
+              {["standard", "express"].map((choice) => (
+                <button key={choice} className={choice === delivery ? "btn btn-chosen" : "btn btn-secondary"} aria-pressed={choice === delivery} onClick={() => void choose(choice)}>
+                  {choice === "standard" ? "Standard" : "Express"}
+                </button>
+              ))}
+            </fieldset>
             <button className="btn btn-primary btn-block" onClick={() => void checkout()}>
               Proceed to checkout
             </button>

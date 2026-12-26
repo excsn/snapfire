@@ -1,4 +1,4 @@
-import { addToCart, checkout, removeFromCart } from "@routes/cart/actions";
+import { addToCart, checkout, chooseDelivery, removeFromCart } from "@routes/cart/actions";
 import { ctx, expect, test } from "@snapfire/fsr/testing";
 
 test("adding twice accumulates and reports the count", async () => {
@@ -37,4 +37,17 @@ test("checkout places the held lines and empties the cart", async () => {
   expect(order.id).toEqual(7n);
   expect(c.session.cart).toEqual({});
   expect(c.trace.calls).toEqual([{ service: "shopping", method: "placeOrder", args: { lines: [{ product_id: 1n, quantity: 2n }] } }]);
+});
+
+test("choosing a delivery keeps it in a cookie for thirty days", async () => {
+  const c = ctx<{ delivery: string }>({ input: { delivery: "express" } });
+  const result = await chooseDelivery(c);
+  expect(result.delivery).toEqual("express");
+  expect(c.trace.cookies).toEqual([{ name: "delivery", value: "express", path: "/", maxAge: 2592000, sameSite: "lax", httpOnly: true }]);
+});
+
+test("a delivery the shop does not offer is refused and sets no cookie", async () => {
+  const c = ctx<{ delivery: string }>({ input: { delivery: "teleport" } });
+  await expect(chooseDelivery(c)).rejects.toMatchObject({ kind: "invalid" });
+  expect(c.trace.cookies).toEqual([]);
 });

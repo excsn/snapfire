@@ -651,6 +651,31 @@ hr {
   background: #fff;
 }
 
+.delivery {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.delivery legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.delivery .btn {
+  flex: 1;
+}
+
+.btn-chosen {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
 .qty-label {
   display: flex;
   align-items: center;

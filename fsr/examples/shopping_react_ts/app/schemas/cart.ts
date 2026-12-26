@@ -6,3 +6,7 @@ export interface AddToCart {
 export interface RemoveFromCart {
   product_id: bigint;
 }
+
+export interface ChooseDelivery {
+  delivery: string;
+}

@@ -1,6 +1,8 @@
 import { action, fail } from "@snapfire/fsr/host";
 import type { ActionCtx } from "@snapfire/fsr/host";
-import type { AddToCart, RemoveFromCart } from "@schemas/cart";
+import type { AddToCart, ChooseDelivery, RemoveFromCart } from "@schemas/cart";
+
+const DELIVERIES = ["standard", "express"];
 
 export const addToCart = action(async ({ input, session }: ActionCtx<AddToCart>) => {
   const key = String(input.product_id);
@@ -24,4 +26,10 @@ export const checkout = action(async ({ session, services }: ActionCtx) => {
   const order = await services.shopping.placeOrder({ lines });
   session.cart = {};
   return order;
+});
+
+export const chooseDelivery = action(async ({ input, cookies }: ActionCtx<ChooseDelivery>) => {
+  if (!DELIVERIES.includes(input.delivery)) fail("invalid", "choose standard or express delivery");
+  cookies.set({ name: "delivery", value: input.delivery, maxAge: 60 * 60 * 24 * 30 });
+  return { delivery: input.delivery };
 });

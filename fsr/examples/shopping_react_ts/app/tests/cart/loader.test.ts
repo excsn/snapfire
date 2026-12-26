@@ -20,3 +20,10 @@ test("an empty cart lists nothing and still asks the catalog once", async () => 
   expect(lines).toEqual([]);
   expect(c.trace.calls).toHaveLength(1);
 });
+
+test("the delivery a visitor chose comes back from its cookie and the cart is not kept", async () => {
+  const c = ctx<void, "/cart">({ cookies: { delivery: "express" }, services: { shopping: { listProducts: () => [] } } });
+  const { delivery } = await load(c);
+  expect(delivery).toEqual("express");
+  expect(c.trace.headers).toEqual([["set", "cache-control", "private, no-store"]]);
+});
