@@ -99,6 +99,8 @@ struct Rewrite<'t, 'p, 'a, 'r> {
   client: BTreeSet<&'static str>,
   /// The fields and the differences already noted, each once for the file.
   noted: BTreeSet<String>,
+  /// The parameters of the route the file is a page or a layout of. None for any other file, which cannot tell a parameter from a key of the query.
+  route: Option<Vec<String>>,
 }
 
 impl Rewrite<'_, '_, '_, '_> {
@@ -188,6 +190,15 @@ impl Rewrite<'_, '_, '_, '_> {
     })
   }
 
+  /// The name a key of `query` is read from in a page or a layout: the route's parameters when the route has one of that name, else the query. None in any other file.
+  fn keyed(&mut self, site: &mut Site, key: &str) -> Option<String> {
+    let parameter = self.route.as_ref()?.iter().any(|held| held == key);
+    Some(match parameter {
+      true => self.hook(site, "useParams", "routeParams", None),
+      false => self.hook(site, "useQuery", "routeQuery", None),
+    })
+  }
+
   /// A destructuring of the router written as one binding for each field. Answers the lines that stand in its place and whether a field was left in it.
   fn taken(&mut self, site: &mut Site, taken: &Taken, object: &str, from: &str) -> (Vec<String>, bool) {
     let mut kept: Vec<String> = Vec::new();
@@ -197,6 +208,20 @@ impl Rewrite<'_, '_, '_, '_> {
         kept.push(self.source(property.span).to_owned());
         continue;
       };
+      if key == "query" && self.route.is_some() {
+        let found = self.found;
+        let within = |at: Span| site.function.is_none_or(|function| inside(function, at));
+        let reads: Vec<&Member> = found.members.iter().filter(|member| member.object.as_deref() == Some(local.as_str()) && within(member.whole)).collect();
+        let references = found.references.iter().filter(|(name, at)| name == local && within(*at)).count();
+        if !reads.is_empty() && reads.len() == references && self.bindings(site, local) == 1 {
+          for read in reads {
+            if let Some(from) = self.keyed(site, &read.field) {
+              self.edits.replace(self.parsed.range(read.whole), format!("{from}.{}", read.field));
+            }
+          }
+          continue;
+        }
+      }
       match self.value(site, object, key, Some(local), property.span) {
         Some(Value::Local(name)) if name == *local => {}
         Some(Value::Local(name)) => lines.push(format!("{} {local} = {name};", taken.kind)),
@@ -275,6 +300,13 @@ impl Rewrite<'_, '_, '_, '_> {
     let mut left = false;
     for (_, used) in uses {
       match used {
+        Use::Member(member) if member.field == "query" && self.route.is_some() && found.keyed.iter().any(|(inner, outer, _)| *inner == member.whole && !found.callees.contains(outer)) => {
+          let Some((_, outer, key)) = found.keyed.iter().find(|(inner, _, _)| *inner == member.whole) else { continue };
+          if let Some(from) = self.keyed(&mut site, key) {
+            self.edits.replace(self.parsed.range(*outer), format!("{from}.{key}"));
+            answered.push(member.object_span);
+          }
+        }
         Use::Member(member) => match self.value(&mut site, &held.name, &member.field, None, member.whole) {
           Some(Value::Local(written)) | Some(Value::Literal(written)) => {
             self.edits.replace(self.parsed.range(member.whole), written);
@@ -342,7 +374,7 @@ fn rewritten(path: &str, text: &str, parsed: &Parsed, default: Option<&str>, rep
   if hooks.is_empty() && singleton.is_none() {
     return None;
   }
-  let mut found = Found { hooks: &hooks, functions: Vec::new(), bound: Vec::new(), taken: Vec::new(), members: Vec::new(), methods: Vec::new(), called: Vec::new(), references: Vec::new(), bindings: Vec::new(), listed: Vec::new() };
+  let mut found = Found { hooks: &hooks, functions: Vec::new(), bound: Vec::new(), taken: Vec::new(), members: Vec::new(), methods: Vec::new(), called: Vec::new(), keyed: Vec::new(), callees: Vec::new(), references: Vec::new(), bindings: Vec::new(), listed: Vec::new() };
   found.visit_program(&parsed.program);
   let imported: Vec<String> = parsed
     .body()
@@ -353,7 +385,7 @@ fn rewritten(path: &str, text: &str, parsed: &Parsed, default: Option<&str>, rep
     })
     .flatten()
     .collect();
-  let mut rewrite = Rewrite { path, text, parsed, found: &found, default, report, edits: Edits::default(), adapter: BTreeMap::new(), imported, client: BTreeSet::new(), noted: BTreeSet::new() };
+  let mut rewrite = Rewrite { path, text, parsed, found: &found, default, report, edits: Edits::default(), adapter: BTreeMap::new(), imported, client: BTreeSet::new(), noted: BTreeSet::new(), route: route_params(path) };
 
   let mut hook_left = false;
   for held in &found.bound {
@@ -429,6 +461,13 @@ fn rewritten(path: &str, text: &str, parsed: &Parsed, default: Option<&str>, rep
   Some(crate::items::tidy(&edits.apply(text)))
 }
 
+/// The parameters of the route `path` is the page or the layout of: each `[name]`, `[...name]` and `[[...name]]` directory above it. None for a file that is neither.
+fn route_params(path: &str) -> Option<Vec<String>> {
+  crate::lift::route_kind(path)?;
+  let dirs = dirname(path.strip_prefix("app/routes/")?);
+  Some(dirs.split('/').filter_map(|part| Some(part.strip_prefix('[')?.strip_suffix(']')?.trim_start_matches('[').trim_end_matches(']').trim_start_matches("...").to_owned())).collect())
+}
+
 fn inside(outer: Span, inner: Span) -> bool {
   outer.start <= inner.start && inner.end <= outer.end
 }
@@ -487,6 +526,10 @@ struct Found<'h> {
   methods: Vec<Method>,
   /// The member each method call calls, which is no read of a field.
   called: Vec<Span>,
+  /// Each read of a key of a member, `router.query.id`: the member, the whole read and the key.
+  keyed: Vec<(Span, Span, String)>,
+  /// Every member a call calls, whatever it is a member of.
+  callees: Vec<Span>,
   references: Vec<(String, Span)>,
   bindings: Vec<(String, Span)>,
   /// Each identifier that is an element of an array, as a dependency list holds one.
@@ -549,6 +592,7 @@ impl<'a> Visit<'a> for Found<'_> {
 
   fn visit_call_expression(&mut self, call: &js::CallExpression<'a>) {
     if let Expression::StaticMemberExpression(member) = &call.callee {
+      self.callees.push(member.span);
       if let Expression::Identifier(object) = &member.object {
         self.called.push(member.span);
         self.methods.push(Method { object: object.name.to_string(), object_span: object.span, name: member.property.name.to_string(), call: call.span, args: call.arguments.iter().map(|argument| argument.span()).collect() });
@@ -558,6 +602,9 @@ impl<'a> Visit<'a> for Found<'_> {
   }
 
   fn visit_static_member_expression(&mut self, member: &js::StaticMemberExpression<'a>) {
+    if let Expression::StaticMemberExpression(inner) = &member.object {
+      self.keyed.push((inner.span, member.span, member.property.name.to_string()));
+    }
     if !self.called.contains(&member.span) {
       match &member.object {
         Expression::Identifier(object) => self.members.push(Member { whole: member.span, object: Some(object.name.to_string()), object_span: object.span, field: member.property.name.to_string() }),
@@ -628,6 +675,25 @@ mod tests {
     let about: Vec<&String> = notes.iter().filter(|note| note.contains("Switcher.tsx")).collect();
     assert_eq!(about.len(), 1, "{notes:#?}");
     assert!(about[0].starts_with("app/src/components/Switcher.tsx:10: `pathname` named the route's pattern, `/post/[id]`. `usePath()` answers the path asked for"), "{notes:#?}");
+  }
+
+  /// REQUESTS 11.153.
+  #[test]
+  fn a_page_reads_a_key_of_query_from_the_routes_parameters_or_from_the_query_alone() {
+    let post = "import { useRouter } from \"next/router\";\n\nexport default function Post() {\n  const { query } = useRouter();\n  return (\n    <p>\n      {query.id} {query.tab}\n    </p>\n  );\n}\n";
+    let user = "import { useRouter } from \"next/router\";\n\nexport default function User() {\n  const router = useRouter();\n  const all = router.query;\n  return (\n    <p>\n      {router.query.name} {router.query.tab} {Object.keys(all).length}\n    </p>\n  );\n}\n";
+    let (tree, notes) = migrated(&[("pages/post/[id].tsx", post), ("pages/user/[name].tsx", user)]);
+    assert_eq!(
+      tree.text("app/routes/post/[id]/page.tsx").unwrap(),
+      "import { useParams, useQuery } from \"@snapfire/fsr/client/react\";\n\nexport default function Post() {\n  const routeParams = useParams();\n  const routeQuery = useQuery();\n  return (\n    <p>\n      {routeParams.id} {routeQuery.tab}\n    </p>\n  );\n}\n",
+      "each key is read where the route says it is"
+    );
+    assert_eq!(
+      tree.text("app/routes/user/[name]/page.tsx").unwrap(),
+      "import { useParams, useQuery } from \"@snapfire/fsr/client/react\";\n\nexport default function User() {\n  const routeQuery = useQuery();\n  const routeParams = useParams();\n  const query = { ...routeQuery, ...routeParams };\n  const all = query;\n  return (\n    <p>\n      {routeParams.name} {routeQuery.tab} {Object.keys(all).length}\n    </p>\n  );\n}\n",
+      "a read of the whole object keeps both"
+    );
+    assert!(!notes.iter().any(|note| note.contains("post/") || note.contains("user/")), "{notes:#?}");
   }
 
   /// REQUESTS 11.147.

@@ -5,7 +5,7 @@ api-routes-apollo-server-and-client-auth	client: routes/page.island0.tsx:15:36 `
 api-routes-cors	lowered	pages 1	notes 1
 api-routes-graphql	client: routes/page.island0.tsx:19:38 `useSWR`, a hook the build cannot follow	pages 1	notes 2
 api-routes-middleware	client: routes/page.island0.tsx:5:38 `useSWR`, a hook the build cannot follow	pages 1	notes 2
-api-routes-rest	client: routes/page.island0.tsx:7:38 `useSwr`, a hook the build cannot follow | routes/user/[id]/page.island0.tsx:10:38 `useSwr`, a hook the build cannot follow	pages 2	notes 4
+api-routes-rest	client: routes/page.island0.tsx:7:38 `useSwr`, a hook the build cannot follow | routes/user/[id]/page.island0.tsx:8:38 `useSwr`, a hook the build cannot follow	pages 2	notes 4
 auth	refused: routes/page.loader.ts:4:23: a call to `auth`, which the build cannot follow	pages 1	notes 2
 auth-with-stytch	no application
 auth0	refused: routes/advanced/ssr-profile/page.loader.ts:3:21: `load` is a call the build does not recognise	pages 5	notes 6

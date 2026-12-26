@@ -427,7 +427,8 @@ export default function Languages() {
 | `locales` | `useLocales()` |
 | `defaultLocale` | the default `[locales]` declares, written out |
 | `pathname`, `route`, `asPath` | `usePath()` |
-| `query` | `{ ...useQuery(), ...useParams() }`, each hook bound to a name of its own first |
+| `query.id` in a page or a layout | `useParams().id` when the route has an `[id]`, else `useQuery().id`, each hook bound to a name first |
+| `query` anywhere else | `{ ...useQuery(), ...useParams() }`, each hook bound to a name of its own first |
 | `isFallback`, `isPreview` | `false` |
 | `isReady` | `true` |
 | `router.push(to)`, `router.push(route, as)` | `navigate(to)`, `navigate(as)` |
@@ -435,6 +436,8 @@ export default function Languages() {
 | `router.prefetch(to)` | `prefetch(to)` |
 | `router.back()` | `history.back()` |
 | `router.reload()` | `location.reload()` |
+
+Next's `query` holds the route's parameters and the query string together. A page or a layout knows its route, so each key it reads comes from the one that has it. A shared component does not, so it reads an object of both, as it does wherever `query` is read whole.
 
 The hooks are called where `useRouter()` was, so a field read inside a callback still reads a name bound at the top of the component. A field takes the name the component gave it when nothing else in the component has that name. The default import, `Router.push(to)`, is rewritten the same way.
 
