@@ -36,6 +36,7 @@ mod promises;
 mod i18next;
 mod react_intl;
 mod relocate;
+mod scan;
 mod results;
 mod scripts;
 mod stats;

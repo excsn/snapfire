@@ -30,6 +30,62 @@ pub(crate) fn yaml(entries: &[Entry]) -> String {
   out
 }
 
+/// Whether `stem` is a locale tag as a message file is named: `en`, `pt-BR`, `zh_Hans_CN`.
+pub(crate) fn is_tag(stem: &str) -> bool {
+  let mut parts = stem.split(['-', '_']);
+  let language = parts.next().unwrap_or_default();
+  (2..=3).contains(&language.len()) && language.chars().all(|c| c.is_ascii_lowercase()) && parts.all(|part| (2..=8).contains(&part.len()) && part.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
+/// Each locale file with the locale it is named for: `<tag>.json` under a directory of `dirs` at any depth.
+pub(crate) fn locale_files(tree: &crate::Tree, dirs: &[&str]) -> Vec<(String, String)> {
+  tree
+    .paths()
+    .filter_map(|path| {
+      let stem = path.rsplit('/').next()?.strip_suffix(".json")?;
+      let under = path.split('/').rev().skip(1).any(|dir| dirs.contains(&dir));
+      (is_tag(stem) && under).then(|| (path.to_owned(), stem.to_owned()))
+    })
+    .collect()
+}
+
+/// What a pass makes of one value of a JSON message file.
+pub(crate) enum Read {
+  /// A message as ICU MessageFormat, with what its reader should be told about it.
+  Message(String, Vec<&'static str>),
+  /// An object whose values are read in turn.
+  Nested,
+  /// Why the value is left out, as the rest of a sentence that starts with its key.
+  Left(&'static str),
+}
+
+/// A JSON object of messages as catalog entries. `read` is handed each value with its whole key. A message FSR's reader refuses is written as it stood and noted.
+pub(crate) fn from_json(prefix: &str, object: &serde_json::Map<String, serde_json::Value>, catalog: &str, read: &mut dyn FnMut(&str, &serde_json::Value) -> Read, report: &mut crate::Report) -> Vec<Entry> {
+  let mut out = Vec::new();
+  for (key, value) in object {
+    let full = if prefix.is_empty() { key.clone() } else { format!("{prefix}.{key}") };
+    let node = match (read(&full, value), value) {
+      (Read::Nested, serde_json::Value::Object(inner)) => Node::Table(from_json(&full, inner, catalog, read, report)),
+      (Read::Message(text, notes), _) => {
+        for why in notes {
+          report.note(catalog, 0, format!("`{full}`: {why}"));
+        }
+        if let Err(fault) = snapfire_fsr_core::message::Message::parse(&text) {
+          report.note(catalog, 0, format!("`{full}` is not a message FSR reads: {fault}. It was written as it stood, so `fsr build` stops on it until it is rewritten"));
+        }
+        Node::Message(text)
+      }
+      (Read::Left(why), _) => {
+        report.note(catalog, 0, format!("`{full}` {why}"));
+        continue;
+      }
+      (Read::Nested, _) => continue,
+    };
+    out.push(Entry { key: key.clone(), comments: Vec::new(), node });
+  }
+  out
+}
+
 /// The string `key` is set to in `text`, a configuration file read as text: `key: "value"`.
 pub(crate) fn setting<'t>(text: &'t str, key: &str) -> Option<&'t str> {
   let at = text.find(key)?;

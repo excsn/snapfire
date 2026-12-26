@@ -3,11 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
-use snapfire_fsr_core::message::Message;
-
-use crate::catalogs::{yaml, Entry, Node};
+use crate::catalogs::{from_json, locale_files, yaml, Entry, Read};
 use crate::edit::Edits;
 use crate::relocate::script_blocks;
+use crate::scan::{calls, unquoted};
 use crate::{Pass, Report, Tree};
 
 const CLIENT: &str = "@snapfire/fsr/client";
@@ -17,75 +16,6 @@ const CATALOGS: &str = "app/locales";
 const LOCALE_DIRS: [&str; 5] = ["locales", "lang", "i18n", "translations", "messages"];
 
 pub(crate) struct VueI18n;
-
-pub(crate) fn is_tag(stem: &str) -> bool {
-  let mut parts = stem.split(['-', '_']);
-  let language = parts.next().unwrap_or_default();
-  (2..=3).contains(&language.len()) && language.chars().all(|c| c.is_ascii_lowercase()) && parts.all(|part| (2..=8).contains(&part.len()) && part.chars().all(|c| c.is_ascii_alphanumeric()))
-}
-
-/// Each call of `name` in `text`: the range of the whole call and the text of each argument. A call whose parentheses do not close is left out.
-pub(crate) fn calls(text: &str, name: &str) -> Vec<(Range<usize>, Vec<String>)> {
-  let mut out = Vec::new();
-  let mut from = 0;
-  while let Some(found) = text[from..].find(name) {
-    let start = from + found;
-    let open = start + name.len();
-    from = open;
-    let before = text[..start].chars().next_back();
-    let named = before.is_none_or(|c| !(c.is_alphanumeric() || matches!(c, '_' | '$' | '.')));
-    if !named || !text[open..].starts_with('(') {
-      continue;
-    }
-    let Some((end, args)) = arguments(text, open) else { continue };
-    out.push((start..end, args));
-    from = end;
-  }
-  out
-}
-
-/// The arguments of the call whose `(` is at `open`: where the call ends and each argument's text.
-pub(crate) fn arguments(text: &str, open: usize) -> Option<(usize, Vec<String>)> {
-  let bytes = text.as_bytes();
-  let mut args = Vec::new();
-  let mut depth = 0usize;
-  let mut quote: Option<u8> = None;
-  let mut from = open + 1;
-  let mut at = open;
-  while at < bytes.len() {
-    let c = bytes[at];
-    match quote {
-      Some(q) => {
-        if c == b'\\' {
-          at += 1;
-        } else if c == q {
-          quote = None;
-        }
-      }
-      None => match c {
-        b'\'' | b'"' | b'`' => quote = Some(c),
-        b'(' | b'[' | b'{' => depth += 1,
-        b')' | b']' | b'}' => {
-          depth -= 1;
-          if depth == 0 {
-            let last = text[from..at].trim();
-            if !last.is_empty() {
-              args.push(last.to_owned());
-            }
-            return Some((at + 1, args));
-          }
-        }
-        b',' if depth == 1 => {
-          args.push(text[from..at].trim().to_owned());
-          from = at + 1;
-        }
-        _ => {}
-      },
-    }
-    at += 1;
-  }
-  None
-}
 
 /// A vue-i18n message as ICU MessageFormat. `one | many` is one plural on `count`, a list argument, `{0}`, takes a name and a literal, `{'@'}`, is its text. The second answer says what the text held that has no ICU form.
 fn message(text: &str) -> (String, bool, Vec<&'static str>) {
@@ -149,49 +79,6 @@ fn message(text: &str) -> (String, bool, Vec<&'static str>) {
   (format!("{{count, plural, {}}}", body.join(" ")), true, left)
 }
 
-fn entries(prefix: &str, object: &serde_json::Map<String, serde_json::Value>, catalog: &str, plurals: &mut BTreeSet<String>, report: &mut Report) -> Vec<Entry> {
-  let mut out = Vec::new();
-  for (key, value) in object {
-    let full = if prefix.is_empty() { key.clone() } else { format!("{prefix}.{key}") };
-    let node = match value {
-      serde_json::Value::Object(inner) => Node::Table(entries(&full, inner, catalog, plurals, report)),
-      serde_json::Value::String(text) => {
-        let (text, plural, left) = message(text);
-        if plural {
-          plurals.insert(full.clone());
-        }
-        for why in left {
-          report.note(catalog, 0, format!("`{full}`: {why}"));
-        }
-        if let Err(fault) = Message::parse(&text) {
-          report.note(catalog, 0, format!("`{full}` is not a message FSR reads: {fault}. It was written as it stood, so `fsr build` stops on it until it is rewritten"));
-        }
-        Node::Message(text)
-      }
-      serde_json::Value::Number(number) => Node::Message(number.to_string()),
-      serde_json::Value::Bool(flag) => Node::Message(flag.to_string()),
-      serde_json::Value::Array(_) | serde_json::Value::Null => {
-        report.note(catalog, 0, format!("`{full}` is a list or null, which a catalog does not hold, so it was left out; give each item a key of its own"));
-        continue;
-      }
-    };
-    out.push(Entry { key: key.clone(), comments: Vec::new(), node });
-  }
-  out
-}
-
-/// Each locale file with the locale it is named for: `<tag>.json` under a directory of [`LOCALE_DIRS`] at any depth.
-pub(crate) fn locale_files(tree: &Tree, dirs: &[&str]) -> Vec<(String, String)> {
-  tree
-    .paths()
-    .filter_map(|path| {
-      let stem = path.rsplit('/').next()?.strip_suffix(".json")?;
-      let under = path.split('/').rev().skip(1).any(|dir| dirs.contains(&dir));
-      (is_tag(stem) && under).then(|| (path.to_owned(), stem.to_owned()))
-    })
-    .collect()
-}
-
 /// Writes every locale file as a catalog and answers the keys whose messages are plurals.
 fn catalogs(tree: &mut Tree, report: &mut Report) -> BTreeSet<String> {
   let mut plurals = BTreeSet::new();
@@ -202,19 +89,26 @@ fn catalogs(tree: &mut Tree, report: &mut Report) -> BTreeSet<String> {
       continue;
     };
     let catalog = format!("{CATALOGS}/{tag}.yaml");
-    merged.entry(tag).or_default().extend(entries("", &root, &catalog, &mut plurals, report));
+    let mut read = |key: &str, value: &serde_json::Value| match value {
+      serde_json::Value::Object(_) => Read::Nested,
+      serde_json::Value::String(text) => {
+        let (text, plural, left) = message(text);
+        if plural {
+          plurals.insert(key.to_owned());
+        }
+        Read::Message(text, left)
+      }
+      serde_json::Value::Number(number) => Read::Message(number.to_string(), Vec::new()),
+      serde_json::Value::Bool(flag) => Read::Message(flag.to_string(), Vec::new()),
+      serde_json::Value::Array(_) | serde_json::Value::Null => Read::Left("is a list or null, which a catalog does not hold, so it was left out; give each item a key of its own"),
+    };
+    merged.entry(tag).or_default().extend(from_json("", &root, &catalog, &mut read, report));
     tree.remove(&path);
   }
   for (tag, entries) in merged {
     tree.insert(format!("{CATALOGS}/{tag}.yaml"), yaml(&entries).into_bytes());
   }
   plurals
-}
-
-/// A string argument's text without its quotes.
-fn unquoted(arg: &str) -> Option<&str> {
-  let quote = arg.chars().next().filter(|c| matches!(c, '"' | '\'' | '`'))?;
-  arg[1..].strip_suffix(quote).filter(|inner| !inner.contains(quote) && !inner.contains("${"))
 }
 
 /// The arguments of FSR's `t` for a call of vue-i18n's: a count becomes `{ count }`. `Err` says why the call was left.

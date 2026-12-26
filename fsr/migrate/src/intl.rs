@@ -9,7 +9,7 @@ use oxc_ast_visit::{walk, Visit};
 use oxc_span::{GetSpan, Span};
 use snapfire_fsr_core::message::Message;
 
-use crate::catalogs::{yaml, Entry, Node};
+use crate::catalogs::{is_tag, yaml, Entry, Node};
 use crate::edit::Edits;
 use crate::items::line_range;
 use crate::syntax::{import_specifiers, is_script, jsx_ident, lossy, parse, Parsed};
@@ -387,13 +387,6 @@ impl Pass for NextIntl {
       }
     }
   }
-}
-
-/// Whether `stem` is a locale tag as a message file is named: `en`, `pt-BR`, `zh_Hans_CN`.
-fn is_tag(stem: &str) -> bool {
-  let mut parts = stem.split(['-', '_']);
-  let language = parts.next().unwrap_or_default();
-  (2..=3).contains(&language.len()) && language.chars().all(|c| c.is_ascii_lowercase()) && parts.all(|part| (2..=8).contains(&part.len()) && part.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
 /// Each JSON message file of `tree` with the locale it is named for: `<tag>.json` under a directory of [`MESSAGE_DIRS`] at any depth.

@@ -8,7 +8,7 @@ use oxc_ast_visit::{walk, Visit};
 use oxc_span::{GetSpan, Span};
 use snapfire_fsr_core::message::Message;
 
-use crate::catalogs::{yaml, Entry, Node};
+use crate::catalogs::{is_tag, yaml, Entry, Node};
 use crate::edit::Edits;
 use crate::items::{import_text, line_range, local};
 use crate::syntax::{argument, export_ident, import_specifiers, is_script, key_value, lossy, parse, Parsed};
@@ -26,12 +26,6 @@ pub(crate) struct ReactIntl;
 
 /// A message as its source writes it: the text and what its description says, which together name it where it carries no id.
 type Written = (String, Option<String>);
-
-fn is_tag(stem: &str) -> bool {
-  let mut parts = stem.split(['-', '_']);
-  let language = parts.next().unwrap_or_default();
-  (2..=3).contains(&language.len()) && language.chars().all(|c| c.is_ascii_lowercase()) && parts.all(|part| (2..=8).contains(&part.len()) && part.chars().all(|c| c.is_ascii_alphanumeric()))
-}
 
 /// Writes every message file as one catalog per locale, `app/locales/<tag>.yaml`. The answer is the id of each message by its text and description. A file holds `id: "message"` or what the extractor writes, `id: { defaultMessage, description }`. The JSON files are taken out.
 fn catalogs(tree: &mut Tree, report: &mut Report) -> BTreeMap<Written, String> {

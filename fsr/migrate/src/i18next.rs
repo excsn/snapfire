@@ -9,7 +9,7 @@ use oxc_ast_visit::{walk, Visit};
 use oxc_span::{GetSpan, Span};
 use snapfire_fsr_core::message::Message;
 
-use crate::catalogs::{yaml, Entry, Node};
+use crate::catalogs::{is_tag, yaml, Entry, Node};
 use crate::edit::Edits;
 use crate::items::line_range;
 use crate::syntax::{import_specifiers, is_script, jsx_ident, key_name, lossy, parse, Parsed};
@@ -29,12 +29,6 @@ const CATEGORIES: [&str; 6] = ["zero", "one", "two", "few", "many", "other"];
 const OPTIONS: [&str; 8] = ["defaultValue", "ns", "context", "lng", "returnObjects", "postProcess", "interpolation", "replace"];
 
 pub(crate) struct I18next;
-
-fn is_tag(stem: &str) -> bool {
-  let mut parts = stem.split(['-', '_']);
-  let language = parts.next().unwrap_or_default();
-  (2..=3).contains(&language.len()) && language.chars().all(|c| c.is_ascii_lowercase()) && parts.all(|part| (2..=8).contains(&part.len()) && part.chars().all(|c| c.is_ascii_alphanumeric()))
-}
 
 /// Each resource file with its locale and its namespace, none for a file that is the locale's one namespace.
 fn resource_files(tree: &Tree) -> Vec<(String, String, Option<String>)> {

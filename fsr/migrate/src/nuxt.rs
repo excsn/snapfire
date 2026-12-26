@@ -160,7 +160,7 @@ impl Pass for Layout {
       } else if let Some(rest) = path.strip_prefix("public/") {
         moves.insert(path.to_owned(), format!("app/public/{rest}"));
       } else if path.starts_with("app/locales/") && path.ends_with(".yaml") {
-        // A catalog the vue-i18n pass wrote where FSR reads it.
+        // A catalog a translation pass wrote where FSR reads it.
         moves.insert(path.to_owned(), path.to_owned());
       } else if let Some(rest) = path.strip_prefix("server/api/").or_else(|| path.strip_prefix("server/routes/")) {
         let api = if path.starts_with("server/api/") { "api/" } else { "" };
