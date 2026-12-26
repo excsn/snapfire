@@ -327,7 +327,7 @@ import { Await } from "@snapfire/fsr/client/react";
 </Suspense>
 ```
 
-The function is given the value and returns its markup directly. `<Await>` takes `resolve` and nothing else: a field that fails shows the route's error boundary.
+The function is given the value and returns its markup directly. `<Await>` takes `resolve` and nothing else: a field that fails shows the route's error boundary. `<Await>` works under React 18 too, which has no `use`. The storefront example's `/dispatch/[id]` reads its warehouse line this way.
 
 A component that reads the field and also holds state is an island, so its code runs in the browser too. There it is handed the value the server waited for and `use(policy)` reads it as it does on the server. `settled(value)` from `@snapfire/fsr/client/react` is the same read for code that is not a component's own `use`: it answers a value as it is and suspends on a promise still pending.
 

@@ -57,7 +57,7 @@ Every product has a photo under `app/src/img/products/`, which `app/src/ui/photo
 
 ```
 app/                    the TypeScript application
-  routes/               a directory per route: page.tsx, page.loader.ts, actions.ts, loading.tsx; index, product, cart and order
+  routes/               a directory per route: page.tsx, page.loader.ts, actions.ts, loading.tsx; index, product, cart, order and dispatch
   tests/                body tests, page specs and the client library's specs, run by fsr test
   schemas/              the session shape and each action's input
   clients/              the service documents, imported into the contract
@@ -74,6 +74,8 @@ build.rs                compiles inventory.proto for the gRPC backend
 ```
 
 The pages are rendered on the server without a JavaScript engine: the build lowers each `page.tsx` and the components under `src/ui/` to a render tree in the plan file, the host renders it in Rust and React hydrates the islands inside the markup in the browser. The `rendered` rows at boot say which modules that covers; a module the build cannot lower is listed as `client` with the line that decided it and mounts in the browser only.
+
+`routes/dispatch/[id]` is the page with a part that arrives late. Its loader waits for the product and returns the warehouse's answer without waiting for it, so the page ships with "Asking the warehouse…" where the line goes and the line streams in when the gRPC service answers.
 
 Generated output is not committed. `fsr build` writes `app/generated/`: the plan file, one contract per document, the TypeScript a body is written against and both tsconfigs.
 

@@ -154,6 +154,18 @@ fn a_route_with_a_loading_module_ships_the_document_before_its_page() {
 }
 
 #[test]
+fn a_loader_field_the_loader_does_not_wait_for_arrives_after_the_page() {
+  let transport = Arc::new(MockTransport::new().returns("shopping.getProduct", product(1, "Filament", 2400, 12)).returns("inventory.getStock", stock(1)));
+  let app = app_over(transport);
+  let parts: Vec<String> = block_on(async { app.render("/dispatch/1", RenderMode::Html, SessionCell::default()).await.unwrap().collect().await });
+
+  assert_eq!(parts.len(), 2, "the document, then the warehouse's line: {parts:?}");
+  assert!(parts[0].contains("Where Filament ships from") && parts[0].contains("Asking the warehouse…"), "the page ships with the fallback where the line goes: {}", parts[0]);
+  assert!(!parts[0].contains("on hand in the"), "{}", parts[0]);
+  assert!(parts[1].starts_with("<template data-sf-fill=") && parts[1].contains("on hand in the"), "{}", parts[1]);
+}
+
+#[test]
 fn a_failing_call_degrades_to_the_error_component() {
   let transport = Arc::new(MockTransport::new().fails(
     "shopping.getProduct",
@@ -194,7 +206,7 @@ fn routes_come_from_the_plan_file_and_from_rust() {
     .unwrap()
     .add("/about", shopping_react_ts::routes::about_plan());
 
-  assert_eq!(routes.patterns(), vec!["/", "/cart", "/order/{id}", "/product/{id}", "/widths", "/about"]);
+  assert_eq!(routes.patterns(), vec!["/", "/cart", "/dispatch/{id}", "/order/{id}", "/product/{id}", "/widths", "/about"]);
   assert!(routes.build().is_ok());
 }
 
@@ -218,8 +230,8 @@ fn a_pattern_claimed_twice_is_refused_unless_it_is_an_override() {
 #[test]
 fn the_plan_file_names_what_a_host_must_bind() {
   let manifest = snapfire_fsr_plan::Manifest::from_text(&shopping_react_ts::routes::plan()).unwrap();
-  assert_eq!(manifest.sources(), vec!["layout", "$root", "layout.promo", "cart", "order.$id", "product.$id", "widths"], "the root layout's loader and its promo slot's are sources like any other");
-  assert_eq!(manifest.action_ids(), vec!["cart.addToCart", "cart.removeFromCart", "cart.checkout"], "actions are declared, so an unanswered one is a boot error");
+  assert_eq!(manifest.sources(), vec!["layout", "$root", "layout.promo", "cart", "dispatch.$id", "dispatch.$id$late0", "order.$id", "product.$id", "widths"], "the root layout's loader and its promo slot's are sources like any other");
+  assert_eq!(manifest.action_ids(), vec!["cart.addToCart", "cart.removeFromCart", "cart.checkout", "cart.chooseDelivery"], "actions are declared, so an unanswered one is a boot error");
   assert!(manifest.modules().contains(&"routes/page.tsx#default".to_owned()));
   assert!(manifest.modules().contains(&"routes/error.tsx#default".to_owned()), "error modules count");
   assert!(manifest.modules().contains(&"routes/not-found.tsx#default".to_owned()), "the not-found tree counts");

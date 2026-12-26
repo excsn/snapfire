@@ -125,6 +125,9 @@ export default function ProductPage({ product, stock: level, inCart }: ProductId
             {Number(level.reserved) > 0 ? `, ${Number(level.reserved)} reserved` : ""}.
           </p>
           <p className="buy-note">Ships from snapfire.shop. Sold by {product.brand}.</p>
+          <p className="buy-note">
+            <a href={`/dispatch/${String(product.id)}`}>Where it ships from</a>
+          </p>
         </aside>
       </div>
     </main>

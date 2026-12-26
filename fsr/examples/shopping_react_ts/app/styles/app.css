@@ -702,6 +702,17 @@ hr {
   font-size: 12px;
 }
 
+.dispatch-shelf {
+  margin: 16px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.dispatch-waiting {
+  color: var(--muted);
+}
+
 .cart-layout {
   display: grid;
   grid-template-columns: 1fr minmax(240px, 300px);
