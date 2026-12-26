@@ -662,7 +662,7 @@ What `build` found, in the order the report prints it.
 * `tailwind`: set when a stylesheet under `styles/` imports Tailwind. The number of classes the plan renders, then each module with a class value the build cannot list, with that value.
 * `mdx`: what converting an `.mdx` or `.md` file left out, as file, line, column and why.
 * `theme_warnings`: a named theme setting `--breakpoint-*` or `--container-*`, one line each.
-* `messages`: what the message catalogs lack against the default locale's, one line each: a key another locale does not have, a key only another locale has, an argument the default's message does not take and a plural with no case for a category its locale has.
+* `messages`: what the message catalogs lack against the default locale's, one line each: a key another locale does not have, a key only another locale has, an argument the default's message does not take, a plural with no case for a category its locale has and the keys no call names.
 * `locales`: each locale the code names as a literal that `[locales]` does not cover, with the listed locales and the default the server formats it in.
 * `unchecked`: each vendored React, Vue or Svelte newer than the latest release its renderer was checked against, as package, version and that release.
 * `shadowed`: each framework package a site vendors at another version than its shell's contract pins, as package, site version and shell version.
@@ -1348,7 +1348,7 @@ Files and configuration:
 * `Io(PathBuf, std::io::Error)`
 * `Configuration(String)`: the configuration does not load.
 * `UnlistedLocales { named: Vec<String>, listed: Vec<String> }`: the code names locales `[locales]` does not cover and `unlisted = "error"` refuses that.
-* `Catalogs(String)`: the message catalogs under `locales/` do not read, one line per fault: a message that does not parse with its file and key, a value that is not a string, two files for one locale, a catalog in TOML and no catalog for the default locale.
+* `Catalogs(String)`: the message catalogs under `locales/` do not read, one line per fault: a message that does not parse with its file and key, a value that is not a string, two files for one locale, a catalog in TOML, no catalog for the default locale, a key written out in a `t` or `rich` call that the default catalog lacks and `t` reading a message that holds a tag.
 * `Manifest(PathBuf, String)`: a vendor manifest, types manifest or import map that did not parse.
 * `Linked(String)`: the `#[service]` contract could not be had from the built binary, the kept one is stale or `emit` was called for a crate with a `#[service]`.
 * `Doctor(doctor::Report)`: what `fsr doctor` found before a bundle. Displays as the report.

@@ -153,6 +153,168 @@ impl Catalogs {
   }
 }
 
+/// A call of `t` or `rich` found in the application's scripts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Use {
+  /// The script, relative to the application.
+  pub file: String,
+  pub line: usize,
+  /// `t` or `rich`.
+  pub call: &'static str,
+  /// The key when it is a string written out. None for one worked out as the program runs.
+  pub key: Option<String>,
+}
+
+/// The directories of an application no script of its own is under.
+const NOT_SOURCES: [&str; 8] = ["generated", "types", "vendor", "dist", ".fsr", "node_modules", "public", DIR];
+
+/// Every call of `t` and `rich` in the scripts under `app`, read from each file's imports of the client and the host modules: the function by its own name or another, or as a member of `i18n`.
+pub(crate) fn uses(app: &Path) -> Vec<Use> {
+  let mut files = Vec::new();
+  scripts(app, &mut files);
+  files.sort();
+  let mut out = Vec::new();
+  for file in files {
+    let Ok(text) = std::fs::read_to_string(&file) else { continue };
+    if !text.contains("@snapfire/fsr") {
+      continue;
+    }
+    let Ok(source) = oxc_span::SourceType::from_path(&file) else { continue };
+    let allocator = oxc_allocator::Allocator::default();
+    let parsed = oxc_parser::Parser::new(&allocator, &text, source).parse();
+    let mut found = Calls { functions: Vec::new(), namespaces: Vec::new(), found: Vec::new() };
+    oxc_ast_visit::Visit::visit_program(&mut found, &parsed.program);
+    let rel = file.strip_prefix(app).unwrap_or(&file).to_string_lossy().replace('\\', "/");
+    out.extend(found.found.into_iter().map(|(call, at, key)| Use { file: rel.clone(), line: text[..at as usize].matches('\n').count() + 1, call, key }));
+  }
+  out
+}
+
+fn scripts(dir: &Path, out: &mut Vec<PathBuf>) {
+  for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+    let path = entry.path();
+    let name = entry.file_name().to_string_lossy().into_owned();
+    match path.is_dir() {
+      true if !NOT_SOURCES.contains(&name.as_str()) => scripts(&path, out),
+      false if matches!(path.extension().and_then(|ext| ext.to_str()), Some("ts" | "tsx" | "js" | "jsx" | "mts" | "mjs")) && !name.ends_with(".d.ts") => out.push(path),
+      _ => {}
+    }
+  }
+}
+
+struct Calls {
+  /// The local name of each imported `t` and `rich` with which it is.
+  functions: Vec<(String, &'static str)>,
+  /// The local name of each `i18n` namespace.
+  namespaces: Vec<String>,
+  found: Vec<(&'static str, u32, Option<String>)>,
+}
+
+fn message_call(name: &str) -> Option<&'static str> {
+  ["t", "rich"].into_iter().find(|call| *call == name)
+}
+
+impl<'a> oxc_ast_visit::Visit<'a> for Calls {
+  fn visit_import_declaration(&mut self, import: &oxc_ast::ast::ImportDeclaration<'a>) {
+    use oxc_ast::ast::{ImportDeclarationSpecifier, ModuleExportName};
+    use snapfire_fsr_lower::meaning::{CLIENT_ROOT, HOST_ROOT};
+    let Some(module) = import.source.value.as_str() else { return };
+    let root = module == CLIENT_ROOT || module == HOST_ROOT;
+    let i18n = module.strip_prefix(CLIENT_ROOT).or_else(|| module.strip_prefix(HOST_ROOT)) == Some("/i18n");
+    if !(root || i18n) {
+      return;
+    }
+    for specifier in import.specifiers.iter().flatten() {
+      match specifier {
+        ImportDeclarationSpecifier::ImportSpecifier(named) => {
+          let imported = match &named.imported {
+            ModuleExportName::IdentifierName(name) => name.name.to_string(),
+            ModuleExportName::IdentifierReference(name) => name.name.to_string(),
+            ModuleExportName::StringLiteral(name) => name.value.as_str().unwrap_or_default().to_owned(),
+          };
+          match message_call(&imported) {
+            Some(call) => self.functions.push((named.local.name.to_string(), call)),
+            None if root && imported == "i18n" => self.namespaces.push(named.local.name.to_string()),
+            None => {}
+          }
+        }
+        ImportDeclarationSpecifier::ImportNamespaceSpecifier(all) if i18n => self.namespaces.push(all.local.name.to_string()),
+        _ => {}
+      }
+    }
+  }
+
+  fn visit_call_expression(&mut self, call: &oxc_ast::ast::CallExpression<'a>) {
+    use oxc_ast::ast::{Argument, Expression};
+    let named = match &call.callee {
+      Expression::Identifier(callee) => self.functions.iter().find(|(local, _)| local == callee.name.as_str()).map(|(_, call)| *call),
+      Expression::StaticMemberExpression(member) => match &member.object {
+        Expression::Identifier(object) if self.namespaces.iter().any(|local| local == object.name.as_str()) => message_call(member.property.name.as_str()),
+        _ => None,
+      },
+      _ => None,
+    };
+    if let Some(named) = named {
+      let key = match call.arguments.first() {
+        Some(Argument::StringLiteral(text)) => text.value.as_str().map(str::to_owned),
+        Some(Argument::TemplateLiteral(template)) if template.expressions.is_empty() => template.quasis.first().and_then(|quasi| quasi.value.cooked.as_ref()).and_then(|text| text.as_str()).map(str::to_owned),
+        _ => None,
+      };
+      self.found.push((named, call.span.start, key));
+    }
+    oxc_ast_visit::walk::walk_call_expression(self, call);
+  }
+}
+
+/// How many single-character edits turn `a` into `b`.
+fn distance(a: &str, b: &str) -> usize {
+  let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+  let mut row: Vec<usize> = (0..=b.len()).collect();
+  for (i, ca) in a.iter().enumerate() {
+    let mut last = row[0];
+    row[0] = i + 1;
+    for (j, cb) in b.iter().enumerate() {
+      let next = (last + usize::from(ca != cb)).min(row[j] + 1).min(row[j + 1] + 1);
+      last = row[j + 1];
+      row[j + 1] = next;
+    }
+  }
+  row[b.len()]
+}
+
+impl Catalogs {
+  /// What `uses` get wrong against `default`'s catalog, one line each with the file and the line: a key written out that the catalog lacks, with the nearest key it has, and `t` reading a message that holds a tag.
+  pub(crate) fn misused(&self, default: &str, uses: &[Use]) -> Vec<String> {
+    let Some(messages) = self.tag_of(default).and_then(|tag| self.locales.get(tag)) else { return Vec::new() };
+    let mut out = Vec::new();
+    for used in uses {
+      let Some(key) = &used.key else { continue };
+      let at = format!("{}:{}: `{}(\"{key}\")`", used.file, used.line, used.call);
+      match messages.get(key) {
+        None => {
+          let nearest = messages.keys().map(|held| (distance(key, held), held)).min().filter(|(far, _)| *far <= key.chars().count() / 3 + 1);
+          out.push(match nearest {
+            Some((_, held)) => format!("{at} names a key no catalog has; the nearest is `{held}`"),
+            None => format!("{at} names a key no catalog has; the default locale's catalog is `{DIR}/{}.{EXTENSION}`", self.tag_of(default).unwrap_or(default)),
+          });
+        }
+        Some(message) if used.call == "t" && !message.tags().is_empty() => out.push(format!("{at} reads a message that holds the tag `<{}>`, which `t` has no element for; read it with `rich`, which takes what each tag becomes", message.tags()[0])),
+        Some(_) => {}
+      }
+    }
+    out
+  }
+
+  /// The keys of `default`'s catalog no use names. None when a use works its key out as the program runs, since that key may be any of them.
+  pub(crate) fn unused(&self, default: &str, uses: &[Use], kept: &[String]) -> Option<Vec<String>> {
+    if uses.iter().any(|used| used.key.is_none()) {
+      return None;
+    }
+    let messages = self.tag_of(default).and_then(|tag| self.locales.get(tag))?;
+    Some(messages.keys().filter(|key| !kept.contains(key) && !uses.iter().any(|used| used.key.as_ref() == Some(key))).cloned().collect())
+  }
+}
+
 /// Where the build declares the application's messages for the type checker, relative to the application.
 pub(crate) const TYPES_FILE: &str = "generated/messages.d.ts";
 
@@ -195,8 +357,23 @@ fn quoted_unless_identifier(name: &str) -> String {
   if identifier { name.to_owned() } else { quoted(name) }
 }
 
-/// What a build does with the catalogs under `app`: the text of the file the host loads and of [`TYPES_FILE`], none when the application has no catalog, with what the build reports. `default` is the locale every other falls back to.
-pub(crate) fn compiled(app: &Path, default: &str) -> Result<(Option<(String, String)>, Vec<String>), crate::BuildError> {
+/// Whether `app` holds a Vue or a Svelte component, whose calls [`uses`] does not read.
+fn has_components(app: &Path) -> bool {
+  fn any(dir: &Path) -> bool {
+    std::fs::read_dir(dir).into_iter().flatten().flatten().any(|entry| {
+      let path = entry.path();
+      let name = entry.file_name().to_string_lossy().into_owned();
+      match path.is_dir() {
+        true => !NOT_SOURCES.contains(&name.as_str()) && any(&path),
+        false => matches!(path.extension().and_then(|ext| ext.to_str()), Some("vue" | "svelte")),
+      }
+    })
+  }
+  any(app)
+}
+
+/// What a build does with the catalogs under `app`: the text of the file the host loads and of [`TYPES_FILE`], none when the application has no catalog, with what the build reports. `default` is the locale every other falls back to. `kept` are the keys the configuration reads, which no script names.
+pub(crate) fn compiled(app: &Path, default: &str, kept: &[String]) -> Result<(Option<(String, String)>, Vec<String>), crate::BuildError> {
   let refuse = |lines: Vec<String>| crate::BuildError::Catalogs(lines.join("\n"));
   let dir = app.join(DIR);
   let mut first_form: Vec<PathBuf> = std::fs::read_dir(&dir).map(|entries| entries.filter_map(|entry| entry.ok().map(|entry| entry.path())).filter(|path| path.extension().is_some_and(|ext| ext == "toml")).collect()).unwrap_or_default();
@@ -211,8 +388,20 @@ pub(crate) fn compiled(app: &Path, default: &str) -> Result<(Option<(String, Str
   if catalogs.tag_of(default).is_none() {
     return Err(refuse(vec![format!("{} has no catalog for `{default}`, the default locale, which every other locale falls back to; its file is `{default}.{EXTENSION}`", dir.display())]));
   }
+  let uses = uses(app);
+  let misused = catalogs.misused(default, &uses);
+  if !misused.is_empty() {
+    return Err(refuse(misused));
+  }
   let needs = |tag: &str, ordinal: bool| snapfire_fsr_ir::std::intl::plural_categories(tag, ordinal).unwrap_or_default().iter().filter_map(|name| Category::from_name(name)).collect::<Vec<_>>();
-  let lines = catalogs.findings(default, &needs).into_iter().map(|finding| format!("{DIR}/{}.{EXTENSION} {}", finding.locale, finding.message)).collect();
+  let mut lines: Vec<String> = catalogs.findings(default, &needs).into_iter().map(|finding| format!("{DIR}/{}.{EXTENSION} {}", finding.locale, finding.message)).collect();
+  // A component in a language this scan does not read may name any key, so nothing is called unused beside one.
+  let unread = has_components(app);
+  if let (false, Some(unused)) = (unread, catalogs.unused(default, &uses, kept)) {
+    if !unused.is_empty() {
+      lines.push(format!("{DIR}/{}.{EXTENSION} holds {}, which no code names", catalogs.tag_of(default).unwrap_or(default), listed(&unused.iter().map(String::as_str).collect::<Vec<_>>())));
+    }
+  }
   Ok((Some((catalogs.file(), catalogs.types(default))), lines))
 }
 

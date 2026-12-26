@@ -219,6 +219,13 @@ Each function is handed what its tag wraps and its place among its siblings, whi
 warning   locales/fr-FR.yaml has no `cart.owner`, `cart.total`, so it shows the default locale's
 ```
 
+The build reads every `t` and `rich` call in the application's scripts as well. A key written out that the default locale's catalog lacks stops the build at the call, with the nearest key the catalog has. So does `t` reading a message that holds a tag. A key the catalog holds and no call names is a warning, unless some call works its key out as the program runs:
+
+```
+routes/page.tsx:6: `t("cart.titel")` names a key no catalog has; the nearest is `cart.title`
+warning   locales/en-US.yaml holds `cart.since`, which no code names
+```
+
 The build also declares the default locale's messages to the type checker in `generated/messages.d.ts`, so `fsr check` holds every call against the catalog:
 
 ```

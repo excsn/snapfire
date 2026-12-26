@@ -131,7 +131,8 @@ const TYPED_EN: &str = "cart:\n  title: Your cart\n  count: \"{count, plural, on
 
 const TYPED_PAGE: &str = "import { rich, t } from \"@snapfire/fsr/client\";\nimport type { MessageKey } from \"@snapfire/fsr/client/i18n\";\n\nconst heading: MessageKey = \"cart.title\";\n\nexport default function Page() {\n  return (\n    <main>\n      <h1>{t(\"cart.title\")}</h1>\n      <p>{t(\"cart.count\", { count: 2 })}</p>\n      <p>{t(\"cart.since\", { when: Date.UTC(2026, 0, 1) })}</p>\n      <p>{rich(\"cart.terms\", { name: \"Ann\" }, { b: (children, key) => <b key={key}>{children}</b>, link: (children, key) => <a key={key} href=\"/terms\">{children}</a> })}</p>\n      <p>{heading}</p>\n    </main>\n  );\n}\n";
 
-const MISTYPED_PAGE: &str = "import { rich, t } from \"@snapfire/fsr/client\";\n\nexport default function Page() {\n  return (\n    <main>\n      <h1>{t(\"cart.nope\")}</h1>\n      <p>{t(\"cart.count\")}</p>\n      <p>{t(\"cart.count\", { count: \"two\" })}</p>\n      <p>{t(\"cart.terms\", { name: \"Ann\" })}</p>\n      <p>{rich(\"cart.terms\", { name: \"Ann\" }, { b: (children, key) => <b key={key}>{children}</b> })}</p>\n    </main>\n  );\n}\n";
+/// The key no catalog has and the message with tags are held in constants, which the build's own scan does not follow and the type check does.
+const MISTYPED_PAGE: &str = "import { rich, t } from \"@snapfire/fsr/client\";\n\nconst nope = \"cart.nope\";\nconst terms = \"cart.terms\";\n\nexport default function Page() {\n  return (\n    <main>\n      <h1>{t(nope)}</h1>\n      <p>{t(\"cart.count\")}</p>\n      <p>{t(\"cart.count\", { count: \"two\" })}</p>\n      <p>{t(terms, { name: \"Ann\" })}</p>\n      <p>{rich(\"cart.terms\", { name: \"Ann\" }, { b: (children, key) => <b key={key}>{children}</b> })}</p>\n    </main>\n  );\n}\n";
 
 /// Needs `snapfiretc` on PATH, as `fsr build` does.
 #[test]
@@ -152,8 +153,33 @@ fn the_type_check_holds_each_call_against_the_catalog() {
   let clean = errors("typed", TYPED_PAGE);
   assert!(clean.is_empty(), "{clean:#?}");
   let found = errors("mistyped", MISTYPED_PAGE);
-  for (line, what) in [(6, "a key no catalog has"), (7, "a missing argument"), (8, "an argument of the wrong kind"), (9, "a message with tags read by t"), (10, "a tag with no function")] {
+  for (line, what) in [(9, "a key no catalog has"), (10, "a missing argument"), (11, "an argument of the wrong kind"), (12, "a message with tags read by t"), (13, "a tag with no function")] {
     assert!(found.iter().any(|error| error.contains(&format!("routes/page.tsx({line},"))), "{what} on line {line}: {found:#?}");
   }
   assert_eq!(found.len(), 5, "{found:#?}");
+}
+
+const MISNAMED_PAGE: &str = "import { i18n, t } from \"@snapfire/fsr/client\";\n\nexport default function Page({ which }: { which: string }) {\n  return (\n    <main>\n      <h1>{t(\"cart.titel\")}</h1>\n      <p>{i18n.t(\"cart.count\", { count: 2 })}</p>\n      <p>{t(\"cart.terms\", { name: \"Ann\" })}</p>\n    </main>\n  );\n}\n";
+
+#[test]
+fn a_key_written_out_that_no_catalog_has_stops_the_build_at_its_line() {
+  let root = project("misnamed", &[("locales/en-US.yaml", TYPED_EN), ("routes/page.tsx", MISNAMED_PAGE)]);
+  let app = root.join("app");
+  let refused = build(&app, &Options::beside(&app)).err().expect("the build refuses the key").to_string();
+  assert!(refused.contains("routes/page.tsx:6: `t(\"cart.titel\")`") && refused.contains("no catalog has") && refused.contains("`cart.title`"), "the call, its line and the nearest key: {refused}");
+  assert!(refused.contains("routes/page.tsx:8: `t(\"cart.terms\")`") && refused.contains("`rich`"), "a message with tags read by t: {refused}");
+  assert!(!refused.contains("cart.count"), "a key the catalog has is not named: {refused}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn the_build_says_which_keys_no_code_names() {
+  let root = project("unused", &[("locales/en-US.yaml", TYPED_EN), ("routes/page.tsx", "import { t } from \"@snapfire/fsr/client\";\n\nexport default function Page() {\n  return <h1>{t(\"cart.title\")}</h1>;\n}\n")]);
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  assert!(built.report.messages.iter().any(|line| line.contains("no code names") && line.contains("`cart.count`") && line.contains("`cart.since`") && line.contains("`cart.terms`") && !line.contains("`cart.title`")), "{:?}", built.report.messages);
+  std::fs::write(app.join("routes/page.tsx"), "import { t } from \"@snapfire/fsr/client\";\nimport type { MessageKey } from \"@snapfire/fsr/client/i18n\";\n\nexport default function Page({ which }: { which: MessageKey }) {\n  return <h1>{t(which)}</h1>;\n}\n").unwrap();
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  assert!(!built.report.messages.iter().any(|line| line.contains("no code names")), "a key worked out as the program runs may be any of them: {:?}", built.report.messages);
+  std::fs::remove_dir_all(&root).unwrap();
 }
