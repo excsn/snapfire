@@ -52,7 +52,7 @@ hello-world	lowered	pages 1	notes 0
 i18n-routing	refused: src/get-dictionary.ts:7:13: an expression outside the IR	pages 1	notes 4
 i18n-routing-pages	client: routes/gsp/[slug]/page.island0.tsx:7:18 `useRouter`, a hook the build cannot follow | routes/gsp/page.island0.tsx:7:18 `useRouter`, a hook the build cannot follow | routes/gssp/page.island0.tsx:7:18 `useRouter`, a hook the build cannot follow | routes/page.island0.tsx:6:18 `useRouter`, a hook the build cannot follow | src/components/locale-switcher.tsx:5:18 `useRouter`, a hook the build cannot follow	pages 4	notes 3
 image-component	refused: src/styles.module.css: 1:1: Unexpected token	pages 8	notes 11
-image-secure-compute	refused: routes/image-api/[...path]/route.ts:5:8: `ctx` as a value; read one of its fields	pages 2	notes 1
+image-secure-compute	refused: routes/image-api/[...path]/route.ts:9:24: `url` is not a field of the context	pages 2	notes 1
 inngest	refused: src/inngest/inngest.config.ts:14:28: `new` of something other than a platform global or a class the build reads	pages 1	notes 1
 markdoc	lowered	pages 0	notes 1
 mdx	refused: routes/page.module.css: 1:1: Unexpected token	pages 3	notes 1
@@ -130,7 +130,7 @@ with-jotai	refused: src/styles/Home.module.css: 1:1: Unexpected token	pages 1	no
 with-kea	client: routes/layout.island0.tsx:7:22 `store` is not bound here; an import the build cannot follow or a name from outside the body | routes/layout.js:7:22 `store` is not bound here; an import the build cannot follow or a name from outside the body	pages 1	notes 2
 with-knex	unmigrated: knexfile.js:1: `require`, which is CommonJS; fsr migrate reads ES modules, `import` and `export`	pages 0	notes 0
 with-linaria	lowered	pages 1	notes 0
-with-lingui	client: routes/layout.js:13:22 `useRouter`, a hook the build cannot follow | routes/page.island0.tsx:6:5 `Trans` comes from `@lingui/macro`, which the build cannot follow | routes/two/page.island0.tsx:6:5 `Trans` comes from `@lingui/macro`, which the build cannot follow	pages 2	notes 2
+with-lingui	client: routes/layout.js:12:22 `useRouter`, a hook the build cannot follow	pages 2	notes 3
 with-magic	client: src/lib/hooks.js:13:27 `useSWR`, a hook the build cannot follow	pages 3	notes 7
 with-mantine	client: routes/layout.island0.tsx:6:5 `MantineProvider` comes from `@mantine/core`, which the build cannot follow | routes/layout.tsx:6:5 `MantineProvider` comes from `@mantine/core`, which the build cannot follow | routes/page.island0.tsx:9:5 `Text` comes from `@mantine/core`, which the build cannot follow	pages 1	notes 2
 with-mdbreact	client: routes/page.island0.tsx:15:5 `MDBCardTitle` comes from `mdbreact`, which the build cannot follow	pages 1	notes 1
