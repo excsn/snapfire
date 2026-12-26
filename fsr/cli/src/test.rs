@@ -251,7 +251,15 @@ impl Targets {
     }
     let missing = || format!("{file} exports no `{export}` the build lowered");
     let lowered = match kind {
-      BodyKind::Loader => self.source(file)?.body.clone(),
+      BodyKind::Loader => {
+        let source = self.source(file)?;
+        let late = crate::compile::late_sources(&source.id);
+        let parts: Vec<Body> = self.manifest.sources.iter().filter(|part| part.id.starts_with(&late)).filter_map(|part| part.body.clone()).collect();
+        match (source.body.clone(), parts.is_empty()) {
+          (Some(body), false) => Some(vec![Stmt::Return(Expr::Object(std::iter::once(body).chain(parts).map(|part| snapfire_fsr_ir::ast::Entry::Spread(Expr::Block(part))).collect()))]),
+          (body, _) => body,
+        }
+      }
       BodyKind::Meta => self.source(file)?.meta.clone(),
       BodyKind::Store => self.source(file)?.store.clone(),
       BodyKind::Defaults => self.source(file)?.defaults.clone(),

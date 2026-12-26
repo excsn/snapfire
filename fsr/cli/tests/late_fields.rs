@@ -245,3 +245,27 @@ fn a_field_read_through_await_arrives_after_the_rest_of_the_page() {
   });
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+const SETTLED_LOADER: &str = "async function readPolicy() {\n  return { text: \"thirty days\" };\n}\n\nexport async function load() {\n  const policy = readPolicy();\n  return { name: \"shop\", policy };\n}\n";
+
+const SETTLED_TEST: &str = "import { load } from \"@routes/page.loader\";\nimport { ctx, expect, test } from \"@snapfire/fsr/testing\";\n\ntest(\"a late field is its value in a body test\", async () => {\n  const c = ctx({});\n  const data = await load(c);\n  expect(data.name).toEqual(\"shop\");\n  expect(data.policy).toEqual({ text: \"thirty days\" });\n});\n";
+
+/// REQUESTS 11.140.
+#[test]
+fn a_body_test_reads_a_late_field_with_the_rest_of_what_the_loader_returns() {
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-late-tested-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&root);
+  create(&root, NewOptions::default().fetch(false)).unwrap();
+  for (path, text) in [("app/routes/page.tsx", PAGE), ("app/routes/page.loader.ts", SETTLED_LOADER), ("app/tests/late.test.ts", SETTLED_TEST)] {
+    let file = root.join(path);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+  }
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  assert_eq!(built.report.late.len(), 1, "the policy line is a late part: {:?}", built.report.waits);
+  write(&app, &built).unwrap();
+  let summary = snapfire_fsr_cli::test::run(&app, &Options::beside(&app), &snapfire_fsr_cli::typecheck::Typecheck::default(), None).unwrap();
+  assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
+  std::fs::remove_dir_all(&root).unwrap();
+}

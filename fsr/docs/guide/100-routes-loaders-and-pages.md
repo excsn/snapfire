@@ -343,6 +343,8 @@ A part that also reads a field the page waited for loads that field again in its
 
 A late field that fails shows the route's error boundary where the part would stand. The rest of the page has been sent by then and its status stays `200`.
 
+A body test reads a late field with the rest: `const data = await load(c)` holds `data.policy` as the value it resolved to.
+
 ## Layouts
 
 `layout.tsx` in a routes directory renders around every page under it, the page appearing where the layout puts `children`. Its props come from `layout.loader.ts` beside it, independent of the page's loader: the storefront's header takes the cart count from the root layout's loader. Layouts nest by directory.

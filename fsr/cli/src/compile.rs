@@ -1432,6 +1432,11 @@ fn refuse_reserved_client(file: &str, name: &str) -> Result<(), BuildError> {
 /// What joins a route's id and the slot of a part that arrives late into the id of the source that part waits for.
 const LATE_SOURCE: &str = "$";
 
+/// How the id of every source a late part of the route `id` waits for starts.
+pub(crate) fn late_sources(id: &str) -> String {
+  format!("{id}{LATE_SOURCE}{}", snapfire_fsr_lower::late::SLOT)
+}
+
 /// How a JSON Schema file under `schemas/` ends. Its types join the ones the TypeScript files there declare.
 const JSON_SCHEMA_ENDING: &str = ".schema.json";
 

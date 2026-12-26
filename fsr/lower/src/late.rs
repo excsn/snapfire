@@ -12,6 +12,9 @@ use crate::meaning::bare;
 use crate::syntax::Walk;
 use crate::Parsed;
 
+/// What the slot of a part that arrives late is named, before its number.
+pub const SLOT: &str = "late";
+
 /// A page and its loader with every part that waits for a late field moved out.
 #[non_exhaustive]
 pub struct LateSplit {
@@ -551,7 +554,7 @@ pub(crate) fn split(page: &Parsed, page_file: &str, loader: &Parsed, loader_file
       continue;
     };
     let at = regions.len();
-    let slot = format!("late{at}");
+    let slot = format!("{SLOT}{at}");
     let destructured: Vec<String> = passed.iter().map(|(local, field)| if local == field { (*local).clone() } else { format!("{field}: {local}") }).collect();
     let mut module = module_head(page, page_file, &inside);
     module.push_str(&format!("\nexport default function {own}Late{at}({{ {} }}: any) {{\n  return (\n    <>{}</>\n  );\n}}\n", destructured.join(", "), &source[boundary.children.clone()]));
