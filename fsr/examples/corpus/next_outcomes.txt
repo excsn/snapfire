@@ -1,11 +1,11 @@
 active-class-name	lowered	pages 4	notes 0
 api-routes-apollo-server	refused: src/shared/query-graphql/index.ts:6:26: a call to `graphql`, which the build cannot follow	pages 2	notes 1
 api-routes-apollo-server-and-client	refused: src/apollo/client.tsx:7:5: `apolloClient`, a module-level `let` a function writes; a body reads module state through the store	pages 2	notes 3
-api-routes-apollo-server-and-client-auth	client: routes/page.island0.tsx:15:18 `useRouter`, a hook the build cannot follow | routes/signin/page.island0.tsx:20:18 `useApolloClient`, a hook the build cannot follow | routes/signout/page.island0.tsx:11:18 `useApolloClient`, a hook the build cannot follow | routes/signup/page.island0.tsx:19:20 `useMutation`, a hook the build cannot follow | src/apollo/client.tsx:21:14 `new` of something other than a platform global or a class the build reads	pages 5	notes 5
+api-routes-apollo-server-and-client-auth	client: routes/page.island0.tsx:15:36 `useQuery`, a hook the build cannot follow | routes/signin/page.island0.tsx:20:18 `useApolloClient`, a hook the build cannot follow | routes/signout/page.island0.tsx:11:18 `useApolloClient`, a hook the build cannot follow | routes/signup/page.island0.tsx:19:20 `useMutation`, a hook the build cannot follow | src/apollo/client.tsx:21:14 `new` of something other than a platform global or a class the build reads	pages 5	notes 5
 api-routes-cors	lowered	pages 1	notes 1
 api-routes-graphql	client: routes/page.island0.tsx:19:38 `useSWR`, a hook the build cannot follow	pages 1	notes 2
 api-routes-middleware	client: routes/page.island0.tsx:5:38 `useSWR`, a hook the build cannot follow	pages 1	notes 2
-api-routes-rest	client: routes/page.island0.tsx:7:38 `useSwr`, a hook the build cannot follow | routes/user/[id]/page.island0.tsx:7:21 `useRouter`, a hook the build cannot follow	pages 2	notes 4
+api-routes-rest	client: routes/page.island0.tsx:7:38 `useSwr`, a hook the build cannot follow | routes/user/[id]/page.island0.tsx:10:38 `useSwr`, a hook the build cannot follow	pages 2	notes 4
 auth	refused: routes/page.loader.ts:4:23: a call to `auth`, which the build cannot follow	pages 1	notes 2
 auth-with-stytch	no application
 auth0	refused: routes/advanced/ssr-profile/page.loader.ts:3:21: `load` is a call the build does not recognise	pages 5	notes 6
@@ -18,21 +18,21 @@ cache-handler-redis-turbo	refused: routes/use-cache/page.loader.ts:10:3: a call 
 cloudflare-turnstile	client: routes/explicit/page.island0.tsx:6:5 `Script` comes from `next/script`, which the build cannot follow	pages 2	notes 5
 cms-agilitycms	refused: src/lib/api.ts:16:23: `agility` comes from `@agility/content-fetch`, which the build cannot follow	pages 2	notes 21
 cms-builder-io	refused: src/lib/api.js:23:21: `builder` comes from `@builder.io/react`, which the build cannot follow	pages 2	notes 23
-cms-buttercms	refused: src/lib/api.js:6:24: `process`, which is not FSR's	pages 7	notes 28
+cms-buttercms	refused: src/lib/api.js:6:24: `process`, which is not FSR's	pages 7	notes 29
 cms-contentful	refused: routes/page.loader.ts:5:31: a call to `draftMode`, which the build cannot follow	pages 2	notes 11
 cms-cosmic	refused: routes/page.loader.ts:9:11: `preview` is not a field of the context	pages 2	notes 24
 cms-datocms	refused: src/lib/markdownToHtml.js:5:24: a call to `remark`, which the build cannot follow	pages 2	notes 19
-cms-dotcms	client: routes/posts/[slug]/page.island0.tsx:14:18 `useRouter`, a hook the build cannot follow | src/components/date.tsx:6:8 a call to `format`, which the build cannot follow | src/components/dotcms-image.tsx:29:10 a `<Picture>` needs a `src`	pages 2	notes 21
+cms-dotcms	client: routes/posts/[slug]/page.island0.tsx:14:12 `ErrorPage` comes from `next/error`, which the build cannot follow | src/components/date.tsx:6:8 a call to `format`, which the build cannot follow | src/components/dotcms-image.tsx:29:10 a `<Picture>` needs a `src`	pages 2	notes 21
 cms-drupal	refused: routes/page.loader.ts:5:23: a call to `getResourceCollectionFromContext`, which the build cannot follow	pages 2	notes 19
 cms-enterspeed	refused: src/lib/api.ts:15:10: `.json()` of a `Response`, which the build does not lower	pages 2	notes 17
 cms-ghost	refused: src/lib/api.js:8:17: `new` of something other than a platform global or a class the build reads	pages 2	notes 20
-cms-graphcms	client: routes/posts/[slug]/page.island0.tsx:14:18 `useRouter`, a hook the build cannot follow | src/components/date.js:4:16 a call to `parseISO`, which the build cannot follow	pages 2	notes 19
+cms-graphcms	client: routes/posts/[slug]/page.island0.tsx:14:12 `ErrorPage` comes from `next/error`, which the build cannot follow | src/components/date.js:4:16 a call to `parseISO`, which the build cannot follow	pages 2	notes 19
 cms-keystonejs-embedded	no application
 cms-kontent-ai	refused: src/lib/api.ts:10:20: `new` of something other than a platform global or a class the build reads	pages 2	notes 21
 cms-makeswift	refused: routes/[[...path]]/page.loader.ts:27:25: `new` of something other than a platform global or a class the build reads	pages 1	notes 4
 cms-payload	unmigrated: cssVariables.js:1: `module.exports =`, which is CommonJS; fsr migrate reads ES modules, `import` and `export`	pages 0	notes 0
 cms-plasmic	refused: src/plasmic-init.ts:22:32: a call to `initPlasmicLoader`, which the build cannot follow	pages 1	notes 6
-cms-prepr	client: routes/posts/[slug]/page.island0.tsx:14:18 `useRouter`, a hook the build cannot follow | src/components/date.js:3:16 a call to `parseISO`, which the build cannot follow	pages 2	notes 20
+cms-prepr	client: routes/posts/[slug]/page.island0.tsx:14:12 `ErrorPage` comes from `next/error`, which the build cannot follow | src/components/date.js:3:16 a call to `parseISO`, which the build cannot follow	pages 2	notes 20
 cms-prismic	refused: src/lib/prismic.ts:32:18: `prismic` is not bound here; an import the build cannot follow or a name from outside the body	pages 3	notes 21
 cms-sanity	refused: src/sanity/lib/fetch.ts:30:28: a call to `draftMode`, which the build cannot follow	pages 3	notes 13
 cms-sitecore-xmcloud	refused: routes/[[...path]]/page.loader.ts:42:55: `ctx` as a value; read one of its fields	pages 1	notes 25
@@ -41,16 +41,16 @@ cms-storyblok	refused: routes/posts/[slug]/page.loader.ts:15:17: `new` of someth
 cms-strapi	no application
 cms-takeshape	refused: src/lib/markdownToHtml.js:5:24: a call to `remark`, which the build cannot follow	pages 2	notes 19
 cms-tina	refused: src/lib/api.js:8:10: `fs` from `fs`, which is not FSR's	pages 3	notes 17
-cms-umbraco	client: routes/posts/[slug]/page.island0.tsx:16:18 `useRouter`, a hook the build cannot follow | src/components/date.tsx:8:16 a call to `parseISO`, which the build cannot follow	pages 2	notes 17
-cms-umbraco-heartcore	client: routes/[...slug]/page.island0.tsx:14:18 `useRouter`, a hook the build cannot follow | src/components/date.js:4:16 a call to `parseISO`, which the build cannot follow	pages 2	notes 19
-cms-webiny	client: routes/posts/[slug]/page.island0.tsx:14:18 `useRouter`, a hook the build cannot follow | src/components/date-formatter.tsx:7:16 a call to `parseISO`, which the build cannot follow	pages 2	notes 18
+cms-umbraco	client: routes/posts/[slug]/page.island0.tsx:16:12 `ErrorPage` comes from `next/error`, which the build cannot follow | src/components/date.tsx:8:16 a call to `parseISO`, which the build cannot follow	pages 2	notes 17
+cms-umbraco-heartcore	client: routes/[...slug]/page.island0.tsx:14:12 `ErrorPage` comes from `next/error`, which the build cannot follow | src/components/date.js:4:16 a call to `parseISO`, which the build cannot follow	pages 2	notes 19
+cms-webiny	client: routes/posts/[slug]/page.island0.tsx:14:12 `ErrorPage` comes from `next/error`, which the build cannot follow | src/components/date-formatter.tsx:7:16 a call to `parseISO`, which the build cannot follow	pages 2	notes 18
 cms-wordpress	refused: routes/api/exit-preview/route.ts:5:36: `url` is not a field of the context	pages 1	notes 18
 convex	refused: routes/layout.tsx:10:20: `new` of something other than a platform global or a class the build reads	pages 1	notes 2
 custom-server	lowered	pages 1	notes 0
 github-pages	lowered	pages 2	notes 1
 hello-world	lowered	pages 1	notes 0
 i18n-routing	refused: src/get-dictionary.ts:7:13: an expression outside the IR	pages 1	notes 4
-i18n-routing-pages	client: routes/gsp/[slug]/page.island0.tsx:7:18 `useRouter`, a hook the build cannot follow | routes/gsp/page.island0.tsx:7:18 `useRouter`, a hook the build cannot follow | routes/gssp/page.island0.tsx:7:18 `useRouter`, a hook the build cannot follow | routes/page.island0.tsx:6:18 `useRouter`, a hook the build cannot follow | src/components/locale-switcher.tsx:5:18 `useRouter`, a hook the build cannot follow	pages 4	notes 3
+i18n-routing-pages	lowered	pages 4	notes 5
 image-component	refused: src/styles.module.css: 1:1: Unexpected token	pages 8	notes 11
 image-secure-compute	refused: routes/image-api/[...path]/route.ts:9:24: `url` is not a field of the context	pages 2	notes 1
 inngest	refused: src/inngest/inngest.config.ts:14:28: `new` of something other than a platform global or a class the build reads	pages 1	notes 1
@@ -69,9 +69,9 @@ with-ably	refused: routes/api/createTokenRequest/route.ts:7:12: `NextResponse` c
 with-absolute-imports	lowered	pages 1	notes 0
 with-algolia-react-instantsearch	client: src/components/Search.tsx:30:22 a call to `algoliasearch`, which the build cannot follow	pages 1	notes 0
 with-ant-design	client: routes/AntdRegistry.tsx:9:45 a call to `createCache`, which the build cannot follow | routes/page.island0.tsx:18:5 `SmileFilled` comes from `@ant-design/icons`, which the build cannot follow	pages 1	notes 1
-with-apivideo	client: routes/uploader/page.island0.tsx:21:18 `useRouter`, a hook the build cannot follow | routes/videos/[videoId]/page.island0.tsx:13:18 `useRouter`, a hook the build cannot follow	pages 4	notes 5
+with-apivideo	client: routes/videos/[videoId]/page.island0.tsx:69:9 `ApiVideoPlayer` comes from `@api.video/react-player`, which the build cannot follow | src/components/Status/Status.module.css 1:1: Unexpected token	pages 4	notes 5
 with-apollo	refused: src/components/LatestMissionName.tsx:19:8: an `async` component; what it awaits belongs in the route's loader, `page.loader.ts`, which runs before the page renders	pages 1	notes 2
-with-apollo-and-redux	refused: src/lib/redux.js:5:5: `store`, a module-level `let` a function writes; a body reads module state through the store	pages 3	notes 6
+with-apollo-and-redux	refused: src/lib/redux.js:5:5: `store`, a module-level `let` a function writes; a body reads module state through the store	pages 3	notes 7
 with-axiom	refused: routes/page.loader.ts:5:3: `log` comes from `next-axiom`, which the build cannot follow	pages 1	notes 3
 with-azure-cosmos	refused: src/lib/cosmosdb.ts:33:5: `client`, a module-level `let` a function writes; a body reads module state through the store	pages 1	notes 3
 with-babel-macros	refused: routes/page.tsx:3:16: a tagged template	pages 1	notes 0
@@ -93,20 +93,20 @@ with-dynamic-import	client: routes/page.island0.tsx:13:27 a component made by `d
 with-edgedb	refused: routes/page.loader.ts:5:22: `e` comes from `../src/client`, which the build cannot follow	pages 4	notes 4
 with-elasticsearch	refused: src/lib/elasticsearch.ts:13:14: `new` of something other than a platform global or a class the build reads	pages 1	notes 3
 with-electron	refused: no `routes/` directory under <app>	pages 0	notes 1
-with-electron-typescript	refused: no `routes/` directory under <app>	pages 0	notes 1
+with-electron-typescript	refused: no `routes/` directory under <app>	pages 0	notes 2
 with-emotion	refused: routes/layout.tsx:6:15: a call to `createCache`, which the build cannot follow	pages 1	notes 1
 with-eslint	lowered	pages 1	notes 1
 with-expo-typescript	refused: routes/page.tsx:5:16: `StyleSheet` comes from `react-native`, which the build cannot follow	pages 1	notes 1
-with-facebook-pixel	client: routes/components/FacebookPixel.js:25:24 `pixel` is not bound here; an import the build cannot follow or a name from outside the body	pages 2	notes 3
+with-facebook-pixel	client: routes/components/FacebookPixel.js:25:24 `pixel` is not bound here; an import the build cannot follow or a name from outside the body	pages 2	notes 4
 with-fela	client: routes/layout.island0.tsx:5:29 `renderer` is not bound here; an import the build cannot follow or a name from outside the body | routes/layout.js:5:29 `renderer` is not bound here; an import the build cannot follow or a name from outside the body | routes/page.js:25:19 `useFela`, a hook the build cannot follow | routes/page.js:31:19 `useFela`, a hook the build cannot follow | routes/page.js:4:3 `FelaComponent` comes from `react-fela`, which the build cannot follow	pages 1	notes 2
 with-filbert	client: routes/page.island0.tsx:69:14 a tagged template	pages 1	notes 1
-with-fingerprintjs-pro	client: routes/home/[cacheStrategy]/page.island0.tsx:10:26 `useContext` of something the build cannot follow to a `createContext` | routes/home/[cacheStrategy]/page.tsx:11:38 `useVisitorData`, a hook the build cannot follow | routes/layout.tsx:28:18 `useRouter`, a hook the build cannot follow | routes/signin/[cacheStrategy]/page.island0.tsx:11:47 `useVisitorData`, a hook the build cannot follow	pages 2	notes 4
+with-fingerprintjs-pro	client: routes/home/[cacheStrategy]/page.island0.tsx:10:26 `useContext` of something the build cannot follow to a `createContext` | routes/home/[cacheStrategy]/page.tsx:11:38 `useVisitorData`, a hook the build cannot follow | routes/signin/[cacheStrategy]/page.island0.tsx:11:47 `useVisitorData`, a hook the build cannot follow | src/components/CacheStrategySelector.tsx:5:18 `useRouter`, a hook the build cannot follow	pages 2	notes 8
 with-firebase	refused: src/fetchData/getProfileData.js:4:14: `admin` comes from `../firebase/nodeApp`, which the build cannot follow	pages 2	notes 2
 with-firebase-cloud-messaging	lowered	pages 1	notes 0
 with-firebase-hosting	lowered	pages 2	notes 1
 with-flow	lowered	pages 3	notes 3
 with-formspree	refused: src/styles/Home.module.css: 1:1: Unexpected token	pages 1	notes 1
-with-framer-motion	client: routes/layout.js:11:18 `useRouter`, a hook the build cannot follow | src/components/Gallery.js:37:11 `motion` comes from `framer-motion`, which the build cannot follow | src/components/Gallery.js:74:7 `motion` comes from `framer-motion`, which the build cannot follow | src/components/SingleImage.js:29:7 `motion` comes from `framer-motion`, which the build cannot follow	pages 2	notes 2
+with-framer-motion	client: routes/layout.js:12:7 `AnimatePresence` comes from `framer-motion`, which the build cannot follow | src/components/Gallery.js:37:11 `motion` comes from `framer-motion`, which the build cannot follow | src/components/Gallery.js:74:7 `motion` comes from `framer-motion`, which the build cannot follow | src/components/SingleImage.js:29:7 `motion` comes from `framer-motion`, which the build cannot follow	pages 2	notes 2
 with-goober	refused: routes/layout.tsx:16:15: a call to `extractCss`, which the build cannot follow	pages 1	notes 1
 with-google-analytics	client: routes/layout.island0.tsx:6:5 `GoogleAnalytics` comes from `@next/third-parties/google`, which the build cannot follow | routes/layout.tsx:11:7 `GoogleAnalytics` comes from `@next/third-parties/google`, which the build cannot follow	pages 3	notes 1
 with-google-maps-embed	lowered	pages 1	notes 1
@@ -118,7 +118,7 @@ with-graphql-react	client: routes/layout.island0.tsx:5:31 `graphql` is not bound
 with-gsap	client: routes/page.island0.tsx:35:5 `CSSTransition` comes from `react-transition-group`, which the build cannot follow	pages 1	notes 1
 with-hls-js	lowered	pages 1	notes 0
 with-http2	lowered	pages 2	notes 0
-with-i18n-next-intl	client: routes/about/page.island0.tsx:8:22 `useRouter`, a hook the build cannot follow | routes/page.island0.tsx:7:22 `useRouter`, a hook the build cannot follow | src/components/Navigation.js:6:38 `useRouter`, a hook the build cannot follow	pages 2	notes 6
+with-i18n-next-intl	client: routes/about/page.island0.tsx:8:16 `useIntl`, a hook the build cannot follow	pages 2	notes 7
 with-i18n-rosetta	client: src/lib/i18n.js:23:31 a spread argument	pages 2	notes 9
 with-ionic	lowered	pages 1	notes 0
 with-iron-session	no application
@@ -130,7 +130,7 @@ with-jotai	refused: src/styles/Home.module.css: 1:1: Unexpected token	pages 1	no
 with-kea	client: routes/layout.island0.tsx:7:22 `store` is not bound here; an import the build cannot follow or a name from outside the body | routes/layout.js:7:22 `store` is not bound here; an import the build cannot follow or a name from outside the body	pages 1	notes 2
 with-knex	unmigrated: knexfile.js:1: `require`, which is CommonJS; fsr migrate reads ES modules, `import` and `export`	pages 0	notes 0
 with-linaria	lowered	pages 1	notes 0
-with-lingui	client: routes/layout.js:12:22 `useRouter`, a hook the build cannot follow	pages 2	notes 3
+with-lingui	lowered	pages 2	notes 4
 with-magic	client: src/lib/hooks.js:13:27 `useSWR`, a hook the build cannot follow	pages 3	notes 7
 with-mantine	client: routes/layout.island0.tsx:6:5 `MantineProvider` comes from `@mantine/core`, which the build cannot follow | routes/layout.tsx:6:5 `MantineProvider` comes from `@mantine/core`, which the build cannot follow | routes/page.island0.tsx:9:5 `Text` comes from `@mantine/core`, which the build cannot follow	pages 1	notes 2
 with-mdbreact	client: routes/page.island0.tsx:15:5 `MDBCardTitle` comes from `mdbreact`, which the build cannot follow	pages 1	notes 1
@@ -147,7 +147,7 @@ with-mysql	refused: <app>/generated/contracts/rust.linked is missing or older th
 with-neo4j	refused: src/styles/global.js:3:16: a tagged template	pages 3	notes 5
 with-next-page-transitions	client: routes/layout.island0.tsx:7:5 `PageTransition` comes from `next-page-transitions`, which the build cannot follow | routes/layout.js:10:7 `PageTransition` comes from `next-page-transitions`, which the build cannot follow	pages 2	notes 2
 with-next-seo	client: routes/jsonld/page.island0.tsx:5:5 `ArticleJsonLd` comes from `next-seo`, which the build cannot follow | routes/layout.island0.tsx:6:5 `DefaultSeo` comes from `next-seo`, which the build cannot follow | routes/layout.js:14:7 `DefaultSeo` comes from `next-seo`, which the build cannot follow | routes/page.island0.tsx:6:5 `NextSeo` comes from `next-seo`, which the build cannot follow	pages 2	notes 1
-with-next-sitemap	client: routes/[dynamic]/page.island0.tsx:4:21 `useRouter`, a hook the build cannot follow	pages 2	notes 0
+with-next-sitemap	lowered	pages 2	notes 0
 with-next-translate	lowered	pages 1	notes 1
 with-next-ui	refused: src/styles/Home.module.css: 1:1: Unexpected token	pages 1	notes 2
 with-nhost-auth-realtime-graphql	refused: src/utils/nhost.js:4:22: a call to `createClient`, which the build cannot follow	pages 3	notes 3
@@ -165,14 +165,14 @@ with-polyfills	lowered	pages 1	notes 0
 with-portals	client: src/components/ClientOnlyPortal.js:13:20 a call to `createPortal`, which the build cannot follow	pages 1	notes 1
 with-portals-ssr	client: routes/page.island0.tsx:11:7 `UniversalPortal` comes from `@jesstelford/react-portal-universal`, which the build cannot follow	pages 1	notes 2
 with-postgres	no application
-with-prefetching	client: src/components/Nav.tsx:5:18 `useRouter`, a hook the build cannot follow	pages 4	notes 1
+with-prefetching	lowered	pages 4	notes 1
 with-quill-js	client: routes/page.js:3:27 a component made by `dynamic`, which the build does not lower	pages 1	notes 1
 with-rbx-bulma-pro	client: routes/about/page.island0.tsx:6:5 `Title` comes from `rbx`, which the build cannot follow | routes/contact/page.island0.tsx:15:5 `Title` comes from `rbx`, which the build cannot follow | routes/page.island0.tsx:7:5 `Title` comes from `rbx`, which the build cannot follow	pages 3	notes 1
 with-react-bootstrap	client: routes/page.island0.tsx:5:5 `Card` comes from `react-bootstrap`, which the build cannot follow	pages 1	notes 1
-with-react-ga4	client: routes/layout.js:6:18 `useRouter`, a hook the build cannot follow	pages 2	notes 1
+with-react-ga4	client: routes/layout.js:7:18 `useRouter`, a hook the build cannot follow	pages 2	notes 3
 with-react-hook-form	client: src/styles/login.module.css 1:1: Unexpected token	pages 1	notes 2
-with-react-intl	client: routes/about/page.island0.tsx:7:5 `FormattedRelativeTime` comes from `react-intl`, which the build cannot follow | src/components/Nav.tsx:7:39 `useRouter`, a hook the build cannot follow	pages 2	notes 9
-with-react-md-typescript	client: routes/page.island0.tsx:6:5 `Text` comes from `react-md`, which the build cannot follow | routes/route-1/page.island0.tsx:6:5 `Text` comes from `react-md`, which the build cannot follow | src/components/Layout/Layout.tsx:47:24 `useRouter`, a hook the build cannot follow	pages 2	notes 4
+with-react-intl	refused: src/components/Nav.module.css: 1:1: Unexpected token	pages 2	notes 10
+with-react-md-typescript	client: routes/page.island0.tsx:6:5 `Text` comes from `react-md`, which the build cannot follow | routes/route-1/page.island0.tsx:6:5 `Text` comes from `react-md`, which the build cannot follow | src/components/Layout/Layout.tsx:26:9 JSX in a body	pages 2	notes 5
 with-react-multi-carousel	client: routes/page.island0.tsx:22:5 `Carousel` comes from `react-multi-carousel`, which the build cannot follow	pages 1	notes 5
 with-react-native-web	refused: routes/page.js:3:16: `StyleSheet` comes from `react-native`, which the build cannot follow	pages 2	notes 2
 with-react-toolbox	unmigrated: theme.js:1: `module.exports =`, which is CommonJS; fsr migrate reads ES modules, `import` and `export`	pages 0	notes 0
@@ -185,15 +185,15 @@ with-reflexjs	client: routes/layout.island0.tsx:6:5 `ThemeProvider` comes from `
 with-reflux	refused: routes/page.js: no exported `default`	pages 1	notes 0
 with-relay-modern	refused: src/lib/relay.js:5:5: `relayEnvironment`, a module-level `let` a function writes; a body reads module state through the store	pages 2	notes 4
 with-rematch	refused: src/shared/store.js:5:5: `store`, a module-level `let` a function writes; a body reads module state through the store	pages 2	notes 2
-with-route-as-modal	refused: routes/article/[articleId]/page.loader.ts:3:32: a nested destructuring of the context	pages 3	notes 1
+with-route-as-modal	refused: routes/article/[articleId]/page.loader.ts:3:32: a nested destructuring of the context	pages 3	notes 3
 with-rspack	lowered	pages 1	notes 0
 with-sass	refused: src/components/hello-world.module.scss: 3:1: Unexpected token	pages 1	notes 0
 with-segment-analytics	lowered	pages 3	notes 3
-with-segment-analytics-pages-router	client: src/components/analytics.tsx:6:18 `useRouter`, a hook the build cannot follow	pages 3	notes 3
+with-segment-analytics-pages-router	client: src/components/analytics.tsx:6:18 `useRouter`, a hook the build cannot follow	pages 3	notes 4
 with-sentry	refused: routes/ssr/test4/page.loader.ts:7:5: `Sentry` is not bound here; an import the build cannot follow or a name from outside the body	pages 10	notes 9
 with-service-worker	lowered	pages 1	notes 0
 with-sfcc	refused: src/sfcc.js:19:22: `Buffer` is not bound here; an import the build cannot follow or a name from outside the body	pages 2	notes 8
-with-shallow-routing	refused: routes/page.loader.ts:4:3: `++` or `--` on something this body did not declare	pages 2	notes 0
+with-shallow-routing	refused: routes/page.loader.ts:4:3: `++` or `--` on something this body did not declare	pages 2	notes 1
 with-sitemap	lowered	pages 2	notes 3
 with-slate	refused: routes/api/editor-state/route.ts:2:29: `ctx` as a value; read one of its fields	pages 1	notes 1
 with-static-export	lowered	pages 2	notes 0
@@ -217,7 +217,7 @@ with-unsplash	refused: src/components/Layout/layout.module.css: 1:1: Unexpected 
 with-urql	refused: src/graphql/client.js:3:23: a call to `createClient`, which the build cannot follow	pages 2	notes 0
 with-userbase	lowered	pages 1	notes 3
 with-vanilla-extract	refused: <app>/routes: `page.css.ts` names slot `css`, which no layout above it declares	pages 2	notes 0
-with-vercel-blob	refused: src/utils/cachedImages.ts:5:5: `cached`, a module-level `let` a function writes; a body reads module state through the store	pages 2	notes 10
+with-vercel-blob	refused: src/utils/cachedImages.ts:5:5: `cached`, a module-level `let` a function writes; a body reads module state through the store	pages 2	notes 13
 with-videojs	lowered	pages 1	notes 0
 with-vitest	lowered	pages 2	notes 3
 with-web-worker	lowered	pages 1	notes 0

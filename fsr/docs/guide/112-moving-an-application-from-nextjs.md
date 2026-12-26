@@ -378,6 +378,72 @@ The hooks of `next/navigation` that read the address are imported from the React
 
 The `const router = useRouter()` line goes and `router` leaves any dependency list that held it.
 
+## The Pages Router's `useRouter`
+
+The Pages Router's router, `useRouter` from `next/router`, holds the address as well as the functions that change it. What a component read from it reads a hook of the React adapter. What it called becomes a function of the client:
+
+```tsx
+import { useRouter } from "next/router";
+
+export default function Languages() {
+  const router = useRouter();
+  const { locales, locale: active } = router;
+  return (
+    <nav>
+      {locales.map((tag) => (
+        <button key={tag} disabled={tag === active} onClick={() => router.push(`/${tag}${router.pathname}`)}>
+          {tag}
+        </button>
+      ))}
+    </nav>
+  );
+}
+```
+
+```tsx
+import { useLocale, useLocales, usePath } from "@snapfire/fsr/client/react";
+import { navigate } from "@snapfire/fsr/client";
+
+export default function Languages() {
+  const locales = useLocales();
+  const active = useLocale();
+  const path = usePath();
+  return (
+    <nav>
+      {locales.map((tag) => (
+        <button key={tag} disabled={tag === active} onClick={() => navigate(`/${tag}${path}`)}>
+          {tag}
+        </button>
+      ))}
+    </nav>
+  );
+}
+```
+
+| Next | FSR |
+| --- | --- |
+| `locale` | `useLocale()` |
+| `locales` | `useLocales()` |
+| `defaultLocale` | the default `[locales]` declares, written out |
+| `pathname`, `route`, `asPath` | `usePath()` |
+| `query` | `{ ...useQuery(), ...useParams() }`, each hook bound to a name of its own first |
+| `isFallback`, `isPreview` | `false` |
+| `isReady` | `true` |
+| `router.push(to)`, `router.push(route, as)` | `navigate(to)`, `navigate(as)` |
+| `router.replace(to)`, `router.replace(route, as)` | `navigate(to, false)`, `navigate(as, false)` |
+| `router.prefetch(to)` | `prefetch(to)` |
+| `router.back()` | `history.back()` |
+| `router.reload()` | `location.reload()` |
+
+The hooks are called where `useRouter()` was, so a field read inside a callback still reads a name bound at the top of the component. A field takes the name the component gave it when nothing else in the component has that name. The default import, `Router.push(to)`, is rewritten the same way.
+
+Two of these differ from Next and each gets a note:
+
+- `pathname` and `route` named the route's pattern, `/post/[id]`. `usePath()` answers the path asked for, `/post/7`. In a page of a route with no parameter the two are the same and there is no note.
+- `asPath` held the query string. `usePath()` answers the path alone.
+
+The router stays, with a note, where the pass has nothing to write: `router.events`, `beforePopState`, `withRouter`, a `push` or `replace` given an object or a third argument and a router handed on as a value. What the pass could write in that file is still written.
+
 ## Locales from `next.config`
 
 The Pages Router routes locales from `i18n` in `next.config`. FSR routes them the same way: a locale is the path's first segment and the default locale has none. So the block becomes `[locales]` in the configuration:

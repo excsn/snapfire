@@ -35,6 +35,7 @@ mod nuxt;
 mod packages;
 mod paraglide;
 mod pages;
+mod pages_router;
 mod prisma;
 mod promises;
 mod i18next;
