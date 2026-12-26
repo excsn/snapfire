@@ -132,6 +132,43 @@ export default function Home({ products }) {
 
 A component further down that awaits a read known before it renders, one whose arguments come from no prop or state, has the read moved to the loader of each page that places it. The loader seeds the result in the store and the component reads it with `useStore`, from a key the migration declares in `app/src/store.ts`. A read only a later render makes, a component placed under `tab === "posts" &&`, moves the same way and is noted, since its data now loads with the page.
 
+A component the page places under `<Suspense>` keeps the page from waiting, as it did in Next. The loader starts the read and does not wait for it, the page hands the field to the component and the component reads it with `use`:
+
+```tsx
+// before, components/Reviews.tsx
+export default async function Reviews() {
+  const reviews = await getReviews();
+  return <ul>{reviews.map((r) => <li key={r.id}>{r.text}</li>)}</ul>;
+}
+```
+
+```ts
+// after, app/routes/page.loader.ts
+export async function load() {
+  const reviewsReviews = getReviews();
+  return { reviewsReviews };
+}
+```
+
+```tsx
+// after, app/src/components/Reviews.tsx
+import { use } from "react";
+
+export default function Reviews({ reviewsReviews }: { reviewsReviews: Promise<any> }) {
+  const reviews = use(reviewsReviews);
+  return <ul>{reviews.map((r) => <li key={r.id}>{r.text}</li>)}</ul>;
+}
+```
+
+```tsx
+// after, app/routes/page.tsx
+<Suspense fallback={<p>Loading reviews</p>}>
+  <Reviews reviewsReviews={reviewsReviews} />
+</Suspense>
+```
+
+The server sends the page with the fallback and streams the reviews in when they arrive, which chapter 100 covers. The read moves this way when every page that reaches the component places it itself, each time under a `<Suspense>`, the component is a `.tsx` file and it takes no props. Any other component has its read awaited in the loader and seeded in the store.
+
 `fromNextMetadata`, from `@snapfire/fsr/head`, writes a Next `Metadata` object as the head: the title (`{ absolute }` as an absolute title), the description, `alternates` as the canonical and one alternate per language, `openGraph` and `twitter` as their properties and images, `robots`, `authors`, `facebook` as `fb:app_id` and `fb:admins` and `other` as one `<meta name>` per value. Fields with no head element, `icons` and the title template among them, are left out. A `generateMetadata` that awaits something `load` does not return stays in the page with a note. So does one that awaits inside the object it returns.
 
 ## Workspace packages

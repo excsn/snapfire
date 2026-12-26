@@ -145,3 +145,54 @@ fn a_late_field_that_fails_shows_the_error_boundary_in_its_place_and_the_rest_of
   });
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// REQUESTS 11.140.
+#[test]
+fn a_migrated_component_that_awaited_under_suspense_arrives_after_the_rest_of_the_page() {
+  let (base, release) = backend();
+  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-late-migrated-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&dir);
+  let policy = format!("async function getPolicy() {{\n  const response = await fetch(\"{base}/policy\");\n  return await response.json();\n}}\n\nexport default async function Policy() {{\n  const policy = await getPolicy();\n  return <p className=\"policy\">Returns within {{policy.text}}</p>;\n}}\n");
+  let files = [
+    ("package.json", r#"{ "dependencies": { "next": "15", "react": "19" } }"#.to_owned()),
+    ("app/layout.tsx", "export default function RootLayout({ children }) {\n  return (\n    <html lang=\"en\">\n      <body>{children}</body>\n    </html>\n  );\n}\n".to_owned()),
+    ("app/page.tsx", "import { Suspense } from \"react\";\nimport Policy from \"../components/Policy\";\n\nexport default function Page() {\n  return (\n    <main>\n      <h1>shop</h1>\n      <Suspense fallback={<p className=\"waiting\">Reading the policy</p>}>\n        <Policy />\n      </Suspense>\n    </main>\n  );\n}\n".to_owned()),
+    ("components/Policy.tsx", policy),
+  ];
+  for (name, text) in &files {
+    let path = dir.join("next").join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+  }
+  let root = dir.join("fsr");
+  snapfire_fsr_cli::migrate::run(&dir.join("next"), &root, false, None).unwrap();
+  let loader = std::fs::read_to_string(root.join("app/routes/page.loader.ts")).unwrap();
+  assert!(loader.contains("const policyPolicy = getPolicy();"), "the loader does not wait for the policy: {loader}");
+  let config = root.join("config/fsr.common.toml");
+  let mut text = std::fs::read_to_string(&config).unwrap();
+  text.push_str(&format!("\n[fetch]\norigins = [\"{base}\"]\n"));
+  std::fs::write(&config, text).unwrap();
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  write(&app, &built).unwrap();
+  let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
+  let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+  runtime.block_on(async {
+    use http_body_util::BodyExt as _;
+    let response = host.handle(http::Request::get("/").body(Bytes::new()).unwrap()).await;
+    assert_eq!(response.status().as_u16(), 200);
+    let mut body = response.into_body();
+    let mut first = String::new();
+    while !first.contains("</h1>") {
+      let frame = tokio::time::timeout(std::time::Duration::from_secs(10), body.frame()).await.expect("the page starts before the policy answers").expect("a first part").unwrap();
+      if let Ok(data) = frame.into_data() {
+        first.push_str(&String::from_utf8_lossy(&data));
+      }
+    }
+    assert!(first.contains("Reading the policy") && !first.contains("thirty days"), "the fallback stands where the migrated component goes: {first}");
+    release.send(()).unwrap();
+    let rest = String::from_utf8_lossy(&body.collect().await.unwrap().to_bytes()).into_owned();
+    assert!(rest.contains("Returns within thirty days"), "{rest}");
+  });
+  std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -923,7 +923,10 @@ impl<'a> Visit<'a> for ContextUses<'_> {
 /// renders: each `const x = await f(...)` or `const x = use(f(...))` whose
 /// arguments read only what the module binds at its top moves to the loader
 /// of every page that places the component, which seeds the result in the
-/// store; the component reads it back with `useStore`.
+/// store; the component reads it back with `useStore`. A component every
+/// page places under `<Suspense>` takes the read as a prop instead, a field
+/// the loader does not wait for, so that part of the page arrives when the
+/// read does.
 struct ComponentLift;
 
 /// One read a component makes that the lift moves.
@@ -986,7 +989,10 @@ impl Pass for ComponentLift {
       let mut reading: BTreeMap<(usize, usize), Vec<String>> = BTreeMap::new();
       let mut fields: Vec<String> = Vec::new();
       let mut file_keys: Vec<(String, String)> = Vec::new();
+      let mut late: Vec<(Vec<LatePage>, Vec<String>)> = Vec::new();
       for (component, reads, function) in &lifted {
+        let placed = (path.ends_with(".tsx") && function.params.items.is_empty()).then(|| late_pages(tree, component, &pages)).flatten();
+        let mut props: Vec<String> = Vec::new();
         for read in reads {
           let key_id = format!("{}/{}", component.to_lowercase(), read.name);
           let key_name = format!("{}{}", lower_first(component), upper_first(&read.name));
@@ -995,12 +1001,20 @@ impl Pass for ComponentLift {
           if let Some(w) = wrapped {
             needed.extend(reads_of(&w));
           }
-          loads.push_str(&format!("  const {key_name} = await {};\n", read.expr));
           let mut uses = CallUses { name: &read.name, parsed: &parsed, text: &text, calls: Vec::new(), other: false };
           for stmt in function.body.iter().flat_map(|b| &b.statements).filter(|s| parsed.range(s.span()) != read.stmt) {
             stmt.accept(&mut uses);
           }
-          if uses.other || uses.calls.is_empty() {
+          let whole = uses.other || uses.calls.is_empty();
+          if whole && placed.is_some() {
+            loads.push_str(&format!("  const {key_name} = {};\n", read.expr));
+            fields.push(key_name.clone());
+            reading.entry((read.stmt.start, read.stmt.end)).or_default().push(format!("const {} = use({key_name});", read.name));
+            props.push(key_name);
+            continue;
+          }
+          loads.push_str(&format!("  const {key_name} = await {};\n", read.expr));
+          if whole {
             fields.push(key_name.clone());
             seeds.push(format!("\"{key_id}\": data.{key_name}"));
             reading.entry((read.stmt.start, read.stmt.end)).or_default().push(format!("const [{}] = useStore({key_name}, null);", read.name));
@@ -1025,8 +1039,13 @@ impl Pass for ComponentLift {
             props.push((prop, call));
           }
         }
+        if let (Some(placed), false) = (placed, props.is_empty()) {
+          let typed: Vec<String> = props.iter().map(|prop| format!("{prop}: Promise<any>")).collect();
+          edits.replace(parsed.range(function.params.span), format!("({{ {} }}: {{ {} }})", props.join(", "), typed.join("; ")));
+          late.push((placed, props));
+        }
       }
-      let key_names: Vec<String> = fields.clone();
+      let key_names: Vec<String> = file_keys.iter().map(|(name, _)| name.clone()).collect();
       for ((start, end), lines) in reading {
         let indent = Some(&text[text[..start].rfind('\n').map_or(0, |n| n + 1)..start]).filter(|i| i.chars().all(char::is_whitespace)).unwrap_or(" ");
         edits.replace(start..end, lines.join(&format!("\n{indent}")));
@@ -1042,7 +1061,7 @@ impl Pass for ComponentLift {
         let (inlined_imports, inlined) = inline_memoized(tree, &parsed, &mut needed_here, &path, &loader_path, report);
         let decls = format!("{inlined}{own}");
         let imports: String = format!("{inlined_imports}{}", imports_for(&text, &parsed, &needed_here, &path, &loader_path)).lines().filter(|l| !existing.lines().any(|e| e == *l)).map(|l| format!("{l}\n")).collect();
-        let store = format!("export const store = ({{ data }}) => ({{ {} }});\n", seeds.join(", "));
+        let store = if seeds.is_empty() { String::new() } else { format!("export const store = ({{ data }}) => ({{ {} }});\n", seeds.join(", ")) };
         let has_load = existing.contains("function load") || existing.contains("const load");
         let loader = if has_load || existing.contains("export const store") {
           match merged_load(&existing, &loader_path, &loads, &fields) {
@@ -1065,11 +1084,25 @@ impl Pass for ComponentLift {
         tree.insert(loader_path, tidy(&loader));
       }
       keys.extend(file_keys);
-      let header = format!("import {{ useStore }} from \"@snapfire/fsr/client/react\";\nimport {{ {} }} from \"@src/store\";\n", key_names.join(", "));
+      let mut header = String::new();
+      if !key_names.is_empty() {
+        header.push_str(&format!("import {{ useStore }} from \"@snapfire/fsr/client/react\";\nimport {{ {} }} from \"@src/store\";\n", key_names.join(", ")));
+      }
+      if !late.is_empty() && !imports_from(&parsed, "use", "react") {
+        header.push_str("import { use } from \"react\";\n");
+      }
+      for (placed, props) in &late {
+        for page in placed {
+          if let Some(page_text) = tree.text(&page.path).map(str::to_owned) {
+            tree.insert(page.path.clone(), page.given(&page_text, props));
+          }
+        }
+      }
       let mut removable = needed.clone();
       removable.insert("use".to_owned());
       let body = crate::items::prune(&path, &edits.apply(&text), &removable);
-      tree.insert(path.clone(), tidy(&format!("{header}{body}")));
+      let lifted_text = if header.is_empty() { body } else { format!("{header}{body}") };
+      tree.insert(path.clone(), tidy(&lifted_text));
     }
     if keys.is_empty() {
       return;
@@ -1290,6 +1323,106 @@ impl<'a> Visit<'a> for Placements<'_> {
     }
     self.depth -= 1;
   }
+}
+
+/// Where a page takes its props: nowhere yet, in a pattern or as one name.
+enum PageProps {
+  /// The parentheses of a page that takes nothing.
+  None(Range<usize>),
+  /// Where a name joins the pattern, and whether the pattern is empty.
+  Pattern(usize, bool),
+  Whole(String),
+}
+
+/// A page that places a component under `<Suspense>`: where each placement's name ends and where the page takes its props.
+struct LatePage {
+  path: String,
+  placements: Vec<usize>,
+  props: PageProps,
+}
+
+impl LatePage {
+  /// `text`, the page's source, with `props` taken from the loader and handed to each placement.
+  fn given(&self, text: &str, props: &[String]) -> String {
+    let typed = self.path.ends_with(".tsx");
+    let mut edits = Edits::default();
+    let mut header = String::new();
+    let from = match &self.props {
+      PageProps::None(parens) => {
+        let props_type = props_name(&route_id(&self.path));
+        edits.replace(parens.clone(), if typed { format!("({{ {} }}: {props_type})", props.join(", ")) } else { format!("({{ {} }})", props.join(", ")) });
+        if typed && !text.contains(&format!("{props_type} }} from \"@generated/client\"")) {
+          header = format!("import type {{ {props_type} }} from \"@generated/client\";\n");
+        }
+        String::new()
+      }
+      PageProps::Pattern(at, empty) => {
+        edits.replace(*at..*at, if *empty { format!(" {} ", props.join(", ")) } else { format!(", {}", props.join(", ")) });
+        String::new()
+      }
+      PageProps::Whole(name) => format!("{name}."),
+    };
+    let attributes: String = props.iter().map(|prop| format!(" {prop}={{{from}{prop}}}")).collect();
+    for at in &self.placements {
+      edits.replace(*at..*at, attributes.clone());
+    }
+    format!("{header}{}", edits.apply(text))
+  }
+}
+
+struct LatePlacements<'a> {
+  name: &'a str,
+  suspended: usize,
+  outside: bool,
+  at: Vec<usize>,
+}
+
+impl<'a> Visit<'a> for LatePlacements<'_> {
+  fn visit_jsx_element(&mut self, element: &js::JSXElement<'a>) {
+    let suspense = jsx_ident(&element.opening_element.name).is_some_and(|(name, _)| name == "Suspense");
+    if let Some((name, span)) = jsx_ident(&element.opening_element.name) {
+      if name == self.name {
+        self.outside |= self.suspended == 0;
+        self.at.push(span.end as usize);
+      }
+    }
+    self.suspended += suspense as usize;
+    walk::walk_jsx_element(self, element);
+    self.suspended -= suspense as usize;
+  }
+}
+
+/// The pages that place `component`, when each of `pages` does, every placement sits under a `<Suspense>` and no other module places it. `None` otherwise, where the page has to wait for what the component reads.
+fn late_pages(tree: &Tree, component: &str, pages: &[String]) -> Option<Vec<LatePage>> {
+  let mut out = Vec::new();
+  for path in tree.paths().filter(|p| p.starts_with("app/") && is_script(p)) {
+    let Some(text) = tree.text(path) else { continue };
+    if !text.contains(&format!("<{component}")) {
+      continue;
+    }
+    let allocator = Allocator::default();
+    let parsed = parse(&allocator, path, text).ok()?;
+    let mut placements = LatePlacements { name: component, suspended: 0, outside: false, at: Vec::new() };
+    placements.visit_program(&parsed.program);
+    if placements.at.is_empty() {
+      continue;
+    }
+    if placements.outside || !pages.iter().any(|page| page == path) {
+      return None;
+    }
+    let (function, _) = default_function(&parsed)?;
+    let props = match function.params.items.as_slice() {
+      [] => PageProps::None(parsed.range(function.params.span)),
+      [param] => match &param.pattern {
+        BindingPattern::ObjectPattern(pattern) if pattern.rest.is_none() => PageProps::Pattern(pattern.properties.last().map_or(parsed.range(pattern.span).start + 1, |last| parsed.range(last.span).end), pattern.properties.is_empty()),
+        BindingPattern::BindingIdentifier(name) => PageProps::Whole(name.name.to_string()),
+        _ => return None,
+      },
+      _ => return None,
+    };
+    out.push(LatePage { path: path.to_owned(), placements: placements.at, props });
+  }
+  (out.len() == pages.len()).then_some(out)
 }
 
 /// Each script's imports resolved to the scripts they name, relative
@@ -1558,5 +1691,41 @@ mod tests {
     assert!(nav.contains("export default function Nav() {\n  const [links] = useStore(navLinks, null);\n  const [labels] = useStore(navLabels, null);\n  return"), "{nav}");
     assert!(!nav.contains("Promise.all") && !nav.contains("./data"), "{nav}");
     assert!(report.notes.is_empty(), "{:?}", report.notes);
+  }
+
+  /// REQUESTS 11.140.
+  #[test]
+  fn a_component_every_page_places_under_suspense_reads_a_field_the_loader_does_not_wait_for() {
+    let albums = "async function fetchAlbums() {\n  return ['Abbey Road', 'Let It Be'];\n}\n\nexport default async function Albums() {\n  const albums = await fetchAlbums();\n  return <ul>{albums.map(a => <li key={a}>{a}</li>)}</ul>;\n}\n";
+    let page = "import { Suspense } from \"react\";\nimport Albums from \"@src/Albums\";\n\nexport default function Page() {\n  return <main><h1>Music</h1><Suspense fallback={<p>Loading</p>}><Albums /></Suspense></main>;\n}\n";
+    let input = tree(&[("app/src/Albums.tsx", albums), ("app/routes/page.tsx", page)]);
+    let (out, report) = lift(&input);
+    assert_eq!(out.text("app/routes/page.loader.ts").unwrap(), "async function fetchAlbums() {\n  return ['Abbey Road', 'Let It Be'];\n}\n\nexport async function load() {\n  const albumsAlbums = fetchAlbums();\n  return { albumsAlbums };\n}\n");
+    assert_eq!(
+      out.text("app/src/Albums.tsx").unwrap(),
+      "import { use } from \"react\";\n\nexport default function Albums({ albumsAlbums }: { albumsAlbums: Promise<any> }) {\n  const albums = use(albumsAlbums);\n  return <ul>{albums.map(a => <li key={a}>{a}</li>)}</ul>;\n}\n"
+    );
+    assert_eq!(
+      out.text("app/routes/page.tsx").unwrap(),
+      "import type { RootProps } from \"@generated/client\";\nimport { Suspense } from \"react\";\nimport Albums from \"@src/Albums\";\n\nexport default function Page({ albumsAlbums }: RootProps) {\n  return <main><h1>Music</h1><Suspense fallback={<p>Loading</p>}><Albums albumsAlbums={albumsAlbums} /></Suspense></main>;\n}\n"
+    );
+    assert!(!out.contains("app/src/store.ts"), "nothing is seeded");
+    assert!(report.notes.is_empty(), "{:?}", report.notes);
+  }
+
+  /// REQUESTS 11.140.
+  #[test]
+  fn a_component_placed_outside_suspense_or_beneath_another_component_keeps_the_page_waiting() {
+    let albums = "async function fetchAlbums() {\n  return [];\n}\n\nexport default async function Albums() {\n  const albums = await fetchAlbums();\n  return <ul>{albums}</ul>;\n}\n";
+    for page in [
+      "import { Suspense } from \"react\";\nimport Albums from \"@src/Albums\";\n\nexport default function Page() {\n  return <main><Suspense><Albums /></Suspense><Albums /></main>;\n}\n",
+      "import Albums from \"@src/Albums\";\n\nexport default function Page() {\n  return <main><Albums /></main>;\n}\n",
+    ] {
+      let input = tree(&[("app/src/Albums.tsx", albums), ("app/routes/page.tsx", page)]);
+      let (out, _) = lift(&input);
+      assert!(out.text("app/routes/page.loader.ts").unwrap().contains("const albumsAlbums = await fetchAlbums();"), "{page}");
+      assert!(out.text("app/src/Albums.tsx").unwrap().contains("const [albums] = useStore(albumsAlbums, null);"), "{page}");
+      assert_eq!(out.text("app/routes/page.tsx").unwrap(), page);
+    }
   }
 }
