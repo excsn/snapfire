@@ -12,7 +12,7 @@ import { embedParts, styleObject, type EmbedOptions } from "./embed.js";
 import { pictureParts, type ImageAsset, type PictureOptions } from "./picture.js";
 
 export type { ImageAsset } from "./picture.js";
-import { currentLocale, subscribeLocale } from "./locale.js";
+import { currentLocale, currentLocales, subscribeLocale } from "./locale.js";
 import { get, isPending, set, subscribe, whenSettled, type StoreKey } from "./store.js";
 
 /** The store values this root's markup was rendered from, `$sv` on its props: what `useStore` hydrates against, since the live store may have moved on by the time a root hydrates. Null for a root the server did not render. */
@@ -800,6 +800,11 @@ function suspendOn(k: string): void {
 /** The document's locale as the application spells it, `fr_FR` or `fr`. The server renders it from the request, so the first paint and the hydration agree; a navigation that changes it re-renders every island reading it. The build lowers this call. */
 export function useLocale(): string {
   return useSyncExternalStore(subscribeLocale, currentLocale, currentLocale);
+}
+
+/** The locales the application supports, in the order `[locales] supported` lists them: what a loader reads as `locales`. An application with one locale answers that locale alone. The build lowers this call. */
+export function useLocales(): readonly string[] {
+  return useSyncExternalStore(subscribeLocale, currentLocales, currentLocales);
 }
 
 const addressPath = (): string => currentAddress().path;

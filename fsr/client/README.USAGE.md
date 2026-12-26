@@ -1285,6 +1285,26 @@ export function LanguagePicker() {
 }
 ```
 
+`useLocales()` answers every locale the application supports, in the order `[locales] supported` lists them, so a picker does not repeat the configuration:
+
+```tsx
+import { useLocale, useLocales } from "@snapfire/fsr/client/react";
+
+export function Languages() {
+  const locale = useLocale();
+  const locales = useLocales();
+  return (
+    <nav aria-label="Language">
+      {locales.map((tag) => (
+        <a key={tag} href={`/${tag}/`} data-sf-native className={tag === locale ? "on" : ""}>{tag}</a>
+      ))}
+    </nav>
+  );
+}
+```
+
+The Svelte and Vue adapters have the same two hooks, as stores and as refs.
+
 A link is served exactly as written: `/fr-FR/` is the French document and `/cart` is whatever the request resolves to, the cookie the host wrote when a prefix chose French, then the browser's `Accept-Language`, then the default. Nothing is ever prefixed behind your back.
 
 Which is why a switcher has to say where it is going. `localePath("fr-FR")` is the page the document is showing with the current locale's prefix replaced, so choosing a language keeps the reader where they are instead of sending them to whatever page the switcher happens to live on. It reads `currentDocumentPath()` rather than `location.pathname` and the difference is real: an intercepted navigation puts the target's URL in the address bar while the page underneath stays, so a switcher in a drawer opened over `/agents` sees `/settings` in the address bar and `/agents` here.

@@ -82,6 +82,8 @@ pub struct Interpreter {
   derives: Arc<Vec<Derive>>,
   /// `[public]` from the deployment's configuration, the same on every request, which a component render reads `Expr::Config` from.
   config: Arc<ValueMap>,
+  /// The locales the application serves, the same on every request, which a component render reads `Expr::Locales` from.
+  locales: Arc<Vec<String>>,
   /// The functions a run starts with, those of the step whose continuation it runs.
   pub(crate) closures: Closures,
   /// The value each module cell starts a body run from, by key, in place of its own initial value.
@@ -306,13 +308,13 @@ fn is_pure(key: &str, consts: &Consts, seen: &mut HashMap<String, Option<bool>>)
 
 impl Default for Interpreter {
   fn default() -> Self {
-    Self { clock: Arc::new(SystemClock), store_keys: Arc::default(), extensions: Arc::new(Extensions::standard()), catalogs: None, files: None, types: None, consts: None, held: Arc::default(), functions: Arc::default(), frameworks: Frameworks::default(), island_reads: Arc::default(), derives: Arc::default(), config: Arc::default(), closures: Closures::default(), module_cells: Arc::default() }
+    Self { clock: Arc::new(SystemClock), store_keys: Arc::default(), extensions: Arc::new(Extensions::standard()), catalogs: None, files: None, types: None, consts: None, held: Arc::default(), functions: Arc::default(), frameworks: Frameworks::default(), island_reads: Arc::default(), derives: Arc::default(), config: Arc::default(), locales: Arc::default(), closures: Closures::default(), module_cells: Arc::default() }
   }
 }
 
 impl Interpreter {
   pub fn with_clock(clock: Arc<dyn Clock>) -> Self {
-    Self { clock, store_keys: Arc::default(), extensions: Arc::new(Extensions::standard()), catalogs: None, files: None, types: None, consts: None, held: Arc::default(), functions: Arc::default(), frameworks: Frameworks::default(), island_reads: Arc::default(), derives: Arc::default(), config: Arc::default(), closures: Closures::default(), module_cells: Arc::default() }
+    Self { clock, store_keys: Arc::default(), extensions: Arc::new(Extensions::standard()), catalogs: None, files: None, types: None, consts: None, held: Arc::default(), functions: Arc::default(), frameworks: Frameworks::default(), island_reads: Arc::default(), derives: Arc::default(), config: Arc::default(), locales: Arc::default(), closures: Closures::default(), module_cells: Arc::default() }
   }
 
   /// The frameworks the application vendors. A component one of them
@@ -358,6 +360,16 @@ impl Interpreter {
 
   pub fn config(&self) -> &Arc<ValueMap> {
     &self.config
+  }
+
+  /// The locales the application serves, in the order its configuration lists them. None by default.
+  pub fn with_locales(mut self, locales: Vec<String>) -> Self {
+    self.locales = Arc::new(locales);
+    self
+  }
+
+  pub fn locales(&self) -> &[String] {
+    &self.locales
   }
 
   /// Where `file` resolves and what it reaches: a web host's roots. None by default, as a terminal program has, where a path is the working directory's.

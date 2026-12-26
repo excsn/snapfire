@@ -910,8 +910,8 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
             self.bind(name.clone(), Expr::Var(name));
             return Ok(());
           }
-          "useLocale" => {
-            self.lets.push(Stmt::Let { name: name.clone(), expr: Expr::Locale });
+          "useLocale" | "useLocales" => {
+            self.lets.push(Stmt::Let { name: name.clone(), expr: if hook == "useLocale" { Expr::Locale } else { Expr::Locales } });
             self.bind(format!("${name}"), Expr::Var(name.clone()));
             self.bind(name.clone(), Expr::Var(name));
             return Ok(());

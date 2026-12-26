@@ -263,3 +263,35 @@ fn a_static_svelte_or_vue_page_places_an_interactive_component_as_the_only_thing
     std::fs::remove_dir_all(&root).unwrap();
   }
 }
+
+/// REQUESTS 11.147.
+#[test]
+fn a_page_lists_the_supported_locales_with_use_locales_in_each_language() {
+  snapfire_fsr_test_internal::use_tree_tools();
+  for (name, page) in [
+    ("tsx", ("routes/page.tsx", "import { useLocales } from \"@snapfire/fsr/client/react\";\n\nexport default function Page() {\n  const locales = useLocales();\n  return (\n    <ul>\n      {locales.map((tag) => (\n        <li key={tag}>{tag}</li>\n      ))}\n    </ul>\n  );\n}\n")),
+    ("svelte", ("routes/page.svelte", "<script lang=\"ts\">\n  import { useLocales } from \"@snapfire/fsr/client/svelte\";\n  const locales = useLocales();\n</script>\n\n<ul>\n  {#each $locales as tag}\n    <li>{tag}</li>\n  {/each}\n</ul>\n")),
+    ("vue", ("routes/page.vue", "<script setup lang=\"ts\">\nimport { useLocales } from \"@snapfire/fsr/client/vue\";\nconst locales = useLocales();\n</script>\n\n<template>\n  <ul>\n    <li v-for=\"tag in locales\" :key=\"tag\">{{ tag }}</li>\n  </ul>\n</template>\n")),
+  ] {
+    let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-route-languages-locales-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    create(&root, NewOptions::default().fetch(false)).unwrap();
+    let app = root.join("app");
+    std::fs::remove_dir_all(app.join("routes")).unwrap();
+    std::fs::create_dir_all(app.join("routes")).unwrap();
+    std::fs::write(app.join(page.0), page.1).unwrap();
+    let config = root.join("config/fsr.common.toml");
+    std::fs::write(&config, format!("{}\n[locales]\nsupported = [\"en\", \"fr\", \"nl\"]\n", std::fs::read_to_string(&config).unwrap())).unwrap();
+    let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("{name} builds: {e}"));
+    write(&app, &built).unwrap();
+    let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
+    for path in ["/", "/fr"] {
+      let (status, body) = get(&host, path);
+      assert_eq!(status, 200, "{name} {path}: {body}");
+      let listed: String = body[body.find("<ul").unwrap_or(0)..].chars().filter(|c| !c.is_whitespace()).collect();
+      assert!(listed.replace("<!---->", "").replace("<!--[-->", "").replace("<!--]-->", "").starts_with("<ul><li>en</li><li>fr</li><li>nl</li></ul>"), "{name} {path}: {}", &body[body.find("<body").unwrap_or(0)..]);
+      assert!(body.contains(" data-sf-locales=\"en fr nl\""), "{name} {path}: {}", &body[..body.find("<head").unwrap_or(200)]);
+    }
+    std::fs::remove_dir_all(&root).unwrap();
+  }
+}

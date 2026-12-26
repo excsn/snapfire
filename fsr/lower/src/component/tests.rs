@@ -1151,6 +1151,17 @@ fn use_locale_lowers_to_the_locale_read() {
   assert_eq!(plain(attrs), [Entry::Field("lang".to_owned(), Expr::var("locale"))]);
 }
 
+/// REQUESTS 11.147.
+#[test]
+fn use_locales_lowers_to_the_read_of_the_supported_locales() {
+  let files = [(
+    "routes/help/page.tsx",
+    "import { useLocales } from \"@snapfire/fsr/client/react\";\nexport default function Help() {\n  const locales = useLocales();\n  return <p>{locales.length}</p>;\n}\n",
+  )];
+  let lowered = lower(&files, "routes/help/page.tsx#default").unwrap();
+  assert_eq!(lowered[0].1.body, vec![Stmt::Let { name: "locales".to_owned(), expr: Expr::Locales }]);
+}
+
 #[test]
 fn a_link_lowers_to_an_anchor_the_navigator_reads() {
   let page = [("routes/a/page.tsx", "import { Link } from \"@snapfire/fsr/client/react\";\nexport default function A({ id }: { id: number }) {\n  return <p><Link href={`/photo/${id}`} className=\"x\" full>full</Link><Link href=\"/photo/1\" into=\"modal\" prefetch=\"none\">quick</Link></p>;\n}\n")];

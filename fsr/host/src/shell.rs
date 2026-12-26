@@ -7,11 +7,14 @@ use snapfire_fsr_runtime::{Chunk, Evaluator, Head, NodeChunks};
 /// `locale` prop the assembler injects becomes `lang`, in its BCP 47
 /// spelling and `data-sf-locale`, in the application's. `[store] slot_order`
 /// rides on the element as `data-sf-slot-order`, a JSON array, so the
-/// browser store merges by the rule the server rendered by.
+/// browser store merges by the rule the server rendered by. More than one
+/// supported locale rides as `data-sf-locales`, the tags with a space
+/// between them, which the browser's `useLocales()` answers.
 #[derive(Default)]
 #[non_exhaustive]
 pub struct DocumentShell {
   pub slot_order: Vec<String>,
+  pub locales: Vec<String>,
 }
 
 impl Evaluator for DocumentShell {
@@ -24,8 +27,12 @@ impl Evaluator for DocumentShell {
       true => String::new(),
       false => format!(" data-sf-slot-order=\"{}\"", escape(&serde_json::to_string(&self.slot_order).expect("strings serialize"))),
     };
+    let locales = match self.locales.len() {
+      0 | 1 => String::new(),
+      _ => format!(" data-sf-locales=\"{}\"", escape(&self.locales.join(" "))),
+    };
     let open = format!(
-      "<!doctype html><html lang=\"{}\" data-sf-locale=\"{}\"{slot_order}><head>",
+      "<!doctype html><html lang=\"{}\" data-sf-locale=\"{}\"{locales}{slot_order}><head>",
       escape(&tag.replace('_', "-")),
       escape(&tag)
     );

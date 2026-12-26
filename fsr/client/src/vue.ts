@@ -5,7 +5,7 @@ import { CHILDREN_ATTR, PLACED_ISLAND, PLACED_OPEN, REGION_KEY } from "./render.
 import { morph } from "./server.js";
 import { encodeValue } from "./values.js";
 import { get, set, subscribe, type StoreKey } from "./store.js";
-import { currentLocale, subscribeLocale } from "./locale.js";
+import { currentLocale, currentLocales, subscribeLocale } from "./locale.js";
 import { linkAttributes, type LinkOptions } from "./link.js";
 import { currentAddress, pendingLink, subscribeAddress, subscribePendingLink } from "./navigator.js";
 import { pictureParts, type PictureOptions } from "./picture.js";
@@ -376,6 +376,15 @@ export function useLocale(): Readonly<Ref<string>> {
     locale.value = next;
   }));
   return locale;
+}
+
+/** The locales the application supports as a Vue ref, in the order `[locales] supported` lists them. An application with one locale answers that locale alone. Call it in `setup`. */
+export function useLocales(): Readonly<Ref<readonly string[]>> {
+  const locales = shallowRef(currentLocales());
+  onScopeDispose(subscribeLocale(() => {
+    locales.value = currentLocales();
+  }));
+  return locales;
 }
 
 /** Whether the navigation a click on the enclosing link started is still in flight, as a reactive `{ pending }`: the `Link` this component renders inside, else the link the server placed this island in. It turns false once the page the link names is shown. Call it in `setup`, so the subscription ends with the component. */

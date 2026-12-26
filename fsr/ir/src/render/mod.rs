@@ -709,6 +709,9 @@ impl Interpreter {
     if env.ctx.config.is_empty() {
       env.ctx.config = (**self.config()).clone();
     }
+    if env.ctx.locales.is_empty() {
+      env.ctx.locales = self.locales().to_vec();
+    }
     env.hoists = Some(Hoists::new(module));
     env
   }

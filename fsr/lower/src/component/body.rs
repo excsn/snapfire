@@ -716,6 +716,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
             return Err(self.lowerer.residue(decl.span, "`useStore` bound to one name; it is a pair, as `const [x, setX] = useStore(key, initial)`"))
           }
           Some(("useLocale", _)) => Expr::Locale,
+          Some(("useLocales", _)) => Expr::Locales,
           Some((hook, _)) if crate::meaning::address_hook(hook).is_some() => crate::meaning::address_hook(hook).expect("an address hook"),
           Some(("useEffectEvent", call)) => {
             if let Some(js::Expression::ArrowFunctionExpression(arrow)) = call.arguments.first().map(|a| crate::syntax::arg_expr(a)) {

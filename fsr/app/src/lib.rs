@@ -592,6 +592,7 @@ pub struct AppBuilder {
   catalogs: Option<Arc<Catalogs>>,
   files: Option<Arc<snapfire_fsr_core::ext::FileRoots>>,
   config: Arc<snapfire_fsr_core::ValueMap>,
+  locales: Vec<String>,
   /// The plan's named constants, which `Expr::Const` reads.
   consts: Option<Arc<snapfire_fsr_ir::ast::Consts>>,
   bearer_services: Vec<String>,
@@ -661,6 +662,7 @@ impl App {
       catalogs: None,
       files: None,
       config: Arc::default(),
+      locales: Vec::new(),
       consts: None,
       bearer_services: Vec::new(),
       action_overrides: Vec::new(),
@@ -999,6 +1001,12 @@ impl AppBuilder {
     self
   }
 
+  /// The locales the application serves, in the order `[locales] supported` lists them, which a component reads through `useLocales()`.
+  pub fn locales(mut self, locales: Vec<String>) -> Self {
+    self.locales = locales;
+    self
+  }
+
   /// The message catalogs `t` reads, by locale; none by default.
   /// The directories a body's `file` calls reach, resolved against the application; a web host always gives some, empty when the configuration names none.
   pub fn files(mut self, files: Arc<snapfire_fsr_core::ext::FileRoots>) -> Self {
@@ -1180,6 +1188,7 @@ impl AppBuilder {
       .with_files(self.files.clone())
       .with_types(self.contract.clone().map(snapfire_fsr_service::type_checks))
       .with_config(self.config.clone())
+      .with_locales(self.locales.clone())
       .with_consts(self.consts.clone())
       .with_frameworks(self.frameworks)
       .with_island_reads(self.island_reads.clone())

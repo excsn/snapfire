@@ -1719,9 +1719,10 @@ Module `shell`.
 
 ### DocumentShell
 
-* `pub struct shell::DocumentShell { pub slot_order: Vec<String> }`. `Default`. An `Evaluator`.
+* `pub struct shell::DocumentShell { pub slot_order: Vec<String>, pub locales: Vec<String> }`. `Default`. An `Evaluator`.
 * It emits `<!doctype html><html lang="<locale>" data-sf-locale="<locale>"><head>`, the `head` slot, `</head><body><div id="app">`, the `content` slot and `</div></body></html>`.
 * The `<html>` element carries `data-sf-slot-order="<json array>"` when `slot_order` is not empty.
+* It carries `data-sf-locales="<tags>"`, the tags with a space between them, when `locales` holds more than one. The browser's `useLocales()` answers that list. A shell of the application's own writes the attribute itself.
 * `lang` is the `locale` prop in BCP 47 spelling, `fr-FR` for `fr_FR`. `data-sf-locale` is the prop as written. Both are `en` without the prop.
 
 ### Head Functions

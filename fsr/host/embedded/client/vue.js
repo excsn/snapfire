@@ -4,7 +4,7 @@ import { CHILDREN_ATTR, PLACED_ISLAND, PLACED_OPEN, REGION_KEY } from "./render.
 import { morph } from "./server.js";
 import { encodeValue } from "./values.js";
 import { get, set, subscribe } from "./store.js";
-import { currentLocale, subscribeLocale } from "./locale.js";
+import { currentLocale, currentLocales, subscribeLocale } from "./locale.js";
 import { linkAttributes } from "./link.js";
 import { currentAddress, pendingLink, subscribeAddress, subscribePendingLink } from "./navigator.js";
 import { pictureParts } from "./picture.js";
@@ -434,6 +434,13 @@ export function useLocale() {
         locale.value = next;
     }));
     return locale;
+}
+export function useLocales() {
+    const locales = shallowRef(currentLocales());
+    onScopeDispose(subscribeLocale(()=>{
+        locales.value = currentLocales();
+    }));
+    return locales;
 }
 export function useLinkStatus() {
     const link = inject(LINK, null);

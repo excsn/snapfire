@@ -1188,8 +1188,8 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
             self.bind(name.clone(), Self::holder(&name), Self::holder(&name));
             return Ok(());
           }
-          "useLocale" if source.as_deref() == Some(VUE_CLIENT) => {
-            self.lets.push(Stmt::Let { name: name.clone(), expr: Expr::Locale });
+          "useLocale" | "useLocales" if source.as_deref() == Some(VUE_CLIENT) => {
+            self.lets.push(Stmt::Let { name: name.clone(), expr: if callee == "useLocale" { Expr::Locale } else { Expr::Locales } });
             self.bind(name.clone(), Self::holder(&name), Expr::Var(name));
             return Ok(());
           }

@@ -115,6 +115,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [isPending and whenSettled](#ispending-and-whensettled)
 * [9. The Locale](#9-the-locale)
   * [currentLocale](#currentlocale)
+  * [currentLocales](#currentlocales)
   * [subscribeLocale](#subscribelocale)
   * [subscribeMessages](#subscribemessages)
   * [setLocale](#setlocale)
@@ -142,6 +143,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [Place](#place)
   * [useStore](#usestore)
   * [useLocale](#uselocale)
+  * [useLocales](#uselocales)
   * [usePath, useQuery and useParams](#usepath-usequery-and-useparams)
   * [useLinkStatus](#uselinkstatus)
   * [useHoisted](#usehoisted)
@@ -156,6 +158,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [Link, Picture, Embed and Place (Vue)](#link-picture-embed-and-place-vue)
   * [useStore (Vue)](#usestore-vue)
   * [useLocale (Vue)](#uselocale-vue)
+  * [useLocales (Vue)](#uselocales-vue)
   * [usePath, useQuery and useParams (Vue)](#usepath-usequery-and-useparams-vue)
   * [useLinkStatus (Vue)](#uselinkstatus-vue)
 * [12. The Svelte Mounter](#12-the-svelte-mounter)
@@ -167,6 +170,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [held, opaque and nested](#held-opaque-and-nested)
   * [useStore (Svelte)](#usestore-svelte)
   * [useLocale (Svelte)](#uselocale-svelte)
+  * [useLocales (Svelte)](#uselocales-svelte)
   * [usePath, useQuery and useParams (Svelte)](#usepath-usequery-and-useparams-svelte)
   * [useLinkStatus and holdLink (Svelte)](#uselinkstatus-and-holdlink-svelte)
   * [link, picture and embed (Svelte)](#link-picture-and-embed-svelte)
@@ -1076,6 +1080,11 @@ The document's locale as the application spells it, `fr-FR` or `fr`. The server 
 
 * `currentLocale(): string`: the document's locale. Empty before any document set one.
 
+### currentLocales
+
+* `currentLocales(): readonly string[]`: the locales the application supports, read by `adoptLocale` from `<html data-sf-locales>`, the tags with a space between them. A document without the attribute is an application with one locale and answers `[currentLocale()]`.
+* The same array is answered until the list changes.
+
 ### subscribeLocale
 
 * `subscribeLocale(listener: (tag: string) => void): () => void`: calls `listener` when the locale changes. Returns the unsubscriber.
@@ -1262,6 +1271,12 @@ The document's locale as the application spells it, `fr-FR` or `fr`. The server 
 
 * `useLocale(): string`: the document's locale. Re-renders when a navigation changes it.
 
+### useLocales
+
+* `useLocales(): readonly string[]`: the locales the application supports, in the order `[locales] supported` lists them. It is what a loader reads as `locales`.
+* An application with one locale answers that locale alone.
+* The build lowers the call, so the server renders the list. In the browser it is read from `<html data-sf-locales>`.
+
 ### usePath, useQuery and useParams
 
 * `usePath(): string`: the path of the page in the address bar, without the locale's prefix or the query. What a loader reads as `path`.
@@ -1337,6 +1352,10 @@ The document's locale as the application spells it, `fr-FR` or `fr`. The server 
 
 * `useLocale(): Readonly<Ref<string>>`: the document's locale as a ref. Call it in `setup`.
 
+### useLocales (Vue)
+
+* `useLocales(): Readonly<Ref<readonly string[]>>`: the locales the application supports as a ref, in the order `[locales] supported` lists them. Call it in `setup`.
+
 ### usePath, useQuery and useParams (Vue)
 
 * `usePath(): Readonly<Ref<string>>`, `useQuery(): Readonly<Ref<{ readonly [name: string]: string }>>` and `useParams(): Readonly<Ref<{ readonly [name: string]: string }>>`: the React hooks of those names as refs. Call each in `setup`.
@@ -1395,6 +1414,10 @@ Called by `Pieces.svelte` and `Island.svelte` under `generated/components`.
 ### useLocale (Svelte)
 
 * `useLocale(): { subscribe: (run: (value: string) => void) => () => void }`: the locale as a readable store.
+
+### useLocales (Svelte)
+
+* `useLocales(): { subscribe: (run: (value: readonly string[]) => void) => () => void }`: the locales the application supports as a readable store, `$locales`, in the order `[locales] supported` lists them.
 
 ### usePath, useQuery and useParams (Svelte)
 

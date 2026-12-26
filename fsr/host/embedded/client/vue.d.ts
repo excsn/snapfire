@@ -20,6 +20,8 @@ export declare function useParams(): Readonly<Ref<{
 }>>;
 /** The document's locale as a Vue ref, following every navigation that changes it. Call it in `setup`, so the subscription ends with the component. */
 export declare function useLocale(): Readonly<Ref<string>>;
+/** The locales the application supports as a Vue ref, in the order `[locales] supported` lists them. An application with one locale answers that locale alone. Call it in `setup`. */
+export declare function useLocales(): Readonly<Ref<readonly string[]>>;
 /** Whether the navigation a click on the enclosing link started is still in flight, as a reactive `{ pending }`: the `Link` this component renders inside, else the link the server placed this island in. It turns false once the page the link names is shown. Call it in `setup`, so the subscription ends with the component. */
 export declare function useLinkStatus(): {
     readonly pending: boolean;

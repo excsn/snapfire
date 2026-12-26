@@ -9,7 +9,7 @@ import { currentAddress, pendingLink, subscribeAddress, subscribePendingLink } f
 import { linkAttributes } from "./link.js";
 import { embedParts, styleObject } from "./embed.js";
 import { pictureParts } from "./picture.js";
-import { currentLocale, subscribeLocale } from "./locale.js";
+import { currentLocale, currentLocales, subscribeLocale } from "./locale.js";
 import { get, isPending, set, subscribe, whenSettled } from "./store.js";
 const RenderedStoreContext = createContext(null);
 const RENDERED_STORE_PROP = "$sv";
@@ -838,6 +838,9 @@ function suspendOn(k) {
 }
 export function useLocale() {
     return useSyncExternalStore(subscribeLocale, currentLocale, currentLocale);
+}
+export function useLocales() {
+    return useSyncExternalStore(subscribeLocale, currentLocales, currentLocales);
 }
 const addressPath = ()=>currentAddress().path;
 const addressQuery = ()=>currentAddress().query;

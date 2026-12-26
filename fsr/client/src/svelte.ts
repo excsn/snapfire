@@ -5,7 +5,7 @@ import { adoptNodes, childrenRegion, discard, hydrationMismatch, islandState, lo
 import { CHILDREN_ATTR } from "./render.js";
 import { morph } from "./server.js";
 import { get, set, subscribe, type StoreKey } from "./store.js";
-import { currentLocale, subscribeLocale } from "./locale.js";
+import { currentLocale, currentLocales, subscribeLocale } from "./locale.js";
 import { linkAttributes, type LinkOptions } from "./link.js";
 import { currentAddress, pendingLink, subscribeAddress, subscribePendingLink } from "./navigator.js";
 import { pictureParts, type PictureOptions } from "./picture.js";
@@ -434,6 +434,16 @@ export function useLocale(): { subscribe: (run: (value: string) => void) => () =
     subscribe: (run) => {
       run(currentLocale());
       return subscribeLocale(run);
+    },
+  };
+}
+
+/** The locales the application supports as a Svelte store, in the order `[locales] supported` lists them: `$locales`. An application with one locale answers that locale alone. */
+export function useLocales(): { subscribe: (run: (value: readonly string[]) => void) => () => void } {
+  return {
+    subscribe: (run) => {
+      run(currentLocales());
+      return subscribeLocale(() => run(currentLocales()));
     },
   };
 }

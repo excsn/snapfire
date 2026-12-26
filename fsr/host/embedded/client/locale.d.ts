@@ -3,6 +3,8 @@ import type { Message } from "./message.js";
 type LocaleListener = (tag: string) => void;
 /** The locale the document is in or an empty string before any document says. */
 export declare function currentLocale(): string;
+/** The locales the application supports, in the order its configuration lists them. An application with one locale answers that locale alone. The same list is answered until it changes. */
+export declare function currentLocales(): readonly string[];
 /** Calls `listener` whenever the document's locale changes; the returned function stops it. */
 export declare function subscribeLocale(listener: LocaleListener): () => void;
 /** Calls `listener` whenever what `t` answers may change: the locale changes or a catalog is held. The returned function stops it. */

@@ -1,8 +1,17 @@
 let current = "";
+let listed = null;
+let alone = [];
 const listeners = new Set();
 const messageListeners = new Set();
 export function currentLocale() {
     return current;
+}
+export function currentLocales() {
+    if (listed) return listed;
+    if (alone[0] !== current) alone = current ? [
+        current
+    ] : [];
+    return alone;
 }
 export function subscribeLocale(listener) {
     listeners.add(listener);
@@ -31,6 +40,8 @@ export function setLocale(tag) {
 }
 export function adoptLocale() {
     if (typeof document === "undefined") return;
+    const supported = document.documentElement.getAttribute("data-sf-locales");
+    listed = supported ? supported.split(" ") : null;
     const tag = document.documentElement.getAttribute("data-sf-locale");
     if (tag) setLocale(tag);
 }

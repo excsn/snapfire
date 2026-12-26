@@ -1687,7 +1687,7 @@ async fn a_locale_prefix_is_stripped_and_marks_the_document_and_every_segment() 
     .await
     .unwrap();
   assert!(
-    html.contains("<html lang=\"fr-FR\" data-sf-locale=\"fr_FR\">"),
+    html.contains("<html lang=\"fr-FR\" data-sf-locale=\"fr_FR\" data-sf-locales=\"en_US fr_FR de\">"),
     "{html}"
   );
   assert!(
@@ -1706,7 +1706,7 @@ async fn a_locale_prefix_is_stripped_and_marks_the_document_and_every_segment() 
     .await
     .unwrap();
   assert!(
-    html.contains("<html lang=\"en-US\" data-sf-locale=\"en_US\">"),
+    html.contains("<html lang=\"en-US\" data-sf-locale=\"en_US\" data-sf-locales=\"en_US fr_FR de\">"),
     "{html}"
   );
   assert!(
@@ -1719,7 +1719,7 @@ async fn a_locale_prefix_is_stripped_and_marks_the_document_and_every_segment() 
     .await
     .unwrap();
   assert!(
-    html.contains("<html lang=\"en-US\" data-sf-locale=\"en_US\">"),
+    html.contains("<html lang=\"en-US\" data-sf-locale=\"en_US\" data-sf-locales=\"en_US fr_FR de\">"),
     "the prefix matches whatever its spelling: {html}"
   );
   assert!(
@@ -6678,6 +6678,17 @@ async fn a_policy_restricting_styles_admits_style_attributes_on_their_own_direct
   let host = csp_host("[document.csp]\nscript-src = [\"'self'\"]", false);
   let policy = csp_of(&host, "/").await.expect("a policy on the document");
   assert!(!policy.contains("style-src-attr"), "a policy that leaves styles alone gains nothing: {policy}");
+}
+
+/// REQUESTS 11.147.
+#[tokio::test]
+async fn the_document_carries_the_supported_locales_when_there_is_more_than_one() {
+  let host = tuned_host(&tuned_app_with(false, "", "", "[locales]\nsupported = [\"en\", \"fr_FR\"]"));
+  let html = host.render_to_string("/", RenderMode::Html, SessionCell::default()).await.unwrap();
+  assert!(html.contains("<html lang=\"en\" data-sf-locale=\"en\" data-sf-locales=\"en fr_FR\">"), "{}", &html[..html.find("<head").unwrap_or(200)]);
+  let host = tuned_host(&tuned_app_with(false, "", "", "[locales]\nsupported = [\"en\"]"));
+  let html = host.render_to_string("/", RenderMode::Html, SessionCell::default()).await.unwrap();
+  assert!(!html.contains("data-sf-locales"), "one locale, nothing carried: {}", &html[..html.find("<head").unwrap_or(200)]);
 }
 
 #[tokio::test]

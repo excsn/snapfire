@@ -186,6 +186,7 @@ Services, contract and the body environment:
 * `pub fn extension<F>(self, name: impl Into<String>, reach: Reach, f: F) -> Self` where `F: Fn(&Ambient, &[Value]) -> Result<Value, Fail> + Send + Sync + 'static`: the Rust half of a native pair. `name` is `module.member` from its `native(..)` declaration under `ext/` and `reach` is what that declaration says. Replaces a standard member of the same name.
 * `pub fn extensions(&self) -> &Extensions`: the extensions bound so far, the standard library included.
 * `pub fn config(self, config: ValueMap) -> Self`: `[public]` from the deployment's configuration, read through `@snapfire/fsr/config`.
+* `pub fn locales(self, locales: Vec<String>) -> Self`: the locales the application serves, in the order `[locales] supported` lists them, read through `useLocales()`.
 * `pub fn files(self, files: Arc<snapfire_fsr_core::ext::FileRoots>) -> Self`: the directories a body's `file` calls reach.
 * `pub fn catalogs(self, catalogs: Arc<Catalogs>) -> Self`: the message catalogs `t` reads, by locale. None by default.
 * `pub fn bodies(self, bodies: &'static [snapfire_fsr_ir::native::Native]) -> Self`: the compiled lowered bodies, the `BODIES` of a production build's `generated/bodies.rs`.

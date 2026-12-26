@@ -67,6 +67,8 @@ export declare function Await<T>({ resolve, children }: AwaitProps<T>): ReactEle
 export declare function useStore<T>(k: StoreKey<T>, initial: T): [T, (next: T) => void];
 /** The document's locale as the application spells it, `fr_FR` or `fr`. The server renders it from the request, so the first paint and the hydration agree; a navigation that changes it re-renders every island reading it. The build lowers this call. */
 export declare function useLocale(): string;
+/** The locales the application supports, in the order `[locales] supported` lists them: what a loader reads as `locales`. An application with one locale answers that locale alone. The build lowers this call. */
+export declare function useLocales(): readonly string[];
 /** The path of the page in the address bar, without the locale's prefix or the query: what a loader reads as `path`. The server renders it from the request and a navigation re-renders every island reading it. The build lowers this call. */
 export declare function usePath(): string;
 /** The query of the page in the address bar, each value by its name: what a loader reads as `query`. A route holding a component that reads it is rendered for each request. The build lowers this call. */

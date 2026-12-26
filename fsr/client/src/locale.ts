@@ -5,12 +5,22 @@ import type { Message } from "./message.js";
 type LocaleListener = (tag: string) => void;
 
 let current = "";
+/** The tags `<html data-sf-locales>` lists. Null when the document lists none, which is an application with one locale. */
+let listed: readonly string[] | null = null;
+let alone: readonly string[] = [];
 const listeners = new Set<LocaleListener>();
 const messageListeners = new Set<() => void>();
 
 /** The locale the document is in or an empty string before any document says. */
 export function currentLocale(): string {
   return current;
+}
+
+/** The locales the application supports, in the order its configuration lists them. An application with one locale answers that locale alone. The same list is answered until it changes. */
+export function currentLocales(): readonly string[] {
+  if (listed) return listed;
+  if (alone[0] !== current) alone = current ? [current] : [];
+  return alone;
 }
 
 /** Calls `listener` whenever the document's locale changes; the returned function stops it. */
@@ -48,6 +58,8 @@ export function setLocale(tag: string): void {
 /** Reads the locale the server wrote on the document. Nothing written leaves the current one. */
 export function adoptLocale(): void {
   if (typeof document === "undefined") return;
+  const supported = document.documentElement.getAttribute("data-sf-locales");
+  listed = supported ? supported.split(" ") : null;
   const tag = document.documentElement.getAttribute("data-sf-locale");
   if (tag) setLocale(tag);
 }

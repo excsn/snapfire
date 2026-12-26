@@ -1078,8 +1078,17 @@ impl HostBuilder {
     };
 
     let shell_path = config.document.shell.split('#').next().unwrap_or("shell").to_owned();
-    let shell: Arc<dyn Evaluator> = self.shell.take().unwrap_or_else(|| Arc::new(shell::DocumentShell { slot_order: config.store.slot_order.clone() }));
-    app = app.slot_order(config.store.slot_order.clone());
+    let locales = match &config.locales {
+      Some(section) => Locales::from_section(section).map_err(|e| {
+        HostError::Config(
+          config.sources.first().cloned().unwrap_or_else(|| config.root.clone()),
+          e,
+        )
+      })?,
+      None => Locales::single(),
+    };
+    let shell: Arc<dyn Evaluator> = self.shell.take().unwrap_or_else(|| Arc::new(shell::DocumentShell { slot_order: config.store.slot_order.clone(), locales: locales.supported.clone() }));
+    app = app.slot_order(config.store.slot_order.clone()).locales(locales.supported.clone());
     if let Some(contract) = app_contract {
       app = app.contract(contract);
     }
@@ -1090,15 +1099,6 @@ impl HostBuilder {
         Some((section.capacity, section.ttl.clone())),
       ),
       _ => (Arc::new(NoCache), Arc::new(NoLoadCache), None),
-    };
-    let locales = match &config.locales {
-      Some(section) => Locales::from_section(section).map_err(|e| {
-        HostError::Config(
-          config.sources.first().cloned().unwrap_or_else(|| config.root.clone()),
-          e,
-        )
-      })?,
-      None => Locales::single(),
     };
     let (catalogs, page_messages) = locale::load_messages(&config.app, &locales.default).map_err(|e| HostError::Config(config.root.clone(), e))?;
     let catalogs = Arc::new(catalogs);

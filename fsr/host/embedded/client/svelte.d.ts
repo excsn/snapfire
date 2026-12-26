@@ -90,6 +90,10 @@ export declare function useParams(): {
 export declare function useLocale(): {
     subscribe: (run: (value: string) => void) => () => void;
 };
+/** The locales the application supports as a Svelte store, in the order `[locales] supported` lists them: `$locales`. An application with one locale answers that locale alone. */
+export declare function useLocales(): {
+    subscribe: (run: (value: readonly string[]) => void) => () => void;
+};
 /** What FSR's `Link` component calls as it initialises, so `useLinkStatus` in a component inside it reads the anchor it rendered. */
 export declare function holdLink(anchor: () => Element | null): void;
 /** Whether the navigation a click on the enclosing link started is still in flight, as a Svelte store of `{ pending }`: FSR's `Link` this component renders inside, else the link the server placed this island in. It turns false once the page the link names is shown. Call it while the component initialises. */

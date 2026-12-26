@@ -1812,7 +1812,7 @@ pub struct HeadRow {
 const EFFECT_HOOKS: &[&str] = &["useEffect", "useLayoutEffect", "useInsertionEffect", "useDebugValue", "useImperativeHandle"];
 
 /// The hooks FSR's client library declares, which another package's hook of the same name is not.
-const FSR_HOOKS: &[&str] = &["useStore", "useLocale", "useEffectEvent", "useAnimation"];
+const FSR_HOOKS: &[&str] = &["useStore", "useLocale", "useLocales", "useEffectEvent", "useAnimation"];
 
 /// Whether `hook` is one FSR's client library declares: one of [`FSR_HOOKS`] or an address hook.
 fn fsr_hook(hook: &str) -> bool {

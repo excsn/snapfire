@@ -4,7 +4,7 @@ import { adoptNodes, childrenRegion, discard, hydrationMismatch, islandState, lo
 import { CHILDREN_ATTR } from "./render.js";
 import { morph } from "./server.js";
 import { get, set, subscribe } from "./store.js";
-import { currentLocale, subscribeLocale } from "./locale.js";
+import { currentLocale, currentLocales, subscribeLocale } from "./locale.js";
 import { linkAttributes } from "./link.js";
 import { currentAddress, pendingLink, subscribeAddress, subscribePendingLink } from "./navigator.js";
 import { pictureParts } from "./picture.js";
@@ -379,6 +379,14 @@ export function useLocale() {
         subscribe: (run)=>{
             run(currentLocale());
             return subscribeLocale(run);
+        }
+    };
+}
+export function useLocales() {
+    return {
+        subscribe: (run)=>{
+            run(currentLocales());
+            return subscribeLocale(()=>run(currentLocales()));
         }
     };
 }

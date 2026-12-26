@@ -53,6 +53,7 @@ impl Env {
       island_reads: self.island_reads.clone(),
       derives: self.derives.clone(),
       config: Arc::default(),
+      locales: Arc::default(),
       closures: Closures::default(),
       module_cells: Arc::default(),
     };

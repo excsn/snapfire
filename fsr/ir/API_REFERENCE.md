@@ -529,6 +529,7 @@ Building:
 * `with_consts(self, consts: Option<Arc<Consts>>) -> Interpreter`: the plan's constants, which `Expr::Const` reads.
 * `consts(&self) -> Option<&Arc<Consts>>`
 * `with_config(self, config: Arc<ValueMap>) -> Interpreter`: the deployment's `[public]` values, which `Expr::Config` reads.
+* `with_locales(self, locales: Vec<String>) -> Interpreter`: the locales the application serves, which `Expr::Locales` reads in a component's render. `locales(&self) -> &[String]` answers them.
 * `config(&self) -> &Arc<ValueMap>`
 * `with_frameworks(self, frameworks: Frameworks) -> Interpreter`: the vendored frameworks. With none set, every component is written as plain markup.
 * `frameworks(&self) -> Frameworks`

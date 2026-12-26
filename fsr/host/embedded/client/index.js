@@ -2,7 +2,7 @@ export { actionRef, decodeValue, encodeValue, f64, is, isDouble, isRef, isVarian
 export { action, ActionFailure, upload } from "./actions.js";
 export { answer, AuthFailure, enrol, signIn } from "./auth.js";
 export { adopt, clear, derive, get, key, optimistic, reset, seed, set, snapshot, subscribe, transaction } from "./store.js";
-export { adoptCatalog, adoptLocale, catalog, currentLocale, setCatalog, setLocale, subscribeLocale, subscribeMessages } from "./locale.js";
+export { adoptCatalog, adoptLocale, catalog, currentLocale, currentLocales, setCatalog, setLocale, subscribeLocale, subscribeMessages } from "./locale.js";
 export { decodeNode, linesOf, parsePayload, parseRow } from "./reader.js";
 export { nodeToHtml, renderSegment } from "./render.js";
 export { loadDeclaredScripts, loadMarkedScript, loadScript } from "./script.js";
