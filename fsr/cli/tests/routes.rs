@@ -935,9 +935,9 @@ fn an_action_imports_redirect_from_the_module_it_imports_action_from() {
   ]);
   let built = build(&dir, &Options::default()).unwrap();
   let fsr = &built.files.iter().find(|(name, _)| name == "generated/host.ts").unwrap().1;
-  assert!(fsr.contains("import { after, cached, fail, notice, redirect, taint } from \"@snapfire/fsr/authoring\";"), "{fsr}");
+  assert!(fsr.contains("import { after, cached, env, fail, notice, redirect, taint } from \"@snapfire/fsr/authoring\";"), "{fsr}");
   assert!(fsr.contains("\nexport function action<"), "{fsr}");
-  assert!(fsr.contains("\nexport { after, cached, fail, notice, redirect, taint };\n"), "{fsr}");
+  assert!(fsr.contains("\nexport { after, cached, env, fail, notice, redirect, taint };\n"), "{fsr}");
 }
 
 #[test]
