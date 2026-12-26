@@ -45,14 +45,14 @@ impl Pass for Head {
       };
       let route = route_kind(&path);
       let scope = Scope::of(&text, &parsed, route == Some("page"));
-      let mut found = Heads { name: local_name.clone(), allocator: &allocator, found: Vec::new() };
+      let mut found = Heads { name: local_name.clone(), allocator: &allocator, found: Vec::new(), inside: 0 };
       found.visit_program(&parsed.program);
       let mut edits = Edits::default();
       let mut fields: Vec<(String, String)> = Vec::new();
       let mut helpers: BTreeSet<&'static str> = BTreeSet::new();
       let mut needed: BTreeSet<String> = BTreeSet::new();
       let mut head: Vec<String> = Vec::new();
-      for element in &found.found {
+      for (element, nested) in &found.found {
         for child in &element.children {
           let JSXChild::Element(tag) = child else { continue };
           let line = parsed.line(tag.span);
@@ -80,7 +80,11 @@ impl Pass for Head {
             },
           }
         }
-        edits.replace(line_range(&text, parsed.range(element.span)), "");
+        // An element that is the whole of an expression leaves `null` where it stood, since nothing is not an expression.
+        match *nested {
+          true => edits.replace(line_range(&text, parsed.range(element.span)), ""),
+          false => edits.replace(parsed.range(element.span), "null"),
+        }
       }
       let mut page = edits.apply(&text);
       if let Some(stripped) = drop_named_import(&page, "next/head", &local_name) {
@@ -420,18 +424,29 @@ impl<'a> Visit<'a> for Free {
 struct Heads<'a> {
   name: String,
   allocator: &'a Allocator,
-  found: Vec<js::JSXElement<'a>>,
+  /// Each head element with whether it is a child of another element or of a fragment.
+  found: Vec<(js::JSXElement<'a>, bool)>,
+  /// How many elements and fragments enclose what is being visited.
+  inside: usize,
 }
 
 impl<'a> Visit<'a> for Heads<'_> {
   fn visit_jsx_element(&mut self, n: &js::JSXElement<'a>) {
     if let Some((name, _)) = jsx_ident(&n.opening_element.name) {
       if name == self.name {
-        self.found.push(n.clone_in(self.allocator));
+        self.found.push((n.clone_in(self.allocator), self.inside > 0));
         return;
       }
     }
+    self.inside += 1;
     walk::walk_jsx_element(self, n);
+    self.inside -= 1;
+  }
+
+  fn visit_jsx_fragment(&mut self, n: &js::JSXFragment<'a>) {
+    self.inside += 1;
+    walk::walk_jsx_fragment(self, n);
+    self.inside -= 1;
   }
 }
 
@@ -458,6 +473,19 @@ mod tests {
     assert!(written.contains("title: \"Tom & Jerry\u{2019}s\""), "{written}");
     assert!(written.contains("description: \"Cats & mice \u{2026}\""), "{written}");
     assert!(!written.contains("&amp;") && !written.contains("&rsquo;") && !written.contains("&hellip;"), "{written}");
+  }
+
+  /// DEFECTS 1.425.
+  #[test]
+  fn a_component_that_returned_only_a_head_returns_nothing() {
+    let meta = "import Head from \"next/head\";\n\nexport default function Meta() {\n  return (\n    <Head>\n      <link rel=\"icon\" href=\"/favicon.png\" />\n    </Head>\n  );\n}\n";
+    let page = "import Meta from \"../components/meta\";\n\nexport default function Home() {\n  return (\n    <main>\n      <Meta />\n    </main>\n  );\n}\n";
+    let input = tree(&[("package.json", PACKAGE), ("components/meta.js", meta), ("pages/index.js", page)]);
+    let (out, _) = migrate(&input);
+    let (path, moved) = out.iter().find(|(path, _)| path.ends_with("components/meta.jsx") || path.ends_with("components/meta.js") || path.ends_with("components/meta.tsx")).map(|(path, bytes)| (path.to_owned(), String::from_utf8_lossy(bytes).into_owned())).expect("the component is kept");
+    assert!(!moved.contains("<Head") && moved.contains("null"), "{path}: {moved}");
+    let allocator = oxc_allocator::Allocator::default();
+    assert!(crate::syntax::parse(&allocator, &path, &moved).is_ok(), "{path} parses: {moved}");
   }
 
   #[test]
