@@ -1582,6 +1582,14 @@ fn a_link_component_written_over_transform_and_terminal_link_draws_its_text_and_
   assert_eq!(first_line(&mut session).replace('\u{200b}', ""), "docs (https://x.dev)");
 }
 
+/// REQUESTS 11.145.
+#[test]
+fn fsrs_link_draws_its_text_with_the_address_and_without_it_when_told() {
+  let page = "import { Text } from \"@snapfire/fsr/terminal/ink\";\nimport Link from \"@snapfire/fsr/terminal/link\";\n\nexport default function Page() {\n  return (\n    <Text>\n      <Link url=\"https://x.dev\">docs</Link> <Link url=\"https://y.dev\" fallback={false}>more</Link>\n    </Text>\n  );\n}\n";
+  let mut session = Session::open(&app(page)).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(first_line(&mut session).replace('\u{200b}', ""), "docs (https://x.dev) more");
+}
+
 #[test]
 fn a_component_reads_a_context_the_file_that_places_it_exports() {
   let page = "import { createContext } from \"react\";\nimport { Child } from \"@src/Child\";\n\nexport const Settings = createContext({ name: \"default\", count: 0 });\n\nexport default function Page() {\n  return (\n    <Settings.Provider value={{ name: \"given\", count: 2 }}>\n      <Child />\n    </Settings.Provider>\n  );\n}\n";

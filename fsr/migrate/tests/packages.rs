@@ -117,6 +117,15 @@ fn ink_and_the_packages_around_it_are_fsrs_modules() {
 
 const FONT: &str = r#"{ "name": "f", "colors": 1, "lines": 1, "buffer": [""], "letterspace": [""], "chars": { "A": ["a"] } }"#;
 
+/// REQUESTS 11.145.
+#[test]
+fn ink_link_is_fsrs_link() {
+  let docs = "import React from 'react';\nimport {Text} from 'ink';\nimport Link from 'ink-link';\n\nexport default function Docs() {\n  return <Text><Link url=\"https://x.dev\">docs</Link></Text>;\n}\n";
+  let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/docs.tsx", docs)]);
+  let (out, _) = migrate(&t);
+  assert_eq!(out.text("app/src/docs.tsx").unwrap(), "import React from 'react';\nimport {Text} from \"@snapfire/fsr/terminal/ink\";\nimport Link from \"@snapfire/fsr/terminal/link\";\n\nexport default function Docs() {\n  return <Text><Link url=\"https://x.dev\">docs</Link></Text>;\n}\n");
+}
+
 #[test]
 fn ink_big_text_draws_the_cfonts_font_files_the_application_now_ships() {
   let title = "import React from 'react';\nimport {Box} from 'ink';\nimport BigText from 'ink-big-text';\n\nexport default function Title() {\n  return <Box><BigText text=\"hi\" /><BigText text=\"hi\" font=\"simple3d\" colors={['red']} /></Box>;\n}\n";

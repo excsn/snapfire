@@ -75,7 +75,7 @@ fn a_terminal_app_has_declarations_for_fsrs_terminal_modules_and_asks_for_react(
   let app = app(&[("routes/page.tsx", page)]);
   let built = build(&app, &Options::default()).unwrap_or_else(|e| panic!("{e}"));
   snapfire_fsr_cli::write(&app, &built).unwrap();
-  for file in ["index.d.ts", "core.d.ts", "ink.d.ts", "hooks.d.ts", "spinner.d.ts", "spinners.d.ts", "text-input.d.ts"] {
+  for file in ["index.d.ts", "core.d.ts", "ink.d.ts", "hooks.d.ts", "spinner.d.ts", "spinners.d.ts", "text-input.d.ts", "link.d.ts"] {
     assert!(app.join("types/@snapfire/fsr/terminal").join(file).is_file(), "{file} under {}: {:?}", app.display(), std::fs::read_dir(&app).map(|d| d.flatten().map(|e| e.file_name()).collect::<Vec<_>>()));
   }
   let tsconfig = std::fs::read_to_string(app.join("tsconfig.json")).unwrap();
