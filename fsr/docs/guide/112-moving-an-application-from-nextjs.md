@@ -394,6 +394,25 @@ const locale = useLocale();
 
 `defineRouting({ locales, defaultLocale })` becomes `[locales]` in the configuration. Its `pathnames`, `localePrefix` and `domains` have no counterpart: a locale is a path prefix, the default locale is served without one and a path is the same in every language. The navigation module, the routing module and a `middleware.ts` that only exports `createMiddleware(routing)` are removed, each named with its reason.
 
+## Translations from react-intl
+
+An application that imports react-intl has its message files and its uses of them moved onto FSR's catalogs and `t`.
+
+Each `<tag>.json` under `lang/`, `compiled-lang/`, `locales/`, `messages/`, `translations/`, `i18n/` or `intl/` becomes `app/locales/<tag>.yaml`. A file holds `id: "message"` or what the extractor writes, `id: { defaultMessage, description }`. A dotted id is a key under a namespace, as a catalog nests one.
+
+| react-intl | FSR |
+| --- | --- |
+| `<FormattedMessage id="cart.count" values={{ count }} />` | `{t("cart.count", { count })}` |
+| `intl.formatMessage({ id: "title" })` | `t("title")` |
+| `<FormattedNumber value={total} />`, `intl.formatNumber(total, options)` | `new Intl.NumberFormat(localeTag(), options).format(total)` |
+| `<FormattedDate value={day} />`, `intl.formatDate(day, options)` | `new Intl.DateTimeFormat(localeTag(), options).format(day)` |
+| `intl.locale` | `localeTag()` |
+| `<IntlProvider>` | a fragment, since a page reads its messages from the document |
+
+A message written with no id, `<FormattedMessage defaultMessage="Hello" description="Greeting" />`, is found in the message files by its text and its description and read by the id it has there. `const intl = useIntl()` goes when nothing reads `intl` any more and the import of react-intl keeps only what is still used.
+
+A use is left as it was, with a note, when its message carries no id and no file holds it, when it hands the message a function for a tag, when it takes an option the pass has no place for and when it is `<FormattedRelativeTime>`, `<FormattedPlural>` or another export the pass does not write.
+
 ## zod schemas
 
 A zod schema that checks what a backend answered becomes a type under `schemas/`, which the host holds the answer against. A schema with no check beyond its shape becomes an interface. One with checks becomes a JSON Schema file, since an interface cannot say a string's length or a number's range.

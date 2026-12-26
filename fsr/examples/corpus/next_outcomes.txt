@@ -171,7 +171,7 @@ with-rbx-bulma-pro	client: routes/about/page.island0.tsx:6:5 `Title` comes from 
 with-react-bootstrap	client: routes/page.island0.tsx:5:5 `Card` comes from `react-bootstrap`, which the build cannot follow	pages 1	notes 1
 with-react-ga4	client: routes/layout.js:6:18 `useRouter`, a hook the build cannot follow	pages 2	notes 1
 with-react-hook-form	client: src/styles/login.module.css 1:1: Unexpected token	pages 1	notes 2
-with-react-intl	refused: src/helper/loadIntlMessages.ts:14:31: an expression outside the IR	pages 2	notes 9
+with-react-intl	refused: src/helper/loadIntlMessages.ts:14:31: an expression outside the IR	pages 2	notes 10
 with-react-md-typescript	client: routes/page.island0.tsx:6:5 `Text` comes from `react-md`, which the build cannot follow | routes/route-1/page.island0.tsx:6:5 `Text` comes from `react-md`, which the build cannot follow | src/components/Layout/Layout.tsx:47:24 `useRouter`, a hook the build cannot follow	pages 2	notes 4
 with-react-multi-carousel	client: routes/page.island0.tsx:22:5 `Carousel` comes from `react-multi-carousel`, which the build cannot follow	pages 1	notes 5
 with-react-native-web	refused: routes/page.js:3:16: `StyleSheet` comes from `react-native`, which the build cannot follow	pages 2	notes 2

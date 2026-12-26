@@ -31,6 +31,7 @@ mod packages;
 mod pages;
 mod prisma;
 mod promises;
+mod react_intl;
 mod relocate;
 mod results;
 mod scripts;
