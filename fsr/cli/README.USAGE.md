@@ -16,6 +16,7 @@ How to lay out an application's routes, clients and schemas, run a build and rea
 * [Writing Actions](#writing-actions)
 * [Writing a Route Handler](#writing-a-route-handler)
 * [Writing Middleware](#writing-middleware)
+* [Reading Headers and Cookies](#reading-headers-and-cookies)
 * [Styling with Tailwind](#styling-with-tailwind)
 * [Choosing a Theme](#choosing-a-theme)
 * [Signing In](#signing-in)
@@ -387,7 +388,7 @@ The status must lie between 200 and 599 and a redirect's must be 301, 302, 303, 
 
 ## Writing Middleware
 
-`middleware.ts` exports `middleware`. It runs before the action route, the handlers and the pages, with a `request` that holds <!-- fsr:request-fields -->`method`, `path`, `search`, `payload`, `site` and `headers`<!-- /fsr:request-fields -->. `search` is the query as it arrived with its leading `?`, its encoding untouched. It is empty when there is none. `payload` is true for a navigation's payload and false for a document. `site` names the mounted site the path belongs to and is null on a route of the application's own. `headers` holds the headers `[server] request_headers` lists, by lowercase name. The middleware also gets the same `query`, `session`, `identity`, `locale` and `services` a loader gets. `request.path` has no locale prefix: the host strips it before anything reads the path, so `/fr-FR/basket` reaches the middleware as `/basket` with `locale` set to `fr-FR`. It works with `Request` and `Response` only. A `Response` it returns is the answer, so `Response.redirect` or `new Response(body, { status })` ends the request there. `await next()` runs the route and answers its `Response`, whose headers the middleware may change before returning it; `next(new Request("/"))` runs the route for another path under the same URL. `next` also takes a path as a string and the `request` itself, changed or not: `next({ ...request, path: "/shop" })` runs `/shop` with the query the request came with. Returning nothing goes on to the route.
+`middleware.ts` exports `middleware`. It runs before the action route, the handlers and the pages, with a `request` that holds <!-- fsr:request-fields -->`method`, `path`, `search`, `payload`, `site` and `headers`<!-- /fsr:request-fields -->. `search` is the query as it arrived with its leading `?`, its encoding untouched. It is empty when there is none. `payload` is true for a navigation's payload and false for a document. `site` names the mounted site the path belongs to and is null on a route of the application's own. `headers` holds the headers the request came with, by lowercase name. The middleware also gets the same `query`, `session`, `identity`, `locale` and `services` a loader gets. `request.path` has no locale prefix: the host strips it before anything reads the path, so `/fr-FR/basket` reaches the middleware as `/basket` with `locale` set to `fr-FR`. It works with `Request` and `Response` only. A `Response` it returns is the answer, so `Response.redirect` or `new Response(body, { status })` ends the request there. `await next()` runs the route and answers its `Response`, whose headers the middleware may change before returning it; `next(new Request("/"))` runs the route for another path under the same URL. `next` also takes a path as a string and the `request` itself, changed or not: `next({ ...request, path: "/shop" })` runs `/shop` with the query the request came with. Returning nothing goes on to the route.
 
 ```ts
 import type { MiddlewareCtx } from "@snapfire/fsr/host";
@@ -404,7 +405,7 @@ export async function middleware({ request, identity, next }: MiddlewareCtx) {
 
 The route's response reads `status`, `ok` and `headers.get(name)`; `headers.set`, `append` and `delete` change it; its body streams to the visitor as the route writes it. A `Request` handed to `next` names a path on this origin, query and all. Under a site's prefix the shell's middleware runs first and its `next` runs the site's middleware, whose `next` runs the route.
 
-`identity` is read by field, `identity?.subject` here, since a body holds no whole value for it. A body test imports `middleware` from the file and builds its context with `request`: `ctx({ request: { method: "GET", path: "/shop" } })`. A test writes <!-- fsr:mock-request-fields -->`method`, `path`, `search`, `site` and `headers`<!-- /fsr:mock-request-fields --> and the method and the path are the two it has to name. The middleware reads the whole line the host would give it, so a field the test leaves out is what a request with no query, no site and no listed header has: an empty `search`, a null `site` and no `headers`. There `next` answers a 200 with no body and `c.trace.next` lists the requests it was handed; `c.trace.redirect` is where a redirect pointed. Work a body queues with `after` runs as soon as the body returns, before the test reads the result, so a mock function sees its calls.
+`identity` is read by field, `identity?.subject` here, since a body holds no whole value for it. A body test imports `middleware` from the file and builds its context with `request`: `ctx({ request: { method: "GET", path: "/shop" } })`. A test writes <!-- fsr:mock-request-fields -->`method`, `path`, `search`, `site` and `headers`<!-- /fsr:mock-request-fields --> and the method and the path are the two it has to name. The middleware reads the whole line the host would give it, so a field the test leaves out is what a request with no query, no site and no header has: an empty `search`, a null `site` and no `headers`. There `next` answers a 200 with no body and `c.trace.next` lists the requests it was handed; `c.trace.redirect` is where a redirect pointed. Work a body queues with `after` runs as soon as the body returns, before the test reads the result, so a mock function sees its calls.
 
 Middleware is also where a session is kept alive. A session ends one `session.ttl` after it opened however often it is read and nothing moves that end on its own; `session.extend(seconds)` moves it to that many seconds from now and the host sets the cookie again to match. Guard it with a key the session holds, so a busy session costs one store write every few hours rather than one a request. `now` is milliseconds since the Unix epoch and `extend` takes seconds:
 
@@ -418,6 +419,63 @@ export async function middleware({ session, now }: MiddlewareCtx) {
 ```
 
 An action may call `extend` too and so may a `route.ts` handler, typed `HandlerCtx<"/api/cart">` in place of `Ctx`. A loader may not, since a loader runs on every navigation; the build refuses it there by name.
+
+## Reading Headers and Cookies
+
+A loader, an action, a route handler and a middleware read the request's headers and cookies from the context. A name passed to `headers` matches whatever its case:
+
+```ts
+// app/routes/api/hooks/route.ts
+import { fail } from "@snapfire/fsr/host";
+import type { HandlerCtx } from "@snapfire/fsr/host";
+
+export async function POST({ headers, cookies, input }: HandlerCtx) {
+  if (!headers.has("x-hub-signature-256")) fail("unauthorized", "the request is not signed");
+  return { agent: headers.get("user-agent"), visitor: cookies.get("visitor")?.value ?? null, received: input };
+}
+```
+
+An action, a route handler and a middleware set and delete a cookie. `cookies.set(name, value)` takes the defaults: the whole site, until the browser closes, `SameSite=Lax` and hidden from scripts. The object form names what differs:
+
+```ts
+// app/routes/actions.ts
+import { action } from "@snapfire/fsr/host";
+import type { ActionCtx } from "@snapfire/fsr/host";
+
+export const choose = action(async ({ input, cookies }: ActionCtx<{ theme: string }>) => {
+  cookies.set({ name: "theme", value: input.theme, maxAge: 60 * 60 * 24 * 365, httpOnly: false });
+});
+
+export const forget = action(async ({ cookies }: ActionCtx) => {
+  cookies.delete("theme");
+});
+```
+
+A middleware sets one before the route runs and the route reads it in the same request:
+
+```ts
+// app/middleware.ts
+import type { MiddlewareCtx } from "@snapfire/fsr/host";
+
+export async function middleware({ cookies, next }: MiddlewareCtx) {
+  if (!cookies.get("visitor")) cookies.set("visitor", crypto.randomUUID());
+  return next();
+}
+```
+
+A loader, an action and a handler that returns a plain value set a header on the response through `response.headers`:
+
+```ts
+// app/routes/prices/page.loader.ts
+import type { Ctx } from "@snapfire/fsr/host";
+
+export async function load({ response, services }: Ctx<"/prices">) {
+  response.headers.set("cache-control", "private, max-age=60");
+  return { prices: await services.shop.prices() };
+}
+```
+
+The build refuses `cookies.set` and `cookies.delete` in a loader and any of these writes inside `after`. Guide chapter 100 has each option of a cookie and what a write changes for caching.
 
 ## Styling with Tailwind
 

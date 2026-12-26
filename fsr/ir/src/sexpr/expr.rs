@@ -36,6 +36,8 @@ pub fn expr_to_sx(expr: &Expr) -> Sx {
     Expr::Host => form("host", vec![]),
     Expr::Origin => form("origin", vec![]),
     Expr::Address => form("address", vec![]),
+    Expr::Headers => form("headers", vec![]),
+    Expr::Cookies => form("cookies", vec![]),
     Expr::Config(n) => form("config", vec![Sx::Sym(n.clone())]),
     Expr::Input => form("input", vec![]),
     Expr::Now => form("now", vec![]),
@@ -199,6 +201,14 @@ pub fn expr_from_sx(sx: &Sx) -> Res<Expr> {
     "address" => {
       args(items, head, 0)?;
       Expr::Address
+    }
+    "headers" => {
+      args(items, head, 0)?;
+      Expr::Headers
+    }
+    "cookies" => {
+      args(items, head, 0)?;
+      Expr::Cookies
     }
     "input" => {
       args(items, head, 0)?;

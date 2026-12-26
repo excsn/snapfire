@@ -178,7 +178,7 @@ One expression. `Debug`, `Clone`, `PartialEq`.
 Request reads, each described in [Reads](#reads):
 
 * `Param(String)`, `Query(String)`, `ParamsAll`, `QueryAll`, `Session(String)`, `Identity(Vec<String>)`.
-* `Locale`, `Locales`, `Path`, `Document`, `Host`, `Origin`, `Address`, `Config(String)`, `Input`, `Now`.
+* `Locale`, `Locales`, `Path`, `Document`, `Host`, `Origin`, `Address`, `Headers`, `Cookies`, `Config(String)`, `Input`, `Now`.
 * `Store(String)`: a store key, read from the seed the route's `store` settled on. A nested component reads it without a prop.
 * `Context(String)`: `useContext(c)`, the value the nearest provider of the context `file#name` holds around the render point. `Value::Null` under none.
 
@@ -267,7 +267,7 @@ Queries:
 
 The pure functions a body may call by name. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `#[non_exhaustive]`.
 
-* `pub enum Builtin { Round, Floor, Ceil, Abs, Min, Max, ToFixed, Repeat, Join, Trim, Upper, Lower, Includes, StartsWith, EndsWith, Split, Replace, EncodeUriComponent, DecodeUriComponent, LocaleNumber, Range, Omit, Slice, At, IndexOf, Concat, Reverse, PadStart, PadEnd, Substring, Json, JsonParse, Pow, Sqrt, Trunc, Sign, MinOf, MaxOf, DateMs, DatePart, IsoString, FromEntries, Unique, HasKey, ClassNames, TypeOf, IsArray, IsError, WriteBack, Log, LogOf, Throw, ComponentRef, IsElement, CloneElement, FormEncode, FormGet, FormHas, FormGetAll, FormEntries, ClassOf, CallMethod, GetMember, FormSet, FormAppend, FormDelete, UrlParse, Response, ResponseJson, ResponseRedirect, RedirectTo, RequestNew, ResponseMember, ResponseHeaderGet, ResponseHeaderSet, Uint8Array, UrlPart, UrlSet, RegexTest, Match, MatchAll, Search, ReplaceAll, Checked, LooseMatch, LooseEq, HeapOn, Overwrite, CopyDeep, MapKey, MapOf, AsMap, AsSet, AsError, Is, UrlTry, SymbolKeys, SymbolNew, SymbolDescription, SymbolKeyFor, RegExpEscape, Replay, TypedNew, TypedLike, TypedField, AsOpaque, AsBuffer, AsView, IsNaN, IsNullish, ParseInt, ParseFloat, Substr, IsWellFormed, ToWellFormed, Exec, UtcString, EncodeUri, DecodeUri, SameValue, FromCharCode, FromCodePoint, DateUtc, ToPrecision, ToExponential, Normalize, ToSpliced, ArrayWith, Fill, CopyWithin, Iterate, Spread, Splice, ExecFrom, TestFrom, Tagged, TaggedPayload, IsTagged, ElementOf, ViewGet, ViewSet, Segments, Settle, LastIndexOf, CharAt, CharCodeAt, Math, CodePointAt, Radix, Graphemes, SetAt, Emit, StateKey, SetState }`
+* `pub enum Builtin { Round, Floor, Ceil, Abs, Min, Max, ToFixed, Repeat, Join, Trim, Upper, Lower, Includes, StartsWith, EndsWith, Split, Replace, EncodeUriComponent, DecodeUriComponent, LocaleNumber, Range, Omit, Slice, At, IndexOf, Concat, Reverse, PadStart, PadEnd, Substring, Json, JsonParse, Pow, Sqrt, Trunc, Sign, MinOf, MaxOf, DateMs, DatePart, IsoString, FromEntries, Unique, HasKey, ClassNames, TypeOf, IsArray, IsError, WriteBack, Log, LogOf, Throw, ComponentRef, IsElement, CloneElement, FormEncode, FormGet, FormHas, FormGetAll, FormEntries, ClassOf, CallMethod, GetMember, FormSet, FormAppend, FormDelete, UrlParse, Response, ResponseJson, ResponseRedirect, RedirectTo, RequestNew, ResponseMember, ResponseHeaderGet, ResponseHeaderSet, Reply, Uint8Array, UrlPart, UrlSet, RegexTest, Match, MatchAll, Search, ReplaceAll, Checked, LooseMatch, LooseEq, HeapOn, Overwrite, CopyDeep, MapKey, MapOf, AsMap, AsSet, AsError, Is, UrlTry, SymbolKeys, SymbolNew, SymbolDescription, SymbolKeyFor, RegExpEscape, Replay, TypedNew, TypedLike, TypedField, AsOpaque, AsBuffer, AsView, IsNaN, IsNullish, ParseInt, ParseFloat, Substr, IsWellFormed, ToWellFormed, Exec, UtcString, EncodeUri, DecodeUri, SameValue, FromCharCode, FromCodePoint, DateUtc, ToPrecision, ToExponential, Normalize, ToSpliced, ArrayWith, Fill, CopyWithin, Iterate, Spread, Splice, ExecFrom, TestFrom, Tagged, TaggedPayload, IsTagged, ElementOf, ViewGet, ViewSet, Segments, Settle, LastIndexOf, CharAt, CharCodeAt, Math, CodePointAt, Radix, Graphemes, SetAt, Emit, StateKey, SetState }`
 * `pub fn atom(self) -> &'static str`: the builtin's name in the plan, `from-char-code` for `FromCharCode`.
 
 ### Entry
@@ -1143,6 +1143,8 @@ A `file` path resolves against `Ambient.files`, confined to its roots. Without o
 * `Host`: the host the request named. `null` unless `[server] hosts` lists it.
 * `Origin`: `document.origin` as the host checked it at boot, `Value::Str` or `Value::Null`. The plan spells it `(origin)`.
 * `Address`: `ctx.address`, the navigation's own request on an intercepted render, as a map of `path`, `params` and `query`. Otherwise null.
+* `Headers`: the request's headers as a map, each under its lowercase name. The plan spells it `(headers)`.
+* `Cookies`: the request's cookies and the ones this request set since, each under its name as a map of `name` and `value`. The plan spells it `(cookies)`.
 * `Config(key)`: one `[public]` value, `ctx.config.<key>`.
 * `Input`: the value passed to `run`.
 * `Now`: `Value::Int` from the clock.
@@ -1359,6 +1361,7 @@ Every builtin, by variant:
 | `ResponseMember` | A member of a response: `status` or `ok`, by the name in the second argument. |
 | `ResponseHeaderGet` | `response.headers.get(name)` or, with `"has"` as the third argument, `.has(name)`. |
 | `ResponseHeaderSet` | `response.headers.set(name, value)`, `.append(name, value)` or `.delete(name)`: the response with its headers changed, the operation in the second argument. |
+| `Reply` | A write on the context's `response` or `cookies`: the first argument is `set`, `append` or `delete` for `response.headers.<op>(name, value)`, `cookie` for `cookies.set(...)` and `uncookie` for `cookies.delete(...)`. The rest is what the body passed. What it wrote joins the response once the body succeeds. |
 | `Uint8Array` | `new Uint8Array(source)`: the bytes of an array of numbers, each taken modulo 256; for a length, that many zeros. |
 | `UrlPart` | `url.pathname` and the other parts of a href: `href`, `origin`, `protocol`, `username`, `password`, `host`, `hostname`, `port`, `pathname`, `search` and `hash`, each as `URL` reads it. |
 | `UrlSet` | `url.pathname = value` and the other settable parts: the href with that part replaced as `URL`'s setter replaces it. |

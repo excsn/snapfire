@@ -672,6 +672,8 @@ impl Gen<'_> {
       Expr::Host => "f.request(R_::Host)".to_owned(),
       Expr::Origin => "f.request(R_::Origin)".to_owned(),
       Expr::Address => "f.request(R_::Address)".to_owned(),
+      Expr::Headers => "f.request(R_::Headers)".to_owned(),
+      Expr::Cookies => "f.request(R_::Cookies)".to_owned(),
       Expr::Input => "f.request(R_::Input)".to_owned(),
       Expr::Now => "f.request(R_::Now)".to_owned(),
       Expr::Field(target, name) => match &**target {

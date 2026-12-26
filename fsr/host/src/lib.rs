@@ -25,6 +25,7 @@ pub mod config;
 pub mod features;
 pub mod conformance;
 mod edge;
+mod exchange;
 mod file;
 mod live;
 pub mod locale;
@@ -349,7 +350,8 @@ pub struct Host {
   /// The hosts a request's `Host` is matched against, `server.hosts`,
   /// lowercased once at boot. Empty, the header is never read.
   hosts: Vec<String>,
-  request_headers: Vec<String>,
+  /// Whether a cookie a body sets is sent over HTTPS alone unless it says otherwise, `session.secure`.
+  secure_cookies: bool,
   /// `document.origin`, checked at boot, which the canonical link carries.
   origin: Option<String>,
   /// Whether `serve_listener` negotiates HTTP/2 as well as HTTP/1.1 on a
@@ -618,6 +620,12 @@ impl Host {
       return Err(HostError::Config(
         config.resolve(&config.server.plan),
         "`server.render` is gone: every page renders on the server and every island in the browser, so take the line out".to_owned(),
+      ));
+    }
+    if !config.server.request_headers.is_empty() {
+      return Err(HostError::Config(
+        config.resolve(&config.server.plan),
+        "`server.request_headers` is gone: every header a request came with reaches server code, so take the line out".to_owned(),
       ));
     }
     let mut manifest = snapfire_fsr_plan::Manifest::from_text(&artifact.plan).map_err(BindError::from)?;

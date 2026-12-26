@@ -71,6 +71,8 @@ impl Env {
       Expr::Host => Ok(self.read_request(Read::Host)),
       Expr::Origin => Ok(self.read_request(Read::Origin)),
       Expr::Address => Ok(self.read_request(Read::Address)),
+      Expr::Headers => Ok(self.read_request(Read::Headers)),
+      Expr::Cookies => Ok(self.read_request(Read::Cookies)),
       Expr::Config(key) => Ok(self.read_request(Read::Config(key))),
       Expr::Identity(path) => {
         let mut current = self.identity.clone().unwrap_or(Value::Null);
@@ -492,6 +494,7 @@ impl Env {
         _ => Value::Null,
       }),
       Builtin::SetState => self.set_state(values),
+      Builtin::Reply => self.reply(values),
       Builtin::Replay => Ok(self.replay(values)),
       Builtin::Join => self.join(values),
       Builtin::LooseEq if values.iter().any(converts_itself) => {
@@ -703,6 +706,25 @@ impl Env {
       hoists.record_call(&call, &value);
     }
     value
+  }
+
+  /// `Reply` on its arguments: the header or the cookie joins what this body adds to the response.
+  pub(super) fn reply(&mut self, values: Vec<Value>) -> Result<Value, Fail> {
+    use snapfire_fsr_runtime::{HeaderOp, Reply, SetCookie};
+    if self.made.is_none() {
+      return Err(Fail::new(FailureKind::Invalid, "a header or a cookie written inside calls that run side by side. Write it once they have finished"));
+    }
+    let Some(Value::Str(op)) = values.first() else { return Err(Fail::internal("a reply without its operation")) };
+    let rest = &values[1..];
+    let now = self.clock.now().clamp(i64::MIN as i128, i64::MAX as i128) as i64;
+    let made = match (op.as_ref(), HeaderOp::from_name(op)) {
+      (_, Some(op)) => Reply::header(op, rest.first().unwrap_or(&Value::Undefined), rest.get(1)),
+      ("cookie", _) => SetCookie::of(rest, false, now).map(Reply::Cookie),
+      ("uncookie", _) => SetCookie::of(rest, true, now).map(Reply::Cookie),
+      (other, _) => return Err(Fail::internal(format!("`{other}` is not a reply"))),
+    };
+    self.replies.push(made.map_err(|e| Fail::new(e.kind, e.message))?);
+    Ok(Value::Undefined)
   }
 
   /// `MapKey` or `MapOf` on their arguments: an object or an array is kept under its identity, anything else under its text.

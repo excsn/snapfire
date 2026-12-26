@@ -293,7 +293,7 @@ fn is_pure(key: &str, consts: &Consts, seen: &mut HashMap<String, Option<bool>>)
   let mut pure = free.is_empty();
   let mut refs = Vec::new();
   expr.visit(&mut |e| match e {
-    Expr::Param(_) | Expr::Query(_) | Expr::ParamsAll | Expr::QueryAll | Expr::Session(_) | Expr::Store(_) | Expr::Identity(_) | Expr::Locale | Expr::Locales | Expr::Path | Expr::Document | Expr::Host | Expr::Origin | Expr::Address | Expr::Config(_) | Expr::Input | Expr::Now | Expr::Call { .. } | Expr::NativeCall { .. } | Expr::Next(_) | Expr::After(_) | Expr::Memo { .. } | Expr::Ext { .. } | Expr::Hoist { .. } | Expr::HoistId(_) | Expr::Cell(_) | Expr::ModuleCell { .. } | Expr::ReadCell(_) | Expr::WriteCell(..) | Expr::WriteStore(..) => pure = false,
+    Expr::Param(_) | Expr::Query(_) | Expr::ParamsAll | Expr::QueryAll | Expr::Session(_) | Expr::Store(_) | Expr::Identity(_) | Expr::Locale | Expr::Locales | Expr::Path | Expr::Document | Expr::Host | Expr::Origin | Expr::Address | Expr::Headers | Expr::Cookies | Expr::Config(_) | Expr::Input | Expr::Now | Expr::Call { .. } | Expr::NativeCall { .. } | Expr::Next(_) | Expr::After(_) | Expr::Memo { .. } | Expr::Ext { .. } | Expr::Hoist { .. } | Expr::HoistId(_) | Expr::Cell(_) | Expr::ModuleCell { .. } | Expr::ReadCell(_) | Expr::WriteCell(..) | Expr::WriteStore(..) => pure = false,
     Expr::Const(other) => refs.push(other.clone()),
     _ => {}
   });
@@ -499,6 +499,7 @@ impl Interpreter {
       session: data,
       written: Vec::new(),
       extend: None,
+      replies: Vec::new(),
       scope: Vec::new(),
       clock: self.clock.clone(),
       extensions: self.extensions.clone(),
@@ -558,6 +559,7 @@ impl Interpreter {
       Flow::Next => Value::Null,
       flow => leaves(env.settled(flow.value()?))?,
     };
+    ctx.exchange.add(std::mem::take(&mut env.replies)).map_err(|e| Fail::new(e.kind, e.message))?;
     commit(&ctx.session, &env.session, &env.written);
     if let Some(seconds) = env.extend {
       ctx.session.extend(std::time::Duration::from_secs(seconds));
@@ -606,6 +608,8 @@ pub(crate) struct Env {
   written: Vec<String>,
   /// The last `SessionExtend` the body ran, applied with the draft on success.
   extend: Option<u64>,
+  /// The headers and the cookies the body wrote for the response so far, added to the request's exchange on success.
+  replies: Vec<snapfire_fsr_runtime::Reply>,
   pub(crate) scope: Vec<(Name, Value)>,
   pub(crate) store: ValueMap,
   /// The store keys `WriteStore` wrote, which a step returns with its patch's.
@@ -752,6 +756,8 @@ pub enum Read<'a> {
   Host,
   Origin,
   Address,
+  Headers,
+  Cookies,
   Config(&'a str),
   Input,
   Now,

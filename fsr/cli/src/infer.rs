@@ -291,6 +291,8 @@ impl<'a> Inferer<'a> {
       // `params` is `Routes[P]` in the interface and the inferer holds no route to put for `P`.
       Expr::ParamsAll => Ts::Map(Box::new(Ts::Str)),
       Expr::QueryAll | Expr::Locale | Expr::Locales | Expr::Now | Expr::Path | Expr::Host | Expr::Origin | Expr::Address => Ts::of(&expr.context_field().expect("a read of the context").ty()),
+      Expr::Headers => Ts::Map(Box::new(Ts::Str)),
+      Expr::Cookies => Ts::Map(Box::new(Ts::Record(vec![("name".to_owned(), Ts::Str), ("value".to_owned(), Ts::Str)]))),
       Expr::Session(key) => match self.session {
         Some(name) => self.field_of(&Ts::Named(name.to_owned()), key),
         None => Ts::Unknown,

@@ -507,7 +507,7 @@ pub(super) fn data_only(expr: &Expr) -> bool {
 pub(crate) fn plain(expr: &Expr) -> bool {
   match expr {
     Expr::Object(entries) | Expr::Array(entries) if !entries.iter().any(|entry| matches!(entry, Entry::Field(_, Expr::Lambda { .. } | Expr::Fix { .. }) | Entry::Item(Expr::Lambda { .. } | Expr::Fix { .. }))) => false,
-    Expr::Lit(_) | Expr::Var(_) | Expr::Const(_) | Expr::Lambda { .. } | Expr::Fix { .. } | Expr::Handler(_) | Expr::HoistId(_) | Expr::Param(_) | Expr::Query(_) | Expr::ParamsAll | Expr::QueryAll | Expr::Session(_) | Expr::Store(_) | Expr::Context(_) | Expr::Identity(_) | Expr::Locale | Expr::Locales | Expr::Path | Expr::Host | Expr::Origin | Expr::Address | Expr::Config(_) | Expr::Input | Expr::Document => true,
+    Expr::Lit(_) | Expr::Var(_) | Expr::Const(_) | Expr::Lambda { .. } | Expr::Fix { .. } | Expr::Handler(_) | Expr::HoistId(_) | Expr::Param(_) | Expr::Query(_) | Expr::ParamsAll | Expr::QueryAll | Expr::Session(_) | Expr::Store(_) | Expr::Context(_) | Expr::Identity(_) | Expr::Locale | Expr::Locales | Expr::Path | Expr::Host | Expr::Origin | Expr::Address | Expr::Headers | Expr::Cookies | Expr::Config(_) | Expr::Input | Expr::Document => true,
     Expr::Field(e, _) => plain(e),
     Expr::Index(a, b) => plain(a) && plain(b),
     Expr::Object(entries) | Expr::Array(entries) => entries.iter().all(|entry| match entry {

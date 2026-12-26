@@ -943,7 +943,7 @@ How a body may read a field. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`.
 
 A field of the request context. `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Hash`.
 
-* `pub enum ContextField { Params, Query, Path, Session, Identity, Locale, Locales, Host, Origin, Address, Config, Services, Native, Now }`
+* `pub enum ContextField { Params, Query, Path, Session, Identity, Locale, Locales, Host, Origin, Address, Config, Services, Native, Now, Headers, Cookies, Response }`
 * `pub const ALL: &'static [ContextField]`: every field, in the order the `Ctx` interface declares them.
 * `pub fn name(self) -> &'static str`: the name a body reads the field by.
 * `pub fn from_name(name: &str) -> Option<ContextField>`
@@ -962,6 +962,8 @@ What reading a field ties a body's answer to. `Debug`, `Clone`, `Copy`, `Partial
 ### `ctx_members`
 
 * `pub fn ctx_members() -> String`: the members of the `Ctx` interface, one line per field under its comment.
+* `pub const EXCHANGE_TYPES: &str`: the declarations of `RequestHeaders`, `Cookie`, `CookieInit`, `Cookies` and `ResponseHead`, the types the `headers`, `cookies` and `response` fields name.
+* `pub const COOKIE_OPTIONS: [&str; 8]`: the keys `cookies.set` reads beside `name` and `value`.
 
 ### `field_names`, `mock_keys` and `test_imports`
 
@@ -1027,8 +1029,9 @@ A kind of body: what file and export it is read from, the one value it is given 
 * `pub fn extends(self) -> bool`: whether the body may call `session.extend`. True for an action, a handler and a middleware.
 * `pub fn redirects(self) -> bool`: whether the body may call `redirect` and `notice`. True for an action and a handler.
 * `pub fn next(self) -> bool`: whether the body is given `next`. True for a middleware.
-* `pub fn without(self) -> &'static [ContextField]`: the context fields the host has nothing to fill for the kind. `params` and `query` for an action. `params` for a middleware.
+* `pub fn without(self) -> &'static [ContextField]`: the context fields the host has nothing to fill for the kind. `params` and `query` for an action. `params` and `response` for a middleware.
 * `pub fn has(self, field: ContextField) -> bool`: whether the kind's context has `field`.
+* `pub fn sets_cookies(self) -> bool`: whether the body may set and delete a cookie. The kinds `extends` is true for.
 * `pub fn at_root(self) -> bool`: whether the kind's one file sits at the top of the application and not under the routes. True for a middleware and a theme.
 * `pub mod context::route_files`: the names of the files a build reads in a route's directory and at the top of an application. `PAGE`, `LAYOUT`, `NOT_FOUND` and `LOADING` are component files without their extension. `PAGE_LOADER`, `LAYOUT_LOADER`, `ACTIONS`, `HANDLER`, `MIDDLEWARE` and `THEME` are whole names. `LOADER_ENDING` is what a loader's name ends with, `.loader.ts`.
 * `pub fn names_file(name: &str) -> bool`: whether `name`, a file's name with its extension, is one a kind lists in `files` as a `.ts` file.

@@ -182,6 +182,64 @@ export const meta = ({ data }: MetaCtx<Data>) => ({
 
 A source reading `ctx.host` is never prerendered, since its value depends on which configured host the request named.
 
+## Headers and cookies
+
+`headers` holds every header the request came with. `headers.get(name)` answers the value or null and `headers.has(name)` says whether it was sent. The name matches whatever its case and a header sent more than once is its values joined by `, `. A loader, an action, a route handler and a middleware all read it:
+
+```ts
+export async function POST({ headers, input }: HandlerCtx) {
+  if (headers.get("x-hub-signature-256") !== signed(input)) fail("unauthorized", "the signature does not match");
+  return { received: true };
+}
+```
+
+`cookies` reads a cookie by name, in the shape of the web's Cookie Store. `cookies.get(name)` answers `{ name, value }` or null and `cookies.getAll()` answers every cookie:
+
+```ts
+export async function load({ cookies }: Ctx<"/">) {
+  return { theme: cookies.get("theme")?.value ?? "light" };
+}
+```
+
+An action, a route handler and a middleware write one. `cookies.set(name, value)` sets it for the whole site until the browser closes. The object form takes the rest:
+
+```ts
+export const choose = action(async ({ input, cookies }: ActionCtx<{ theme: string }>) => {
+  cookies.set({ name: "theme", value: input.theme, maxAge: 60 * 60 * 24 * 365, httpOnly: false });
+});
+```
+
+| Option | When it is left out |
+| --- | --- |
+| `path` | `/` |
+| `domain` | the host that answered and none of its subdomains |
+| `maxAge` in seconds or `expires` as a date or milliseconds | the cookie ends when the browser closes |
+| `sameSite` | `"lax"` |
+| `httpOnly` | `true`, so a script in the page cannot read it |
+| `secure` | what `[session] secure` says, as the session's own cookie has it |
+| `partitioned` | `false` |
+
+`cookies.delete(name)` removes one. A cookie set with a `path` or a `domain` is deleted with the same ones, `cookies.delete({ name, path })`. A read later in the request sees what was set or deleted, in the same body and in the ones that run after it, so a loader reads the cookie a middleware just set.
+
+A value is sent as it is written. A name or a value holding a `;` or a control character is refused, so pass free text through `encodeURIComponent` and read it back with `decodeURIComponent`.
+
+A loader sets no cookie and the build refuses `cookies.set` there. A loader also runs when the pointer rests on a link and the browser fetches the page ahead of the click, so a write there would happen for a page nobody opened.
+
+The session stays the place for what the application keeps about a visitor: it is one cookie, it is typed and the visitor cannot change it. A named cookie is for a value something else reads by that name, such as a script in the page or another service on the domain.
+
+`response.headers` adds a header to the response the request is answered with:
+
+```ts
+export async function load({ response, services }: Ctx<"/prices">) {
+  response.headers.set("cache-control", "private, max-age=60");
+  return { prices: await services.shop.prices() };
+}
+```
+
+`set` replaces the header, `append` adds another value and `delete` removes one. A route handler that returns a `Response` and a middleware holding the route's response write their headers there. `response` on the context is for a body that returns a plain value, so a middleware has none. A header or a cookie a body wrote is sent only when the body succeeds.
+
+A source that reads `headers` or `cookies` or writes a header is never prerendered and its render is not kept for another request. A part of the page that arrives late runs after the response's headers have gone, so a write there fails.
+
 ## Deployment values
 
 `ctx.config` is `[public]` from the configuration: the values a deployment sets and a body needs, an analytics id, a feature switch, a support address. `fsr.common.toml` declares each key with the value development runs under and an overlay sets the deployment's own. The declaration types the read: a string is `string`, an integer `bigint`, a float `number`, a boolean `boolean`. A key the section does not declare is not a field of `ctx.config`, so a misspelling is a type error at build rather than a null at runtime. `fsr doctor` reports a plan reading a key the deployment's configuration lacks.
@@ -414,11 +472,11 @@ To send a signed-out visitor to sign-in and back to the same address, `return_to
 if (!identity?.subject) return Response.redirect(`/auth/login?return_to=${encodeURIComponent(request.path + request.search)}`, 307);
 ```
 
-A request header reaches a body only when the deployment lists it, so a client cannot put a value of its own there otherwise. `[server] request_headers = ["authorization"]` makes it `request.headers.authorization`, which is how an API checks a token:
+A middleware reads the request's headers as `headers`, the way every other body does, which is how an API checks a token. `request.headers` holds the same headers as an object, each under its lowercase name:
 
 ```ts
-export async function middleware({ request, services, next }: MiddlewareCtx) {
-  if (request.path.startsWith("/api/") && !(await services.tokens.valid({ header: request.headers.authorization ?? "" }))) {
+export async function middleware({ request, headers, services, next }: MiddlewareCtx) {
+  if (request.path.startsWith("/api/") && !(await services.tokens.valid({ header: headers.get("authorization") ?? "" }))) {
     return Response.json({ kind: "unauthorized" }, { status: 401 });
   }
   return next();
@@ -442,7 +500,7 @@ export function GET({ params, services }: Ctx<"/go/{id}">) {
 }
 ```
 
-The function is written in place and takes nothing. It reads the names around it as they stood when `after` was called. It cannot write the session, since the cookie went out with the response. The build refuses one that tries. A failure inside it is logged under `fsr::after` and changes nothing the caller saw. The host starts the work when the response body has been sent or dropped. On shutdown it waits for running work inside `server.shutdown_grace`. Under `fsr test` the work runs as soon as the body returns, so a mock sees its calls. The operations console's short link counts each visit this way.
+The function is written in place and takes nothing. It reads the names around it as they stood when `after` was called. It cannot write the session, a cookie or a header of the response, since those went out with the response. The build refuses one that tries. A failure inside it is logged under `fsr::after` and changes nothing the caller saw. The host starts the work when the response body has been sent or dropped. On shutdown it waits for running work inside `server.shutdown_grace`. Under `fsr test` the work runs as soon as the body returns, so a mock sees its calls. The operations console's short link counts each visit this way.
 
 ## Keeping a value on the server
 

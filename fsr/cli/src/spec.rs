@@ -904,6 +904,7 @@ impl SpecHooks {
       config,
       services: handle,
       natives,
+      exchange: Default::default(),
     });
     Ok(MockCtx { ctx, input, flow: snapfire_fsr_host::AuthFlow::new() })
   }

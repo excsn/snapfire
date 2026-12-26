@@ -102,6 +102,11 @@ impl<'a> Lowerer<'a> {
     if writes_session(&body) {
       return Err(self.residue(call.span, "a session write inside `after`, which runs once the response and its cookie are sent"));
     }
+    let mut replies = false;
+    snapfire_fsr_ir::body_visit(&body, &mut |e| replies |= matches!(e, Expr::Builtin { name: Builtin::Reply, .. }));
+    if replies {
+      return Err(self.residue(call.span, "a header or a cookie written inside `after`, which runs once the response's headers are sent"));
+    }
     Ok(Expr::After(Box::new(Expr::Lambda { params: Vec::new(), body: Box::new(Expr::Block(body)) })))
   }
 
@@ -189,6 +194,15 @@ impl<'a> Lowerer<'a> {
         return Ok(Stmt::Expr(self.heap_write(expr)?));
       }
       want_heap();
+    }
+    let awaited = match expr {
+      js::Expression::AwaitExpression(waited) => &waited.argument,
+      other => other,
+    };
+    if let js::Expression::CallExpression(call) = crate::meaning::bare(awaited) {
+      if let Some(written) = self.exchange_write(call)? {
+        return Ok(written);
+      }
     }
     // A `console` call in a helper's block logs on the server as one in a component's body does.
     if let js::Expression::CallExpression(call) = expr {

@@ -54,6 +54,10 @@ pub struct Mock {
   pub host: Option<Expr>,
   pub origin: Option<Expr>,
   pub config: Vec<(String, Expr)>,
+  /// The headers the request came with, each by its name as the test wrote it.
+  pub headers: Vec<(String, Expr)>,
+  /// The cookies the request came with, each by its name.
+  pub cookies: Vec<(String, Expr)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1371,6 +1375,8 @@ impl<'a> TestLowerer<'a> {
         "host" => mock.host = Some(self.read(value)?),
         "origin" => mock.origin = Some(self.read(value)?),
         "config" => mock.config = self.entries("config", value)?,
+        "headers" => mock.headers = self.entries("headers", value)?,
+        "cookies" => mock.cookies = self.entries("cookies", value)?,
         "services" => {
           let js::Expression::ObjectExpression(services) = value else {
             return Err(self.lowerer.residue(value.span(), "`services` must be an object of services"));

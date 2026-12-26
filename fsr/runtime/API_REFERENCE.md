@@ -96,6 +96,9 @@ The request pipeline of SnapFire FSR: matching, resolution, data sources, evalua
   * [`CsrfHandle`](#csrfhandle)
   * [`RedirectHandle`](#redirecthandle)
   * [`AfterHandle`](#afterhandle)
+  * [`Exchange`](#exchange)
+  * [`Reply`](#reply)
+  * [`SetCookie`](#setcookie)
   * [`Address`](#address)
   * [`Locale`](#locale)
   * [Context functions](#context-functions)
@@ -969,9 +972,10 @@ Everything a loader or action may know about the request. `Clone`, `Default`, `#
 * `pub after: AfterHandle`
 * `pub taints: Taints`: the values `taint(value, why)` marked as server only. A clone shares the list.
 * `pub memo: FunctionMemo`: what a `cached` function's call reads first. Unbound by default, where every call runs.
+* `pub exchange: Exchange`: the headers the request came with and what its bodies add to the response. `ctx.headers`, `ctx.cookies` and `ctx.response` in a body.
 * `anonymous(params: Params) -> Self`: `params` and every other field empty or unbound.
 * `of(request: Request) -> Self`: the context of `request`, with nothing a host adds for one request alone: no intercept, no CSRF token and no nonce.
-* `pub struct Request { pub params: Params, pub query: Params, pub path: String, pub session: SessionCell, pub locale: Locale, pub locales: Vec<String>, pub host: Option<String>, pub origin: Option<String>, pub config: ValueMap, pub services: ServiceHandle, pub natives: NativeHandle }`: what a body reads of a request, every part named. The host, `fsr test` for a body test and for a spec, a terminal program and the build's own run of a content loader each fill one, so a part added to it is one each of them has to give.
+* `pub struct Request { pub params: Params, pub query: Params, pub path: String, pub session: SessionCell, pub locale: Locale, pub locales: Vec<String>, pub host: Option<String>, pub origin: Option<String>, pub config: ValueMap, pub services: ServiceHandle, pub natives: NativeHandle, pub exchange: Exchange }`: what a body reads of a request, every part named. The host, `fsr test` for a body test and for a spec, a terminal program and the build's own run of a content loader each fill one, so a part added to it is one each of them has to give.
 * `identity_value(&self) -> Option<Value>`: the session identity as a `Value::Map` of `subject` and `claims`.
 * A clone shares the session cell, the CSRF handle, the redirect cell and the after queue.
 
@@ -1029,6 +1033,45 @@ Work to run once the response is written. `Clone`, `Default` (an empty queue). A
 
 * `push(&self, work: impl Future<Output = ()> + Send + 'static)`
 * `take(&self) -> Vec<BoxFuture<'static, ()>>`: everything queued, leaving the queue empty.
+
+### Exchange
+
+The headers one request came with and what the bodies that ran for it add to its response. `Clone`, `Default` (no header and nothing added). A clone shares both, so every context a host makes for one request reads the same headers and adds to the same response.
+
+* `new(headers: impl IntoIterator<Item = (String, String)>) -> Self`: each header as its name and its value. Names are lowercased.
+* `headers(&self) -> ValueMap`: the request's headers by lowercase name. A header sent more than once is its values joined by `, `. A `cookie` sent more than once is joined by `; `.
+* `cookies(&self) -> Vec<(String, String)>`: the cookies the request came with, the first of a name sent twice, then what the bodies set and deleted so far.
+* `add(&self, replies: Vec<Reply>) -> Result<(), ActionError>`: adds what a body wrote. `internal` once `send` was called.
+* `added(&self) -> Vec<Reply>`: what was added so far, in order.
+* `send(&self) -> Vec<Reply>`: takes what was added, for the host to write on the response it is about to send. Anything added after it is refused.
+* `pub fn with_replies(cookies: Vec<(String, String)>, replies: &[Reply]) -> Vec<(String, String)>`: `cookies` with what `replies` set and deleted since.
+* `pub fn cookie_values(cookies: Vec<(String, String)>) -> ValueMap`: each cookie under its name as `{ name, value }`, what `cookies.get` reads.
+* `pub const COOKIE_OPTIONS: [&str; 8]`: the keys `cookies.set` reads beside `name` and `value`. The same constant as `snapfire_fsr_core::context::COOKIE_OPTIONS`.
+* `pub const FRAMING_HEADERS: [&str; 3]`: `content-length`, `transfer-encoding` and `connection`, which a body cannot write.
+
+### Reply
+
+One thing a body added to the response. `Debug`, `Clone`, `PartialEq`.
+
+* `Header { op: HeaderOp, name: String, value: String }`: a header set, appended or deleted. `name` is lowercase.
+* `Cookie(SetCookie)`
+* `header(op: HeaderOp, name: &Value, value: Option<&Value>) -> Result<Reply, ActionError>`: `response.headers.<op>(name, value)` as a body wrote it. `invalid` for a name that is no header name, for one of `FRAMING_HEADERS` and for a value holding a line break.
+* `value(&self) -> Value`: a header as `[op, name, value]` and a cookie as `SetCookie::value`, which a body test reads back.
+* `pub enum HeaderOp { Set, Append, Delete }` with `name(self) -> &'static str` and `from_name(name: &str) -> Option<HeaderOp>`.
+
+### SetCookie
+
+A cookie a body set. One it deleted has no `value`. `Debug`, `Clone`, `PartialEq`.
+
+* `pub name: String`, `pub value: Option<String>`, `pub path: String`, `pub domain: Option<String>`
+* `pub max_age: Option<i64>`: seconds. `None` ends the cookie with the browser's session.
+* `pub same_site: SameSite`, `pub http_only: bool`, `pub partitioned: bool`
+* `pub secure: Option<bool>`: `None` follows the deployment.
+* `named(name: impl Into<String>, value: Option<String>) -> Self`: path `/`, `SameSite::Lax`, `http_only` true and nothing else set.
+* `of(args: &[Value], delete: bool, now_ms: i64) -> Result<SetCookie, ActionError>`: what `cookies.set(name, value)`, `cookies.set({ ... })` or `cookies.delete(...)` was called with. An `expires` becomes a `max_age` counted from `now_ms`. `invalid` for a key it does not read and for a name, a value, a path or a domain holding a `;` or a control character.
+* `header(&self, secure: bool) -> String`: the `Set-Cookie` value. `secure` is what the deployment sends its own cookies with. `SameSite=None` is always `Secure`.
+* `value(&self) -> Value`: the cookie as a body wrote it.
+* `pub enum SameSite { Strict, Lax, None }`, `Default` is `Lax`, with `name(self) -> &'static str`.
 
 ### Address
 

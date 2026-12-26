@@ -766,7 +766,7 @@ What lowers. Anything not listed is a `Residue`.
 ### Modules
 
 * The context is the body's first parameter: an identifier or an object pattern.
-* Pattern keys are the context's fields, <!-- fsr:context-fields -->`params`, `query`, `path`, `session`, `identity`, `locale`, `locales`, `host`, `origin`, `address`, `config`, `services`, `native` and `now`<!-- /fsr:context-fields -->, less the ones the kind of body lacks. The one extra value `BodyKind::extra` gives the kind is a key too. Each is optionally renamed with `key: local`. Any other key, a nested pattern or a rest element is residue.
+* Pattern keys are the context's fields, <!-- fsr:context-fields -->`params`, `query`, `path`, `session`, `identity`, `locale`, `locales`, `host`, `origin`, `address`, `config`, `services`, `native`, `now`, `headers`, `cookies` and `response`<!-- /fsr:context-fields -->, less the ones the kind of body lacks. The one extra value `BodyKind::extra` gives the kind is a key too. Each is optionally renamed with `key: local`. Any other key, a nested pattern or a rest element is residue.
 * Imports, type declarations and non-action exports are ignored.
 * A default import of a relative specifier naming an image binds to `{ src, width, height, sources }` through the set's `AssetResolver`. A font or a media file binds to its URL. An import the resolver does not know stays unbound.
 * A `.json` file the application imports is its value as the default export.
@@ -854,12 +854,15 @@ What lowers. Anything not listed is a `Residue`.
 * `try { } catch (e) { } finally { }` is `Stmt::Try`. The `catch` and the `finally` are each optional. A `catch` parameter may be a pattern.
 * `throw e` is a `Throw` builtin over the message and the value thrown.
 * `redirect(to)` from `@snapfire/fsr` is a `RedirectTo` builtin in an action or a route handler. As a statement it is a `Return` of it. In a loader or middleware it is residue.
-* `after(fn)` from `@snapfire/fsr` is `Expr::After` of a lambda with no parameters. `fn` is written in place, takes no parameters and does not write or extend the session.
+* `after(fn)` from `@snapfire/fsr` is `Expr::After` of a lambda with no parameters. `fn` is written in place, takes no parameters and does not write or extend the session, a cookie or a header of the response.
 * `new Response(body, init)`, `Response.json(value, init)` and `Response.redirect(url, status)` are the `Response`, `ResponseJson` and `ResponseRedirect` builtins.
 * `new Uint8Array(source)` is `Uint8Array`.
 * In middleware, `next(request?)` and `ctx.next(request?)` are `Expr::Next`. `new Request(url, init?)` is `RequestNew`. Its `method`, `url`, `mode`, `credentials`, `cache`, `redirect`, `integrity`, `keepalive`, `destination`, `referrer`, `referrerPolicy`, `isReloadNavigation`, `isHistoryNavigation` and `duplex` read the request's fields. Its body, headers and signal are residue.
 * `response.status` and `response.ok` are `ResponseMember`. `response.headers.get(name)` and `.has(name)` are `ResponseHeaderGet`.
 * `response.headers.set`, `.append` and `.delete` as statements on a local rebind it through `ResponseHeaderSet`. They fail at run time on anything but a `Response`.
+* On the context, `headers.get(name)` is `Expr::Headers` indexed by the lowercase name and `headers.has(name)` is `HasKey` over it. `cookies.get(name)` is `Expr::Cookies` indexed by the name and `cookies.getAll()` is its values. A missing one reads as null.
+* On the context, `cookies.set(...)`, `cookies.delete(...)` and `response.headers.set`, `.append` and `.delete` are statements, each a `Reply` builtin. An awaited one is the same. In an expression each is residue.
+* `cookies.set` and `cookies.delete` are residue in a body whose kind does not set cookies, `BodyKind::sets_cookies`. So is a `set-cookie` written through `response.headers` there.
 * A function declared in a body is a `Let` of its lambda before the body's first statement. It is a `Fix` when it calls itself.
 * A body function that calls a function declared after it in the same body is residue.
 * Any other expression statement is `Stmt::Expr`.

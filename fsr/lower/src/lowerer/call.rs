@@ -28,6 +28,9 @@ impl<'a> Lowerer<'a> {
       };
       return Ok(Expr::Next(Box::new(request)));
     }
+    if let Some(read) = self.exchange_read(call)? {
+      return Ok(read);
+    }
     if let Some(read) = self.response_header_read(call)? {
       return Ok(read);
     }

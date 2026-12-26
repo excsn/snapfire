@@ -292,6 +292,8 @@ named! {
     Redirect = "redirect",
     Notice = "notice",
     Next = "next",
+    Headers = "headers",
+    Cookies = "cookies",
   }
 }
 
@@ -303,6 +305,8 @@ impl TraceField {
       TraceField::Session => "{ written: string[]; extended: number | null }",
       TraceField::Redirect | TraceField::Notice => "string | null",
       TraceField::Next => "string[]",
+      TraceField::Headers => "([op: \"set\" | \"append\", name: string, value: string] | [op: \"delete\", name: string])[]",
+      TraceField::Cookies => "(Omit<CookieInit, \"value\" | \"expires\"> & { value: string | null })[]",
     }
   }
 
@@ -310,6 +314,8 @@ impl TraceField {
   fn doc(self) -> &'static str {
     match self {
       TraceField::Next => "The requests a middleware handed `next`, each as its path and query; `next` answers each with a 200 and no body.",
+      TraceField::Headers => "The headers the bodies wrote on `response`, each as its operation, its name in lowercase and its value.",
+      TraceField::Cookies => "The cookies the bodies set and deleted, in order. One deleted has a null value and a `maxAge` of 0.",
       TraceField::Calls | TraceField::Session | TraceField::Redirect | TraceField::Notice => "",
     }
   }
@@ -405,6 +411,8 @@ named! {
     Query = "query",
     Identity = "identity",
     Locales = "locales",
+    Headers = "headers",
+    Cookies = "cookies",
   }
 }
 
@@ -448,6 +456,7 @@ impl MockField {
       MockField::Params | MockField::Query => both("Record<string, string>"),
       MockField::Identity => both("{ subject: string; claims?: Record<string, unknown> }"),
       MockField::Locales => of(Some("string[]"), None),
+      MockField::Headers | MockField::Cookies => of(Some("Record<string, string>"), None),
     }
   }
 
@@ -460,7 +469,9 @@ impl MockField {
       (MockField::Locale, Dialect::Spec) => "The request's locale, as the configuration spells it; the host's default when absent.",
       (MockField::Origin, _) => "`ctx.origin`; null when absent.",
       (MockField::Native, _) => "The application's own Rust as `ctx.native` sees it. A spec cannot link the crate, so each module is answered by a function here.",
-      (MockField::Request, _) => "The line a middleware reads as `request`. A field left out reads as it does for a request with no query, no site and no listed header.",
+      (MockField::Request, _) => "The line a middleware reads as `request`. A field left out reads as it does for a request with no query, no site and no header.",
+      (MockField::Headers, _) => "The headers the request came with, which a body reads as `headers`.",
+      (MockField::Cookies, _) => "The cookies the request came with, each by its name, which a body reads as `cookies`.",
       (MockField::Locales, _) => "`ctx.locales`; the one locale the test runs under when absent.",
       (MockField::Host, Dialect::Spec) => "`ctx.host`; null when absent.",
       _ => "",

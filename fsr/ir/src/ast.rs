@@ -107,6 +107,10 @@ pub enum Expr {
   /// `ctx.address`: the navigation's own request on an intercepted render,
   /// a map of `path`, `params` and `query` or null.
   Address,
+  /// The request's headers as an object, each under its lowercase name. `headers.get(name)` reads one key of it.
+  Headers,
+  /// The request's cookies and the ones this request set since, each under its name as `{ name, value }`. `cookies.get(name)` reads one key of it.
+  Cookies,
   /// One `[public]` value, `ctx.config.<key>`. Fixed for the deployment, so
   /// it is constant the way `Path` is rather than per-request the way `Host` is.
   Config(String),
@@ -344,6 +348,8 @@ pub enum Builtin {
   ResponseHeaderGet,
   /// `response.headers.set(name, value)`, `.append(name, value)` or `.delete(name)`: the response with its headers changed, the operation in the second argument.
   ResponseHeaderSet,
+  /// A write on the context's `response` or `cookies`: the first argument is `set`, `append` or `delete` for `response.headers.<op>(name, value)`, `cookie` for `cookies.set(...)` and `uncookie` for `cookies.delete(...)`. The rest is what the body passed. What it wrote joins the response once the body succeeds.
+  Reply,
   /// `new Uint8Array(source)`: the bytes of an array of numbers, each taken modulo 256; for a length, that many zeros.
   Uint8Array,
   /// `url.pathname` and the other parts of a href: `href`, `origin`, `protocol`, `username`, `password`, `host`, `hostname`, `port`, `pathname`, `search` and `hash`, each as `URL` reads it.
@@ -1087,7 +1093,7 @@ impl Expr {
           out.push(name.clone());
         }
       }
-      Expr::Folded(_) | Expr::Param(_) | Expr::Query(_) | Expr::ParamsAll | Expr::QueryAll | Expr::Session(_) | Expr::Store(_) | Expr::Context(_) | Expr::Identity(_) | Expr::Locale | Expr::Locales | Expr::Path | Expr::Document | Expr::Host | Expr::Origin | Expr::Address | Expr::Config(_) | Expr::Input | Expr::Now | Expr::Lit(_) | Expr::Handler(_) | Expr::HoistId(_) => {}
+      Expr::Folded(_) | Expr::Param(_) | Expr::Query(_) | Expr::ParamsAll | Expr::QueryAll | Expr::Session(_) | Expr::Store(_) | Expr::Context(_) | Expr::Identity(_) | Expr::Locale | Expr::Locales | Expr::Path | Expr::Document | Expr::Host | Expr::Origin | Expr::Address | Expr::Headers | Expr::Cookies | Expr::Config(_) | Expr::Input | Expr::Now | Expr::Lit(_) | Expr::Handler(_) | Expr::HoistId(_) => {}
       Expr::Object(entries) | Expr::Array(entries) => {
         for entry in entries {
           match entry {
@@ -1157,7 +1163,7 @@ impl Expr {
     f(self);
     match self {
       Expr::Markup(tmpl) => tmpl.visit(f),
-      Expr::Folded(_) | Expr::Param(_) | Expr::Query(_) | Expr::ParamsAll | Expr::QueryAll | Expr::Session(_) | Expr::Store(_) | Expr::Context(_) | Expr::Identity(_) | Expr::Locale | Expr::Locales | Expr::Path | Expr::Document | Expr::Host | Expr::Origin | Expr::Address | Expr::Config(_) | Expr::Input | Expr::Now | Expr::Var(_) | Expr::Const(_) | Expr::Lit(_) | Expr::Handler(_) | Expr::HoistId(_) => {}
+      Expr::Folded(_) | Expr::Param(_) | Expr::Query(_) | Expr::ParamsAll | Expr::QueryAll | Expr::Session(_) | Expr::Store(_) | Expr::Context(_) | Expr::Identity(_) | Expr::Locale | Expr::Locales | Expr::Path | Expr::Document | Expr::Host | Expr::Origin | Expr::Address | Expr::Headers | Expr::Cookies | Expr::Config(_) | Expr::Input | Expr::Now | Expr::Var(_) | Expr::Const(_) | Expr::Lit(_) | Expr::Handler(_) | Expr::HoistId(_) => {}
       Expr::Call { args, .. } | Expr::NativeCall { args, .. } => args.iter().for_each(|(_, e)| e.visit(f)),
       Expr::Next(e) | Expr::After(e) => e.visit(f),
       Expr::Object(entries) | Expr::Array(entries) => entries.iter().for_each(|entry| match entry {
@@ -1208,7 +1214,7 @@ impl Expr {
     f(self);
     match self {
       Expr::Markup(tmpl) => std::sync::Arc::make_mut(tmpl).visit_mut(f),
-      Expr::Folded(_) | Expr::Param(_) | Expr::Query(_) | Expr::ParamsAll | Expr::QueryAll | Expr::Session(_) | Expr::Store(_) | Expr::Context(_) | Expr::Identity(_) | Expr::Locale | Expr::Locales | Expr::Path | Expr::Document | Expr::Host | Expr::Origin | Expr::Address | Expr::Config(_) | Expr::Input | Expr::Now | Expr::Var(_) | Expr::Const(_) | Expr::Lit(_) | Expr::Handler(_) | Expr::HoistId(_) => {}
+      Expr::Folded(_) | Expr::Param(_) | Expr::Query(_) | Expr::ParamsAll | Expr::QueryAll | Expr::Session(_) | Expr::Store(_) | Expr::Context(_) | Expr::Identity(_) | Expr::Locale | Expr::Locales | Expr::Path | Expr::Document | Expr::Host | Expr::Origin | Expr::Address | Expr::Headers | Expr::Cookies | Expr::Config(_) | Expr::Input | Expr::Now | Expr::Var(_) | Expr::Const(_) | Expr::Lit(_) | Expr::Handler(_) | Expr::HoistId(_) => {}
       Expr::Call { args, .. } | Expr::NativeCall { args, .. } => args.iter_mut().for_each(|(_, e)| e.visit_mut(f)),
       Expr::Next(e) | Expr::After(e) => e.visit_mut(f),
       Expr::Object(entries) | Expr::Array(entries) => entries.iter_mut().for_each(|entry| entry.visit_mut(f)),
@@ -1260,7 +1266,7 @@ impl Expr {
       ContextField::Origin => Some(Expr::Origin),
       ContextField::Address => Some(Expr::Address),
       ContextField::Now => Some(Expr::Now),
-      ContextField::Session | ContextField::Config | ContextField::Services | ContextField::Native => None,
+      ContextField::Session | ContextField::Config | ContextField::Services | ContextField::Native | ContextField::Headers | ContextField::Cookies | ContextField::Response => None,
     }
   }
 
@@ -1272,7 +1278,7 @@ impl Expr {
       ContextField::Session => Some(Expr::Session(key)),
       ContextField::Identity => Some(Expr::Identity(vec![key])),
       ContextField::Config => Some(Expr::Config(key)),
-      ContextField::Path | ContextField::Locale | ContextField::Locales | ContextField::Host | ContextField::Origin | ContextField::Address | ContextField::Services | ContextField::Native | ContextField::Now => None,
+      ContextField::Path | ContextField::Locale | ContextField::Locales | ContextField::Host | ContextField::Origin | ContextField::Address | ContextField::Services | ContextField::Native | ContextField::Now | ContextField::Headers | ContextField::Cookies | ContextField::Response => None,
     }
   }
 
@@ -1289,6 +1295,8 @@ impl Expr {
       Expr::Host => ContextField::Host,
       Expr::Origin => ContextField::Origin,
       Expr::Address => ContextField::Address,
+      Expr::Headers => ContextField::Headers,
+      Expr::Cookies => ContextField::Cookies,
       Expr::Config(_) => ContextField::Config,
       Expr::Now => ContextField::Now,
       _ => return None,
@@ -1304,7 +1312,7 @@ impl Expr {
       }
       Expr::Call { .. } | Expr::NativeCall { .. } | Expr::Next(_) => true,
       Expr::After(_) => false,
-      Expr::Folded(_) | Expr::Var(_) | Expr::Param(_) | Expr::Query(_) | Expr::ParamsAll | Expr::QueryAll | Expr::Session(_) | Expr::Store(_) | Expr::Context(_) | Expr::Identity(_) | Expr::Locale | Expr::Locales | Expr::Path | Expr::Document | Expr::Host | Expr::Origin | Expr::Address | Expr::Config(_) | Expr::Input | Expr::Now | Expr::Const(_) | Expr::Lit(_) | Expr::Handler(_) | Expr::HoistId(_) => false,
+      Expr::Folded(_) | Expr::Var(_) | Expr::Param(_) | Expr::Query(_) | Expr::ParamsAll | Expr::QueryAll | Expr::Session(_) | Expr::Store(_) | Expr::Context(_) | Expr::Identity(_) | Expr::Locale | Expr::Locales | Expr::Path | Expr::Document | Expr::Host | Expr::Origin | Expr::Address | Expr::Headers | Expr::Cookies | Expr::Config(_) | Expr::Input | Expr::Now | Expr::Const(_) | Expr::Lit(_) | Expr::Handler(_) | Expr::HoistId(_) => false,
       Expr::Object(entries) | Expr::Array(entries) => entries.iter().any(|entry| match entry {
         Entry::Field(_, e) | Entry::Item(e) | Entry::Spread(e) => e.has_call(),
         Entry::Baked(_) => false,

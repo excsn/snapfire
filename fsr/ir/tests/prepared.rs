@@ -126,6 +126,8 @@ fn every_read_of_the_request_is_written_natively() {
     Expr::Host,
     Expr::Origin,
     Expr::Address,
+    Expr::Headers,
+    Expr::Cookies,
     Expr::Config("site".to_owned()),
     Expr::Input,
     Expr::Now,

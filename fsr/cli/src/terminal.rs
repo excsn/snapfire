@@ -1109,6 +1109,7 @@ fn load(file: &str, body: &Body, consts: Arc<snapfire_fsr_ir::ast::Consts>, para
     config: Default::default(),
     services: services.bind_anonymous(),
     natives: Default::default(),
+    exchange: Default::default(),
   });
   let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
   let outcome = runtime.block_on(interpreter.run(body, &ctx, None)).map_err(|fail| format!("{file}: {}", fail.message))?;

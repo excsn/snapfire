@@ -6,6 +6,7 @@ pub mod cache;
 pub mod ctx;
 pub mod data;
 pub mod evaluator;
+pub mod exchange;
 pub mod matcher;
 pub mod memo;
 pub mod middleware;
@@ -32,6 +33,7 @@ pub use assembler::{
 pub use cache::{CacheEntry, CachedLoad, FibreCache, FibreLoadCache, LoadCache, MemoryCache, MemoryLoadCache, NoCache, NoLoadCache, NodeCache, WarmLoads, WarmRenders};
 pub use ctx::{action_failure, Address, AfterHandle, CsrfHandle, FAILURE_KEY, Identity, Locale, NOTICE_KEY, RedirectHandle, Request, RequestCtx, SessionCell, unix_now, parse_query};
 pub use data::{DataSource, DataSources, Keep, LoadError, LoadKeyer, NoLoadKey};
+pub use exchange::{cookie_values, with_replies, Exchange, HeaderOp, Reply, SameSite, SetCookie, COOKIE_OPTIONS, FRAMING_HEADERS};
 pub use evaluator::{slot_regions, Chunk, EvalError, Evaluator, NodeChunks, NullEvaluator};
 pub use islands::{IslandEvent, IslandHandler, IslandRegistry, island_data};
 pub use matcher::{percent_decoded, EntryId, HandlerMatch, HandlerMatcher, Matcher, PathMatcher, RouteConflict, RouteMatch};

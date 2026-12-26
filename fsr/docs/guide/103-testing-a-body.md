@@ -30,7 +30,17 @@ describe("the cart loader", () => {
 });
 ```
 
-`ctx()` takes what the request would have carried: <!-- fsr:test-context -->`params`, `query`, `path`, `session`, `identity`, `locale`, `locales`, `host`, `origin`, `config`, `services`, `input` and `request`<!-- /fsr:test-context -->. A test formats under any `locale` it is given: `fsr test` reads every locale's data, where a deployed host reads only the locales `[locales]` lists (chapter 100). A service method is a plain function of its arguments, a value when the arguments do not matter or a mock function. The route in the type argument makes `params` type-check; the input type, `ctx<AddToCart>`, does the same for an action.
+`ctx()` takes what the request would have carried: <!-- fsr:test-context -->`params`, `query`, `path`, `session`, `identity`, `locale`, `locales`, `host`, `origin`, `config`, `services`, `headers`, `cookies`, `input` and `request`<!-- /fsr:test-context -->. A test formats under any `locale` it is given: `fsr test` reads every locale's data, where a deployed host reads only the locales `[locales]` lists (chapter 100). A service method is a plain function of its arguments, a value when the arguments do not matter or a mock function. The route in the type argument makes `params` type-check; the input type, `ctx<AddToCart>`, does the same for an action.
+
+`headers` and `cookies` are what the request came with, each a plain object of strings. The body reads them through `headers.get` and `cookies.get` as it does under the host:
+
+```ts
+test("a returning visitor keeps their theme", async () => {
+  const c = ctx<ChooseTheme>({ cookies: { theme: "dark" }, headers: { "accept-language": "fr" }, input: { theme: "light" } });
+  await choose(c);
+  expect(c.trace.cookies).toEqual([{ name: "theme", value: "light", path: "/", maxAge: 31536000, sameSite: "lax", httpOnly: false }]);
+});
+```
 
 A body under test is the body the build lowered, taken from the plan the runner built first rather than lowered again on its own, so whatever the build follows a test follows too: a module constant under `src/` a loader imports, a helper declared at module level, the plan's own constants. `load`, `meta`, `store`, `defaults` and `paths` come from a page loader. Each is called with what the host calls it with: `meta({ ...c, data })` for the three that take the loader's data and `paths(c)`. A body that declares no parameter is called with none, as in `paths()`. It runs with an empty context. A call to one of them is a statement of its own, `const sets = paths()`, not an expression inside another call, because the runner replays statements.
 
@@ -63,7 +73,7 @@ Inside a test or a hook:
 
 A failed comparison prints both sides as TypeScript would write them, under the message when there is one.
 
-After every run the context refreshes: `c.session` is the session as the body left it, `c.trace.calls` is every service call it made with its arguments, `c.trace.session.written` names the keys it wrote, `c.trace.session.extended` is the seconds the body extended the session by (`null` when it did not), `c.trace.redirect` is the path an action sent its caller to with `redirect` (`null` when it did not). `c.trace.notice` is the message it left with `notice` (`null` when it left none). `c.trace.next` lists the requests a middleware handed `next`, each as its path and query. The fields of `c.trace` are <!-- fsr:trace-fields -->`calls`, `session`, `redirect`, `notice` and `next`<!-- /fsr:trace-fields -->. Those are the expectations that say what a body did rather than only what it returned:
+After every run the context refreshes: `c.session` is the session as the body left it, `c.trace.calls` is every service call it made with its arguments, `c.trace.session.written` names the keys it wrote, `c.trace.session.extended` is the seconds the body extended the session by (`null` when it did not), `c.trace.redirect` is the path an action sent its caller to with `redirect` (`null` when it did not). `c.trace.notice` is the message it left with `notice` (`null` when it left none). `c.trace.next` lists the requests a middleware handed `next`, each as its path and query. `c.trace.headers` lists the headers the body wrote on `response`, each as its operation, its lowercase name and its value. `c.trace.cookies` lists the cookies it set and deleted, in order, a deleted one with a null `value`. The fields of `c.trace` are <!-- fsr:trace-fields -->`calls`, `session`, `redirect`, `notice`, `next`, `headers` and `cookies`<!-- /fsr:trace-fields -->. Those are the expectations that say what a body did rather than only what it returned:
 
 ```ts
 await expect(checkout(c)).rejects.toMatchObject({ kind: "invalid" });

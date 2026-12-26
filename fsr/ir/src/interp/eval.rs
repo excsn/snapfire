@@ -63,6 +63,8 @@ impl Env {
         Expr::Host => Ok(self.read_request(Read::Host)),
         Expr::Origin => Ok(self.read_request(Read::Origin)),
         Expr::Address => Ok(self.read_request(Read::Address)),
+        Expr::Headers => Ok(self.read_request(Read::Headers)),
+        Expr::Cookies => Ok(self.read_request(Read::Cookies)),
         Expr::Config(key) => Ok(self.read_request(Read::Config(key))),
         Expr::Identity(path) => {
           let mut current = self.identity.clone().unwrap_or(Value::Null);
@@ -196,6 +198,7 @@ impl Env {
           let Some(next) = self.ctx.next.clone() else { return Err(Fail::internal("`next` outside a middleware")) };
           // The route reads the session, so what this body wrote so far has to be there.
           commit(&self.ctx.session, &self.session, &self.written);
+          self.ctx.exchange.add(std::mem::take(&mut self.replies)).map_err(|e| Fail::new(e.kind, e.message))?;
           next.call(request).await.map_err(|e| Fail::new(e.kind, e.message))
         }
         Expr::NativeCall { module, method, args, sync } => {
@@ -292,6 +295,7 @@ impl Env {
           match name {
             Builtin::MapKey | Builtin::MapOf => self.keyed(*name, values),
             Builtin::Replay => Ok(self.replay(values)),
+            Builtin::Reply => self.reply(values),
             Builtin::Join => self.join(values),
             Builtin::LooseEq if values.iter().any(converts_itself) => {
               let mut values = values.into_iter();

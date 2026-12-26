@@ -90,6 +90,8 @@ fn expr() -> BoxedStrategy<Expr> {
     Just(Expr::Host),
     Just(Expr::Origin),
     Just(Expr::Address),
+    Just(Expr::Headers),
+    Just(Expr::Cookies),
     text().prop_map(Expr::Config),
     Just(Expr::Input),
     Just(Expr::Now),

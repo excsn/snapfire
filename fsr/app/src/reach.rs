@@ -64,6 +64,12 @@ pub enum Read {
   Host,
   /// An intercepted navigation's own request.
   Address,
+  /// The request's headers.
+  Headers,
+  /// The request's cookies.
+  Cookies,
+  /// A header or a cookie the body writes for the response.
+  Reply,
   /// `identity` and the path read under it: `subject`, `claims` and what is below.
   Identity(Vec<String>),
   Session(String),
@@ -94,6 +100,9 @@ impl Read {
       Read::Path => ContextField::Path,
       Read::Host => ContextField::Host,
       Read::Address => ContextField::Address,
+      Read::Headers => ContextField::Headers,
+      Read::Cookies => ContextField::Cookies,
+      Read::Reply => ContextField::Response,
       Read::Identity(_) => ContextField::Identity,
       Read::Session(_) => ContextField::Session,
       _ => return None,
@@ -128,6 +137,9 @@ impl std::fmt::Display for Read {
       Read::Document => f.write_str("the document's path"),
       Read::Host => f.write_str("the host"),
       Read::Address => f.write_str("the intercepted navigation's address"),
+      Read::Headers => f.write_str("the request's headers"),
+      Read::Cookies => f.write_str("the request's cookies"),
+      Read::Reply => f.write_str("a header or a cookie written for the response"),
       Read::Identity(path) if path.is_empty() => f.write_str("the identity"),
       Read::Identity(path) => write!(f, "`identity.{}`", path.join(".")),
       Read::Session(key) => write!(f, "the session key `{key}`"),
@@ -376,7 +388,7 @@ impl BodyReach {
       .reads
       .iter()
       .filter(|read| match read {
-        Read::Session(_) | Read::SessionWrite | Read::Clock | Read::Random | Read::Store(_) | Read::Native { .. } | Read::Machine { .. } | Read::Extension(_) | Read::Input => true,
+        Read::Session(_) | Read::SessionWrite | Read::Headers | Read::Cookies | Read::Reply | Read::Clock | Read::Random | Read::Store(_) | Read::Native { .. } | Read::Machine { .. } | Read::Extension(_) | Read::Input => true,
         Read::Call(call) => call.writes,
         _ => false,
       })
@@ -449,6 +461,9 @@ fn see(e: &Expr, within: &Within<'_>, input_is_request: bool, found: &mut Vec<Re
     Expr::Document => Read::Document,
     Expr::Host => Read::Host,
     Expr::Address => Read::Address,
+    Expr::Headers => Read::Headers,
+    Expr::Cookies => Read::Cookies,
+    Expr::Builtin { name: snapfire_fsr_ir::ast::Builtin::Reply, .. } => Read::Reply,
     Expr::Identity(path) => Read::Identity(path.clone()),
     Expr::Session(key) => Read::Session(key.clone()),
     Expr::Store(key) => Read::Store(key.clone()),

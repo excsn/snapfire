@@ -103,7 +103,7 @@ fn the_trace_interface_declares_a_member_for_every_field() {
     assert_eq!(TraceField::from_name(field.name()), Some(*field));
     assert_eq!(declared.matches(&format!("\n  {}: ", field.name())).count(), 1, "{declared}");
   }
-  assert_eq!(trace_fields(), "`calls`, `session`, `redirect`, `notice` and `next`");
+  assert_eq!(trace_fields(), "`calls`, `session`, `redirect`, `notice`, `next`, `headers` and `cookies`");
 }
 
 /// DEFECTS 1.384.
@@ -111,7 +111,7 @@ fn the_trace_interface_declares_a_member_for_every_field() {
 fn a_body_tests_mock_is_written_from_the_table_as_it_was_typed_by_hand() {
   use snapfire_fsr_core::testing::{mock_fields, mock_interface, Dialect, MockField};
   let request = snapfire_fsr_core::context::mock_request_type();
-  let expected = format!("export interface Mock<Input = void> {{\n  session?: Partial<Session>;\n  host?: string;\n  /** `ctx.path`; empty when absent. */\n  path?: string;\n  /** `ctx.locale`; `en` when absent. */\n  locale?: string;\n  /** `ctx.origin`; null when absent. */\n  origin?: string;\n  config?: Partial<Config>;\n  services?: Mocked<Services>;\n  input?: Input;\n  /** The line a middleware reads as `request`. A field left out reads as it does for a request with no query, no site and no listed header. */\n  request?: {request};\n  params?: Record<string, string>;\n  query?: Record<string, string>;\n  identity?: {{ subject: string; claims?: Record<string, unknown> }};\n  /** `ctx.locales`; the one locale the test runs under when absent. */\n  locales?: string[];\n}}\n");
+  let expected = format!("export interface Mock<Input = void> {{\n  session?: Partial<Session>;\n  host?: string;\n  /** `ctx.path`; empty when absent. */\n  path?: string;\n  /** `ctx.locale`; `en` when absent. */\n  locale?: string;\n  /** `ctx.origin`; null when absent. */\n  origin?: string;\n  config?: Partial<Config>;\n  services?: Mocked<Services>;\n  input?: Input;\n  /** The line a middleware reads as `request`. A field left out reads as it does for a request with no query, no site and no header. */\n  request?: {request};\n  params?: Record<string, string>;\n  query?: Record<string, string>;\n  identity?: {{ subject: string; claims?: Record<string, unknown> }};\n  /** `ctx.locales`; the one locale the test runs under when absent. */\n  locales?: string[];\n  /** The headers the request came with, which a body reads as `headers`. */\n  headers?: Record<string, string>;\n  /** The cookies the request came with, each by its name, which a body reads as `cookies`. */\n  cookies?: Record<string, string>;\n}}\n");
   assert_eq!(mock_interface(Dialect::Body), expected);
   let spec: Vec<&str> = mock_fields(Dialect::Spec).into_iter().map(MockField::name).collect();
   assert_eq!(spec, ["session", "host", "path", "locale", "services", "native", "input", "params", "query", "identity"]);

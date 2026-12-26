@@ -245,6 +245,7 @@ mod built {
       config: Default::default(),
       services: Default::default(),
       natives: Default::default(),
+      exchange: Default::default(),
     });
     let outcome = match interpreter.run(&body, &ctx, None).now_or_never() {
       Some(Ok(outcome)) => outcome,

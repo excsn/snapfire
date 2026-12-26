@@ -227,6 +227,94 @@ let via = via_expr.as_member_expression().expect("matched as a member");
     }
   }
 
+  /// The context field a call is made on and the names from the field to the call: `cookies.get(..)` is `cookies` and `get`, `ctx.response.headers.set(..)` is `response`, `headers` and `set`. `None` for a call on anything but the context's `headers`, `cookies` or `response`.
+  pub(crate) fn exchange_call(&self, call: &js::CallExpression) -> Option<(ContextField, Vec<String>)> {
+    let mut names = Vec::new();
+    let mut current = crate::meaning::bare(&call.callee);
+    loop {
+      let member = current.as_member_expression()?;
+      names.push(self.member_name(member)?);
+      match crate::meaning::bare(member.object()) {
+        js::Expression::Identifier(id) => {
+          if self.scope.iter().any(|(n, _)| n == id.name.as_str()) {
+            return None;
+          }
+          let field = match self.root_of(id)? {
+            Root::Field(field) => field,
+            Root::Ctx => match self.root_named(&names.pop()?)? {
+              Root::Field(field) => field,
+              _ => return None,
+            },
+            _ => return None,
+          };
+          names.reverse();
+          return matches!(field, ContextField::Headers | ContextField::Cookies | ContextField::Response).then_some((field, names));
+        }
+        next => current = next,
+      }
+    }
+  }
+
+  /// A header's name as the request's headers are keyed: lowercase.
+  fn header_name(&mut self, arg: &js::Argument) -> Lowered<Expr> {
+    Ok(match self.expr(crate::syntax::arg_expr(arg))? {
+      Expr::Lit(Lit::Str(name)) => Expr::Lit(Lit::Str(name.to_ascii_lowercase())),
+      name => Expr::Builtin { name: Builtin::Lower, args: vec![name] },
+    })
+  }
+
+  /// `headers.get(name)`, `headers.has(name)`, `cookies.get(name)` and `cookies.getAll()` on the context; `None` for any other call. A write in an expression is refused: it is a statement.
+  pub(crate) fn exchange_read(&mut self, call: &js::CallExpression) -> Lowered<Option<Expr>> {
+    let Some((field, names)) = self.exchange_call(call) else { return Ok(None) };
+    let path: Vec<&str> = names.iter().map(String::as_str).collect();
+    let or_null = |read: Expr| Expr::Coalesce(Box::new(read), Box::new(Expr::Lit(Lit::Null)));
+    let written = format!("{}.{}", field.name(), names.join("."));
+    Ok(Some(match (field, path.as_slice(), call.arguments.as_slice()) {
+      (ContextField::Headers, ["get"], [name]) => or_null(Expr::Index(Box::new(Expr::Headers), Box::new(self.header_name(name)?))),
+      (ContextField::Headers, ["has"], [name]) => Expr::Builtin { name: Builtin::HasKey, args: vec![Expr::Headers, self.header_name(name)?] },
+      (ContextField::Cookies, ["get"], [name]) => or_null(Expr::Index(Box::new(Expr::Cookies), Box::new(self.expr(crate::syntax::arg_expr(name))?))),
+      (ContextField::Cookies, ["getAll"], []) => Expr::Values(Box::new(Expr::Cookies)),
+      (ContextField::Headers, ["get" | "has"], _) | (ContextField::Cookies, ["get"], _) => return Err(self.residue(call.span, format!("`{written}` takes one name"))),
+      (ContextField::Cookies, ["getAll"], _) => return Err(self.residue(call.span, "`cookies.getAll` takes no argument; it answers every cookie")),
+      (ContextField::Cookies, ["set" | "delete"], _) | (ContextField::Response, ["headers", "set" | "append" | "delete"], _) => return Err(self.residue(call.span, format!("`{written}` inside an expression; it is a statement"))),
+      (ContextField::Headers, _, _) => return Err(self.residue(call.span, format!("`{written}`; the request's headers are read with `get` and `has`"))),
+      (ContextField::Cookies, _, _) => return Err(self.residue(call.span, format!("`{written}`; cookies are read with `get` and `getAll` and written with `set` and `delete`"))),
+      _ => return Err(self.residue(call.span, format!("`{written}`; the context's `response` is written with `headers.set`, `headers.append` and `headers.delete`"))),
+    }))
+  }
+
+  /// `cookies.set(...)`, `cookies.delete(...)` and `response.headers.set(...)`, `.append(...)` or `.delete(...)` on the context, as a statement; `None` for any other call.
+  pub(crate) fn exchange_write(&mut self, call: &js::CallExpression) -> Lowered<Option<Stmt>> {
+    let Some((field, names)) = self.exchange_call(call) else { return Ok(None) };
+    let path: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (op, wanted): (&str, &[usize]) = match (field, path.as_slice()) {
+      (ContextField::Cookies, ["set"]) => ("cookie", &[1, 2]),
+      (ContextField::Cookies, ["delete"]) => ("uncookie", &[1]),
+      (ContextField::Response, ["headers", op @ ("set" | "append")]) => (op, &[2]),
+      (ContextField::Response, ["headers", "delete"]) => ("delete", &[1]),
+      _ => return Ok(None),
+    };
+    let written = format!("{}.{}", field.name(), names.join("."));
+    if !wanted.contains(&call.arguments.len()) {
+      return Err(self.residue(call.span, format!("`{written}` takes {} argument{}", wanted.iter().map(usize::to_string).collect::<Vec<_>>().join(" or "), if wanted == [1] { "" } else { "s" })));
+    }
+    let mut args = vec![Expr::lit_str(op)];
+    for arg in &call.arguments {
+      args.push(self.expr(crate::syntax::arg_expr(arg))?);
+    }
+    let kind = self.kind;
+    let elsewhere = "a loader also runs for a page the browser fetches ahead, so it sets no cookie. Set it in an action, a route handler or middleware";
+    let sets = kind.is_some_and(BodyKind::sets_cookies);
+    let label = kind.map(BodyKind::label).unwrap_or("this body");
+    if field == ContextField::Cookies && !sets {
+      return Err(self.residue(call.span, format!("`{written}` in {label}; {elsewhere}")));
+    }
+    if field == ContextField::Response && !sets && matches!(args.get(1), Some(Expr::Lit(Lit::Str(name))) if name.eq_ignore_ascii_case("set-cookie")) {
+      return Err(self.residue(call.span, format!("`set-cookie` written in {label}; {elsewhere}")));
+    }
+    Ok(Some(Stmt::Expr(Expr::Builtin { name: Builtin::Reply, args })))
+  }
+
   /// `response.headers.get(name)` or `.has(name)` on a `Response`; `None` for any other call.
   pub(crate) fn response_header_read(&mut self, call: &js::CallExpression) -> Lowered<Option<Expr>> {
     let Some((response, op, args)) = self.response_headers_call(call) else { return Ok(None) };

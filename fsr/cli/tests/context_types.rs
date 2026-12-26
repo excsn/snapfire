@@ -149,3 +149,14 @@ fn what_a_meta_returns_is_declared_once() {
   assert_eq!(errors.len(), 1, "{errors:#?}");
   assert!(errors[0].contains("src/probe.ts(9,") && errors[0].contains("'converted.head' is possibly 'undefined'"), "a `Meta` may have no head and what `fromNextMetadata` answers always has one: {errors:#?}");
 }
+
+/// GAPS 9.100.
+#[test]
+fn a_body_reads_headers_and_cookies_and_writes_the_response_as_the_types_say() {
+  let Some(checker) = checker("a_body_reads_headers_and_cookies_and_writes_the_response_as_the_types_say") else { return };
+  let probe = "import type { ActionCtx, Ctx, MiddlewareCtx } from \"@snapfire/fsr/host\";\n\nexport function reads(ctx: Ctx) {\n  const agent: string | null = ctx.headers.get(\"user-agent\");\n  const theme: string = ctx.cookies.get(\"theme\")?.value ?? \"light\";\n  ctx.response.headers.set(\"cache-control\", \"no-store\");\n  return { agent, theme, sent: ctx.headers.has(\"dnt\"), all: ctx.cookies.getAll().map((cookie) => cookie.name) };\n}\n\nexport function writes(ctx: ActionCtx<void>) {\n  ctx.cookies.set(\"theme\", \"dark\");\n  ctx.cookies.set({ name: \"theme\", value: \"dark\", maxAge: 60, sameSite: \"strict\", httpOnly: false });\n  ctx.cookies.delete(\"theme\");\n}\n\nexport function wrong(ctx: ActionCtx<void>) {\n  ctx.cookies.set({ name: \"theme\", value: \"dark\", sameSite: \"loose\" });\n}\n\nexport function middlewareResponse(ctx: MiddlewareCtx) {\n  return ctx.response;\n}\n";
+  let errors = diagnostics("context-types-exchange", &[("src/probe.ts", probe)], &checker);
+  let at = |line: u32| errors.iter().any(|e| e.contains(&format!("src/probe.ts({line},")));
+  assert!(at(17) && at(21), "a `sameSite` that is no choice and a middleware's `response` are type errors: {errors:#?}");
+  assert_eq!(errors.iter().filter(|e| e.contains("src/probe.ts(")).count(), 2, "{errors:#?}");
+}

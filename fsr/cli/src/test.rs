@@ -441,6 +441,8 @@ impl MockCtx {
         TraceField::Redirect => self.redirect.clone().map(Value::str).unwrap_or(Value::Null),
         TraceField::Notice => notice.clone(),
         TraceField::Next => Value::seq(self.next.lock().iter().map(Value::str).collect::<Vec<_>>()),
+        TraceField::Headers => Value::seq(self.ctx.exchange.added().iter().filter(|reply| matches!(reply, snapfire_fsr_runtime::Reply::Header { .. })).map(snapfire_fsr_runtime::Reply::value).collect::<Vec<_>>()),
+        TraceField::Cookies => Value::seq(self.ctx.exchange.added().iter().filter(|reply| matches!(reply, snapfire_fsr_runtime::Reply::Cookie(_))).map(snapfire_fsr_runtime::Reply::value).collect::<Vec<_>>()),
       };
       trace.insert(field.name().to_owned(), seen);
     }
@@ -589,7 +591,25 @@ impl<'a> Run<'a> {
     for (key, expr) in &mock.config {
       config.insert(key.clone(), self.eval(expr).await.map_err(|f| format!("config.{key}: {}", f.message))?);
     }
-    let mut ctx = RequestCtx::of(snapfire_fsr_runtime::Request { params, query, path, session: SessionCell::new(session, identity), locale, locales, host, origin, config, services: handle, natives: Default::default() });
+    let mut sent = Vec::new();
+    for (name, expr) in &mock.headers {
+      match self.eval(expr).await.map_err(|f| format!("headers.{name}: {}", f.message))? {
+        Value::Str(value) => sent.push((name.clone(), value.to_string())),
+        other => return Err(format!("headers.{name} must be a string, got {}", show(&other))),
+      }
+    }
+    let mut cookies = Vec::new();
+    for (name, expr) in &mock.cookies {
+      match self.eval(expr).await.map_err(|f| format!("cookies.{name}: {}", f.message))? {
+        Value::Str(value) => cookies.push(format!("{name}={value}")),
+        other => return Err(format!("cookies.{name} must be a string, got {}", show(&other))),
+      }
+    }
+    if !cookies.is_empty() {
+      sent.push(("cookie".to_owned(), cookies.join("; ")));
+    }
+    let exchange = snapfire_fsr_runtime::Exchange::new(sent);
+    let mut ctx = RequestCtx::of(snapfire_fsr_runtime::Request { params, query, path, session: SessionCell::new(session, identity), locale, locales, host, origin, config, services: handle, natives: Default::default(), exchange });
     let asked = Arc::new(parking_lot::Mutex::new(Vec::new()));
     let requested = match held.iter().find(|(key, _)| key == "request").map(|(_, value)| value) {
       Some(Value::Map(request)) => {

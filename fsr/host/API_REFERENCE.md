@@ -283,7 +283,7 @@ The configuration the host reads.
 * `max_body: usize` (default 1048576): the most bytes a request body may carry. `serve` stops reading a larger body and answers 413 with a text naming the key. `handle` answers the same for a body handed to it whole, before a session is opened.
 * `max_upload: usize` (default 0, no cap beyond `max_body`): the most bytes one part of a `multipart/form-data` body may carry. A larger part answers 413 with a `{kind, message}` body naming the field and the setting, before the CSRF token is read and before the action runs.
 * `hosts: Vec<String>` (default empty): the hosts a request's `Host` is matched against, which a body reads as `ctx.host`. Compared lowercased and whole, port included. Empty, the header is never read and `ctx.host` is null.
-* `request_headers: Vec<String>` (default empty): the headers a middleware reads as `request.headers`, by lowercase name. Any other header never reaches a body.
+* `request_headers: Vec<String>` (default empty): no longer read. Every header a request came with reaches server code. A configuration that still names the key is refused with that.
 * `static_max_age: Option<u64>` (default unset): how long, in seconds, a browser may reuse a file from a `[[static]]` root whose name carries no content hash.
   * Unset sends `Cache-Control: no-cache` and answers 304 while the file is unchanged.
   * A number sends `public, max-age=<n>`. `0` sends no `Cache-Control`.

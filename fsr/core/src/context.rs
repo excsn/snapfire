@@ -124,6 +124,9 @@ context_fields! {
   Services = "services", Calls, ties Call, set true, Ty::Named("Services"), "";
   Native = "native", Calls, ties Route, set false, Ty::Named("Natives"), "The application's own Rust, in this process. A method the build read as `fn` answers a value; an `async fn` answers a promise.";
   Now = "now", Whole, ties Request, set false, Ty::BigInt, "Milliseconds since the Unix epoch.";
+  Headers = "headers", Calls, ties Request, set true, Ty::Named("RequestHeaders"), "The headers the request came with. A name is matched without regard to case.";
+  Cookies = "cookies", Calls, ties Request, set true, Ty::Named("Cookies"), "The cookies the request came with, by name, with the ones this request has set since. An action, a route handler and a middleware set and delete one.";
+  Response = "response", Calls, ties Request, set false, Ty::Named("ResponseHead"), "The headers this body adds to the response the request is answered with.";
 }
 
 /// The members of the `Ctx` interface, one line per field under its comment.
@@ -137,6 +140,64 @@ pub fn ctx_members() -> String {
   }
   out
 }
+
+/// The keys `cookies.set` reads beside `name` and `value`.
+pub const COOKIE_OPTIONS: [&str; 8] = ["path", "domain", "expires", "maxAge", "sameSite", "httpOnly", "secure", "partitioned"];
+
+/// The types the context's `headers`, `cookies` and `response` name, as the host module declares them.
+pub const EXCHANGE_TYPES: &str = r#"/** A request's headers, read as the web's `Headers` reads them. */
+export interface RequestHeaders {
+  /** The header's value, several joined by `, `; null when the request has none. */
+  get(name: string): string | null;
+  has(name: string): boolean;
+}
+
+/** A cookie as the web's Cookie Store names its parts. */
+export interface Cookie {
+  name: string;
+  value: string;
+}
+
+/** What `cookies.set` takes beside the name and the value. */
+export interface CookieInit {
+  name: string;
+  value: string;
+  /** `/` when absent. */
+  path?: string;
+  domain?: string;
+  /** When the cookie ends, in milliseconds since the Unix epoch. */
+  expires?: number | bigint | null;
+  /** How many seconds the cookie lasts. A cookie with neither this nor `expires` ends with the browser's session. */
+  maxAge?: number;
+  /** `lax` when absent. */
+  sameSite?: "strict" | "lax" | "none";
+  /** Whether scripts in the page are kept from reading it. True when absent. */
+  httpOnly?: boolean;
+  /** Whether it is sent over HTTPS alone. As the session's cookie is when absent. */
+  secure?: boolean;
+  partitioned?: boolean;
+}
+
+/** The request's cookies, in the shape of the web's Cookie Store. */
+export interface Cookies {
+  get(name: string): Cookie | null;
+  getAll(): Cookie[];
+  set(name: string, value: string): void;
+  set(cookie: CookieInit): void;
+  delete(name: string): void;
+  delete(cookie: { name: string; path?: string; domain?: string }): void;
+}
+
+/** The headers a body adds to the response, written as a `Response`'s are. */
+export interface ResponseHead {
+  headers: {
+    set(name: string, value: string): void;
+    append(name: string, value: string): void;
+    delete(name: string): void;
+  };
+}
+
+"#;
 
 /// The locale of a request when the application configures none, and of a context nothing resolved one for.
 pub const DEFAULT_LOCALE: &str = "en";
@@ -154,7 +215,7 @@ pub fn scheme_type() -> String {
 pub enum Written {
   /// The test names it.
   Always,
-  /// The test may leave it out and reads what a request with no query, no site and no listed header has.
+  /// The test may leave it out and reads what a request with no query, no site and no header has.
   Maybe,
   /// The host works it out from the rest.
   Never,
@@ -215,7 +276,7 @@ request_fields! {
   Search = "search", written Maybe, Ty::String, "The query as the request sent it, percent-encoding untouched, with its leading `?`; empty when it has none. `path + search` is the address the request asked for.";
   Payload = "payload", written Never, Ty::Boolean, "Whether the request is a navigation's payload rather than a document.";
   Site = "site", written Maybe, Ty::Union(&[Ty::String, Ty::Null]), "The mounted site the path belongs to; null on a route of the application's own.";
-  Headers = "headers", written Maybe, Ty::Record(&STRING), "The headers `[server] request_headers` lists, by lowercase name. Any other header never reaches a body.";
+  Headers = "headers", written Maybe, Ty::Record(&STRING), "The headers the request came with, by lowercase name. A header sent more than once is its values joined by `, `.";
 }
 
 /// The members of the `RequestLine` interface, one line per field under its comment.
@@ -395,6 +456,11 @@ macro_rules! body_kinds {
       pub fn has(self, field: ContextField) -> bool {
         !self.without().contains(&field)
       }
+
+      /// Whether the body may set and delete a cookie: the kinds that answer a write or stand in front of every request.
+      pub fn sets_cookies(self) -> bool {
+        self.extends()
+      }
     }
   };
 }
@@ -451,7 +517,7 @@ body_kinds! {
   Paths = "a paths", ctx "Ctx", route true, test true, files &["page.loader"], exports Exports::Named(&["paths"]), extra None, value false, extend false, redirect false, next false, without &[];
   Action = "an action", ctx "ActionCtx", route false, test true, files &["actions"], exports Exports::Any, extra INPUT, value false, extend true, redirect true, next false, without &[ContextField::Params, ContextField::Query];
   Handler = "a route handler", ctx "HandlerCtx", route true, test true, files &["route"], exports Exports::Named(&HANDLER_METHODS), extra INPUT, value false, extend true, redirect true, next false, without &[];
-  Middleware = "a middleware", ctx "MiddlewareCtx", route false, test true, files &["middleware"], exports Exports::Named(&["middleware"]), extra Some(Extra { name: "request", ty: Ty::Named("RequestLine"), param: None, mocked: true }), value false, extend true, redirect false, next true, without &[ContextField::Params];
+  Middleware = "a middleware", ctx "MiddlewareCtx", route false, test true, files &["middleware"], exports Exports::Named(&["middleware"]), extra Some(Extra { name: "request", ty: Ty::Named("RequestLine"), param: None, mocked: true }), value false, extend true, redirect false, next true, without &[ContextField::Params, ContextField::Response];
   Theme = "a theme", ctx "ThemeCtx", route false, test false, files &["theme"], exports Exports::Named(&["theme"]), extra Some(Extra { name: "theme", ty: Ty::Named("RouteTheme"), param: None, mocked: false }), value false, extend false, redirect false, next false, without &[];
   Images = "a card image list", ctx "Ctx", route true, test false, files &["opengraph-image", "twitter-image"], exports Exports::Named(&["images", "generateImageMetadata"]), extra None, value false, extend false, redirect false, next false, without &[];
 }

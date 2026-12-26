@@ -333,6 +333,7 @@ Everything a body reads, its `meta` and every module constant either reaches inc
 One thing a body reads. `Debug`, `Clone`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Hash`. `#[non_exhaustive]`.
 
 * `Query(String)`, `QueryAll`, `Param(String)`, `ParamsAll`, `Path`, `Document`, `Host`, `Address`: request parts.
+* `Headers`, `Cookies`: the request's headers and its cookies. `Reply`: a header or a cookie the body writes for the response. Each makes a source dynamic and its render one the memo does not keep.
 * `Identity(Vec<String>)`: `identity` and the path read under it.
 * `Session(String)`, `SessionWrite`
 * `Clock`: `now`, `time.now`, `time.monotonic` and `temporal.now`.

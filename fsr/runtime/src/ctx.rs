@@ -326,6 +326,8 @@ pub struct RequestCtx {
   pub taints: snapfire_fsr_core::ext::Taints,
   /// What a `cached` function answered before, which a call reads first. Unbound by default, where every call runs.
   pub memo: crate::memo::FunctionMemo,
+  /// The headers the request came with and what its bodies add to the response, `ctx.headers`, `ctx.cookies` and `ctx.response`.
+  pub exchange: crate::exchange::Exchange,
 }
 
 /// The work a request left to run once its response is written. The host takes it when the response body is finished or dropped and spawns each piece.
@@ -387,12 +389,13 @@ pub struct Request {
   pub config: ValueMap,
   pub services: ServiceHandle,
   pub natives: crate::natives::NativeHandle,
+  pub exchange: crate::exchange::Exchange,
 }
 
 impl RequestCtx {
   /// The context of `request`, with nothing a host adds for one request alone: no intercept, no CSRF token, no nonce.
   pub fn of(request: Request) -> Self {
-    let Request { params, query, path, session, locale, locales, host, origin, config, services, natives } = request;
+    let Request { params, query, path, session, locale, locales, host, origin, config, services, natives, exchange } = request;
     let mut ctx = Self::anonymous(params);
     ctx.query = query;
     ctx.path = path;
@@ -404,6 +407,7 @@ impl RequestCtx {
     ctx.config = config;
     ctx.services = services;
     ctx.natives = natives;
+    ctx.exchange = exchange;
     ctx
   }
 
@@ -431,6 +435,7 @@ impl RequestCtx {
       after: AfterHandle::default(),
       taints: snapfire_fsr_core::ext::Taints::default(),
       memo: crate::memo::FunctionMemo::default(),
+      exchange: crate::exchange::Exchange::default(),
     }
   }
 

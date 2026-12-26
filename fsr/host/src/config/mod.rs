@@ -563,9 +563,9 @@ pub struct ServerConfig {
   /// port included, so a deployment on a port lists the port.
   #[serde(default)]
   pub hosts: Vec<String>,
-  /// The request headers a middleware reads as `request.headers`, by lowercase
-  /// name. A header not listed never reaches a body, so a client cannot put a
-  /// value of its own there unless the deployment asked for it.
+  /// No longer read: every header a request came with reaches server code.
+  /// Kept so that a configuration still naming it is refused with that
+  /// rather than as an unknown key.
   #[serde(default)]
   pub request_headers: Vec<String>,
   /// Where `prerender` writes and the host reads a route rendered once at

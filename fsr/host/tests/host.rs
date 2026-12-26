@@ -9496,14 +9496,19 @@ async fn headers_a_middleware_sees(server_lines: &str, sent: &[(&str, &str)]) ->
 }
 
 #[tokio::test]
-async fn a_middleware_reads_only_the_request_headers_the_deployment_listed() {
-  let seen = headers_a_middleware_sees("request_headers = [\"Authorization\", \"x-absent\"]", &[("authorization", "Bearer t"), ("x-other", "secret")]).await;
-  assert_eq!(seen, ["authorization=Bearer t"], "named as listed, lowercase, and nothing unlisted");
+async fn a_middleware_reads_every_header_the_request_came_with() {
+  let seen = headers_a_middleware_sees("", &[("Authorization", "Bearer t"), ("x-other", "a"), ("X-Other", "b")]).await;
+  assert_eq!(seen, ["authorization=Bearer t", "host=localhost", "x-other=a, b"], "each under its lowercase name with a repeat joined");
 }
 
 #[tokio::test]
-async fn with_none_listed_a_middleware_reads_no_header() {
-  assert!(headers_a_middleware_sees("", &[("authorization", "Bearer t")]).await.is_empty());
+async fn a_configuration_that_still_lists_request_headers_is_told_the_key_is_gone() {
+  let dir = server_with("request_headers = [\"authorization\"]");
+  let refused = match Host::from(dir.join("fsr.common.toml")) {
+    Err(e) => e.to_string(),
+    Ok(builder) => builder.build().err().map(|e| e.to_string()).unwrap_or_default(),
+  };
+  assert!(refused.contains("`server.request_headers` is gone"), "{refused}");
 }
 
 /// Refuses a form field, then answers what the page says when `between` has run on the same session.

@@ -301,6 +301,7 @@ impl Host {
       config: t.public.clone(),
       services,
       natives: snapfire_fsr_runtime::NativeHandle::new(t.app.natives.clone()),
+      exchange: Self::exchange(),
     });
     ctx.csp_nonce = incoming.nonce.clone();
     ctx.document = document;
@@ -312,6 +313,11 @@ impl Host {
     }
     ctx.taints = taints;
     ctx
+  }
+
+  /// The exchange of the request being handled. Outside one, where nothing came with headers and nothing is sent, an empty one.
+  fn exchange() -> snapfire_fsr_runtime::Exchange {
+    crate::exchange::EXCHANGE.try_with(Clone::clone).unwrap_or_default()
   }
 
   /// What a request at the edge carries: the session, its custody and, once
@@ -402,7 +408,10 @@ impl Host {
     });
     let after = snapfire_fsr_runtime::AfterHandle::default();
     let taints = snapfire_fsr_core::ext::Taints::default();
-    let answered = crate::after::AFTER.scope(after.clone(), crate::taint::TAINTS.scope(taints.clone(), tracing::Instrument::instrument(self.handle_in(req), root.clone()))).await;
+    let exchange = crate::exchange::of(req.headers());
+    let handled = crate::exchange::EXCHANGE.scope(exchange.clone(), tracing::Instrument::instrument(self.handle_in(req), root.clone()));
+    let mut answered = crate::after::AFTER.scope(after.clone(), crate::taint::TAINTS.scope(taints.clone(), handled)).await;
+    crate::exchange::write(&exchange, answered.headers_mut(), self.secure_cookies);
     let mut answered = untainted(answered, &taints).await;
     if let Some(value) = token.and_then(|token| HeaderValue::from_str(&token).ok()) {
       answered.headers_mut().insert("x-sf-request", value);
@@ -825,11 +834,7 @@ impl Host {
         return self.through(t, req, opened, visit, incoming, inner, path, query).await;
       };
       let ctx = self.ctx(t, incoming.clone(), Params::new(), parse_query(&query), &path, visit.locale.clone());
-      let listed = self.request_headers.iter().filter_map(|name| {
-        let value = req.headers().get(name)?.to_str().ok()?;
-        Some((name.clone(), Value::str(value.to_owned())))
-      });
-      let input = middleware_request(req.method().as_str(), &path, &query, site.map(|s| s.name.as_str()), listed.collect());
+      let input = middleware_request(req.method().as_str(), &path, &query, site.map(|s| s.name.as_str()), ctx.exchange.headers());
       let bound = (stage == Stage::Site).then(|| site.map(|s| (s.name.clone(), s.at.clone()))).flatten();
       let passed = tracing::Instrument::instrument(
         snapfire_fsr_runtime::drive_middleware(
