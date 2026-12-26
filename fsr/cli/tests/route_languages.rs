@@ -1,0 +1,164 @@
+//! Route files written as Svelte and Vue components: `page`, `layout`, `loading`, `error` and `not-found`.
+
+use bytes::Bytes;
+use snapfire_fsr_cli::new::{create, NewOptions};
+use snapfire_fsr_cli::{build, write, Built, Options};
+use snapfire_fsr_host::config::Config;
+use snapfire_fsr_host::Host;
+
+const LOADER: &str = "export async function load() {\n  return { name: \"shelf\", items: [\"first\", \"second\"] };\n}\n";
+
+const SVELTE: &[(&str, &str)] = &[
+  ("routes/layout.svelte", "<script lang=\"ts\">\n  let { children } = $props();\n</script>\n\n<div class=\"frame\">{@render children()}</div>\n"),
+  ("routes/page.svelte", "<script lang=\"ts\">\n  let { name, items }: { name: string; items: string[] } = $props();\n</script>\n\n<h1>{name}</h1>\n<ul>\n  {#each items as item}\n    <li>{item}</li>\n  {/each}\n</ul>\n"),
+  ("routes/page.loader.ts", LOADER),
+  ("routes/not-found.svelte", "<p class=\"lost\">Nothing is here</p>\n"),
+  ("routes/error.svelte", "<p class=\"failed\">That did not load</p>\n"),
+  ("routes/slow/page.svelte", "<p>slow page</p>\n"),
+  ("routes/slow/loading.svelte", "<p>soon</p>\n"),
+];
+
+const VUE: &[(&str, &str)] = &[
+  ("routes/layout.vue", "<template>\n  <div class=\"frame\"><slot /></div>\n</template>\n"),
+  ("routes/page.vue", "<script setup lang=\"ts\">\ndefineProps<{ name: string; items: string[] }>();\n</script>\n\n<template>\n  <h1>{{ name }}</h1>\n  <ul>\n    <li v-for=\"item in items\" :key=\"item\">{{ item }}</li>\n  </ul>\n</template>\n"),
+  ("routes/page.loader.ts", LOADER),
+  ("routes/not-found.vue", "<template>\n  <p class=\"lost\">Nothing is here</p>\n</template>\n"),
+  ("routes/error.vue", "<template>\n  <p class=\"failed\">That did not load</p>\n</template>\n"),
+  ("routes/slow/page.vue", "<template>\n  <p>slow page</p>\n</template>\n"),
+  ("routes/slow/loading.vue", "<template>\n  <p>soon</p>\n</template>\n"),
+];
+
+/// A scaffolded application whose routes are `files` and nothing else, built. No framework is vendored.
+fn built(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Built) {
+  snapfire_fsr_test_internal::use_tree_tools();
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-route-languages-{name}-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&root);
+  create(&root, NewOptions::default().fetch(false)).unwrap();
+  let app = root.join("app");
+  std::fs::remove_dir_all(app.join("routes")).unwrap();
+  for (path, text) in files {
+    let file = app.join(path);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+  }
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  write(&app, &built).unwrap();
+  (root, built)
+}
+
+fn get(host: &Host, path: &str) -> (u16, String) {
+  let req = http::Request::get(path).body(Bytes::new()).unwrap();
+  tokio::runtime::Runtime::new().unwrap().block_on(async {
+    use http_body_util::BodyExt as _;
+    let response = host.handle(req).await;
+    let status = response.status().as_u16();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes().to_vec();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+  })
+}
+
+fn static_routes_render(name: &str, ext: &str, files: &[(&str, &str)]) {
+  let (root, built) = built(name, files);
+  let page = format!("routes/page.{ext}#default");
+  let home = built.manifest.routes.iter().find(|route| route.pattern == "/").unwrap_or_else(|| panic!("a route for `/`: {}", built.report));
+  let layout = &home.plan.children[0].node;
+  assert_eq!(layout.module, format!("routes/layout.{ext}#default"), "the layout is the root's own file");
+  assert_eq!(layout.children[0].node.module, page, "and the page under it");
+  assert_eq!(layout.children[0].node.error.as_deref(), Some(format!("routes/error.{ext}#default").as_str()));
+  let slow = built.manifest.routes.iter().find(|route| route.pattern == "/slow").unwrap();
+  let slow = &slow.plan.children[0].node.children[0].node;
+  assert_eq!((slow.deferred, slow.fallback.as_deref()), (true, Some(format!("routes/slow/loading.{ext}#default").as_str())), "a loading file defers its page");
+
+  let islands = built.files.iter().find(|(file, _)| file == "generated/islands.ts").map(|(_, text)| text.clone()).unwrap_or_default();
+  assert!(!islands.contains(&format!("page.{ext}")) && !islands.contains(&format!("layout.{ext}")), "a route file with nothing for the browser is registered nowhere: {islands}");
+  assert!(!islands.contains("react"), "and brings no framework in: {islands}");
+
+  let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
+  let (status, body) = get(&host, "/");
+  assert_eq!(status, 200, "{body}");
+  assert!(body.contains("class=\"frame\""), "the layout renders: {body}");
+  assert!(body.contains("<h1>shelf</h1>") && body.contains("first") && body.contains("second"), "the page renders the loader's fields inside it: {body}");
+  let (status, body) = get(&host, "/nowhere");
+  assert_eq!(status, 404, "{body}");
+  assert!(body.contains("Nothing is here"), "the not-found file answers a path no route has: {body}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// REQUESTS 11.143.
+#[test]
+fn route_files_written_in_svelte_render_with_nothing_sent_to_the_browser() {
+  static_routes_render("svelte", "svelte", SVELTE);
+}
+
+/// REQUESTS 11.143.
+#[test]
+fn route_files_written_in_vue_render_with_nothing_sent_to_the_browser() {
+  static_routes_render("vue", "vue", VUE);
+}
+
+const COUNT_LOADER: &str = "export async function load() {\n  return { start: 3 };\n}\n";
+
+const SVELTE_COUNTER: &str = "<script lang=\"ts\">\n  let { start }: { start: number } = $props();\n  let count = $state(start);\n</script>\n\n<h1>Counter</h1>\n<button onclick={() => (count += 1)}>{count}</button>\n";
+
+const VUE_COUNTER: &str = "<script setup lang=\"ts\">\nimport { ref } from \"vue\";\nconst props = defineProps<{ start: number }>();\nconst count = ref(props.start);\n</script>\n\n<template>\n  <h1>Counter</h1>\n  <button @click=\"count += 1\">{{ count }}</button>\n</template>\n";
+
+/// A scaffolded application with `files` as its routes and `framework` vendored the way `fsr use` records it.
+fn built_with(name: &str, framework: &str, files: &[(&str, &str)]) -> Result<(std::path::PathBuf, Built), String> {
+  snapfire_fsr_test_internal::use_tree_tools();
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-route-languages-{name}-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&root);
+  create(&root, NewOptions::default().fetch(false)).unwrap();
+  let app = root.join("app");
+  std::fs::remove_dir_all(app.join("routes")).unwrap();
+  for (path, text) in files {
+    let file = app.join(path);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+  }
+  match framework {
+    "svelte" => {
+      std::fs::write(app.join("importmap.json"), r#"{"imports":{"@snapfire/fsr/client/svelte":"/s","svelte":"/s","svelte/":"/s/"}}"#).unwrap();
+      std::fs::create_dir_all(app.join("vendor")).unwrap();
+      std::fs::write(app.join("vendor/.fsr-vendor.json"), r#"{"packages":{"svelte":{"version":"5.57.2"}}}"#).unwrap();
+    }
+    "vue" => {
+      std::fs::write(app.join("importmap.json"), r#"{"imports":{"@snapfire/fsr/client/vue":"/v","vue":"/v"}}"#).unwrap();
+      std::fs::create_dir_all(app.join("vendor")).unwrap();
+      std::fs::write(app.join("vendor/.fsr-vendor.json"), r#"{"packages":{"vue":{"version":"3.5.44"}}}"#).unwrap();
+    }
+    _ => {}
+  }
+  let built = build(&app, &Options::beside(&app)).map_err(|e| e.to_string())?;
+  write(&app, &built).unwrap();
+  Ok((root, built))
+}
+
+fn a_page_with_state_mounts_whole(ext: &str, page: &str) {
+  let file = format!("routes/page.{ext}");
+  let files = [(file.as_str(), page), ("routes/page.loader.ts", COUNT_LOADER)];
+  let refused = built_with(&format!("bare-{ext}"), "", &files).err().expect("a page the browser mounts needs its framework");
+  assert!(refused.contains(&format!("`routes/page.{ext}#default` mounts through `@snapfire/fsr/client/{ext}`")) && refused.contains(&format!("fsr use <app dir> {ext}")), "{refused}");
+  assert!(!refused.contains("react"), "and the direction names no other framework: {refused}");
+
+  let (root, built) = built_with(&format!("counter-{ext}"), ext, &files).unwrap_or_else(|e| panic!("builds: {e}"));
+  let islands = built.files.iter().find(|(file, _)| file == "generated/islands.ts").map(|(_, text)| text.clone()).unwrap_or_default();
+  assert!(islands.contains(&format!("routes/page.{ext}")), "the page is registered for the browser to mount: {islands}");
+  assert!(!islands.contains("react"), "{islands}");
+  let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
+  let (status, body) = get(&host, "/");
+  assert_eq!(status, 200, "{body}");
+  assert!(body.contains("<h1>Counter</h1>") && body.contains(">3<"), "the server renders the page with its first state: {body}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// REQUESTS 11.143.
+#[test]
+fn a_svelte_page_with_state_is_mounted_whole_by_svelte() {
+  a_page_with_state_mounts_whole("svelte", SVELTE_COUNTER);
+}
+
+/// REQUESTS 11.143.
+#[test]
+fn a_vue_page_with_state_is_mounted_whole_by_vue() {
+  a_page_with_state_mounts_whole("vue", VUE_COUNTER);
+}

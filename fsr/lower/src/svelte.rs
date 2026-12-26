@@ -141,6 +141,8 @@ struct Snippet {
 pub(crate) struct SvelteLowerer<'a, 'p> {
   pub(crate) lowerer: Lowerer<'p>,
   described: &'a Described,
+  /// The slots the plan fills when the component is a layout, `None` for any other component. A layout's `{@render children()}` is its child segment and `{@render name()}` of one of these is that segment.
+  pub(crate) plan_slots: Option<Vec<String>>,
   template: Option<Template>,
   lets: Vec<Stmt>,
   state: Vec<String>,
@@ -196,7 +198,7 @@ impl<'p> Placer<'p> for SvelteLowerer<'_, 'p> {
 
 impl<'a, 'p> SvelteLowerer<'a, 'p> {
   pub(crate) fn new(lowerer: Lowerer<'p>, described: &'a Described, assets: Rc<dyn AssetResolver>) -> Self {
-    Self { lowerer, described, template: None, lets: Vec::new(), state: Vec::new(), stores: Vec::new(), snippets: Vec::new(), rendering: Vec::new(), child_refs: Vec::new(), assets, heads: Vec::new(), prop_keys: Vec::new(), awaited: Vec::new(), promises: Vec::new(), module_names: Vec::new(), classes: Vec::new(), function_writes: Vec::new(), in_module: false, hoisted: Vec::new(), props_ids: Vec::new() }
+    Self { lowerer, described, plan_slots: None, template: None, lets: Vec::new(), state: Vec::new(), stores: Vec::new(), snippets: Vec::new(), rendering: Vec::new(), child_refs: Vec::new(), assets, heads: Vec::new(), prop_keys: Vec::new(), awaited: Vec::new(), promises: Vec::new(), module_names: Vec::new(), classes: Vec::new(), function_writes: Vec::new(), in_module: false, hoisted: Vec::new(), props_ids: Vec::new() }
   }
 
   pub(crate) fn component(&mut self) -> Lowered<Component> {
@@ -1187,6 +1189,13 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
       let Some(key) = self.prop_keys.iter().rev().find(|(local, _)| local == name).map(|(_, key)| key.clone()) else {
         return Err(self.at(at.0, at.1, format!("`{{@render {name}()}}` of something other than a prop or a snippet the template declares")));
       };
+      if let Some(slots) = &self.plan_slots {
+        let segment = if key == "children" { Some("content") } else { slots.iter().find(|slot| **slot == key).map(String::as_str) };
+        if let (Some(segment), true) = (segment, args.is_empty()) {
+          out.push(crate::component::plan_slot(segment));
+          return Ok(());
+        }
+      }
       let mut given = Vec::new();
       for arg in args {
         given.push(Entry::Item(self.expr(&arg.code, arg.at)?));
@@ -1385,6 +1394,13 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
         Attr::Attr { name, value, .. } => given.push(Entry::Field(name.clone(), self.attr_value(value, false)?)),
         Attr::Spread { code, at } => given.push(Entry::Spread(self.expr(code, *at)?)),
         Attr::Attach { .. } | Attr::Directive { .. } => {}
+      }
+    }
+    if let Some(slots) = &self.plan_slots {
+      let segment = if slot == "default" { Some("content") } else { slots.iter().find(|held| **held == slot).map(String::as_str) };
+      if let (Some(segment), true) = (segment, given.is_empty() && fragment.nodes.is_empty()) {
+        out.push(crate::component::plan_slot(segment));
+        return Ok(());
       }
     }
     let fallback = Tmpl::Fragment(self.fragment(fragment)?);

@@ -929,7 +929,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   for module in route_modules {
     let Some(file) = module.strip_suffix("#default") else { continue };
     let stem = Path::new(file).file_stem().and_then(|s| s.to_str()).unwrap_or("");
-    let component = COMPONENT_EXTENSIONS.iter().any(|ext| file.ends_with(&format!(".{ext}")));
+    let component = SCRIPT_EXTENSIONS.iter().any(|ext| file.ends_with(&format!(".{ext}")));
     if !file.starts_with("routes/") || !component || !(stem == route_files::LAYOUT || stem.starts_with(route_files::PAGE)) {
       continue;
     }

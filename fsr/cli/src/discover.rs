@@ -289,7 +289,7 @@ pub(crate) fn pages_under(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), Buil
 /// and a template is a refusal when this fsr was built without its feature,
 /// so a template never becomes a silent 404.
 pub(crate) fn page_file(dir: &Path) -> Result<Option<String>, BuildError> {
-  let found = route_file(dir, &["page.tsx", "page.ts", "page.jsx", "page.js", "page.mdx", "page.md"], route_files::PAGE)?;
+  let found = route_file(dir, &["page.tsx", "page.ts", "page.jsx", "page.js", "page.svelte", "page.vue", "page.mdx", "page.md"], route_files::PAGE)?;
   if let Some(file) = found.as_deref().filter(|f| snapfire_fsr_lower::component::is_transformed(f)) {
     if !mdx::BUILT {
       return Err(mdx::unbuilt(&dir.join(file)));
@@ -301,12 +301,15 @@ pub(crate) fn page_file(dir: &Path) -> Result<Option<String>, BuildError> {
 /// The one layout file in `dir`, `layout.tsx` or a `layout.<ext>` for a
 /// template extension, under the same rules as `page_file`.
 pub(crate) fn layout_file(dir: &Path) -> Result<Option<String>, BuildError> {
-  route_file(dir, &["layout.tsx", "layout.ts", "layout.jsx", "layout.js"], route_files::LAYOUT)
+  route_file(dir, &["layout.tsx", "layout.ts", "layout.jsx", "layout.js", "layout.svelte", "layout.vue"], route_files::LAYOUT)
 }
 
 /// The extensions a route's component module may be written with, in the
 /// order a lookup prefers them.
-pub(crate) const COMPONENT_EXTENSIONS: &[&str] = &["tsx", "ts", "jsx", "js"];
+pub(crate) const COMPONENT_EXTENSIONS: &[&str] = &["tsx", "ts", "jsx", "js", "svelte", "vue"];
+
+/// The extensions of `COMPONENT_EXTENSIONS` a script is written with, which the build reads exports from.
+pub(crate) const SCRIPT_EXTENSIONS: &[&str] = &["tsx", "ts", "jsx", "js"];
 
 /// `<stem>.<ext>` in `dir` for the first of `COMPONENT_EXTENSIONS` present.
 pub(crate) fn component_file(dir: &Path, stem: &str) -> Option<String> {

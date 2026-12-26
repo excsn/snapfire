@@ -47,6 +47,7 @@ mod jsx;
 mod load;
 mod loaded;
 mod lowerer;
+pub(crate) use lowerer::plan_slot;
 mod markup;
 mod meanings;
 mod places;
@@ -1278,6 +1279,12 @@ impl ComponentSet {
         return Err(error);
       }
     }
+    if is_foreign(file) && export == "default" && is_route_file(file) {
+      let source = self.provided.get(file).cloned().or_else(|| std::fs::read_to_string(self.app.join(file)).ok()).unwrap_or_default();
+      if component.state.is_empty() && component.stores.is_empty() && component.handlers.is_empty() && !names_the_browser(file, &source) {
+        component.owner = Owner::Fsr;
+      }
+    }
     component.compact();
     self.components.push((module.to_owned(), component));
     if self.cyclic && self.resolving.is_empty() {
@@ -1286,6 +1293,45 @@ impl ComponentSet {
     Ok(())
   }
 
+}
+
+/// Whether `file` is one a route is made of: a `page`, a `layout`, a `loading`, an `error` or a `not-found` under `routes/`, with a slot or a failure kind after the name or without.
+pub fn is_route_file(file: &str) -> bool {
+  let name = file.rsplit_once('/').map(|(_, name)| name).unwrap_or(file);
+  let stem = name.split('.').next().unwrap_or(name);
+  file.starts_with("routes/") && matches!(stem, "page" | "layout" | "loading" | "error" | "not-found")
+}
+
+/// What a Svelte component writes for the browser alone, outside its `<style>`.
+const SVELTE_BROWSER: &[&str] = &["$state", "$effect", "$inspect", "$bindable", "onMount", "onDestroy", "beforeUpdate", "afterUpdate", "createEventDispatcher", "useStore", "{@attach", "<svelte:window", "<svelte:document", "<svelte:body", " bind:", " use:", " on:", " transition:", " in:", " out:", " animate:"];
+
+/// What a Vue component writes for the browser alone, outside its `<style>`.
+const VUE_BROWSER: &[&str] = &["ref(", "reactive(", "shallowRef(", "shallowReactive(", "watch(", "watchEffect(", "onMounted", "onBeforeMount", "onUnmounted", "onBeforeUnmount", "onUpdated", "nextTick", "defineEmits", "defineModel", "useTemplateRef", "useStore", "v-model", "v-on:", " @"];
+
+/// Whether the Svelte or Vue component `source` names something only a browser runs: state, an effect, a lifecycle hook, an event, a binding, a transition. A `<style>` block is left out of the reading. A word that only looks like one of these counts, which costs a mount and loses nothing.
+fn names_the_browser(file: &str, source: &str) -> bool {
+  let mut text = String::with_capacity(source.len());
+  let mut rest = source;
+  while let Some(start) = rest.find("<style") {
+    text.push_str(&rest[..start]);
+    rest = match rest[start..].find("</style>") {
+      Some(end) => &rest[start + end + "</style>".len()..],
+      None => "",
+    };
+  }
+  text.push_str(rest);
+  let text = text.replace(['\n', '\t'], " ");
+  let tokens = if file.ends_with(".svelte") { SVELTE_BROWSER } else { VUE_BROWSER };
+  if tokens.iter().any(|token| text.contains(token)) {
+    return true;
+  }
+  // An event attribute: ` onclick={` in Svelte.
+  file.ends_with(".svelte")
+    && text.match_indices(" on").any(|(at, _)| {
+      let name = &text[at + 3..];
+      let letters = name.chars().take_while(char::is_ascii_lowercase).count();
+      letters > 0 && name[letters..].starts_with("={")
+    })
 }
 
 /// Points every component reference at the module the set lowered it under.

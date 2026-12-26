@@ -89,6 +89,7 @@ How to lay out an application's routes, clients and schemas, run a build and rea
 * **Module id** is the page's path with `#default`, `routes/cart/page.tsx#default`; the client registers islands under it.
 * **Shell** is the module every route's root node renders through, `shell#document` unless told otherwise.
 * **Error module** is a route's own `error.tsx`, falling back to `routes/error.tsx` for every page. `error.<kind>.tsx` beside it answers one failure kind on its own, `error.not-found.tsx` for `not_found`; a route that declares any boundary supplies every kind itself.
+* **Route file** is a `page`, a `layout`, a `loading`, an `error` or a `not-found` under `routes/`, written as `.tsx`, `.ts`, `.jsx`, `.js`, `.svelte` or `.vue`. A Svelte or Vue route file with nothing for the browser is static.
 * **Loading module** is a route's `loading.tsx`; its presence marks the node deferred with that fallback.
 * **Late part** is what a page holds under `<Suspense>` around a field its loader returns without waiting for it. The build moves it into a deferred segment of its own with the boundary's `fallback`.
 * **Not-found module** is `routes/not-found.tsx`, rendered with status 404 for a path no route matches; it receives `params.path`.

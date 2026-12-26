@@ -21,6 +21,12 @@ impl<'p> Placer<'p> for ComponentLowerer<'_, 'p> {
   }
 }
 
+/// The region a layout holds the segment `name` in, `<sf-s>`, which the browser fills and empties without reconciling it.
+pub(crate) fn plan_slot(name: &str) -> Tmpl {
+  let attrs = if name == "content" { Vec::new() } else { vec![Entry::Field("data-sf-name".to_owned(), Expr::lit_str(name))] };
+  Tmpl::Element { tag: "sf-s".to_owned(), attrs, children: vec![Tmpl::Slot(name.to_owned())] }
+}
+
 impl ComponentLowerer<'_, '_> {
   /// Whether a prop may stand for a segment the plan fills. A layout's may and so may one of a page with a part that arrives late.
   pub(super) fn hosts_slots(&self) -> bool {
@@ -29,8 +35,7 @@ impl ComponentLowerer<'_, '_> {
 
   pub(super) fn slot(&self, name: &str) -> Tmpl {
     if self.hosts_slots() {
-      let attrs = if name == "content" { Vec::new() } else { vec![Entry::Field("data-sf-name".to_owned(), Expr::lit_str(name))] };
-      Tmpl::Element { tag: "sf-s".to_owned(), attrs, children: vec![Tmpl::Slot(name.to_owned())] }
+      plan_slot(name)
     } else {
       Tmpl::Slot(name.to_owned())
     }

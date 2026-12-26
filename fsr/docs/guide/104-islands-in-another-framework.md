@@ -147,6 +147,88 @@ The rule is the same in a React application. The storefront's catalog page and i
 
 Navigation still keeps a static layout's DOM. A segment carries a digest of its own markup; a layout whose digest did not move is kept whatever changed below it. When it did move, after an action re-rendered it with a new count, the navigator replaces the layout's markup but keeps every island inside it that the new markup also places, by region key, moving the mounted element into the new markup and handing it its new props. The recipes masthead panel stays open through planning a recipe for that reason.
 
+## Route files in Svelte and Vue
+
+A route's own files may be written in Svelte or in Vue. `page`, `layout`, `loading`, `error` and `not-found` are each read as `.svelte` or `.vue` where a `.tsx` would stand, so an application written in one of them needs no TSX at all:
+
+```
+app/routes/
+  layout.svelte
+  page.svelte
+  page.loader.ts
+  error.svelte
+  not-found.svelte
+  shelf/[id]/
+    page.svelte
+    page.loader.ts
+    loading.svelte
+```
+
+A page takes the fields its loader returns as props, as a TSX page does:
+
+```ts
+// routes/page.loader.ts
+export async function load({ services }) {
+  return { name: "shelf", items: await services.books.titles() };
+}
+```
+
+```svelte
+<!-- routes/page.svelte -->
+<script lang="ts">
+  let { name, items }: { name: string; items: string[] } = $props();
+</script>
+
+<h1>{name}</h1>
+<ul>
+  {#each items as item}
+    <li>{item}</li>
+  {/each}
+</ul>
+```
+
+```vue
+<!-- routes/page.vue -->
+<script setup lang="ts">
+defineProps<{ name: string; items: string[] }>();
+</script>
+
+<template>
+  <h1>{{ name }}</h1>
+  <ul>
+    <li v-for="item in items" :key="item">{{ item }}</li>
+  </ul>
+</template>
+```
+
+A layout places its page where it renders its children. In Svelte that is `{@render children()}` and in a Svelte 4 file `<slot />`. In Vue it is `<slot />`:
+
+```svelte
+<!-- routes/layout.svelte -->
+<script lang="ts">
+  let { children } = $props();
+</script>
+
+<div class="frame">{@render children()}</div>
+```
+
+```vue
+<!-- routes/layout.vue -->
+<template>
+  <div class="frame"><slot /></div>
+</template>
+```
+
+A parallel slot under `slots/<name>/` is placed by its name: `{@render name()}` with `name` among the props in Svelte and `<slot name="name" />` in Vue.
+
+A route file that holds nothing for the browser is static: the server renders it, nothing registers it and it brings no framework to the page. State, an effect, a lifecycle hook, an event, a binding or a transition is something for the browser. A page that holds one is mounted whole by its framework over the server's markup, the way an island is. The build asks for that framework by name when the application has not added it:
+
+```
+`routes/page.svelte#default` mounts through `@snapfire/fsr/client/svelte`, but the import map does not name `svelte` or `svelte/internal/client`; `fsr use <app dir> svelte` writes it
+```
+
+A directory holds one page file and one layout file, so `page.svelte` beside `page.tsx` stops the build and names both.
+
 ## The lab
 
 Run `fsr build --verbose app` in the recipes example and read `app/generated/islands.ts`: three registrations, all `.vue`, one adapter loader. Read the report: every route module is `static` and the three components are `lowered` with `vue` in the detail column. View the source of a recipe page before the scripts run: the plan control is a `<sf-i>` holding the button Vue will hydrate, followed by its props. The three component stylesheets are linked in the head after `box.css`.

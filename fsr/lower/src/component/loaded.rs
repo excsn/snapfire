@@ -562,6 +562,7 @@ impl ComponentSet {
         lowerer.natives = self.natives.clone();
         lowerer.render_path = true;
         let mut vue = crate::vue::VueLowerer::new(lowerer, &described, self.assets.clone());
+        vue.plan_slots = self.plan_slots_of(&module);
         let result = vue.component();
         let result = match result {
           Err(residue) if vue.lowerer.reach_violation => return Err(LowerError::Reach(residue)),
@@ -699,6 +700,11 @@ impl ComponentSet {
       })
   }
 
+  /// The slots the plan fills for `module` when it is a layout.
+  fn plan_slots_of(&self, module: &str) -> Option<Vec<String>> {
+    self.layouts.iter().any(|layout| layout == module).then(|| self.slots.iter().find(|(held, _)| held == module).map(|(_, names)| names.clone()).unwrap_or_default())
+  }
+
   /// A Svelte component the plugin described, lowered through the Svelte front end the way `lower_vue` lowers a Vue one.
   /// A Svelte component, lowered again with the heap when the first pass wrote an object, as [`Self::lower_loaded`] lowers a script component.
   pub(super) fn lower_svelte(&mut self, file: &str, export: &str) -> Result<Component, LowerError> {
@@ -737,6 +743,7 @@ impl ComponentSet {
         lowerer.render_path = true;
         lowerer.browser_effects = browser_effects.clone();
         let mut vue = crate::svelte::SvelteLowerer::new(lowerer, &described, self.assets.clone());
+        vue.plan_slots = self.plan_slots_of(&module);
         let result = vue.component();
         let result = match result {
           Err(residue) if vue.lowerer.reach_violation => return Err(LowerError::Reach(residue)),

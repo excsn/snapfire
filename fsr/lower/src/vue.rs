@@ -559,6 +559,8 @@ fn camel(name: &str) -> String {
 pub(crate) struct VueLowerer<'a, 'p> {
   pub(crate) lowerer: Lowerer<'p>,
   described: &'a Described,
+  /// The slots the plan fills when the component is a layout, `None` for any other component. A layout's default `<slot />` is its child segment and a `<slot name>` of one of these is that segment.
+  pub(crate) plan_slots: Option<Vec<String>>,
   lets: Vec<Stmt>,
   state: Vec<String>,
   /// The `useStore` bindings among `state`, with the key each reads.
@@ -615,7 +617,7 @@ impl<'p> Placer<'p> for VueLowerer<'_, 'p> {
 
 impl<'a, 'p> VueLowerer<'a, 'p> {
   pub(crate) fn new(lowerer: Lowerer<'p>, described: &'a Described, assets: Rc<dyn AssetResolver>) -> Self {
-    Self { lowerer, described, lets: Vec::new(), state: Vec::new(), stores: Vec::new(), template_scope: Vec::new(), script_scope: Vec::new(), handler_fns: HashMap::new(), handlers: Vec::new(), calling: Vec::new(), child_refs: Vec::new(), select_model: None, provides: Vec::new(), teleport_targets: Vec::new(), assets, heads: Vec::new(), component_writes: Vec::new(), emits: Vec::new() }
+    Self { lowerer, described, plan_slots: None, lets: Vec::new(), state: Vec::new(), stores: Vec::new(), template_scope: Vec::new(), script_scope: Vec::new(), handler_fns: HashMap::new(), handlers: Vec::new(), calling: Vec::new(), child_refs: Vec::new(), select_model: None, provides: Vec::new(), teleport_targets: Vec::new(), assets, heads: Vec::new(), component_writes: Vec::new(), emits: Vec::new() }
   }
 
   pub(crate) fn component(&mut self) -> Lowered<Component> {
@@ -1738,6 +1740,12 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
       }
     }
     let fallback = self.children(&node.children)?;
+    if let Some(slots) = &self.plan_slots {
+      let segment = if name == "default" { Some("content") } else { slots.iter().find(|slot| **slot == name).map(String::as_str) };
+      if let (Some(segment), true) = (segment, props.is_empty() && fallback.is_empty()) {
+        return Ok(crate::component::plan_slot(segment));
+      }
+    }
     if name == "default" && props.is_empty() && fallback.is_empty() {
       return Ok(Tmpl::Slot("content".to_owned()));
     }
