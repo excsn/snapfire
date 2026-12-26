@@ -40,6 +40,7 @@ mod react_intl;
 mod relocate;
 mod scan;
 mod results;
+mod rosetta;
 mod scripts;
 mod stats;
 mod style_ansi;

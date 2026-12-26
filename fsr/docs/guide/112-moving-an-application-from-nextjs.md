@@ -534,6 +534,24 @@ A message the PO files do not hold is added to the catalog of the locale `lingui
 
 The locales the PO files were written for become `[locales]` in the configuration, with `sourceLocale` as the default.
 
+## Translations from rosetta
+
+rosetta is a table and a lookup with no bindings for React, so an application wraps an instance in a context of its own. The pass moves what it can see and notes the wrapper.
+
+Each `<tag>.json` under `locales/`, `lang/`, `i18n/`, `translations/`, `messages/` or `dictionaries/` becomes `app/locales/<tag>.yaml`. `{{name}}` is written `{name}` and a place in a list, `{{0}}`, takes a name, `{arg0}`.
+
+| rosetta | FSR |
+| --- | --- |
+| `i18n.t("intro.welcome", { username })` | `t("intro.welcome", { username })` |
+| `i18n.locale()` | `localeTag()` |
+| `const i18n = rosetta()` and its import | gone, when every use of `i18n` was rewritten |
+
+These are left with a note:
+
+- `i18n.locale("de")`, `i18n.set` and `i18n.table`. FSR reads the catalogs and the request's locale itself, so the call can go.
+- A wrapper that hands `t` its arguments spread, `(...args) => i18n.t(...args)`. Call `t` from `@snapfire/fsr/client` where the wrapper's `t` is called and take the wrapper out.
+- A call that names a language of its own in third place.
+
 ## An `import()` of a locale's messages
 
 A react-intl, i18next or rosetta application often loads a locale's messages with an `import()` that names the file, `` import(`../lang/${locale}.json`) ``. FSR reads `app/locales/<tag>.yaml` itself. So each such import is rewritten to answer an empty table, with a note:
