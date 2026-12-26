@@ -241,3 +241,25 @@ fn a_vue_suspense_over_a_field_the_loader_waited_for_writes_its_content() {
   assert!(body.contains("<p class=\"policy\">Returns within thirty days</p>") && !body.contains("Reading the policy"), "{}", &body[body.find("<body").unwrap_or(0)..]);
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// REQUESTS 11.143.
+#[test]
+fn a_static_svelte_or_vue_page_places_an_interactive_component_as_the_only_thing_the_browser_mounts() {
+  let pages = [
+    ("svelte", "<script lang=\"ts\">\n  import Counter from \"@src/Counter.svelte\";\n  let { start }: { start: number } = $props();\n</script>\n\n<h1>Shelf</h1>\n<Counter {start} />\n", SVELTE_COUNTER),
+    ("vue", "<script setup lang=\"ts\">\nimport Counter from \"@src/Counter.vue\";\ndefineProps<{ start: number }>();\n</script>\n\n<template>\n  <h1>Shelf</h1>\n  <Counter :start=\"start\" />\n</template>\n", VUE_COUNTER),
+  ];
+  for (ext, page, counter) in pages {
+    let (page_file, counter_file) = (format!("routes/page.{ext}"), format!("src/Counter.{ext}"));
+    let files = [(page_file.as_str(), page), (counter_file.as_str(), counter), ("routes/page.loader.ts", COUNT_LOADER)];
+    let (root, built) = built_with(&format!("placed-{ext}"), ext, &files).unwrap_or_else(|e| panic!("{ext} builds: {e}"));
+    let islands = built.files.iter().find(|(file, _)| file == "generated/islands.ts").map(|(_, text)| text.clone()).unwrap_or_default();
+    assert!(islands.contains(&counter_file), "{ext}: the component is registered for the browser to mount: {islands}");
+    assert!(!islands.contains(&page_file), "{ext}: the page is not: {islands}");
+    let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
+    let (status, body) = get(&host, "/");
+    assert_eq!(status, 200, "{ext}: {body}");
+    assert!(body.contains("<h1>Shelf</h1>") && body.contains(">3<"), "{ext}: the server renders the page and the component's first state: {}", &body[body.find("<body").unwrap_or(0)..]);
+    std::fs::remove_dir_all(&root).unwrap();
+  }
+}

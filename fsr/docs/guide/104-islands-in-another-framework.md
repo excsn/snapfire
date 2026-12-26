@@ -227,6 +227,31 @@ A route file that holds nothing for the browser is static: the server renders it
 `routes/page.svelte#default` mounts through `@snapfire/fsr/client/svelte`, but the import map does not name `svelte` or `svelte/internal/client`; `fsr use <app dir> svelte` writes it
 ```
 
+To keep a page static and send the browser only its interactive part, put that part in a component under `src/` and place it from the page. The page ships nothing and the component is the one thing the browser mounts:
+
+```svelte
+<!-- routes/page.svelte: static -->
+<script lang="ts">
+  import Counter from "@src/Counter.svelte";
+  let { start }: { start: number } = $props();
+</script>
+
+<h1>Shelf</h1>
+<Counter {start} />
+```
+
+```svelte
+<!-- src/Counter.svelte: mounted by Svelte -->
+<script lang="ts">
+  let { start }: { start: number } = $props();
+  let count = $state(start);
+</script>
+
+<button onclick={() => (count += 1)}>{count}</button>
+```
+
+A Vue page does the same with a `.vue` component under `src/`.
+
 A directory holds one page file and one layout file, so `page.svelte` beside `page.tsx` stops the build and names both.
 
 ## The lab
