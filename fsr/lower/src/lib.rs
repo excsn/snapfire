@@ -633,6 +633,8 @@ pub(crate) struct Lowerer<'a> {
   pub(crate) global_formatters: Vec<(String, &'a js::NewExpression<'a>)>,
   /// Why the last residue was a value only the browser knows, set by the site that refused it. A consumer that can leave the value to the browser, text under an element, a prop into a placement, a binding, takes it and lowers null in its place; anywhere else the residue stands.
   pub(crate) browser_value: Option<String>,
+  /// Where the body calls `use` on a prop typed as a promise: the callee of each call. The server reads the prop as its value. The browser's copy is handed the value or a promise.
+  pub(crate) settled_uses: Vec<std::ops::Range<usize>>,
   /// The reaches this page may use besides `Render` and `Body`: [`Reach::Terminal`], [`Reach::Later`] and [`Reach::Process`] for a terminal page, none for a web page.
   pub(crate) reaches: Vec<Reach>,
   /// The names the body being lowered declares, each with the name it binds, which JavaScript binds from the start of the body: what runs after the body, a handler or an effect, reads one declared below it.

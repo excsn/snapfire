@@ -1440,6 +1440,18 @@ fn use_of_a_prop_typed_as_a_promise_is_the_prop() {
   }
 }
 
+/// REQUESTS 11.140.
+#[test]
+fn the_browsers_copy_reads_a_promise_prop_whether_it_holds_the_value_or_a_promise() {
+  let source = "import { use, useState } from \"react\";\nexport default function A({ pending }: { pending: Promise<string> }) {\n  const name = use(pending);\n  const [open, setOpen] = useState(false);\n  return <button onClick={() => setOpen(!open)}>{name}</button>;\n}\n";
+  let files = [("routes/a/page.tsx", source)];
+  let set = set(&files, "routes/a/page.tsx#default");
+  let rewritten = set.rewritten();
+  let (_, text) = rewritten.iter().find(|(file, _)| file == "routes/a/page.tsx" || file.starts_with("routes/a/page.")).unwrap_or_else(|| panic!("the file is written again for the browser: {rewritten:?}"));
+  assert!(text.contains("const name = __sfSettled(pending);"), "{text}");
+  assert!(text.starts_with(hoist::IMPORT) && hoist::IMPORT.contains("settled as __sfSettled"), "{text}");
+}
+
 #[test]
 fn use_id_is_a_let_of_its_numbered_id() {
   let id = [("routes/a/page.tsx", "import { useId } from \"react\";\nexport default function A() {\n  const id = useId();\n  return <label htmlFor={id}>x</label>;\n}\n")];

@@ -111,6 +111,7 @@ impl ComponentSet {
     let mut prop_kinds: Vec<(String, crate::Kind)>;
     let mut relied: Vec<String>;
     let mut browser_texts: Vec<BrowserText>;
+    let mut settled: Vec<std::ops::Range<usize>>;
     let mut fn_refs: Vec<FnRef>;
     let mut positional_refs: Vec<String>;
     let ((component, refs, providers, own_heads), hoisting) = loop {
@@ -204,6 +205,7 @@ impl ComponentSet {
         variants = std::mem::take(&mut cl.variants);
         placed_kinds = std::mem::take(&mut cl.placed_kinds);
         browser_texts = std::mem::take(&mut cl.browser_texts);
+        settled = std::mem::take(&mut cl.lowerer.settled_uses);
         fn_refs = std::mem::take(&mut cl.fn_refs);
         positional_refs = std::mem::take(&mut cl.positional_refs);
         prop_kinds = std::mem::take(&mut cl.lowerer.prop_kinds);
@@ -507,9 +509,10 @@ impl ComponentSet {
       match rewrite {
         Some(mut rewrite) => {
           rewrite.browser = marks;
+          rewrite.settled = settled;
           self.rewrites.push(rewrite);
         }
-        None if !marks.is_empty() => self.rewrites.push(Rewrite { file: file.to_owned(), module: module.clone(), hook: marks_hook, sites: Vec::new(), chunks: Vec::new(), islands: Vec::new(), placements: Vec::new(), ids: Vec::new(), loops: Vec::new(), statement_loops: Vec::new(), browser: marks }),
+        None if !marks.is_empty() || !settled.is_empty() => self.rewrites.push(Rewrite { file: file.to_owned(), module: module.clone(), hook: marks_hook, sites: Vec::new(), chunks: Vec::new(), islands: Vec::new(), placements: Vec::new(), ids: Vec::new(), loops: Vec::new(), statement_loops: Vec::new(), browser: marks, settled }),
         None => {}
       }
     } else {

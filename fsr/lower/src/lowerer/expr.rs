@@ -553,7 +553,10 @@ impl<'a> Lowerer<'a> {
     match call.arguments.first().and_then(|a| meanings.of_expr(crate::syntax::arg_expr(a))) {
       Some(meaning::Meaning::Context { id, default, .. }) => Ok(Some(Expr::Coalesce(Box::new(Expr::Context(id)), Box::new(default)))),
       // A body holds no promise: a prop the loader did not wait for is its value by the time a component reads it.
-      _ if hook == "use" && call.arguments.first().is_some_and(|a| promise_prop(self.parsed.module(), crate::syntax::arg_expr(a))) => Ok(Some(self.expr(crate::syntax::arg_expr(&call.arguments[0]))?)),
+      _ if hook == "use" && call.arguments.first().is_some_and(|a| promise_prop(self.parsed.module(), crate::syntax::arg_expr(a))) => {
+        self.settled_uses.push(self.parsed.range(call.callee.span()));
+        Ok(Some(self.expr(crate::syntax::arg_expr(&call.arguments[0]))?))
+      }
       _ => Err(match hook {
         "use" => self.residue(call.span, "`use` of something other than a `createContext` value; a promise is awaited in the browser"),
         _ => self.residue(call.span, "`useContext` of something the build cannot follow to a `createContext`"),

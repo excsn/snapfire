@@ -185,7 +185,7 @@ impl Candidates {
     }
     let statement_loops: Vec<StatementLoop> = self.statement_loops.into_iter().filter(|l| loops.contains(&l.range)).collect();
     loops.retain(|range| !statement_loops.iter().any(|l| l.range == *range));
-    Some(Rewrite { file: file.to_owned(), module: module.to_owned(), hook, sites, chunks: chunk_sites, islands: island_sites, placements, ids, loops, statement_loops, browser: Vec::new() })
+    Some(Rewrite { file: file.to_owned(), module: module.to_owned(), hook, sites, chunks: chunk_sites, islands: island_sites, placements, ids, loops, statement_loops, browser: Vec::new(), settled: Vec::new() })
   }
 }
 
@@ -236,6 +236,8 @@ pub struct Rewrite {
   pub statement_loops: Vec<StatementLoop>,
   /// The expressions whose value only the browser knows, which the server rendered as null: each is wrapped so it is null through hydration, matching the server's markup, and computed once the component has mounted.
   pub browser: Vec<Range<usize>>,
+  /// The `use` of each call on a prop typed as a promise, which the browser's copy calls as the client's `settled`: an island is handed the value the server waited for and a component only the browser renders a promise.
+  pub settled: Vec<Range<usize>>,
 }
 
 /// Unwraps every value candidate in `component` that is not props only and
@@ -747,7 +749,7 @@ const READER: &str = "__sfh";
 /// The prop an island placement carries its region key on, read by `Island`.
 const KEY_PROP: &str = "__sfKey";
 /// The import the rewrite adds at the top of a file.
-pub const IMPORT: &str = "import { useHoisted as __sfUseHoisted, useBrowser as __sfUseBrowser } from \"@snapfire/fsr/client/react\";\n";
+pub const IMPORT: &str = "import { useHoisted as __sfUseHoisted, useBrowser as __sfUseBrowser, settled as __sfSettled } from \"@snapfire/fsr/client/react\";\n";
 
 /// One splice: the range replaced (empty for an insertion), the text and the
 /// order among edits at one position, lower first.
@@ -784,6 +786,12 @@ pub fn apply(source: &str, rewrites: &[&Rewrite]) -> String {
       }
       insert(&mut edits, range.start, 1, "__sfb(() => ".to_owned());
       insert(&mut edits, range.end, 0, ")".to_owned());
+    }
+    for range in &rewrite.settled {
+      if inside(range.start, range.end) {
+        continue;
+      }
+      edits.push(Edit { start: range.start, end: range.end, rank: 0, text: "__sfSettled".to_owned() });
     }
     for range in &rewrite.loops {
       if inside(range.start, range.end) {
