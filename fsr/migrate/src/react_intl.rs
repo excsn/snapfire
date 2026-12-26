@@ -334,6 +334,41 @@ impl<'a> Visit<'a> for Reads<'_> {
   }
 }
 
+/// What each hook call binds, as in `const { locale } = useRouter()`, with every read of a name.
+#[derive(Default)]
+struct Held {
+  /// The names bound, the declaration and the hook's name where it is called.
+  declared: Vec<(Vec<String>, Span, String, Span)>,
+  read: Vec<(String, Span)>,
+}
+
+impl<'a> Visit<'a> for Held {
+  fn visit_variable_declaration(&mut self, declaration: &js::VariableDeclaration<'a>) {
+    if let [declarator] = declaration.declarations.as_slice() {
+      if let Some(Expression::CallExpression(call)) = &declarator.init {
+        if let (Expression::Identifier(callee), true) = (&call.callee, call.arguments.is_empty()) {
+          let names = match &declarator.id {
+            js::BindingPattern::BindingIdentifier(name) => Some(vec![name.name.to_string()]),
+            js::BindingPattern::ObjectPattern(pattern) if pattern.rest.is_none() => pattern.properties.iter().map(|property| match &property.value {
+              js::BindingPattern::BindingIdentifier(name) => Some(name.name.to_string()),
+              _ => None,
+            }).collect(),
+            _ => None,
+          };
+          if let (Some(names), true) = (names, callee.name.starts_with("use")) {
+            self.declared.push((names, declaration.span, callee.name.to_string(), callee.span));
+          }
+        }
+      }
+    }
+    walk::walk_variable_declaration(self, declaration);
+  }
+
+  fn visit_identifier_reference(&mut self, identifier: &js::IdentifierReference<'a>) {
+    self.read.push((identifier.name.to_string(), identifier.span));
+  }
+}
+
 fn rewritten(path: &str, text: &str, parsed: &Parsed, ids: &BTreeMap<Written, String>, report: &mut Report) -> Option<String> {
   let import = parsed.body().iter().find_map(|item| match item {
     Statement::ImportDeclaration(import) if lossy(import.source.value) == PACKAGE => Some(import),
@@ -367,6 +402,29 @@ fn rewritten(path: &str, text: &str, parsed: &Parsed, ids: &BTreeMap<Written, St
     if let Some(close) = close {
       edits.replace(parsed.range(*close), "</>");
       gone.push(*close);
+    }
+  }
+
+  // What a hook handed over for the provider alone, `const { locale, defaultLocale } = useRouter()`, has no reader left once the provider is a fragment. The hook's import goes with it when nothing else calls the hook.
+  let opened: Vec<Span> = providers.iter().map(|(open, _)| *open).collect();
+  let mut held = Held::default();
+  held.visit_program(&parsed.program);
+  for (bound, declaration, hook, called) in &held.declared {
+    let reads: Vec<&Span> = held.read.iter().filter(|(name, _)| bound.contains(name)).map(|(_, span)| span).collect();
+    if reads.is_empty() || !reads.iter().all(|span| opened.iter().any(|open| open.start <= span.start && span.end <= open.end)) {
+      continue;
+    }
+    edits.replace(line_range(text, parsed.range(*declaration)), "");
+    if held.read.iter().any(|(name, span)| name == hook && span != called) {
+      continue;
+    }
+    for item in parsed.body() {
+      let Statement::ImportDeclaration(other) = item else { continue };
+      if let [only] = import_specifiers(other) {
+        if local(only) == *hook {
+          edits.replace(line_range(text, parsed.range(other.span)), "");
+        }
+      }
     }
   }
 
@@ -466,4 +524,15 @@ mod tests {
       assert!(notes.iter().any(|note| note.starts_with(expected)), "no note starting `{expected}` among {notes:#?}");
     }
   }
+  /// REQUESTS 11.141.
+  #[test]
+  fn what_a_hook_handed_the_provider_alone_goes_with_the_provider() {
+    let shell = "import { IntlProvider } from \"react-intl\";\nimport { useRouter } from \"next/router\";\nimport { useTheme } from \"../theme\";\n\nexport default function Shell({ children, messages }) {\n  const { locale, defaultLocale } = useRouter();\n  const theme = useTheme();\n  return (\n    <IntlProvider locale={locale} defaultLocale={defaultLocale} messages={messages}>\n      <main className={theme}>{children}</main>\n    </IntlProvider>\n  );\n}\n";
+    let (tree, _) = run(&[("app/routes/layout.tsx", shell)]);
+    assert_eq!(
+      tree.text("app/routes/layout.tsx").unwrap(),
+      "import { useTheme } from \"../theme\";\n\nexport default function Shell({ children, messages }) {\n  const theme = useTheme();\n  return (\n    <>\n      <main className={theme}>{children}</main>\n    </>\n  );\n}\n"
+    );
+  }
+
 }

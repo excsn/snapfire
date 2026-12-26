@@ -469,7 +469,7 @@ Each `<tag>.json` under `lang/`, `compiled-lang/`, `locales/`, `messages/`, `tra
 | `intl.locale` | `localeTag()` |
 | `<IntlProvider>` | a fragment, since a page reads its messages from the document |
 
-A message written with no id, `<FormattedMessage defaultMessage="Hello" description="Greeting" />`, is found in the message files by its text and its description and read by the id it has there. `const intl = useIntl()` goes when nothing reads `intl` any more and the import of react-intl keeps only what is still used.
+A message written with no id, `<FormattedMessage defaultMessage="Hello" description="Greeting" />`, is found in the message files by its text and its description and read by the id it has there. `const intl = useIntl()` goes when nothing reads `intl` any more and the import of react-intl keeps only what is still used. What a hook handed the provider alone, `const { locale, defaultLocale } = useRouter()`, goes with the provider.
 
 The locales the message files were written for become `[locales]` in the configuration.
 
