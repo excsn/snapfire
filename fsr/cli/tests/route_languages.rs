@@ -231,10 +231,10 @@ fn a_svelte_and_a_vue_route_file_walk_the_pieces_of_a_tagged_message() {
 
 /// REQUESTS 11.144.
 #[test]
-fn a_vue_await_over_a_field_the_loader_waited_for_writes_its_default_slot() {
+fn a_vue_suspense_over_a_field_the_loader_waited_for_writes_its_content() {
   let loader = ("routes/page.loader.ts", "export async function load() {\n  return { policy: { text: \"thirty days\" } };\n}\n");
-  let page = ("routes/page.vue", "<script setup lang=\"ts\">\nimport { Await } from \"@snapfire/fsr/client/vue\";\ndefineProps<{ policy: { text: string } }>();\n</script>\n\n<template>\n  <Await :resolve=\"policy\">\n    <template #default=\"{ value }\"><p class=\"policy\">Returns within {{ value.text }}</p></template>\n    <template #fallback><p class=\"waiting\">Reading the policy</p></template>\n  </Await>\n</template>\n");
-  let (root, _) = built("await-vue", &[page, loader]);
+  let page = ("routes/page.vue", "<script setup lang=\"ts\">\ndefineProps<{ policy: { text: string } }>();\n</script>\n\n<template>\n  <Suspense>\n    <template #default><p class=\"policy\">Returns within {{ policy.text }}</p></template>\n    <template #fallback><p class=\"waiting\">Reading the policy</p></template>\n  </Suspense>\n</template>\n");
+  let (root, _) = built("suspense-vue", &[page, loader]);
   let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
   let (status, body) = get(&host, "/");
   assert_eq!(status, 200, "{body}");

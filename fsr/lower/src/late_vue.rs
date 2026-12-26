@@ -1,4 +1,4 @@
-//! A Vue page's `<Await :resolve>` over a loader field the loader does not wait for. Its `#fallback` slot becomes the fallback and its default slot a part that arrives late, the way `late_svelte.rs` moves a Svelte page's `{#await}`. The loader is split by the same code.
+//! A Vue page's `<Suspense>` over a loader field the loader does not wait for. Its `#fallback` slot becomes the fallback and its default slot a part that arrives late, the way `late_svelte.rs` moves a Svelte page's `{#await}`. The loader is split by the same code.
 
 use std::collections::BTreeSet;
 use std::ops::Range;
@@ -12,13 +12,11 @@ use crate::extract::{bound, names_of};
 use crate::late::{loader_of, loader_slice, loader_without, LateRegion, LateSplit, SLOT};
 use crate::Parsed;
 
-/// One `<Await>` of the page's template, by where each of its parts stands in the source.
+/// One `<Suspense>` of the page's template, by where each of its parts stands in the source.
 struct Placed {
   whole: Range<usize>,
-  /// What `:resolve` is bound to, as written.
-  awaited: String,
-  /// What the default slot binds its props to, `{ value }`, and the slot's content.
-  then: Option<(String, Range<usize>)>,
+  /// The default slot: what the element holds outside its `#fallback`.
+  content: String,
   fallback: Option<Range<usize>>,
 }
 
@@ -40,16 +38,6 @@ fn tag_end(text: &str, open: usize) -> Option<usize> {
     }
   }
   None
-}
-
-/// The value of the attribute `name` in the opening tag `tag`, for any of the ways `names` writes it.
-fn attribute<'t>(tag: &'t str, names: &[&str]) -> Option<&'t str> {
-  names.iter().find_map(|name| {
-    let at = tag.match_indices(name).find(|(at, _)| tag[..*at].ends_with(char::is_whitespace) && tag[at + name.len()..].starts_with('='))?.0;
-    let after = &tag[at + name.len() + 1..];
-    let quote = after.chars().next().filter(|c| matches!(c, '"' | '\''))?;
-    after[1..].split_once(quote).map(|(value, _)| value)
-  })
 }
 
 /// Where the element that opens at `open` with the name `name` closes: the start and the end of its closing tag. Elements of the same name inside it are passed over.
@@ -79,30 +67,29 @@ fn closing(text: &str, open: usize, name: &str) -> Option<(usize, usize)> {
   }
 }
 
-/// The `<Await>` that opens at `open` in `text`.
+/// The `<Suspense>` that opens at `open` in `text`.
 fn placed(text: &str, open: usize) -> Option<Placed> {
   let head_end = tag_end(text, open)?;
-  let head = &text[open..head_end];
-  let awaited = attribute(head, &[":resolve", "v-bind:resolve"])?.trim().to_owned();
-  let (inner_end, end) = closing(text, open, "Await")?;
-  let own = attribute(head, &["v-slot", "#default", "v-slot:default"]).map(str::to_owned);
-  let mut then = own.map(|params| (params, head_end..inner_end));
+  let (inner_end, end) = closing(text, open, "Suspense")?;
+  let mut content = String::new();
   let mut fallback = None;
   let mut at = head_end;
   while let Some(found) = text[at..inner_end].find("<template").map(|found| at + found) {
     let tag_close = tag_end(text, found)?;
     let (content_end, element_end) = closing(text, found, "template")?;
     let tag = &text[found..tag_close];
+    content.push_str(&text[at..found]);
     if tag.contains("#fallback") || tag.contains("v-slot:fallback") {
       fallback = Some(tag_close..content_end);
-    } else if let Some(params) = attribute(tag, &["#default", "v-slot:default", "v-slot"]) {
-      then = Some((params.to_owned(), tag_close..content_end));
     } else if tag.contains("#default") || tag.contains("v-slot:default") {
-      then = Some((String::new(), tag_close..content_end));
+      content.push_str(&text[tag_close..content_end]);
+    } else {
+      content.push_str(&text[found..element_end]);
     }
     at = element_end;
   }
-  Some(Placed { whole: open..end, awaited, then, fallback })
+  content.push_str(&text[at..inner_end]);
+  Some(Placed { whole: open..end, content, fallback })
 }
 
 /// Whether an expression of the template `text` names `name` as a whole word: what stands in `{{ }}` and the value of a bound attribute, a directive or a slot.
@@ -163,7 +150,7 @@ pub(crate) fn split(source: &str, page_file: &str, loader: &Parsed, loader_file:
   let found_loader = find_function(loader, "load")?;
   let loaded = loader_of(loader, &found_loader, imported_async).filter(|loaded| !loaded.unawaited.is_empty())?;
   let template = source.find("<template")?..source.rfind("</template>")?;
-  if !source[template.clone()].contains("<Await") {
+  if !source[template.clone()].contains("<Suspense") {
     return None;
   }
   // The setup script: its opening tag and its content.
@@ -193,8 +180,8 @@ pub(crate) fn split(source: &str, page_file: &str, loader: &Parsed, loader_file:
 
   let mut found: Vec<Placed> = Vec::new();
   let mut at = template.start;
-  while let Some(open) = source[at..template.end].find("<Await").map(|found| at + found) {
-    match placed(source, open).filter(|_| !source[open + "<Await".len()..].starts_with(|c: char| c.is_alphanumeric() || c == '-')) {
+  while let Some(open) = source[at..template.end].find("<Suspense").map(|found| at + found) {
+    match placed(source, open).filter(|_| !source[open + "<Suspense".len()..].starts_with(|c: char| c.is_alphanumeric() || c == '-')) {
       Some(held) => {
         at = held.whole.end;
         found.push(held);
@@ -210,48 +197,35 @@ pub(crate) fn split(source: &str, page_file: &str, loader: &Parsed, loader_file:
   let mut waits = Vec::new();
   let mut edits: Vec<(Range<usize>, String)> = Vec::new();
   for held in &found {
-    let field = &held.awaited;
-    if !props.contains(field) || !loaded.unawaited.contains(field) {
+    // The late fields the content reads. A `<Suspense>` that reads none is Vue's own and stays where it is.
+    let late: Vec<String> = props.iter().filter(|name| loaded.unawaited.contains(*name) && reads(&held.content, name)).cloned().collect();
+    if late.is_empty() {
       continue;
     }
+    let named = late.iter().map(|field| format!("`{field}`")).collect::<Vec<_>>().join(", ");
     let (before, after) = (&source[template.start..held.whole.start], &source[held.whole.end..template.end]);
-    if reads(before, field) || reads(after, field) || script_reads.contains(field) || source[script.clone()].contains(&format!(".{field}")) {
-      waits.push(format!("{page_file}: `{field}` is read outside `<Await>` as well, so the page waits for it"));
+    if let Some(field) = late.iter().find(|field| reads(before, field) || reads(after, field) || script_reads.contains(*field) || source[script.clone()].contains(&format!(".{field}"))) {
+      waits.push(format!("{page_file}: `{field}` is read outside `<Suspense>` as well, so the page waits for it"));
       continue;
     }
-    let then_text = held.then.as_ref().map(|(_, range)| &source[range.clone()]).unwrap_or_default();
     let fallback_text = held.fallback.as_ref().map(|range| &source[range.clone()]).unwrap_or_default();
-    if let Some(name) = locals.iter().find(|name| reads(then_text, name)) {
-      waits.push(format!("{page_file}: the default slot of the `<Await>` that reads `{field}` also reads `{name}`, which the page's script works out itself, so the page waits for `{field}`; pass it what it needs from the loader"));
+    if let Some(name) = locals.iter().find(|name| reads(&held.content, name)) {
+      waits.push(format!("{page_file}: the `<Suspense>` that reads {named} also reads `{name}`, which the page's script works out itself, so the page waits for {named}; pass it what it needs from the loader"));
       continue;
     }
     if let Some(name) = locals.iter().chain(props.iter()).find(|name| reads(fallback_text, name)) {
-      waits.push(format!("{page_file}: the `#fallback` of the `<Await>` that reads `{field}` reads `{name}`, which a fallback shown before its segment has not got, so the page waits for `{field}`"));
+      waits.push(format!("{page_file}: the `#fallback` of the `<Suspense>` that reads {named} reads `{name}`, which a fallback shown before its segment has not got, so the page waits for {named}"));
       continue;
     }
-    // What the default slot calls the value: `{ value }`, `{ value: held }` or the slot's props whole.
-    let params = held.then.as_ref().map(|(params, _)| params.trim()).unwrap_or_default();
-    let bind = match params.strip_prefix('{').and_then(|inner| inner.strip_suffix('}')).map(str::trim) {
-      Some("value") => format!("const value = computed(() => props.{field});\n"),
-      Some(renamed) if renamed.strip_prefix("value:").is_some_and(|name| name.trim().chars().all(|c| c.is_alphanumeric() || c == '_')) => format!("const {} = computed(() => props.{field});\n", renamed["value:".len()..].trim()),
-      Some(_) => {
-        waits.push(format!("{page_file}: the default slot of the `<Await>` that reads `{field}` takes its props in a pattern the build does not read, so the page waits for `{field}`; write `#default=\"{{ value }}\"`"));
-        continue;
-      }
-      None if params.is_empty() => String::new(),
-      None => format!("const {params} = computed(() => ({{ value: props.{field} }}));\n"),
-    };
-    let passed: Vec<&String> = props.iter().filter(|name| *name == field || reads(then_text, name)).collect();
-    let fields: Vec<String> = passed.iter().map(|name| (*name).clone()).collect();
+    let fields: Vec<String> = props.iter().filter(|name| reads(&held.content, name)).cloned().collect();
     let Some(late_loader) = loader_slice(loader, &loaded, &fields) else {
-      waits.push(format!("{loader_file}: `{field}` is worked out from a `let` or a `var`, so the page waits for it; hold what it needs in a `const`"));
+      waits.push(format!("{loader_file}: {named} is worked out from a `let` or a `var`, so the page waits for it; hold what it needs in a `const`"));
       continue;
     };
     let at = regions.len();
     let slot = format!("{SLOT}{at}");
-    let computed = if bind.is_empty() || imports.contains("computed") { "" } else { "import { computed } from \"vue\";\n" };
     let declared: Vec<String> = fields.iter().map(|name| format!("\"{name}\"")).collect();
-    let part = format!("{tag}\n{imports}{computed}const props = defineProps([{}]);\n{bind}</script>\n\n<template>\n{}\n</template>\n", declared.join(", "), then_text.trim());
+    let part = format!("{tag}\n{imports}defineProps([{}]);\n</script>\n\n<template>\n{}\n</template>\n", declared.join(", "), held.content.trim());
     let fallback = format!("{tag}\n{imports}</script>\n\n<template>\n{}\n</template>\n", fallback_text.trim());
     edits.push((held.whole.clone(), format!("<slot name=\"{slot}\" />")));
     regions.push(LateRegion {
@@ -262,7 +236,7 @@ pub(crate) fn split(source: &str, page_file: &str, loader: &Parsed, loader_file:
       fallback,
       loader_file: format!("{dir}{stem}.late{at}.loader.ts"),
       loader: late_loader,
-      fields: vec![field.clone()],
+      fields: late,
     });
   }
   if regions.is_empty() {
@@ -285,34 +259,34 @@ pub(crate) fn split(source: &str, page_file: &str, loader: &Parsed, loader_file:
 mod tests {
   use super::*;
 
-  const PAGE: &str = "<script setup lang=\"ts\">\nimport { Await } from \"@snapfire/fsr/client/vue\";\nimport Badge from \"@src/Badge.vue\";\ndefineProps<{ name: string; policy: Promise<{ text: string }> }>();\n</script>\n\n<template>\n  <main>\n    <h1>{{ name }}</h1>\n    <Await :resolve=\"policy\">\n      <template #default=\"{ value: held }\"><p class=\"policy\"><Badge /> {{ name }} returns within {{ held.text }}</p></template>\n      <template #fallback><p class=\"waiting\">Reading the policy</p></template>\n    </Await>\n  </main>\n</template>\n";
+  const PAGE: &str = "<script setup lang=\"ts\">\nimport Badge from \"@src/Badge.vue\";\ndefineProps<{ name: string; policy: { text: string } }>();\n</script>\n\n<template>\n  <main>\n    <h1>{{ name }}</h1>\n    <Suspense>\n      <p class=\"policy\"><Badge /> {{ name }} returns within {{ policy.text }}</p>\n      <template #fallback><p class=\"waiting\">Reading the policy</p></template>\n    </Suspense>\n  </main>\n</template>\n";
 
   const LOADER: &str = "import { read } from \"@src/api\";\n\nexport async function load({ params }) {\n  const shop = await read(`/shops/${params.id}`);\n  const policy = read(`/policy/${params.id}`);\n  return { name: shop.name, policy };\n}\n";
 
   #[test]
-  fn the_default_slot_of_an_await_over_an_unawaited_field_moves_out_with_its_half_of_the_loader() {
+  fn the_content_of_a_suspense_over_an_unawaited_field_moves_out_with_its_half_of_the_loader() {
     let arena = Allocator::default();
     let loader = crate::parse_with(&arena, "routes/shop/page.loader.ts", LOADER, false).unwrap();
     let split = split(PAGE, "routes/shop/page.vue", &loader, "routes/shop/page.loader.ts", &|specifier, export| specifier == "@src/api" && export == "read").unwrap();
     assert!(split.waits.is_empty(), "{:?}", split.waits);
     let [region] = split.regions.as_slice() else { panic!("one part moves") };
     assert_eq!((region.slot.as_str(), region.file.as_str(), region.fallback_file.as_str()), ("late0", "routes/shop/page.late0.vue", "routes/shop/page.late0.fallback.vue"));
-    assert_eq!(
-      region.source,
-      "<script setup lang=\"ts\">\nimport { Await } from \"@snapfire/fsr/client/vue\";\nimport Badge from \"@src/Badge.vue\";\nimport { computed } from \"vue\";\nconst props = defineProps([\"name\", \"policy\"]);\nconst held = computed(() => props.policy);\n</script>\n\n<template>\n<p class=\"policy\"><Badge /> {{ name }} returns within {{ held.text }}</p>\n</template>\n"
-    );
+    assert_eq!(region.fields, ["policy"]);
+    assert_eq!(region.source, "<script setup lang=\"ts\">\nimport Badge from \"@src/Badge.vue\";\ndefineProps([\"name\", \"policy\"]);\n</script>\n\n<template>\n<p class=\"policy\"><Badge /> {{ name }} returns within {{ policy.text }}</p>\n</template>\n");
     assert!(region.fallback.ends_with("<template>\n<p class=\"waiting\">Reading the policy</p>\n</template>\n"), "{}", region.fallback);
-    assert!(split.page.contains("    <h1>{{ name }}</h1>\n    <slot name=\"late0\" />\n  </main>") && !split.page.contains("<Await :resolve"), "{}", split.page);
+    assert!(split.page.contains("    <h1>{{ name }}</h1>\n    <slot name=\"late0\" />\n  </main>") && !split.page.contains("<Suspense"), "{}", split.page);
     assert!(!split.loader.contains("policy"), "{}", split.loader);
   }
 
   #[test]
-  fn a_field_read_outside_its_await_keeps_the_page_waiting() {
+  fn a_field_read_outside_its_suspense_keeps_the_page_waiting_and_a_suspense_that_reads_none_is_left() {
     let arena = Allocator::default();
     let loader = crate::parse_with(&arena, "routes/shop/page.loader.ts", LOADER, false).unwrap();
     let page = PAGE.replace("<h1>{{ name }}</h1>", "<h1 :title=\"policy\">{{ name }}</h1>");
-    let split = split(&page, "routes/shop/page.vue", &loader, "routes/shop/page.loader.ts", &|specifier, export| specifier == "@src/api" && export == "read").unwrap();
-    assert!(split.regions.is_empty());
-    assert!(split.waits[0].contains("`policy` is read outside `<Await>` as well"), "{:?}", split.waits);
+    let split_of = |page: &str| split(page, "routes/shop/page.vue", &loader, "routes/shop/page.loader.ts", &|specifier, export| specifier == "@src/api" && export == "read");
+    let waiting = split_of(&page).unwrap();
+    assert!(waiting.regions.is_empty());
+    assert!(waiting.waits[0].contains("`policy` is read outside `<Suspense>` as well"), "{:?}", waiting.waits);
+    assert!(split_of(&PAGE.replace("{{ policy.text }}", "thirty days")).is_none(), "a `<Suspense>` that reads no late field is Vue's own");
   }
 }

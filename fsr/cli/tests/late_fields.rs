@@ -302,8 +302,8 @@ fn a_svelte_pages_await_block_shows_its_pending_branch_until_the_field_arrives()
 
 /// REQUESTS 11.144.
 #[test]
-fn a_vue_pages_await_shows_its_fallback_until_the_field_arrives() {
-  let page = "<script setup lang=\"ts\">\nimport { Await } from \"@snapfire/fsr/client/vue\";\ndefineProps<{ name: string; policy: Promise<{ text: string }> }>();\n</script>\n\n<template>\n  <main>\n    <h1>{{ name }}</h1>\n    <Await :resolve=\"policy\">\n      <template #default=\"{ value }\"><p class=\"policy\">Returns within {{ value.text }}</p></template>\n      <template #fallback><p class=\"waiting\">Reading the policy</p></template>\n    </Await>\n  </main>\n</template>\n";
+fn a_vue_pages_suspense_shows_its_fallback_until_the_field_arrives() {
+  let page = "<script setup lang=\"ts\">\ndefineProps<{ name: string; policy: { text: string } }>();\n</script>\n\n<template>\n  <main>\n    <h1>{{ name }}</h1>\n    <Suspense>\n      <p class=\"policy\">Returns within {{ policy.text }}</p>\n      <template #fallback><p class=\"waiting\">Reading the policy</p></template>\n    </Suspense>\n  </main>\n</template>\n";
   a_page_in_its_own_language_streams("vue", page);
 }
 

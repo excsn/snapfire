@@ -455,30 +455,6 @@ export const Mount: Component = defineComponent({
   },
 });
 
-/** Renders its default slot with a late loader field once the field has arrived, as `value`. Until then it renders its `#fallback` slot. The server waits for the field, so a page it renders holds the value and never shows the fallback of a part that did not move. */
-export const Await: Component = defineComponent({
-  name: "SfAwait",
-  props: {
-    resolve: { type: null, required: true },
-  },
-  setup(props, { slots }) {
-    const settled = shallowRef<{ value: unknown } | null>(null);
-    const follow = (given: unknown) => {
-      if (given === null || typeof given !== "object" || typeof (given as { then?: unknown }).then !== "function") {
-        settled.value = { value: given };
-        return;
-      }
-      settled.value = null;
-      void (given as Promise<unknown>).then((value) => {
-        if (props.resolve === given) settled.value = { value };
-      });
-    };
-    follow(props.resolve);
-    watch(() => props.resolve, follow);
-    return () => (settled.value === null ? slots.fallback?.() : slots.default?.({ value: settled.value.value }));
-  },
-});
-
 /** An anchor with the marks the navigator reads, for a Vue island. Attributes pass through as `<a>`'s. */
 export const Link: Component = defineComponent({
   name: "SfLink",

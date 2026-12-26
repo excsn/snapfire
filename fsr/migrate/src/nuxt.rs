@@ -353,7 +353,7 @@ impl Pass for Fetches {
         continue;
       }
       let mut moved: Vec<(String, Moved)> = Vec::new();
-      // Each pending and answered pair of the template with the `<Await>` that takes its place.
+      // Each pending and answered pair of the template with the `<Suspense>` that takes its place.
       let mut awaits: Vec<(String, String)> = Vec::new();
       // What a fetch that has answered holds beside its data, declared for the template to read.
       let mut settled: Vec<String> = Vec::new();
@@ -412,12 +412,12 @@ impl Pass for Fetches {
           if address.starts_with('/') {
             report.note(&path, 0, format!("its loader fetches `{address}` from this application over HTTP, since the page did; call what that route calls from the loader"));
           }
-          // A lazy fetch whose template shows one element while it is pending and the next once it has answered is a field the loader does not wait for. Any other fetch has answered by the time the page renders.
+          // A lazy fetch whose template shows one element while it is pending and the next once it has answered is a field the loader does not wait for, read under Vue's own `<Suspense>`. Any other fetch has answered by the time the page renders.
           let pair = (callee.name == "useLazyFetch").then(|| beside.iter().find(|(key, _)| *key == "pending").and_then(|(_, pending)| pending_pair(&text, pending))).flatten();
           match pair {
             Some((whole, shown, waiting)) => {
               let indent: String = text[..whole.start].chars().rev().take_while(|c| matches!(c, ' ' | '\t')).collect();
-              awaits.push((text[whole].to_owned(), format!("<Await :resolve=\"{name}\">\n{indent}  <template #default=\"{{ value: {name} }}\">\n{indent}    {shown}\n{indent}  </template>\n{indent}  <template #fallback>\n{indent}    {waiting}\n{indent}  </template>\n{indent}</Await>")));
+              awaits.push((text[whole].to_owned(), format!("<Suspense>\n{indent}  {shown}\n{indent}  <template #fallback>\n{indent}    {waiting}\n{indent}  </template>\n{indent}</Suspense>")));
               moved.push((name, Moved::Late(address)));
             }
             None => {
@@ -457,14 +457,11 @@ impl Pass for Fetches {
       // A script that names no language is JavaScript, which has no type to declare the props by.
       let typed = text[..block.start].rfind("<script").is_some_and(|open| text[open..block.start].contains("lang=\"ts\"") || text[open..block.start].contains("lang='ts'"));
       let props = match typed {
-        true => format!("defineProps<{{ {} }}>();\n", moved.iter().map(|(name, moved)| format!("{name}: {}", if matches!(moved, Moved::Late(_)) { "Promise<any>" } else { "any" })).collect::<Vec<_>>().join("; ")),
+        true => format!("defineProps<{{ {} }}>();\n", moved.iter().map(|(name, _)| format!("{name}: any")).collect::<Vec<_>>().join("; ")),
         false => format!("defineProps([{}]);\n", moved.iter().map(|(name, _)| format!("{name:?}")).collect::<Vec<_>>().join(", ")),
       };
       let kept = edits.apply(script);
       let mut lines: Vec<String> = Vec::new();
-      if !awaits.is_empty() {
-        lines.push(format!("import {{ Await }} from \"{VUE_ADAPTER}\";"));
-      }
       lines.extend(Some(kept.trim_matches('\n').to_owned()).filter(|kept| !kept.is_empty()));
       lines.extend(settled);
       let script = match lines.is_empty() {
@@ -861,7 +858,7 @@ mod tests {
     assert_eq!(tree.text("app/routes/posts/page.loader.ts").unwrap(), "async function read(address: string) {\n  const response = await fetch(address);\n  return await response.json();\n}\n\nexport async function load() {\n  const posts = read(\"https://api.example.com/posts\");\n  return { posts };\n}\n");
     assert_eq!(
       tree.text("app/routes/posts/page.vue").unwrap(),
-      "<script setup>\nimport { Await } from \"@snapfire/fsr/client/vue\";\ndefineProps([\"posts\"]);\n</script>\n\n<template>\n  <div>\n    <Await :resolve=\"posts\">\n      <template #default=\"{ value: posts }\">\n        <ul>\n      <li v-for=\"post in posts\" :key=\"post.id\">{{ post.title }}</li>\n    </ul>\n      </template>\n      <template #fallback>\n        <p>Loading</p>\n      </template>\n    </Await>\n  </div>\n</template>\n"
+      "<script setup>\ndefineProps([\"posts\"]);\n</script>\n\n<template>\n  <div>\n    <Suspense>\n      <ul>\n      <li v-for=\"post in posts\" :key=\"post.id\">{{ post.title }}</li>\n    </ul>\n      <template #fallback>\n        <p>Loading</p>\n      </template>\n    </Suspense>\n  </div>\n</template>\n"
     );
     assert!(report.notes.is_empty(), "{:?}", report.notes);
   }

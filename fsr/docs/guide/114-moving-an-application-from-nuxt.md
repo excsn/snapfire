@@ -126,7 +126,7 @@ The page takes what the fetch answered as a prop. A script with `lang="ts"` decl
 
 A page may read `pending`, `status` and `error` beside `data`. The fetch has answered by the time the page renders, so the script declares what an answered fetch holds: `const pending = false;`, `const status = "success";` and `const error = null;`.
 
-`useLazyFetch` does not hold the page back in Nuxt and does not here. When the template shows one element while the fetch is pending and the next once it has answered, the loader does not wait for the fetch and the two elements become the slots of `<Await>`:
+`useLazyFetch` does not hold the page back in Nuxt and does not here. When the template shows one element while the fetch is pending and the next once it has answered, the loader does not wait for the fetch and the two elements go under Vue's own `<Suspense>`:
 
 ```vue
 <!-- before -->
@@ -158,21 +158,18 @@ export async function load() {
 ```vue
 <!-- after, app/routes/posts/page.vue -->
 <script setup>
-import { Await } from "@snapfire/fsr/client/vue";
 defineProps(["posts"]);
 </script>
 
 <template>
-  <Await :resolve="posts">
-    <template #default="{ value: posts }">
-      <ul>
-        <li v-for="post in posts" :key="post.id">{{ post.title }}</li>
-      </ul>
-    </template>
+  <Suspense>
+    <ul>
+      <li v-for="post in posts" :key="post.id">{{ post.title }}</li>
+    </ul>
     <template #fallback>
       <p>Loading</p>
     </template>
-  </Await>
+  </Suspense>
 </template>
 ```
 
