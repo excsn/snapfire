@@ -484,6 +484,36 @@ A call that names no namespace reads the one `defaultNS` names in the applicatio
 
 A file's translations are left as they were, with a note for each reason, when a key is not a string written out, when a call takes `context` or another option `t` has no place for, when `t` or `i18n` is handed on as a value and when a `<Trans>` names its message by its children. The file that calls `i18next.init` gets a note saying it can go: FSR reads its catalogs itself and takes its locales from `[locales]` in the configuration.
 
+## Translations from Lingui
+
+An application that imports Lingui's macros has its PO files and its uses of them moved onto FSR's catalogs and `t`.
+
+Lingui names a message by its text. FSR names one by a key, so the pass gives each message a key made of its first words and writes every `<tag>/<catalog>.po` into `app/locales/<tag>.yaml` under the catalog's name:
+
+```po
+msgid "Hello {name}, read <0>the terms</0>"
+msgstr "Hej {name}, läs <0>villkoren</0>"
+```
+
+```yaml
+messages:
+  hello_read_the_terms: "Hej {name}, läs <t0>villkoren</t0>"
+```
+
+A numbered tag takes a name, `<t0>`, and a numbered argument does too, `{arg0}`. A message whose PO entry carries an id of its own keeps that id as its key.
+
+| Lingui | FSR |
+| --- | --- |
+| `<Trans>Hello World.</Trans>` | `{t("messages.hello_world")}` |
+| `` t`Go to page 2` `` | `t("messages.go_to_page_2")` |
+| `<Plural value={count} one="# book" other="# books" />` | `{t("messages.book_books", { count })}` |
+| `<Trans>Hello {name}, read <Link href="/terms">the terms</Link></Trans>` | `{rich("messages.hello_read_the_terms", { name }, { t0: (children) => <Link href="/terms">{children}</Link> })}` |
+| `<I18nProvider>` | a fragment |
+
+A message the PO files do not hold is added to the catalog of the locale `lingui.config` names as `sourceLocale`, with a note. The other locales show that text until they have their own.
+
+`i18n` from `@lingui/core`, `useLingui`, `msg` and `defineMessage` are left with a note. What loads and activates a catalog can go, since FSR reads its catalogs itself.
+
 ## zod schemas
 
 A zod schema that checks what a backend answered becomes a type under `schemas/`, which the host holds the answer against. A schema with no check beyond its shape becomes an interface. One with checks becomes a JSON Schema file, since an interface cannot say a string's length or a number's range.

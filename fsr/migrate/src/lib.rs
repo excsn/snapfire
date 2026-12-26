@@ -19,6 +19,7 @@ mod ink;
 mod intl;
 mod items;
 mod layout;
+mod lingui;
 mod lift;
 mod map;
 mod meta;
