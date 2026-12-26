@@ -394,6 +394,74 @@ const locale = useLocale();
 
 `defineRouting({ locales, defaultLocale })` becomes `[locales]` in the configuration. Its `pathnames`, `localePrefix` and `domains` have no counterpart: a locale is a path prefix, the default locale is served without one and a path is the same in every language. The navigation module, the routing module and a `middleware.ts` that only exports `createMiddleware(routing)` are removed, each named with its reason.
 
+## zod schemas
+
+A zod schema that checks what a backend answered becomes a type under `schemas/`, which the host holds the answer against. A schema with no check beyond its shape becomes an interface. One with checks becomes a JSON Schema file, since an interface cannot say a string's length or a number's range.
+
+```ts
+// before, routes/page.loader.ts
+import { z } from "zod";
+
+const PolicySchema = z.object({
+  title: z.string().min(1).max(80),
+  contact: z.string().email(),
+  days: z.number().int().positive(),
+});
+
+export async function load() {
+  const response = await fetch("https://policy.example.com");
+  return { policy: PolicySchema.parse(await response.json()) };
+}
+```
+
+```ts
+// after, routes/page.loader.ts
+import type { Policy } from "@generated/schemas";
+
+export async function load() {
+  const response = await fetch("https://policy.example.com");
+  return { policy: (await response.json()) as Policy };
+}
+```
+
+```json
+// after, schemas/policy.schema.json
+{
+  "title": "Policy",
+  "type": "object",
+  "required": ["title", "contact", "days"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "contact": { "type": "string", "format": "email" },
+    "days": { "type": "number", "multipleOf": 1, "exclusiveMinimum": 0 }
+  }
+}
+```
+
+| zod | Type |
+| --- | --- |
+| `z.string()`, `z.number()`, `z.boolean()`, `z.coerce` of each | `string`, `number`, `boolean` |
+| `z.object({ ... })`, `z.array(T)` | an object, a list |
+| `.optional()`, `.nullable()`, `.nullish()` | a field that may be left out, `null` or both |
+| `.min(n)`, `.max(n)`, `.length(n)`, `.nonempty()` on a string | `minLength`, `maxLength` |
+| `.email()`, `.url()`, `.uuid()`, `.datetime()`, `.date()` | `format` |
+| `.regex(/re/)` | `pattern` |
+| `z.enum(["a", "b"])` | a string with a `pattern` of its cases |
+| `.int()` | `multipleOf: 1`, so the value stays a `number` |
+| `.min(n)`, `.max(n)`, `.gt(n)`, `.lt(n)`, `.positive()`, `.nonnegative()`, `.negative()`, `.nonpositive()`, `.multipleOf(n)` on a number | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` |
+| `.min(n)`, `.max(n)`, `.length(n)`, `.nonempty()` on a list | `minItems`, `maxItems` |
+| `.strict()` | `additionalProperties: false` |
+
+The type takes its name from the schema: `PolicySchema` is `Policy`. `type Policy = z.infer<typeof PolicySchema>` gives its own name to the type and the line goes. A schema called `schema` takes the function it is declared in, so one inside `createTodo` is `CreateTodoInput`.
+
+A schema is left as it was, with a note, when:
+
+* it holds something no type says, such as `.transform()`, `.refine()`, `.default()`, `z.union` or another schema by name
+* it is used any other way than `Schema.parse(await response.json())` and `z.infer`, such as `safeParse`, since FSR has no check a body branches on
+* other modules import it
+
+A message a check carried, `.min(1, "Required")`, is not kept and a note says so. A failed check names the field and the limit.
+
 ## What is left for you
 
 Each of these is a note naming the line:

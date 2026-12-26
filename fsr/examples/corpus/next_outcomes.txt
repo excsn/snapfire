@@ -57,7 +57,7 @@ inngest	refused: src/inngest/inngest.config.ts:14:28: `new` of something other t
 markdoc	lowered	pages 0	notes 1
 mdx	refused: routes/page.module.css: 1:1: Unexpected token	pages 3	notes 1
 mdx-pages	lowered	pages 0	notes 0
-next-forms	refused: routes/page.loader.ts:9:21: a tagged template	pages 1	notes 5
+next-forms	refused: routes/page.loader.ts:9:21: a tagged template	pages 1	notes 7
 panda-css	refused: routes/page.tsx:7:16: a call to `css`, which the build cannot follow	pages 1	notes 1
 prisma-postgres	refused: <app>/generated/contracts/rust.linked is missing or older than the Rust sources it was taken over; `fsr build` builds the crate and asks the binary again	pages 6	notes 6
 radix-ui	client: routes/page.tsx:97:13 `HamburgerMenuIcon` comes from `@radix-ui/react-icons`, which the build cannot follow	pages 1	notes 1
