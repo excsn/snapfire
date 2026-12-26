@@ -1,7 +1,6 @@
 //! A route directory named for the locale, `app/routes/[lang]/`, moved up one directory once `[locales]` is declared. The host takes a supported locale off the front of the path before it routes, so no request for a locale reaches the directory. What read the parameter reads the request's locale.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::Range;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{self as js, BindingPattern, Expression, Statement};
@@ -33,10 +32,17 @@ impl Pass for LocaleDirectory {
   }
 
   fn run(&self, tree: &mut Tree, report: &mut Report) {
-    if !report.config.iter().any(|table| table.starts_with("[locales]")) {
-      return;
-    }
     let Some((dir, name)) = held(tree) else { return };
+    if !report.config.iter().any(|table| table.starts_with("[locales]")) {
+      let Some(listed) = crate::static_locales::listed(tree, &dir, name) else { return };
+      let supported: Vec<String> = listed.locales.iter().map(|tag| format!("{tag:?}")).collect();
+      report.config.push(format!("[locales]\nsupported = [{}]\ndefault = {:?}\n", supported.join(", "), listed.default));
+      let named = match listed.locales.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => listed.locales.join(""),
+      };
+      report.note(&listed.file, 0, format!("`[locales]` is declared from the locales `{}` listed for `[{name}]`: {named}, with {} the default. FSR picks a request's locale from the path, the cookie and the `Accept-Language` header itself, so a middleware that redirected to a locale can go", listed.function, listed.default));
+    }
     let above = dirname(&dir).to_owned();
     let within = format!("{dir}/");
     let inside: Vec<String> = tree.paths().filter(|path| path.starts_with(&within)).map(str::to_owned).collect();
@@ -628,6 +634,41 @@ mod tests {
     let mut report = Report::default();
     LocaleDirectory.run(&mut tree, &mut report);
     assert!(tree.contains("app/routes/[lang]/page.tsx") && report.notes.is_empty(), "{:?}", report.notes);
+  }
+
+  /// REQUESTS 11.150.
+  #[test]
+  fn the_locales_a_directory_lists_as_its_static_parameters_are_declared_and_the_directory_moves() {
+    let config = "export const i18n = {\n  defaultLocale: \"de\",\n  locales: [\"en\", \"de\", \"cs\"],\n} as const;\n\nexport type Locale = (typeof i18n)[\"locales\"][number];\n";
+    let layout = "import { i18n, type Locale } from \"../../i18n-config\";\n\nexport async function generateStaticParams() {\n  return i18n.locales.map((locale) => ({ lang: locale }));\n}\n\nexport default async function Root(props: { children: React.ReactNode; params: Promise<{ lang: Locale }> }) {\n  const params = await props.params;\n  return (\n    <html lang={params.lang}>\n      <body>{props.children}</body>\n    </html>\n  );\n}\n";
+    let page = "export default async function Page(props: { params: Promise<{ lang: string }> }) {\n  const { lang } = await props.params;\n  return <p>{lang}</p>;\n}\n";
+    let mut input = Tree::new();
+    for (path, text) in [("package.json", r#"{ "dependencies": { "next": "latest" } }"#), ("i18n-config.ts", config), ("app/[lang]/layout.tsx", layout), ("app/[lang]/page.tsx", page)] {
+      input.insert(path, text);
+    }
+    let (tree, report) = crate::migrate(&input);
+    assert_eq!(report.config, ["[locales]\nsupported = [\"en\", \"de\", \"cs\"]\ndefault = \"de\"\n"]);
+    assert!(tree.contains("app/routes/page.tsx") && tree.contains("app/routes/layout.tsx") && !tree.paths().any(|path| path.contains("[lang]")), "{:?}", tree.paths().collect::<Vec<_>>());
+    assert!(!tree.text("app/routes/layout.tsx").unwrap().contains("generateStaticParams"));
+    let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
+    assert!(notes.iter().any(|note| note.starts_with("app/routes/layout.tsx: `[locales]` is declared from the locales `generateStaticParams` listed for `[lang]`: en, de and cs, with de the default.")), "{notes:#?}");
+
+    let listed = "export function generateStaticParams() {\n  return [{ lang: \"en\" }, { lang: \"fr\" }];\n}\n\nexport default function Page() {\n  return <p>home</p>;\n}\n";
+    let mut input = Tree::new();
+    for (path, text) in [("package.json", r#"{ "dependencies": { "next": "latest" } }"#), ("app/layout.tsx", "export default function Root({ children }) {\n  return (\n    <html>\n      <body>{children}</body>\n    </html>\n  );\n}\n"), ("app/[lang]/page.tsx", listed)] {
+      input.insert(path, text);
+    }
+    let (tree, report) = crate::migrate(&input);
+    assert_eq!(report.config, ["[locales]\nsupported = [\"en\", \"fr\"]\ndefault = \"en\"\n"], "written out, the first is the default");
+    assert!(tree.contains("app/routes/page.tsx") && !tree.paths().any(|path| path.contains("[lang]")));
+
+    let unread = "export function generateStaticParams() {\n  return languages().map((lang) => ({ lang }));\n}\n\nexport default function Page() {\n  return <p>home</p>;\n}\n";
+    let mut input = Tree::new();
+    for (path, text) in [("package.json", r#"{ "dependencies": { "next": "latest" } }"#), ("app/[lang]/page.tsx", unread)] {
+      input.insert(path, text);
+    }
+    let (tree, report) = crate::migrate(&input);
+    assert!(report.config.is_empty() && tree.contains("app/routes/[lang]/page.tsx"), "a list the migration cannot read declares nothing: {:?}", report.config);
   }
 
   /// REQUESTS 11.148.

@@ -45,6 +45,7 @@ mod scan;
 mod results;
 mod rosetta;
 mod scripts;
+mod static_locales;
 mod stats;
 mod style_ansi;
 mod svelte_i18n;

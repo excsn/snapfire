@@ -49,7 +49,7 @@ convex	refused: routes/layout.tsx:10:20: `new` of something other than a platfor
 custom-server	lowered	pages 1	notes 0
 github-pages	lowered	pages 2	notes 1
 hello-world	lowered	pages 1	notes 0
-i18n-routing	refused: src/get-dictionary.ts:7:13: an expression outside the IR	pages 1	notes 4
+i18n-routing	refused: src/get-dictionary.ts:7:13: an expression outside the IR	pages 1	notes 6
 i18n-routing-pages	lowered	pages 4	notes 5
 image-component	client: routes/background/page.island0.tsx:8:5 `public/mountains.jpg` is not an image under the app | routes/fill/page.island0.tsx:12:7 `public/mountains.jpg` is not an image under the app | routes/page.island0.tsx:10:5 `public/vercel.png` is not an image under the app | routes/placeholder/page.island0.tsx:7:5 `public/mountains.jpg` is not an image under the app | routes/responsive/page.island0.tsx:7:5 `public/mountains.jpg` is not an image under the app	pages 8	notes 11
 image-secure-compute	refused: routes/image-api/[...path]/route.ts:9:24: `url` is not a field of the context	pages 2	notes 1

@@ -688,7 +688,27 @@ Two cases keep the migration from moving the files straight up:
 - The directory above has a layout or another file of the same name. The files move into a route group, `app/routes/(lang)/`, which adds nothing to the path and keeps their layout under the one above.
 - The directory above has a page or a handler for the same address, such as an `app/page.tsx` beside `app/[lang]/page.tsx`. The directory is left as it is with a note naming both files, since one of the two has to go.
 
-Without `[locales]` the directory is an ordinary parameter and stays.
+An application with no translation library has nothing that declares `[locales]`. The migration then reads the locales from the directory's own `generateStaticParams`, in its layout or its page, when they are written out or one import away:
+
+```ts
+// i18n-config.ts
+export const i18n = { defaultLocale: "en", locales: ["en", "de", "cs"] } as const;
+
+// app/[lang]/layout.tsx
+export async function generateStaticParams() {
+  return i18n.locales.map((locale) => ({ lang: locale }));
+}
+```
+
+```toml
+[locales]
+supported = ["en", "de", "cs"]
+default = "en"
+```
+
+The default is the `defaultLocale` named beside the list, else the first locale. A note says where the locales were read. FSR picks a request's locale itself, so a middleware that redirected to one can go.
+
+When nothing declares `[locales]` and the directory lists no locales the migration can read, the directory is an ordinary parameter and stays.
 
 ## zod schemas
 
