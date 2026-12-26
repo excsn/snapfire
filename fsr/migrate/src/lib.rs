@@ -20,6 +20,7 @@ mod intl;
 mod items;
 mod layout;
 mod lingui;
+mod vue_i18n;
 mod lift;
 mod map;
 mod meta;

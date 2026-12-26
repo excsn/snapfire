@@ -134,6 +134,43 @@ export async function load({ cookies }) {
 
 The loader hands over the cookie's text. Nuxt read a value that was JSON as what it held, so the note on the page says to parse it in the loader when the page needs more. A cookie the page's script reads or writes stays with a note: in FSR an action writes it with `cookies.set(name, value)`.
 
+## Translations from vue-i18n
+
+An application that calls `$t` or `useI18n()`, on its own or through Nuxt's i18n module, has its locale files and its uses of them moved onto FSR's catalogs and `t`.
+
+Each `<tag>.json` under `i18n/locales/`, `locales/`, `lang/`, `translations/` or `messages/` becomes `app/locales/<tag>.yaml`. The messages are written as ICU MessageFormat:
+
+```json
+{ "shelf": { "books": "no books | one book | {count} books", "pair": "{0} and {1}" } }
+```
+
+```yaml
+shelf:
+  books: "{count, plural, =0 {no books} one {one book} other {# books}}"
+  pair: "{arg0} and {arg1}"
+```
+
+A message with two forms is `one` and `other`. One with three is `=0`, `one` and `other`. A literal, `{'@'}`, is its text.
+
+| vue-i18n | FSR |
+| --- | --- |
+| `{{ $t('shelf.title') }}` | `{{ t('shelf.title') }}` |
+| `$t('shelf.owner', { name })` | `t('shelf.owner', { name })` |
+| `$t('shelf.books', count)` and `$tc('shelf.books', count)` | `t('shelf.books', { count: count })` |
+| `$t('shelf.title', 'A default')` | `t('shelf.title')` |
+| `const { t } = useI18n()` | `import { t } from "@snapfire/fsr/client";` |
+
+The locales the files were written for become `[locales]` in the configuration, with `defaultLocale` of `nuxt.config` as the default. The default locale is served without a prefix and every other under its own, `/fr`.
+
+These are left with a note:
+
+- A message that links to another with `@:key` or has more than three plural forms.
+- A call that hands its message a list, `$t('shelf.pair', ['a', 'b'])`.
+- `$n`, `$d`, `$te`, `$rt` and `$tm`. A number or a date is formatted with `Intl` and `localeTag()` from `@snapfire/fsr/client`.
+- `locale`, `setLocale` and whatever else `useI18n()` hands over besides `t`.
+- `useLocalePath`, `useSwitchLocalePath` and `<NuxtLinkLocale>`. A link is the path it names, so the locale's prefix is written into it.
+- `<i18n-t>` and a component's own `<i18n>` block.
+
 ## What is left for you
 
 Each of these is a note naming the file and, where there is one, the line:

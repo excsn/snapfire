@@ -130,3 +130,47 @@ fn a_migration_writes_its_results_into_the_project() {
   assert!(migrated.written.contains(&to.join("migration_results.md")));
   std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// REQUESTS 11.141.
+#[test]
+fn a_nuxt_application_translated_with_vue_i18n_serves_each_locale_from_fsrs_catalogs() {
+  use http_body_util::BodyExt as _;
+  snapfire_fsr_test_internal::use_tree_tools();
+  let dir = scratch();
+  let from = dir.join("nuxt");
+  write(
+    &from,
+    &[
+      ("package.json", r#"{ "dependencies": { "nuxt": "3", "vue": "3", "@nuxtjs/i18n": "9" } }"#),
+      ("nuxt.config.ts", "export default defineNuxtConfig({\n  modules: [\"@nuxtjs/i18n\"],\n  i18n: { defaultLocale: \"en\", locales: [{ code: \"en\", file: \"en.json\" }, { code: \"fr\", file: \"fr.json\" }] },\n})\n"),
+      ("i18n/locales/en.json", r#"{ "shelf": { "title": "The shelf", "books": "no books | one book | {count} books", "owner": "Kept by {name}" } }"#),
+      ("i18n/locales/fr.json", r#"{ "shelf": { "title": "L'étagère", "books": "aucun livre | un livre | {count} livres", "owner": "Tenue par {name}" } }"#),
+      ("pages/index.vue", "<script setup lang=\"ts\">\nconst { t } = useI18n()\nconst count = 3\nconst owner = t('shelf.owner', { name: 'Ada' })\n</script>\n\n<template>\n  <h1>{{ $t('shelf.title') }}</h1>\n  <p class=\"books\">{{ $t('shelf.books', count) }}</p>\n  <p class=\"owner\">{{ owner }}</p>\n</template>\n"),
+    ],
+  );
+  let to = dir.join("fsr");
+  let migrated = run(&from, &to, false, None).unwrap();
+  let config = std::fs::read_to_string(to.join("config/fsr.common.toml")).unwrap();
+  assert!(config.contains("[locales]\nsupported = [\"en\", \"fr\"]\ndefault = \"en\"\n"), "{config}");
+  let page = std::fs::read_to_string(to.join("app/routes/page.vue")).unwrap();
+  assert!(page.contains("import { t } from \"@snapfire/fsr/client\";") && page.contains("{{ t('shelf.books', { count: count }) }}") && !page.contains("useI18n"), "{page}");
+  assert!(!migrated.report.notes.iter().any(|note| note.message.contains("i18n")), "{:?}", migrated.report.notes);
+  let app = to.join("app");
+  let built = snapfire_fsr_cli::build(&app, &snapfire_fsr_cli::Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  snapfire_fsr_cli::write(&app, &built).unwrap();
+  let host = snapfire_fsr_host::Host::from_config(snapfire_fsr_host::config::Config::load(&to).unwrap()).unwrap().build().unwrap();
+  let get = |path: &str| {
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+      let response = host.handle(http::Request::get(path).body(bytes::Bytes::new()).unwrap()).await;
+      (response.status().as_u16(), String::from_utf8_lossy(&response.into_body().collect().await.unwrap().to_bytes()).into_owned())
+    })
+  };
+  let (status, english) = get("/");
+  assert_eq!(status, 200, "{english}");
+  assert!(english.contains("<h1>The shelf</h1>") && english.contains("3 books") && english.contains("Kept by Ada"), "{}", &english[english.find("<body").unwrap_or(0)..]);
+  let (status, french) = get("/fr");
+  assert_eq!(status, 200, "{french}");
+  assert!(french.contains("L&#39;étagère") || french.contains("L'étagère"), "{}", &french[french.find("<body").unwrap_or(0)..]);
+  assert!(french.contains("3 livres") && french.contains("Tenue par Ada"), "{}", &french[french.find("<body").unwrap_or(0)..]);
+  std::fs::remove_dir_all(&dir).unwrap();
+}

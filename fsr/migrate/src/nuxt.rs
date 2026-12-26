@@ -16,7 +16,7 @@ use crate::syntax::{argument, key_name, key_value, lossy, parse};
 use crate::{Pass, Report, Tree};
 
 pub(crate) fn passes() -> Vec<Box<dyn Pass>> {
-  vec![Box::new(Layout), Box::new(Templates), Box::new(Fetches), Box::new(Imports), Box::new(Left)]
+  vec![Box::new(crate::vue_i18n::VueI18n), Box::new(Layout), Box::new(Templates), Box::new(Fetches), Box::new(Imports), Box::new(Left)]
 }
 
 const VUE_ADAPTER: &str = "@snapfire/fsr/client/vue";
@@ -159,6 +159,9 @@ impl Pass for Layout {
         moves.insert(path.to_owned(), format!("app/src/{rest}"));
       } else if let Some(rest) = path.strip_prefix("public/") {
         moves.insert(path.to_owned(), format!("app/public/{rest}"));
+      } else if path.starts_with("app/locales/") && path.ends_with(".yaml") {
+        // A catalog the vue-i18n pass wrote where FSR reads it.
+        moves.insert(path.to_owned(), path.to_owned());
       } else if let Some(rest) = path.strip_prefix("server/api/").or_else(|| path.strip_prefix("server/routes/")) {
         let api = if path.starts_with("server/api/") { "api/" } else { "" };
         let stem = rest.rsplit_once('.').map_or(rest, |(stem, _)| stem);
