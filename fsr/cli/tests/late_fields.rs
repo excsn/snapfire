@@ -397,3 +397,36 @@ fn a_promise_a_sveltekit_load_does_not_wait_for_still_streams_after_the_migratio
   });
   std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// DEFECTS 1.428.
+#[test]
+fn a_nuxt_fetch_moved_into_the_loader_builds_in_a_script_that_names_no_language() {
+  snapfire_fsr_test_internal::use_tree_tools();
+  let (base, _release) = backend();
+  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-nuxt-fetch-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&dir);
+  let page = format!("<script setup>\nconst {{ data: shop }} = await useFetch('{base}/name')\n</script>\n\n<template>\n  <h1>{{{{ shop.name }}}}</h1>\n</template>\n");
+  for (name, text) in [("package.json", r#"{ "dependencies": { "nuxt": "3", "vue": "3" } }"#), ("nuxt.config.ts", "export default defineNuxtConfig({})\n"), ("pages/index.vue", page.as_str())] {
+    let path = dir.join("nuxt").join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+  }
+  let root = dir.join("fsr");
+  snapfire_fsr_cli::migrate::run(&dir.join("nuxt"), &root, false, None).unwrap();
+  let config = root.join("config/fsr.common.toml");
+  let mut text = std::fs::read_to_string(&config).unwrap();
+  text.push_str(&format!("\n[fetch]\norigins = [\"{base}\"]\n"));
+  std::fs::write(&config, text).unwrap();
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  write(&app, &built).unwrap();
+  let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
+  let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+  let body = runtime.block_on(async {
+    use http_body_util::BodyExt as _;
+    let response = host.handle(http::Request::get("/").body(Bytes::new()).unwrap()).await;
+    String::from_utf8_lossy(&response.into_body().collect().await.unwrap().to_bytes()).into_owned()
+  });
+  assert!(body.contains("<h1>shop</h1>"), "{}", &body[body.find("<body").unwrap_or(0)..]);
+  std::fs::remove_dir_all(&dir).unwrap();
+}

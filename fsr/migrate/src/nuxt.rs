@@ -413,7 +413,12 @@ impl Pass for Fetches {
         }
       }
       loader.push_str(&format!("  return {{ {} }};\n}}\n", moved.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>().join(", ")));
-      let props = format!("defineProps<{{ {} }}>();\n", moved.iter().map(|(name, _)| format!("{name}: any")).collect::<Vec<_>>().join("; "));
+      // A script that names no language is JavaScript, which has no type to declare the props by.
+      let typed = text[..block.start].rfind("<script").is_some_and(|open| text[open..block.start].contains("lang=\"ts\"") || text[open..block.start].contains("lang='ts'"));
+      let props = match typed {
+        true => format!("defineProps<{{ {} }}>();\n", moved.iter().map(|(name, _)| format!("{name}: any")).collect::<Vec<_>>().join("; ")),
+        false => format!("defineProps([{}]);\n", moved.iter().map(|(name, _)| format!("{name:?}")).collect::<Vec<_>>().join(", ")),
+      };
       let kept = edits.apply(script);
       let kept = kept.trim_matches('\n');
       let script = if kept.is_empty() { format!("\n{props}") } else { format!("\n{kept}\n{props}") };
@@ -721,8 +726,18 @@ mod tests {
     let page = "<script setup>\nconst { data: quote } = await useFetch('https://quotes.example.com/1')\n</script>\n\n<template>\n  <pre>{{ quote }}</pre>\n</template>\n";
     let (tree, report) = migrated(&[("pages/quote.vue", page)]);
     assert_eq!(tree.text("app/routes/quote/page.loader.ts").unwrap(), "export async function load() {\n  const response0 = await fetch(\"https://quotes.example.com/1\");\n  const quote = await response0.json();\n  return { quote };\n}\n");
-    assert_eq!(tree.text("app/routes/quote/page.vue").unwrap(), "<script setup>\ndefineProps<{ quote: any }>();\n</script>\n\n<template>\n  <pre>{{ quote }}</pre>\n</template>\n");
+    assert_eq!(tree.text("app/routes/quote/page.vue").unwrap(), "<script setup>\ndefineProps([\"quote\"]);\n</script>\n\n<template>\n  <pre>{{ quote }}</pre>\n</template>\n");
     assert!(report.notes.is_empty(), "{:?}", report.notes);
+  }
+
+  /// DEFECTS 1.428.
+  #[test]
+  fn the_props_a_moved_fetch_adds_are_typed_only_in_a_typescript_script() {
+    let page = |open: &str| format!("{open}\nconst {{ data: quote }} = await useFetch('https://quotes.example.com/1')\n</script>\n\n<template>\n  <pre>{{{{ quote }}}}</pre>\n</template>\n");
+    let (plain, typed) = (page("<script setup>"), page("<script setup lang=\"ts\">"));
+    let (tree, _) = migrated(&[("pages/plain.vue", plain.as_str()), ("pages/typed.vue", typed.as_str())]);
+    assert!(tree.text("app/routes/plain/page.vue").unwrap().starts_with("<script setup>\ndefineProps([\"quote\"]);\n</script>"));
+    assert!(tree.text("app/routes/typed/page.vue").unwrap().starts_with("<script setup lang=\"ts\">\ndefineProps<{ quote: any }>();\n</script>"));
   }
 
   #[test]

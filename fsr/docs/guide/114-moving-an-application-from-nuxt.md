@@ -114,13 +114,15 @@ export async function load() {
 ```vue
 <!-- after, app/routes/quote/page.vue -->
 <script setup>
-defineProps<{ quote: any }>();
+defineProps(["quote"]);
 </script>
 
 <template>
   <pre>{{ quote }}</pre>
 </template>
 ```
+
+The page takes what the fetch answered as a prop. A script with `lang="ts"` declares it with its type, `defineProps<{ quote: any }>()`. Any other script declares it by name.
 
 The fetch stays where it is, with a note, when its address is worked out as the page runs, when the page reads `pending`, `error` or `refresh` beside `data`, when the script reads the name again, when the page declares props of its own and when the fetch is in a component that is no page.
 
