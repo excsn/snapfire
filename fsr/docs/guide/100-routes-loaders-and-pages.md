@@ -407,6 +407,19 @@ A string needs at least 8 characters, since a shorter one could turn up in ordin
 
 The host searches what it sends, so a marked string is found wherever the response writes it: whole or inside a longer string, in HTML text or an attribute, in the page's data, in a JSON answer or a header, percent-encoded in a URL. A request that marked something before its response started has its whole body read first, so the refusal replaces the page rather than following half of it. A value marked while a page is already streaming cuts the stream off at the chunk that carries it. The refusal is logged under `fsr::taint` and never carries the value.
 
+`env(name)` from the same module reads a variable of the host's own environment and marks what it reads, so a token never needs a `taint` call of its own:
+
+```ts
+import { env } from "@snapfire/fsr/host";
+
+export async function load() {
+  const response = await fetch(`${env("API_URL", { plain: true })}/posts`, { headers: { authorization: `Bearer ${env("API_TOKEN")}` } });
+  return { posts: await response.json() };
+}
+```
+
+`{ plain: true }` leaves the value unmarked. It is for a value a page may show, such as a site's name or an address the page also links to. Without it a page that shows the value is refused, which is how a value that should have been plain is found. The name is written out, since the host reads every name a body asks for and refuses to start while one is not set. A marked value has to be at least 8 characters, as any marked string does.
+
 A loader that calls `taint` can still be warmed and prerendered. A cached load keeps the marked values its data holds and marks them again for each request it answers. A load whose data holds a marked value is never written to disk, so the build's `loads.json` and rendered subtrees never carry one. A prerender of a page that shows a marked value fails and names the reason. So does one whose `paths` export answers a marked value, since each answer becomes a URL.
 
 A field a service owns is marked on its contract instead, with `x-sf-server-only` in OpenAPI or `(snapfire.fsr.server_only)` in proto (chapter 202). Every value read from it is marked without a call in the body.

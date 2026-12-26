@@ -271,6 +271,14 @@ impl<'a> Lowerer<'a> {
             self.check_reach(call.span, "taint", snapfire_fsr_ir::Reach::Body)?;
             Ok(Expr::Ext { module: "server".to_owned(), name: "taint".to_owned(), args: self.plain_args(call)? })
           }
+          "env" if self.parsed.names_server(&call.callee, "env") => {
+            self.check_reach(call.span, "env", snapfire_fsr_ir::Reach::Body)?;
+            let args = self.plain_args(call)?;
+            if !matches!(args.first(), Some(Expr::Lit(snapfire_fsr_ir::ast::Lit::Str(_)))) {
+              return Err(self.residue(call.span, "`env` with a name that is not a string written out; the host checks at boot that each variable a body reads is set, which it can do only for a name it can read"));
+            }
+            Ok(Expr::Ext { module: "server".to_owned(), name: "env".to_owned(), args })
+          }
           "$state" | "$derived" if self.parsed.file.ends_with(".svelte.ts") || self.parsed.file.ends_with(".svelte.js") => match call.arguments.first() {
             Some(_) => Ok(*one(self)?),
             None => Ok(Expr::Lit(Lit::Null)),

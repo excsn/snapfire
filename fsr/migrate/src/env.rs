@@ -1,7 +1,8 @@
 //! `process.env` reads. A `NEXT_PUBLIC_` variable becomes a `[public]` key:
 //! a module imports it from the config module and a loader reads it from
 //! `config`. `NODE_ENV` becomes the release environment the same two ways.
-//! Every other read is a note.
+//! Any other variable is read with `env` from the host module, except in a
+//! file that holds JSX, where it is a note.
 
 use std::collections::BTreeSet;
 
@@ -26,6 +27,17 @@ impl Pass for PublicEnv {
 
   fn run(&self, tree: &mut Tree, report: &mut Report) {
     let scripts: Vec<String> = tree.paths().filter(|p| p.starts_with("app/") && is_script(p)).map(str::to_owned).collect();
+    for path in scripts.iter().filter(|path| !path.ends_with(".tsx") && !path.ends_with(".jsx")) {
+      let Some(text) = tree.text(path).map(str::to_owned) else { continue };
+      if !text.contains("process") {
+        continue;
+      }
+      let allocator = Allocator::default();
+      let Ok(parsed) = parse(&allocator, path, &text) else { continue };
+      if let Some(read) = server_reads(&text, &parsed) {
+        tree.insert(path.clone(), read);
+      }
+    }
     let mut keys = BTreeSet::new();
     for path in scripts {
       let Some(text) = tree.text(&path).map(str::to_owned) else { continue };
@@ -43,7 +55,7 @@ impl Pass for PublicEnv {
       for read in reads.found {
         match deployment_key(&read.name) {
           Some(key) => public.push((read, key)),
-          None => report.note(&path, parsed.line(read.span), format!("`{}` is a server-only variable; FSR keeps a deployment value a body reads under `[public]` and a secret under `[secrets]`, which only a client's credential sends, so it was left for you", read.name)),
+          None => report.note(&path, parsed.line(read.span), format!("`{}` is a server-only variable read in a file that holds a component, which cannot read the environment; read it in the route's loader with `env(\"{}\")` from `@snapfire/fsr/host` and pass down what the page shows, so it was left for you", read.name, read.name)),
         }
       }
       if public.is_empty() {
@@ -129,6 +141,23 @@ fn deployment_key(name: &str) -> Option<String> {
     "NODE_ENV" => Some(RELEASE_KEY.to_owned()),
     _ => name.strip_prefix("NEXT_PUBLIC_").map(str::to_lowercase),
   }
+}
+
+/// `text` with each read of a server-only variable written as `env("NAME")` and `env` imported from the host module. None when it reads no such variable.
+fn server_reads(text: &str, parsed: &Parsed) -> Option<String> {
+  let mut reads = EnvReads { found: Vec::new() };
+  reads.visit_program(&parsed.program);
+  let server: Vec<&EnvRead> = reads.found.iter().filter(|read| deployment_key(&read.name).is_none()).collect();
+  if server.is_empty() {
+    return None;
+  }
+  let mut edits = Edits::default();
+  for read in server {
+    edits.replace(parsed.range(read.span), format!("env(\"{}\")", read.name));
+  }
+  let at = parsed.body().first().map_or(0, |first| parsed.range(first.span()).start);
+  edits.replace(at..at, format!("import {{ env }} from \"{}\";\n", snapfire_fsr_lower::meaning::HOST_ROOT));
+  Some(tidy(&edits.apply(text)))
 }
 
 /// Whether `name` stands as a whole identifier in `text` outside `reads`, where a new import of that name would collide with it.
@@ -317,7 +346,7 @@ mod tests {
     let (mut out, mut report) = migrate(&input);
     assert!(out.text("app/routes/page.tsx").unwrap().contains("process.env.SECRET_TOKEN"));
     let notes: Vec<String> = report.notes.iter().map(|n| n.to_string()).collect();
-    assert!(notes.iter().any(|n| n.contains("app/routes/page.tsx:2") && n.contains("`SECRET_TOKEN`") && n.contains("server-only")), "{notes:?}");
+    assert!(notes.iter().any(|n| n.contains("app/routes/page.tsx:2") && n.contains("`SECRET_TOKEN`") && n.contains("env(\"SECRET_TOKEN\")")), "{notes:?}");
     assert!(!notes.iter().any(|n| n.contains("NEXT_PUBLIC_KEY")), "{notes:?}");
     let helper = out.text("app/src/lib/key.ts").unwrap();
     assert_eq!(helper, "import { key as keyValue } from \"@snapfire/fsr/config\";\nexport const key = () => keyValue;\n", "the file names `key` itself, so the import takes another name");
@@ -344,6 +373,21 @@ mod tests {
     crate::Pass::run(&super::PublicEnv, &mut out, &mut report);
     let loader = out.text("app/routes/blog/page.loader.ts").unwrap();
     assert!(loader.contains("export async function load({ params, config }) {\n  return { live: config.releaseEnv === \"production\","), "{loader}");
+    assert!(!report.config.iter().any(|t| t.starts_with("[public]")), "{:?}", report.config);
+  }
+
+  /// REQUESTS 11.138.
+  #[test]
+  fn a_server_only_variable_is_read_with_env_from_the_host_module() {
+    let lib = "export async function posts() {\n  const res = await fetch(`${process.env.API_URL}/posts`, { headers: { Authorization: `Bearer ${process.env[\"API_TOKEN\"]}` } });\n  return res.json();\n}\n";
+    let input = tree(&[("package.json", r#"{ "dependencies": { "next": "latest" } }"#), ("app/page.tsx", "export default function Page() {\n  return <main />;\n}\n"), ("lib/posts.ts", lib)]);
+    let (out, report) = migrate(&input);
+    let lib = out.text("app/src/lib/posts.ts").unwrap();
+    assert!(lib.starts_with("import { env } from \"@snapfire/fsr/host\";\n"), "{lib}");
+    assert!(lib.contains("fetch(`${env(\"API_URL\")}/posts`") && lib.contains("`Bearer ${env(\"API_TOKEN\")}`"), "{lib}");
+    assert!(!lib.contains("process.env"), "{lib}");
+    let notes: Vec<String> = report.notes.iter().map(|n| n.to_string()).collect();
+    assert!(!notes.iter().any(|n| n.contains("API_URL") || n.contains("API_TOKEN")), "{notes:?}");
     assert!(!report.config.iter().any(|t| t.starts_with("[public]")), "{:?}", report.config);
   }
 }

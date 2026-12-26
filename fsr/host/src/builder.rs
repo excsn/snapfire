@@ -895,6 +895,7 @@ impl HostBuilder {
       }
       let mut site_manifest =
         Manifest::from_text(&mount.artifact.plan).map_err(|e| HostError::Mount(mount.name.clone(), e.to_string()))?;
+      missing_env(&site_manifest)?;
       mounted.push((std::mem::take(&mut mount.artifact.plan), mount.artifact.config.app.clone()));
       let engine_rows: Vec<String> = site_manifest
         .sources
@@ -1615,6 +1616,23 @@ pub(crate) fn missing_session_key(config: &Config) -> HostError {
     config.config_dir(),
     "`session.key` is not set outside development; set C5_SESSION__KEY or write it in a configuration file the host reads".to_owned(),
   )
+}
+
+/// Refuses a plan a body of which reads, with `env`, a variable the environment does not hold, naming each.
+pub(crate) fn missing_env(manifest: &Manifest) -> Result<(), HostError> {
+  let mut read: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+  manifest.clone().visit_exprs_mut(&mut |expr| {
+    if let snapfire_fsr_ir::ast::Expr::Ext { module, name, args } = expr {
+      if let Some(variable) = snapfire_fsr_ir::std::env::variable(module, name, args) {
+        read.insert(variable.to_owned());
+      }
+    }
+  });
+  let missing: Vec<String> = read.into_iter().filter(|variable| std::env::var(variable).is_err()).map(|variable| format!("`{variable}`")).collect();
+  match missing.is_empty() {
+    true => Ok(()),
+    false => Err(HostError::MissingEnv(missing.join(", "))),
+  }
 }
 
 /// `[public]` from the configuration as the values a body reads.

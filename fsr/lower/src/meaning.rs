@@ -383,7 +383,7 @@ pub fn root_members(side: Side) -> &'static [(&'static str, &'static str)] {
 }
 
 /// The functions `@snapfire/fsr/host` exports that the build reads as its own: `action`, which the generated host module declares, and the six the authoring declarations do.
-pub const HOST_FUNCTIONS: [&str; 7] = ["action", "fail", "notice", "redirect", "after", "taint", "cached"];
+pub const HOST_FUNCTIONS: [&str; 8] = ["action", "fail", "notice", "redirect", "after", "taint", "env", "cached"];
 
 /// Every export of a library the build gives a meaning, as the module and the name it is imported under.
 pub fn library_exports() -> impl Iterator<Item = (&'static str, &'static str)> {
@@ -808,7 +808,7 @@ const PLATFORM_ALSO: [(&str, Reach); 8] = [
 ];
 
 /// The members whose platform form only a body writes, so a component never leaves it to the browser: a component writes the same call through another member.
-const BODY_ONLY_FORMS: [(&str, &str); 2] = [("intl", "systemLocale"), ("server", "taint")];
+const BODY_ONLY_FORMS: [(&str, &str); 3] = [("intl", "systemLocale"), ("server", "taint"), ("server", "env")];
 
 fn runs_in(reach: Reach, platform: bool) -> &'static str {
   match reach {

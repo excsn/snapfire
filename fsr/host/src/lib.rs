@@ -205,6 +205,9 @@ pub enum HostError {
   Sitemap(String),
   #[error("`{0}` is not a valid value: `{1}`")]
   Value(String, String),
+  /// The variables a body reads with `env` that the environment does not hold.
+  #[error("the environment has no {0}, which a body reads with `env`; set each before the host starts")]
+  MissingEnv(String),
   #[error(transparent)]
   Bind(#[from] BindError),
   #[error("{document}: {error}")]
@@ -618,6 +621,7 @@ impl Host {
       ));
     }
     let mut manifest = snapfire_fsr_plan::Manifest::from_text(&artifact.plan).map_err(BindError::from)?;
+    crate::builder::missing_env(&manifest)?;
     let server_modules = ServerModules::of(&manifest);
     let shell_consts = (!manifest.consts.is_empty()).then_some(&manifest.consts);
     let shell_theme = manifest.theme.take().map(|body| snapfire_fsr_ir::PreparedBody::new(body, shell_consts));

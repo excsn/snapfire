@@ -990,6 +990,7 @@ The registry an `Expr::Ext` is answered from, by `module.member`. Root re-export
 * `pub type ext::ExtFn = dyn Fn(&Ambient, &[Value]) -> Result<Value, Fail> + Send + Sync`
 * `std::register(extensions: &mut Extensions)`: adds every standard member. Each `std::<module>::register` adds one module's.
 * `server.taint` (Body reach): `taint(value, why)`. Marks a string of at least `Taints::SHORTEST` characters in `Ambient::taints`. Given an object or an array it marks every such string inside and answers the value unchanged. `Internal` when nothing is long enough to mark or `why` is not a string.
+* `server.env` (Body reach): `env(name, options?)`. The variable `name` of the process's environment, marked in `Ambient::taints` unless `options.plain` is true. A failure when the variable is not set and when a value to mark is shorter than `Taints::SHORTEST`. `std::env::variable(module, name, args) -> Option<&str>` answers the variable a lowered call reads. A call does not count as reading the request, as `server.taint` does not.
 * `std::content::collections(held: Result<BTreeMap<String, Value>, String>) -> impl Fn(&Ambient, &[Value]) -> Result<Value, Fail> + Clone + Send + Sync + 'static`: `content.collection` over `held`, keyed `<site>:<collection>`. With `Err` every call fails with that reason. A host or a test runner registers it in place of the standard one, which holds none.
 
 ### Extension

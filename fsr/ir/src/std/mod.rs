@@ -20,6 +20,7 @@ mod supported;
 pub mod log;
 pub mod path;
 pub mod system;
+pub mod env;
 pub mod taint;
 pub mod temporal;
 pub mod terminal;
@@ -47,4 +48,5 @@ pub fn register(extensions: &mut Extensions) {
   content::register(extensions);
   log::register(extensions);
   taint::register(extensions);
+  env::register(extensions);
 }

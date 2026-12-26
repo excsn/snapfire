@@ -64,6 +64,8 @@ export function redirect(to: string): never;
 export function after(work: () => unknown): void;
 /** Marks `value` as server only for the rest of the request and answers it unchanged. A string needs at least 8 characters; for an object or an array every string of 8 or more characters it holds is marked. A response to the browser that would carry a marked string, whole or inside a longer one, is refused with a 500 naming `why`. */
 export function taint<T>(value: T, why: string): T;
+/** The variable `name` of the host process's environment, a name written out. The value is marked server only, as `taint` marks one, so a response to the browser that would carry it is refused. `{ plain: true }` leaves the value unmarked, for one a page may show such as a site's name. The host refuses to start while a variable a body reads is not set. A loader, an action, a route handler or middleware can call it. A component cannot. */
+export function env(name: string, options?: { plain?: boolean }): string;
 
 /** How long a `cached` function's answer is kept and who may share it, spelled as a contract method's cache: durations such as `"30s"`, `"5m"` or `"1h"`. A write to one of `tags` drops the answer. `scope` is `"shared"` for one answer every caller reads, `"subject"` for one per signed-in subject; with neither, an anonymous call reads the one answer and a signed-in call runs. `stale` serves the last answer for that long past `ttl` while it is worked out again behind it. It needs `scope: "shared"`. */
 export interface CachePolicy {

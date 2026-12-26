@@ -320,6 +320,10 @@ A module constant that held the variable, `const API_KEY = process.env.NEXT_PUBL
 
 `process.env.NODE_ENV` becomes `releaseEnv`, the release environment the host was started under (chapter 200), imported the same way or read as `config.releaseEnv` in a loader. No `[public]` key is declared for it, since the host fills it.
 
+## Server-only environment variables
+
+A `process.env` read of any other variable becomes `env("NAME")` from `@snapfire/fsr/host`, in a loader, an action, a route handler, middleware and any module that holds no JSX. The value is marked server only, so a response that would carry it to the browser is refused (chapter 100). A variable a page is meant to show is read as `env("NAME", { plain: true })`, which is a change you make by hand where the refusal names the variable. The host refuses to start while a variable a body reads is not set.
+
 ## Navigation hooks
 
 The hooks of `next/navigation` that read the address are imported from the React adapter under FSR's names: `usePathname` is `usePath`, `useSearchParams` is `useQuery` and `useParams` keeps its name. `useQuery()` answers a plain object, so `searchParams.get("tag")` becomes `(searchParams.tag ?? null)` and `searchParams.has("tag")` becomes `("tag" in searchParams)`.
@@ -341,7 +345,8 @@ The `const router = useRouter()` line goes and `router` leaves any dependency li
 
 Each of these is a note naming the line:
 
-- a database client or a server-only `process.env` variable: FSR reaches a backend through a contract (chapter 001) and a secret only as a client's credential (chapter 202)
+- a database client: FSR reaches a backend through a contract (chapter 001)
+- a server-only `process.env` variable read in a file that holds a component: a component cannot read the environment, so the route's loader reads it with `env` and passes down what the page shows
 - a `fetch` from a loader: it stays as written and the host reaches only the origins `[fetch] origins` names, so add each one the application fetches (chapter 200)
 - `draftMode()`, `cookies()` and `headers()`: a loader reads `session`, `identity` and `query` instead
 - `revalidate`: a contract method's `x-sf-cache` sets how long its answer is reused and `[cache.data]` with `enabled = true` turns the data cache on (chapter 202)

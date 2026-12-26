@@ -105,3 +105,57 @@ fn a_module_reads_the_release_environment_the_host_was_started_under() {
   std::fs::remove_dir_all(&root).unwrap();
 }
 
+const ENV_LOADER: &str = "import { env } from \"@snapfire/fsr/host\";\n\nexport async function load() {\n  return { shop: env(\"SF_TEST_SHOP_NAME\", { plain: true }), token: env(\"SF_TEST_API_TOKEN\") };\n}\n";
+
+fn env_page(shown: &str) -> String {
+  format!("import type {{ RootProps }} from \"@generated/client\";\n\nexport default function Page({{ shop, token }}: RootProps) {{\n  return <main><p>{{{shown}}}</p><i>{{token.length}}</i><b>{{shop.length}}</b></main>;\n}}\n")
+}
+
+/// REQUESTS 11.138. Needs `snapfiretc` on PATH, as `fsr build` does.
+#[test]
+fn a_loader_reads_the_environment_and_a_marked_value_stays_on_the_server() {
+  // Safe: nextest runs each test in a process of its own and nothing else here reads the environment yet.
+  unsafe {
+    std::env::set_var("SF_TEST_SHOP_NAME", "Corner Shop");
+    std::env::set_var("SF_TEST_API_TOKEN", "sk_test_9f3a71c2d4");
+  }
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-public-config-{}-environment", std::process::id()));
+  let _ = std::fs::remove_dir_all(&root);
+  create(&root, NewOptions::default().fetch(false)).unwrap();
+  let app = root.join("app");
+  std::fs::write(app.join("routes/page.loader.ts"), ENV_LOADER).unwrap();
+  let answer = |shown: &str| {
+    std::fs::write(app.join("routes/page.tsx"), env_page(shown)).unwrap();
+    let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+    write(&app, &built).unwrap();
+    let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap_or_else(|e| panic!("boots: {e}"));
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+      let response = host.handle(Request::get("/").body(Bytes::new()).unwrap()).await;
+      let status = response.status().as_u16();
+      (status, String::from_utf8_lossy(&response.into_body().collect().await.unwrap().to_bytes()).into_owned())
+    })
+  };
+
+  let (status, html) = answer("shop");
+  assert_eq!(status, 200, "{html}");
+  assert!(html.contains("<p>Corner Shop</p><i>18</i><b>11</b>"), "the plain value is shown and the marked one is read on the server: {html}");
+  let checked = typecheck::run(&app, &Typecheck::default().enabled(true)).unwrap().expect("snapfiretc is on PATH");
+  let errors: Vec<String> = checked.diagnostics.iter().map(|d| d.to_string()).collect();
+  assert_eq!(checked.errors(), 0, "{errors:#?}");
+
+  let (status, html) = answer("token");
+  assert_eq!(status, 500, "a page that shows the marked value is refused: {html}");
+  assert!(!html.contains("sk_test_9f3a71c2d4"), "{html}");
+
+  unsafe {
+    std::env::remove_var("SF_TEST_API_TOKEN");
+  }
+  let refused = Host::from_config(Config::load(&root).unwrap()).map(|_| ()).err().expect("a host with a variable missing does not start").to_string();
+  assert!(refused.contains("the environment has no `SF_TEST_API_TOKEN`"), "{refused}");
+
+  std::fs::write(app.join("routes/page.loader.ts"), "import { env } from \"@snapfire/fsr/host\";\n\nexport async function load({ query }: { query: { name: string } }) {\n  return { shop: env(query.name), token: \"\" };\n}\n").unwrap();
+  let refused = build(&app, &Options::beside(&app)).err().expect("a name that is computed is refused").to_string();
+  assert!(refused.contains("a name that is not a string written out"), "{refused}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
