@@ -30,6 +30,29 @@ pub(crate) fn yaml(entries: &[Entry]) -> String {
   out
 }
 
+/// The string `key` is set to in `text`, a configuration file read as text: `key: "value"`.
+pub(crate) fn setting<'t>(text: &'t str, key: &str) -> Option<&'t str> {
+  let at = text.find(key)?;
+  let after = text[at + key.len()..].trim_start().trim_start_matches(['"', '\'']).trim_start();
+  let rest = after.strip_prefix(':')?.trim_start();
+  let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+  rest[1..].split_once(quote).map(|(value, _)| value)
+}
+
+/// Declares every locale the tree holds a catalog for as `[locales]`: `default` when a catalog is named for it, else `en`, else the first. Nothing is declared when a pass already did or when one locale alone has a catalog.
+pub(crate) fn declare(tree: &crate::Tree, report: &mut crate::Report, default: Option<&str>) {
+  if report.config.iter().any(|table| table.starts_with("[locales]")) {
+    return;
+  }
+  let tags: Vec<&str> = tree.paths().filter_map(|path| path.strip_prefix("app/locales/")?.strip_suffix(".yaml")).filter(|tag| !tag.contains('/')).collect();
+  if tags.len() < 2 {
+    return;
+  }
+  let default = default.filter(|named| tags.contains(named)).or_else(|| tags.contains(&"en").then_some("en")).unwrap_or(tags[0]);
+  let supported: Vec<String> = std::iter::once(default).chain(tags.iter().copied().filter(|tag| *tag != default)).map(|tag| format!("\"{tag}\"")).collect();
+  report.config.push(format!("[locales]\nsupported = [{}]\ndefault = \"{default}\"\n", supported.join(", ")));
+}
+
 /// `toml` as a YAML catalog of ICU messages that write what the first form wrote. A table whose keys are plural categories with an `other` among them becomes one plural over `count`. `called` says whether the application's code names a dotted key itself: a table one of whose category keys is called is a namespace and stays one.
 pub fn icu_catalog(toml: &str, called: &dyn Fn(&str) -> bool) -> Result<Converted, String> {
   let document = toml.parse::<DocumentMut>().map_err(|e| e.to_string())?;

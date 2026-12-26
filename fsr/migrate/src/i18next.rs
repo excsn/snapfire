@@ -684,6 +684,8 @@ impl Pass for I18next {
         tree.insert(path, moved);
       }
     }
+    let fallback = tree.paths().filter(|p| is_script(p)).find_map(|path| crate::catalogs::setting(tree.text(path)?, "fallbackLng")).map(str::to_owned);
+    crate::catalogs::declare(tree, report, fallback.as_deref());
   }
 }
 

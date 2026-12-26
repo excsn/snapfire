@@ -170,7 +170,7 @@ fn key_for(source: &str, taken: &BTreeSet<String>) -> String {
   key
 }
 
-/// What the PO files hold: each namespace's messages by their squeezed source text, with the key each was given, and each locale's catalog.
+/// What the PO files hold: each namespace's messages by their squeezed source text with the key each was given. It also holds each locale's catalog.
 #[derive(Default)]
 struct Catalogs {
   /// `(namespace, squeezed source)` to the key under the namespace.
@@ -624,19 +624,12 @@ fn rewritten(path: &str, text: &str, parsed: &Parsed, catalogs: &mut Catalogs, s
 
 /// The locale the application's own text is written in: what `lingui.config` names as `sourceLocale`, else `en`.
 fn source_locale(tree: &Tree) -> String {
-  for path in tree.paths().filter(|path| path.rsplit('/').next().is_some_and(|name| name.starts_with("lingui.config."))) {
-    let Some(text) = tree.text(path) else { continue };
-    let Some(at) = text.find("sourceLocale") else { continue };
-    let after = text[at + "sourceLocale".len()..].trim_start().trim_start_matches(['"', '\'']).trim_start();
-    let named = after.strip_prefix(':').map(str::trim_start).and_then(|rest| {
-      let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\''))?;
-      rest[1..].split_once(quote).map(|(name, _)| name)
-    });
-    if let Some(name) = named {
-      return name.to_owned();
-    }
-  }
-  "en".to_owned()
+  tree
+    .paths()
+    .filter(|path| path.rsplit('/').next().is_some_and(|name| name.starts_with("lingui.config.")))
+    .find_map(|path| crate::catalogs::setting(tree.text(path)?, "sourceLocale"))
+    .unwrap_or("en")
+    .to_owned()
 }
 
 impl Pass for Lingui {
@@ -665,6 +658,7 @@ impl Pass for Lingui {
     for (tag, entries) in &catalogs.locales {
       tree.insert(format!("{CATALOGS}/{tag}.yaml"), yaml(entries).into_bytes());
     }
+    crate::catalogs::declare(tree, report, Some(&source));
   }
 }
 
@@ -695,6 +689,7 @@ mod tests {
     );
     assert!(tree.text("app/locales/en.yaml").unwrap().contains("  hello_read_the_terms: \"Hello {name}, read <t0>the terms</t0>\"\n"));
     assert!(!tree.contains("app/src/locale/sv/messages.po"));
+    assert_eq!(report.config, ["[locales]\nsupported = [\"en\", \"sv\"]\ndefault = \"en\"\n"]);
     assert!(report.notes.is_empty(), "{:?}", report.notes);
   }
 

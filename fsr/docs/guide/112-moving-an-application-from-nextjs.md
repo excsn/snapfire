@@ -484,6 +484,8 @@ A call that names no namespace reads the one `defaultNS` names in the applicatio
 
 A file's translations are left as they were, with a note for each reason, when a key is not a string written out, when a call takes `context` or another option `t` has no place for, when `t` or `i18n` is handed on as a value and when a `<Trans>` names its message by its children. The file that calls `i18next.init` gets a note saying it can go: FSR reads its catalogs itself and takes its locales from `[locales]` in the configuration.
 
+The locales the resource files were written for become `[locales]` in the configuration. The default is what `fallbackLng` names, else `en`.
+
 ## Translations from Lingui
 
 An application that imports Lingui's macros has its PO files and its uses of them moved onto FSR's catalogs and `t`.
@@ -513,6 +515,8 @@ A numbered tag takes a name, `<t0>`, and a numbered argument does too, `{arg0}`.
 A message the PO files do not hold is added to the catalog of the locale `lingui.config` names as `sourceLocale`, with a note. The other locales show that text until they have their own.
 
 `i18n` from `@lingui/core`, `useLingui`, `msg` and `defineMessage` are left with a note. What loads and activates a catalog can go, since FSR reads its catalogs itself.
+
+The locales the PO files were written for become `[locales]` in the configuration, with `sourceLocale` as the default.
 
 ## zod schemas
 
