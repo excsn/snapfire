@@ -44,6 +44,7 @@ The window installs a bridge before the page's scripts run. A page reaches it th
 | `requestAccess(paths, { reason })` | the folder dialog for the folders holding the paths the app cannot read | `{ granted, missing, absent }` |
 | `saveFile({ name, directory, filters, remember })` | the system's save dialog, which asks before replacing a file; `remember` writes an empty file where none was and keeps it | the chosen path or `null` |
 | `showInFolder(path)` | Finder opened on the file's folder | nothing |
+| `share(paths)` | the system's share sheet for those files, where AirDrop, Messages and Mail are | whether a service was chosen |
 | `isSandboxed()` | whether the app runs in the App Sandbox | `boolean` |
 | `copyText(text)` | the text put on the system clipboard | nothing |
 | `showCommands({ title, text, commands })` | a panel showing the first command, with a button that copies each | the index copied or `null` |

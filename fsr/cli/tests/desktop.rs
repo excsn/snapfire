@@ -252,6 +252,32 @@ fn a_bridge_call_reads_is_sandboxed_copy_text_and_show_commands() {
   assert!(desktop::bridge_call(r#"{"id":6,"method":"showCommands","args":{"commands":[{"label":"a","text":"b"}]}}"#).unwrap_err().1.contains("title"));
 }
 
+/// REQUESTS 11.151.
+#[test]
+fn a_bridge_call_reads_share_with_the_paths_to_hand_the_share_sheet() {
+  let share = desktop::bridge_call(r#"{"id":1,"method":"share","args":{"paths":["/art/hero.png","/art/notes.md"]}}"#).unwrap();
+  assert_eq!(share.method, desktop::Method::Share { paths: vec!["/art/hero.png".to_owned(), "/art/notes.md".to_owned()] });
+  for refused in [r#"{"id":2,"method":"share","args":{}}"#, r#"{"id":3,"method":"share","args":{"paths":[]}}"#, r#"{"id":4,"method":"share","args":{"paths":[7]}}"#] {
+    let (id, why) = desktop::bridge_call(refused).unwrap_err();
+    assert!(id.is_some() && why.contains("desktop.share needs paths"), "{refused}: {why}");
+  }
+}
+
+/// REQUESTS 11.151.
+#[test]
+fn the_share_sheet_takes_files_and_folders_that_exist_and_refuses_the_rest() {
+  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-share-{}", std::process::id()));
+  std::fs::create_dir_all(&dir).unwrap();
+  let file = dir.join("hero.png");
+  std::fs::write(&file, b"png").unwrap();
+  let named = |path: &std::path::Path| path.display().to_string();
+  assert_eq!(desktop::shareable(&[named(&file), named(&dir)]), Ok(vec![file.clone(), dir.clone()]));
+  let missing = dir.join("missing.png");
+  assert_eq!(desktop::shareable(&[named(&file), named(&missing)]), Err(format!("desktop.share: `{}` does not exist", missing.display())));
+  assert_eq!(desktop::shareable(&[]), Err("desktop.share needs paths, a list of strings".to_owned()));
+  std::fs::remove_dir_all(&dir).unwrap();
+}
+
 fn project(desktop: &str) -> std::path::PathBuf {
   static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
   let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);

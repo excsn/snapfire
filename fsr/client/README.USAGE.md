@@ -1554,6 +1554,20 @@ async function exportAll(write: (folder: string) => Promise<void>) {
 }
 ```
 
+`share` hands files on disk to the system's share sheet, where AirDrop, Messages and Mail are on macOS. It takes absolute paths and answers whether the person chose a service:
+
+```tsx
+import { isDesktop, share } from "@snapfire/fsr/desktop";
+
+async function send(path: string) {
+  if (!isDesktop()) return;
+  const sent = await share([path]);
+  if (!sent) console.log("nothing was chosen");
+}
+```
+
+The sheet opens at the pointer, so a call from a button's click opens it at that button. The file is shared from where it is, with no copy read into the page.
+
 In a sandboxed app a folder the user chose is readable until the app quits. `remember: true` keeps it readable on later launches, by the window and by the app's binary when an AI client starts it. `allowedFolders` lists the kept folders and `forgetFolder` drops one:
 
 ```tsx

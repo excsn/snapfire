@@ -29,10 +29,12 @@ mod panel;
 mod scheme;
 #[cfg(target_os = "macos")]
 mod scripting;
+mod share;
 mod window;
 
 pub use agents::{AgentSetup, Client, Places, agent_setup, connect};
 pub use panel::{CommandsPanel, Copyable, copy_text, sandboxed, shell_word, show_commands};
+pub use share::shareable;
 pub use app::{Desktop, MachineSession, loader, machine_session, packaged_name};
 pub use bridge::{AppItem, AppMenu, BRIDGE_SCRIPT, Call, Method, bridge_call, check_menus, external_allowed, folder_to_show, menu_script, menus_json, settle_script};
 pub use access::{Access, folders_to_ask, sort_paths};
@@ -276,6 +278,7 @@ where
   }
   opened.push(files);
 
+  let shared = event_loop.create_proxy();
   let looks = Mutex::new(event_loop.create_proxy());
   let _captured = snapfire_fsr_host::window::capture_here(move |script, reply| {
     let _ = looks.lock().send_event(Shown::Look(script, reply));
@@ -385,7 +388,12 @@ where
       Event::UserEvent(Shown::Bridge(body)) => {
         let asked = std::time::Instant::now();
         let (id, result) = match bridge_call(&body) {
-          Ok(call) => (Some(call.id), bridge::answer(call.method, &mut opened, folders.as_ref(), &mut menus, &grants)),
+          Ok(Call { id, method: Method::Share { paths } }) => {
+            let chosen = shared.clone();
+            let shown = share::show(&webview, &paths, move |chose| drop(chosen.send_event(Shown::Script(settle_script(id, &Ok(serde_json::Value::Bool(chose)))))));
+            (Some(id), shown.map(|()| None))
+          }
+          Ok(call) => (Some(call.id), bridge::answer(call.method, &mut opened, folders.as_ref(), &mut menus, &grants).map(Some)),
           Err((id, why)) => (id, Err(why)),
         };
         if let Some(log) = &log {
@@ -393,7 +401,8 @@ where
           let error = result.as_ref().err();
           log.write("window", "bridge", serde_json::json!({ "method": method, "id": id, "ok": error.is_none(), "error": error, "took_ms": asked.elapsed().as_millis() as u64 }));
         }
-        if let Some(id) = id {
+        // A share sheet that opened answers `None` here: its call is settled once the user has chosen or closed it.
+        if let (Some(id), Some(result)) = (id, result.transpose()) {
           let _ = webview.evaluate_script(&settle_script(id, &result));
         }
       }

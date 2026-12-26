@@ -69,6 +69,11 @@ export async function showInFolder(path) {
         path
     });
 }
+export async function share(paths) {
+    return await call("share", {
+        paths
+    });
+}
 export function onOpenFiles(listener) {
     const held = globalThis.__sfDesktop;
     if (!held || !held.onOpenFiles) return ()=>{};

@@ -101,6 +101,8 @@ export declare function forgetFolder(path: string): Promise<boolean>;
 export declare function saveFile(options?: SaveFileOptions): Promise<string | null>;
 /** Opens the system's file manager on the folder holding `path`, or on `path` when it is a folder. */
 export declare function showInFolder(path: string): Promise<void>;
+/** Shows the system's share sheet for the files and folders at `paths`, each an absolute path the app can read. Resolves to whether the user chose a service, once they have chosen one or closed the sheet. */
+export declare function share(paths: string[]): Promise<boolean>;
 /**
  * Hands `listener` the absolute paths of the files the system opens with the app: named at launch, chosen with Open With, dropped on its Dock icon or double-clicked in Finder.
  * Files that arrived before the page listened are handed over at once, and each file reaches one page once.

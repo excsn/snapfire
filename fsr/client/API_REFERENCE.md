@@ -217,6 +217,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [isDesktop](#isdesktop)
   * [openFile and openExternal](#openfile-and-openexternal)
   * [openFolder, saveFile and showInFolder](#openfolder-savefile-and-showinfolder)
+  * [share](#share)
   * [allowedFolders and forgetFolder](#allowedfolders-and-forgetfolder)
   * [remember, rememberedFiles and requestAccess](#remember-rememberedfiles-and-requestaccess)
   * [isSandboxed, copyText and showCommands](#issandboxed-copytext-and-showcommands)
@@ -1814,6 +1815,14 @@ The clipboard of a terminal program. Terminal only.
 * `showInFolder(path: string): Promise<void>`: opens the system's file manager on the folder holding `path`. When `path` is a folder it opens on `path` itself. Rejects when `path` does not exist.
 * Each rejects as `openFile` does outside a desktop window.
 
+### share
+
+* `share(paths: string[]): Promise<boolean>`: the system's share sheet for the files and folders at `paths`, where AirDrop, Messages and Mail are on macOS. It opens at the pointer when the pointer is over the page, else under the top of the page.
+* Resolves once the user has chosen a service or closed the sheet: `true` for a service, `false` for none. A service the user then cancels in its own window still resolved `true`.
+* A second call while a sheet is open resolves the first with `false`.
+* Rejects with no paths, with a path that does not exist and off macOS. In the App Sandbox it shares what the app can already read.
+* Rejects as `openFile` does outside a desktop window.
+
 ### allowedFolders and forgetFolder
 
 * `allowedFolders(): Promise<string[]>`: the folders `openFolder` was asked to remember, in the order they were chosen.
@@ -1915,7 +1924,7 @@ Thrown by `signIn`, `enrol` and `answer`.
 | a host-only or terminal-only member in a browser | `<name> runs in a host only`, `<name> runs in a terminal page only` |
 | a `native` without `f` | `<name> runs on the server only` |
 | `loadScript` | rejects with `<src> did not load` |
-| `openFile`, `openExternal`, `openFolder`, `allowedFolders`, `forgetFolder`, `saveFile`, `showInFolder` | reject with `<name> runs only in an fsr --desktop window` or the window's message |
+| `openFile`, `openExternal`, `openFolder`, `allowedFolders`, `forgetFolder`, `saveFile`, `showInFolder`, `share` | reject with `<name> runs only in an fsr --desktop window` or the window's message |
 | a `getBy` or `getAllBy` query | `TestingLibraryElementError` |
 
 ### Silent Degradations

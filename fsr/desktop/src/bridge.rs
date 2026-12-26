@@ -171,6 +171,8 @@ pub enum Method {
   CopyText { text: String },
   /// Shows a panel of commands to copy and answers the index of the one copied, `null` when none was.
   ShowCommands(crate::CommandsPanel),
+  /// The system's share sheet for the files and folders at `paths`. The window answers it once the user has chosen a service or closed the sheet.
+  Share { paths: Vec<String> },
 }
 
 fn panel_of(args: &serde_json::Value) -> Result<crate::CommandsPanel, String> {
@@ -253,6 +255,10 @@ pub fn bridge_call(body: &str) -> Result<Call, (Option<u64>, String)> {
       None => return Err((Some(id), "desktop.copyText needs a text".to_owned())),
     },
     Some("showCommands") => Method::ShowCommands(panel_of(&args).map_err(|why| (Some(id), why))?),
+    Some("share") => match texts_of(&args, "paths").filter(|paths| !paths.is_empty()) {
+      Some(paths) => Method::Share { paths },
+      None => return Err((Some(id), "desktop.share needs paths, a list of strings".to_owned())),
+    },
     Some("requestAccess") => match texts_of(&args, "paths") {
       Some(paths) => Method::RequestAccess { paths, reason: text_of(&args, "reason") },
       None => return Err((Some(id), "desktop.requestAccess needs paths, a list of strings".to_owned())),
@@ -388,6 +394,7 @@ fn answered(method: Method, opened: &mut Opened, folders: Option<&crate::Folders
     Method::IsSandboxed => Ok(serde_json::Value::Bool(crate::sandboxed())),
     Method::CopyText { text } => crate::copy_text(&text).map(|()| serde_json::Value::Null).map_err(|e| e.0),
     Method::ShowCommands(panel) => Ok(crate::show_commands(&panel).map_or(serde_json::Value::Null, serde_json::Value::from)),
+    Method::Share { .. } => Err("desktop.share is answered by the window that shows the sheet".to_owned()),
     Method::RememberedFiles => Ok(serde_json::Value::from(kept()?.files().iter().map(|p| p.display().to_string()).collect::<Vec<_>>())),
     Method::RequestAccess { paths, reason } => {
       let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();

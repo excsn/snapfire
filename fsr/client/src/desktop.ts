@@ -195,6 +195,11 @@ export async function showInFolder(path: string): Promise<void> {
   await call("showInFolder", { path });
 }
 
+/** Shows the system's share sheet for the files and folders at `paths`, each an absolute path the app can read. Resolves to whether the user chose a service, once they have chosen one or closed the sheet. */
+export async function share(paths: string[]): Promise<boolean> {
+  return (await call("share", { paths })) as boolean;
+}
+
 /**
  * Hands `listener` the absolute paths of the files the system opens with the app: named at launch, chosen with Open With, dropped on its Dock icon or double-clicked in Finder.
  * Files that arrived before the page listened are handed over at once, and each file reaches one page once.
