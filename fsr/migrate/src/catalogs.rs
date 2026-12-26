@@ -10,15 +10,24 @@ pub struct Converted {
   pub notes: Vec<String>,
 }
 
-enum Node {
+/// One value of a catalog: a message as ICU MessageFormat or a namespace.
+pub(crate) enum Node {
   Message(String),
   Table(Vec<Entry>),
 }
 
-struct Entry {
-  key: String,
-  comments: Vec<String>,
-  node: Node,
+/// One key of a catalog with the comments written above it.
+pub(crate) struct Entry {
+  pub(crate) key: String,
+  pub(crate) comments: Vec<String>,
+  pub(crate) node: Node,
+}
+
+/// `entries` as the text of a YAML catalog.
+pub(crate) fn yaml(entries: &[Entry]) -> String {
+  let mut out = String::new();
+  write(entries, 0, &mut out);
+  out
 }
 
 /// `toml` as a YAML catalog of ICU messages that write what the first form wrote. A table whose keys are plural categories with an `other` among them becomes one plural over `count`. `called` says whether the application's code names a dotted key itself: a table one of whose category keys is called is a namespace and stays one.
@@ -26,9 +35,7 @@ pub fn icu_catalog(toml: &str, called: &dyn Fn(&str) -> bool) -> Result<Converte
   let document = toml.parse::<DocumentMut>().map_err(|e| e.to_string())?;
   let mut notes = Vec::new();
   let entries = table("", document.as_table(), called, &mut notes)?;
-  let mut yaml = String::new();
-  write(&entries, 0, &mut yaml);
-  Ok(Converted { yaml, notes })
+  Ok(Converted { yaml: yaml(&entries), notes })
 }
 
 fn table(prefix: &str, held: &dyn TableLike, called: &dyn Fn(&str) -> bool, notes: &mut Vec<String>) -> Result<Vec<Entry>, String> {

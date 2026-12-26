@@ -341,6 +341,28 @@ The hooks of `next/navigation` that read the address are imported from the React
 
 The `const router = useRouter()` line goes and `router` leaves any dependency list that held it.
 
+## Translations from next-intl
+
+An application that imports next-intl has its messages and its translator calls moved onto FSR's catalogs and `t`.
+
+Each JSON message file named for a locale, `en.json` or `pt-BR.json`, under a directory called `messages`, `locales`, `translations`, `lang` or `i18n` is merged into `app/locales/<tag>.yaml`. The nesting stays, so a namespace is still a mapping. The messages are ICU MessageFormat already and are written as they stood. One FSR's reader refuses, such as a date written with a skeleton, gets a note with its key and stops `fsr build` until it is rewritten.
+
+A translator is a function next-intl hands back for a namespace. FSR has one `t` that takes the whole key, so the translator's line goes and each call names its namespace:
+
+| next-intl | FSR |
+| --- | --- |
+| `const t = useTranslations("Cart")` | the line goes |
+| `const t = await getTranslations({ locale, namespace: "Cart" })` | the line goes |
+| `t("title")` | `t("Cart.title")` |
+| `t("count", { count })` | `t("Cart.count", { count })` |
+| `t.rich("terms", { name, b: (chunks) => <b>{chunks}</b> })` | `rich("Cart.terms", { name }, { b: (chunks) => <b>{chunks}</b> })` |
+| `useLocale()` | `useLocale()` from the React adapter |
+| `<NextIntlClientProvider messages={messages}>` | a fragment, since a page reads its messages from the document |
+
+Each translator keeps its own namespace, so two components of one file may each call theirs `t`.
+
+A file is left as it was, with a note on the line, when a translator in it cannot be followed: a key that is not a string written out, a translator handed on as a value, `t.raw`, `t.markup` or `t.has`. The provider's `timeZone`, `now` and `formats` go with it and get a note. `useFormatter`, `getMessages` and the other exports stay imported and are noted.
+
 ## What is left for you
 
 Each of these is a note naming the line:

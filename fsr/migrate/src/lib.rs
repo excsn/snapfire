@@ -16,6 +16,7 @@ mod exits;
 mod edit;
 mod head;
 mod ink;
+mod intl;
 mod items;
 mod layout;
 mod lift;
