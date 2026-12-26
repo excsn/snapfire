@@ -135,6 +135,18 @@ fn figures_log_symbols_and_is_unicode_supported_are_fsrs_symbols() {
   assert_eq!(out.text("app/src/marks.ts").unwrap(), "import figures, {mainSymbols} from \"@snapfire/fsr/terminal/symbols\";\nimport { logSymbols } from \"@snapfire/fsr/terminal/symbols\";\nimport { isUnicodeSupported } from \"@snapfire/fsr/terminal/symbols\";\nimport { logSymbols as symbols } from \"@snapfire/fsr/terminal/symbols\";\n\nexport const tick = isUnicodeSupported() ? figures.tick + mainSymbols.cross : logSymbols.success + symbols.error;\n");
 }
 
+/// REQUESTS 11.145.
+#[test]
+fn terminal_size_in_a_component_is_fsrs_window_size_and_elsewhere_is_left_with_a_note() {
+  let bar = "import React from 'react';\nimport {Text} from 'ink';\nimport terminalSize from 'terminal-size';\n\nexport default function Bar() {\n  const {columns} = terminalSize();\n  return <Text>{'-'.repeat(columns)}</Text>;\n}\n";
+  let wide = "import terminalSize from 'terminal-size';\n\nexport const wide = terminalSize().columns > 100;\n";
+  let t = tree(&[("package.json", PACKAGE), ("src/cli.tsx", ENTRY), ("src/ui.tsx", UI), ("src/bar.tsx", bar), ("src/wide.ts", wide)]);
+  let (out, report) = migrate(&t);
+  assert_eq!(out.text("app/src/bar.tsx").unwrap(), "import React from 'react';\nimport {Text} from \"@snapfire/fsr/terminal/ink\";\nimport { useWindowSize } from \"@snapfire/fsr/terminal/ink\";\n\nexport default function Bar() {\n  const {columns} = useWindowSize();\n  return <Text>{'-'.repeat(columns)}</Text>;\n}\n");
+  assert_eq!(out.text("app/src/wide.ts").unwrap(), wide);
+  assert!(report.notes.iter().any(|n| n.file == "app/src/wide.ts" && n.line == 3 && n.message.contains("outside a component")), "{:?}", report.notes);
+}
+
 #[test]
 fn ink_big_text_draws_the_cfonts_font_files_the_application_now_ships() {
   let title = "import React from 'react';\nimport {Box} from 'ink';\nimport BigText from 'ink-big-text';\n\nexport default function Title() {\n  return <Box><BigText text=\"hi\" /><BigText text=\"hi\" font=\"simple3d\" colors={['red']} /></Box>;\n}\n";

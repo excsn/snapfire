@@ -36,6 +36,7 @@ mod scripts;
 mod stats;
 mod style_ansi;
 mod syntax;
+mod terminal_size;
 mod unused;
 mod use_cache;
 mod vitest;
