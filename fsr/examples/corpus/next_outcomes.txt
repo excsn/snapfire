@@ -119,7 +119,7 @@ with-gsap	client: routes/page.island0.tsx:35:5 `CSSTransition` comes from `react
 with-hls-js	lowered	pages 1	notes 0
 with-http2	lowered	pages 2	notes 0
 with-i18n-next-intl	client: routes/about/page.island0.tsx:8:22 `useRouter`, a hook the build cannot follow | routes/page.island0.tsx:7:22 `useRouter`, a hook the build cannot follow | src/components/Navigation.js:6:38 `useRouter`, a hook the build cannot follow	pages 2	notes 6
-with-i18n-rosetta	refused: routes/[lng]/page.loader.ts:4:43: an expression outside the IR	pages 2	notes 3
+with-i18n-rosetta	client: src/lib/i18n.js:23:31 a spread argument	pages 2	notes 9
 with-ionic	lowered	pages 1	notes 0
 with-iron-session	no application
 with-iron-session-cache-components	refused: src/lib/session.ts:43:10: a call to `cookies`, which the build cannot follow	pages 3	notes 9
@@ -148,7 +148,7 @@ with-neo4j	refused: src/styles/global.js:3:16: a tagged template	pages 3	notes 5
 with-next-page-transitions	client: routes/layout.island0.tsx:7:5 `PageTransition` comes from `next-page-transitions`, which the build cannot follow | routes/layout.js:10:7 `PageTransition` comes from `next-page-transitions`, which the build cannot follow	pages 2	notes 2
 with-next-seo	client: routes/jsonld/page.island0.tsx:5:5 `ArticleJsonLd` comes from `next-seo`, which the build cannot follow | routes/layout.island0.tsx:6:5 `DefaultSeo` comes from `next-seo`, which the build cannot follow | routes/layout.js:14:7 `DefaultSeo` comes from `next-seo`, which the build cannot follow | routes/page.island0.tsx:6:5 `NextSeo` comes from `next-seo`, which the build cannot follow	pages 2	notes 1
 with-next-sitemap	client: routes/[dynamic]/page.island0.tsx:4:21 `useRouter`, a hook the build cannot follow	pages 2	notes 0
-with-next-translate	client: routes/[lang]/page.island0.tsx:6:23 `useTranslation`, a hook the build cannot follow | routes/layout.js:5:23 `useTranslation`, a hook the build cannot follow	pages 1	notes 0
+with-next-translate	lowered	pages 1	notes 1
 with-next-ui	refused: src/styles/Home.module.css: 1:1: Unexpected token	pages 1	notes 2
 with-nhost-auth-realtime-graphql	refused: src/utils/nhost.js:4:22: a call to `createClient`, which the build cannot follow	pages 3	notes 3
 with-opentelemetry	refused: src/shared/fetch-github-stars.ts:4:16: `trace` comes from `@opentelemetry/api`, which the build cannot follow	pages 1	notes 0
@@ -171,7 +171,7 @@ with-rbx-bulma-pro	client: routes/about/page.island0.tsx:6:5 `Title` comes from 
 with-react-bootstrap	client: routes/page.island0.tsx:5:5 `Card` comes from `react-bootstrap`, which the build cannot follow	pages 1	notes 1
 with-react-ga4	client: routes/layout.js:6:18 `useRouter`, a hook the build cannot follow	pages 2	notes 1
 with-react-hook-form	client: src/styles/login.module.css 1:1: Unexpected token	pages 1	notes 2
-with-react-intl	refused: src/helper/loadIntlMessages.ts:14:31: an expression outside the IR	pages 2	notes 10
+with-react-intl	client: routes/about/page.island0.tsx:7:5 `FormattedRelativeTime` comes from `react-intl`, which the build cannot follow | src/components/Nav.tsx:7:39 `useRouter`, a hook the build cannot follow	pages 2	notes 9
 with-react-md-typescript	client: routes/page.island0.tsx:6:5 `Text` comes from `react-md`, which the build cannot follow | routes/route-1/page.island0.tsx:6:5 `Text` comes from `react-md`, which the build cannot follow | src/components/Layout/Layout.tsx:47:24 `useRouter`, a hook the build cannot follow	pages 2	notes 4
 with-react-multi-carousel	client: routes/page.island0.tsx:22:5 `Carousel` comes from `react-multi-carousel`, which the build cannot follow	pages 1	notes 5
 with-react-native-web	refused: routes/page.js:3:16: `StyleSheet` comes from `react-native`, which the build cannot follow	pages 2	notes 2
