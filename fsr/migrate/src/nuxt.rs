@@ -31,7 +31,7 @@ fn nuxt_note(name: &str) -> Option<&'static str> {
   Some(match name {
     "useFetch" | "useAsyncData" | "useLazyFetch" | "useLazyAsyncData" | "$fetch" => "only a loader fetches: a fetch with a fixed address belongs in the route's `page.loader.ts` and one the browser's state drives is an action",
     "useState" => "state the server and several components share is a store key, `useStore(key, initial)` from `@snapfire/fsr/client/vue`",
-    "useCookie" => "a cookie the application sets is a field of `session`, read in a loader and written in an action",
+    "useCookie" => "a cookie is read in the route's loader with `cookies.get(name)?.value` and handed to the page. An action writes it with `cookies.set(name, value)`",
     "useRuntimeConfig" | "useAppConfig" => "a server value is `env(\"NAME\")` in a loader and a public one is a key of `[public]` in the configuration",
     "useRoute" => "the address is `usePath()`, `useQuery()` and `useParams()` from `@snapfire/fsr/client/vue`",
     "useRouter" | "navigateTo" => "a navigation is a `Link` or an action that ends in `redirect(to)`",
@@ -40,7 +40,8 @@ fn nuxt_note(name: &str) -> Option<&'static str> {
     "useNuxtApp" | "defineNuxtPlugin" | "useNuxtData" | "refreshNuxtData" | "clearNuxtData" | "callOnce" => "Nuxt's application object and its plugins have no counterpart: what a plugin installed for the browser belongs in the component that uses it",
     "defineNuxtRouteMiddleware" | "abortNavigation" => "every navigation goes to the server, so a route middleware is a branch of `app/middleware.ts`",
     "useError" | "createError" | "showError" | "clearError" => "a loader fails with `fail(kind, message)` and the route's `error` file renders it",
-    "useRequestHeaders" | "useRequestEvent" | "useRequestURL" | "useRequestFetch" => "the request is read in `app/middleware.ts` and in a loader's `params` and `query`",
+    "useRequestHeaders" | "useRequestHeader" => "a request's header is read in the route's loader with `headers.get(name)` and handed to the page",
+    "useRequestEvent" | "useRequestURL" | "useRequestFetch" => "the request is read in `app/middleware.ts` and in a loader's `params`, `query`, `headers` and `cookies`",
     "defineEventHandler" | "eventHandler" | "getQuery" | "readBody" | "setCookie" | "getCookie" | "sendRedirect" => "a route handler exports a function for each method, `export async function GET({ params, query })`, answering a `Response`",
     _ => return None,
   })
@@ -303,7 +304,15 @@ fn route_dir(path: &str) -> Option<&str> {
   path.strip_suffix(&format!("/{}.vue", route_files::PAGE))
 }
 
-/// Moves a page's `useFetch` of a fixed address into the route's loader. The page takes what the fetch answered as a prop under the name it read it by. A fetch the pass cannot move is left for the note every remaining `useFetch` gets.
+/// What a page read that its loader reads for it now.
+enum Moved {
+  /// A `useFetch` of this address.
+  Fetch(String),
+  /// A `useCookie` of this name.
+  Cookie(String),
+}
+
+/// Moves a page's `useFetch` of a fixed address and its `useCookie` of a fixed name into the route's loader. The page takes what each answered as a prop under the name it read it by. One the pass cannot move is left for the note every remaining call gets.
 struct Fetches;
 
 impl Pass for Fetches {
@@ -322,7 +331,7 @@ impl Pass for Fetches {
       if script.contains("defineProps") {
         continue;
       }
-      let mut moved: Vec<(String, String)> = Vec::new();
+      let mut moved: Vec<(String, Moved)> = Vec::new();
       let mut edits = Edits::default();
       for item in parsed.body() {
         let Statement::VariableDeclaration(var) = item else { continue };
@@ -333,17 +342,21 @@ impl Pass for Fetches {
           other => other,
         };
         let Expression::CallExpression(call) = awaited else { continue };
-        if !matches!(&call.callee, Expression::Identifier(callee) if callee.name == "useFetch") {
-          continue;
-        }
+        let Expression::Identifier(callee) = &call.callee else { continue };
         let [address] = call.arguments.as_slice() else { continue };
         let Expression::StringLiteral(address) = argument(address) else { continue };
-        let BindingPattern::ObjectPattern(pattern) = &declarator.id else { continue };
-        let [property] = pattern.properties.as_slice() else { continue };
-        let (Some(key), BindingPattern::BindingIdentifier(name)) = (key_name(&property.key), &property.value) else { continue };
-        if key != "data" || pattern.rest.is_some() {
-          continue;
-        }
+        let name = match (callee.name.as_str(), &declarator.id) {
+          ("useFetch", BindingPattern::ObjectPattern(pattern)) => {
+            let [property] = pattern.properties.as_slice() else { continue };
+            let (Some(key), BindingPattern::BindingIdentifier(name)) = (key_name(&property.key), &property.value) else { continue };
+            if key != "data" || pattern.rest.is_some() {
+              continue;
+            }
+            name
+          }
+          ("useCookie", BindingPattern::BindingIdentifier(name)) => name,
+          _ => continue,
+        };
         // In the script the name is a ref, read through `.value`. As a prop it is the value itself.
         let name = name.name.to_string();
         let own = parsed.range(var.span);
@@ -353,10 +366,15 @@ impl Pass for Fetches {
           continue;
         }
         let address = lossy(address.value);
-        if address.starts_with('/') {
-          report.note(&path, 0, format!("its loader fetches `{address}` from this application over HTTP, since the page did; call what that route calls from the loader"));
+        if callee.name == "useCookie" {
+          report.note(&path, 0, format!("its loader reads the cookie `{address}` as text and hands it to the page. Nuxt read a value that was JSON as what it held, so parse it in the loader when the page needs more than the text. A page writes a cookie through an action that calls `cookies.set`"));
+          moved.push((name, Moved::Cookie(address)));
+        } else {
+          if address.starts_with('/') {
+            report.note(&path, 0, format!("its loader fetches `{address}` from this application over HTTP, since the page did; call what that route calls from the loader"));
+          }
+          moved.push((name, Moved::Fetch(address)));
         }
-        moved.push((name, address));
         edits.replace(line_range(script, own), "");
       }
       if moved.is_empty() {
@@ -367,9 +385,13 @@ impl Pass for Fetches {
       if tree.contains(&loader_path) {
         continue;
       }
-      let mut loader = String::from("export async function load() {\n");
-      for (at, (name, address)) in moved.iter().enumerate() {
-        loader.push_str(&format!("  const response{at} = await fetch({address:?});\n  const {name} = await response{at}.json();\n"));
+      let takes = if moved.iter().any(|(_, moved)| matches!(moved, Moved::Cookie(_))) { "{ cookies }" } else { "" };
+      let mut loader = format!("export async function load({takes}) {{\n");
+      for (at, (name, moved)) in moved.iter().enumerate() {
+        match moved {
+          Moved::Fetch(address) => loader.push_str(&format!("  const response{at} = await fetch({address:?});\n  const {name} = await response{at}.json();\n")),
+          Moved::Cookie(cookie) => loader.push_str(&format!("  const {name} = cookies.get({cookie:?})?.value ?? null;\n")),
+        }
       }
       loader.push_str(&format!("  return {{ {} }};\n}}\n", moved.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>().join(", ")));
       let props = format!("defineProps<{{ {} }}>();\n", moved.iter().map(|(name, _)| format!("{name}: any")).collect::<Vec<_>>().join("; "));
@@ -639,6 +661,18 @@ mod tests {
     assert_eq!(tree.text("app/routes/(default)/parent/layout.vue").unwrap(), "<template>\n  <h1>Parent</h1>\n  <slot />\n</template>\n");
     assert_eq!(tree.text("app/routes/(custom)/custom/page.vue").unwrap(), "<script setup>\n</script>\n\n<template>\n  <p>custom</p>\n</template>\n");
     assert!(report.notes.iter().any(|note| note.file == "layouts/unused.vue"), "{:?}", report.notes);
+  }
+
+  #[test]
+  fn a_cookie_a_page_only_shows_is_read_by_its_loader() {
+    let page = "<script setup lang=\"ts\">\nconst theme = useCookie<string>('theme')\nconst logins = useCookie<number>('logins')\nconst bump = () => { logins.value = (logins.value || 0) + 1 }\n</script>\n\n<template>\n  <p :class=\"theme\">{{ logins }}</p>\n</template>\n";
+    let (tree, report) = migrated(&[("pages/index.vue", page)]);
+    assert_eq!(tree.text("app/routes/page.loader.ts").unwrap(), "export async function load({ cookies }) {\n  const theme = cookies.get(\"theme\")?.value ?? null;\n  return { theme };\n}\n");
+    let page = tree.text("app/routes/page.vue").unwrap();
+    assert!(page.contains("defineProps<{ theme: any }>();") && page.contains("const logins = useCookie<number>('logins')") && !page.contains("useCookie<string>"), "{page}");
+    let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
+    assert!(notes.iter().any(|note| note.starts_with("app/routes/page.vue: its loader reads the cookie `theme` as text")), "{notes:#?}");
+    assert!(notes.iter().any(|note| note.contains("`useCookie` is Nuxt's") && note.contains("cookies.get(name)?.value")), "the cookie the page writes keeps its note: {notes:#?}");
   }
 
   #[test]

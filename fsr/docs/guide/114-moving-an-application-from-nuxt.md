@@ -122,12 +122,25 @@ defineProps<{ quote: any }>();
 
 The fetch stays where it is, with a note, when its address is worked out as the page runs, when the page reads `pending`, `error` or `refresh` beside `data`, when the script reads the name again, when the page declares props of its own and when the fetch is in a component that is no page.
 
+A cookie a page only shows moves the same way. `const theme = useCookie('theme')` read by the template alone becomes a line of the loader and a prop of the page:
+
+```ts
+// after, app/routes/page.loader.ts
+export async function load({ cookies }) {
+  const theme = cookies.get("theme")?.value ?? null;
+  return { theme };
+}
+```
+
+The loader hands over the cookie's text. Nuxt read a value that was JSON as what it held, so the note on the page says to parse it in the loader when the page needs more. A cookie the page's script reads or writes stays with a note: in FSR an action writes it with `cookies.set(name, value)`.
+
 ## What is left for you
 
 Each of these is a note naming the file and, where there is one, the line:
 
 * `useFetch`, `useAsyncData` and `$fetch` the pass did not move.
-* `useState`, which is a store key in FSR. `useCookie`, which is a field of `session`.
+* `useState`, which is a store key in FSR.
+* A `useCookie` the page's script reads or writes. `useRequestHeaders`, whose header the loader reads with `headers.get(name)`.
 * `useRuntimeConfig` and `useAppConfig`.
 * `useRoute`, `useRouter` and `navigateTo`.
 * `useHead` and `useSeoMeta`, which are the `meta` a loader module exports.
