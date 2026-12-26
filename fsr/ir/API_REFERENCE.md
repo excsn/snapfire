@@ -1055,6 +1055,7 @@ Message tables by locale. Re-exported from `snapfire_fsr_core::ext` with `Table`
 
 * `pub enum std::message::Piece { Text(String), Tag { name: String, children: Vec<Piece> } }`. `Debug`, `Clone`, `PartialEq`.
 * `pub fn std::message::fill(ambient: &Ambient, message: &Message, args: Option<&ValueMap>) -> Result<Vec<Piece>, Fail>`: `message` filled under the ambient locale. An argument that is absent or of the wrong kind is written `{name}`. A number, a date and a time are written by `intl.number`, `intl.currency` and `intl.date`, a date and a time in UTC.
+* `i18n.rich(key, args?)`, render reach: the message as a list of pieces, each a string or `{ tag, children }`. `rich` from the standard library lowers to a call of it with each tag's function applied.
 * `pub fn std::message::text(pieces: Vec<Piece>) -> Result<String, String>`: the pieces as one string. The error is the name of the first tag among them.
 * `pub fn std::intl::category(ambient: &Ambient, n: &Value, ordinal: bool) -> Result<String, Fail>`: the plural category of `n` under the ambient locale.
 * `pub fn std::intl::plural_categories(tag: &str, ordinal: bool) -> Option<Vec<String>>`: the categories the numbers of `tag` fall under. `None` for a tag that is no locale or has no rules in the data.

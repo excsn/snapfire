@@ -55,6 +55,9 @@ impl<'a> Lowerer<'a> {
       return Err(self.residue(call.span, why));
     }
     self.check_reach(call.span, &key, reach)?;
+    if (module, name) == ("i18n", "rich") {
+      return self.rich(call).map(Some);
+    }
     let mut args = Vec::with_capacity(call.arguments.len());
     for a in &call.arguments {
       if crate::syntax::is_spread(a) {

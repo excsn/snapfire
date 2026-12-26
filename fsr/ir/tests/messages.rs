@@ -26,6 +26,7 @@ fn catalogs() -> Arc<Catalogs> {
       ("updated", "Updated {when, date, short} at {when, time, short}"),
       ("long", "{when, date, long}"),
       ("bold", "Read <b>the guide</b>"),
+      ("nested", "<link>the <b>terms</b></link>, {name}"),
       ("quoted", "'{name}' is {name}, it''s l'heure"),
       ("only.en", "English only"),
     ]),
@@ -146,12 +147,22 @@ fn t_refuses_a_message_that_holds_a_tag() {
 }
 
 #[test]
+fn rich_answers_the_pieces_of_a_message_with_each_tag_and_what_it_wraps() {
+  let ambient = Ambient::default().locale("en-US".to_owned()).now(0).catalogs(Some(catalogs()));
+  let pieces = |key: &str, args: Vec<(&str, Value)>| snapfire_fsr_core::json::to_json(&Extensions::standard().call("i18n.rich", &ambient, &[Value::from(key), named(args)]).unwrap_or_else(|fail| panic!("{}", fail.message))).unwrap();
+  assert_eq!(pieces("bold", vec![]), serde_json::json!(["Read ", { "tag": "b", "children": ["the guide"] }]));
+  assert_eq!(pieces("nested", vec![("name", Value::from("Ann"))]), serde_json::json!([{ "tag": "link", "children": ["the ", { "tag": "b", "children": ["terms"] }] }, ", Ann"]));
+  assert_eq!(pieces("hi", vec![("name", Value::from("Ann"))]), serde_json::json!(["Hello Ann"]));
+  assert_eq!(pieces("missing.key", vec![]), serde_json::json!(["missing.key"]));
+}
+
+#[test]
 fn the_table_a_document_carries_is_the_merged_one_in_parts() {
   let catalogs = catalogs();
   let sent: serde_json::Value = serde_json::from_str(&catalogs.json("fr-FR").unwrap()).unwrap();
   assert_eq!(sent["hi"], serde_json::json!(["Bonjour ", ["a", "name"]]));
   assert_eq!(sent["only.en"], serde_json::json!("English only"), "a key the locale lacks is the default's");
-  assert_eq!(catalogs.rows(), vec![("en-US".to_owned(), 15), ("fr-FR".to_owned(), 4), ("uk".to_owned(), 1)]);
+  assert_eq!(catalogs.rows(), vec![("en-US".to_owned(), 16), ("fr-FR".to_owned(), 4), ("uk".to_owned(), 1)]);
   assert_eq!(catalogs.text("fr-FR", "only.en").as_deref(), Some("English only"));
   assert_eq!(catalogs.text("fr-FR", "hi").as_deref(), Some("Bonjour {name}"), "a plain argument stays as written");
   assert_eq!(catalogs.text("fr-FR", "items"), None, "a message that chooses a case is not text");

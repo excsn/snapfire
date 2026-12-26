@@ -45,7 +45,8 @@ const HEADER: &str = "// Written from the standard library's table by `FSR_WRITE
 fn facade(std_ts: &str, side: Side, module: &str, names: &[&str], beside: bool) -> String {
   let std_js = if beside { "./std.js" } else { "../std.js" };
   let mut out = String::from(HEADER);
-  let object = if module == "i18n" { "t as translate" } else { module };
+  // `i18n`'s members are functions of `std.ts` itself, each imported under a name of its own so the export can carry the doc.
+  let object = if module == "i18n" { names.iter().map(|name| format!("{name} as {name}_")).collect::<Vec<_>>().join(", ") } else { module.to_owned() };
   let in_object = module == "i18n" || std_ts.contains(&format!("export const {module} = {{"));
   if in_object && names.iter().any(|name| doc(std_ts, module, name).is_some()) {
     out.push_str(&format!("import {{ {object} }} from \"{std_js}\";\n"));
@@ -63,8 +64,8 @@ fn facade(std_ts: &str, side: Side, module: &str, names: &[&str], beside: bool) 
       out.push_str(&format!("\n/** {doc} {} */\nexport {{ {name} }} from \"{std_js}\";\n", runs(side, module, name)));
       continue;
     }
-    let source = if module == "i18n" { "translate".to_owned() } else { format!("{module}.{name}") };
-    let ty = if module == "i18n" { "typeof translate".to_owned() } else { format!("typeof {module}.{name}") };
+    let source = if module == "i18n" { format!("{name}_") } else { format!("{module}.{name}") };
+    let ty = format!("typeof {source}");
     match RESERVED.contains(name) {
       true => out.push_str(&format!("\n/** {doc} {} */\nconst {name}_: {ty} = {source};\nexport {{ {name}_ as {name} }};\n", runs(side, module, name))),
       false => out.push_str(&format!("\n/** {doc} {} */\nexport const {name}: {ty} = {source};\n", runs(side, module, name))),

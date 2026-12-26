@@ -2260,6 +2260,7 @@ The table is written from the build's own list, so it holds what the build reads
 | `crypto.verify` | `@snapfire/fsr/client/crypto`, `@snapfire/fsr/host/crypto` | a server render, the browser and every host body |
 | `crypto.digest` | `@snapfire/fsr/client/crypto`, `@snapfire/fsr/host/crypto` | a server render, the browser and every host body |
 | `i18n.t` | `@snapfire/fsr/client/i18n`, `@snapfire/fsr/host/i18n` | a server render, the browser and every host body |
+| `i18n.rich` | `@snapfire/fsr/client/i18n`, `@snapfire/fsr/host/i18n` | a server render, the browser and every host body |
 | `path.join` | `@snapfire/fsr/client/path`, `@snapfire/fsr/host/path` | a server render, the browser and every host body |
 | `path.normalize` | `@snapfire/fsr/client/path`, `@snapfire/fsr/host/path` | a server render, the browser and every host body |
 | `path.dirname` | `@snapfire/fsr/client/path`, `@snapfire/fsr/host/path` | a server render, the browser and every host body |

@@ -1533,6 +1533,7 @@ Operations that go all the way down a value.
 * An argument that is absent or of the wrong kind is written `{name}`.
 * Returns the key itself when the table has no such key or no table is held.
 * Throws for a message that holds a tag, which `rich` reads.
+* `rich<T>(key: string, args: { [name: string]: unknown } | null | undefined, tags: { [tag: string]: (children: Rich<T>[], key: number) => T }): Rich<T>[]`: the message filled as `t` fills it, each tag replaced by what its function makes of what the tag wraps. `key` is the tag's place among its siblings. A tag with no function is written as the list it wraps. `type Rich<T> = string | T | Rich<T>[]`. Also `i18n.rich`.
 
 ### content
 

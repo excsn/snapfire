@@ -223,6 +223,14 @@ export declare const crypto: {
 export declare function t(key: string, args?: {
     [name: string]: unknown;
 }): string;
+/** What `rich` answers: text, what a tag function made and, for a tag with no function, the list it wrapped. */
+export type Rich<T> = string | T | Rich<T>[];
+/** The message under `key` filled with `args`, each tag replaced by what its function in `tags` makes of what the tag wraps: `rich("about.lead", { name }, { b: (children, key) => <b key={key}>{children}</b> })`. A function is handed its place among its siblings as `key`, which a React element takes as its key. The answer is a list a component renders as its children. A tag `tags` has no function for is written as what it wraps. A key the catalog lacks answers as itself. Under `fsr test` the runner answers with the Rust half's pieces. */
+export declare function rich<T>(key: string, args: {
+    [name: string]: unknown;
+} | null | undefined, tags: {
+    [tag: string]: (children: Rich<T>[], key: number) => T;
+}): Rich<T>[];
 export declare const id: {
     /** A fresh identifier: a UUID, version 7 on the server. Server only on a render path. */
     new(): string;

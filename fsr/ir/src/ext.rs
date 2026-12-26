@@ -89,6 +89,7 @@ pub const STANDARD: &[Member] = &[
   written_for("new TextDecoder().decode(bytes)", "encoding", "decode", Reach::Render),
   member("id", "new", Reach::Body),
   member("i18n", "t", Reach::Render),
+  member("i18n", "rich", Reach::Render),
   written_for("new Date(ms).toLocaleTimeString(locale)", "intl", "localTime", Reach::Body),
   written_for("new Date(ms).toLocaleDateString(locale) and toLocaleString(locale) with no options", "intl", "localDate", Reach::Body),
   written_for("new Date(ms).toLocaleString(locale, { timeZone }) and its date and time forms", "intl", "numeric", Reach::Render),

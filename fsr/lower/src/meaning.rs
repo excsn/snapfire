@@ -373,11 +373,11 @@ fn rows() -> &'static [(&'static str, &'static str, Construct)] {
   })
 }
 
-/// The members of a standard module that a side's root exports under their own names, each with its module: `t` of `i18n` under the client and the host and `localeTag` of `intl` under the client.
+/// The members of a standard module that a side's root exports under their own names, each with its module: `t` and `rich` of `i18n` under the client and the host and `localeTag` of `intl` under the client.
 pub fn root_members(side: Side) -> &'static [(&'static str, &'static str)] {
   match side {
-    Side::Client => &[("t", "i18n"), ("localeTag", "intl")],
-    Side::Host => &[("t", "i18n")],
+    Side::Client => &[("t", "i18n"), ("rich", "i18n"), ("localeTag", "intl")],
+    Side::Host => &[("t", "i18n"), ("rich", "i18n")],
     Side::Terminal => &[],
   }
 }

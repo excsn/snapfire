@@ -99,6 +99,7 @@ One bare specifier is not residue: `@snapfire/fsr/client`, the standard library'
 | `crypto.verify` | `@snapfire/fsr/client/crypto`, `@snapfire/fsr/host/crypto` | a server render, the browser and every host body |
 | `crypto.digest` | `@snapfire/fsr/client/crypto`, `@snapfire/fsr/host/crypto` | a server render, the browser and every host body |
 | `i18n.t` | `@snapfire/fsr/client/i18n`, `@snapfire/fsr/host/i18n` | a server render, the browser and every host body |
+| `i18n.rich` | `@snapfire/fsr/client/i18n`, `@snapfire/fsr/host/i18n` | a server render, the browser and every host body |
 | `path.join` | `@snapfire/fsr/client/path`, `@snapfire/fsr/host/path` | a server render, the browser and every host body |
 | `path.normalize` | `@snapfire/fsr/client/path`, `@snapfire/fsr/host/path` | a server render, the browser and every host body |
 | `path.dirname` | `@snapfire/fsr/client/path`, `@snapfire/fsr/host/path` | a server render, the browser and every host body |
@@ -187,6 +188,30 @@ A message is ICU MessageFormat, the syntax translation tools read and write:
 | `{when, time, short}` | a time at `short` or `medium`, in UTC |
 
 An apostrophe is text unless it stands directly before a brace, `<`, `>` or, inside a plural, `#`: `'{'` writes the brace. Two apostrophes write one. A message that starts with `{` goes in quotes, since YAML reads a bare `{` as a mapping.
+
+A message may wrap part of its text in a tag, `<b>...</b>`, with no attributes. The translator places and nests the tags and the code says what each becomes. `rich` reads such a message:
+
+```yaml
+cart:
+  terms: "Read <b>the <link>terms</link></b>, {name}."
+```
+
+```tsx
+import { rich } from "@snapfire/fsr/client";
+
+export default function Terms({ name }: { name: string }) {
+  return (
+    <p>
+      {rich("cart.terms", { name }, {
+        b: (children, key) => <b key={key}>{children}</b>,
+        link: (children, key) => <a key={key} href="/terms">{children}</a>,
+      })}
+    </p>
+  );
+}
+```
+
+Each function is handed what its tag wraps and its place among its siblings, which a React element takes as its `key`. A tag with no function is written as what it wraps. `t` refuses a message that holds a tag and names `rich`.
 
 `fsr build` reads every catalog. A message that does not parse stops the build with its file and its key and so does a value that is not a string. A key another locale lacks is a warning and that locale shows the default locale's message with its own number and date forms. An argument that is absent is written as `{name}`.
 

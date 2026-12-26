@@ -625,12 +625,30 @@ export function t(key, args) {
         args ?? null
     ]);
     if (bridged_ !== undefined) return bridged_;
-    const table = catalog(currentLocale());
-    if (!table || !Object.prototype.hasOwnProperty.call(table, key)) return key;
-    const pieces = fill(table[key], args, localeTag());
-    const tag = firstTag(pieces);
+    const filled = pieces(key, args);
+    const tag = firstTag(filled);
     if (tag !== null) throw new Error(`t: \`${key}\` holds the tag \`<${tag}>\`, which \`t\` has no element for; read it with \`rich\`, which takes what each tag becomes`);
-    return pieces.join("");
+    return filled.join("");
+}
+export function rich(key, args, tags) {
+    return wrapped(bridged("i18n.rich", [
+        key,
+        args ?? null
+    ]) ?? pieces(key, args ?? undefined), tags);
+}
+function pieces(key, args) {
+    const table = catalog(currentLocale());
+    if (!table || !Object.prototype.hasOwnProperty.call(table, key)) return [
+        key
+    ];
+    return fill(table[key], args, localeTag());
+}
+function wrapped(pieces, tags) {
+    return pieces.map((piece, at)=>{
+        if (typeof piece === "string") return piece;
+        const children = wrapped(piece.children, tags);
+        return Object.prototype.hasOwnProperty.call(tags, piece.tag) ? tags[piece.tag](children, at) : children;
+    });
 }
 export const id = {
     new () {

@@ -11,3 +11,4 @@ export * as log from "./log.js";
 export * as file from "./file.js";
 export * as content from "./content.js";
 export { t } from "./i18n.js";
+export { rich } from "./i18n.js";

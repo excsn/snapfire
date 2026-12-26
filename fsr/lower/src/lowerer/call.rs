@@ -1550,6 +1550,26 @@ impl Lowerer<'_> {
     Expr::Block(vec![Stmt::Let { name: f, expr: replacer }, Stmt::Let { name: walk.clone(), expr: walker }, Stmt::Return(recur(lit(""), value))])
   }
 
+  /// `rich(key, args, tags)`: the pieces `i18n.rich` answers, each tag replaced by what its function in `tags` makes of what the tag wraps and of its place among its siblings. A tag with no function is written as what it wraps.
+  pub(crate) fn rich(&mut self, call: &js::CallExpression) -> Lowered<Expr> {
+    let [key, args, tags] = call.arguments.as_slice() else {
+      return Err(self.residue(call.span, "`rich` takes a key, the arguments and what each tag becomes, `rich(\"key\", { name }, { b: (children, key) => <b key={key}>{children}</b> })`"));
+    };
+    let (key, args, tags) = (self.expr(crate::syntax::arg_expr(key))?, self.expr(crate::syntax::arg_expr(args))?, self.expr(crate::syntax::arg_expr(tags))?);
+    let (held, wrap, pieces, piece, at, made) = (self.temp(), self.temp(), self.temp(), self.temp(), self.temp(), self.temp());
+    let var = |n: &String| Expr::Var(n.clone());
+    let is = |value: Expr, kind: &str| Expr::Compare(CompareOp::Eq, Box::new(Expr::Builtin { name: Builtin::TypeOf, args: vec![value] }), Box::new(Expr::lit_str(kind)));
+    let named = Expr::Index(Box::new(var(&held)), Box::new(var(&piece).field("tag")));
+    let wrapped = Expr::Block(vec![
+      Stmt::Let { name: made.clone(), expr: Expr::Apply { f: Box::new(var(&wrap)), args: vec![var(&piece).field("children")] } },
+      Stmt::Return(Expr::Ternary(Box::new(is(named.clone(), "function")), Box::new(Expr::Apply { f: Box::new(named), args: vec![var(&made), var(&at)] }), Box::new(var(&made)))),
+    ]);
+    let one = Expr::Ternary(Box::new(is(var(&piece), "string")), Box::new(var(&piece)), Box::new(wrapped));
+    let wrapper = Expr::Fix { name: wrap.clone(), f: Box::new(Expr::Lambda { params: vec![pieces.clone()], body: Box::new(Expr::Map(Box::new(var(&pieces)), Box::new(Expr::Lambda { params: vec![piece.clone(), at.clone()], body: Box::new(one) }))) }) };
+    let read = Expr::Ext { module: "i18n".to_owned(), name: "rich".to_owned(), args: vec![key, args] };
+    Ok(Expr::Block(vec![Stmt::Let { name: held, expr: tags }, Stmt::Let { name: wrap.clone(), expr: wrapper }, Stmt::Return(Expr::Apply { f: Box::new(var(&wrap)), args: vec![read] })]))
+  }
+
   /// The arguments of a call, each lowered; a spread argument is refused.
   pub(crate) fn plain_args(&mut self, call: &js::CallExpression) -> Lowered<Vec<Expr>> {
     let mut args = Vec::with_capacity(call.arguments.len());

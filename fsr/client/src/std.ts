@@ -1,7 +1,7 @@
 /** The standard library's browser half: `localeTag`, `text`, `time`, `crypto`, `deep` and `id`, the same names the server answers in Rust. A `render` member agrees with the server byte for byte under the same locale, which is the document's, read from `currentLocale()`; a `body` member runs where it is called and has no such promise. `native` declares an application's own pair. */
 
 import { catalog, currentLocale } from "./locale.js";
-import { fill, firstTag } from "./message.js";
+import { fill, firstTag, type Piece } from "./message.js";
 
 /** The document's locale as BCP 47, `fr-FR` for `fr_FR`; `en` before any document says. The server converts the same way. */
 export function localeTag(): string {
@@ -616,12 +616,32 @@ export const crypto = {
 export function t(key: string, args?: { [name: string]: unknown }): string {
   const bridged_ = bridged<string>("i18n.t", [key, args ?? null]);
   if (bridged_ !== undefined) return bridged_;
-  const table = catalog(currentLocale());
-  if (!table || !Object.prototype.hasOwnProperty.call(table, key)) return key;
-  const pieces = fill(table[key]!, args, localeTag());
-  const tag = firstTag(pieces);
+  const filled = pieces(key, args);
+  const tag = firstTag(filled);
   if (tag !== null) throw new Error(`t: \`${key}\` holds the tag \`<${tag}>\`, which \`t\` has no element for; read it with \`rich\`, which takes what each tag becomes`);
-  return pieces.join("");
+  return filled.join("");
+}
+
+/** What `rich` answers: text, what a tag function made and, for a tag with no function, the list it wrapped. */
+export type Rich<T> = string | T | Rich<T>[];
+
+/** The message under `key` filled with `args`, each tag replaced by what its function in `tags` makes of what the tag wraps: `rich("about.lead", { name }, { b: (children, key) => <b key={key}>{children}</b> })`. A function is handed its place among its siblings as `key`, which a React element takes as its key. The answer is a list a component renders as its children. A tag `tags` has no function for is written as what it wraps. A key the catalog lacks answers as itself. Under `fsr test` the runner answers with the Rust half's pieces. */
+export function rich<T>(key: string, args: { [name: string]: unknown } | null | undefined, tags: { [tag: string]: (children: Rich<T>[], key: number) => T }): Rich<T>[] {
+  return wrapped(bridged<Piece[]>("i18n.rich", [key, args ?? null]) ?? pieces(key, args ?? undefined), tags);
+}
+
+function pieces(key: string, args: { [name: string]: unknown } | undefined): Piece[] {
+  const table = catalog(currentLocale());
+  if (!table || !Object.prototype.hasOwnProperty.call(table, key)) return [key];
+  return fill(table[key]!, args, localeTag());
+}
+
+function wrapped<T>(pieces: Piece[], tags: { [tag: string]: (children: Rich<T>[], key: number) => T }): Rich<T>[] {
+  return pieces.map((piece, at) => {
+    if (typeof piece === "string") return piece;
+    const children = wrapped(piece.children, tags);
+    return Object.prototype.hasOwnProperty.call(tags, piece.tag) ? tags[piece.tag]!(children, at) : children;
+  });
 }
 
 export const id = {

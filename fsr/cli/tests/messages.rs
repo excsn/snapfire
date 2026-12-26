@@ -65,6 +65,24 @@ fn a_page_writes_icu_messages_from_the_yaml_catalogs_under_the_request_locale() 
   std::fs::remove_dir_all(&root).unwrap();
 }
 
+const RICH_EN: &str = "cart:\n  terms: \"Read <b>the <link>terms</link></b>, {name}.\"\n  plain: No tags here\n";
+
+const RICH_FR: &str = "cart:\n  terms: \"{name}, lisez <link>les <b>conditions</b></link>.\"\n";
+
+const RICH_PAGE: &str = "import { rich } from \"@snapfire/fsr/client\";\n\nexport default function Page() {\n  const tags = {\n    b: (children: unknown, key: number) => <b key={key}>{children}</b>,\n    link: (children: unknown, key: number) => <a key={key} href=\"/terms\">{children}</a>,\n  };\n  return (\n    <main>\n      <p>{rich(\"cart.terms\", { name: \"Ann\" }, tags)}</p>\n      <p>{rich(\"cart.plain\", null, tags)}</p>\n    </main>\n  );\n}\n";
+
+#[test]
+fn rich_writes_each_tag_of_a_message_as_what_its_function_makes() {
+  let root = project("rich", &[("locales/en-US.yaml", RICH_EN), ("locales/fr-FR.yaml", RICH_FR), ("routes/page.tsx", RICH_PAGE)]);
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  write(&app, &built).unwrap();
+  let pages = documents(&root, &["/", "/fr-FR/"]);
+  assert!(pages[0].contains("<p>Read <b>the <a href=\"/terms\">terms</a></b>, Ann.</p><p>No tags here</p>"), "{}", pages[0]);
+  assert!(pages[1].contains("<p>Ann, lisez <a href=\"/terms\">les <b>conditions</b></a>.</p>"), "a locale orders and nests the tags its own way: {}", pages[1]);
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
 #[test]
 fn a_message_that_does_not_parse_stops_the_build_with_its_file_and_key() {
   let broken = "cart:\n  title: Your cart\n  count: \"{count, plural, one {# item}}\"\n  flag: true\n";

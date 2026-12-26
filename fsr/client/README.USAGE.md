@@ -1324,6 +1324,8 @@ export function Receipt({ cents, placed, title }: { cents: number; placed: strin
 
 `t(key, args?)` reads the message under `key` from the table the document embedded for its locale, `catalog(currentLocale())`, which the build compiled from `locales/<tag>.yaml` and the server merged over the default locale's. A message is ICU MessageFormat: `{name}` is filled from `args`, a plural or a select takes its case from an argument and a number, a date or a time is written for the locale. The table holds each message already in parts, so the browser fills one and parses nothing. A navigation into another locale receives that locale's table in the payload, so `t` follows `currentLocale()` without a reload.
 
+`rich(key, args, tags)` reads a message that holds tags, such as `Read <b>the terms</b>`. It answers a list: text as strings and each tag as what its function in `tags` made of what the tag wraps. A function also takes its place among its siblings, for a React `key`.
+
 ```tsx
 import { t } from "@snapfire/fsr/client";
 

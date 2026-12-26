@@ -128,7 +128,7 @@ export function fill(message: Message, args: Args | undefined, locale: string): 
   return out;
 }
 
-/** The name of the first tag among `pieces`, or null when they are text alone. */
+/** The name of the first tag among `pieces`. Null when they are text alone. */
 export function firstTag(pieces: Piece[]): string | null {
   for (const piece of pieces) if (typeof piece !== "string") return piece.tag;
   return null;

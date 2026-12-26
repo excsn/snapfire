@@ -16,5 +16,5 @@ export type Args = {
 };
 /** `message` with `args` filled in under `locale`, a BCP 47 tag. An argument that is absent or of the wrong kind is written `{name}`. A date and a time are written in UTC, as the server writes them. */
 export declare function fill(message: Message, args: Args | undefined, locale: string): Piece[];
-/** The name of the first tag among `pieces`, or null when they are text alone. */
+/** The name of the first tag among `pieces`. Null when they are text alone. */
 export declare function firstTag(pieces: Piece[]): string | null;

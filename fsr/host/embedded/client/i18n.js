@@ -1,3 +1,4 @@
-import { t as translate } from "./std.js";
-export const t = translate;
+import { t as t_, rich as rich_ } from "./std.js";
+export const t = t_;
+export const rich = rich_;
 //# sourceMappingURL=i18n.js.map
