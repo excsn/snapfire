@@ -95,7 +95,7 @@ impl<'a> Visit<'a> for Body<'_> {
   }
 }
 
-/// One action written again, or why it could not be.
+/// One action written again. `Err` says why it could not be.
 fn converted(name: &str, value: &Expression, text: &str, parsed: &Parsed, kit: &[(String, String)], path: &str, report: &mut Report) -> Result<(String, Vec<&'static str>), String> {
   let (params, body) = match value {
     Expression::ArrowFunctionExpression(arrow) => match &arrow.body {
@@ -305,7 +305,7 @@ impl Pass for Actions {
       module.push_str(&written);
       tree.insert(format!("{dir}/{}", route_files::ACTIONS), module);
 
-      // The server file without its actions, and without what it imported from SvelteKit for them alone.
+      // The server file loses its actions and what it imported from SvelteKit for them alone.
       let mut edits = Edits::default();
       edits.replace(line_range(&text, parsed.range(export)), "");
       let without = {
