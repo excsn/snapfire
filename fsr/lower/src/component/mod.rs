@@ -993,15 +993,15 @@ impl ComponentSet {
     }
   }
 
-  /// Splits route module `page` and its loader around each `<Suspense>` that reads a field the loader does not wait for. A Svelte page is split around each `{#await}` that reads one. Afterwards the set reads the page, the loader and each moved part from what the split wrote and the page takes each part's slot as a prop. A Svelte page and its parts are to be described again from that source before they are lowered. `None` when no `<Suspense>` reads such a field.
+  /// Splits route module `page` and its loader around each `<Suspense>` that reads a field the loader does not wait for. A Svelte page is split around each `{#await}` that reads one and a Vue page around each `<Await>`. Afterwards the set reads the page, the loader and each moved part from what the split wrote and the page takes each part's slot as a prop. A Svelte or a Vue page and its parts are to be described again from that source before they are lowered. `None` when no `<Suspense>` reads such a field.
   pub fn split_late(&mut self, page: &str, loader_file: &str) -> Option<crate::late::LateSplit> {
     let (file, export) = page.split_once('#').unwrap_or((page, "default"));
-    let svelte = file.ends_with(".svelte");
-    if export != "default" || (is_transformed(file) && !svelte) {
+    let (svelte, vue) = (file.ends_with(".svelte"), file.ends_with(".vue"));
+    if export != "default" || (is_transformed(file) && !svelte && !vue) {
       return None;
     }
     let file = file.to_owned();
-    if !svelte {
+    if !svelte && !vue {
       self.load(&file).ok()?;
     }
     self.load(loader_file).ok()?;
@@ -1016,10 +1016,13 @@ impl ComponentSet {
           parse_with(&arena, candidate, &text, crate::jsx_parses(candidate)).is_ok_and(|parsed| async_function_span(&parsed, export).is_some())
         })
       };
-      match svelte {
+      match svelte || vue {
         true => {
           let source = self.provided.get(&file).cloned().or_else(|| std::fs::read_to_string(self.app.join(&file)).ok())?;
-          crate::late_svelte::split(&source, &file, &loader_parsed, loader_file, &imported_async)?
+          match svelte {
+            true => crate::late_svelte::split(&source, &file, &loader_parsed, loader_file, &imported_async)?,
+            false => crate::late_vue::split(&source, &file, &loader_parsed, loader_file, &imported_async)?,
+          }
         }
         false => {
           let page_cached = self.parsed(&file);

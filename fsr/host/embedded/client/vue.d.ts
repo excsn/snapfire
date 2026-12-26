@@ -40,6 +40,8 @@ export declare const Place: Component;
  * patched from here whenever its props change.
  */
 export declare const Mount: Component;
+/** Renders its default slot with a late loader field once the field has arrived, as `value`. Until then it renders its `#fallback` slot. The server waits for the field, so a page it renders holds the value and never shows the fallback of a part that did not move. */
+export declare const Await: Component;
 /** An anchor with the marks the navigator reads, for a Vue island. Attributes pass through as `<a>`'s. */
 export declare const Link: Component;
 /** The placeholder the server writes for a video hosted elsewhere, for a component the browser renders. */

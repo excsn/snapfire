@@ -296,16 +296,28 @@ fn a_prerendered_page_holds_its_late_part_and_shows_no_fallback() {
 /// REQUESTS 11.140.
 #[test]
 fn a_svelte_pages_await_block_shows_its_pending_branch_until_the_field_arrives() {
+  let page = "<script lang=\"ts\">\n  let { name, policy }: { name: string; policy: Promise<{ text: string }> } = $props();\n</script>\n\n<main>\n  <h1>{name}</h1>\n  {#await policy}\n    <p class=\"waiting\">Reading the policy</p>\n  {:then held}\n    <p class=\"policy\">Returns within {held.text}</p>\n  {/await}\n</main>\n";
+  a_page_in_its_own_language_streams("svelte", page);
+}
+
+/// REQUESTS 11.144.
+#[test]
+fn a_vue_pages_await_shows_its_fallback_until_the_field_arrives() {
+  let page = "<script setup lang=\"ts\">\nimport { Await } from \"@snapfire/fsr/client/vue\";\ndefineProps<{ name: string; policy: Promise<{ text: string }> }>();\n</script>\n\n<template>\n  <main>\n    <h1>{{ name }}</h1>\n    <Await :resolve=\"policy\">\n      <template #default=\"{ value }\"><p class=\"policy\">Returns within {{ value.text }}</p></template>\n      <template #fallback><p class=\"waiting\">Reading the policy</p></template>\n    </Await>\n  </main>\n</template>\n";
+  a_page_in_its_own_language_streams("vue", page);
+}
+
+/// A page written as a `.svelte` or a `.vue` file ships with the fallback of its late part and the part arrives when the backend answers. Nothing of the page is mounted by the browser.
+fn a_page_in_its_own_language_streams(ext: &str, page: &str) {
   snapfire_fsr_test_internal::use_tree_tools();
   let (base, release) = backend();
-  let page = "<script lang=\"ts\">\n  let { name, policy }: { name: string; policy: Promise<{ text: string }> } = $props();\n</script>\n\n<main>\n  <h1>{name}</h1>\n  {#await policy}\n    <p class=\"waiting\">Reading the policy</p>\n  {:then held}\n    <p class=\"policy\">Returns within {held.text}</p>\n  {/await}\n</main>\n";
-  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-late-svelte-{}", std::process::id()));
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-late-{ext}-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   create(&root, NewOptions::default().fetch(false)).unwrap();
   let app = root.join("app");
   std::fs::remove_dir_all(app.join("routes")).unwrap();
   std::fs::create_dir_all(app.join("routes")).unwrap();
-  std::fs::write(app.join("routes/page.svelte"), page).unwrap();
+  std::fs::write(app.join(format!("routes/page.{ext}")), page).unwrap();
   std::fs::write(app.join("routes/page.loader.ts"), loader(&base)).unwrap();
   let config = root.join("config/fsr.common.toml");
   let mut text = std::fs::read_to_string(&config).unwrap();
@@ -314,7 +326,7 @@ fn a_svelte_pages_await_block_shows_its_pending_branch_until_the_field_arrives()
   let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
   write(&app, &built).unwrap();
   let islands = built.files.iter().find(|(file, _)| file == "generated/islands.ts").map(|(_, text)| text.clone()).unwrap_or_default();
-  assert!(!islands.contains(".svelte"), "nothing of the page is mounted by the browser: {islands}");
+  assert!(!islands.contains(&format!(".{ext}")), "nothing of the page is mounted by the browser: {islands}");
   let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
   let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
   runtime.block_on(async {

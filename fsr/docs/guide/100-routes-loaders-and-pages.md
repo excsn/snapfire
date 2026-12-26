@@ -346,6 +346,25 @@ A Svelte page reads a late field with its own `{#await}`:
 
 The pending branch is the fallback and the `{:then}` branch is the part that arrives. A `{:catch}` branch is not rendered: a field that fails shows the route's error boundary. The page waits for the field after all when the field is read outside the block, when the `{:then}` branch reads something the page's script works out for itself or when the pending branch reads a prop. `fsr build --verbose` says which under `waits`.
 
+A Vue page reads one with `<Await>` from `@snapfire/fsr/client/vue`. Its default slot is handed the value and its `#fallback` slot is what the page ships with:
+
+```vue
+<script setup lang="ts">
+import { Await } from "@snapfire/fsr/client/vue";
+defineProps<{ shop: Shop; policy: Promise<Policy> }>();
+</script>
+
+<template>
+  <h1>{{ shop.name }}</h1>
+  <Await :resolve="policy">
+    <template #default="{ value }"><p>Returns within {{ value.days }} days</p></template>
+    <template #fallback><p>Reading the policy</p></template>
+  </Await>
+</template>
+```
+
+The same cases keep a Vue page waiting: the field read outside the `<Await>`, a default slot that reads something the script works out for itself and a `#fallback` that reads a prop.
+
 A component that reads the field and also holds state is an island, so its code runs in the browser too. There it is handed the value the server waited for and `use(policy)` reads it as it does on the server. `settled(value)` from `@snapfire/fsr/client/react` is the same read for code that is not a component's own `use`: it answers a value as it is and suspends on a promise still pending.
 
 A part still waits with the rest of the page when the build cannot move it. The build names each one under `waits`:

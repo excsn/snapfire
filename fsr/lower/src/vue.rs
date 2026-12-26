@@ -1456,6 +1456,7 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
         let attrs = self.placement_attrs(node)?;
         placements::embed(self, &attrs, At::Line(node.line, node.column))
       }
+      Some("Await") => self.await_node(node),
       _ => match node.tag.as_str() {
         "Transition" | "transition" | "KeepAlive" | "keep-alive" => {
           let mut children = self.children(&node.children)?;
@@ -1572,6 +1573,25 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
     };
     out.extend(named);
     Ok(out)
+  }
+
+  /// `<Await :resolve>`: its default slot with `value` bound to what the field holds. The server has the value by the time it renders, so the `#fallback` slot is not written here.
+  fn await_node(&mut self, node: &Node) -> Lowered<Tmpl> {
+    let Some((prop, exp)) = node.props.iter().find(|p| p.binds("resolve")).and_then(|p| p.exp.as_ref().map(|exp| (p, exp))) else {
+      return Err(self.at(node.line, node.column, "`<Await>` takes the field to wait for as `:resolve`"));
+    };
+    let value = self.expr_at(exp, prop.exp_line, prop.exp_column)?;
+    fn slot_of(child: &Node) -> Option<&Prop> {
+      (child.node == "element" && child.kind == 3).then(|| child.props.iter().find(|p| p.is_directive("slot"))).flatten()
+    }
+    let named = node.children.iter().find_map(|child| slot_of(child).filter(|slot| slot.arg.as_deref().unwrap_or("default") == "default").map(|slot| (child, slot)));
+    let rest: Vec<Node> = node.children.iter().filter(|child| slot_of(child).is_none()).cloned().collect();
+    let content = match (named, node.props.iter().find(|p| p.is_directive("slot"))) {
+      (Some((child, slot)), _) => self.slot_body(&child.children, slot)?,
+      (None, Some(own)) => self.slot_body(&rest, own)?,
+      (None, None) => self.children(&rest)?,
+    };
+    Ok(Tmpl::Let { name: SLOT_PROPS.to_owned(), expr: Expr::Object(vec![Entry::Field("value".to_owned(), value)]), then: Box::new(Tmpl::Fragment(content)) })
   }
 
   /// A slot's content with its params, `v-slot="{ item }"`, bound to the props the child hands it.

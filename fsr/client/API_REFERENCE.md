@@ -154,6 +154,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [vueUnmounter](#vueunmounter)
   * [Mount (Vue)](#mount-vue)
   * [Link, Picture, Embed and Place (Vue)](#link-picture-embed-and-place-vue)
+  * [Await (Vue)](#await-vue)
   * [useStore (Vue)](#usestore-vue)
   * [useLocale (Vue)](#uselocale-vue)
   * [usePath, useQuery and useParams (Vue)](#usepath-usequery-and-useparams-vue)
@@ -1326,6 +1327,11 @@ The document's locale as the application spells it, `fr-FR` or `fr`. The server 
 ### Link, Picture, Embed and Place (Vue)
 
 * `const Link: Component`, `const Picture: Component`, `const Embed: Component`, `const Place: Component`: Vue components with the props and markup of React's `Link`, `Picture`, `Embed` and `Place`.
+
+### Await (Vue)
+
+* `const Await: Component`: prop `resolve`, a loader field the loader did not wait for. The default slot is handed `{ value }` once the field has arrived. The `fallback` slot is rendered until then.
+* A page the server renders holds the value by the time it renders, so the build moves the default slot into a part that arrives late and ships the `fallback` slot in its place.
 
 ### useStore (Vue)
 

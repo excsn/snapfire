@@ -514,6 +514,37 @@ export const Mount = defineComponent({
             });
     }
 });
+export const Await = defineComponent({
+    name: "SfAwait",
+    props: {
+        resolve: {
+            type: null,
+            required: true
+        }
+    },
+    setup (props, { slots }) {
+        const settled = shallowRef(null);
+        const follow = (given)=>{
+            if (given === null || typeof given !== "object" || typeof given.then !== "function") {
+                settled.value = {
+                    value: given
+                };
+                return;
+            }
+            settled.value = null;
+            void given.then((value)=>{
+                if (props.resolve === given) settled.value = {
+                    value
+                };
+            });
+        };
+        follow(props.resolve);
+        watch(()=>props.resolve, follow);
+        return ()=>settled.value === null ? slots.fallback?.() : slots.default?.({
+                value: settled.value.value
+            });
+    }
+});
 export const Link = defineComponent({
     name: "SfLink",
     inheritAttrs: false,
