@@ -832,7 +832,7 @@ impl SpecHooks {
     for name in natives {
       extensions.register(name.clone(), snapfire_fsr_ir::Reach::Render, browser_half(name.clone()));
     }
-    let interpreter = Interpreter::default().with_consts(Some(consts)).with_extensions(Arc::new(extensions)).with_catalogs(host.as_ref().and_then(|h| h.catalogs())).with_files(files).with_frameworks(frameworks);
+    let interpreter = Interpreter::default().with_consts(Some(consts)).with_extensions(Arc::new(extensions)).with_catalogs(host.as_ref().and_then(|h| h.catalogs())).with_files(files).with_types(Some(snapfire_fsr_service::type_checks(contract.clone()))).with_frameworks(frameworks);
     let hooks = Self { contract, actions, handlers, components, calls, interpreter, ctxs: RefCell::new(Vec::new()), current, records, host };
     hooks.reset();
     hooks

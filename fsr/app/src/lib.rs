@@ -1178,6 +1178,7 @@ impl AppBuilder {
       .with_extensions(Arc::new(self.extensions.clone()))
       .with_catalogs(self.catalogs.clone())
       .with_files(self.files.clone())
+      .with_types(self.contract.clone().map(snapfire_fsr_service::type_checks))
       .with_config(self.config.clone())
       .with_consts(self.consts.clone())
       .with_frameworks(self.frameworks)

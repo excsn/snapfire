@@ -45,6 +45,7 @@ impl Env {
       extensions: self.extensions.clone(),
       catalogs: self.catalogs.clone(),
       files: self.files.clone(),
+      types: self.types.clone(),
       consts: self.consts.clone(),
       held: self.held.clone(),
       functions: self.functions.clone(),

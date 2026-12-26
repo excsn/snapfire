@@ -166,6 +166,29 @@ export async function load() {
 
 A request to any other origin fails with `403` before it is sent, naming the key. With no `[fetch]` section a body fetches nothing. The answer reads `status`, `ok`, `statusText`, `headers.get`, `text()`, `json()` and `bytes()`. A status of 404 or 500 is an answer, not a failure. A terminal program may fetch any origin, and its page goes on drawing while the request is out.
 
+`json()` answers whatever the backend sent. Read it as a type declared under `schemas/` and the host holds the answer against that type before the body goes on, the way it holds an action's input against its type:
+
+```ts
+// schemas/item.ts
+export interface Item {
+  name: string;
+  price: number;
+  note?: string;
+}
+```
+
+```ts
+import type { Item } from "@schemas/item";
+
+export async function load() {
+  const response = await fetch("https://api.example.com/items");
+  const items = (await response.json()) as Item[];
+  return { items };
+}
+```
+
+`const item: Item = await response.json()` is held the same way. An answer that is not what the type says, a `price` that is a string or a `name` left out, fails the request with `502`, since the backend broke its word and the page would otherwise render it. A type the module declares itself or imports from anywhere else is TypeScript's alone and nothing is checked.
+
 ## The host this deployment answers on
 
 A body reads `ctx.host`. It is null until `[server]` lists the hosts the deployment answers on:

@@ -19,6 +19,7 @@ impl Env {
       extensions: interpreter.extensions.clone(),
       catalogs: interpreter.catalogs.clone(),
       files: interpreter.files.clone(),
+      types: interpreter.types.clone(),
       consts: interpreter.consts.clone(),
       functions: interpreter.functions.clone(),
       held: interpreter.held.clone(),
@@ -441,6 +442,7 @@ impl Env {
       extensions: self.extensions.clone(),
       catalogs: self.catalogs.clone(),
       files: self.files.clone(),
+      types: self.types.clone(),
       consts: self.consts.clone(),
       functions: self.functions.clone(),
       held: self.held.clone(),
@@ -492,7 +494,7 @@ impl Env {
   }
 
   pub(super) fn ambient(&self) -> Ambient {
-    Ambient::default().locale(self.ctx.locale.tag.clone()).now(self.clock.now()).catalogs(self.catalogs.clone()).files(self.files.clone()).taints(self.ctx.taints.clone())
+    Ambient::default().locale(self.ctx.locale.tag.clone()).now(self.clock.now()).catalogs(self.catalogs.clone()).files(self.files.clone()).types(self.types.clone()).taints(self.ctx.taints.clone())
   }
 
   pub(super) async fn stmt(&mut self, stmt: &Stmt) -> Result<Flow, Fail> {

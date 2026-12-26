@@ -525,6 +525,7 @@ Building:
 * `with_catalogs(self, catalogs: Option<Arc<Catalogs>>) -> Interpreter`: the message catalogs every `Ambient` carries. With none, every `i18n.t` key answers as itself.
 * `catalogs(&self) -> Option<&Arc<Catalogs>>`
 * `with_files(self, files: Option<Arc<FileRoots>>) -> Interpreter`: the roots every `Ambient` carries, which `file` resolves and confines through. With none, a path is the working directory's.
+* `with_types(self, types: Option<TypeChecks>) -> Interpreter`: what every `Ambient` holds an answer against a contract type with. With none, `server.checked` answers the value as it is.
 * `with_consts(self, consts: Option<Arc<Consts>>) -> Interpreter`: the plan's constants, which `Expr::Const` reads.
 * `consts(&self) -> Option<&Arc<Consts>>`
 * `with_config(self, config: Arc<ValueMap>) -> Interpreter`: the deployment's `[public]` values, which `Expr::Config` reads.
@@ -992,6 +993,7 @@ The registry an `Expr::Ext` is answered from, by `module.member`. Root re-export
 * `std::register(extensions: &mut Extensions)`: adds every standard member. Each `std::<module>::register` adds one module's.
 * `server.taint` (Body reach): `taint(value, why)`. Marks a string of at least `Taints::SHORTEST` characters in `Ambient::taints`. Given an object or an array it marks every such string inside and answers the value unchanged. `Internal` when nothing is long enough to mark or `why` is not a string.
 * `server.env` (Body reach): `env(name, options?)`. The variable `name` of the process's environment, marked in `Ambient::taints` unless `options.plain` is true. A failure when the variable is not set and when a value to mark is shorter than `Taints::SHORTEST`. `std::env::variable(module, name, args) -> Option<&str>` answers the variable a lowered call reads. A call does not count as reading the request, as `server.taint` does not.
+* `server.checked` (Body reach): `server.checked(value, type)`, which the build writes around an awaited `json()` of a response read as a type the module imports from `schemas/`. The value conformed to the contract type through `Ambient::types`. A `BadGateway` failure when the value is not one.
 * `std::content::collections(held: Result<BTreeMap<String, Value>, String>) -> impl Fn(&Ambient, &[Value]) -> Result<Value, Fail> + Clone + Send + Sync + 'static`: `content.collection` over `held`, keyed `<site>:<collection>`. With `Err` every call fails with that reason. A host or a test runner registers it in place of the standard one, which holds none.
 
 ### Extension

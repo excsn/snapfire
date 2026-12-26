@@ -470,7 +470,7 @@ struct Run<'a> {
 
 impl<'a> Run<'a> {
   fn new(contract: &'a Arc<Contract>, targets: &Targets) -> Self {
-    Self { interpreter: Interpreter::default().with_consts(targets.consts.clone()).with_files(targets.files.clone()).with_extensions(targets.extensions.clone()), contract, scope: Vec::new(), mocks: HashMap::new(), fns: Arc::new(Mutex::new(HashMap::new())) }
+    Self { interpreter: Interpreter::default().with_consts(targets.consts.clone()).with_files(targets.files.clone()).with_types(Some(snapfire_fsr_service::type_checks(contract.clone()))).with_extensions(targets.extensions.clone()), contract, scope: Vec::new(), mocks: HashMap::new(), fns: Arc::new(Mutex::new(HashMap::new())) }
   }
 
   async fn eval(&self, expr: &Expr) -> Result<Value, Fail> {

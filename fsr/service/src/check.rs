@@ -429,6 +429,23 @@ impl Contract {
   }
 }
 
+/// What holds a value against one of `contract`'s types by name, for a body that reads an answer as that type: the value conformed to it, or why it is not one. `Item[]` names a list of `Item`. A name the contract has no type for is refused.
+pub fn type_checks(contract: std::sync::Arc<Contract>) -> snapfire_fsr_core::ext::TypeChecks {
+  snapfire_fsr_core::ext::TypeChecks::new(move |name, mut value| {
+    let base = name.trim_end_matches("[]");
+    if !contract.types.contains_key(base) {
+      return Err(format!("the contract has no type `{base}`; a type an answer is read as is declared under `schemas/`"));
+    }
+    let mut ty = Type::Named(base.to_owned());
+    for _ in 0..(name.len() - base.len()) / 2 {
+      ty = Type::List(Box::new(ty));
+    }
+    contract.conform(&ty, &mut value);
+    contract.check_value(&ty, &value, "answer").map_err(|e| e.to_string())?;
+    Ok(value)
+  })
+}
+
 /// A form field posted more than once, read as the last value it was posted with, which is what a field read as one value takes. Anything else is left alone.
 pub fn last_of_repeated(value: &mut Value) {
   if let Value::Seq(items) = value {

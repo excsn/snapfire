@@ -54,7 +54,7 @@ impl<'a> Lowerer<'a> {
         let list = self.promise_all(expr).expect("checked by the guard");
         self.expr(list)
       }
-      js::Expression::TSAsExpression(a) => self.expr(&a.expression),
+      js::Expression::TSAsExpression(a) => self.read_as(&a.expression, &a.type_annotation),
       js::Expression::TSNonNullExpression(a) => self.expr(&a.expression),
       js::Expression::TSSatisfiesExpression(a) => self.expr(&a.expression),
       js::Expression::TSTypeAssertion(a) => self.expr(&a.expression),
@@ -593,6 +593,43 @@ impl<'a> Lowerer<'a> {
 
 /// The standard constructors and functions `typeof` answers `"function"` for where nothing binds their name.
 impl Lowerer<'_> {
+  /// `expr` read as the type `ty`, by `as` or by the type its declaration writes. An awaited `json()` of a response read in a body as a type the module imports from `schemas/` is held against that type where the body runs, through `server.checked`. Anything else is `expr` alone.
+  pub(crate) fn read_as(&mut self, expr: &js::Expression, ty: &js::TSType) -> Lowered<Expr> {
+    let read = self.expr(expr)?;
+    let answer = matches!(crate::meaning::bare(expr), js::Expression::AwaitExpression(awaited) if matches!(self.response_body(&awaited.argument), Some((_, "json"))));
+    match (answer && !self.on_render_path()).then(|| self.schema_name(ty)).flatten() {
+      Some(name) => Ok(Expr::Ext { module: snapfire_fsr_ir::std::checked::MODULE.to_owned(), name: snapfire_fsr_ir::std::checked::NAME.to_owned(), args: vec![read, Expr::lit_str(name)] }),
+      None => Ok(read),
+    }
+  }
+
+  /// The contract's name for `ty` when it is a type the module imports from `schemas/` or a list of one, `Item[]`.
+  fn schema_name(&self, ty: &js::TSType) -> Option<String> {
+    match ty {
+      js::TSType::TSArrayType(list) => Some(format!("{}[]", self.schema_name(&list.element_type)?)),
+      js::TSType::TSParenthesizedType(inner) => self.schema_name(&inner.type_annotation),
+      js::TSType::TSTypeReference(named) if named.type_arguments.is_none() => {
+        let js::TSTypeName::IdentifierReference(id) = &named.type_name else { return None };
+        self.parsed.module().body.iter().find_map(|stmt| {
+          let js::Statement::ImportDeclaration(import) = stmt else { return None };
+          let source = import.source.value.as_str()?;
+          if !(source.starts_with("@schemas/") || source.contains("/schemas/")) {
+            return None;
+          }
+          import.specifiers.iter().flatten().find_map(|specifier| match specifier {
+            js::ImportDeclarationSpecifier::ImportSpecifier(one) if one.local.name == id.name => match &one.imported {
+              js::ModuleExportName::IdentifierName(name) => Some(name.name.to_string()),
+              js::ModuleExportName::IdentifierReference(name) => Some(name.name.to_string()),
+              js::ModuleExportName::StringLiteral(_) => None,
+            },
+            _ => None,
+          })
+        })
+      }
+      _ => None,
+    }
+  }
+
   /// What an `await` split off as its own step waits on: `argument` itself. A body read of a `Response` the build holds is the body, which leaves nothing to wait on.
   pub(crate) fn awaited_operand(&mut self, argument: &js::Expression) -> Lowered<Expr> {
     let Some((response, method)) = self.response_body(argument) else { return self.expr(argument) };

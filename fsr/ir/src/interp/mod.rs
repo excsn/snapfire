@@ -70,6 +70,7 @@ pub struct Interpreter {
   extensions: Arc<Extensions>,
   catalogs: Option<Arc<Catalogs>>,
   files: Option<Arc<snapfire_fsr_core::ext::FileRoots>>,
+  types: Option<snapfire_fsr_core::ext::TypeChecks>,
   consts: Option<Arc<Consts>>,
   held: Arc<Held>,
   /// The module's functions prepared once, by constant key, [`crate::compiled::Function::of_consts`].
@@ -305,13 +306,13 @@ fn is_pure(key: &str, consts: &Consts, seen: &mut HashMap<String, Option<bool>>)
 
 impl Default for Interpreter {
   fn default() -> Self {
-    Self { clock: Arc::new(SystemClock), store_keys: Arc::default(), extensions: Arc::new(Extensions::standard()), catalogs: None, files: None, consts: None, held: Arc::default(), functions: Arc::default(), frameworks: Frameworks::default(), island_reads: Arc::default(), derives: Arc::default(), config: Arc::default(), closures: Closures::default(), module_cells: Arc::default() }
+    Self { clock: Arc::new(SystemClock), store_keys: Arc::default(), extensions: Arc::new(Extensions::standard()), catalogs: None, files: None, types: None, consts: None, held: Arc::default(), functions: Arc::default(), frameworks: Frameworks::default(), island_reads: Arc::default(), derives: Arc::default(), config: Arc::default(), closures: Closures::default(), module_cells: Arc::default() }
   }
 }
 
 impl Interpreter {
   pub fn with_clock(clock: Arc<dyn Clock>) -> Self {
-    Self { clock, store_keys: Arc::default(), extensions: Arc::new(Extensions::standard()), catalogs: None, files: None, consts: None, held: Arc::default(), functions: Arc::default(), frameworks: Frameworks::default(), island_reads: Arc::default(), derives: Arc::default(), config: Arc::default(), closures: Closures::default(), module_cells: Arc::default() }
+    Self { clock, store_keys: Arc::default(), extensions: Arc::new(Extensions::standard()), catalogs: None, files: None, types: None, consts: None, held: Arc::default(), functions: Arc::default(), frameworks: Frameworks::default(), island_reads: Arc::default(), derives: Arc::default(), config: Arc::default(), closures: Closures::default(), module_cells: Arc::default() }
   }
 
   /// The frameworks the application vendors. A component one of them
@@ -362,6 +363,12 @@ impl Interpreter {
   /// Where `file` resolves and what it reaches: a web host's roots. None by default, as a terminal program has, where a path is the working directory's.
   pub fn with_files(mut self, files: Option<Arc<snapfire_fsr_core::ext::FileRoots>>) -> Self {
     self.files = files;
+    self
+  }
+
+  /// What holds an answer against the contract type a body read it as; none by default, which leaves it unchecked.
+  pub fn with_types(mut self, types: Option<snapfire_fsr_core::ext::TypeChecks>) -> Self {
+    self.types = types;
     self
   }
 
@@ -497,6 +504,7 @@ impl Interpreter {
       extensions: self.extensions.clone(),
       catalogs: self.catalogs.clone(),
       files: self.files.clone(),
+      types: self.types.clone(),
       consts: self.consts.clone(),
       functions: self.functions.clone(),
       held: self.held.clone(),
@@ -616,6 +624,7 @@ pub(crate) struct Env {
   extensions: Arc<Extensions>,
   catalogs: Option<Arc<Catalogs>>,
   files: Option<Arc<snapfire_fsr_core::ext::FileRoots>>,
+  types: Option<snapfire_fsr_core::ext::TypeChecks>,
   consts: Option<Arc<Consts>>,
   functions: Arc<HashMap<String, Arc<crate::compiled::Function>>>,
   held: Arc<Held>,

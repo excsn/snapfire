@@ -220,10 +220,11 @@ pub const STANDARD: &[Member] = &[
   member("clipboard", "read", Reach::Process),
   written_for("taint(value, why)", "server", "taint", Reach::Body),
   written_for("env(name, options?)", "server", "env", Reach::Body),
+  written_for("(await response.json()) as T", "server", "checked", Reach::Body),
 ];
 
 /// The members past `Render` reach whose answer depends on nothing a request holds, so a body calling one can still be warmed and prerendered. `env` reads the deployment's environment, which is one value for every request the way `[public]` is. `taint` writes the request's list of marked values, which a cached load carries with its data.
-const READS_NOTHING: [(&str, &str); 2] = [("server", "taint"), ("server", "env")];
+const READS_NOTHING: [(&str, &str); 3] = [("server", "taint"), ("server", "env"), ("server", "checked")];
 
 /// Whether a call to a standard member reads the request or the machine it runs on, which keeps the body calling it from being warmed, prerendered or shared.
 pub fn reads_request(module: &str, name: &str) -> bool {

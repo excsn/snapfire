@@ -80,6 +80,7 @@ One bare specifier is not residue: `@snapfire/fsr/client`, the standard library'
 | `Temporal.Now.<method>(...)` | none | every host body; in a component the browser fills it in |
 | `taint(value, why)` | none | every host body |
 | `env(name, options?)` | none | every host body |
+| `(await response.json()) as T` | none | every host body; in a component the browser fills it in |
 | `n.toLocaleString(locale, options)` | none | a server render, the browser and every host body |
 | `when.toLocaleDateString(locale, options)` | none | a server render, the browser and every host body |
 | `a.localeCompare(b, locale, options)` | none | a server render, the browser and every host body |

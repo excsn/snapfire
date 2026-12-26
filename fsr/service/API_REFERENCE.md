@@ -254,6 +254,7 @@ Conforming:
   * A string that does not parse is left for `check_value`.
   * Must not be called on a value that arrived typed.
 * `pub fn last_of_repeated(value: &mut Value)`: a list of strings, a form field posted more than once, as its last string. Anything else is left alone.
+* `pub fn type_checks(contract: Arc<Contract>) -> TypeChecks`: what holds a value against one of the contract's types by name, conforming it first, for a body that reads an answer as that type. A name the contract has no type for is refused.
 * `pub fn last_of_each_repeated(value: &mut Value)`: `last_of_repeated` on every field of a map, for the input of an action or a handler that declares no type.
 * `pub fn conform_return(&self, service: &str, method: &str, value: &mut Value)`: `conform` against the method's return type. An unknown method changes nothing.
 

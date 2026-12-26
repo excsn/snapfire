@@ -724,7 +724,10 @@ let m = m_expr.as_member_expression().expect("matched as a member");
       }
     }
     let expr = match (init, &decl.id) {
-      (Some(init), _) => self.expr(init)?,
+      (Some(init), _) => match &decl.type_annotation {
+        Some(annotation) => self.read_as(init, &annotation.type_annotation)?,
+        None => self.expr(init)?,
+      },
       (None, js::BindingPattern::BindingIdentifier(_)) => Expr::Lit(Lit::Undefined),
       (None, _) => return Err(self.residue(decl.span, "a pattern declared without a value")),
     };

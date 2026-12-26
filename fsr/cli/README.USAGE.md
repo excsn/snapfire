@@ -2241,6 +2241,7 @@ The table is written from the build's own list, so it holds what the build reads
 | `Temporal.Now.<method>(...)` | none | every host body; in a component the browser fills it in |
 | `taint(value, why)` | none | every host body |
 | `env(name, options?)` | none | every host body |
+| `(await response.json()) as T` | none | every host body; in a component the browser fills it in |
 | `n.toLocaleString(locale, options)` | none | a server render, the browser and every host body |
 | `when.toLocaleDateString(locale, options)` | none | a server render, the browser and every host body |
 | `a.localeCompare(b, locale, options)` | none | a server render, the browser and every host body |
@@ -2351,7 +2352,7 @@ The build lowers each call to the plan and Rust answers it from ICU4X or from th
 roots = ["content", "data"]
 ```
 
-`fetch(url, init)` is a call to the host's built-in `fetch` service, which reaches only the origins `[fetch] origins` names; any other origin is refused before the request is sent. A terminal program may fetch any origin:
+`fetch(url, init)` is a call to the host's built-in `fetch` service, which reaches only the origins `[fetch] origins` names; any other origin is refused before the request is sent. An answer's `json()` read as a type imported from `schemas/`, `(await response.json()) as Item` or `const item: Item = await response.json()`, is held against that type and an answer that is not one fails with `502`. A terminal program may fetch any origin:
 
 ```toml
 [fetch]

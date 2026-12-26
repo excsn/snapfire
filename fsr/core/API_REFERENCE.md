@@ -577,11 +577,14 @@ What a call runs under. `Debug`, `Clone`, `PartialEq`, `Eq`, `Default`. `#[non_e
 * `pub catalogs: Option<Arc<Catalogs>>`: the catalogs `i18n.t` reads.
 * `pub files: Option<Arc<FileRoots>>`: what `file` may reach in a web host. `None` in a terminal program, where a path is relative to the working directory.
 * `pub taints: Taints`: the request's values marked as server only, which `taint` adds to.
+* `pub types: Option<TypeChecks>`: what holds a value against a contract type, from the host that has the contract. `None` leaves an answer unchecked.
 * `pub fn locale(self, locale: String) -> Self`
 * `pub fn now(self, now: i128) -> Self`
 * `pub fn catalogs(self, catalogs: Option<Arc<Catalogs>>) -> Self`
 * `pub fn files(self, files: Option<Arc<FileRoots>>) -> Self`
 * `pub fn taints(self, taints: Taints) -> Self`
+* `pub fn types(self, types: Option<TypeChecks>) -> Self`
+* `pub struct TypeChecks`: `TypeChecks::new(check: impl Fn(&str, Value) -> Result<Value, String> + Send + Sync + 'static)` and `check(&self, name: &str, value: Value) -> Result<Value, String>`: the value conformed to the contract type `name`, or why it is not one. `Item[]` names a list of `Item`. `Clone`, `Debug`, `PartialEq` by identity and `Eq`.
 * `pub fn bcp47(&self) -> String`: the locale as BCP 47, `fr-FR` for `fr_FR`. `en` when the locale is empty.
 
 ### `Taints`

@@ -338,7 +338,37 @@ pub struct Ambient {
   pub files: Option<Arc<FileRoots>>,
   /// The values this request marked as server only, which no response to the browser may carry.
   pub taints: Taints,
+  /// What holds a value against a contract type, from the host that has the contract. `None` where there is none, which leaves an answer unchecked.
+  pub types: Option<TypeChecks>,
 }
+
+/// Holds a value against a contract type by its name: the value conformed to the type, or why it is not one. `Item[]` names a list of `Item`.
+#[derive(Clone)]
+pub struct TypeChecks(Arc<dyn Fn(&str, Value) -> Result<Value, String> + Send + Sync>);
+
+impl TypeChecks {
+  pub fn new(check: impl Fn(&str, Value) -> Result<Value, String> + Send + Sync + 'static) -> Self {
+    Self(Arc::new(check))
+  }
+
+  pub fn check(&self, name: &str, value: Value) -> Result<Value, String> {
+    (self.0)(name, value)
+  }
+}
+
+impl std::fmt::Debug for TypeChecks {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.write_str("TypeChecks")
+  }
+}
+
+impl PartialEq for TypeChecks {
+  fn eq(&self, other: &Self) -> bool {
+    Arc::ptr_eq(&self.0, &other.0)
+  }
+}
+
+impl Eq for TypeChecks {}
 
 /// The values one request marked as server only, each with the reason given. A clone shares the list.
 #[derive(Debug, Clone, Default)]
@@ -604,6 +634,11 @@ impl Ambient {
 
   pub fn taints(mut self, taints: Taints) -> Self {
     self.taints = taints;
+    self
+  }
+
+  pub fn types(mut self, types: Option<TypeChecks>) -> Self {
+    self.types = types;
     self
   }
 }

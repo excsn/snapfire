@@ -7,6 +7,7 @@
 //! `std.js` in QuickJS. A `terminal` member has no browser half.
 
 pub mod big_text;
+pub mod checked;
 pub mod clipboard;
 pub mod content;
 pub mod crypto;
@@ -40,6 +41,7 @@ pub fn register(extensions: &mut Extensions) {
   encoding::register(extensions);
   id::register(extensions);
   i18n::register(extensions);
+  checked::register(extensions);
   terminal::register(extensions);
   big_text::register(extensions);
   path::register(extensions);
