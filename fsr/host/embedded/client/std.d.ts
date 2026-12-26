@@ -219,7 +219,7 @@ export declare const crypto: {
     /** The hash of the parts' UTF-8 bytes in order as `hex` or `base64`; `sha256` is the algorithm provided. */
     digest(algorithm: string, encoding: string, ...parts: string[]): string;
 };
-/** The message under `key` in the document's locale, `{name}` placeholders filled from `args`; with `args.count`, the `key.<plural category>` form, then `key.other`, then `key`. A key the catalog lacks answers as itself. Under `fsr test` the runner answers with the Rust half. */
+/** The message under `key` in the document's locale, filled with `args`. A message is ICU MessageFormat in the locale's catalog: `{name}`, a plural, a select and a number, a date or a time written for the locale. A key the catalog lacks answers as itself and an argument that is absent stays as written, `{name}`. A message that holds a tag is read with `rich`. Under `fsr test` the runner answers with the Rust half. */
 export declare function t(key: string, args?: {
     [name: string]: unknown;
 }): string;

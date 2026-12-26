@@ -1322,7 +1322,7 @@ export function Receipt({ cents, placed, title }: { cents: number; placed: strin
 
 `time` holds instants as milliseconds since the epoch and `time.parse` reads one ISO 8601 subset. `crypto.hash` is a synchronous SHA-256 and `crypto.verify` compares against one. Under `fsr test` the engine's `Intl` and every member here answer through the runner with the Rust half.
 
-`t(key, args?)` reads the message under `key` from the table the document embedded for its locale, `catalog(currentLocale())`, which the server built from `locales/<tag>.toml` merged over the default locale's; `args.count` picks `key.one` or `key.other` by the locale's plural rules and `{name}` placeholders are filled from `args`. A navigation into another locale receives that locale's table in the payload, so `t` follows `currentLocale()` without a reload.
+`t(key, args?)` reads the message under `key` from the table the document embedded for its locale, `catalog(currentLocale())`, which the build compiled from `locales/<tag>.yaml` and the server merged over the default locale's. A message is ICU MessageFormat: `{name}` is filled from `args`, a plural or a select takes its case from an argument and a number, a date or a time is written for the locale. The table holds each message already in parts, so the browser fills one and parses nothing. A navigation into another locale receives that locale's table in the payload, so `t` follows `currentLocale()` without a reload.
 
 ```tsx
 import { t } from "@snapfire/fsr/client";

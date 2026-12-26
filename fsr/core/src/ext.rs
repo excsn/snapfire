@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use crate::message::Message;
 use crate::Value;
 
 /// Defines `FailureKind` from one list, every lookup a `match` the compiler
@@ -616,14 +617,14 @@ impl Ambient {
 }
 
 /// One locale's messages, by dotted key.
-pub type Table = BTreeMap<String, String>;
+pub type Table = BTreeMap<String, Message>;
 
 /// A locale tag as a table is keyed: lowercased with `-` as `_`, so `fr-FR`, `fr_FR` and `fr_fr` are one locale.
 pub fn tag_key(tag: &str) -> String {
   tag.trim().to_ascii_lowercase().replace('-', "_")
 }
 
-/// Message catalogs: one table of dotted keys to strings per locale, which
+/// Message catalogs: one table of dotted keys to messages per locale, which
 /// `i18n.t` reads under the ambient locale. Every locale's table is held
 /// merged over the default locale's, so a key the locale lacks reads as the
 /// default's and the table the browser receives answers exactly as the
@@ -633,7 +634,7 @@ pub struct Catalogs {
   default: String,
   /// Per locale by its [`tag_key`], the default's table with the locale's own laid over it.
   merged: BTreeMap<String, Arc<Table>>,
-  /// `merged` as JSON, the text a document or a payload carries.
+  /// `merged` as JSON with each message in the form [`Message::to_wire`] writes, the text a document or a payload carries.
   json: BTreeMap<String, Arc<str>>,
   /// Per locale, how many keys its own file held.
   own: BTreeMap<String, usize>,
@@ -652,7 +653,8 @@ impl Catalogs {
       own.insert(tag.clone(), table.len());
       let mut whole = base.clone();
       whole.extend(table);
-      json.insert(tag_key(&tag), Arc::from(serde_json::to_string(&whole).expect("a string table serialises").as_str()));
+      let wire: serde_json::Map<String, serde_json::Value> = whole.iter().map(|(key, message)| (key.clone(), message.to_wire())).collect();
+      json.insert(tag_key(&tag), Arc::from(serde_json::to_string(&wire).expect("a message table serialises").as_str()));
       merged.insert(tag_key(&tag), Arc::new(whole));
     }
     Self { default, merged, json, own }
@@ -681,8 +683,13 @@ impl Catalogs {
     self.json.get(&tag_key(tag)).or_else(|| self.json.get(&tag_key(&self.default))).cloned()
   }
 
-  pub fn lookup(&self, tag: &str, key: &str) -> Option<&str> {
-    self.table(tag)?.get(key).map(String::as_str)
+  pub fn lookup(&self, tag: &str, key: &str) -> Option<&Message> {
+    self.table(tag)?.get(key)
+  }
+
+  /// The message under `key` as text with each plain argument left as written, `{name}`: what a document's title and its template read. None for a message that formats a value, chooses a case or holds a tag.
+  pub fn text(&self, tag: &str, key: &str) -> Option<String> {
+    self.lookup(tag, key)?.plain()
   }
 }
 

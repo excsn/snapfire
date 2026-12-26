@@ -1,0 +1,110 @@
+//! Message catalogs: `locales/<tag>.yaml` holding ICU MessageFormat, read by the build and written by `t`. REQUESTS 11.141.
+
+use std::path::{Path, PathBuf};
+
+use bytes::Bytes;
+use http::Request;
+use http_body_util::BodyExt;
+use snapfire_fsr_cli::new::{create, NewOptions};
+use snapfire_fsr_cli::{build, write, Options};
+use snapfire_fsr_host::config::Config;
+use snapfire_fsr_host::Host;
+
+fn project(tag: &str, files: &[(&str, &str)]) -> PathBuf {
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-messages-{}-{tag}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&root);
+  create(&root, NewOptions::default().fetch(false)).unwrap();
+  let toml = root.join("config/fsr.common.toml");
+  let text = std::fs::read_to_string(&toml).unwrap();
+  std::fs::write(&toml, format!("{text}\n[locales]\nsupported = [\"en-US\", \"fr-FR\"]\ndefault = \"en-US\"\n")).unwrap();
+  for (path, text) in files {
+    let file = root.join("app").join(path);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+  }
+  root
+}
+
+fn documents(root: &Path, paths: &[&str]) -> Vec<String> {
+  let host = Host::from_config(Config::load(root).unwrap()).unwrap().build().unwrap_or_else(|e| panic!("boots: {e}"));
+  let runtime = tokio::runtime::Runtime::new().unwrap();
+  runtime.block_on(async {
+    let mut out = Vec::new();
+    for path in paths {
+      let response = host.handle(Request::get(*path).body(Bytes::new()).unwrap()).await;
+      let body = response.into_body().collect().await.unwrap().to_bytes();
+      out.push(String::from_utf8_lossy(&body).into_owned());
+    }
+    out
+  })
+}
+
+const EN: &str = "# What the cart page says.\ncart:\n  title: Your cart\n  count: \"{count, plural, =0 {Nothing yet} one {# item} other {# items}}\"\n  total: \"Total {amount, number, ::currency/USD}\"\n  owner: \"{name}'s cart\"\n";
+
+const FR: &str = "cart:\n  title: Votre panier\n  count: \"{count, plural, =0 {Rien encore} one {# article} other {# articles}}\"\n";
+
+const PAGE: &str = "import { t } from \"@snapfire/fsr/client\";\n\nexport default function Page() {\n  return (\n    <main>\n      <h1>{t(\"cart.title\")}</h1>\n      <p>{t(\"cart.count\", { count: 0 })}</p>\n      <p>{t(\"cart.count\", { count: 1 })}</p>\n      <p>{t(\"cart.count\", { count: 1234 })}</p>\n      <p>{t(\"cart.total\", { amount: 12.5 })}</p>\n      <p>{t(\"cart.owner\", { name: \"Ann\" })}</p>\n    </main>\n  );\n}\n";
+
+#[test]
+fn a_page_writes_icu_messages_from_the_yaml_catalogs_under_the_request_locale() {
+  let root = project("read", &[("locales/en-US.yaml", EN), ("locales/fr-FR.yaml", FR), ("routes/page.tsx", PAGE)]);
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  write(&app, &built).unwrap();
+  let compiled = std::fs::read_to_string(app.join("generated/messages.json")).expect("the build writes the compiled catalogs");
+  assert!(compiled.contains("\"cart.title\":\"Your cart\"") && compiled.contains("\"fr-FR\""), "{compiled}");
+  let pages = documents(&root, &["/", "/fr-FR/"]);
+  for written in ["<h1>Your cart</h1>", "<p>Nothing yet</p>", "<p>1 item</p>", "<p>1,234 items</p>", "<p>Total $12.50</p>", "<p>Ann&#x27;s cart</p>"] {
+    assert!(pages[0].contains(written) || pages[0].contains(&written.replace("&#x27;", "'")), "`{written}` in {}", pages[0]);
+  }
+  for written in ["<h1>Votre panier</h1>", "<p>Rien encore</p>", "<p>1 article</p>", "<p>Total 12,50", "$US</p>", "<p>Ann's cart</p>"] {
+    assert!(pages[1].contains(written), "`{written}` in {}", pages[1]);
+  }
+  assert!(!pages[1].contains("1,234"), "a message read from the default locale still writes its numbers for the request's: {}", pages[1]);
+  assert!(built.report.messages.iter().any(|line| line.contains("fr-FR") && line.contains("`cart.owner`") && line.contains("`cart.total`")), "the build says what the other locale lacks: {:?}", built.report.messages);
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_message_that_does_not_parse_stops_the_build_with_its_file_and_key() {
+  let broken = "cart:\n  title: Your cart\n  count: \"{count, plural, one {# item}}\"\n  flag: true\n";
+  let root = project("broken", &[("locales/en-US.yaml", broken), ("routes/page.tsx", PAGE)]);
+  let app = root.join("app");
+  let refused = build(&app, &Options::beside(&app)).err().expect("the build refuses the catalog").to_string();
+  assert!(refused.contains("locales/en-US.yaml") && refused.contains("`cart.count`") && refused.contains("hold no `other`"), "{refused}");
+  assert!(refused.contains("`cart.flag`") && refused.contains("put it in quotes"), "{refused}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn two_catalogs_for_one_locale_stop_the_build() {
+  let root = project("twice", &[("locales/en-US.yaml", EN), ("locales/en_US.yaml", EN), ("routes/page.tsx", PAGE)]);
+  let app = root.join("app");
+  let refused = build(&app, &Options::beside(&app)).err().expect("the build refuses the second catalog").to_string();
+  assert!(refused.contains("the same locale under another spelling"), "{refused}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_catalog_in_the_first_form_stops_the_build_and_names_the_command_that_converts_it() {
+  let root = project("toml", &[("locales/en-US.toml", "[cart]\ntitle = \"Your cart\"\n"), ("routes/page.tsx", PAGE)]);
+  let app = root.join("app");
+  let refused = build(&app, &Options::beside(&app)).err().expect("the build refuses a TOML catalog").to_string();
+  assert!(refused.contains("locales/en-US.toml") && refused.contains("fsr migrate"), "{refused}");
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_host_with_catalogs_and_no_compiled_messages_says_to_build() {
+  let root = project("unbuilt", &[("locales/en-US.yaml", EN), ("routes/page.tsx", PAGE)]);
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  write(&app, &built).unwrap();
+  std::fs::remove_file(app.join("generated/messages.json")).unwrap();
+  let refused = match Host::from_config(Config::load(&root).unwrap()).unwrap().build() {
+    Ok(_) => panic!("the host boots without the compiled catalogs"),
+    Err(e) => e.to_string(),
+  };
+  assert!(refused.contains("generated/messages.json") && refused.contains("fsr build"), "{refused}");
+  std::fs::remove_dir_all(&root).unwrap();
+}

@@ -86,6 +86,7 @@ The translated form of FSR's server TypeScript, its two text forms, the interpre
   * [`Reach`](#reach)
   * [`Ambient`](#ambient)
   * [`Catalogs`](#catalogs)
+  * [Filling a message](#filling-a-message)
   * [Argument readers](#argument-readers)
   * [The standard library](#the-standard-library)
 * [8. Evaluation Rules](#8-evaluation-rules)
@@ -1038,14 +1039,25 @@ What a call runs under. Re-exported from `snapfire_fsr_core::ext`.
 
 Message tables by locale. Re-exported from `snapfire_fsr_core::ext` with `Table` as `snapfire_fsr_ir::catalog`. `Debug`, `Clone`, `PartialEq`, `Eq`, `Default`.
 
-* `pub type Table = BTreeMap<String, String>`
+* `pub type Table = BTreeMap<String, Message>`: `Message` is `snapfire_fsr_core::message::Message`.
 * `from_tables(default: impl Into<String>, tables: BTreeMap<String, Table>) -> Catalogs`: every locale's table merged over the `default` locale's.
 * `is_empty(&self) -> bool`
 * `default_tag(&self) -> &str`
 * `rows(&self) -> Vec<(String, usize)>`: each locale with how many keys its own table held.
 * `table(&self, tag: &str) -> Option<&Arc<Table>>`: the merged table for `tag`. The default locale's when `tag` has none.
-* `json(&self, tag: &str) -> Option<Arc<str>>`: `table` as JSON.
-* `lookup(&self, tag: &str, key: &str) -> Option<&str>`
+* `json(&self, tag: &str) -> Option<Arc<str>>`: `table` as JSON, each message in parts.
+* `lookup(&self, tag: &str, key: &str) -> Option<&Message>`
+* `text(&self, tag: &str, key: &str) -> Option<String>`: the message as text with each plain argument left as `{name}`.
+
+### Filling a message
+
+`std::message`: what `i18n.t` writes for a message and its arguments.
+
+* `pub enum std::message::Piece { Text(String), Tag { name: String, children: Vec<Piece> } }`. `Debug`, `Clone`, `PartialEq`.
+* `pub fn std::message::fill(ambient: &Ambient, message: &Message, args: Option<&ValueMap>) -> Result<Vec<Piece>, Fail>`: `message` filled under the ambient locale. An argument that is absent or of the wrong kind is written `{name}`. A number, a date and a time are written by `intl.number`, `intl.currency` and `intl.date`, a date and a time in UTC.
+* `pub fn std::message::text(pieces: Vec<Piece>) -> Result<String, String>`: the pieces as one string. The error is the name of the first tag among them.
+* `pub fn std::intl::category(ambient: &Ambient, n: &Value, ordinal: bool) -> Result<String, Fail>`: the plural category of `n` under the ambient locale.
+* `pub fn std::intl::plural_categories(tag: &str, ordinal: bool) -> Option<Vec<String>>`: the categories the numbers of `tag` fall under. `None` for a tag that is no locale or has no rules in the data.
 
 ### Argument readers
 

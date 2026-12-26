@@ -1119,7 +1119,7 @@ impl<'a> Tracked<'a> {
   /// Generates and bundles, `sources` naming what changed and none of them meaning everything.
   /// Test sources alone are typechecked and not bundled, unless the build rewrote something.
   fn rebuild(&mut self, sources: Vec<PathBuf>) -> Result<Rebuilt, BuildError> {
-    let catalogs = self.app.dir.join("locales");
+    let catalogs = self.app.dir.join(crate::catalogs::DIR);
     let recatalogued = sources.iter().any(|source| source.starts_with(&catalogs));
     let (tests, compiled): (Vec<PathBuf>, Vec<PathBuf>) = sources.into_iter().partition(|source| source.strip_prefix(&self.app.dir).is_ok_and(test_source));
     let tests_alone = compiled.is_empty() && !tests.is_empty();

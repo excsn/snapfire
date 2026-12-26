@@ -394,14 +394,18 @@ fn config_reads(config: &Config, manifest: Option<&Manifest>) -> Vec<Finding> {
 /// language the application says it supports.
 fn catalogs(config: &Config) -> Vec<Finding> {
   let Some(locales) = &config.locales else { return Vec::new() };
-  let dir = config.app.join("locales");
-  let named: Vec<String> = std::fs::read_dir(&dir)
+  let dir = config.app.join(crate::catalogs::DIR);
+  let mut named: Vec<String> = std::fs::read_dir(&dir)
     .into_iter()
     .flatten()
     .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-    .filter(|path| path.extension().is_some_and(|ext| ext == "toml"))
+    .filter(|path| path.extension().is_some_and(|ext| ext == crate::catalogs::EXTENSION))
     .filter_map(|path| path.file_stem().map(|stem| snapfire_fsr_core::ext::tag_key(&stem.to_string_lossy())))
     .collect();
+  // A deploy tree holds the compiled catalogs and not the files they were read from.
+  if let Ok(compiled) = snapfire_fsr_host::locale::load_catalogs(&config.app, locales.default.as_deref().unwrap_or_default()) {
+    named.extend(compiled.rows().into_iter().map(|(tag, _)| snapfire_fsr_core::ext::tag_key(&tag)));
+  }
   let missing: Vec<String> = locales.supported.iter().filter(|tag| !named.contains(&snapfire_fsr_core::ext::tag_key(tag))).cloned().collect();
   if missing.is_empty() {
     return Vec::new();
@@ -409,7 +413,7 @@ fn catalogs(config: &Config) -> Vec<Finding> {
   vec![Finding::new(
     "locales",
     format!("`locales.supported` names {} with no catalog under {}", missing.join(", "), dir.display()),
-    format!("write {} , or take the locale out of `supported`", missing.iter().map(|t| format!("locales/{t}.toml")).collect::<Vec<_>>().join(" and ")),
+    format!("write {} or take the locale out of `supported`", missing.iter().map(|t| format!("{}/{t}.{}", crate::catalogs::DIR, crate::catalogs::EXTENSION)).collect::<Vec<_>>().join(" and ")),
   )]
 }
 

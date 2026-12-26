@@ -157,7 +157,44 @@ One bare specifier is not residue: `@snapfire/fsr/client`, the standard library'
 | `bigText` | `@snapfire/fsr/terminal` | a terminal program |
 <!-- /fsr:reference -->
 
-`t("help.title")` is the same idea for text: the message under that key in the locale's catalog, `locales/fr-FR.toml` beside the app, with `t("agents.watching", { count })` picking the plural form and filling `{count}`. The server reads the file, the browser reads the same table the document carried, so the console's help page is three `t` calls instead of two copies of the page.
+`t("help.title")` is the same idea for text: the message under that key in the locale's catalog, `locales/fr-FR.yaml` beside the app. The server and the browser read the same table, so the console's help page is three `t` calls instead of two copies of the page.
+
+A catalog is YAML. A mapping nests a namespace and a string is a message, so the keys here are `help.title`, `agents.watching` and `cart.total`:
+
+```yaml
+# locales/en-US.yaml
+help:
+  title: How this works
+
+agents:
+  watching: "{count, plural, =0 {watching nobody} one {watching # agent} other {watching # agents}}"
+
+cart:
+  total: "Total {amount, number, ::currency/USD}, updated {when, date, medium}"
+  owner: "{name}'s cart"
+```
+
+A message is ICU MessageFormat, the syntax translation tools read and write:
+
+| In a message | What it writes |
+| --- | --- |
+| `{name}` | the argument as text |
+| `{count, plural, one {# item} other {# items}}` | the case the locale's plural rules give the number, `=0` or `=1` first when written. `#` is the number in the locale's digits. `offset:1` takes one off before the rules choose |
+| `{place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}` | the same by the ordinal rules |
+| `{kind, select, admin {Administrator} other {Member}}` | the case the argument names, else `other` |
+| `{n, number}` | the number for the locale. A second comma takes `integer`, `percent` or a skeleton after `::` holding any of `currency/USD`, `percent`, a fraction such as `.00` or `.0#`, `precision-integer`, `group-off`, `sign-always` and `sign-except-zero` |
+| `{when, date, long}` | a date at `short`, `medium`, `long` or `full`, in UTC |
+| `{when, time, short}` | a time at `short` or `medium`, in UTC |
+
+An apostrophe is text unless it stands directly before a brace, `<`, `>` or, inside a plural, `#`: `'{'` writes the brace. Two apostrophes write one. A message that starts with `{` goes in quotes, since YAML reads a bare `{` as a mapping.
+
+`fsr build` reads every catalog. A message that does not parse stops the build with its file and its key and so does a value that is not a string. A key another locale lacks is a warning and that locale shows the default locale's message with its own number and date forms. An argument that is absent is written as `{name}`.
+
+```
+warning   locales/fr-FR.yaml has no `cart.owner`, `cart.total`, so it shows the default locale's
+```
+
+A catalog written as `locales/<tag>.toml` with `key.one` and `key.other` is the form FSR read before. `fsr migrate <project>` rewrites each into YAML with one plural message per key.
 
 Some values are the server's alone: `Date.now()`, `crypto.randomUUID()`, `crypto.random` and `id.new` cannot run twice and agree. On a component's render path `Date.now()` and `crypto.randomUUID()` are left for the browser to fill in. `crypto.random` and `id.new` are refused with the line named. A loader, an action, middleware and an event handler may call any of them. `ext/` is where the application's own extensions live, reached as `@ext/labels`: every export there must lower and a `native("fleet.queueLabel", f)` declaration there pairs a browser function with a Rust one the host registers under that name, which is how the console's agent rows print `3 queued` from Rust and from React alike.
 

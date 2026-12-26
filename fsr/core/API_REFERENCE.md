@@ -54,6 +54,10 @@ The shared types of SnapFire FSR: the value model, the payload tree, the render 
   * [`FileGrants`](#filegrants)
   * [`Table`](#table)
   * [`Catalogs`](#catalogs)
+  * [`Message`](#message)
+  * [`Part`](#part)
+  * [`Format`, `Number` and `Length`](#format-number-and-length)
+  * [`Fault`](#fault)
   * [`Ty`, `Field` and `Signature`](#ty-field-and-signature)
   * [Argument helpers](#argument-helpers)
 * [8. Plain JSON](#8-plain-json)
@@ -619,7 +623,7 @@ The paths a person chose outside the roots, in a dialog or by opening them with 
 
 ### `Table`
 
-* `pub type Table = BTreeMap<String, String>`: one locale's messages by dotted key.
+* `pub type Table = BTreeMap<String, Message>`: one locale's messages by dotted key.
 
 ### `Catalogs`
 
@@ -630,8 +634,44 @@ Message catalogs, one table per locale, each merged over the default locale's. `
 * `pub fn default_tag(&self) -> &str`
 * `pub fn rows(&self) -> Vec<(String, usize)>`: every locale and how many keys its own table held, sorted by tag.
 * `pub fn table(&self, tag: &str) -> Option<&Arc<Table>>`: the merged table for `tag`. The default's when `tag` has none.
-* `pub fn json(&self, tag: &str) -> Option<Arc<str>>`: `table` as JSON.
-* `pub fn lookup(&self, tag: &str, key: &str) -> Option<&str>`
+* `pub fn json(&self, tag: &str) -> Option<Arc<str>>`: `table` as JSON, each message in the form `Message::to_wire` writes.
+* `pub fn lookup(&self, tag: &str, key: &str) -> Option<&Message>`
+* `pub fn text(&self, tag: &str, key: &str) -> Option<String>`: the message as text with each plain argument left as `{name}`. `None` for a message that formats a value, chooses a case or holds a tag.
+
+### `Message`
+
+`message::Message(pub Vec<Part>)`: one translated message as its parts in order. `Debug`, `Clone`, `PartialEq`, `Eq`, `Default`.
+
+* `pub fn parse(source: &str) -> Result<Message, Fault>`: `source` read as ICU MessageFormat 1. An apostrophe quotes text only directly before `{`, `}`, `<`, `>` or, inside a plural, `#`. Two apostrophes are one. A plural and a select must hold an `other` case.
+* `pub fn args(&self) -> Vec<(String, Reads)>`: each argument with what it is read as, in the order first met. `Reads` is `Text`, `Number` or `Date` and an argument met twice takes the wider.
+* `pub fn tags(&self) -> Vec<String>`: the name of each tag, in the order first met.
+* `pub fn is_text(&self) -> bool`: whether it is text alone.
+* `pub fn plain(&self) -> Option<String>`: the message as text when it holds text and plain arguments alone, each argument left as `{name}`.
+* `pub fn to_wire(&self) -> serde_json::Value`: the form the host and the browser hold. A string for text alone, else a list whose items are text or a list starting with one letter: `["a", name]`, `["n", name, options]`, `["d", name, style]`, `["c", name, style]` for a time, `["p", name, offset, cases]`, `["o", ...]` for an ordinal, `["s", name, cases]`, `["#"]` and `["t", name, message]`.
+* `pub fn from_wire(value: &serde_json::Value) -> Option<Message>`: the message `to_wire` wrote.
+
+### `Part`
+
+`message::Part`. `Debug`, `Clone`, `PartialEq`.
+
+* `Text(String)`
+* `Arg(String)`: `{name}`.
+* `Formatted { arg: String, format: Format }`: `{name, number}`, `{name, date}` or `{name, time}`.
+* `Plural { arg: String, ordinal: bool, offset: f64, cases: Vec<(PluralKey, Message)> }`: `PluralKey` is `Exact(f64)` for `=2` or `Category(Category)`. `Category` is `Zero`, `One`, `Two`, `Few`, `Many` or `Other`, with `name()` and `from_name()`.
+* `Select { arg: String, cases: Vec<(String, Message)> }`
+* `Pound`: `#` inside a plural.
+* `Tag { name: String, children: Message }`: `<name>...</name>`.
+
+### `Format`, `Number` and `Length`
+
+* `pub enum message::Format { Number(Number), Date(Length), Time(Length) }`: a date and a time are written in UTC. A time is `Short` or `Medium`.
+* `pub struct message::Number { pub unit: Unit, pub min_fraction: Option<u8>, pub max_fraction: Option<u8>, pub grouped: bool, pub sign: Sign }`: `Default` is what `{name, number}` writes. `Unit` is `Plain`, `Percent` or `Currency(String)`. `Sign` is `Auto`, `Always` or `ExceptZero`.
+* `pub fn Number::options(&self) -> Vec<(&'static str, Setting)>`: the `Intl.NumberFormat` options the style sets beside the unit's own. `Setting` is `Text(&'static str)`, `Count(u8)` or `Flag(bool)`.
+* `pub enum message::Length { Short, Medium, Long, Full }`, with `name()` and `from_name()`.
+
+### `Fault`
+
+`message::Fault { pub at: usize, pub message: String }`: why a message did not parse and how many characters stand before the fault. `Debug`, `Clone`, `PartialEq`, `Eq`, `Display`, `Error`.
 
 ### `Ty`, `Field` and `Signature`
 

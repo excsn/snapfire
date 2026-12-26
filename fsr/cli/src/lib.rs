@@ -5,6 +5,7 @@
 
 pub mod add;
 pub mod bodies;
+mod catalogs;
 pub mod sources;
 pub mod svelte_typed;
 pub mod assets;
@@ -104,6 +105,8 @@ pub enum BuildError {
   Configuration(String),
   #[error("the code names the locale{} {}, not in `[locales]` ({}), and `unlisted = \"error\"` refuses that; add {} to `supported` or to `formats`", if named.len() == 1 { "" } else { "s" }, named.join(", "), listed.join(", "), if named.len() == 1 { "it" } else { "them" })]
   UnlistedLocales { named: Vec<String>, listed: Vec<String> },
+  #[error("{0}")]
+  Catalogs(String),
   #[error("no `routes/` directory under {0}")]
   NoRoutes(PathBuf),
   #[error("{path}: `{name}` is not a route segment; use a name of letters, digits, `-`, `_` and `.`, `[param]`, `[...rest]` or `(group)`")]
@@ -404,6 +407,8 @@ pub struct Report {
   pub theme_warnings: Vec<String>,
   /// Each locale the code names that `[locales]` does not list, with the listed locales and the default the server formats it in.
   pub locales: Vec<(String, Vec<String>, String)>,
+  /// What the message catalogs lack against the default locale's, one line each.
+  pub messages: Vec<String>,
   /// `[pwa]`'s manifest id, printed while it is derived from `start_url`.
   pub pwa: Option<snapfire_fsr_host::PwaReport>,
   /// A vendored framework newer than the latest release its renderer was checked against: the
@@ -522,6 +527,9 @@ impl Report {
     }
     for (tag, listed, default) in &self.locales {
       writeln!(f, "{:<9} `{tag}` is named in the code and is not in [locales] ({}); the server formats it as {default} and a browser as {tag}", "warning", listed.join(", "))?;
+    }
+    for line in &self.messages {
+      writeln!(f, "{:<9} {line}", "warning")?;
     }
     for (package, own, served) in &self.shadowed {
       writeln!(f, "{:<9} the site's own {package}@{own} is unused, its shell serves {served}; `fsr add` of {package}@{served} in the site drops it", "warning")?;

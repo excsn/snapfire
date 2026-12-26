@@ -135,12 +135,12 @@ fn a_site_setting_the_slot_order_is_reported() {
 
 #[test]
 fn a_locale_with_no_catalog_is_reported() {
-  let dir = app("[locales]\nsupported = [\"en\", \"fr\"]\n", &[("app/locales/en.toml", "[a]\nb = \"c\"\n")]);
+  let dir = app("[locales]\nsupported = [\"en\", \"fr\"]\n", &[("app/locales/en.yaml", "a:\n  b: c\n")]);
   assert_eq!(findings(&dir), vec!["locales"]);
   let out = report(&dir);
   assert!(out.contains("fr") && !out.contains("names en"), "{out}");
 
-  let both = app("[locales]\nsupported = [\"en\", \"fr\"]\n", &[("app/locales/en.toml", "[a]\nb = \"c\"\n"), ("app/locales/fr.toml", "[a]\nb = \"c\"\n")]);
+  let both = app("[locales]\nsupported = [\"en\", \"fr\"]\n", &[("app/locales/en.yaml", "a:\n  b: c\n"), ("app/locales/fr.yaml", "a:\n  b: c\n")]);
   assert!(doctor::run(&both).unwrap().is_clean(), "{}", report(&both));
 }
 

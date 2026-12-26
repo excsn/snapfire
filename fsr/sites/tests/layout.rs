@@ -94,17 +94,18 @@ fn a_route_that_climbs_is_refused_rather_than_written() {
   assert!(e.contains("outside the tree"), "{e}");
 }
 
-/// `load_catalogs` reads `locales/` by name, so nothing in the configuration
-/// names it and a tree that drops it serves message keys.
+/// `load_catalogs` reads the compiled catalogs by name, so nothing in the configuration
+/// names the file and a tree that drops it serves message keys. The catalogs as written stay behind.
 #[test]
-fn the_message_catalogs_ship() {
+fn the_compiled_message_catalogs_ship() {
   let at = project("locales", "[locales]\nsupported = [\"en\", \"fr\"]\ndefault = \"en\"\n");
-  write(&at.join("app/locales/en.toml"), "greeting = \"hello\"\n");
-  write(&at.join("app/locales/fr.toml"), "greeting = \"bonjour\"\n");
+  write(&at.join("app/locales/en.yaml"), "greeting: hello\n");
+  write(&at.join("app/locales/fr.yaml"), "greeting: bonjour\n");
+  write(&at.join("app/generated/messages.json"), "{\"en\":{\"greeting\":\"hello\"},\"fr\":{\"greeting\":\"bonjour\"}}\n");
   let (_, laid) = laid(&at);
   let rows: Vec<String> = laid.rows().unwrap().into_iter().map(|r| r.path).collect();
-  assert!(rows.contains(&"app/locales/en.toml".to_owned()), "{rows:?}");
-  assert!(rows.contains(&"app/locales/fr.toml".to_owned()), "{rows:?}");
+  assert!(rows.contains(&"app/generated/messages.json".to_owned()), "{rows:?}");
+  assert!(!rows.iter().any(|row| row.starts_with("app/locales/")), "{rows:?}");
 }
 
 /// A client's document is imported at boot, so a tree without it cannot start.
@@ -185,7 +186,7 @@ fn a_tree_lays_out_as_itself() {
   );
   write(&at.join("../../shared/dist/main.js"), "export {}\n");
   write(&at.join("app/clients/billing.openapi.json"), "{}");
-  write(&at.join("app/locales/en.toml"), "a = \"b\"\n");
+  write(&at.join("app/generated/messages.json"), "{\"en\":{\"a\":\"b\"}}\n");
 
   let tree = dir("idempotent-tree");
   let (_, project) = laid(&at);

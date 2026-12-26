@@ -1,4 +1,5 @@
 import { type Contribution } from "./store.js";
+import type { Catalog } from "./locale.js";
 import { SfValue } from "./values.js";
 export type SfNode = {
     kind: "text";
@@ -78,9 +79,7 @@ export interface Payload {
     /** The locale the response was rendered in, as the application spells it; null when the server has none. */
     locale: string | null;
     /** The locale's message table, a `D` row, sent when the request did not say it already holds it; null otherwise. */
-    catalog: {
-        [key: string]: string;
-    } | null;
+    catalog: Catalog | null;
     /** A module to load before this response's islands can mount, a mounted site's entry; null when the document's own entry covers them. */
     entry: string | null;
     /** Stylesheets this response needs beyond the document's own, a mounted site's; empty when it needs none, which is also what says to drop the ones a previous response added. */
@@ -119,9 +118,7 @@ export type Row = {
     styles: string[];
 } | {
     tag: "D";
-    catalog: {
-        [key: string]: string;
-    };
+    catalog: Catalog;
 } | {
     tag: "S";
     slot: number;

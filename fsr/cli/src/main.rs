@@ -1071,12 +1071,16 @@ fn run_migrate(args: Migrate) -> ExitCode {
   let Some(project_dir) = args.project_dir.clone() else {
     return match snapfire_fsr_cli::migrate::relayout(from, args.dry_run) {
       Ok(relaid) if relaid.changed.is_empty() && relaid.notes.is_empty() => {
-        println!("nothing   {} names no old specifier", from.display());
+        println!("nothing   {} names no old specifier and holds no catalog to convert", from.display());
         ExitCode::SUCCESS
       }
       Ok(relaid) => {
         for file in &relaid.changed {
-          println!("{}  {}", if args.dry_run { "would" } else { "wrote" }, file.path);
+          println!("{}  {}", match (args.dry_run, file.removed) {
+            (true, _) => "would",
+            (false, true) => "removed",
+            (false, false) => "wrote",
+          }, file.path);
           for (old, new) in &file.lines {
             if !old.is_empty() {
               println!("  - {old}");

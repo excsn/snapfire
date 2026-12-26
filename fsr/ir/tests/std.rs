@@ -178,39 +178,6 @@ async fn an_ext_expression_runs_through_the_interpreter_under_its_locale() {
 }
 
 #[test]
-fn t_reads_the_catalog_under_the_locale_with_plurals_and_placeholders() {
-  use std::collections::BTreeMap;
-  let table = |pairs: &[(&str, &str)]| pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect::<BTreeMap<_, _>>();
-  let mut tables = BTreeMap::new();
-  tables.insert("en_US".to_owned(), table(&[("hi", "Hello {name}"), ("items.one", "{count} item"), ("items.other", "{count} items"), ("only.en", "English only")]));
-  tables.insert("fr_FR".to_owned(), table(&[("hi", "Bonjour {name}"), ("items.one", "{count} article"), ("items.other", "{count} articles")]));
-  let catalogs = Arc::new(snapfire_fsr_ir::Catalogs::from_tables("en_US", tables));
-  assert_eq!(catalogs.lookup("fr_FR", "only.en"), Some("English only"), "a locale reads the default's keys under its own");
-  assert_eq!(catalogs.lookup("de_DE", "hi"), Some("Hello {name}"), "an unknown locale reads the default");
-  assert!(catalogs.json("fr_FR").unwrap().contains("\"only.en\":\"English only\""), "the table shipped is the merged one");
-  assert_eq!(catalogs.rows(), vec![("en_US".to_owned(), 4), ("fr_FR".to_owned(), 3)]);
-
-  let registry = Extensions::standard();
-  let call = |locale: &str, args: Vec<Value>| registry.call("i18n.t", &Ambient::default().locale(locale.to_owned()).now(0).catalogs(Some(catalogs.clone())), &args).map_err(|e| e.message);
-  let named = |pairs: Vec<(&str, Value)>| {
-    let mut map = snapfire_fsr_core::ValueMap::default();
-    for (k, v) in pairs {
-      map.insert(k.to_owned(), v);
-    }
-    Value::Map(map)
-  };
-  assert_eq!(call("fr_FR", vec![s("hi"), named(vec![("name", s("Norm"))])]), Ok(s("Bonjour Norm")));
-  assert_eq!(call("en_US", vec![s("hi")]), Ok(s("Hello {name}")), "an unfilled placeholder stays");
-  assert_eq!(call("en_US", vec![s("items"), named(vec![("count", n(1.0))])]), Ok(s("1 item")));
-  assert_eq!(call("fr_FR", vec![s("items"), named(vec![("count", n(0.0))])]), Ok(s("0 article")), "French counts zero as one");
-  assert_eq!(call("en_US", vec![s("items"), named(vec![("count", Value::Int(12))])]), Ok(s("12 items")));
-  assert_eq!(call("en_US", vec![s("missing.key")]), Ok(s("missing.key")));
-  assert_eq!(registry.call("i18n.t", &Ambient::default(), &[s("hi")]).unwrap(), s("hi"), "no catalogs at all answers the key");
-  assert_eq!(call("en_US", vec![s("hi"), named(vec![("name", s("Norm")), ("count", s("5"))])]), Ok(s("Hello Norm")), "a count that is not a number picks no plural form, as the browser's t does");
-  assert_eq!(call("en_US", vec![s("items"), named(vec![("count", s("5"))])]), Ok(s("items")), "so only the bare key is looked up");
-}
-
-#[test]
 fn to_fixed_prints_from_an_integer_exactly_as_the_float_formatter_would() {
   let interpreter = Interpreter::default();
   let runtime = tokio::runtime::Builder::new_current_thread().build().expect("runtime");

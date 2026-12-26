@@ -29,3 +29,4 @@ snapfire_fsr_lint.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml = "1"
+toml_edit = "0.25"

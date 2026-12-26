@@ -191,9 +191,11 @@ pub struct Relayout {
 pub struct Relaid {
   pub path: String,
   pub lines: Vec<(String, String)>,
+  /// Whether the file was taken out: a catalog in the first form, whose YAML file replaces it.
+  pub removed: bool,
 }
 
-/// Rewrites the FSR project at `project` from `@snapfire/fsr-client`, `@snapfire/fsr-authoring` and `@snapfire/fsr`'s `Ctx` onto `@snapfire/fsr/client`, `/host`, `/terminal`, `/template` and `/components`, in place unless `dry_run`.
+/// Rewrites the FSR project at `project` from `@snapfire/fsr-client`, `@snapfire/fsr-authoring` and `@snapfire/fsr`'s `Ctx` onto `@snapfire/fsr/client`, `/host`, `/terminal`, `/template` and `/components`. It also rewrites each `app/locales/<tag>.toml` catalog into `<tag>.yaml` holding ICU MessageFormat. Both in place unless `dry_run`.
 pub fn relayout(project: &Path, dry_run: bool) -> Result<Relayout, BuildError> {
   let mut tree = Tree::new();
   read_app(&project.join("app"), project, &mut tree)?;
@@ -214,7 +216,14 @@ pub fn relayout(project: &Path, dry_run: bool) -> Result<Relayout, BuildError> {
       let target = project.join(path);
       std::fs::write(&target, bytes).map_err(|e| BuildError::Io(target, e))?;
     }
-    changed.push(Relaid { path: path.to_owned(), lines });
+    changed.push(Relaid { path: path.to_owned(), lines, removed: false });
+  }
+  for (path, bytes) in tree.iter().filter(|(path, _)| !out.contains(path)) {
+    if !dry_run {
+      let target = project.join(path);
+      std::fs::remove_file(&target).map_err(|e| BuildError::Io(target, e))?;
+    }
+    changed.push(Relaid { path: path.to_owned(), lines: std::str::from_utf8(bytes).unwrap_or_default().lines().map(|line| (line.to_owned(), String::new())).collect(), removed: true });
   }
   Ok(Relayout { changed, notes: report.notes })
 }

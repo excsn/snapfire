@@ -255,6 +255,11 @@ fn place_named(config: &Config, origin: &str, base: bool, placer: &mut Placer, l
     if config.resolve(data).is_file() {
       placer.place(format!("{APP}/{data}"), Source::Path(config.resolve(data)), false, origin)?;
     }
+    // The catalogs the build compiled. The files they were read from stay behind: the host reads this one.
+    let messages = snapfire_fsr_host::locale::MESSAGES_FILE;
+    if config.resolve(messages).is_file() {
+      placer.place(format!("{APP}/{messages}"), Source::Path(config.resolve(messages)), false, origin)?;
+    }
     let collections = snapfire_fsr_host::config::COLLECTIONS_FILE;
     if config.resolve(collections).is_file() {
       placer.place(format!("{APP}/{collections}"), Source::Path(config.resolve(collections)), false, origin)?;
@@ -400,13 +405,6 @@ pub fn layout(root: &Path, config: &Config) -> Result<Layout, LayoutError> {
   let facts = config.app.join("dist/.snapfire-build.json");
   if facts.is_file() {
     placer.place(format!("{APP}/dist/.snapfire-build.json"), Source::Path(facts), false, &base)?;
-  }
-
-  // `load_catalogs` reads this directory by name rather than through a
-  // setting, so nothing else names it and a tree without it serves keys.
-  let locales = config.app.join("locales");
-  if locales.is_dir() {
-    placer.place(format!("{APP}/locales"), Source::Path(locales), false, &base)?;
   }
 
   let templates = snapfire_fsr_host::template_files(&config.app).map_err(|e| match e {

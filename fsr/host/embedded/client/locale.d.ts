@@ -1,4 +1,5 @@
 /** The document's locale, as the application spells it: read from `<html data-sf-locale>` at boot, replaced by the `L` row of every payload a navigation applies. */
+import type { Message } from "./message.js";
 type LocaleListener = (tag: string) => void;
 /** The locale the document is in or an empty string before any document says. */
 export declare function currentLocale(): string;
@@ -10,9 +11,9 @@ export declare function subscribeMessages(listener: () => void): () => void;
 export declare function setLocale(tag: string): void;
 /** Reads the locale the server wrote on the document. Nothing written leaves the current one. */
 export declare function adoptLocale(): void;
-/** A locale's message table: dotted keys to strings, already merged over the default locale's on the server. */
+/** A locale's message table: dotted keys to compiled messages, already merged over the default locale's on the server. */
 export type Catalog = {
-    readonly [key: string]: string;
+    readonly [key: string]: Message;
 };
 /** The message table held for `tag` or null when the server has sent none. */
 export declare function catalog(tag: string): Catalog | null;

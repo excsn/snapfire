@@ -231,6 +231,17 @@ const CONTRACT: &str = r#"{
   "services": { "shop": { "methods": { "list": { "params": [], "returns": { "list": "str" } } } } }
 }"#;
 
+/// Writes the compiled catalogs a build leaves under `dir`: each locale's messages by dotted key, parsed from ICU MessageFormat.
+fn compiled_catalogs(dir: &std::path::Path, locales: &[(&str, &[(&str, &str)])]) {
+  let whole: serde_json::Map<String, serde_json::Value> = locales
+    .iter()
+    .map(|(tag, messages)| ((*tag).to_owned(), serde_json::Value::Object(messages.iter().map(|(key, source)| ((*key).to_owned(), snapfire_fsr_core::message::Message::parse(source).unwrap().to_wire())).collect())))
+    .collect();
+  let file = dir.join(snapfire_fsr_host::locale::MESSAGES_FILE);
+  std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+  std::fs::write(file, serde_json::to_string(&whole).unwrap()).unwrap();
+}
+
 fn app_dir() -> PathBuf {
   let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-host-test-{}-{}", std::process::id(), rand_suffix()));
   std::fs::create_dir_all(dir.join("generated/contracts")).unwrap();
@@ -1611,14 +1622,12 @@ fn a_locale_is_one_whichever_separator_it_is_written_with() {
   assert_eq!(locales.split_prefix("/fr_FR/about"), Some(("fr-FR", "/about")));
 
   let dir = app_dir();
-  std::fs::create_dir_all(dir.join("locales")).unwrap();
-  std::fs::write(dir.join("locales/en.toml"), "hello = \"hello\"\n").unwrap();
-  std::fs::write(dir.join("locales/fr_FR.toml"), "hello = \"bonjour\"\n").unwrap();
+  compiled_catalogs(&dir, &[("en", &[("hello", "hello")]), ("fr_FR", &[("hello", "bonjour")])]);
   let catalogs = snapfire_fsr_host::locale::load_catalogs(&dir, "en").unwrap();
-  assert_eq!(catalogs.lookup("fr-FR", "hello"), Some("bonjour"));
-  std::fs::write(dir.join("locales/fr-FR.toml"), "hello = \"salut\"\n").unwrap();
+  assert_eq!(catalogs.text("fr-FR", "hello").as_deref(), Some("bonjour"));
+  compiled_catalogs(&dir, &[("en", &[("hello", "hello")]), ("fr_FR", &[("hello", "bonjour")]), ("fr-FR", &[("hello", "salut")])]);
   let err = snapfire_fsr_host::locale::load_catalogs(&dir, "en").unwrap_err();
-  assert!(err.contains("the same locale under another spelling"), "{err}");
+  assert!(err.contains("are one locale"), "{err}");
 }
 
 #[tokio::test]
@@ -3739,9 +3748,7 @@ async fn a_registered_native_pair_answers_a_lowered_body_and_an_unregistered_one
 #[tokio::test]
 async fn a_keyed_title_and_template_read_the_catalog_of_the_request_locale() {
   let dir = app_dir();
-  std::fs::create_dir_all(dir.join("locales")).unwrap();
-  std::fs::write(dir.join("locales/en.toml"), "[document]\ntitle = \"Shop\"\ntemplate = \"{page} · {title}\"\n").unwrap();
-  std::fs::write(dir.join("locales/fr.toml"), "[document]\ntitle = \"Boutique\"\ntemplate = \"{title} : {page}\"\n").unwrap();
+  compiled_catalogs(&dir, &[("en", &[("document.title", "Shop"), ("document.template", "{page} · {title}")]), ("fr", &[("document.title", "Boutique"), ("document.template", "{title} : {page}")])]);
   let toml = std::fs::read_to_string(dir.join("fsr.common.toml"))
     .unwrap()
     .replace(
@@ -3784,8 +3791,7 @@ async fn a_keyed_title_and_template_read_the_catalog_of_the_request_locale() {
   let payload = host.render_to_string("/fr/named", RenderMode::Payload, SessionCell::default()).await.unwrap();
   assert!(payload.contains("\nH {\"title\":\"Boutique : Nozzle\","), "the payload carries the title as the document shows it: {payload}");
 
-  std::fs::remove_file(dir.join("locales/en.toml")).unwrap();
-  std::fs::remove_file(dir.join("locales/fr.toml")).unwrap();
+  std::fs::remove_file(dir.join(snapfire_fsr_host::locale::MESSAGES_FILE)).unwrap();
   let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
   let html = host.render_to_string("/named", RenderMode::Html, SessionCell::default()).await.unwrap();
   assert!(html.contains("<title>Nozzle - Test &lt;app&gt;</title>"), "without catalogs both keys fall back to their literals: {html}");
@@ -3794,12 +3800,7 @@ async fn a_keyed_title_and_template_read_the_catalog_of_the_request_locale() {
 #[tokio::test]
 async fn catalogs_under_locales_reach_the_document_the_payload_and_t() {
   let dir = app_dir();
-  std::fs::create_dir_all(dir.join("locales")).unwrap();
-  std::fs::write(
-    dir.join("locales/en.toml"),
-    "[hello]\nworld = \"Hello {name}\"\nnum = 3\n[items]\none = \"{count} item\"\nother = \"{count} items\"\n",
-  )
-  .unwrap();
+  compiled_catalogs(&dir, &[("en", &[("hello.world", "Hello {name}"), ("hello.num", "3"), ("items", "{count, plural, one {# item} other {# items}}")])]);
   write_plan(
     &dir,
     r#"(plan 2)
@@ -3816,19 +3817,19 @@ async fn catalogs_under_locales_reach_the_document_the_payload_and_t() {
 "#,
   );
   let host = Host::from(dir.join("fsr.common.toml")).unwrap().build().unwrap();
-  assert_eq!(host.report().catalogs, vec![("en".to_owned(), 4)]);
+  assert_eq!(host.report().catalogs, vec![("en".to_owned(), 3)]);
   assert!(
-    host.report().to_string().contains("catalogs  en 4 keys"),
+    host.report().to_string().contains("catalogs  en 3 keys"),
     "{}",
     host.report()
   );
-  assert_eq!(host.catalogs().unwrap().lookup("en", "hello.num"), Some("3"));
+  assert_eq!(host.catalogs().unwrap().text("en", "hello.num").as_deref(), Some("3"));
 
   let html = host
     .render_to_string("/", RenderMode::Html, SessionCell::default())
     .await
     .unwrap();
-  assert!(html.contains("<script type=\"application/json\" data-sf-i18n=\"en\">{\"hello.num\":\"3\",\"hello.world\":\"Hello {name}\",\"items.one\":\"{count} item\",\"items.other\":\"{count} items\"}</script>"), "{html}");
+  assert!(html.contains("<script type=\"application/json\" data-sf-i18n=\"en\">{\"hello.num\":\"3\",\"hello.world\":[\"Hello \",[\"a\",\"name\"]],\"items\":[[\"p\",\"count\","), "the document carries each message in parts: {html}");
   assert!(
     html.contains("Hello Norm") && html.contains("2 items"),
     "t ran in the loader: {html}"

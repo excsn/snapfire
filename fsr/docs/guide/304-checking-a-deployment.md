@@ -40,7 +40,7 @@ Each check answers from something a build already computed, so none of it needs 
 | `prerender` | `[server] prerender` names a directory and no route is prerenderable | Every route reads the session, the identity, the query, the params or the time, so the host would write nothing there; the setting is left over from an application that did prerender |
 | `ctx.host` | a body reads `ctx.host` while `[server] hosts` is empty | The list is the only opt-in, so an empty one means the read answers null for ever rather than the host the request carried |
 | `ctx.config` | a body reads `ctx.config.<key>` while `[public]` does not declare the key | The declaration is what types the read and what an overlay sets, so a key missing from it answers null on every deployment |
-| `locales` | a locale in `[locales] supported` with no catalog under `locales/` | The application says it serves that language and every message falls back |
+| `locales` | a locale in `[locales] supported` with no catalog under `locales/` and none in the compiled catalogs | The application says it serves that language and every message falls back |
 | `stale` | the plan is missing or older than `routes/`, `src/`, `clients/` or `schemas/` | The host reads the plan and never the sources, so an unbuilt change is invisible until the next build |
 | `vendor` | the import map names a package with nothing under `vendor/` to answer it | The browser asks for the file the map names, so a missing one is a page that does not mount |
 | `statics` | a `[[static]]` root whose directory is not there | Every path under that route answers 404, including the client bundle when it is served that way |
@@ -77,7 +77,7 @@ Four of the checks compare two artifacts that were written separately and have t
 
 The other checks read settings. This one reads the deploy tree that `fsr bundle` is about to write, before it exists, then reports a file the tree would name and the project cannot supply.
 
-That is a class of failure the other checks cannot see, because the files it covers are not named in any setting. The host imports each service client's document at boot and will not start without it. It reads `locales/` by name and an application whose catalogs went missing serves message keys. Neither is a path anybody writes down, so the only way to check them is to derive what the tree holds from what the host reads, which is what the bundle does anyway. Chapter 303 describes that derivation.
+That is a class of failure the other checks cannot see, because the files it covers are not named in any setting. The host imports each service client's document at boot and will not start without it. It reads the compiled catalogs, `generated/messages.json`, by name and an application whose catalogs went missing serves message keys. Neither is a path anybody writes down, so the only way to check them is to derive what the tree holds from what the host reads, which is what the bundle does anyway. Chapter 303 describes that derivation.
 
 The check also refuses a setting no tree can express. A `[[static]]` route that climbs out of its own prefix has no place to land under `serve/`, so the layout stops rather than picking one.
 

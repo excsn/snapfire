@@ -1,5 +1,7 @@
 /** The document's locale, as the application spells it: read from `<html data-sf-locale>` at boot, replaced by the `L` row of every payload a navigation applies. */
 
+import type { Message } from "./message.js";
+
 type LocaleListener = (tag: string) => void;
 
 let current = "";
@@ -50,8 +52,8 @@ export function adoptLocale(): void {
   if (tag) setLocale(tag);
 }
 
-/** A locale's message table: dotted keys to strings, already merged over the default locale's on the server. */
-export type Catalog = { readonly [key: string]: string };
+/** A locale's message table: dotted keys to compiled messages, already merged over the default locale's on the server. */
+export type Catalog = { readonly [key: string]: Message };
 
 const catalogs = new Map<string, Catalog>();
 

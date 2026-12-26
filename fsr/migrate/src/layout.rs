@@ -45,9 +45,36 @@ fn is_terminal(tree: &Tree) -> bool {
   tree.iter().filter(|(p, _)| p.starts_with("app/")).any(|(_, bytes)| std::str::from_utf8(bytes).is_ok_and(|text| text.contains("\"@snapfire/fsr/terminal")))
 }
 
-/// Whether `tree` names an old specifier anywhere under `app/`.
+/// The catalogs of `tree` in the first form: each `app/locales/<tag>.toml`.
+fn first_form_catalogs(tree: &Tree) -> Vec<String> {
+  tree.paths().filter(|p| p.strip_prefix(CATALOGS).is_some_and(|file| !file.contains('/') && file.ends_with(".toml"))).map(str::to_owned).collect()
+}
+
+const CATALOGS: &str = "app/locales/";
+
+/// Each catalog in the first form rewritten as `<tag>.yaml` holding ICU MessageFormat, the TOML file taken out. A key counts as called by name when a script under `app/` holds it between quotes.
+fn convert_catalogs(tree: &Tree, out: &mut Tree, report: &mut Report) {
+  let scripts: Vec<&str> = tree.iter().filter(|(p, _)| p.starts_with("app/") && is_script(p)).filter_map(|(_, bytes)| std::str::from_utf8(bytes).ok()).collect();
+  let called = |key: &str| ["\"", "'", "`"].iter().any(|quote| scripts.iter().any(|text| text.contains(&format!("{quote}{key}{quote}"))));
+  for path in first_form_catalogs(tree) {
+    let Some(text) = tree.text(&path) else { continue };
+    match crate::catalogs::icu_catalog(text, &called) {
+      Ok(converted) => {
+        let yaml = format!("{}.yaml", path.trim_end_matches(".toml"));
+        for note in converted.notes {
+          report.note(&yaml, 0, note);
+        }
+        out.remove(&path);
+        out.insert(yaml, converted.yaml.into_bytes());
+      }
+      Err(e) => report.note(&path, 0, format!("not rewritten as a YAML catalog: {e}")),
+    }
+  }
+}
+
+/// Whether `tree` names an old specifier anywhere under `app/` or holds a catalog in the first form.
 pub fn is_old_layout(tree: &Tree) -> bool {
-  tree.iter().filter(|(p, _)| p.starts_with("app/")).any(|(_, bytes)| {
+  !first_form_catalogs(tree).is_empty() || tree.iter().filter(|(p, _)| p.starts_with("app/")).any(|(_, bytes)| {
     std::str::from_utf8(bytes).is_ok_and(|text| text.contains(OLD_CLIENT) || text.contains(OLD_AUTHORING) || text.contains("from \"@snapfire/fsr\""))
   })
 }
@@ -87,6 +114,7 @@ pub fn relayout(tree: &Tree, supplied: &[(String, String)]) -> (Tree, Report) {
       out.insert(path, rewritten.into_bytes());
     }
   }
+  convert_catalogs(tree, &mut out, &mut report);
   (out, report)
 }
 

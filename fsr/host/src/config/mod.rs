@@ -923,7 +923,7 @@ impl Text {
   pub fn resolve(&self, catalogs: &Catalogs, locale: &str) -> String {
     match self {
       Text::Literal(text) => text.clone(),
-      Text::Keyed { key, default } => catalogs.lookup(locale, key).map(str::to_owned).unwrap_or_else(|| default.clone()),
+      Text::Keyed { key, default } => catalogs.text(locale, key).unwrap_or_else(|| default.clone()),
     }
   }
 }

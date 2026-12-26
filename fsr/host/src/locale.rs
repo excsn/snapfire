@@ -484,74 +484,43 @@ mod tests {
   }
 }
 
-/// The message catalogs under `<app>/locales/*.toml`, one file per locale
-/// named by its tag as the application spells it, `fr_FR.toml`. Tables
-/// nest: `[cart]` then `empty = "…"` is the key `cart.empty`. A value that is
-/// a string, a number or a boolean is kept as text; anything else is refused
-/// naming the file and the key. No directory is no catalogs.
+/// Where a build writes the catalogs it read and the host reads them, relative to the application: each locale's tag to its own messages by dotted key, each in the form [`snapfire_fsr_core::message::Message::to_wire`] writes.
+pub const MESSAGES_FILE: &str = "generated/messages.json";
+
+/// The directory of the application that holds its catalogs as they are written, one `<tag>.yaml` per locale. The build reads them.
+pub const CATALOGS_DIR: &str = "locales";
+
+/// The message catalogs `fsr build` compiled into [`MESSAGES_FILE`]. An application with no catalogs has no file and no messages. One that has catalogs and no file was not built since they were written, which is refused.
 pub fn load_catalogs(app: &std::path::Path, default: &str) -> Result<snapfire_fsr_core::ext::Catalogs, String> {
-  let dir = app.join("locales");
-  let mut tables = std::collections::BTreeMap::new();
-  let Ok(entries) = std::fs::read_dir(&dir) else {
-    return Ok(snapfire_fsr_core::ext::Catalogs::from_tables(default, tables));
-  };
-  let mut files: Vec<std::path::PathBuf> = entries
-    .filter_map(|e| e.ok().map(|e| e.path()))
-    .filter(|p| p.extension().is_some_and(|e| e == "toml"))
-    .collect();
-  files.sort();
-  for file in files {
-    let tag = file.file_stem().unwrap_or_default().to_string_lossy().to_string();
-    if let Some(other) = tables.keys().find(|other: &&String| normalise(other) == normalise(&tag)) {
-      return Err(format!("{}: `{other}.toml` beside it is the same locale under another spelling; keep one", file.display()));
+  use snapfire_fsr_core::ext::Catalogs;
+  use snapfire_fsr_core::message::Message;
+  let file = app.join(MESSAGES_FILE);
+  let text = match std::fs::read_to_string(&file) {
+    Ok(text) => text,
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+      let dir = app.join(CATALOGS_DIR);
+      let written = std::fs::read_dir(&dir).map(|entries| entries.filter_map(Result::ok).any(|entry| entry.path().extension().is_some_and(|ext| ext == "yaml" || ext == "toml"))).unwrap_or(false);
+      return match written {
+        true => Err(format!("{} holds message catalogs and {} is not there; `fsr build` reads the catalogs and writes it", dir.display(), file.display())),
+        false => Ok(Catalogs::from_tables(default, std::collections::BTreeMap::new())),
+      };
     }
-    let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let value = toml::Value::Table(text.parse::<toml::Table>().map_err(|e| format!("{}: {e}", file.display()))?);
+    Err(e) => return Err(format!("{}: {e}", file.display())),
+  };
+  let stale = |what: String| format!("{}: {what}; `fsr build` writes it again", file.display());
+  let whole: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&text).map_err(|e| stale(e.to_string()))?;
+  let mut tables = std::collections::BTreeMap::new();
+  for (tag, messages) in whole {
+    if let Some(other) = tables.keys().find(|other: &&String| normalise(other) == normalise(&tag)) {
+      return Err(stale(format!("`{other}` and `{tag}` are one locale")));
+    }
+    let messages = messages.as_object().ok_or_else(|| stale(format!("`{tag}` is not a table of messages")))?;
     let mut table = std::collections::BTreeMap::new();
-    flatten(&file, "", &value, &mut table)?;
+    for (key, wire) in messages {
+      let message = Message::from_wire(wire).ok_or_else(|| stale(format!("`{key}` of `{tag}` is not a message this host reads")))?;
+      table.insert(key.clone(), message);
+    }
     tables.insert(tag, table);
   }
-  Ok(snapfire_fsr_core::ext::Catalogs::from_tables(default, tables))
-}
-
-fn flatten(
-  file: &std::path::Path,
-  prefix: &str,
-  value: &toml::Value,
-  out: &mut std::collections::BTreeMap<String, String>,
-) -> Result<(), String> {
-  match value {
-    toml::Value::Table(table) => {
-      for (key, inner) in table {
-        let full = if prefix.is_empty() {
-          key.clone()
-        } else {
-          format!("{prefix}.{key}")
-        };
-        flatten(file, &full, inner, out)?;
-      }
-      Ok(())
-    }
-    toml::Value::String(s) => {
-      out.insert(prefix.to_owned(), s.clone());
-      Ok(())
-    }
-    toml::Value::Integer(n) => {
-      out.insert(prefix.to_owned(), n.to_string());
-      Ok(())
-    }
-    toml::Value::Float(f) => {
-      out.insert(prefix.to_owned(), f.to_string());
-      Ok(())
-    }
-    toml::Value::Boolean(b) => {
-      out.insert(prefix.to_owned(), b.to_string());
-      Ok(())
-    }
-    other => Err(format!(
-      "{}: `{prefix}` is {}; a message is a string",
-      file.display(),
-      other.type_str()
-    )),
-  }
+  Ok(Catalogs::from_tables(default, tables))
 }

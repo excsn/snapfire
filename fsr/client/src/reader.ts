@@ -1,4 +1,5 @@
 import { decodeContributions, type Contribution } from "./store.js";
+import type { Catalog } from "./locale.js";
 import { decodeValue, SfValue } from "./values.js";
 
 export type SfNode =
@@ -70,7 +71,7 @@ export interface Payload {
   /** The locale the response was rendered in, as the application spells it; null when the server has none. */
   locale: string | null;
   /** The locale's message table, a `D` row, sent when the request did not say it already holds it; null otherwise. */
-  catalog: { [key: string]: string } | null;
+  catalog: Catalog | null;
   /** A module to load before this response's islands can mount, a mounted site's entry; null when the document's own entry covers them. */
   entry: string | null;
   /** Stylesheets this response needs beyond the document's own, a mounted site's; empty when it needs none, which is also what says to drop the ones a previous response added. */
@@ -88,7 +89,7 @@ export type Row =
   | { tag: "L"; locale: string }
   | { tag: "E"; entry: string }
   | { tag: "C"; styles: string[] }
-  | { tag: "D"; catalog: { [key: string]: string } }
+  | { tag: "D"; catalog: Catalog }
   | { tag: "S"; slot: number; node: SfNode; segments: Segment[] }
   | { tag: "A"; notice: SfValue | undefined };
 
@@ -146,7 +147,7 @@ export function parseRow(line: string): Row {
     case "C":
       return { tag, styles: JSON.parse(line.slice(2)) as string[] };
     case "D":
-      return { tag, catalog: JSON.parse(line.slice(2)) as { [key: string]: string } };
+      return { tag, catalog: JSON.parse(line.slice(2)) as Catalog };
     case "S": {
       const gap = line.indexOf(" ", 2);
       const fill = JSON.parse(line.slice(gap + 1)) as { n: unknown; g?: Segment[] };
@@ -198,7 +199,7 @@ export function parsePayload(text: string): Payload {
   const heads: Head[] = [];
   const seeds: Contribution[][] = [];
   let locale: string | null = null;
-  let catalog: { [key: string]: string } | null = null;
+  let catalog: Catalog | null = null;
   let entry: string | null = null;
   let styles: string[] = [];
 

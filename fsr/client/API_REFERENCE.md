@@ -1092,7 +1092,8 @@ The document's locale as the application spells it, `fr-FR` or `fr`. The server 
 
 ### catalog, setCatalog and adoptCatalog
 
-* `type Catalog = { readonly [key: string]: string }`: a locale's message table, dotted keys to messages.
+* `type Catalog = { readonly [key: string]: Message }`: a locale's message table, dotted keys to compiled messages. `Message` is `string | Part[]` from the `message` module: text alone or the message's parts, each text or a list that starts with one letter, as the build writes them.
+* `fill(message: Message, args: Args | undefined, locale: string): Piece[]` from the `message` module: the message filled under a BCP 47 tag. `Piece` is `string | { tag: string; children: Piece[] }`. `firstTag(pieces)` is the name of the first tag among them or null.
 * `catalog(tag: string): Catalog | null`: the table held for `tag`.
 * `setCatalog(tag: string, table: Catalog): void`: holds `table` for `tag`, replacing what was held.
 * `adoptCatalog(): void`: reads `<script type="application/json" data-sf-i18n="<tag>">` from the document. A script that does not parse is skipped.
@@ -1528,9 +1529,10 @@ Operations that go all the way down a value.
 ### i18n and t
 
 * `t(key: string, args?: { [name: string]: unknown }): string`: the message under `key` in `catalog(currentLocale())`. Also `i18n.t`.
-* With `args.count` a number or bigint, it tries `key.<plural category>`, then `key.other`, then `key`.
-* `{name}` is replaced by `String(args[name])` for a scalar argument and left as written otherwise.
-* Returns the key itself when no form is found or no table is held.
+* A message is ICU MessageFormat, held in parts the build compiled. `{name}` is `String(args[name])` for a scalar argument. A plural and an ordinal take the case of a number or a bigint, an exact `=n` case first. A select takes the case the argument's text names. A number, a date and a time are written by `Intl` under `localeTag()`, a date and a time in UTC.
+* An argument that is absent or of the wrong kind is written `{name}`.
+* Returns the key itself when the table has no such key or no table is held.
+* Throws for a message that holds a tag, which `rich` reads.
 
 ### content
 

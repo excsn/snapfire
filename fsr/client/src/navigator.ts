@@ -1,7 +1,7 @@
 import { loadMarkedScript } from "./script.js";
 import { addStyles, discard, keptBy, loadEntry, mountedIsland, owned, patchIsland, pruneStyles, release, remount, resume, scan } from "./boot.js";
 import { filledPlaces, placedPieces, recordFilled, type Piece } from "./places.js";
-import { catalog, currentLocale, setCatalog, setLocale } from "./locale.js";
+import { catalog, currentLocale, setCatalog, setLocale, type Catalog } from "./locale.js";
 import { Head, HeadRow, linesOf, parseRow, Segment, SfNode } from "./reader.js";
 import { CHILDREN_ATTR, childrenOf, escapeKey, markupOf, nodeToHtml, PLACED_ATTR, PLACED_END, PLACED_ISLAND, PLACED_OPEN, PLACED_TO, propsScript, regionSources, renderSegment, subtreeAt, IdAlloc } from "./render.js";
 import { parsed, previousMarker, previousRegion, readyRecords, recordMarker, recordMorphed, recordWritten } from "./rendered.js";
@@ -845,7 +845,7 @@ interface Eager {
   heads: Head[];
   seeds: Contribution[][];
   locale: string | null;
-  catalog: { [key: string]: string } | null;
+  catalog: Catalog | null;
   entry: string | null;
   styles: string[];
   /** The notice an action left for this response, from its `A` row. */

@@ -1076,6 +1076,7 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   let plan_text = packaged_plan(&mut manifest);
   report.plan = Some(plan_text.len());
   report.pwa = snapfire_fsr_host::config::Config::read(serve::project_root(app)).ok().and_then(|config| config.pwa.as_ref().map(|section| snapfire_fsr_host::PwaReport::of(&config, section)));
+  let mut messages_file = None;
   let data = match &options.site {
     None => {
       let cut = crate::intl::cut_of(app, &plan_text);
@@ -1084,11 +1085,15 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
         return Err(BuildError::UnlistedLocales { named: unlisted, listed: cut.locales.clone() });
       }
       report.locales = unlisted.into_iter().map(|tag| (tag, cut.locales.clone(), cut.default.clone())).collect();
+      let (compiled, lines) = crate::catalogs::compiled(app, &cut.default)?;
+      report.messages = lines;
+      messages_file = compiled;
       vec![(crate::intl::DATA_FILE.to_owned(), crate::intl::data(&cut, std::fs::read(app.join(crate::intl::DATA_FILE)).ok())?)]
     }
     Some(_) => Vec::new(),
   };
   let mut files = vec![(PLAN_FILE.to_owned(), plan_text)];
+  files.extend(messages_file.map(|text| (snapfire_fsr_host::locale::MESSAGES_FILE.to_owned(), text)));
   files.extend(tailwind_file.map(|text| (tailwind::CLASSES_FILE.to_owned(), text)));
   files.extend(cards_file.map(|text| (tailwind::CARDS_FILE.to_owned(), text)));
   files.extend(contracts.into_iter().map(|(rel, c)| (rel, c.to_json() + "\n")));

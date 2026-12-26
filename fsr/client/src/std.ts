@@ -1,6 +1,7 @@
 /** The standard library's browser half: `localeTag`, `text`, `time`, `crypto`, `deep` and `id`, the same names the server answers in Rust. A `render` member agrees with the server byte for byte under the same locale, which is the document's, read from `currentLocale()`; a `body` member runs where it is called and has no such promise. `native` declares an application's own pair. */
 
 import { catalog, currentLocale } from "./locale.js";
+import { fill, firstTag } from "./message.js";
 
 /** The document's locale as BCP 47, `fr-FR` for `fr_FR`; `en` before any document says. The server converts the same way. */
 export function localeTag(): string {
@@ -18,11 +19,6 @@ function bridged<T>(name: string, args: unknown[]): T | undefined {
   if (!sf?.ext) return undefined;
   const json = JSON.stringify(args, (_, v: unknown) => (typeof v === "bigint" ? Number(v) : v === undefined ? null : v));
   return JSON.parse(sf.ext(name, json, currentLocale())) as T;
-}
-
-/** The plural category of `n` under the document's locale, which picks the form `t` reads. */
-function pluralOf(n: number | bigint): string {
-  return bridged<string>("intl.plural", [n]) ?? new Intl.PluralRules(localeTag()).select(Number(n));
 }
 
 export const text = {
@@ -616,24 +612,16 @@ export const crypto = {
   },
 };
 
-/** The message under `key` in the document's locale, `{name}` placeholders filled from `args`; with `args.count`, the `key.<plural category>` form, then `key.other`, then `key`. A key the catalog lacks answers as itself. Under `fsr test` the runner answers with the Rust half. */
+/** The message under `key` in the document's locale, filled with `args`. A message is ICU MessageFormat in the locale's catalog: `{name}`, a plural, a select and a number, a date or a time written for the locale. A key the catalog lacks answers as itself and an argument that is absent stays as written, `{name}`. A message that holds a tag is read with `rich`. Under `fsr test` the runner answers with the Rust half. */
 export function t(key: string, args?: { [name: string]: unknown }): string {
   const bridged_ = bridged<string>("i18n.t", [key, args ?? null]);
   if (bridged_ !== undefined) return bridged_;
   const table = catalog(currentLocale());
-  const count = args?.count;
-  const forms = typeof count === "number" || typeof count === "bigint" ? [`${key}.${pluralOf(count)}`, `${key}.other`, key] : [key];
-  const found = table ? forms.map((k) => table[k]).find((v) => v !== undefined) : undefined;
-  return interpolate(found ?? key, args);
-}
-
-function interpolate(text: string, args?: { [name: string]: unknown }): string {
-  if (!args) return text;
-  return text.replace(/\{([A-Za-z0-9_]+)\}/g, (whole, name: string) => {
-    const value = args[name];
-    if (value === undefined || value === null || typeof value === "object") return whole;
-    return String(value);
-  });
+  if (!table || !Object.prototype.hasOwnProperty.call(table, key)) return key;
+  const pieces = fill(table[key]!, args, localeTag());
+  const tag = firstTag(pieces);
+  if (tag !== null) throw new Error(`t: \`${key}\` holds the tag \`<${tag}>\`, which \`t\` has no element for; read it with \`rich\`, which takes what each tag becomes`);
+  return pieces.join("");
 }
 
 export const id = {

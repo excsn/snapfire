@@ -18,6 +18,7 @@ pub mod id;
 pub mod intl;
 mod supported;
 pub mod log;
+pub mod message;
 pub mod path;
 pub mod system;
 pub mod env;

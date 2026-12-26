@@ -994,19 +994,18 @@ let value = host.call_action_in("cart.checkout", session, host.locales().locale(
 
 Without the section there is one locale, `en`, no source is consulted and nothing is a prefix.
 
-Messages live beside the app in `locales/<tag>.toml`, one file per locale as the application spells it, nested tables flattened to dotted keys:
+Messages live beside the app in `locales/<tag>.yaml`, one file per locale as the application spells it. A mapping nests a namespace, so the keys below are `help.title` and `agents.watching`. A message is ICU MessageFormat:
 
-```toml
-# locales/fr-FR.toml
-[help]
-title = "Comment ça marche"
+```yaml
+# locales/fr-FR.yaml
+help:
+  title: Comment ça marche
 
-[agents]
-watching.one = "{count} agent suivi"
-watching.other = "{count} agents suivis"
+agents:
+  watching: "{count, plural, one {# agent suivi} other {# agents suivis}}"
 ```
 
-The host reads them at boot and on reload, holds each locale's table merged over the default's and hands them to `t` in every body and component; the document embeds the request locale's table for the browser's `t` and a payload carries it as a `D` row until the navigator says it holds it. The report says what was read:
+`fsr build` reads the catalogs, stops on a message that does not parse and writes them compiled to `generated/messages.json`. The host reads that file at boot and on reload, so a catalog that changed takes a build before the host shows it. A host that finds catalogs under `locales/` and no compiled file refuses to start and says to build. It holds each locale's table merged over the default's and hands them to `t` in every body and component. The document embeds the request locale's table for the browser's `t` and a payload carries it as a `D` row until the navigator says it holds it. The report says what was read:
 
 ```
 catalogs  en-US 5 keys, fr-FR 5 keys

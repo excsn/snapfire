@@ -917,7 +917,7 @@ A built application as the host reads it.
   * `pub type Reloader = Box<dyn Fn() -> Result<HostBuilder, HostError> + Send + Sync>`.
 * `build(self) -> Result<Host, HostError>`: builds the host. The steps, in order:
   * With the `tera` feature, reads every file `template_files` lists into one `Tera` through `tera::evaluator`, each named by its path under the app. It registers that evaluator for every module `is_template_module` matches, unless an evaluator given to `evaluator` already answers `.tera`.
-  * Reads `<app>/locales/*.toml` into the app's catalogs through `locale::load_catalogs`. A file that does not read is `HostError::Config`. So is a message that is not a string, number or boolean.
+  * Reads the compiled catalogs, `<app>/generated/messages.json`, into the app's catalogs through `locale::load_catalogs`. A file that does not read is `HostError::Config`. So are catalogs under `<app>/locales/` with no compiled file.
   * Imports the clients and builds the registry with trace and identity interceptors. Adds one `CredentialInterceptor::bearer(key).only(clients)` per custody key the clients' `bearer` names.
   * Mounts the identity provider. For `file` it is `DevProvider::from_toml`. `HostError::Config` names the file when it cannot be read.
   * Registers the shell for the document module and `NullEvaluator` for the rest, after any evaluators given.
@@ -953,7 +953,7 @@ The running host: the tables a request reads and the sessions, which outlive a r
 * `locales(&self) -> Locales`: the locales the host serves and how it resolves a request's.
 * `route_patterns(&self) -> Vec<String>`: every page's route pattern, such as `/rooms/{id}`, as of the last reload.
 * `public(&self) -> ValueMap`: `[public]` as `ctx.config` sees it.
-* `catalogs(&self) -> Option<Arc<Catalogs>>`: the message catalogs loaded from `locales/`. `None` when there are none.
+* `catalogs(&self) -> Option<Arc<Catalogs>>`: the message catalogs loaded from the compiled file. `None` when there are none.
 * A document embeds the request locale's merged catalog as `<script type="application/json" data-sf-i18n="<tag>">`. A payload carries it as a `D` row, unless the request's `x-sf-catalog` header names that locale.
 * `lowered(&self) -> Option<Arc<IrEvaluator>>`: the lowered components and their interpreter. `None` when the plan lowered no component.
 * `services(&self) -> Arc<Services>`: the registry the routes call through.
@@ -1290,9 +1290,12 @@ A site's artifact as a host mounts it.
   * A site's build writes no locale data. A site run alone formats from the `generated/locale.data` beside the `shell.json` its `[site] shell` names, as the shell cut it, the data it formats from when mounted.
   * A file that is not locale data, one another ICU4X release wrote and one cut for other locales, another default, another `unlisted` or without the word dictionaries the plan calls for are each refused.
   * No file is refused unless the host is built with `intl_compiled`.
-* `pub fn locale::load_catalogs(app: &Path, default: &str) -> Result<Catalogs, String>`: the catalogs under `<app>/locales/*.toml`, one file per locale named by its tag.
-  * Tables nest: `[cart]` then `empty = "…"` is the key `cart.empty`.
-  * A string, number or boolean is kept as text. Any other value is refused, naming the file and the key.
+* `pub const locale::MESSAGES_FILE: &str = "generated/messages.json"`: where a build writes the catalogs it read, relative to the application. Each locale's tag names its own messages by dotted key, each in the form `Message::to_wire` writes.
+* `pub const locale::CATALOGS_DIR: &str = "locales"`: the directory that holds the catalogs as written, one `<tag>.yaml` per locale. The build reads it.
+* `pub fn locale::load_catalogs(app: &Path, default: &str) -> Result<Catalogs, String>`: the catalogs in `MESSAGES_FILE`.
+  * No file and no catalog under `CATALOGS_DIR` is no messages.
+  * A catalog under `CATALOGS_DIR` with no file is refused, naming `fsr build`.
+  * A file that is not JSON, two tags that are one locale and a message this host cannot read are each refused.
   * No directory is no catalogs.
 
 ### Resolution
@@ -1348,7 +1351,7 @@ What the host bound. `Display` prints the full report and `brief` prints what ne
 * `auth`: the provider name (`file`, `service via <client>`, else `custom` for one given to the builder) and the login page. One `auth` row naming both and the four routes. When `bearer` is empty it adds `bearer    none; no client carries a token`.
 * `bearer`: client and custody key for every client whose `bearer` names one. A `bearer` row each.
 * `extensions`: the native pairs registered beside the standard library, by name. `natives` rows labelled `rust`, after `bearer`.
-* `catalogs`: each locale with a file under `locales/` and its key count. One `catalogs` row, `en-US 5 keys, fr-FR 5 keys`.
+* `catalogs`: each locale in the compiled catalogs and its key count. One `catalogs` row, `en-US 5 keys, fr-FR 5 keys`.
 * `site`: the application's own `[site]` name and prefix. One `site` row.
 * `sites`: the mounted sites. A `sites` row each, `billing at /billing from <artifact> <version> <hash>`. Another row names what the mount ignored.
 * `import_map_csp`: the `script-src` source covering the document's inline import map, `'sha256-<base64>'`. `None` without an import map. It is computed from the merged map of the shell and every mounted site. A `csp` row after the `client` row.

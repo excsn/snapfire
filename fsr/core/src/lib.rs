@@ -7,6 +7,7 @@ pub mod ext;
 pub mod files;
 pub mod json;
 pub mod lock;
+pub mod message;
 mod fingerprint;
 pub mod module_id;
 pub mod node;

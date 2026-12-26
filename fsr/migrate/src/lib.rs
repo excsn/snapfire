@@ -7,6 +7,7 @@ mod absent;
 mod actions;
 mod big_text;
 mod callbacks;
+mod catalogs;
 mod commonjs;
 mod config;
 mod env;

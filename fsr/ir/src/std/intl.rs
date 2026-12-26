@@ -226,7 +226,7 @@ fn data(what: &str, e: impl std::fmt::Debug) -> Fail {
 }
 
 /// `intl.number(n, { style?, minimumFractionDigits?, maximumFractionDigits?, minimumIntegerDigits?, useGrouping?, signDisplay?, locale? })`: what `Intl.NumberFormat` writes with the same options. Rounded half away from zero to at most three fraction digits, none for a percent, unless the options say otherwise, trailing zeros dropped past the minimum. `style` is `decimal` (the default) or `percent`; `useGrouping` is `true`, `false`, `"auto"`, `"always"` or `"min2"`; `signDisplay` is `auto`, `always`, `exceptZero`, `negative` or `never`.
-fn number_fn(ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
+pub(super) fn number_fn(ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
   let what = "intl.number";
   let mut d = match decimal(what, args, 0)? {
     Ok(d) => d,
@@ -292,7 +292,7 @@ fn unsigned(formatter: &DecimalFormatter, d: &Decimal) -> (String, Sign) {
 }
 
 /// `intl.currency(n, code, { display?, locale?, minimumFractionDigits?, maximumFractionDigits? })`: the amount with the ISO code, the currency's own fraction digits, which is `currencyDisplay: "code"` in the browser; `display` `symbol` or `narrowSymbol` writes the symbol CLDR gives the locale instead. Fraction digits default to the currency's own for both bounds; one bound given moves the other only as far as it must, as the browser does. The amount is rounded half away from zero as `intl.number` rounds.
-fn currency(ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
+pub(super) fn currency(ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
   let what = "intl.currency";
   let mut d = match decimal(what, args, 0)? {
     Ok(d) => d,
@@ -830,10 +830,24 @@ fn plural(ambient: &Ambient, args: &[Value]) -> Result<Value, Fail> {
   Ok(Value::str(select(&rules, args.first().unwrap_or(&Value::Null))?))
 }
 
-/// The cardinal plural category of `n` under the ambient locale.
-pub fn category(ambient: &Ambient, n: &Value) -> Result<String, Fail> {
+/// The plural categories the numbers of `tag` fall under, cardinal unless `ordinal`. None for a tag that is no locale or one the data has no rules for.
+pub fn plural_categories(tag: &str, ordinal: bool) -> Option<Vec<String>> {
+  let intl = intl().ok()?;
+  let locale: Locale = tag.replace('_', "-").parse().ok()?;
+  let rules = match ordinal {
+    false => PluralRules::try_new_cardinal_with_buffer_provider(intl.icu(), (&locale).into()),
+    true => PluralRules::try_new_ordinal_with_buffer_provider(intl.icu(), (&locale).into()),
+  };
+  Some(rules.ok()?.categories().map(|category| format!("{category:?}").to_ascii_lowercase()).collect())
+}
+
+/// The plural category of `n` under the ambient locale, cardinal unless `ordinal`.
+pub fn category(ambient: &Ambient, n: &Value, ordinal: bool) -> Result<String, Fail> {
   let locale = locale_of(ambient);
-  let rules = made(&locale, 0, |intl| PluralRules::try_new_cardinal_with_buffer_provider(intl.icu(), (&locale).into()).map_err(|e| data("intl.plural", e)))?;
+  let rules = match ordinal {
+    false => made(&locale, 0, |intl| PluralRules::try_new_cardinal_with_buffer_provider(intl.icu(), (&locale).into()).map_err(|e| data("intl.plural", e)))?,
+    true => made(&locale, 1, |intl| PluralRules::try_new_ordinal_with_buffer_provider(intl.icu(), (&locale).into()).map_err(|e| data("intl.plural", e)))?,
+  };
   select(&rules, n)
 }
 

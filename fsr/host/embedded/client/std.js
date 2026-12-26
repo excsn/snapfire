@@ -1,4 +1,5 @@
 import { catalog, currentLocale } from "./locale.js";
+import { fill, firstTag } from "./message.js";
 export function localeTag() {
     const tag = currentLocale();
     return tag ? tag.replace(/_/g, "-") : "en";
@@ -8,11 +9,6 @@ function bridged(name, args) {
     if (!sf?.ext) return undefined;
     const json = JSON.stringify(args, (_, v)=>typeof v === "bigint" ? Number(v) : v === undefined ? null : v);
     return JSON.parse(sf.ext(name, json, currentLocale()));
-}
-function pluralOf(n) {
-    return bridged("intl.plural", [
-        n
-    ]) ?? new Intl.PluralRules(localeTag()).select(Number(n));
 }
 export const text = {
     slug (s) {
@@ -630,24 +626,11 @@ export function t(key, args) {
     ]);
     if (bridged_ !== undefined) return bridged_;
     const table = catalog(currentLocale());
-    const count = args?.count;
-    const forms = typeof count === "number" || typeof count === "bigint" ? [
-        `${key}.${pluralOf(count)}`,
-        `${key}.other`,
-        key
-    ] : [
-        key
-    ];
-    const found = table ? forms.map((k)=>table[k]).find((v)=>v !== undefined) : undefined;
-    return interpolate(found ?? key, args);
-}
-function interpolate(text, args) {
-    if (!args) return text;
-    return text.replace(/\{([A-Za-z0-9_]+)\}/g, (whole, name)=>{
-        const value = args[name];
-        if (value === undefined || value === null || typeof value === "object") return whole;
-        return String(value);
-    });
+    if (!table || !Object.prototype.hasOwnProperty.call(table, key)) return key;
+    const pieces = fill(table[key], args, localeTag());
+    const tag = firstTag(pieces);
+    if (tag !== null) throw new Error(`t: \`${key}\` holds the tag \`<${tag}>\`, which \`t\` has no element for; read it with \`rich\`, which takes what each tag becomes`);
+    return pieces.join("");
 }
 export const id = {
     new () {

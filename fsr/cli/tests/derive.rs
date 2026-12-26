@@ -116,8 +116,8 @@ fn a_derive_computes_under_the_request_s_locale() {
   let app = root.join("app");
   std::fs::write(app.join("src/Total.tsx"), total).unwrap();
   std::fs::create_dir_all(app.join("locales")).unwrap();
-  std::fs::write(app.join("locales/en_US.toml"), "[order]\ntotal = \"{count} in all\"\n").unwrap();
-  std::fs::write(app.join("locales/fr_FR.toml"), "[order]\ntotal = \"{count} au total\"\n").unwrap();
+  std::fs::write(app.join("locales/en_US.yaml"), "order:\n  total: \"{count} in all\"\n").unwrap();
+  std::fs::write(app.join("locales/fr_FR.yaml"), "order:\n  total: \"{count} au total\"\n").unwrap();
   let config = root.join("config/fsr.common.toml");
   let toml = std::fs::read_to_string(&config).unwrap();
   std::fs::write(&config, format!("{toml}\n[locales]\nsupported = [\"en_US\", \"fr_FR\"]\n")).unwrap();

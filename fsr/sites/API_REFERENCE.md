@@ -114,7 +114,7 @@ Destinations:
 * `app/generated/contracts`: the contracts.
 * `app/generated/prerender`: `server.prerender`.
 * `app/<file name>`: the import map.
-* `app/generated/assets.json`, `app/generated/tailwind.cards.json`, `app/dist/.snapfire-build.json` and `app/locales/`: when present.
+* `app/generated/assets.json`, `app/generated/tailwind.cards.json`, `app/generated/messages.json` and `app/dist/.snapfire-build.json`: when present.
 * `app/<path>`: every `.tera` template under the application directory.
 * `app/clients/<name>.openapi.json` or `app/clients/<name>.proto`: each `[clients.<name>]` document. `<name>.mock.json` beside it for a mock's recorded responses.
 * `serve/<route>`: each `[[static]]` root, slashes trimmed.

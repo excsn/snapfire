@@ -924,7 +924,7 @@ Sixteen checks, each answering from something the build already computed, so non
 | `prerender` | `[server] prerender` names a directory and no route is prerenderable, since every route reads the session, the identity, the query, the params or the time |
 | `ctx.host` | a body reads `ctx.host` while `[server] hosts` is empty, so the read answers null for ever |
 | `ctx.config` | a body reads `ctx.config.<key>` while `[public]` does not declare it, so the read answers null for ever |
-| `locales` | `[locales] supported` names a locale with no catalog under `locales/` |
+| `locales` | `[locales] supported` names a locale with no catalog under `locales/` and none in the compiled catalogs |
 | `stale` | the plan is missing or older than `routes/`, `src/`, `clients/` or `schemas/` |
 | `vendor` | the import map names a package with nothing under `vendor/` to answer it |
 | `render` | `[server] render` is `islands` and the plan carries no island |
@@ -978,7 +978,7 @@ The tree has one directory a web server is pointed at, `serve/`, with everything
 
 `serve/static/js/fsr` has no `[[static]]` behind it. The host carries `@snapfire/fsr/client` in its binary and answers that prefix from there, so the tree writes the modules only for a web server that answers `serve/` before a request reaches the host. An application that configures a root on the same route is serving a client of its own and the tree writes nothing there.
 
-Both lists come from what the host itself reads, so neither is a copy list to keep in step. That covers files no setting names: `app/clients/` because each service document is imported at boot; `app/locales/` because the host reads that directory by name and an application whose catalogs did not ship serves message keys; each `.tera` template at its path under `app/` because the host loads every one at boot, partials included.
+Both lists come from what the host itself reads, so neither is a copy list to keep in step. That covers files no setting names: `app/clients/` because each service document is imported at boot; `app/generated/messages.json` because the host reads the compiled catalogs by that name and an application whose catalogs did not ship serves message keys; each `.tera` template at its path under `app/` because the host loads every one at boot, partials included.
 
 Moving a file means the configuration no longer describes where it is, so the bundle writes `config/fsr.bundle.toml` and the host loads it last, after every environment overlay. It names the moved paths, plus the settings the host would otherwise infer from directories the tree no longer has under its application directory: `document.entry` from the build facts, `styles` from `styles/`, the favicon links from `icons/`.
 
@@ -2330,7 +2330,7 @@ A member the platform has a form for is not imported; asking for one names the f
 routes/a/page.loader.ts:3:19: `intl.number` is not imported: write `new Intl.NumberFormat(locale, options).format(n)`, which needs no import
 ```
 
-`t(key, args?)` is the message under `key` for the document's locale, read from `locales/<tag>.toml` beside the app, with `{name}` placeholders filled from `args` and `key.one` or `key.other` chosen by `args.count`:
+`t(key, args?)` is the message under `key` for the document's locale, read from `locales/<tag>.yaml` beside the app. A message is ICU MessageFormat, so `{name}` is filled from `args` and a plural takes its case from the number it names:
 
 ```tsx
 import { t } from "@snapfire/fsr/client";
