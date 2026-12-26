@@ -27,7 +27,19 @@ impl Pass for PublicEnv {
 
   fn run(&self, tree: &mut Tree, report: &mut Report) {
     let scripts: Vec<String> = tree.paths().filter(|p| p.starts_with("app/") && is_script(p)).map(str::to_owned).collect();
-    for path in scripts.iter().filter(|path| !path.ends_with(".tsx") && !path.ends_with(".jsx")) {
+    // A file that holds a component and every file one imports may be loaded by the browser, where nothing of the host is.
+    let components: BTreeSet<String> = scripts.iter().filter(|path| holds_component(tree, path)).cloned().collect();
+    let graph = crate::unused::imports(tree);
+    let mut browser = components.clone();
+    let mut waiting: Vec<String> = browser.iter().cloned().collect();
+    while let Some(path) = waiting.pop() {
+      for imported in graph.get(&path).into_iter().flatten() {
+        if browser.insert(imported.clone()) {
+          waiting.push(imported.clone());
+        }
+      }
+    }
+    for path in scripts.iter().filter(|path| !browser.contains(*path)) {
       let Some(text) = tree.text(path).map(str::to_owned) else { continue };
       if !text.contains("process") {
         continue;
@@ -55,7 +67,10 @@ impl Pass for PublicEnv {
       for read in reads.found {
         match deployment_key(&read.name) {
           Some(key) => public.push((read, key)),
-          None => report.note(&path, parsed.line(read.span), format!("`{}` is a server-only variable read in a file that holds a component, which cannot read the environment; read it in the route's loader with `env(\"{}\")` from `@snapfire/fsr/host` and pass down what the page shows, so it was left for you", read.name, read.name)),
+          None => {
+            let held = if components.contains(&path) { "a file that holds a component, which cannot read the environment" } else { "a file a component imports, which the browser may load and where nothing reads the environment" };
+            report.note(&path, parsed.line(read.span), format!("`{}` is a server-only variable read in {held}; read it in the route's loader with `env(\"{}\")` from `@snapfire/fsr/host` and pass down what the page shows, so it was left for you", read.name, read.name));
+          }
         }
       }
       if public.is_empty() {
@@ -158,6 +173,31 @@ fn server_reads(text: &str, parsed: &Parsed) -> Option<String> {
   let at = parsed.body().first().map_or(0, |first| parsed.range(first.span()).start);
   edits.replace(at..at, format!("import {{ env }} from \"{}\";\n", snapfire_fsr_lower::meaning::HOST_ROOT));
   Some(tidy(&edits.apply(text)))
+}
+
+/// Whether the script at `path` holds a component: it is a `.tsx` or `.jsx` file or it writes an element.
+fn holds_component(tree: &Tree, path: &str) -> bool {
+  if path.ends_with(".tsx") || path.ends_with(".jsx") {
+    return true;
+  }
+  let Some(text) = tree.text(path) else { return false };
+  if !text.contains('<') {
+    return false;
+  }
+  struct Elements(bool);
+  impl<'a> Visit<'a> for Elements {
+    fn visit_jsx_element(&mut self, _: &oxc_ast::ast::JSXElement<'a>) {
+      self.0 = true;
+    }
+    fn visit_jsx_fragment(&mut self, _: &oxc_ast::ast::JSXFragment<'a>) {
+      self.0 = true;
+    }
+  }
+  let allocator = Allocator::default();
+  let Ok(parsed) = parse(&allocator, path, text) else { return false };
+  let mut elements = Elements(false);
+  elements.visit_program(&parsed.program);
+  elements.0
 }
 
 /// Whether `name` stands as a whole identifier in `text` outside `reads`, where a new import of that name would collide with it.
@@ -284,6 +324,19 @@ mod tests {
       t.insert(*p, *s);
     }
     t
+  }
+
+  /// DEFECTS 1.424.
+  #[test]
+  fn a_server_read_in_a_file_a_component_imports_is_left_with_a_note() {
+    let auth = "const SECRET = process.env.TOKEN_SECRET;\n\nexport function sign(value) {\n  return value + SECRET;\n}\n";
+    let panel = "import { sign } from \"../lib/auth\";\n\nexport default function Panel() {\n  return <p>{typeof window === \"undefined\" ? sign(\"a\") : null}</p>;\n}\n";
+    let page = "import Panel from \"../components/panel\";\n\nexport default function Home() {\n  return <Panel />;\n}\n";
+    let input = tree(&[("package.json", r#"{ "dependencies": { "next": "latest" } }"#), ("lib/auth.js", auth), ("components/panel.js", panel), ("pages/index.js", page)]);
+    let (out, report) = migrate(&input);
+    let (path, moved) = out.iter().find(|(path, _)| path.contains("lib/auth")).map(|(path, bytes)| (path.to_owned(), String::from_utf8_lossy(bytes).into_owned())).expect("the module is kept");
+    assert!(moved.contains("process.env.TOKEN_SECRET") && !moved.contains("@snapfire/fsr/host"), "a file the browser loads imports nothing of the host: {moved}");
+    assert!(report.notes.iter().any(|note| note.file == path && note.message.contains("`TOKEN_SECRET`") && note.message.contains("a component imports")), "{:?}", report.notes);
   }
 
   /// REQUESTS 11.136.

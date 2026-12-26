@@ -64,7 +64,7 @@ impl<'a> Visit<'a> for Templates {
 }
 
 /// Each script of `tree` with the scripts it imports, whether for a value, for a type or as the program runs.
-fn imports(tree: &Tree) -> BTreeMap<String, BTreeSet<String>> {
+pub(crate) fn imports(tree: &Tree) -> BTreeMap<String, BTreeSet<String>> {
   let scripts: Vec<String> = tree.paths().filter(|p| p.starts_with("app/") && is_script(p)).map(str::to_owned).collect();
   let mut out = BTreeMap::new();
   for path in &scripts {
