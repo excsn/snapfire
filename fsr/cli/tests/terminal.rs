@@ -1590,6 +1590,31 @@ fn fsrs_link_draws_its_text_with_the_address_and_without_it_when_told() {
   assert_eq!(first_line(&mut session).replace('\u{200b}', ""), "docs (https://x.dev) more");
 }
 
+/// REQUESTS 11.145.
+#[test]
+fn fsrs_select_input_moves_with_the_arrows_and_selects_with_return_or_a_number() {
+  let page = |limit: &str| format!("import {{ useState }} from \"react\";\nimport {{ Box, Text }} from \"@snapfire/fsr/terminal/ink\";\nimport SelectInput from \"@snapfire/fsr/terminal/select-input\";\n\nconst items = [\n  {{ label: \"First\", value: \"first\" }},\n  {{ label: \"Second\", value: \"second\" }},\n  {{ label: \"Third\", value: \"third\" }},\n];\n\nexport default function Pick() {{\n  const [picked, setPicked] = useState(\"\");\n  const [over, setOver] = useState(\"\");\n  return (\n    <Box flexDirection=\"column\">\n      <SelectInput items={{items}}{limit} onSelect={{(item) => setPicked(item.value)}} onHighlight={{(item) => setOver(item.value)}} />\n      <Text>picked {{picked}} over {{over}}</Text>\n    </Box>\n  );\n}}\n");
+  let press = |code: KeyCode| {
+    let Some(Press::Input(press)) = key_event(KeyEvent::new(code, KeyModifiers::NONE)) else { panic!("{code:?} is input") };
+    press
+  };
+  let lines = |node| snapfire_fsr_terminal::render(&node, 30).lines().iter().map(|l| l.trim_end().to_owned()).filter(|l| !l.is_empty()).collect::<Vec<_>>();
+
+  let mut session = Session::open(&app(&page(""))).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(lines(session.view().unwrap()), ["\u{276f} First", "  Second", "  Third", "picked  over"]);
+  assert_eq!(lines(session.press(&press(KeyCode::Down)).unwrap()), ["  First", "\u{276f} Second", "  Third", "picked  over second"]);
+  session.press(&press(KeyCode::Char('j'))).unwrap();
+  assert_eq!(lines(session.press(&press(KeyCode::Down)).unwrap()), ["\u{276f} First", "  Second", "  Third", "picked  over first"], "down from the last item is the first");
+  assert_eq!(lines(session.press(&press(KeyCode::Up)).unwrap()), ["  First", "  Second", "\u{276f} Third", "picked  over third"], "up from the first item is the last");
+  assert_eq!(lines(session.press(&press(KeyCode::Enter)).unwrap())[3], "picked third over third");
+  assert_eq!(lines(session.press(&press(KeyCode::Char('1'))).unwrap())[3], "picked first over third", "a number selects the item at that place");
+
+  let mut session = Session::open(&app(&page(" limit={2}"))).unwrap_or_else(|why| panic!("{why}"));
+  assert_eq!(lines(session.view().unwrap()), ["\u{276f} First", "  Second", "picked  over"]);
+  session.press(&press(KeyCode::Down)).unwrap();
+  assert_eq!(lines(session.press(&press(KeyCode::Down)).unwrap()), ["  Second", "\u{276f} Third", "picked  over third"], "past the last line shown the list turns");
+}
+
 #[test]
 fn a_component_reads_a_context_the_file_that_places_it_exports() {
   let page = "import { createContext } from \"react\";\nimport { Child } from \"@src/Child\";\n\nexport const Settings = createContext({ name: \"default\", count: 0 });\n\nexport default function Page() {\n  return (\n    <Settings.Provider value={{ name: \"given\", count: 2 }}>\n      <Child />\n    </Settings.Provider>\n  );\n}\n";
