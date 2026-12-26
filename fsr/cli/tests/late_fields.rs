@@ -85,10 +85,14 @@ fn host(name: &str, base: &str) -> (Host, std::path::PathBuf) {
 }
 
 fn host_with(name: &str, base: &str, loader: &str) -> (Host, std::path::PathBuf) {
+  host_of(name, base, PAGE, loader)
+}
+
+fn host_of(name: &str, base: &str, page: &str, loader: &str) -> (Host, std::path::PathBuf) {
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-late-{name}-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   create(&root, NewOptions::default().fetch(false)).unwrap();
-  std::fs::write(root.join("app/routes/page.tsx"), PAGE).unwrap();
+  std::fs::write(root.join("app/routes/page.tsx"), page).unwrap();
   std::fs::write(root.join("app/routes/page.loader.ts"), loader).unwrap();
   let config = root.join("config/fsr.common.toml");
   let mut text = std::fs::read_to_string(&config).unwrap();
@@ -195,4 +199,49 @@ fn a_migrated_component_that_awaited_under_suspense_arrives_after_the_rest_of_th
     assert!(rest.contains("Returns within thirty days"), "{rest}");
   });
   std::fs::remove_dir_all(&dir).unwrap();
+}
+
+const AWAITED: &str = r#"import { Suspense } from "react";
+import { Await } from "@snapfire/fsr/client/react";
+
+interface Policy {
+  text: string;
+}
+
+export default function Page({ name, policy }: { name: string; policy: Promise<Policy> }) {
+  return (
+    <main>
+      <h1>{name}</h1>
+      <Suspense fallback={<p className="waiting">Reading the policy</p>}>
+        <Await resolve={policy}>{(held) => <p className="policy">Returns within {held.text}</p>}</Await>
+      </Suspense>
+    </main>
+  );
+}
+"#;
+
+/// REQUESTS 11.140.
+#[test]
+fn a_field_read_through_await_arrives_after_the_rest_of_the_page() {
+  let (base, release) = backend();
+  let (host, root) = host_of("awaited", &base, AWAITED, &loader(&base));
+  let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+  runtime.block_on(async {
+    use http_body_util::BodyExt as _;
+    let response = host.handle(http::Request::get("/").body(Bytes::new()).unwrap()).await;
+    assert_eq!(response.status().as_u16(), 200);
+    let mut body = response.into_body();
+    let mut first = String::new();
+    while !first.contains("</h1>") {
+      let frame = tokio::time::timeout(std::time::Duration::from_secs(10), body.frame()).await.expect("the page starts before the policy answers").expect("a first part").unwrap();
+      if let Ok(data) = frame.into_data() {
+        first.push_str(&String::from_utf8_lossy(&data));
+      }
+    }
+    assert!(first.contains("Reading the policy") && !first.contains("thirty days"), "{first}");
+    release.send(()).unwrap();
+    let rest = String::from_utf8_lossy(&body.collect().await.unwrap().to_bytes()).into_owned();
+    assert!(rest.contains("Returns within thirty days"), "{rest}");
+  });
+  std::fs::remove_dir_all(&root).unwrap();
 }

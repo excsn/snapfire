@@ -762,6 +762,37 @@ export function Slot({ name }) {
         suppressHydrationWarning: true
     });
 }
+export function settled(value) {
+    if (value === null || typeof value !== "object" && typeof value !== "function" || typeof value.then !== "function") {
+        return value;
+    }
+    const react = ReactModule;
+    if (react.use !== undefined) {
+        return react.use(value);
+    }
+    const tracked = value;
+    if (tracked.status === "fulfilled") {
+        return tracked.value;
+    }
+    if (tracked.status === "rejected") {
+        throw tracked.reason;
+    }
+    if (tracked.status === undefined) {
+        tracked.status = "pending";
+        tracked.then((held)=>{
+            tracked.status = "fulfilled";
+            tracked.value = held;
+        }, (why)=>{
+            tracked.status = "rejected";
+            tracked.reason = why;
+        });
+    }
+    throw tracked;
+}
+export function Await({ resolve, children }) {
+    const value = settled(resolve);
+    return createElement(Fragment, null, typeof children === "function" ? children(value) : children);
+}
 export function useStore(k, initial) {
     const [fallback] = useState(initial);
     const rendered = useContext(RenderedStoreContext);

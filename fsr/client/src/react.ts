@@ -706,6 +706,54 @@ export function Slot({ name }: SlotProps): ReactElement {
   return createElement("sf-s", { ref: node, "data-sf-name": name, dangerouslySetInnerHTML: { __html: html }, suppressHydrationWarning: true });
 }
 
+/** A promise as React tracks one it has been handed: its state and what it settled to. */
+type Tracked<T> = Promise<T> & { status?: "pending" | "fulfilled" | "rejected"; value?: T; reason?: unknown };
+
+/** What `value` holds once it has arrived. A loader field the loader did not wait for reaches a component as a promise in the browser and as the value itself where the server already waited for it, so this takes either. A promise still pending suspends the component under the nearest `<Suspense>`. */
+export function settled<T>(value: Promise<T> | T): T {
+  if (value === null || (typeof value !== "object" && typeof value !== "function") || typeof (value as { then?: unknown }).then !== "function") {
+    return value as T;
+  }
+  const react = ReactModule as { use?: <V>(promise: Promise<V>) => V };
+  if (react.use !== undefined) {
+    return react.use(value as Promise<T>);
+  }
+  const tracked = value as Tracked<T>;
+  if (tracked.status === "fulfilled") {
+    return tracked.value as T;
+  }
+  if (tracked.status === "rejected") {
+    throw tracked.reason;
+  }
+  if (tracked.status === undefined) {
+    tracked.status = "pending";
+    tracked.then(
+      (held) => {
+        tracked.status = "fulfilled";
+        tracked.value = held;
+      },
+      (why: unknown) => {
+        tracked.status = "rejected";
+        tracked.reason = why;
+      },
+    );
+  }
+  throw tracked;
+}
+
+export interface AwaitProps<T> {
+  /** A loader field the loader did not wait for. */
+  resolve: Promise<T> | T;
+  /** What to render from the value, or what to render once it has arrived. */
+  children: ReactNode | ((value: T) => ReactNode);
+}
+
+/** Renders its children with a late loader field once the field has arrived. Under a `<Suspense>` the fallback shows until then. */
+export function Await<T>({ resolve, children }: AwaitProps<T>): ReactElement {
+  const value = settled(resolve);
+  return createElement(Fragment, null, typeof children === "function" ? children(value) : children);
+}
+
 /** A store key as state: the value the store holds (or `initial` while nothing does) and a setter that writes the store. Every island reading the key re-renders, whichever root it is in. Hydration reads the value the server rendered this island from, which its props carry, so a key another island wrote or a later segment seeded in the meantime moves the island after it hydrates rather than failing it; the build lowers this call, so the key must be a literal or a `key()`. */
 export function useStore<T>(k: StoreKey<T>, initial: T): [T, (next: T) => void] {
   const [fallback] = useState(initial);

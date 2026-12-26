@@ -133,6 +133,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [reactPauser](#reactpauser)
   * [Island and island](#island-and-island)
   * [Slot](#slot)
+  * [Await and settled](#await-and-settled)
   * [Mount](#mount)
   * [foreign](#foreign)
   * [Link](#link)
@@ -1186,6 +1187,12 @@ The document's locale as the application spells it, `fr-FR` or `fr`. The server 
 * `interface SlotProps { name: string; children?: ReactNode }`: `children` is the fallback the server renders while nothing fills it.
 * The build lowers it to `<sf-s data-sf-name>`. In the browser it adopts the existing region's markup once and `navigate` fills and empties it.
 * A layout prop named after a `slots/` directory receives the same region from `reactMounter`.
+
+### Await and settled
+
+* `Await<T>({ resolve, children }: AwaitProps<T>): ReactElement`: renders its children with a loader field the loader did not wait for. `children` is a function of the value or what to render once it has arrived. Under a `<Suspense>` the fallback shows until then.
+* `interface AwaitProps<T> { resolve: Promise<T> | T; children: ReactNode | ((value: T) => ReactNode) }`
+* `settled<T>(value: Promise<T> | T): T`: what `value` holds once it has arrived. A value that is no promise is answered as it is. A promise still pending suspends the component under the nearest `<Suspense>`, through React's `use` where React has one.
 
 ### Mount
 

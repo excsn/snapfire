@@ -317,6 +317,20 @@ A field is late when the loader returns a call it does not `await`: a service's 
 
 `use(policy)` is the value. A body holds no promise, so by the time a component renders, a prop typed `Promise<T>` holds what it resolved to. The type is written in the parameter, `{ policy }: { policy: Promise<Policy> }`. It may also be an interface or a type alias of the same file.
 
+`<Await>` from `@snapfire/fsr/client/react` reads the field in the markup, for a page that does not want a component of its own for it:
+
+```tsx
+import { Await } from "@snapfire/fsr/client/react";
+
+<Suspense fallback={<p>Reading the policy</p>}>
+  <Await resolve={policy}>{(held) => <p>Returns within {held.days} days</p>}</Await>
+</Suspense>
+```
+
+The function is given the value and returns its markup directly. `<Await>` takes `resolve` and nothing else: a field that fails shows the route's error boundary.
+
+A component that reads the field and also holds state is an island, so its code runs in the browser too. There it is handed the value the server waited for and `use(policy)` reads it as it does on the server. `settled(value)` from `@snapfire/fsr/client/react` is the same read for code that is not a component's own `use`: it answers a value as it is and suspends on a promise still pending.
+
 A part still waits with the rest of the page when the build cannot move it. The build names each one under `waits`:
 
 * The field is read outside the `<Suspense>` as well.

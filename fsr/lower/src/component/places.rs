@@ -35,6 +35,41 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     Ok(self.slot_with_fallback(&name, fallback))
   }
 
+  /// `<Await resolve={field}>{(value) => ...}</Await>` from the client library: its children rendered with the field. A late field has arrived by the time the server renders the part that reads it, so `resolve` is the value here.
+  pub(super) fn await_element(&mut self, el: &'p js::JSXElement<'p>) -> Lowered<Tmpl> {
+    let mut resolve = None;
+    for attr in &el.opening_element.attributes {
+      let js::JSXAttributeItem::Attribute(attr) = attr else { return Err(self.lowerer.residue(el.span, "a spread on `<Await>`")) };
+      match attr_name(&attr.name).as_str() {
+        "resolve" => resolve = Some(self.attr_value(attr)?),
+        "errorElement" => return Err(self.lowerer.residue(attr.span, "`errorElement` on `<Await>`; a field that fails shows the route's `error` file in its place")),
+        other => return Err(self.lowerer.residue(attr.span, format!("`<Await>` takes `resolve`, not `{other}`"))),
+      }
+    }
+    let Some(resolve) = resolve else { return Err(self.lowerer.residue(el.span, "`<Await>` needs a `resolve`")) };
+    let written: Vec<&'p js::JSXChild<'p>> = el.children.iter().filter(|c| !matches!(c, js::JSXChild::Text(t) if jsx_text(t.value.as_str()).is_empty())).collect();
+    let render = match written.as_slice() {
+      [js::JSXChild::ExpressionContainer(c)] => match c.expression.as_expression().map(crate::meaning::bare) {
+        Some(js::Expression::ArrowFunctionExpression(arrow)) => Some(arrow),
+        _ => None,
+      },
+      _ => None,
+    };
+    let Some(render) = render else { return Ok(Tmpl::Fragment(self.children(&el.children)?)) };
+    let depth = self.lowerer.scope.len();
+    match render.params.items.as_slice() {
+      [] => {}
+      [param] => crate::component::bind_pattern(&mut self.lowerer, &param.pattern, resolve)?,
+      _ => return Err(self.lowerer.residue(render.span, "the function in `<Await>` takes the value and nothing else")),
+    }
+    let rendered = match crate::syntax::arrow_body_of(render) {
+      crate::syntax::ArrowBody::Expr(body) => self.child_expr(body),
+      crate::syntax::ArrowBody::Block(block) => Err(self.lowerer.residue(block.span, "the function in `<Await>` returns its markup directly, `(value) => <p>{value}</p>`")),
+    };
+    self.lowerer.scope.truncate(depth);
+    rendered
+  }
+
   /// `<Link href="/x" full into="modal" prefetch="none" keep={false}>` from the
   /// client library: an `<a>` carrying the data attributes the navigator reads.
   pub(super) fn link_element(&mut self, el: &'p js::JSXElement<'p>) -> Lowered<Tmpl> {
@@ -138,6 +173,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     match self.placement(el) {
       Some("Island") => return self.island_element(el),
       Some("Slot") => return self.slot_element(el),
+      Some("Await") => return self.await_element(el),
       Some("Link") => return self.link_element(el),
       Some("Picture") => return self.picture_element(el, false),
       Some("Mount") => return self.mount_element(el),

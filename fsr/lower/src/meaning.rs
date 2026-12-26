@@ -254,7 +254,7 @@ pub(crate) enum Construct {
 /// The placements each module exports: the template dialect and each client adapter.
 const PLACEMENTS: [(&str, &[&str]); 4] = [
   ("@snapfire/fsr/template", &["Island", "island", "Link", "Slot", "Picture", "Embed"]),
-  ("@snapfire/fsr/client/react", &["Island", "island", "Link", "Slot", "Picture", "Mount", "Embed", "Place"]),
+  ("@snapfire/fsr/client/react", &["Island", "island", "Link", "Slot", "Picture", "Mount", "Embed", "Place", "Await"]),
   ("@snapfire/fsr/client/vue", &["Link", "Picture", "Mount", "Embed", "Place"]),
   ("@snapfire/fsr/client/jsx-runtime", &["Island", "island", "Link", "Slot", "Picture", "Mount", "Embed", "Place"]),
 ];
