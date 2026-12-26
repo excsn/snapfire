@@ -633,10 +633,11 @@ export function t(key, ...args) {
 }
 export function rich(key, args, tags) {
     const given = args ?? undefined;
-    return wrapped(bridged("i18n.rich", [
+    const filled = bridged("i18n.rich", [
         key,
         given ?? null
-    ]) ?? pieces(key, given), tags);
+    ]) ?? pieces(key, given);
+    return tags ? wrapped(filled, tags) : filled;
 }
 function pieces(key, args) {
     const table = catalog(currentLocale());

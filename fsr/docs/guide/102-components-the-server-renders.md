@@ -215,6 +215,39 @@ export default function Terms({ name }: { name: string }) {
 
 Each function is handed what its tag wraps and its place among its siblings, which a React element takes as its `key`. A tag with no function is written as what it wraps. `t` refuses a message that holds a tag and names `rich`.
 
+A Vue or a Svelte template has no function that answers an element. There `rich(key, args)` with no third argument answers the message's pieces, each a string or `{ tag, children }`. The template walks them with its own loop. For `note: "Read <b>the terms</b>, {name}."`:
+
+```svelte
+<script lang="ts">
+  import { rich } from "@snapfire/fsr/client";
+  let { name }: { name: string } = $props();
+</script>
+
+<p>
+  {#each rich("cart.note", { name }) as piece}
+    {#if typeof piece === "string"}{piece}{:else if piece.tag === "b"}<b>{piece.children.join("")}</b>{/if}
+  {/each}
+</p>
+```
+
+```vue
+<script setup lang="ts">
+import { rich } from "@snapfire/fsr/client";
+defineProps<{ name: string }>();
+</script>
+
+<template>
+  <p>
+    <template v-for="(piece, at) in rich('cart.note', { name })" :key="at">
+      <template v-if="typeof piece === 'string'">{{ piece }}</template>
+      <b v-else-if="piece.tag === 'b'">{{ piece.children.join("") }}</b>
+    </template>
+  </p>
+</template>
+```
+
+`children` holds pieces too, so a tag inside a tag is walked the same way.
+
 `fsr build` reads every catalog. A message that does not parse stops the build with its file and its key and so does a value that is not a string. A key another locale lacks is a warning and that locale shows the default locale's message with its own number and date forms. An argument that is absent is written as `{name}`.
 
 ```

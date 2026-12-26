@@ -161,6 +161,22 @@ fn the_type_check_holds_each_call_against_the_catalog() {
   assert_eq!(found.len(), 5, "{found:#?}");
 }
 
+/// REQUESTS 11.141. Needs `snapfiretc` on PATH, as `fsr build` does.
+#[test]
+fn the_type_check_takes_rich_without_tags_as_the_pieces_of_the_message() {
+  use snapfire_fsr_cli::typecheck::{self, Typecheck};
+  let page = "import { rich } from \"@snapfire/fsr/client\";\nimport type { MessagePiece } from \"@snapfire/fsr/client/i18n\";\n\nconst terms: MessagePiece[] = rich(\"cart.terms\", { name: \"Ann\" });\nconst title: MessagePiece[] = rich(\"cart.title\");\nconst unnamed = rich(\"cart.terms\");\n\nexport default function Page() {\n  return <p>{terms.length + title.length + unnamed.length}</p>;\n}\n";
+  let root = project("pieces", &[("locales/en-US.yaml", TYPED_EN), ("routes/page.tsx", page)]);
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  write(&app, &built).unwrap();
+  let checked = typecheck::run(&app, &Typecheck::default().enabled(true)).unwrap().expect("snapfiretc is on PATH");
+  let found: Vec<String> = checked.diagnostics.iter().map(|d| d.to_string()).collect();
+  std::fs::remove_dir_all(&root).unwrap();
+  assert_eq!(found.len(), 1, "{found:#?}");
+  assert!(found[0].contains("routes/page.tsx(6,"), "the call that leaves out the argument its message reads: {found:#?}");
+}
+
 const MISNAMED_PAGE: &str = "import { i18n, t } from \"@snapfire/fsr/client\";\n\nexport default function Page({ which }: { which: string }) {\n  return (\n    <main>\n      <h1>{t(\"cart.titel\")}</h1>\n      <p>{i18n.t(\"cart.count\", { count: 2 })}</p>\n      <p>{t(\"cart.terms\", { name: \"Ann\" })}</p>\n    </main>\n  );\n}\n";
 
 #[test]

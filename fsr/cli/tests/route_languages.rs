@@ -204,3 +204,27 @@ fn a_svelte_and_a_vue_route_file_read_a_message_with_t() {
     std::fs::remove_dir_all(&root).unwrap();
   }
 }
+
+/// REQUESTS 11.141.
+#[test]
+fn a_svelte_and_a_vue_route_file_walk_the_pieces_of_a_tagged_message() {
+  let loader = ("routes/page.loader.ts", "export async function load() {\n  return { name: \"Ada\" };\n}\n");
+  let catalog = ("locales/en.yaml", "about:\n  lead: \"Hello <b>{name}</b>, read <link>the terms</link>.\"\n");
+  let svelte = "<script lang=\"ts\">\n  import { rich } from \"@snapfire/fsr/client\";\n  let { name }: { name: string } = $props();\n</script>\n\n<p>{#each rich(\"about.lead\", { name }) as piece}{#if typeof piece === \"string\"}{piece}{:else if piece.tag === \"b\"}<b>{piece.children.join(\"\")}</b>{:else}<a href=\"/terms\">{piece.children.join(\"\")}</a>{/if}{/each}</p>\n";
+  let vue = "<script setup lang=\"ts\">\nimport { rich } from \"@snapfire/fsr/client\";\ndefineProps<{ name: string }>();\n</script>\n\n<template>\n  <p><template v-for=\"(piece, at) in rich('about.lead', { name })\" :key=\"at\"><template v-if=\"typeof piece === 'string'\">{{ piece }}</template><b v-else-if=\"piece.tag === 'b'\">{{ piece.children.join('') }}</b><a v-else href=\"/terms\">{{ piece.children.join('') }}</a></template></p>\n</template>\n";
+  for (name, page) in [("svelte", ("routes/page.svelte", svelte)), ("vue", ("routes/page.vue", vue))] {
+    let (root, _) = built(&format!("rich-{name}"), &[page, loader, catalog]);
+    let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
+    let (status, body) = get(&host, "/");
+    assert_eq!(status, 200, "{name}: {body}");
+    let mut plain = String::new();
+    let mut rest = body.as_str();
+    while let Some(open) = rest.find("<!--") {
+      plain.push_str(&rest[..open]);
+      rest = rest[open..].find("-->").map_or("", |close| &rest[open + close + 3..]);
+    }
+    plain.push_str(rest);
+    assert!(plain.contains("<p>Hello <b>Ada</b>, read <a href=\"/terms\">the terms</a>.</p>"), "{name}: {}", &body[body.find("<body").unwrap_or(0)..]);
+    std::fs::remove_dir_all(&root).unwrap();
+  }
+}

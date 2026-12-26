@@ -250,11 +250,20 @@ export type Rich<T> = string | T | Rich<T>[];
 /** What a tag wraps, as its function is handed it: text, what the functions of the tags inside it made and lists of those. Typed loosely so a function hands it on as an element's children whatever the framework. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Wrapped = any[];
-/** The message under `key` filled with `args`, each tag replaced by what its function in `tags` makes of what the tag wraps: `rich("about.lead", { name }, { b: (children, key) => <b key={key}>{children}</b> })`. A function is handed its place among its siblings as `key`, which a React element takes as its key. The answer is a list a component renders as its children. A tag `tags` has no function for is written as what it wraps. A key the catalog lacks answers as itself. Under `fsr test` the runner answers with the Rust half's pieces. */
+/** A piece of a message filled without its tags' functions: text or a tag with the pieces it wraps. */
+export type MessagePiece = string | {
+    tag: string;
+    children: MessagePiece[];
+};
+/** The message under `key` filled with `args`, each tag replaced by what its function in `tags` makes of what the tag wraps: `rich("about.lead", { name }, { b: (children, key) => <b key={key}>{children}</b> })`. A function is handed its place among its siblings as `key`, which a React element takes as its key. The answer is a list a component renders as its children. A tag `tags` has no function for is written as what it wraps. A key the catalog lacks answers as itself. Under `fsr test` the runner answers with the Rust half's pieces. Called with no `tags` it answers the pieces themselves, which a Vue or a Svelte template walks with its own loop. */
 export declare function rich<T, K extends MessageKey = MessageKey>(key: K, args: {
 } extends MessageArgs<K> ? MessageArgs<K> | null | undefined : MessageArgs<K>, tags: {
     [N in MessageTags<K>]: (children: Wrapped, key: number) => T;
 }): Rich<T>[];
+export declare function rich<K extends MessageKey = MessageKey>(key: K, args: {
+} extends MessageArgs<K> ? MessageArgs<K> | null | undefined : MessageArgs<K>): MessagePiece[];
+export declare function rich<K extends MessageKey = MessageKey>(key: K & ({
+} extends MessageArgs<K> ? unknown : never)): MessagePiece[];
 export declare const id: {
     /** A fresh identifier: a UUID, version 7 on the server. Server only on a render path. */
     new(): string;

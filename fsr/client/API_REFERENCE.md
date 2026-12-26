@@ -1543,6 +1543,7 @@ Operations that go all the way down a value.
 * Returns the key itself when the table has no such key or no table is held.
 * Throws for a message that holds a tag, which `rich` reads.
 * `rich<T, K extends MessageKey>(key: K, args: MessageArgs<K>, tags: { [N in MessageTags<K>]: (children: Wrapped, key: number) => T }): Rich<T>[]`: the message filled as `t` fills it, each tag replaced by what its function makes of what the tag wraps. `args` may be null when the message reads none. `Wrapped` is `any[]`, so a function hands it on as an element's children. `key` is the tag's place among its siblings. A tag with no function is written as the list it wraps. `type Rich<T> = string | T | Rich<T>[]`. Also `i18n.rich`.
+* `rich<K extends MessageKey>(key: K, args?: MessageArgs<K>): MessagePiece[]`: the message's pieces with no function applied, for a template that walks them. `type MessagePiece = string | { tag: string; children: MessagePiece[] }`.
 
 ### content
 

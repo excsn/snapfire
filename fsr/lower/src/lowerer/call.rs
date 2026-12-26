@@ -1553,12 +1553,15 @@ impl Lowerer<'_> {
     Expr::Block(vec![Stmt::Let { name: f, expr: replacer }, Stmt::Let { name: walk.clone(), expr: walker }, Stmt::Return(recur(lit(""), value))])
   }
 
-  /// `rich(key, args, tags)`: the pieces `i18n.rich` answers, each tag replaced by what its function in `tags` makes of what the tag wraps and of its place among its siblings. A tag with no function is written as what it wraps.
+  /// `rich(key, args, tags)`: the pieces `i18n.rich` answers, each tag replaced by what its function in `tags` makes of what the tag wraps and of its place among its siblings. A tag with no function is written as what it wraps. With no `tags` the call is the pieces themselves, for a template that walks them with its own loop.
   pub(crate) fn rich(&mut self, call: &js::CallExpression) -> Lowered<Expr> {
-    let [key, args, tags] = call.arguments.as_slice() else {
-      return Err(self.residue(call.span, "`rich` takes a key, the arguments and what each tag becomes, `rich(\"key\", { name }, { b: (children, key) => <b key={key}>{children}</b> })`"));
+    let (key, args, tags) = match call.arguments.as_slice() {
+      [key] => (self.expr(crate::syntax::arg_expr(key))?, Expr::Lit(Lit::Null), None),
+      [key, args] => (self.expr(crate::syntax::arg_expr(key))?, self.expr(crate::syntax::arg_expr(args))?, None),
+      [key, args, tags] => (self.expr(crate::syntax::arg_expr(key))?, self.expr(crate::syntax::arg_expr(args))?, Some(self.expr(crate::syntax::arg_expr(tags))?)),
+      _ => return Err(self.residue(call.span, "`rich` takes a key, the arguments and what each tag becomes, `rich(\"key\", { name }, { b: (children, key) => <b key={key}>{children}</b> })`")),
     };
-    let (key, args, tags) = (self.expr(crate::syntax::arg_expr(key))?, self.expr(crate::syntax::arg_expr(args))?, self.expr(crate::syntax::arg_expr(tags))?);
+    let Some(tags) = tags else { return Ok(Expr::Ext { module: "i18n".to_owned(), name: "rich".to_owned(), args: vec![key, args] }) };
     let (held, wrap, pieces, piece, at, made) = (self.temp(), self.temp(), self.temp(), self.temp(), self.temp(), self.temp());
     let var = |n: &String| Expr::Var(n.clone());
     let is = |value: Expr, kind: &str| Expr::Compare(CompareOp::Eq, Box::new(Expr::Builtin { name: Builtin::TypeOf, args: vec![value] }), Box::new(Expr::lit_str(kind)));

@@ -648,10 +648,17 @@ export type Rich<T> = string | T | Rich<T>[];
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Wrapped = any[];
 
-/** The message under `key` filled with `args`, each tag replaced by what its function in `tags` makes of what the tag wraps: `rich("about.lead", { name }, { b: (children, key) => <b key={key}>{children}</b> })`. A function is handed its place among its siblings as `key`, which a React element takes as its key. The answer is a list a component renders as its children. A tag `tags` has no function for is written as what it wraps. A key the catalog lacks answers as itself. Under `fsr test` the runner answers with the Rust half's pieces. */
-export function rich<T, K extends MessageKey = MessageKey>(key: K, args: {} extends MessageArgs<K> ? MessageArgs<K> | null | undefined : MessageArgs<K>, tags: { [N in MessageTags<K>]: (children: Wrapped, key: number) => T }): Rich<T>[] {
+/** A piece of a message filled without its tags' functions: text or a tag with the pieces it wraps. */
+export type MessagePiece = string | { tag: string; children: MessagePiece[] };
+
+/** The message under `key` filled with `args`, each tag replaced by what its function in `tags` makes of what the tag wraps: `rich("about.lead", { name }, { b: (children, key) => <b key={key}>{children}</b> })`. A function is handed its place among its siblings as `key`, which a React element takes as its key. The answer is a list a component renders as its children. A tag `tags` has no function for is written as what it wraps. A key the catalog lacks answers as itself. Under `fsr test` the runner answers with the Rust half's pieces. Called with no `tags` it answers the pieces themselves, which a Vue or a Svelte template walks with its own loop. */
+export function rich<T, K extends MessageKey = MessageKey>(key: K, args: {} extends MessageArgs<K> ? MessageArgs<K> | null | undefined : MessageArgs<K>, tags: { [N in MessageTags<K>]: (children: Wrapped, key: number) => T }): Rich<T>[];
+export function rich<K extends MessageKey = MessageKey>(key: K, args: {} extends MessageArgs<K> ? MessageArgs<K> | null | undefined : MessageArgs<K>): MessagePiece[];
+export function rich<K extends MessageKey = MessageKey>(key: K & ({} extends MessageArgs<K> ? unknown : never)): MessagePiece[];
+export function rich(key: string, args?: unknown, tags?: unknown): unknown[] {
   const given = (args ?? undefined) as { [name: string]: unknown } | undefined;
-  return wrapped(bridged<Piece[]>("i18n.rich", [key, given ?? null]) ?? pieces(key, given), tags as { [tag: string]: (children: Wrapped, key: number) => T });
+  const filled = bridged<Piece[]>("i18n.rich", [key, given ?? null]) ?? pieces(key, given);
+  return tags ? wrapped(filled, tags as { [tag: string]: (children: Wrapped, key: number) => unknown }) : filled;
 }
 
 function pieces(key: string, args: { [name: string]: unknown } | undefined): Piece[] {

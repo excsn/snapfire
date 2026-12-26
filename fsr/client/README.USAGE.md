@@ -1326,6 +1326,14 @@ export function Receipt({ cents, placed, title }: { cents: number; placed: strin
 
 `rich(key, args, tags)` reads a message that holds tags, such as `Read <b>the terms</b>`. It answers a list: text as strings and each tag as what its function in `tags` made of what the tag wraps. A function also takes its place among its siblings, for a React `key`.
 
+With no `tags`, `rich(key, args)` answers the pieces themselves, each a string or `{ tag, children }`. A Vue or a Svelte template walks them with its own loop:
+
+```svelte
+{#each rich("cart.note", { name }) as piece}
+  {#if typeof piece === "string"}{piece}{:else if piece.tag === "b"}<b>{piece.children.join("")}</b>{/if}
+{/each}
+```
+
 ```tsx
 import { t } from "@snapfire/fsr/client";
 
