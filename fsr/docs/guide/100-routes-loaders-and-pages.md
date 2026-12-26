@@ -362,7 +362,7 @@ defineProps<{ shop: Shop; policy: Policy }>();
 </template>
 ```
 
-The prop is declared with the type of what it holds once it has arrived, since that is what the template reads. The same cases keep a Vue page waiting: the field read outside the `<Suspense>`, content that reads something the script works out for itself and a `#fallback` that reads a prop. A `<Suspense>` that reads no late field is left to Vue.
+The prop is declared with the type of what it holds once it has arrived, since that is what the template reads. The same cases keep a Vue page waiting: the field read outside the `<Suspense>`, content that reads something the script works out for itself and a `#fallback` that reads a prop. A `<Suspense>` in a page that reads no late field writes its content, since the server has every value by then. In any other component `<Suspense>` is Vue's own and the browser renders it.
 
 A component that reads the field and also holds state is an island, so its code runs in the browser too. There it is handed the value the server waited for and `use(policy)` reads it as it does on the server. `settled(value)` from `@snapfire/fsr/client/react` is the same read for code that is not a component's own `use`: it answers a value as it is and suspends on a promise still pending.
 

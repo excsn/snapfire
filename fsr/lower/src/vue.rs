@@ -1457,7 +1457,8 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
         placements::embed(self, &attrs, At::Line(node.line, node.column))
       }
       _ => match node.tag.as_str() {
-        "Suspense" | "suspense" => self.suspense_node(node),
+        // In a route file `<Suspense>` is how a page waits for a loader field, and the server has the field. In any other component it is Vue's own, around a child that is still loading in the browser, so it stays with the browser.
+        "Suspense" | "suspense" if crate::component::is_route_file(&self.lowerer.parsed.file) => self.suspense_node(node),
         "Transition" | "transition" | "KeepAlive" | "keep-alive" => {
           let mut children = self.children(&node.children)?;
           Ok(match children.len() {
