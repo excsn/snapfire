@@ -20,6 +20,7 @@ This guide covers running the `snapfirec` build tool: selecting source files the
   * [Stripping Console Calls](#stripping-console-calls)
 * [Compiling CSS](#compiling-css)
   * [Importing a Stylesheet From a Module](#importing-a-stylesheet-from-a-module)
+  * [CSS Modules](#css-modules)
   * [Targeting Browsers](#targeting-browsers)
   * [Building Tailwind Stylesheets](#building-tailwind-stylesheets)
 * [Compiling Framework Components](#compiling-framework-components)
@@ -757,7 +758,57 @@ export function card(): string {
 }
 ```
 
-The sheet compiles like any other `.css` file in the build. Only a relative specifier with nothing imported is taken this way; `import styles from "./card.module.css"` is left as written.
+The sheet compiles like any other `.css` file in the build. Only a relative specifier with nothing imported is taken this way. An import that binds a name from a `.module.css` file is a CSS module.
+
+### CSS Modules
+
+A stylesheet named `<name>.module.css` is a CSS module. Its class names are scoped to the file, so two modules may both write `.title`. A script imports the module to learn what each class was named:
+
+```css
+/* src/ui/card.module.css */
+.title {
+  color: red;
+}
+
+.badge {
+  composes: title;
+  font-weight: bold;
+}
+```
+
+```tsx
+// src/ui/card.tsx
+import styles from "./card.module.css";
+
+export function Card() {
+  return <h2 className={styles.badge}>New</h2>;
+}
+```
+
+The build writes the sheet with each class renamed and binds the import to an object of those names:
+
+```css
+.card_title_htyun2 {
+  color: red;
+}
+
+.card_badge_htyun2 {
+  font-weight: bold;
+}
+```
+
+```javascript
+const styles = {
+  "badge": "card_badge_htyun2 card_title_htyun2",
+  "title": "card_title_htyun2"
+};
+```
+
+A class is named `<file>_<class>_<tag>`. The tag is six characters worked out from the module's path under the root directory, so the name is the same on every build and on every machine.
+
+`composes` adds the names of other classes to what the import answers: one of the same module, one of another module with `composes: base from "../shared.module.css"` and one that is not scoped with `composes: pill from global`. `:global(.plain)` in a selector leaves that class as written.
+
+`import * as styles` binds the same object. `import { title }` binds one name. The import leaves the emitted JavaScript and the module is listed under `sheets` in the build facts, as a stylesheet imported for its effect is. So is each module it composes from.
 
 ### Targeting Browsers
 

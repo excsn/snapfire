@@ -200,6 +200,45 @@ impl ImportRewriter {
     })))))
   }
 
+  /// What an import of a CSS module becomes: a `const` for each name it binds, holding the class names the module answers. The module and each one it composes from stay edges of the graph, as a stylesheet imported for its effect is. `None` when the module cannot be read, which leaves the import as written.
+  fn module_binding(&self, import: &swc_core::ecma::ast::ImportDecl, specifier: &str) -> Option<ModuleItem> {
+    let (path, _) = assets::split_reference(specifier);
+    let source = crate::graph::normalise(&self.dir.join(path));
+    let (classes, composed) = crate::css_modules::classes(&self.urls.root_dir, &source).ok()?;
+    let whole = || {
+      let props = classes
+        .iter()
+        .map(|(local, names)| PropOrSpread::Prop(Box::new(Prop::KeyValue(KeyValueProp { key: PropName::Str(Str { span: DUMMY_SP, value: local.as_str().into(), raw: None }), value: Box::new(string(names.clone())) }))))
+        .collect();
+      Expr::Object(ObjectLit { span: DUMMY_SP, props })
+    };
+    let mut decls = Vec::new();
+    for bound in &import.specifiers {
+      let (local, init) = match bound {
+        ImportSpecifier::Default(default) => (&default.local, whole()),
+        ImportSpecifier::Namespace(namespace) => (&namespace.local, whole()),
+        ImportSpecifier::Named(named) => {
+          let name = match &named.imported {
+            Some(imported) => export_name(imported),
+            None => named.local.sym.to_string(),
+          };
+          (&named.local, string(classes.get(&name)?.clone()))
+        }
+      };
+      decls.push(VarDeclarator { span: DUMMY_SP, name: Pat::Ident(BindingIdent { id: local.clone(), type_ann: None }), init: Some(Box::new(init)), definite: false });
+    }
+    let mut src = (*import.src).clone();
+    self.rewrite(&mut src, false, Vec::new());
+    for other in composed {
+      let mut src = Str { span: DUMMY_SP, value: relative_specifier(&self.dir, &other).into(), raw: None };
+      self.rewrite(&mut src, false, Vec::new());
+    }
+    Some(match decls.is_empty() {
+      true => ModuleItem::Stmt(Stmt::Empty(swc_core::ecma::ast::EmptyStmt { span: DUMMY_SP })),
+      false => ModuleItem::Stmt(Stmt::Decl(Decl::Var(Box::new(VarDecl { span: DUMMY_SP, ctxt: Default::default(), kind: VarDeclKind::Const, declare: false, decls })))),
+    })
+  }
+
   fn rewrite(&self, src: &mut Str, dynamic: bool, names: Vec<String>) {
     let written = src.value.to_string_lossy();
 
@@ -383,6 +422,9 @@ impl Fold for ImportRewriter {
           let mut src = (*import.src).clone();
           self.rewrite(&mut src, false, Vec::new());
           return ModuleItem::Stmt(Stmt::Empty(swc_core::ecma::ast::EmptyStmt { span: DUMMY_SP }));
+        }
+        if specifier.starts_with('.') && snapfire_compiler_wire::css_modules::is_module(&specifier) {
+          return self.module_binding(import, &specifier).unwrap_or(item);
         }
         if !specifier.starts_with('.') || import.specifiers.len() != 1 {
           return item;

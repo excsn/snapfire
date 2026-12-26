@@ -103,7 +103,7 @@ Written to the output directory on every build. Paths are relative to the output
 * `externals`: the bare specifiers the output keeps.
 * `outputs`: every file the build wrote, this one included.
 * `styles`: the stylesheet each plugin component produced, as `<source>.css`.
-* `sheets`: each module that imports stylesheets, with those sheets in import order. Present only when one does.
+* `sheets`: each module that imports stylesheets, for their effect or as CSS modules, with those sheets once each in import order. A CSS module is followed by each module it composes from. Present only when one does.
 * `assets`: each emitted image or font as `source`, `path`, `url` when there is a public path, `hash`, `kind` and, for an image whose size was read, `width` and `height`.
 * `minified`: `.min`, when `--minify` was given.
 * `publicPath`: the `--public-path` value, when given.

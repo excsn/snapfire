@@ -1,0 +1,17 @@
+.title {
+  color: red;
+}
+
+.badge {
+  composes: title;
+  font-weight: bold;
+}
+
+.lead {
+  composes: base from "../shared.module.css";
+  margin: 0;
+}
+
+.my-note :global(.plain) {
+  color: blue;
+}

@@ -14,6 +14,7 @@ How a framework compiler plugin speaks to `snapfirec` and what `snapfirec` promi
 * [Hosting a Plugin](#hosting-a-plugin)
 * [Being Found and Kept](#being-found-and-kept)
 * [Driving the Compiler](#driving-the-compiler)
+* [Naming a CSS Module's Classes](#naming-a-css-modules-classes)
 * [Error Handling](#error-handling)
 
 ## Core Concepts
@@ -233,6 +234,35 @@ loop {
 ```
 
 `plugins` stands for whatever the driver keeps its workers in: under `--driven` the compiler asks the driver for every framework plugin rather than starting one, so a driver that also reads components runs one worker per extension. The map is keyed by each file's path under the compiler's root directory. A row for an image carries the width and height the driver read; a font's carries the URL alone. `MAP_VERSION` is written into the file and a compiler reading another version refuses it.
+
+## Naming a CSS Module's Classes
+
+snapfirec scopes the classes of a `<name>.module.css` file and binds an import of it to the names. A host that renders a component on the server has to write the same names without waiting for the compiler, so the rule is here for both:
+
+```rust
+use snapfire_compiler_wire::css_modules::{is_module, pattern, scoped};
+
+assert!(is_module("src/ui/card.module.css"));
+// The module's path under the root the build compiles, with forward slashes.
+assert_eq!(scoped("ui/card.module.css", "title"), "card_title_htyun2");
+// What a CSS compiler is given to rename with.
+assert_eq!(pattern("ui/card.module.css"), "card_[local]_htyun2");
+```
+
+A class that composes others answers more than one name. `classes` works that out from the exports a CSS compiler reports, following `composes ... from` into other modules through a function that reads them:
+
+```rust
+use std::collections::BTreeMap;
+use snapfire_compiler_wire::css_modules::{classes, scoped, Export, Reference};
+
+let file = "ui/card.module.css";
+let exports = BTreeMap::from([
+  ("title".to_owned(), Export { name: scoped(file, "title"), composes: Vec::new() }),
+  ("badge".to_owned(), Export { name: scoped(file, "badge"), composes: vec![Reference::Local(scoped(file, "title"))] }),
+]);
+let answered = classes(file, &exports, &|_other| None);
+assert_eq!(answered["badge"], "card_badge_htyun2 card_title_htyun2");
+```
 
 ## Error Handling
 

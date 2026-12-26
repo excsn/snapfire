@@ -2,6 +2,7 @@ mod assets;
 mod build;
 mod compiler;
 mod config;
+mod css_modules;
 mod declarations;
 mod driven;
 mod graph;

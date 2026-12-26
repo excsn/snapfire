@@ -10,6 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod css_modules;
 pub mod driven;
 pub mod host;
 

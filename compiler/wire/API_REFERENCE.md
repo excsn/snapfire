@@ -33,7 +33,12 @@ The wire contract between `snapfirec` and a framework compiler plugin, one JSON 
   * [`PluginAnswer`](#pluginanswer)
   * [`AssetMap`](#assetmap)
   * [`MappedAsset`](#mappedasset)
-* [7. Error Handling](#7-error-handling)
+* [7. CSS Modules](#7-css-modules)
+  * [Names](#names)
+  * [`Export`](#export)
+  * [`Reference`](#reference)
+  * [`classes`](#classes)
+* [8. Error Handling](#8-error-handling)
   * [`HostError`](#hosterror)
 
 ## 1. The Protocol
@@ -228,7 +233,33 @@ The lines `snapfirec --driven` and the process driving it exchange over the comp
 * `pub struct MappedAsset { pub url: String, pub width: Option<u32>, pub height: Option<u32> }`. `Debug`, `Clone`, `PartialEq`, `Eq`, `Serialize`, `Deserialize`.
 * `url`: what a reference is rewritten to. `width` and `height`: an image's displayed size, absent from the JSON when `None`.
 
-## 7. Error Handling
+## 7. CSS Modules
+
+`snapfire_compiler_wire::css_modules`: which file is a CSS module, the name each of its classes is written as and what an import of it answers. snapfirec compiles a module from these and a host that renders on the server reads the same names.
+
+### Names
+
+* `SUFFIX: &str`: `.module.css`.
+* `is_module(path: &str) -> bool`: whether `path` ends in `SUFFIX`, in any case and before a `?` or a `#`.
+* `scoped(file: &str, local: &str) -> String`: `<stem>_<local>_<tag>`, `card_title_htyun2`. `file` is the module's path under the root the build compiles, with forward slashes. The stem is the file name without the suffix, with every character that is no letter, digit, `_` or `-` written `_` and a `_` before a stem that starts with none of a letter and `_`. The tag is six base 36 characters of FNV-1a over `file`.
+* `pattern(file: &str) -> String`: `scoped(file, "[local]")`, the pattern a CSS compiler is given.
+
+### Export
+
+* `pub struct Export { pub name: String, pub composes: Vec<Reference> }`. `Debug`, `Clone`, `PartialEq`, `Eq`. One name a module exports: the scoped name it compiled to and what it composes.
+
+### Reference
+
+* `pub enum Reference { Local(String), Global(String), From { name: String, specifier: String } }`. `Debug`, `Clone`, `PartialEq`, `Eq`.
+* `Local`: a class of the same module, by its scoped name. `Global`: a class no module scopes. `From`: the class `name` of the module `specifier` names, relative to the composing module.
+
+### classes
+
+* `classes(file: &str, exports: &BTreeMap<String, Export>, other: &dyn Fn(&str) -> Option<BTreeMap<String, Export>>) -> BTreeMap<String, String>`: what an import of the module answers. Each class by its own name holds its scoped name, then every name it composes, each once and through as many modules as the chain runs. `other` answers another module's exports by its file. A module it cannot read contributes `scoped(file, name)` alone.
+* `composed_file(file: &str, specifier: &str) -> String`: the file a `composes ... from` names, under the same root.
+* `composed_files(file: &str, exports: &BTreeMap<String, Export>) -> Vec<String>`: each module the one at `file` composes from, once, in the order it names them.
+
+## 8. Error Handling
 
 A unit's failure is `Outcome::Failed`. A malformed line is a `serde_json::Error` on the side that read it.
 

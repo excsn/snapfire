@@ -187,3 +187,34 @@ fn a_plain_stylesheet_importing_a_file_the_build_does_not_compile_is_named() {
   assert_eq!(warnings.len(), 1, "{stderr}");
   assert!(warnings[0].contains("app.css") && warnings[0].contains("../vendor/alerts.css"), "{stderr}");
 }
+
+#[test]
+fn a_css_module_is_compiled_with_scoped_class_names_and_its_import_answers_them() {
+  use snapfire_compiler_wire::css_modules::scoped;
+  let fixture = Fixture::new("css-modules");
+
+  let mut cmd = get_snapfirec_cmd();
+  run_snapfirec(cmd.arg("--root").arg(fixture.root()).arg("--minify"));
+
+  let dist = fixture.root().join("dist");
+  // A module is named by its path under the root directory the build compiles, `input` here.
+  let (card, shared) = ("ui/card.module.css", "shared.module.css");
+  for name in ["ui/card.module.css", "ui/card.module.min.css"] {
+    let sheet = fs::read_to_string(dist.join(name)).unwrap();
+    for class in ["title", "badge", "lead", "my-note"] {
+      assert!(sheet.contains(&format!(".{}", scoped(card, class))), "{name} has no scoped `{class}`: {sheet}");
+    }
+    assert!(sheet.contains(".plain") && !sheet.contains(".title") && !sheet.contains("composes"), "{name}: {sheet}");
+  }
+  assert!(fs::read_to_string(dist.join("shared.module.css")).unwrap().contains(&format!(".{}", scoped(shared, "base"))));
+
+  for module in ["ui/card.js", "ui/card.min.js"] {
+    let emitted = fs::read_to_string(dist.join(module)).unwrap();
+    assert!(!emitted.contains("module.css") && !emitted.contains("module.min.css"), "{module} still imports the sheet: {emitted}");
+    assert!(emitted.contains(&format!("\"{} {}\"", scoped(card, "badge"), scoped(card, "title"))), "{module}: a class answers what it composes: {emitted}");
+    assert!(emitted.contains(&format!("\"{} {}\"", scoped(card, "lead"), scoped(shared, "base"))), "{module}: a class answers what it composes from another module: {emitted}");
+    assert!(emitted.contains(&format!("\"{}\"", scoped(card, "my-note"))), "{module}: {emitted}");
+  }
+  let facts: serde_json::Value = serde_json::from_str(&fs::read_to_string(dist.join(".snapfire-build.json")).unwrap()).unwrap();
+  assert_eq!(facts["sheets"], serde_json::json!({ "ui/card.js": ["ui/card.module.css", "shared.module.css"] }), "{facts}");
+}
