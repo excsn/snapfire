@@ -343,6 +343,8 @@ A part that also reads a field the page waited for loads that field again in its
 
 A late field that fails shows the route's error boundary where the part would stand. The rest of the page has been sent by then and its status stays `200`.
 
+A prerendered page holds every part. The file is written once, so nothing in it arrives later: the late part stands where its fallback would and a page behind `loading.tsx` is written with its content in place.
+
 A body test reads a late field with the rest: `const data = await load(c)` holds `data.policy` as the value it resolved to.
 
 ## Layouts

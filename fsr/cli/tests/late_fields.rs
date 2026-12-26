@@ -269,3 +269,26 @@ fn a_body_test_reads_a_late_field_with_the_rest_of_what_the_loader_returns() {
   assert_eq!((summary.passed, summary.failed), (1, 0), "{summary}");
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// REQUESTS 11.140.
+#[test]
+fn a_prerendered_page_holds_its_late_part_and_shows_no_fallback() {
+  let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-late-prerendered-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&root);
+  create(&root, NewOptions::default().fetch(false)).unwrap();
+  std::fs::write(root.join("app/routes/page.tsx"), PAGE).unwrap();
+  std::fs::write(root.join("app/routes/page.loader.ts"), SETTLED_LOADER).unwrap();
+  let config = root.join("config/fsr.common.toml");
+  let text = std::fs::read_to_string(&config).unwrap().replacen("[server]\n", "[server]\nprerender = \"dist/prerender\"\n", 1);
+  std::fs::write(&config, text).unwrap();
+  let app = root.join("app");
+  let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  write(&app, &built).unwrap();
+  let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
+  let written = tokio::runtime::Runtime::new().unwrap().block_on(host.prerender(&root.join("app/dist/prerender"))).unwrap_or_else(|e| panic!("prerenders: {e}"));
+  let (_, file) = written.iter().find(|(path, _)| path == "/").unwrap_or_else(|| panic!("the page is prerendered: {written:?}"));
+  let page = std::fs::read_to_string(file).unwrap();
+  assert!(page.contains("<h1>shop</h1>") && page.contains("Returns within thirty days"), "{page}");
+  assert!(!page.contains("Reading the policy"), "a file written once has nothing to wait for: {page}");
+  std::fs::remove_dir_all(&root).unwrap();
+}

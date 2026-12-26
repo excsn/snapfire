@@ -241,6 +241,13 @@ pub(crate) fn read_written(out: &Path) -> Result<Vec<String>, HostError> {
 
 /// Writes `bytes` beside `file` and renames it into place, so a request
 /// reading the file while a prerender runs gets the old bytes or the new ones.
+/// `plan` with no part left to arrive later. A file written once holds every part of its page, so none of it stands behind a fallback.
+fn whole(mut plan: PlanNode) -> PlanNode {
+  plan.deferred = false;
+  plan.children = plan.children.into_iter().map(|(slot, child)| (slot, whole(child))).collect();
+  plan
+}
+
 pub(crate) fn write_whole(file: &Path, bytes: &[u8]) -> Result<(), HostError> {
   let staged = file.with_file_name(format!(".{}.{}.part", file.file_name().unwrap_or_default().to_string_lossy(), std::process::id()));
   std::fs::write(&staged, bytes).map_err(|e| HostError::Io(staged.clone(), e))?;
@@ -350,6 +357,7 @@ impl Host {
             let (plan, params) = self
               .plan_for(&t, &path)
               .ok_or_else(|| HostError::NotFound(path.clone()))?;
+            let plan = whole(plan);
             let taints = snapfire_fsr_core::ext::Taints::default();
             let rendered = crate::taint::TAINTS
               .scope(taints.clone(), async {
