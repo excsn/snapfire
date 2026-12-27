@@ -159,6 +159,16 @@ fn the_app_is_laid_out_from_the_plist_template_the_icon_and_the_tree_beside_it()
 }
 
 #[test]
+fn a_sandboxed_app_that_listens_in_production_alone_is_entitled_to_listen() {
+  let root = project("\n[desktop]\nidentifier = \"com.example.notes\"\nsandbox = true\n");
+  std::fs::write(root.join("config/fsr.production.toml"), "[tools]\nhttp = true\ntoken = \"t\"\n").unwrap();
+  assert!(!Config::read(&root).unwrap().tools.http, "the development configuration does not listen");
+  let config = package::packaged_config(&root).unwrap();
+  let entitlements = read_plist(&package::entitlements(&package::spec_of(&config, "notes", "notes", false).unwrap()).unwrap());
+  assert_eq!(entitlements["com.apple.security.network.server"], true, "the packaged app runs in production, where [tools] http listens");
+}
+
+#[test]
 fn a_sandboxed_app_is_entitled_to_the_folders_the_user_chose_and_their_bookmarks() {
   let config = Config::load(project("\n[desktop]\nidentifier = \"com.example.notes\"\nsandbox = true\n")).unwrap();
   let spec = package::spec_of(&config, "notes", "notes", false).unwrap();

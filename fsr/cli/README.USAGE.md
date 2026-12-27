@@ -1650,7 +1650,7 @@ dist/macos/
 
 The help folder holds `index.html`, the page the Help menu's `{ role: "help" }` item opens. A folder of `*.lproj` folders gives one book per language, each with its own `index.html`. `Info.plist` names the book in `CFBundleHelpBookFolder` and `CFBundleHelpBookName`.
 
-The packaged app runs in production unless `RELEASE_ENV` says otherwise. It answers through `app://localhost` with no port, as `[desktop] serve = "scheme"` does. Its session key is one the machine makes on first launch and keeps in `~/Library/Application Support/<name>/session.toml`, so a `fsr.production.toml` that still holds the placeholder key does not stop it. The tree carries what `fsr bundle` carries: a `[files]` root is not in it.
+The packaged app runs in production unless `RELEASE_ENV` says otherwise. `fsr package` reads the configuration the same way, so a setting in `fsr.production.toml`, such as `[tools] http`, decides what the app is described as and entitled to. It answers through `app://localhost` with no port, as `[desktop] serve = "scheme"` does. Its session key is one the machine makes on first launch and keeps in `~/Library/Application Support/<name>/session.toml`, so a `fsr.production.toml` that still holds the placeholder key does not stop it. The tree carries what `fsr bundle` carries: a `[files]` root is not in it.
 
 Check a package with the system's own tools:
 

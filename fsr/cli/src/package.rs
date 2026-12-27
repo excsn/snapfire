@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use snapfire_fsr_host::config::{Config, DesktopDocument, DesktopFolder, DocumentRole, PACKAGED_TREE};
+use snapfire_fsr_host::config::{Config, Deployment, DesktopDocument, DesktopFolder, DocumentRole, Loader, PACKAGED_TREE};
 
 use crate::BuildError;
 use crate::serve::project_root;
@@ -66,6 +66,12 @@ pub struct AppSpec {
   pub shortcuts: bool,
   /// `[desktop] help`: the app carries `<name>.help`, which the Info.plist names.
   pub help: bool,
+}
+
+/// The configuration the packaged app will run with: the project's, read for `Deployment::packaged`. The app is
+/// described and entitled from this one, since a setting such as `[tools] http` may be on in production alone.
+pub fn packaged_config(root: &Path) -> Result<Config, BuildError> {
+  Loader::at(root).keep_undecrypted(true).deployment(Deployment::packaged()).config().map_err(|e| BuildError::Bundle(e.to_string()))
 }
 
 /// The app `config`'s `[desktop]` section describes. The name is
@@ -667,7 +673,7 @@ pub struct Packaged {
 /// the Info.plist and the icon into `<out>/<name>.app`, signed.
 pub fn run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError> {
   let root = project_root(app);
-  let config = Config::read(&root).map_err(|e| BuildError::Bundle(e.to_string()))?;
+  let config = packaged_config(&root)?;
   let out = options.out.clone().unwrap_or_else(|| root.join(OUT));
   std::fs::create_dir_all(&out).map_err(|e| BuildError::Io(out.clone(), e))?;
   let section = config.desktop.clone().unwrap_or_default();

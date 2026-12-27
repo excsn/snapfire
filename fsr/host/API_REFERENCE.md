@@ -126,6 +126,7 @@ The three environment values that choose the overlay files.
 
 * `pub struct config::Deployment { pub release_env: String, pub app_env: String, pub region: Option<String> }`, `#[non_exhaustive]`.
 * `Deployment::PUBLIC_KEY: &str = "releaseEnv"`: the name a body and the config module read the release environment by. Every loaded `Config` holds it in `public`, from `Deployment::from_env()` and then from the loader's own deployment. A `[public]` key of that name is refused.
+* `Deployment::packaged() -> Deployment`: `from_env` with `production` as the release environment unless `RELEASE_ENV` names another. A packaged app loads with it and `fsr package` reads the configuration with it.
 * `Deployment::from_env() -> Deployment`: `RELEASE_ENV` (default `development`), `APP_ENV` (default `local`) and `APP_REGION` (none). An empty value counts as unset.
 * `Default`: the same defaults without reading the environment.
 * `release_env(self, release_env: String) -> Self`, `app_env(self, app_env: String) -> Self`, `region(self, region: Option<String>) -> Self`: setters for each field.

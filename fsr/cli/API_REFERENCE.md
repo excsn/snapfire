@@ -997,7 +997,8 @@ The locale data a build writes for the host.
 
 ### package
 
-* `package::run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError>`: packages an application already built. It runs `spec_of` on the configuration before it compiles or builds anything.
+* `package::run(app: &Path, options: PackageOptions) -> Result<Packaged, BuildError>`: packages an application already built. It runs `spec_of` on `packaged_config` before it compiles or builds anything.
+* `package::packaged_config(root: &Path) -> Result<Config, BuildError>`: the project's configuration read for `Deployment::packaged`, which is what the packaged app runs with. A secret this process cannot decrypt is kept in `undecrypted`.
 * A project with a `Cargo.toml` is built with `cargo build --release` and packages its binary under the binary target's name. The build runs with `MACOSX_DEPLOYMENT_TARGET` set to the app's `minimum_macos`. A project without one packages `fsr-desktop` under that name.
 * The output directory holds `Info.plist` with `@VERSION@` in both version keys, `AppIcon.icns` when `[desktop] icon` is set, `Credits.html` or `Credits.rtf` when `[desktop] credits` is set, the deploy tree `fsr/` and `<name>.app`. The app is assembled from the rest.
 * `<name>.app/Contents` holds `MacOS/<executable>`, `Info.plist` with the version filled in, `Resources/AppIcon.icns`, the credits file and `Resources/fsr/`.

@@ -25,11 +25,7 @@ impl Loader {
   /// `RELEASE_ENV` names another, as it is for `fsr-server`.
   pub fn packaged(exe: &Path, dev: impl AsRef<Path>) -> Self {
     let Some(tree) = packaged_tree(exe) else { return Self::at(dev) };
-    let mut deployment = Deployment::from_env();
-    if std::env::var("RELEASE_ENV").ok().filter(|v| !v.trim().is_empty()).is_none() {
-      deployment.release_env = "production".to_owned();
-    }
-    Self::at(tree).deployment(deployment)
+    Self::at(tree).deployment(Deployment::packaged())
   }
 
   /// A secret this process cannot decrypt is listed in `Config::undecrypted`

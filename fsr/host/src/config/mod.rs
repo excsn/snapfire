@@ -2361,6 +2361,16 @@ impl Deployment {
     self
   }
 
+  /// The deployment a packaged app runs in: `from_env`, with production as the release environment unless
+  /// `RELEASE_ENV` names another.
+  pub fn packaged() -> Self {
+    let mut deployment = Self::from_env();
+    if std::env::var("RELEASE_ENV").ok().filter(|v| !v.trim().is_empty()).is_none() {
+      deployment.release_env = "production".to_owned();
+    }
+    deployment
+  }
+
   pub fn from_env() -> Self {
     let var = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
     Self {
