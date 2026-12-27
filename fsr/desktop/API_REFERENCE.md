@@ -91,7 +91,7 @@ The folders and files the user chose to keep. On macOS each is a security-scoped
 * `Folders::paths(&self) -> Vec<PathBuf>`: the kept folders, in the order they were chosen.
 * `Folders::files(&self) -> Vec<PathBuf>`: the kept files, in the order they were chosen.
 * `Folders::restore(&self) -> Vec<PathBuf>`: resolves each bookmark, folders and files in the order kept. Access to each starts for the life of the process. One that no longer resolves is dropped from the file. A stale bookmark is made again under the new path.
-* `loader` calls `restore` inside a macOS app before anything reads the configuration. It also registers `restore` with `snapfire_fsr_host::tools::on_denied`, so a tool refused a path restores again before the refusal.
+* `loader` calls `restore` inside a macOS app before anything reads the configuration. It also registers `restore` with `snapfire_fsr_host::tools::on_denied`, so a tool refused a path restores again before the refusal. In the App Sandbox it registers `reached` with `snapfire_fsr_host::tools::reaches`, which offers an AI client the `folders` tool.
 
 ### Access
 
@@ -100,6 +100,7 @@ Which of a list of paths this process can read. The folders to ask the user for 
 * `pub struct Access { pub granted: Vec<PathBuf>, pub missing: Vec<PathBuf>, pub absent: Vec<PathBuf> }`, `#[non_exhaustive]`: each list in the order the paths were given. `missing` is refused to the process; `absent` has nothing at the path.
 * `sort_paths(paths: &[PathBuf]) -> Access`: by `snapfire_fsr_host::tools::reach` of each path.
 * `folders_to_ask(paths: &[PathBuf], home: Option<&Path>) -> Vec<PathBuf>`: one folder for the paths under each folder of `home`, of a volume or of the root, in the order the paths first name them. Each is the deepest folder holding all of its paths. Home, a volume and the root are never answered, so a path directly in one of them is left out.
+* `reached(home: Option<&Path>, kept: &Folders) -> Reaches`: what a sandboxed app reaches beyond its container. First come the standard folders under `home` the process can read, of Downloads, Pictures, Music and Movies, which are the ones `[desktop] folders` opened. Then come the folders and the files `kept` still reaches.
 
 ## 2. The Window
 

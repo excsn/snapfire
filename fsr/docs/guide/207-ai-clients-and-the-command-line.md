@@ -166,6 +166,22 @@ A packaged desktop app serves its pages through `app://` with no port. With `htt
 
 A sandboxed desktop app can read only what the user chose. The binary an AI client starts is sandboxed too, so it reads a path the client passes only when it is inside a folder or a file the user kept in the window. Chapter [500](500-desktop-apps.md) covers keeping them.
 
+An AI client does not have to guess where it may work. A sandboxed app built with `loader` offers one more tool, `folders`, and tells the client on connecting to work in what it lists:
+
+```json
+{"name": "folders", "arguments": {}}
+```
+
+```json
+{
+  "folders": ["/Users/ada/Pictures", "/Users/ada/Art"],
+  "files": [],
+  "note": "Work in these. To use another folder, ask the user to open it in Pymizer's window."
+}
+```
+
+The list holds the folders `[desktop] folders` gave the app and what the user kept in the window, read again on every call. An app that reaches nothing yet answers empty lists and a note to ask the user to open a folder.
+
 Type a path argument as `PathBuf`. A record field that holds a path takes the same type:
 
 ```rust
@@ -179,6 +195,12 @@ The host checks every such path before the method runs. A path not written yet i
 
 ```text
 `/Users/ada/Art/hero.png` is outside the folders Pymizer can reach. Open `/Users/ada/Art` in Pymizer's window, then call the tool again.
+```
+
+When the app already reaches a folder, the refusal names it first so the client can carry on there:
+
+```text
+`/Users/ada/Art/hero.png` is outside the folders Pymizer can reach. It can reach `/Users/ada/Pictures`. Work there. To use `/Users/ada/Art` as well, ask the user to open it in Pymizer's window, then call the tool again.
 ```
 
 ## The command line

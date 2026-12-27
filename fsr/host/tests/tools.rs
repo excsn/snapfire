@@ -536,3 +536,10 @@ async fn blocking_answers_the_work_and_a_panic_as_an_error() {
   let failed = snapfire_fsr_host::tools::blocking(|| -> u32 { panic!("the encoder fell over") }).await.unwrap_err();
   assert!(failed.contains("panic"), "{failed}");
 }
+
+#[tokio::test]
+async fn an_app_that_does_not_say_what_it_reaches_offers_no_folders_tool() {
+  let host = host("");
+  let listed = ask(&host, json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})).await.unwrap();
+  assert!(!listed["result"]["tools"].as_array().unwrap().iter().any(|tool| tool["name"] == "folders"), "{listed}");
+}

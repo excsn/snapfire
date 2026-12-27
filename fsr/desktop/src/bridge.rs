@@ -430,7 +430,7 @@ fn answered(method: Method, opened: &mut Opened, folders: Option<&crate::Folders
 }
 
 /// The user's own home folder. Inside the App Sandbox `HOME` names the app's container under it.
-fn user_home() -> Option<PathBuf> {
+pub(crate) fn user_home() -> Option<PathBuf> {
   let home = std::env::var_os("HOME").map(PathBuf::from)?;
   let text = home.display().to_string();
   Some(match text.find("/Library/Containers/") {

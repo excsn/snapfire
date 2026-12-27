@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use snapfire_fsr_desktop::{folders_to_ask, sort_paths};
+use snapfire_fsr_desktop::{Folders, folders_to_ask, reached, sort_paths};
 
 fn paths(list: &[&str]) -> Vec<PathBuf> {
   list.iter().map(PathBuf::from).collect()
@@ -52,3 +52,27 @@ fn sorting_paths_tells_the_readable_from_the_denied_and_the_absent() {
   assert_eq!(sorted.missing, vec![shut.join("b.png")]);
   assert_eq!(sorted.absent, vec![open.join("gone.png")]);
 }
+
+#[test]
+fn a_sandboxed_app_reaches_the_standard_folders_it_can_read_and_what_the_user_kept() {
+  use std::os::unix::fs::PermissionsExt;
+  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-access-reached-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&dir);
+  let home = dir.join("home");
+  for name in ["Pictures", "Music", "Art"] {
+    std::fs::create_dir_all(home.join(name)).unwrap();
+  }
+  std::fs::write(home.join("Art/hero.png"), b"png").unwrap();
+  std::fs::set_permissions(home.join("Music"), std::fs::Permissions::from_mode(0o000)).unwrap();
+  let kept = Folders::at(&dir.join("data"));
+  std::fs::create_dir_all(dir.join("data")).unwrap();
+  kept.remember(&home.join("Art")).unwrap();
+
+  let reaches = reached(Some(&home), &kept);
+  std::fs::set_permissions(home.join("Music"), std::fs::Permissions::from_mode(0o755)).unwrap();
+  assert_eq!(reaches.folders, [home.join("Pictures"), home.join("Art")], "Downloads and Movies are absent and Music cannot be read");
+  assert!(reaches.files.is_empty());
+
+  assert_eq!(reached(None, &kept).folders, [home.join("Art")], "with no home only what was kept is listed");
+}
+

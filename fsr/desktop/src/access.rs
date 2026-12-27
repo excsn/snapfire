@@ -3,7 +3,8 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use snapfire_fsr_host::tools::{Reach, reach};
+use snapfire_fsr_host::config::DesktopFolder;
+use snapfire_fsr_host::tools::{Reach, Reaches, reach};
 
 /// A list of paths sorted by what this process can do with each, every list in the order the paths were given.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -61,3 +62,18 @@ fn top_folder(folder: &Path, home: Option<&Path>) -> Option<PathBuf> {
 fn common_ancestor(a: &Path, b: &Path) -> PathBuf {
   a.components().zip(b.components()).take_while(|(x, y)| x == y).map(|(x, _)| x.as_os_str()).collect()
 }
+
+/// What a sandboxed app reaches beyond its container, for the `folders` tool: the standard folders under `home` this
+/// process can read, which are the ones `[desktop] folders` opened, then the folders and files `kept` still reaches.
+pub fn reached(home: Option<&Path>, kept: &crate::Folders) -> Reaches {
+  let open = |path: &PathBuf| reach(path) == Reach::Reachable;
+  let standard = [DesktopFolder::Downloads, DesktopFolder::Pictures, DesktopFolder::Music, DesktopFolder::Movies];
+  let mut folders: Vec<PathBuf> = home.map(|home| standard.iter().map(|folder| home.join(folder.name())).filter(open).collect()).unwrap_or_default();
+  for folder in kept.paths().into_iter().filter(open) {
+    if !folders.contains(&folder) {
+      folders.push(folder);
+    }
+  }
+  Reaches { folders, files: kept.files().into_iter().filter(open).collect() }
+}
+

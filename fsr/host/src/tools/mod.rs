@@ -36,7 +36,7 @@ pub(crate) const UNTOKENED: &str = "tools.http serves native methods to anything
 pub mod reach;
 pub mod script;
 
-pub use reach::{Reach, on_denied, reach};
+pub use reach::{Reach, Reaches, on_denied, reach, reaches};
 
 /// `work` run on a thread that may block, so a tool's encode or file walk does not hold up the async runtime. A panic
 /// in `work` answers `Err` with tokio's message for it.
@@ -128,6 +128,21 @@ pub fn read_guide(app: &Path) -> Result<Vec<Chapter>, String> {
   read_manifest(app).map(|m| m.guide)
 }
 
+/// The name of the tool that answers what the application reaches, offered once `reaches` was called.
+pub const FOLDERS_TOOL: &str = "folders";
+
+fn folders_tool(app: &str) -> Tool {
+  Tool {
+    name: FOLDERS_TOOL.to_owned(),
+    module: String::new(),
+    method: String::new(),
+    description: Some(format!("The folders and files {app} can read and write now. A path outside them is refused until the user opens its folder in {app}'s window.")),
+    input_schema: json!({ "type": "object", "properties": {} }),
+    output_schema: None,
+    annotations: Some(json!({ "readOnlyHint": true })),
+  }
+}
+
 fn guide_tool() -> Tool {
   Tool {
     name: GUIDE_TOOL.to_owned(),
@@ -175,23 +190,37 @@ impl Server {
     &self.tools
   }
 
-  /// What a client is offered: the native tools and then `guide` when there is a guide.
+  /// What a client is offered: the native tools, then `folders` for an application that said what it reaches and
+  /// `guide` when there is a guide.
   pub fn offered(&self) -> Vec<Tool> {
     let mut offered = self.tools.as_ref().clone();
+    if reach::says() {
+      offered.push(folders_tool(&self.name));
+    }
     if !self.guide.is_empty() {
       offered.push(guide_tool());
     }
     offered
   }
 
-  /// The instructions a client is told on connecting, with a line pointing to `guide` when there is a guide.
+  /// The instructions a client is told on connecting, with a line pointing to `folders` for an application that said
+  /// what it reaches and one pointing to `guide` when there is a guide.
   pub fn instructions(&self) -> Option<String> {
-    let line = (!self.guide.is_empty()).then_some("`guide` answers the usage guide by chapter.");
-    match (self.instructions.as_deref(), line) {
-      (Some(text), Some(line)) => Some(format!("{text}\n\n{line}")),
-      (Some(text), None) => Some(text.to_owned()),
-      (None, line) => line.map(str::to_owned),
-    }
+    let app = &self.name;
+    let folders = reach::says().then(|| format!("`folders` lists the folders and files {app} can read and write. Work in them unless the user opens another folder in {app}'s window."));
+    let guide = (!self.guide.is_empty()).then(|| "`guide` answers the usage guide by chapter.".to_owned());
+    let parts: Vec<String> = [self.instructions.clone(), folders, guide].into_iter().flatten().collect();
+    (!parts.is_empty()).then(|| parts.join("\n\n"))
+  }
+
+  fn folders(&self, reaches: reach::Reaches) -> Json {
+    let app = &self.name;
+    let shown = |paths: &[std::path::PathBuf]| paths.iter().map(|path| path.display().to_string()).collect::<Vec<_>>();
+    let note = match reaches.folders.is_empty() && reaches.files.is_empty() {
+      true => format!("{app} cannot reach any folder yet. Ask the user to open one in {app}'s window."),
+      false => format!("Work in these. To use another folder, ask the user to open it in {app}'s window."),
+    };
+    answered(json!({ "folders": shown(&reaches.folders), "files": shown(&reaches.files), "note": note }))
   }
 
   /// The guide's chapters and then `Tools`, every offered tool with its arguments as the command line lists them,
@@ -227,6 +256,11 @@ impl Server {
     let name = params.get("name").and_then(Json::as_str).ok_or("tools/call names the tool in `name`")?;
     if name == GUIDE_TOOL && !self.guide.is_empty() {
       return Ok(self.guide(params.get("arguments")));
+    }
+    if name == FOLDERS_TOOL
+      && let Some(reaches) = reach::refreshed()
+    {
+      return Ok(self.folders(reaches));
     }
     let tool = self.tools.iter().find(|t| t.name == name).ok_or_else(|| format!("no tool `{name}`"))?;
     let args = match params.get("arguments") {

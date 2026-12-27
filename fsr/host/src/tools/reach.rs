@@ -55,6 +55,46 @@ pub fn on_denied(refresh: impl Fn() + Send + Sync + 'static) {
   let _ = ON_DENIED.set(Box::new(refresh));
 }
 
+/// The folders and files a process reaches beyond its own, as the `folders` tool answers them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Reaches {
+  pub folders: Vec<PathBuf>,
+  pub files: Vec<PathBuf>,
+}
+
+static REACHES: OnceLock<Box<dyn Fn() -> Reaches + Send + Sync>> = OnceLock::new();
+
+/// Tells the tools what this process reaches, asked each time it is needed. An application that calls this offers the
+/// `folders` tool and names the folders in a refusal. A sandboxed desktop app lists the folders its entitlements open
+/// and what the user kept in its window. The first call wins.
+pub fn reaches(list: impl Fn() -> Reaches + Send + Sync + 'static) {
+  let _ = REACHES.set(Box::new(list));
+}
+
+/// Whether the application said what it reaches.
+pub(crate) fn says() -> bool {
+  REACHES.get().is_some()
+}
+
+/// What the application reaches now, after one `on_denied` refresh so a folder the user just opened is listed. `None`
+/// for a process that never said.
+pub(crate) fn refreshed() -> Option<Reaches> {
+  let list = REACHES.get()?;
+  if let Some(refresh) = ON_DENIED.get() {
+    refresh();
+  }
+  Some(list())
+}
+
+/// `paths` as a sentence lists them: `a`, `a` and `b` or `a`, `b` and `c`, each in backticks.
+fn named(paths: &[PathBuf]) -> String {
+  let quoted: Vec<String> = paths.iter().map(|path| format!("`{}`", path.display())).collect();
+  match quoted.split_last() {
+    Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+    _ => quoted.concat(),
+  }
+}
+
 /// Every string in `arguments` that `schema` marks `"format": "path"`, through arrays and nested objects.
 pub(crate) fn path_arguments(schema: &Json, arguments: &Json, out: &mut Vec<PathBuf>) {
   match arguments {
@@ -80,7 +120,8 @@ pub(crate) fn path_arguments(schema: &Json, arguments: &Json, out: &mut Vec<Path
 }
 
 /// The refusal for the first of `paths` this process cannot reach, after one `on_denied` refresh. A desktop app's refusal
-/// tells the user to open the folder in `app`'s window.
+/// tells the user to open the folder in `app`'s window. An app that said what it reaches names those folders first, so
+/// the client can work there.
 pub(crate) fn refusal(paths: &[PathBuf], app: &str, window: bool) -> Option<String> {
   let refused = || paths.iter().find_map(|path| refused_at(path).map(|folder| (path, folder)));
   refused()?;
@@ -88,6 +129,15 @@ pub(crate) fn refusal(paths: &[PathBuf], app: &str, window: bool) -> Option<Stri
     refresh();
   }
   let (path, folder) = refused()?;
+  let open = REACHES.get().map(|list| list().folders).filter(|folders| window && !folders.is_empty());
+  if let Some(open) = open {
+    return Some(format!(
+      "`{}` is outside the folders {app} can reach. It can reach {}. Work there. To use `{}` as well, ask the user to open it in {app}'s window, then call the tool again.",
+      path.display(),
+      named(&open),
+      folder.display()
+    ));
+  }
   Some(match window {
     true => format!("`{}` is outside the folders {app} can reach. Open `{}` in {app}'s window, then call the tool again.", path.display(), folder.display()),
     false => format!("`{}` is outside the folders {app} can reach: `{}` cannot be read.", path.display(), folder.display()),

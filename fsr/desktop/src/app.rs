@@ -160,12 +160,18 @@ pub fn machine_session(dir: &Path) -> Result<MachineSession, Error> {
 /// `machine_session` file in the app's data directory, so sessions are
 /// signed with this machine's own key over any the app shipped with, and
 /// restores the kept folders and files, again whenever a tool is refused a path.
+/// In the App Sandbox it also tells the tools what the app reaches, which offers
+/// an AI client the `folders` tool.
 pub fn loader(dev: impl AsRef<Path>) -> Result<Loader, Error> {
   let loader = Loader::packaged_or(dev);
   let Some(name) = packaged_name() else { return Ok(loader) };
   let dir = crate::data_dir_here(&name).ok_or_else(|| Error("desktop: no home directory to keep the session key in".to_owned()))?;
   let folders = crate::Folders::at(&dir);
   folders.restore();
+  if crate::sandboxed() {
+    let kept = folders.clone();
+    snapfire_fsr_host::tools::reaches(move || crate::reached(crate::bridge::user_home().as_deref(), &kept));
+  }
   snapfire_fsr_host::tools::on_denied(move || {
     folders.restore();
   });
