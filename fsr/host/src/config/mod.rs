@@ -1814,6 +1814,30 @@ pub struct DesktopSection {
   /// Opens the window where and as large as it closed; absent, true. False opens it at `width` by `height` every time.
   #[serde(default)]
   pub remember: Option<bool>,
+  /// The color the window shows until its page has painted, such as `"#16131c"`; absent, the system's.
+  #[serde(default)]
+  pub background: Option<WindowColor>,
+}
+
+/// `[desktop] background`: a color as `#rrggbb`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, schemars::JsonSchema)]
+#[schemars(with = "String")]
+pub struct WindowColor {
+  pub red: u8,
+  pub green: u8,
+  pub blue: u8,
+}
+
+impl<'de> Deserialize<'de> for WindowColor {
+  fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+    let given = String::deserialize(deserializer)?;
+    let digits = given.strip_prefix('#').filter(|digits| digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit()));
+    let part = |at: usize| digits.and_then(|digits| u8::from_str_radix(&digits[at..at + 2], 16).ok());
+    match (part(0), part(2), part(4)) {
+      (Some(red), Some(green), Some(blue)) => Ok(WindowColor { red, green, blue }),
+      _ => Err(serde::de::Error::custom(format!("{given:?} is not a background color; give it as #rrggbb such as \"#16131c\""))),
+    }
+  }
 }
 
 /// `[desktop] width` or `height`: logical pixels such as `1280` or a share of the main screen from 1% to 100% such as `"90%"`.

@@ -53,6 +53,8 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[error("{0}")]
 pub struct Error(pub String);
 
+/// The longest a webview hidden behind the window's background color waits for its first page to load.
+const REVEAL_BY: Duration = Duration::from_secs(3);
 const WAITING: &str = "<!doctype html><meta charset=utf-8><body style=\"font:13px ui-monospace,monospace;padding:16px;color:#888\">waiting for the server</body>";
 
 const PROBE: Duration = Duration::from_millis(100);
@@ -67,6 +69,14 @@ pub fn window_title(name: &str, page: &str) -> String {
   }
 }
 
+/// Shows a webview that was kept hidden behind the window's background color and gives it the keys.
+fn reveal(webview: &wry::WebView, hidden: &mut bool) {
+  if std::mem::take(hidden) {
+    let _ = webview.set_visible(true);
+    let _ = webview.focus();
+  }
+}
+
 enum Shown {
   Open(String),
   Title(String),
@@ -75,6 +85,7 @@ enum Shown {
   Script(String),
   Order(diag::Order),
   Loaded(&'static str, String),
+  Reveal,
   Look(Option<String>, snapfire_fsr_host::window::Reply),
   Done,
 }
@@ -178,6 +189,10 @@ where
   if size.min_width.is_some() || size.min_height.is_some() {
     window = window.with_min_inner_size(LogicalSize::new(size.min_width.unwrap_or(0.0), size.min_height.unwrap_or(0.0)));
   }
+  if let Some(color) = size.background {
+    window = window.with_background_color((color.red, color.green, color.blue, 255));
+  }
+  let mut hidden = cfg!(target_os = "macos") && size.background.is_some() && scheme.is_some();
   let shown = window.build(&event_loop).map_err(|e| failed("window", &e))?;
   // On macOS `WindowBuilder::with_position` places the content's corner, below the title bar. The place is kept as
   // the outer corner, so it is set as one.
@@ -226,17 +241,22 @@ where
       let _ = scripts.send_event(Shown::Script(script));
     })
   });
+  let loads = event_loop.create_proxy();
+  let builder = builder.with_visible(!hidden).with_on_page_load_handler(move |event, url| {
+    let step = match event {
+      wry::PageLoadEvent::Started => "started",
+      wry::PageLoadEvent::Finished => "finished",
+    };
+    let _ = loads.send_event(Shown::Loaded(step, url));
+  });
+  // wry's own background color is not used on macOS: it sets a private key, which the App Store refuses.
+  #[cfg(not(target_os = "macos"))]
+  let builder = match size.background {
+    Some(color) => builder.with_background_color((color.red, color.green, color.blue, 255)),
+    None => builder,
+  };
   let builder = match &log {
-    Some(_) => {
-      let loads = event_loop.create_proxy();
-      builder.with_initialization_script(diag::PAGE_SCRIPT).with_on_page_load_handler(move |event, url| {
-        let step = match event {
-          wry::PageLoadEvent::Started => "started",
-          wry::PageLoadEvent::Finished => "finished",
-        };
-        let _ = loads.send_event(Shown::Loaded(step, url));
-      })
-    }
+    Some(_) => builder.with_initialization_script(diag::PAGE_SCRIPT),
     None => builder,
   };
   let builder = match pushes {
@@ -261,6 +281,13 @@ where
     builder.build_gtk(vbox)
   };
   let webview = webview.map_err(|e| failed("webview", &e))?;
+  if hidden {
+    let late = event_loop.create_proxy();
+    std::thread::spawn(move || {
+      std::thread::sleep(REVEAL_BY);
+      let _ = late.send_event(Shown::Reveal);
+    });
+  }
   if log.is_some() {
     diag::inspectable(&webview);
   }
@@ -368,7 +395,11 @@ where
           running.watched = events;
         }
       }
+      Event::UserEvent(Shown::Reveal) => reveal(&webview, &mut hidden),
       Event::UserEvent(Shown::Loaded(step, url)) => {
+        if step == "finished" {
+          reveal(&webview, &mut hidden);
+        }
         if let Some(running) = &running {
           running.log.write("window", "load", serde_json::json!({ "step": step, "url": url }));
           if step == "finished" && !running.watched.is_empty() {

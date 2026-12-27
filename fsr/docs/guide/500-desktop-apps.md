@@ -245,6 +245,17 @@ center = true
 remember = false
 ```
 
+## The window's color before the page
+
+A webview is white from the moment its first page starts to arrive until that page paints. An app with a dark page shows that as a white flash at launch. `[desktop] background` gives the window a color to show in that time, written `#rrggbb`. Set it to the page's own background:
+
+```toml
+[desktop]
+background = "#16131c"
+```
+
+On macOS a window that answers `app://localhost` in process, which every packaged app does, keeps its webview hidden until the first page has loaded, so the window shows the color alone. The webview is shown after 3 seconds when the page has still not loaded.
+
 ## Loopback or the scheme
 
 A window loads its page in one of two ways. `[desktop] serve` picks between them for `fsr serve --desktop` and `fsr dev --desktop`:

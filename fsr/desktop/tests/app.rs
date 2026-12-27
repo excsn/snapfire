@@ -77,17 +77,17 @@ fn a_window_serves_mcp_on_the_listen_address_only_when_http_is_on() {
 fn the_window_opens_at_the_configured_size_and_keeps_to_its_minimum() {
   use snapfire_fsr_desktop::{Length, WindowSize};
   let sized = Config::load(project("sized", "\n[desktop]\nwidth = 1300\nheight = 700\nmin_width = 1300\nmin_height = 700\n")).unwrap();
-  assert_eq!(Desktop::from_config(&sized).window_size(), WindowSize { width: Length::Pixels(1300.0), height: Length::Pixels(700.0), min_width: Some(1300.0), min_height: Some(700.0), center: false, remember: true });
+  assert_eq!(Desktop::from_config(&sized).window_size(), WindowSize { width: Length::Pixels(1300.0), height: Length::Pixels(700.0), min_width: Some(1300.0), min_height: Some(700.0), center: false, remember: true, background: None });
   let plain = Config::load(project("plain", "")).unwrap();
   assert_eq!(Desktop::from_config(&plain).window_size(), WindowSize::default());
-  assert_eq!(WindowSize::default(), WindowSize { width: Length::Pixels(1280.0), height: Length::Pixels(800.0), min_width: None, min_height: None, center: false, remember: true });
+  assert_eq!(WindowSize::default(), WindowSize { width: Length::Pixels(1280.0), height: Length::Pixels(800.0), min_width: None, min_height: None, center: false, remember: true, background: None });
 }
 
 #[test]
 fn the_window_can_open_at_a_share_of_the_screen_centered_every_time() {
   use snapfire_fsr_desktop::{Length, WindowSize};
   let shared = Config::load(project("shared", "\n[desktop]\nwidth = \"90%\"\nheight = \"85%\"\ncenter = true\nremember = false\n")).unwrap();
-  assert_eq!(Desktop::from_config(&shared).window_size(), WindowSize { width: Length::Percent(90.0), height: Length::Percent(85.0), min_width: None, min_height: None, center: true, remember: false });
+  assert_eq!(Desktop::from_config(&shared).window_size(), WindowSize { width: Length::Percent(90.0), height: Length::Percent(85.0), min_width: None, min_height: None, center: true, remember: false, background: None });
 }
 
 #[test]
@@ -95,5 +95,22 @@ fn a_share_of_the_screen_is_a_percent_from_1_to_100() {
   for (name, width) in [("over", "\"120%\""), ("none", "\"0%\""), ("words", "\"wide\""), ("bare", "\"90\"")] {
     let refused = Config::load(project(name, &format!("\n[desktop]\nwidth = {width}\n"))).unwrap_err().to_string();
     assert!(refused.contains("width") && refused.contains("90%"), "{name}: {refused}");
+  }
+}
+
+#[test]
+fn the_window_takes_the_configured_background_color() {
+  use snapfire_fsr_host::config::WindowColor;
+  let dark = Config::load(project("dark", "\n[desktop]\nbackground = \"#16131C\"\n")).unwrap();
+  assert_eq!(Desktop::from_config(&dark).window_size().background, Some(WindowColor { red: 0x16, green: 0x13, blue: 0x1c }));
+  let plain = Config::load(project("uncolored", "")).unwrap();
+  assert_eq!(Desktop::from_config(&plain).window_size().background, None);
+}
+
+#[test]
+fn a_background_color_is_a_hash_and_six_hex_digits() {
+  for (name, given) in [("word", "purple"), ("short", "#fff"), ("bare", "16131c"), ("alpha", "#16131cff"), ("letters", "#16131g")] {
+    let refused = Config::load(project(name, &format!("\n[desktop]\nbackground = \"{given}\"\n"))).unwrap_err().to_string();
+    assert!(refused.contains("background") && refused.contains(given) && refused.contains("#rrggbb"), "{name}: {refused}");
   }
 }

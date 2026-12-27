@@ -9,7 +9,7 @@ use crate::Error;
 
 /// How the window opens the first time and the smallest it can be made, in
 /// logical pixels: `[desktop] width`, `height`, `min_width`, `min_height`,
-/// `center` and `remember`.
+/// `center`, `remember` and `background`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WindowSize {
   pub width: Length,
@@ -20,6 +20,9 @@ pub struct WindowSize {
   pub center: bool,
   /// Opens where and as large as the window closed, ahead of the size above.
   pub remember: bool,
+  /// What the window shows until its page has painted. On macOS a window answered in process keeps its webview
+  /// hidden until the first page has loaded, since the webview is white from the page's first byte to its first paint.
+  pub background: Option<snapfire_fsr_host::config::WindowColor>,
 }
 
 /// A window's width or height: logical pixels or a percent of the main screen.
@@ -53,7 +56,7 @@ const DEFAULT_HEIGHT: f64 = 800.0;
 
 impl Default for WindowSize {
   fn default() -> Self {
-    WindowSize { width: Length::Pixels(DEFAULT_WIDTH), height: Length::Pixels(DEFAULT_HEIGHT), min_width: None, min_height: None, center: false, remember: true }
+    WindowSize { width: Length::Pixels(DEFAULT_WIDTH), height: Length::Pixels(DEFAULT_HEIGHT), min_width: None, min_height: None, center: false, remember: true, background: None }
   }
 }
 
@@ -67,6 +70,7 @@ impl WindowSize {
       min_height: section.min_height.map(f64::from),
       center: section.center,
       remember: section.remember.unwrap_or(true),
+      background: section.background,
     }
   }
 
