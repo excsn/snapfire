@@ -19,10 +19,18 @@ fn answering() -> (String, Arc<AtomicUsize>) {
 
 /// Answers each request with `body` as JSON; the address and how many requests reached it.
 fn answering_with(body: &'static str) -> (String, Arc<AtomicUsize>) {
+  let (base, reached, _) = answering_each(body);
+  (base, reached)
+}
+
+/// Answers each request with the JSON its third answer holds at that moment, `first` until it is set; the address, how many requests reached it and the body to set.
+fn answering_each(first: &'static str) -> (String, Arc<AtomicUsize>, Arc<parking_lot::Mutex<&'static str>>) {
   let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
   let base = format!("http://{}", listener.local_addr().unwrap());
   let reached = Arc::new(AtomicUsize::new(0));
   let counter = reached.clone();
+  let held = Arc::new(parking_lot::Mutex::new(first));
+  let answer = held.clone();
   std::thread::spawn(move || {
     for stream in listener.incoming() {
       let Ok(stream) = stream else { return };
@@ -35,10 +43,11 @@ fn answering_with(body: &'static str) -> (String, Arc<AtomicUsize>) {
         }
       }
       let mut stream = reader.into_inner();
+      let body = *answer.lock();
       let _ = write!(stream, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
     }
   });
-  (base, reached)
+  (base, reached, held)
 }
 
 fn get(host: &Host, path: &str) -> (u16, String) {
@@ -181,36 +190,35 @@ const ITEM_SCHEMA: (&str, &str, &str) = (
 /// REQUESTS 11.139.
 #[test]
 fn an_answer_read_as_a_json_schema_type_is_held_against_its_limits() {
-  let held = |name: &str, answer: &'static str| {
-    let (base, _) = answering_with(answer);
-    let (host, root) = host_reading_from(name, &base, AS_ITEM, ITEM_SCHEMA);
-    let answered = get(&host, "/");
-    std::fs::remove_dir_all(&root).unwrap();
-    answered
+  let (base, reached, answered) = answering_each("{}");
+  let (host, root) = host_reading_from("limits", &base, AS_ITEM, ITEM_SCHEMA);
+  let held = |body: &'static str| {
+    *answered.lock() = body;
+    get(&host, "/")
   };
 
-  let (base, _) = answering_with("{}");
-  let (_, root) = host_reading_from("declared", &base, AS_ITEM, ITEM_SCHEMA);
   let declared = std::fs::read_to_string(root.join("app/generated/schemas.d.ts")).unwrap();
   assert!(declared.contains("export interface Item {\n  name: string;\n  price: number;\n  contact?: string | null;\n  tags?: Tag[] | null;\n}"), "the build writes the type a body imports: {declared}");
   assert!(declared.contains("export interface Tag {\n  label: string;\n}"), "and one for each definition: {declared}");
-  std::fs::remove_dir_all(&root).unwrap();
 
-  let (status, body) = held("fits", r#"{"name":"remote","price":3,"contact":"a@example.com","tags":[{"label":"new"}],"extra":true}"#);
+  let (status, body) = held(r#"{"name":"remote","price":3,"contact":"a@example.com","tags":[{"label":"new"}],"extra":true}"#);
   assert_eq!(status, 200, "{body}");
   assert!(body.contains("remote 3"), "an answer within every limit is read: {body}");
 
-  for (name, answer, limit) in [
-    ("short", r#"{"name":"","price":3}"#, "minLength"),
-    ("long", r#"{"name":"a name far too long","price":3}"#, "maxLength"),
-    ("pattern", r#"{"name":"Remote","price":3}"#, "pattern"),
-    ("low", r#"{"name":"remote","price":-1}"#, "minimum"),
-    ("high", r#"{"name":"remote","price":1000}"#, "exclusiveMaximum"),
-    ("format", r#"{"name":"remote","price":3,"contact":"nobody"}"#, "format"),
-    ("many", r#"{"name":"remote","price":3,"tags":[{"label":"a"},{"label":"b"},{"label":"c"}]}"#, "maxItems"),
-    ("nested", r#"{"name":"remote","price":3,"tags":[{"label":"long"}]}"#, "a limit inside a list"),
-  ] {
-    let (status, body) = held(name, answer);
+  let past = [
+    (r#"{"name":"","price":3}"#, "minLength"),
+    (r#"{"name":"a name far too long","price":3}"#, "maxLength"),
+    (r#"{"name":"Remote","price":3}"#, "pattern"),
+    (r#"{"name":"remote","price":-1}"#, "minimum"),
+    (r#"{"name":"remote","price":1000}"#, "exclusiveMaximum"),
+    (r#"{"name":"remote","price":3,"contact":"nobody"}"#, "format"),
+    (r#"{"name":"remote","price":3,"tags":[{"label":"a"},{"label":"b"},{"label":"c"}]}"#, "maxItems"),
+    (r#"{"name":"remote","price":3,"tags":[{"label":"long"}]}"#, "a limit inside a list"),
+  ];
+  for (answer, limit) in past {
+    let (status, body) = held(answer);
     assert_eq!(status, 502, "an answer past `{limit}` is the backend's fault: {body}");
   }
+  assert_eq!(reached.load(Ordering::SeqCst), 1 + past.len(), "each page asked the backend again");
+  std::fs::remove_dir_all(&root).unwrap();
 }

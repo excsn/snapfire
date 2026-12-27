@@ -5,13 +5,15 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 
-use snapfire_compiler_wire::{Options, Outcome};
+use snapfire_compiler_wire::{css_modules, Options, Outcome};
 use snapfire_fsr_core::{Value, ValueMap};
 use snapfire_fsr_ir::ast::{Component, Entry, Expr, Tmpl};
 use snapfire_fsr_ir::render::Components;
 use snapfire_fsr_ir::{Frameworks, Interpreter, Owner, SvelteMajor};
+use snapfire_fsr_lower::assets::{AssetResolver, ImageFacts, ImageRequest, StyleModule};
 use snapfire_fsr_lower::component::ComponentSet;
 use snapfire_svelte::Compiler;
 
@@ -709,9 +711,47 @@ fn repo(app: &str, file: &str, stubbed: &[(&str, &str)], props: &ValueMap) -> (S
 
 /// `repo` for a component that renders `others`, the Svelte files it imports, with `children` for its island.
 fn repo_with(app: &str, file: &str, others: &[&str], stubbed: &[(&str, &str)], props: &ValueMap, children: Option<&str>) -> (String, String) {
+  repo_styled(app, file, others, &[], stubbed, props, children)
+}
+
+/// The CSS modules a component imports, answered to the lowerer by their paths under the app.
+struct Styles(Vec<(String, StyleModule)>);
+
+impl AssetResolver for Styles {
+  fn image(&self, _: &str, _: &ImageRequest) -> Option<ImageFacts> {
+    None
+  }
+  fn font(&self, _: &str) -> Option<String> {
+    None
+  }
+  fn styles(&self, path: &str) -> Option<StyleModule> {
+    self.0.iter().find(|(held, _)| held == path).map(|(_, module)| module.clone())
+  }
+  fn source(&self, _: &str) -> Option<String> {
+    None
+  }
+  fn widths(&self) -> Vec<u32> {
+    Vec::new()
+  }
+}
+
+/// `repo_with` for a component that imports `styles`, each a CSS module by its path under the app with the classes it declares. A class is answered under the name the compiler writes it as, to the lowerer and as the module Svelte's render imports.
+fn repo_styled(app: &str, file: &str, others: &[&str], styles: &[(&str, &[&str])], stubbed: &[(&str, &str)], props: &ValueMap, children: Option<&str>) -> (String, String) {
   let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples").join(app);
-  let mut set = ComponentSet::new(&dir);
   let mut modules = stubs();
+  let mut held = Vec::new();
+  for (sheet, classes) in styles {
+    let css = std::fs::read_to_string(dir.join(sheet)).unwrap();
+    let key = css_modules::key(None, sheet);
+    let names: Vec<(String, String)> = classes.iter().map(|class| ((*class).to_owned(), css_modules::scoped(&key, class))).collect();
+    for class in *classes {
+      assert!(css.contains(&format!(".{class}")), "{sheet} declares `{class}`: {css}");
+    }
+    let fields: Vec<String> = names.iter().map(|(class, name)| format!("{class:?}: {name:?}")).collect();
+    modules.insert(format!("/{sheet}"), format!("export default {{ {} }};\n", fields.join(", ")));
+    held.push(((*sheet).to_owned(), StyleModule::new(names, Vec::new())));
+  }
+  let mut set = ComponentSet::new(&dir).with_assets(Rc::new(Styles(held)), false);
   for (specifier, js) in stubbed {
     modules.insert((*specifier).to_owned(), (*js).to_owned());
   }
@@ -754,8 +794,9 @@ fn the_examples_svelte_components_render_as_svelte_server_writes_them() {
   let visits = ("/src/ui/visits.svelte.js", "export const recent = { ids: [] };\nexport function visit() {}\n");
   let client = ("@generated/client", "export const actions = {};\n");
   let recent = ("/src/ui/recent.svelte.js", "export const recent = { ids: [] };\nexport function visit() {}\n");
-  let tally = repo("shelf_svelte_ts/app", "src/ui/Tally.svelte", &[store], &props(&[("done", Value::int(2i64)), ("total", Value::int(6i64))]));
+  let tally = repo_styled("shelf_svelte_ts/app", "src/ui/Tally.svelte", &[], &[("src/ui/tally.module.css", &["tally"])], &[store], &props(&[("done", Value::int(2i64)), ("total", Value::int(6i64))]), None);
   assert_eq!(tally.0, tally.1, "Tally");
+  assert!(tally.0.contains("<p class=\"tally_tally_"), "the tally takes its CSS module's name for the class: {}", tally.0);
   for (read, done) in [(0i64, false), (120, false), (272, true)] {
     let given = props(&[("id", s("piranesi")), ("pages", Value::int(272i64)), ("read", Value::int(read)), ("done", Value::Bool(done)), ("current", Value::Bool(read > 0))]);
     let progress = repo("shelf_svelte_ts/app", "src/ui/Progress.svelte", &[store, client, recent, visits], &given);

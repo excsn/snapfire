@@ -5,13 +5,15 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 
-use snapfire_compiler_wire::{Described, Lang, Options, Outcome};
+use snapfire_compiler_wire::{css_modules, Described, Lang, Options, Outcome};
 use snapfire_fsr_core::{Value, ValueMap};
 use snapfire_fsr_ir::ast::{Component, Entry, Expr, Tmpl};
 use snapfire_fsr_ir::render::{Components, Rendered, OUTLET_MARK, PLACE_MARK};
 use snapfire_fsr_ir::{Frameworks, Interpreter, Owner, VueMajor};
+use snapfire_fsr_lower::assets::{AssetResolver, ImageFacts, ImageRequest, StyleModule};
 use snapfire_fsr_lower::component::ComponentSet;
 use snapfire_fsr_lower::LowerError;
 use snapfire_vue::Compiler;
@@ -21,7 +23,40 @@ const PLAN: &str = include_str!("../../examples/recipes_vue_ts/app/src/ui/PlanRe
 const SCALER: &str = include_str!("../../examples/recipes_vue_ts/app/src/ui/Scaler.vue");
 const STORE: &str = include_str!("../../examples/recipes_vue_ts/app/src/store.ts");
 const AMOUNT: &str = include_str!("../../examples/recipes_vue_ts/app/src/ui/Amount.vue");
+const AMOUNT_STYLES: &str = include_str!("../../examples/recipes_vue_ts/app/src/ui/amount.module.css");
 const SCALE: &str = include_str!("../../examples/recipes_vue_ts/app/src/ui/scale.ts");
+
+/// The CSS modules a tree imports, answered to the lowerer by their paths under the app.
+struct Styles(Vec<(String, StyleModule)>);
+
+impl AssetResolver for Styles {
+  fn image(&self, _: &str, _: &ImageRequest) -> Option<ImageFacts> {
+    None
+  }
+  fn font(&self, _: &str) -> Option<String> {
+    None
+  }
+  fn styles(&self, path: &str) -> Option<StyleModule> {
+    self.0.iter().find(|(held, _)| held == path).map(|(_, module)| module.clone())
+  }
+  fn source(&self, _: &str) -> Option<String> {
+    None
+  }
+  fn widths(&self) -> Vec<u32> {
+    Vec::new()
+  }
+}
+
+/// The CSS module `css` at `file` with `classes`, each under the name the compiler writes it as: what the lowerer is answered and the module an import of it is compiled to.
+fn css_module(file: &str, css: &str, classes: &[&str]) -> (StyleModule, String) {
+  let key = css_modules::key(None, file);
+  let names: Vec<(String, String)> = classes.iter().map(|class| ((*class).to_owned(), css_modules::scoped(&key, class))).collect();
+  for class in classes {
+    assert!(css.contains(&format!(".{class}")), "{file} declares `{class}`: {css}");
+  }
+  let fields: Vec<String> = names.iter().map(|(class, name)| format!("{class:?}: {name:?}")).collect();
+  (StyleModule::new(names, Vec::new()), format!("export default {{ {} }};\n", fields.join(", ")))
+}
 
 fn app(tag: &str, files: &[(&str, &str)]) -> PathBuf {
   let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr_vue_{}_{tag}", std::process::id()));
@@ -62,7 +97,7 @@ fn host(module: &str, children: Vec<Tmpl>) -> Component {
 
 fn render_rust(set: &ComponentSet, module: &str, props: &ValueMap, children: Vec<Tmpl>) -> String {
   let library: Components = set.components.iter().map(|(m, c)| (m.clone(), Arc::new(snapfire_fsr_ir::render::prepare(c)))).collect();
-  let interpreter = Interpreter::default().with_frameworks(Frameworks::default().react(None).vue(Some(VueMajor::V3)));
+  let interpreter = Interpreter::default().with_consts(Some(Arc::new(set.consts.clone()))).with_frameworks(Frameworks::default().react(None).vue(Some(VueMajor::V3)));
   let rendered = interpreter.render(&host(module, children), props, &library).expect("renders");
   assert_eq!(rendered.islands.len(), 1, "{rendered:?}");
   markup(&rendered.islands[0].body)
@@ -186,9 +221,10 @@ fn the_recipes_components_render_what_vue_renders() {
     Value::Map(props(&[("name", Value::str("eggs")), ("quantity", Value::F64(2.0)), ("unit", Value::str(""))])),
   ]);
   let tree = [("src/ui/Scaler.vue", "", SCALER), ("src/ui/Amount.vue", "@src/ui/Amount.vue", AMOUNT), ("src/ui/scale.ts", "@src/ui/scale", SCALE)];
-  let scaler = agree_tree(&compiler, &dir, &tree, "src/ui/Scaler.vue", &props(&[("serves", Value::F64(4.0)), ("ingredients", ingredients)]));
+  let styles = [("src/ui/amount.module.css", "@src/ui/amount.module.css", css_module("src/ui/amount.module.css", AMOUNT_STYLES, &["quantity"]))];
+  let scaler = agree_styled_tree(&compiler, &dir, &tree, &styles, "src/ui/Scaler.vue", &props(&[("serves", Value::F64(4.0)), ("ingredients", ingredients)]));
   assert!(scaler.contains("<li data-v-"), "the scope stamp is on every element: {scaler}");
-  assert!(scaler.contains("<span class=\"quantity\" data-v-"), "{scaler}");
+  assert!(scaler.contains("<span class=\"amount_quantity_gqenae\" data-v-"), "the amount takes its CSS module's name for the class: {scaler}");
   assert!(scaler.contains("1.5 cups"), "{scaler}");
   assert!(scaler.contains("serves 4"), "{scaler}");
   assert!(scaler.contains("<!----></p>"), "the note is a `v-if` that rendered nothing: {scaler}");
@@ -693,13 +729,22 @@ fn regular_expressions_render_what_javascript_matches() {
 
 /// Lowers `root` with every file in `files` described, renders it in Rust and with Vue's server renderer, each child's server module given under the specifier the parent imports it by, and compares the two.
 fn agree_tree(compiler: &Compiler, dir: &Path, files: &[(&str, &str, &str)], root: &str, props: &ValueMap) -> String {
-  let mut set = ComponentSet::new(dir);
+  agree_styled_tree(compiler, dir, files, &[], root, props)
+}
+
+/// `agree_tree` for a tree that imports `styles`, each a CSS module by its path under the app, the specifier Vue's render finds it under and what [`css_module`] makes of it.
+fn agree_styled_tree(compiler: &Compiler, dir: &Path, files: &[(&str, &str, &str)], styles: &[(&str, &str, (StyleModule, String))], root: &str, props: &ValueMap) -> String {
+  let held = styles.iter().map(|(file, _, (module, _))| ((*file).to_owned(), module.clone())).collect();
+  let mut set = ComponentSet::new(dir).with_assets(Rc::new(Styles(held)), false);
   for (file, _, source) in files.iter().filter(|(f, _, _)| f.ends_with(".vue")) {
     set.describe(*file, describe(compiler, file, source));
   }
   set.lower(&format!("{root}#default")).unwrap_or_else(|e| panic!("{root} lowers: {e}"));
   let rust = render_rust(&set, &format!("{root}#default"), props, Vec::new());
   let mut modules = runtime();
+  for (_, specifier, (_, js)) in styles {
+    modules.insert((*specifier).to_owned(), js.clone());
+  }
   for (file, specifier, source) in files.iter().filter(|(f, _, _)| *f != root) {
     if !file.ends_with(".vue") {
       modules.insert((*specifier).to_owned(), strip_types(source));
