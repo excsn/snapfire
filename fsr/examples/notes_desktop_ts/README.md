@@ -1,6 +1,6 @@
 # notes_desktop_ts
 
-A notes reader that runs in a desktop window. The loader reads the notes under `app/notes/` from disk with `file`. In the window, one button opens the system's file dialog and another opens a link in the system's browser, both through `@snapfire/fsr/desktop`.
+A notes reader that runs in a desktop window. The loader reads the notes under `app/notes/` from disk with `file`. In the window, one button opens the system's file dialog, another opens a link in the system's browser and a third hands the open note to the system's share sheet, all through `@snapfire/fsr/desktop`.
 
 | It shows | Where |
 | --- | --- |
@@ -9,6 +9,7 @@ A notes reader that runs in a desktop window. The loader reads the notes under `
 | A path outside those directories refused, with the reason on the page | `/?path=/etc/hosts` |
 | The system's open dialog | `openFile` in `src/picker.tsx` |
 | A link handed to the system's browser | `openExternal` in `src/picker.tsx` |
+| The open note handed to the system's share sheet | `share` in `src/picker.tsx`, with the path `file.realPath` answers in the loader |
 | The window's name and menu | `[desktop] name` in `config/fsr.common.toml` |
 | A file opened from Finder shown as the note | `onOpenFiles` in `src/picker.tsx` |
 | The app `fsr package` writes | `[desktop] identifier` and `[[desktop.documents]]` in `config/fsr.common.toml` |
@@ -41,6 +42,16 @@ if (paths) navigate(`/?path=${encodeURIComponent(paths[0])}`);
 ```
 
 The dialog can pick any file and the note opens wherever it is: the window grants the host's `file` each path a dialog answers or the system opens the app with. A path typed into the address by hand, outside `[files] roots`, still shows the refusal the loader caught.
+
+## Sharing a note
+
+`share` takes absolute paths, so the loader answers the open note's with `file.realPath` and the page hands it to the button:
+
+```ts
+const chosen = await share([note]);
+```
+
+The sheet opens at the button, with AirDrop, Messages and Mail on macOS. `share` answers `false` when the sheet is closed with nothing chosen.
 
 ## Packaging it
 
