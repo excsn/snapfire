@@ -32,6 +32,7 @@ fsr dev app
 | `src/ui/Tonight.vue` | the masthead island: store-backed count, Vue state for the panel |
 | `src/ui/PlanRecipe.vue` | the action call, optimistic against the store, with a `<Teleport to="#notices">` notice the server writes inside the masthead's place |
 | `src/ui/Scaler.vue` | placed with `<Island when="visible">`, a computed over the ingredients |
+| `src/ui/Amount.vue` and `amount.module.css` | one ingredient's amount, styled from a CSS module the component imports where the others use `<style scoped>` |
 | `src/ui/CookMode.vue` | a `<Teleport to="body">` dialog: the server writes it at the end of the body and Vue hydrates it there |
 
 ## A page that mounts nothing

@@ -28,6 +28,7 @@ Svelte itself is vendored as published, `fsr add --published app svelte@5.57.2`,
 | `routes/page.tsx` | the shelf, filtered by `?shelf=` |
 | `routes/book/[id]/` | the book, its loader and the `progress` and `pick` actions |
 | `src/ui/Tally.svelte` | the masthead island, written in legacy mode |
+| `src/ui/tally.module.css` | the tally's styles as a CSS module, which `Tally.svelte` imports for its class name |
 | `src/ui/Progress.svelte` | the book's island, written with runes |
 | `src/ui/Recent.svelte` | the side column's island, placed with `<Island when="idle">` |
 | `src/ui/recent.svelte.ts` | a runes module both `Progress` and `Recent` import |

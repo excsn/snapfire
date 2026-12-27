@@ -41,10 +41,6 @@ a {
   text-decoration: none;
 }
 
-.tally {
-  margin: 0;
-}
-
 .reading {
   margin-left: auto;
   color: var(--quiet);

@@ -1,5 +1,9 @@
 import { ctx, expect, fireEvent, load, screen, test } from "@snapfire/fsr/client/testing";
 
+import styles from "@src/ui/help.module.css";
+
+const OPTIONS = `.${styles.options}`;
+
 const order = { id: 5001n, total_cents: 7200n, lines: [{ product_id: 1n, name: "PLA filament", quantity: 2n, line_cents: 4800n }] };
 
 test("the order help island runs in server mode: a click round-trips and the markup is patched in place", async () => {
@@ -10,7 +14,7 @@ test("the order help island runs in server mode: a click round-trips and the mar
   expect(island?.hasAttribute("data-sf-mounted"), "mounted, with no React root").toBeTruthy();
   const button = island?.querySelector("button[data-sf-on]") as HTMLButtonElement;
   expect(button.getAttribute("data-sf-on"), "the handler is bound by the server's marker").toEqual("click:0");
-  expect(document.querySelector(".contact-options")).toBeNull();
+  expect(document.querySelector(OPTIONS)).toBeNull();
   const heading = island?.querySelector("h2");
 
   await fireEvent.click(button);
@@ -20,7 +24,7 @@ test("the order help island runs in server mode: a click round-trips and the mar
   expect(island?.hasAttribute("data-sf-pending")).toEqual(false);
 
   await fireEvent.click(button);
-  expect(document.querySelector(".contact-options"), "a second click closes it again from the state the browser carried").toBeNull();
+  expect(document.querySelector(OPTIONS), "a second click closes it again from the state the browser carried").toBeNull();
 });
 
 test("a branch in the handler runs on the host: the count moves only on the clicks that open", async () => {

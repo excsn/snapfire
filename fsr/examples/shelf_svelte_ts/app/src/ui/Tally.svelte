@@ -1,6 +1,7 @@
 <script>
   import { useStore } from "@snapfire/fsr/client/svelte";
   import { doneCount } from "@src/store";
+  import styles from "./tally.module.css";
 
   export let done;
   export let total;
@@ -8,4 +9,4 @@
   $: left = total - $count;
 </script>
 
-<p class="tally"><strong class="done">{$count}</strong> finished, <span class="left">{left}</span> to go</p>
+<p class={styles.tally}><strong class="done">{$count}</strong> finished, <span class="left">{left}</span> to go</p>

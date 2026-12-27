@@ -1,0 +1,31 @@
+.thumb {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+  color: #fff;
+}
+
+.card {
+  composes: thumb;
+  aspect-ratio: 4 / 3;
+}
+
+.line {
+  composes: thumb;
+  width: 120px;
+  height: 90px;
+  border-radius: 6px;
+}
+
+.hero {
+  composes: thumb;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius);
+}
+
+@media (max-width: 900px) {
+  .hero {
+    aspect-ratio: 16 / 9;
+  }
+}

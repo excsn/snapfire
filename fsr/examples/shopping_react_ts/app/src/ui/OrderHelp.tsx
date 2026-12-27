@@ -2,13 +2,14 @@ import { useState } from "react";
 
 import { ContactHours } from "@src/ui/ContactHours";
 import { OrderNumber } from "@src/ui/order";
+import styles from "./help.module.css";
 
 export function OrderHelp({ orderId }: { orderId: bigint | number }) {
   const [open, setOpen] = useState(false);
   const [asked, setAsked] = useState(0);
   return (
     <OrderNumber.Provider value={String(orderId)}>
-      <section className="order-help">
+      <section className={styles.help}>
         <h2>Need help with this order?</h2>
         <p>Quote order #{String(orderId)} when you write to us.</p>
         <button
@@ -21,7 +22,7 @@ export function OrderHelp({ orderId }: { orderId: bigint | number }) {
           {open ? "Hide contact options" : "Show contact options"}
         </button>
         {open ? (
-          <ul className="contact-options">
+          <ul className={styles.options}>
             <li>
               <a href="mailto:help@snapfire.shop">help@snapfire.shop</a>
             </li>

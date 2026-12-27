@@ -93,6 +93,19 @@ While `fsr dev app` runs:
 
 A step that fails leaves the running server up and waits for the next change. A restart drops the in-memory sessions, so a page edit never causes one: the server is restarted only when the generated files differ.
 
+## Styles
+
+Most of the storefront's styles are in `app/styles/app.css`. Two components keep theirs beside them as CSS modules, whose class names are scoped to the file:
+
+```tsx
+// app/src/ui/Thumb.tsx
+import styles from "./thumb.module.css";
+
+<Picture src={PHOTOS[image.file]} alt="" className={styles.card} />
+```
+
+`thumb.module.css` styles a product photo on a card, on a cart line and on the product's page, each class composing the one they share. A card is an island the browser mounts and the product's page is rendered on the server. Both write the same names. `help.module.css` styles the order help island, which steps on the server.
+
 ## Tests
 
 ```sh
