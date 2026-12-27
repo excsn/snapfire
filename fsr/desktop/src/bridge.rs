@@ -171,6 +171,10 @@ pub enum Method {
   CopyText { text: String },
   /// Shows a panel of commands to copy and answers the index of the one copied, `null` when none was.
   ShowCommands(crate::CommandsPanel),
+  /// The port an AI client reaches the window's tools on, `null` for an app that has none.
+  AgentPort,
+  /// Opens or closes that port and keeps the choice for later launches.
+  SetAgentPort { on: bool },
   /// The system's share sheet for the files and folders at `paths`. The window answers it once the user has chosen a service or closed the sheet.
   Share { paths: Vec<String> },
 }
@@ -258,6 +262,11 @@ pub fn bridge_call(body: &str) -> Result<Call, (Option<u64>, String)> {
     Some("share") => match texts_of(&args, "paths").filter(|paths| !paths.is_empty()) {
       Some(paths) => Method::Share { paths },
       None => return Err((Some(id), "desktop.share needs paths, a list of strings".to_owned())),
+    },
+    Some("agentPort") => Method::AgentPort,
+    Some("setAgentPort") => match args.get("on").and_then(serde_json::Value::as_bool) {
+      Some(on) => Method::SetAgentPort { on },
+      None => return Err((Some(id), "desktop.setAgentPort needs on, true or false".to_owned())),
     },
     Some("requestAccess") => match texts_of(&args, "paths") {
       Some(paths) => Method::RequestAccess { paths, reason: text_of(&args, "reason") },
@@ -395,6 +404,11 @@ fn answered(method: Method, opened: &mut Opened, folders: Option<&crate::Folders
     Method::CopyText { text } => crate::copy_text(&text).map(|()| serde_json::Value::Null).map_err(|e| e.0),
     Method::ShowCommands(panel) => Ok(crate::show_commands(&panel).map_or(serde_json::Value::Null, serde_json::Value::from)),
     Method::Share { .. } => Err("desktop.share is answered by the window that shows the sheet".to_owned()),
+    Method::AgentPort => Ok(crate::port::here().map_or(serde_json::Value::Null, |port| port.state().json())),
+    Method::SetAgentPort { on } => match crate::port::here() {
+      Some(port) => port.set(on).map(|state| state.json()).map_err(|e| e.0),
+      None => Err("desktop.setAgentPort: this app has no AI client port, which `[tools] http` turns on".to_owned()),
+    },
     Method::RememberedFiles => Ok(serde_json::Value::from(kept()?.files().iter().map(|p| p.display().to_string()).collect::<Vec<_>>())),
     Method::RequestAccess { paths, reason } => {
       let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();

@@ -112,7 +112,7 @@ A packaged app shows its users the same setup. On macOS, an app with tools has *
 
 Outside the App Sandbox the panel also has **Connect Claude Code**, **Connect Claude Desktop** and **Connect Codex**. Each writes the server into that client's own settings and says what to do next, such as restarting Claude Desktop. An entry that already starts the same binary is pointed at this copy of the app rather than added twice. From Rust the same is `connect(Client::ClaudeDesktop, name, &exe, &Places::here())`.
 
-A sandboxed app's panel has only the copy buttons, since the sandbox keeps it from writing another app's settings. It adds that the tools reach Downloads and the folders opened in its window.
+A sandboxed app's panel has only the copy buttons, since the sandbox keeps it from writing another app's settings. It adds what the tools reach: the folders `[desktop] folders` gave the app and the files and folders opened in its window.
 
 The panel is built from parts an app can use for its own setup instructions, such as installing a command line tool. From the page, `showCommands` shows a panel of commands to copy and `isSandboxed` says whether to add the sandbox note. `copyText` copies one text without a panel. From Rust, `snapfire_fsr_desktop` has the same as `show_commands`, `sandboxed` and `copy_text`, with `shell_word` to quote a path for a shell:
 
@@ -160,7 +160,7 @@ Without a token the server refuses to start and names `tools.token`. Stdio and t
 
 A client sends the token as `Authorization: Bearer <token>` and POSTs one JSON-RPC message at a time. The answer is JSON. There is no event stream, so a GET is refused. A request carrying an `Origin` other than `localhost`, `127.0.0.1` or `[::1]` is refused, so a web page open in the user's browser cannot reach the tools.
 
-A packaged desktop app serves its pages through `app://` with no port. With `http = true` it opens `server.listen` for `/__fsr/mcp` alone and every other path there answers 404. Its token is made on first launch and kept in `~/Library/Application Support/<name>/session.toml` beside the session key, readable by its owner alone. The configuration reads that file over anything the app shipped.
+A packaged desktop app serves its pages through `app://` with no port. With `http = true` it opens `server.listen` for `/__fsr/mcp` alone and every other path there answers 404. Its token is made on first launch and kept in `~/Library/Application Support/<name>/session.toml` beside the session key, readable by its owner alone. The configuration reads that file over anything the app shipped. The page reads the port with `agentPort` and closes or opens it with `setAgentPort`, as chapter [500](500-desktop-apps.md) shows.
 
 ## Inside the App Sandbox
 

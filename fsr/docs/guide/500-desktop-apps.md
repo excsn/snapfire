@@ -46,6 +46,8 @@ The window installs a bridge before the page's scripts run. A page reaches it th
 | `showInFolder(path)` | Finder opened on the file's folder | nothing |
 | `share(paths)` | the system's share sheet for those files, where AirDrop, Messages and Mail are | whether a service was chosen |
 | `isSandboxed()` | whether the app runs in the App Sandbox | `boolean` |
+| `agentPort()` | the port `[tools] http` opens for AI clients | `{ url, token, on }` or `null` |
+| `setAgentPort(on)` | the port opened or closed, kept for later launches | `{ url, token, on }` |
 | `copyText(text)` | the text put on the system clipboard | nothing |
 | `showCommands({ title, text, commands })` | a panel showing the first command, with a button that copies each | the index copied or `null` |
 | `openExternal(url)` | an `http`, `https` or `mailto` link handed to the system | nothing |
@@ -387,6 +389,15 @@ claude mcp add --scope user pymizer -- /Applications/Pymizer.app/Contents/MacOS/
 The tools file is part of the tree `fsr package` copies in, so the packaged binary offers the same tools as the development one. The app is also scriptable: each tool is an AppleScript command and, with `[desktop] shortcuts`, a Shortcuts action, as chapter 207 shows. Started that way the binary opens no window. It runs in production and reads the machine's own `session.toml` like the window does.
 
 With `[tools] http = true` the window also answers `/__fsr/mcp` on `server.listen` while the pages stay on `app://`. Nothing else answers on that port. The token is in the same `session.toml` under `[tools]`, made on first launch.
+
+A sandboxed app that listens carries the `network.server` entitlement, so give the person somewhere in the window to see the port and close it. `agentPort` answers its address, its token and whether it is listening. `setAgentPort` opens or closes it and the app starts the same way next time:
+
+```tsx
+import { agentPort, setAgentPort } from "@snapfire/fsr/desktop";
+
+const port = await agentPort();
+const next = port && (await setAgentPort(!port.on));
+```
 
 Build the binary's host with `loader`, as the main above does. In the sandbox it restores the folders and files the user kept before the host reads anything. It restores them again before a tool's path argument is refused, so a folder opened in the window while the client runs is reached. A refused path fails the call with the folder to open, as chapter 207 shows.
 

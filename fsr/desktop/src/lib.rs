@@ -26,6 +26,7 @@ mod look;
 mod menus;
 mod opened;
 mod panel;
+mod port;
 mod scheme;
 #[cfg(target_os = "macos")]
 mod scripting;
@@ -33,6 +34,7 @@ mod share;
 mod window;
 
 pub use agents::{AgentSetup, Client, Places, agent_setup, connect};
+pub use port::{AgentPort, PORT_FILE, PortState};
 pub use panel::{CommandsPanel, Copyable, copy_text, sandboxed, shell_word, show_commands};
 pub use share::shareable;
 pub use app::{Desktop, MachineSession, loader, machine_session, packaged_name};

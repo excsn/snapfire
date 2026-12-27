@@ -2,6 +2,9 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use snapfire_fsr_host::config::DesktopFolder;
 
 use crate::{CommandsPanel, Copyable, shell_word};
 
@@ -15,16 +18,27 @@ pub struct AgentSetup {
   pub connects: Vec<Client>,
 }
 
-/// The setup for the app named `name` whose binary is `exe`. `sandboxed` adds what the tools can reach.
-pub fn agent_setup(name: &str, exe: &Path, sandboxed: bool) -> AgentSetup {
+static GIVEN: OnceLock<Vec<DesktopFolder>> = OnceLock::new();
+
+/// Tells the panel which folders `[desktop] folders` gave this process.
+pub(crate) fn given(folders: Vec<DesktopFolder>) {
+  let _ = GIVEN.set(folders);
+}
+
+/// The setup for the app named `name` whose binary is `exe`. `sandbox` is `None` outside the App Sandbox. Inside it,
+/// it lists the folders `[desktop] folders` gave the app, which the text names beside what the person opened.
+pub fn agent_setup(name: &str, exe: &Path, sandbox: Option<&[DesktopFolder]>) -> AgentSetup {
   let server = server_name(name);
   let binary = exe.display().to_string();
   let claude_code = format!("claude mcp add --scope user {server} -- {} --mcp", shell_word(&binary));
   let json = serde_json::to_string_pretty(&serde_json::json!({ "mcpServers": { &server: { "command": binary, "args": ["--mcp"] } } })).unwrap_or_default();
-  let (text, connects) = if sandboxed {
-    (format!("Copy the command for Claude Code or the server entry for Claude Desktop, Cursor and other MCP clients.\n\n{name} runs in the App Sandbox. Its tools reach Downloads and the folders you opened in its window."), Vec::new())
-  } else {
-    ("Connect Claude Code, Claude Desktop or Codex in one click. For Cursor and other MCP clients, copy the server entry.".to_owned(), Client::ALL.to_vec())
+  let (text, connects) = match sandbox {
+    Some(folders) => {
+      let named: Vec<&str> = folders.iter().map(|folder| folder.name()).collect();
+      let reach = if named.is_empty() { String::new() } else { format!("{} and ", named.join(", ")) };
+      (format!("Copy the command for Claude Code or the server entry for Claude Desktop, Cursor and other MCP clients.\n\n{name} runs in the App Sandbox. Its tools reach {reach}the files and folders you opened in its window."), Vec::new())
+    }
+    None => ("Connect Claude Code, Claude Desktop or Codex in one click. For Cursor and other MCP clients, copy the server entry.".to_owned(), Client::ALL.to_vec()),
   };
   AgentSetup { claude_code, json, text, connects }
 }
@@ -58,7 +72,7 @@ impl AgentSetup {
 /// button copies its command.
 pub(crate) fn show(name: &str) {
   let exe = std::env::current_exe().unwrap_or_default();
-  let setup = agent_setup(name, &exe, crate::sandboxed());
+  let setup = agent_setup(name, &exe, crate::sandboxed().then(|| GIVEN.get().map_or(&[][..], Vec::as_slice)));
   let panel = setup.panel(name);
   let Some(pressed) = crate::panel::ask(&panel.title, &panel.text, Some(&setup.claude_code), &setup.buttons()) else {
     return;

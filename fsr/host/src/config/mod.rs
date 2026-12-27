@@ -1913,6 +1913,16 @@ pub enum DesktopFolder {
 }
 
 impl DesktopFolder {
+  /// The folder's name as the Finder shows it.
+  pub fn name(self) -> &'static str {
+    match self {
+      DesktopFolder::Downloads => "Downloads",
+      DesktopFolder::Pictures => "Pictures",
+      DesktopFolder::Music => "Music",
+      DesktopFolder::Movies => "Movies",
+    }
+  }
+
   /// The entitlement that opens the folder for reading and writing.
   pub fn entitlement(self) -> &'static str {
     match self {

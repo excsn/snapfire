@@ -225,6 +225,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [allowedFolders and forgetFolder](#allowedfolders-and-forgetfolder)
   * [remember, rememberedFiles and requestAccess](#remember-rememberedfiles-and-requestaccess)
   * [isSandboxed, copyText and showCommands](#issandboxed-copytext-and-showcommands)
+  * [agentPort and setAgentPort](#agentport-and-setagentport)
   * [onOpenFiles](#onopenfiles)
   * [setMenus and onMenu](#setmenus-and-onmenu)
   * [The Help Menu](#the-help-menu)
@@ -1866,6 +1867,12 @@ The clipboard of a terminal program. Terminal only.
 * `copyText(text: string): Promise<void>`: puts `text` on the system clipboard. Rejects off macOS.
 * `showCommands(panel: CommandsPanel): Promise<number | null>`: a panel with the title, the text, the first command in a monospaced box and a button per command. The pressed button's command is copied and its index resolved. `null` when the user closes the panel. The application menu's AI agents panel is one of these.
 * `interface CommandsPanel { title: string; text?: string; commands: Copyable[] }`. `interface Copyable { label: string; text: string }`. Rejects without a title or without a command.
+
+### agentPort and setAgentPort
+
+* `interface AgentPort { url: string; token: string; on: boolean }`: the port an AI client reaches the open window's tools on. `url` is where MCP answers, `token` is the bearer token a client sends and `on` is whether the app is listening.
+* `agentPort(): Promise<AgentPort | null>`: the app's port, `null` for an app without `[tools] http`.
+* `setAgentPort(on: boolean): Promise<AgentPort>`: opens or closes the port, keeps the choice for later launches and resolves the port as it is left. Rejects when the address is taken and in an app without `[tools] http`.
 * Each rejects as `openFile` does outside a desktop window.
 
 ### onOpenFiles

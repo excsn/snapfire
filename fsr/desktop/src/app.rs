@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use snapfire_fsr_host::Host;
-use snapfire_fsr_host::config::{Config, DesktopCookies, Loader, packaged_tree};
+use snapfire_fsr_host::config::{Config, DesktopCookies, DesktopFolder, Loader, packaged_tree};
 
 use crate::{Error, launch_files, scheme};
 
@@ -19,6 +19,8 @@ pub struct Desktop {
   log: bool,
   /// `server.listen` when `[tools] http` is on: where `/__fsr/mcp` answers while the pages stay on the scheme.
   mcp: Option<String>,
+  mcp_token: String,
+  folders: Vec<DesktopFolder>,
   size: crate::WindowSize,
 }
 
@@ -37,7 +39,8 @@ impl Desktop {
       DesktopCookies::Disk => crate::cookie_file(&name),
     };
     let mcp = config.tools.http.then(|| config.server.listen.clone());
-    Self { name, cookies, files: launch_files(std::env::args_os().skip(1)), log: false, mcp, size }
+    let mcp_token = config.tools.token.clone().unwrap_or_default();
+    Self { name, cookies, files: launch_files(std::env::args_os().skip(1)), log: false, mcp, mcp_token, folders: section.folders, size }
   }
 
   /// The name the window's title and the application menu lead with.
@@ -83,14 +86,12 @@ impl Desktop {
   /// `run`, with the host's requests on `runtime`.
   pub fn run_on(self, host: Arc<Host>, runtime: tokio::runtime::Handle) -> Result<(), Error> {
     if let Some(listen) = &self.mcp {
-      let listener = runtime.block_on(async { snapfire_fsr_host::tokio_listener(listen) }).map_err(|e| Error(format!("desktop: [tools] http on {listen}: {e}")))?;
-      let serving = host.clone();
-      runtime.spawn(async move {
-        if let Err(e) = serving.serve_mcp_listener(listener).await {
-          eprintln!("desktop: MCP over HTTP stopped: {e}");
-        }
-      });
+      let kept = crate::data_dir_here(&self.name).map(|dir| dir.join(crate::PORT_FILE));
+      let port = Arc::new(crate::AgentPort::new(listen, &self.mcp_token, kept));
+      port.start(host.clone(), runtime.clone())?;
+      crate::port::serve(port);
     }
+    crate::agents::given(self.folders.clone());
     #[cfg(target_os = "macos")]
     crate::scripting::install(host.tools(), runtime.clone());
     let grants = host.file_grants();

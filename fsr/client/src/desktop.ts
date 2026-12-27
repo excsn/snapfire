@@ -147,9 +147,26 @@ export interface CommandsPanel {
   commands: Copyable[];
 }
 
-/** Whether the app runs in the macOS App Sandbox, where it reads only Downloads, the folders listed in `[desktop] folders` and what the user chose. */
+/** Whether the app runs in the macOS App Sandbox, where it reads only the folders listed in `[desktop] folders` and what the user chose. */
 export async function isSandboxed(): Promise<boolean> {
   return (await call("isSandboxed", {})) as boolean;
+}
+
+/** The port an AI client reaches the open window's tools on. `url` is where MCP answers, `token` is the bearer token a client sends and `on` is whether the app is listening. */
+export interface AgentPort {
+  url: string;
+  token: string;
+  on: boolean;
+}
+
+/** The app's AI client port, `null` for an app without `[tools] http`. */
+export async function agentPort(): Promise<AgentPort | null> {
+  return (await call("agentPort", {})) as AgentPort | null;
+}
+
+/** Opens or closes the AI client port and keeps the choice for later launches. Answers the port as it is left. */
+export async function setAgentPort(on: boolean): Promise<AgentPort> {
+  return (await call("setAgentPort", { on })) as AgentPort;
 }
 
 /** Puts `text` on the system clipboard. */

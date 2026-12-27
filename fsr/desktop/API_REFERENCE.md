@@ -8,6 +8,7 @@ A SnapFire FSR host in a native window over the system webview, with menus, file
   * [Desktop](#desktop)
   * [loader](#loader)
   * [MachineSession](#machinesession)
+  * [AgentPort](#agentport)
   * [Folders](#folders)
   * [Access](#access)
 * [2. The Window](#2-the-window)
@@ -65,6 +66,17 @@ A host in a window of its own, answering `app://localhost` in process with no po
 
 * `pub struct MachineSession { pub file: PathBuf, pub key: String, pub mcp_token: String }`, `#[non_exhaustive]`.
 * `machine_session(dir: &Path) -> Result<MachineSession, Error>`: the session key and the MCP token in `dir/session.toml`, as `[session] key` and `[tools] token`. When either is missing the file is written again, mode `0600` on Unix, with a fresh value of 32 random bytes in hex for each one it lacked and the one it held kept.
+
+### AgentPort
+
+* `pub struct AgentPort`: where `[tools] http` answers `/__fsr/mcp` while the window is open. `Desktop::run_on` starts one for an app that sets it.
+* `AgentPort::new(listen: impl Into<String>, token: impl Into<String>, kept: Option<PathBuf>) -> Self`: the port at `listen` taking `token`. `kept` is the file that remembers a closed port.
+* `PORT_FILE`: `agent-port.toml`, the file `Desktop` keeps in the app's data directory. It holds `on = false` for a closed port.
+* `wanted(&self) -> bool`: `true` until the person closes the port.
+* `start(&self, host: Arc<Host>, runtime: tokio::runtime::Handle) -> Result<(), Error>`: serves the host's tools when the port is wanted and keeps both for `set`.
+* `set(&self, on: bool) -> Result<PortState, Error>`: opens or closes the port and writes the choice. Closing returns once nothing listens. It blocks on the runtime, so call it from a thread outside it.
+* `state(&self) -> PortState`.
+* `pub struct PortState { pub url: String, pub token: String, pub on: bool }`: `url` names the bound address while the port is open and `listen` while it is closed. `json(&self)` is the form the page's `agentPort` answers.
 
 ### Folders
 
@@ -141,7 +153,7 @@ Which of a list of paths this process can read. The folders to ask the user for 
 * `effect(command: Command) -> Effect`.
 * `pub enum Effect { Script(&'static str), Reload, Close, Agents, Help }`, `#[non_exhaustive]`. `Close` is handled as a close request. `Agents` shows the AI client setup panel on macOS. `Help` opens the system's help viewer on the book `CFBundleHelpBookName` names, on macOS only.
 * `pub struct AgentSetup { pub claude_code: String, pub json: String, pub text: String, pub connects: Vec<Client> }`.
-* `agent_setup(name: &str, exe: &Path, sandboxed: bool) -> AgentSetup`: the `claude mcp add --scope user` command for `exe`, quoted when the path needs it. With it come the `mcpServers` entry other clients take, the panel's text and the clients the panel connects. The text shows neither the command nor the entry. `sandboxed` adds what the tools can reach and connects none, since a sandboxed app cannot write another app's settings. The server is named after `name` in lowercase with dashes. The command is quoted with `shell_word`.
+* `agent_setup(name: &str, exe: &Path, sandbox: Option<&[DesktopFolder]>) -> AgentSetup`: the `claude mcp add --scope user` command for `exe`, quoted when the path needs it. With it come the `mcpServers` entry other clients take, the panel's text and the clients the panel connects. The text shows neither the command nor the entry. `sandbox` is `None` outside the App Sandbox. Inside it, it lists the folders `[desktop] folders` gave the app. The text then says the tools reach those folders and what the person opened in the window. The setup connects none, since a sandboxed app cannot write another app's settings. The server is named after `name` in lowercase with dashes. The command is quoted with `shell_word`.
 * `AgentSetup::panel(&self, name: &str) -> CommandsPanel`: the commands to copy. The Claude Code command is copied by the first, the server entry by the second.
 * `AgentSetup::buttons(&self) -> Vec<String>`: the labels `Effect::Agents` shows above Done: Connect Claude Code, Connect Claude Desktop and Connect Codex when `connects` holds them, then Copy Claude Code Command and Copy Server JSON.
 * `pub enum Client { ClaudeCode, ClaudeDesktop, Codex }`, with `Client::ALL` and `name(self) -> &'static str`.
@@ -182,9 +194,10 @@ The parts the AI agents panel is built from, for an app's own panels and setup i
 
 * `bridge_call(body: &str) -> Result<Call, (Option<u64>, String)>`: reads one posted message. A refusal carries the id when there was one.
 * `pub struct Call { pub id: u64, pub method: Method }`.
-* `#[non_exhaustive] pub enum Method { OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> }, OpenExternal { url: String }, OpenFolder { title: Option<String>, directory: Option<String>, remember: bool }, AllowedFolders, ForgetFolder { path: String }, SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> }, ShowInFolder { path: String }, TakeOpenedFiles, SetMenus { menus: Vec<AppMenu> }, DefaultMenus, Remember { paths: Vec<String>, create: bool }, RememberedFiles, RequestAccess { paths: Vec<String>, reason: Option<String> }, IsSandboxed, CopyText { text: String }, ShowCommands(CommandsPanel), Share { paths: Vec<String> } }`.
+* `#[non_exhaustive] pub enum Method { OpenFile { multiple: bool, filters: Vec<(String, Vec<String>)> }, OpenExternal { url: String }, OpenFolder { title: Option<String>, directory: Option<String>, remember: bool }, AllowedFolders, ForgetFolder { path: String }, SaveFile { name: Option<String>, directory: Option<String>, filters: Vec<(String, Vec<String>)> }, ShowInFolder { path: String }, TakeOpenedFiles, SetMenus { menus: Vec<AppMenu> }, DefaultMenus, Remember { paths: Vec<String>, create: bool }, RememberedFiles, RequestAccess { paths: Vec<String>, reason: Option<String> }, IsSandboxed, CopyText { text: String }, ShowCommands(CommandsPanel), Share { paths: Vec<String> }, AgentPort, SetAgentPort { on: bool } }`.
 * `OpenFolder` with `remember` keeps the chosen folder with `Folders::remember` before it answers. `AllowedFolders` answers `Folders::paths` and `ForgetFolder` answers `Folders::forget`, both over `Folders::here` of the window's name. `ForgetFolder` without a path is refused.
 * `Remember` keeps each path, a folder with `Folders::remember` and anything else with `Folders::remember_file`. With `create` an empty file is written first where nothing is. `RememberedFiles` answers `Folders::files`. Either without `paths`, a list of strings, is refused.
+* `AgentPort` answers the running port's `PortState::json`, `null` without `[tools] http`. `SetAgentPort { on }` answers `AgentPort::set` and is refused without a boolean `on`.
 * `IsSandboxed` answers `sandboxed()`. `CopyText` answers `copy_text` and is refused without a text. `ShowCommands` answers `show_commands` with the index or `null`. It is refused without a title or without a command that has both a label and a text.
 * `RequestAccess` sorts the paths with `sort_paths`. For each of `folders_to_ask(missing, home)` it opens the folder dialog in that folder, with `reason` and the folder to choose as its message. It keeps the folder chosen with `Folders::remember`. It answers `{ granted, missing, absent }` sorted again. `home` is the user's home folder, the part of `HOME` before `/Library/Containers/` inside the sandbox.
 * `OpenFile`, `OpenFolder` and `SaveFile` are answered through `rfd::FileDialog` on the window's thread. `OpenExternal` is answered through `open::that_detached` when `external_allowed` holds. `ShowInFolder` opens `folder_to_show(path)` and is refused when that is `None`. `TakeOpenedFiles` answers `Opened::take` as an array of strings. `SetMenus` runs `check_menus`, sets the whole bar to `bar` of the menus given and answers `null`. A menu without a title, an item without a label, an action without an id, an unknown `role` and an unknown menu `role` are refused. `DefaultMenus` answers `menus_json` of `menus`.

@@ -1618,6 +1618,19 @@ await showCommands({ title: "Install the Command Line Tool", text: `Run this in 
 await copyText(install);
 ```
 
+An app with `[tools] http = true` listens for AI clients while its window is open. `agentPort` gives the page the address and the token to show and `setAgentPort` lets the person close the port. The choice is kept for later launches:
+
+```tsx
+import { agentPort, setAgentPort } from "@snapfire/fsr/desktop";
+
+const port = await agentPort();
+if (port) {
+  console.log(port.on ? `listening at ${port.url}` : "not listening");
+  const closed = await setAgentPort(false);
+  console.log(closed.on);
+}
+```
+
 A packaged app that declares document types receives the files macOS opens with it. `onOpenFiles` hands them over, including any that arrived before the page subscribed:
 
 ```tsx

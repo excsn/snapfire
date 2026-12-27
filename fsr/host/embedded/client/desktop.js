@@ -29,6 +29,14 @@ export async function requestAccess(paths, options = {}) {
 export async function isSandboxed() {
     return await call("isSandboxed", {});
 }
+export async function agentPort() {
+    return await call("agentPort", {});
+}
+export async function setAgentPort(on) {
+    return await call("setAgentPort", {
+        on
+    });
+}
 export async function copyText(text) {
     await call("copyText", {
         text

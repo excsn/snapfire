@@ -83,8 +83,18 @@ export interface CommandsPanel {
     text?: string;
     commands: Copyable[];
 }
-/** Whether the app runs in the macOS App Sandbox, where it reads only Downloads, the folders listed in `[desktop] folders` and what the user chose. */
+/** Whether the app runs in the macOS App Sandbox, where it reads only the folders listed in `[desktop] folders` and what the user chose. */
 export declare function isSandboxed(): Promise<boolean>;
+/** The port an AI client reaches the open window's tools on. `url` is where MCP answers, `token` is the bearer token a client sends and `on` is whether the app is listening. */
+export interface AgentPort {
+    url: string;
+    token: string;
+    on: boolean;
+}
+/** The app's AI client port, `null` for an app without `[tools] http`. */
+export declare function agentPort(): Promise<AgentPort | null>;
+/** Opens or closes the AI client port and keeps the choice for later launches. Answers the port as it is left. */
+export declare function setAgentPort(on: boolean): Promise<AgentPort>;
 /** Puts `text` on the system clipboard. */
 export declare function copyText(text: string): Promise<void>;
 /** Shows `panel` and copies the command whose button the user pressed: its index, `null` when the user closed the panel. The application menu's AI agents panel is one of these. */
