@@ -218,14 +218,14 @@ fn a_prefixed_locale_renders_the_help_page_in_french_and_the_default_is_unprefix
   assert_eq!(app.report().locales, vec!["en-US".to_owned(), "fr-FR".to_owned()]);
 
   let french = block_on(app.render_to_string("/fr-FR/help", RenderMode::Html, SessionCell::default())).unwrap();
-  assert!(french.contains("<html lang=\"fr-FR\" data-sf-locale=\"fr-FR\">"), "{french}");
+  assert!(french.contains("<html lang=\"fr-FR\" data-sf-locale=\"fr-FR\" data-sf-locales=\"en-US fr-FR\">"), "{french}");
   assert!(french.contains("<h1>Comment ça marche</h1>"), "{french}");
-  assert!(french.contains("<!--sf-g:routes/help/page.tsx#default@fr-FR-->"), "every segment key carries the locale: {french}");
-  assert!(french.contains("<!--sf-g:routes/layout.tsx#default@fr-FR-->"), "{french}");
+  assert!(french.contains("<!--sf-g:routes/help/page.tsx#default@fr%2DFR-->"), "every segment key carries the locale, its hyphen escaped inside the comment: {french}");
+  assert!(french.contains("<!--sf-g:routes/layout.tsx#default@fr%2DFR-->"), "{french}");
   assert!(french.contains("<title>Console ops</title>"), "a route with no meta takes the document title from the French catalog: {french}");
 
   let english = block_on(app.render_to_string("/help", RenderMode::Html, SessionCell::default())).unwrap();
-  assert!(english.contains("<html lang=\"en-US\" data-sf-locale=\"en-US\">"), "{english}");
+  assert!(english.contains("<html lang=\"en-US\" data-sf-locale=\"en-US\" data-sf-locales=\"en-US fr-FR\">"), "{english}");
   assert!(english.contains("<h1>How this works</h1>"), "{english}");
   assert!(english.contains("<title>Ops console</title>"), "{english}");
   assert!(english.contains("<!--sf-g:routes/help/page.tsx#default-->"), "the default locale leaves the key bare: {english}");
