@@ -1,7 +1,7 @@
 import { loadMarkedScript } from "./script.js";
 import { addStyles, discard, keptBy, loadEntry, mountedIsland, owned, patchIsland, pruneStyles, release, remount, resume, scan } from "./boot.js";
 import { filledPlaces, placedPieces, recordFilled } from "./places.js";
-import { addCatalog, catalog, currentLocale, setLocale } from "./locale.js";
+import { addCatalog, catalog, currentLocale, currentLocales, setLocale } from "./locale.js";
 import { linesOf, parseRow } from "./reader.js";
 import { CHILDREN_ATTR, childrenOf, escapeKey, markupOf, nodeToHtml, PLACED_ATTR, PLACED_END, PLACED_ISLAND, PLACED_OPEN, PLACED_TO, propsScript, regionSources, renderSegment, subtreeAt } from "./render.js";
 import { parsed, previousMarker, previousRegion, readyRecords, recordMarker, recordMorphed, recordWritten } from "./rendered.js";
@@ -13,7 +13,9 @@ const ids = {
 };
 function moduleOf(key) {
     const q = key.indexOf("?");
-    return q === -1 ? key : key.slice(0, q);
+    const bare = q === -1 ? key : key.slice(0, q);
+    const at = bare.lastIndexOf("@");
+    return at !== -1 && currentLocales().includes(bare.slice(at + 1)) ? bare.slice(0, at) : bare;
 }
 function findRegion(key) {
     const open = `sf-g:${escapeKey(key)}`;
@@ -381,9 +383,10 @@ function diff(oldSeg, newSeg, newNode, force, keep) {
     const morphs = keep && paired && (newNode.kind === "client" || !newSeg.keep?.length);
     let key = oldSeg.k;
     if (oldSeg.k !== newSeg.k) {
-        if (!same && morphs && newNode.kind !== "client" && morphStatic(oldSeg.k, newNode, newSeg)) return true;
+        const root = oldSeg === current;
+        if (!same && morphs && !root && newNode.kind !== "client" && morphStatic(oldSeg.k, newNode, newSeg)) return true;
         if (!same && !morphs) {
-            if (replaceChild(oldSeg, newNode, newSeg)) return true;
+            if (!root && replaceChild(oldSeg, newNode, newSeg)) return true;
             if (!paired) return false;
         }
         const region = findRegion(oldSeg.k);

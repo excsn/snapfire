@@ -1311,6 +1311,19 @@ Which is why a switcher has to say where it is going. `localePath("fr-FR")` is t
 
 The call sits in the handler rather than the `href` for two reasons. The `href` is then a literal a browser with no JavaScript can follow and the component stays one the build can lower: a library call in the render tree is residue and would drop the whole page to client rendering.
 
+`window.location.assign` loads the document again in the new language. `navigate` changes it in place:
+
+```tsx
+import { localePath, navigate } from "@snapfire/fsr/client";
+
+function go(tag: string, event: { preventDefault: () => void }) {
+  event.preventDefault();
+  void navigate(localePath(tag));
+}
+```
+
+The payload carries the new locale and its messages. A segment the server wrote differently in that language is replaced. One whose markup did not change keeps its DOM, so a component the browser draws keeps its state and writes itself again with the new messages when it reads `useLocale`. Pick `navigate` when the page holds state a reload would lose.
+
 Outside React, `currentLocale` reads the locale and `subscribeLocale` follows it.
 
 ```ts
