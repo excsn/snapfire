@@ -3,7 +3,7 @@
 static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 fn app(files: &[(&str, &str)]) -> std::path::PathBuf {
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
   let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-sheets-{}-{n}", std::process::id()));
   let _ = std::fs::remove_dir_all(&dir);
@@ -43,7 +43,7 @@ fn each_route_segment_names_the_sheets_its_module_reaches_and_the_bundle_compile
 fn a_css_module_scopes_its_classes_in_the_markup_and_in_the_sheets_the_page_links() {
   use http_body_util::BodyExt as _;
   use snapfire_compiler_wire::css_modules::scoped;
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-css-modules-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   snapfire_fsr_cli::new::create(&root, snapfire_fsr_cli::new::NewOptions::default().fetch(false)).unwrap();
@@ -87,7 +87,7 @@ fn a_css_module_scopes_its_classes_in_the_markup_and_in_the_sheets_the_page_link
 fn a_sites_css_module_is_named_under_the_sites_name_in_the_plan_and_in_the_sheet() {
   use snapfire_compiler_wire::css_modules::{key, scoped};
   use snapfire_fsr_cli::new::{create, NewOptions};
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   let base = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-css-modules-site-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&base);
   let (shell, site) = (base.join("shell"), base.join("handbook"));
@@ -114,7 +114,7 @@ fn a_sites_css_module_is_named_under_the_sites_name_in_the_plan_and_in_the_sheet
 fn a_svelte_and_a_vue_page_read_a_css_module_from_their_script() {
   use http_body_util::BodyExt as _;
   use snapfire_compiler_wire::css_modules::scoped;
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   for (name, file, page) in [
     ("svelte", "routes/page.svelte", "<script lang=\"ts\">\n  import styles from \"./page.module.css\";\n</script>\n\n<main class={styles.card}>shelf</main>\n"),
     ("vue", "routes/page.vue", "<script setup lang=\"ts\">\nimport styles from \"./page.module.css\";\n</script>\n\n<template>\n  <main :class=\"styles.card\">shelf</main>\n</template>\n"),

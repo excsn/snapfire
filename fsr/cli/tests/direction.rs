@@ -8,7 +8,7 @@ static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0)
 const BARE_MAP: &str = r#"{"imports":{"@snapfire/fsr/client":"/static/js/fsr/index.js","@snapfire/fsr/client/intl":"/static/js/fsr/intl.js","@snapfire/fsr/client/store":"/static/js/fsr/store.js"}}"#;
 
 fn bare(files: &[(&str, &str)]) -> PathBuf {
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
   let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-direction-{}-{n}", std::process::id()));
   let _ = std::fs::remove_dir_all(&dir);

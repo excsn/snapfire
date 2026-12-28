@@ -134,7 +134,7 @@ fn a_migration_writes_its_results_into_the_project() {
 /// Builds the migrated project at `to` and answers a path's status and body from its host.
 fn served(to: &Path) -> impl Fn(&str) -> (u16, String) {
   use http_body_util::BodyExt as _;
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   let app = to.join("app");
   let built = snapfire_fsr_cli::build(&app, &snapfire_fsr_cli::Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
   snapfire_fsr_cli::write(&app, &built).unwrap();

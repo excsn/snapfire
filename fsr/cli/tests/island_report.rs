@@ -64,7 +64,7 @@ test("an island a later entry module registers is not reported, though the shell
 "#;
 
 fn app() -> PathBuf {
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-island-report-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   let dir = root.join("app");

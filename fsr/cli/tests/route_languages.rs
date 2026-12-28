@@ -30,7 +30,7 @@ const VUE: &[(&str, &str)] = &[
 
 /// A scaffolded application whose routes are `files` and nothing else, built. No framework is vendored.
 fn built(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Built) {
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-route-languages-{name}-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   create(&root, NewOptions::default().fetch(false)).unwrap();
@@ -104,7 +104,7 @@ const VUE_COUNTER: &str = "<script setup lang=\"ts\">\nimport { ref } from \"vue
 
 /// A scaffolded application with `files` as its routes and `framework` vendored the way `fsr use` records it.
 fn built_with(name: &str, framework: &str, files: &[(&str, &str)]) -> Result<(std::path::PathBuf, Built), String> {
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-route-languages-{name}-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   create(&root, NewOptions::default().fetch(false)).unwrap();
@@ -267,7 +267,7 @@ fn a_static_svelte_or_vue_page_places_an_interactive_component_as_the_only_thing
 /// REQUESTS 11.147.
 #[test]
 fn a_page_lists_the_supported_locales_with_use_locales_in_each_language() {
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   for (name, page) in [
     ("tsx", ("routes/page.tsx", "import { useLocales } from \"@snapfire/fsr/client/react\";\n\nexport default function Page() {\n  const locales = useLocales();\n  return (\n    <ul>\n      {locales.map((tag) => (\n        <li key={tag}>{tag}</li>\n      ))}\n    </ul>\n  );\n}\n")),
     ("svelte", ("routes/page.svelte", "<script lang=\"ts\">\n  import { useLocales } from \"@snapfire/fsr/client/svelte\";\n  const locales = useLocales();\n</script>\n\n<ul>\n  {#each $locales as tag}\n    <li>{tag}</li>\n  {/each}\n</ul>\n")),

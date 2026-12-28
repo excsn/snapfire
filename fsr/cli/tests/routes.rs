@@ -6,7 +6,7 @@ use snapfire_fsr_ir::{ShadowMode, ShadowRoot};
 static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 fn app(files: &[(&str, &str)]) -> PathBuf {
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
   let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
   let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-routes-{}-{n}-{nanos}", std::process::id()));
@@ -1684,7 +1684,7 @@ fn the_document_entry_the_configuration_names_is_a_bundle_root() {
 }
 
 fn scaffold_linking(name: &str, styles: &str) -> (PathBuf, PathBuf) {
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-routes-{name}-{}-{n}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);

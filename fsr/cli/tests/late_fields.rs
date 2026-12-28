@@ -309,7 +309,7 @@ fn a_vue_pages_suspense_shows_its_fallback_until_the_field_arrives() {
 
 /// A page written as a `.svelte` or a `.vue` file ships with the fallback of its late part and the part arrives when the backend answers. Nothing of the page is mounted by the browser.
 fn a_page_in_its_own_language_streams(ext: &str, page: &str) {
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   let (base, release) = backend();
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-late-{ext}-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
@@ -354,7 +354,7 @@ fn a_page_in_its_own_language_streams(ext: &str, page: &str) {
 /// REQUESTS 11.140.
 #[test]
 fn a_promise_a_sveltekit_load_does_not_wait_for_still_streams_after_the_migration() {
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   let (base, release) = backend();
   let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-late-kit-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&dir);
@@ -401,7 +401,7 @@ fn a_promise_a_sveltekit_load_does_not_wait_for_still_streams_after_the_migratio
 /// REQUESTS 11.144.
 #[test]
 fn a_nuxt_lazy_fetch_still_shows_its_pending_element_first_after_the_migration() {
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   let (base, release) = backend();
   let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-late-nuxt-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&dir);
@@ -445,7 +445,7 @@ fn a_nuxt_lazy_fetch_still_shows_its_pending_element_first_after_the_migration()
 /// DEFECTS 1.428.
 #[test]
 fn a_nuxt_fetch_moved_into_the_loader_builds_in_a_script_that_names_no_language() {
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   let (base, _release) = backend();
   let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-nuxt-fetch-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&dir);

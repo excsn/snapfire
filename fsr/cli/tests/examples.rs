@@ -158,7 +158,7 @@ fn linked(html: &str) -> Vec<String> {
 
 #[test]
 fn every_example_builds_tests_and_boots_from_a_checkout() {
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   let scratch = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-examples-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&scratch);
   let examples = examples();

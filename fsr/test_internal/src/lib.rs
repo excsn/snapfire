@@ -198,25 +198,26 @@ fn checker_from(named: Option<std::ffi::OsString>, built: PathBuf, path: Option<
   path.iter().flat_map(std::env::split_paths).map(|dir| dir.join("snapfiretc")).find(|candidate| candidate.is_file()).unwrap_or(built)
 }
 
-/// The compiler and the plugins the snapfire root builds, each with the directories it is built from, relative to the root.
-const TREE_TOOLS: &[(&str, &[&str])] = &[
-  ("snapfirec", &["compiler/src", "compiler/wire/src", "media/src", "tailwind/src"]),
-  ("snapfirec-vue", &["compiler/vue/src", "compiler/vue/vendor", "compiler/wire/src"]),
-  ("snapfirec-svelte", &["compiler/svelte/src", "compiler/svelte/vendor", "compiler/wire/src"]),
+/// The compiler and its plugins, each with the crate that installs it and the directories the snapfire root builds it from, relative to the root.
+const BUILD_TOOLS: &[(&str, &str, &[&str])] = &[
+  ("snapfirec", "snapfire_compiler", &["compiler/src", "compiler/wire/src", "media/src", "tailwind/src"]),
+  ("snapfirec-vue", "snapfire_vue", &["compiler/vue/src", "compiler/vue/vendor", "compiler/wire/src"]),
+  ("snapfirec-svelte", "snapfire_svelte", &["compiler/svelte/src", "compiler/svelte/vendor", "compiler/wire/src"]),
 ];
 
-/// Makes this process build with the snapfire root's own compiler and plugins: sets `SNAPFIREC` to its debug `snapfirec` and puts that directory first on `PATH`, where a plugin is found by name. Without it a test runs whatever is installed, and an installed plugin older than a feature skips it with no message.
+/// The variable that asks for the snapfire root's own builds of the compiler and its plugins when it is `1`.
+pub const TREE_TOOLS: &str = "FSR_TREE_TOOLS";
+
+/// Checks that this process has a compiler and plugins to build with. A test builds with the installed ones on `PATH`, as an application does. With `FSR_TREE_TOOLS=1` it builds with the snapfire root's own debug builds: `SNAPFIREC` names its `snapfirec` and that directory goes first on `PATH`, where a plugin is found by name. Ask for them when the compiler or a plugin is what changed, since an installed one older than a feature skips it with no message.
 ///
-/// Panics naming what to build when a tool is missing or older than a file it is built from. Answers the directory.
-pub fn use_tree_tools() -> PathBuf {
-  let root = snapfire_root();
-  let dir = root.join("target/debug");
-  for (tool, sources) in TREE_TOOLS {
-    let sources: Vec<PathBuf> = sources.iter().map(|source| root.join(source)).collect();
-    if let Err(why) = fresh(&dir.join(tool), &sources) {
-      panic!("{why}; run `cargo build -p snapfire_compiler -p snapfire_vue -p snapfire_svelte` in {}", root.display());
-    }
-  }
+/// Panics naming the tool and how to get one when an installed tool is missing or a root's build is missing or older than a file it is built from.
+pub fn use_build_tools() {
+  let asked = std::env::var_os(TREE_TOOLS).is_some_and(|v| v == "1");
+  let dir = match tools_from(asked, &snapfire_root(), std::env::var_os("PATH").as_deref()) {
+    Ok(Some(dir)) => dir,
+    Ok(None) => return,
+    Err(why) => panic!("{why}"),
+  };
   let mut path = vec![dir.clone()];
   path.extend(std::env::var_os("PATH").iter().flat_map(std::env::split_paths));
   // SAFETY: nextest runs each test in its own process and a test calls this before it starts a thread.
@@ -224,7 +225,24 @@ pub fn use_tree_tools() -> PathBuf {
     std::env::set_var("PATH", std::env::join_paths(path).expect("a path list"));
     std::env::set_var("SNAPFIREC", dir.join("snapfirec"));
   }
-  dir
+}
+
+/// The directory of the root's builds when `tree` asks for them, each there and newer than its sources. Nothing when the installed tools are used, each of which has to be in a directory of `path`. The reason when a tool is missing or stale.
+fn tools_from(tree: bool, root: &Path, path: Option<&std::ffi::OsStr>) -> Result<Option<PathBuf>, String> {
+  if !tree {
+    for (tool, installs, _) in BUILD_TOOLS {
+      if !path.into_iter().flat_map(std::env::split_paths).any(|dir| dir.join(tool).is_file()) {
+        return Err(format!("{tool} is not installed; run `cargo install {installs}` or set {TREE_TOOLS}=1 to build with the snapfire root's own"));
+      }
+    }
+    return Ok(None);
+  }
+  let dir = root.join("target/debug");
+  for (tool, _, sources) in BUILD_TOOLS {
+    let sources: Vec<PathBuf> = sources.iter().map(|source| root.join(source)).collect();
+    fresh(&dir.join(tool), &sources).map_err(|why| format!("{why}; run `cargo build -p snapfire_compiler -p snapfire_vue -p snapfire_svelte` in {}", root.display()))?;
+  }
+  Ok(Some(dir))
 }
 
 /// Whether `tool` is there and no file under `sources` is newer than it; the reason when it is not.
@@ -347,6 +365,47 @@ mod tests {
       at(&tool, built);
     }
     (dir.clone(), tool, dir.join("src"))
+  }
+
+  /// A snapfire root with nothing built and a `bin` directory holding `installed`, as the `PATH` that reaches it.
+  fn root_and_path(tag: &str, installed: &[&str]) -> (PathBuf, std::ffi::OsString) {
+    let root = scratch_root().join(format!("build-tools-{tag}"));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("bin")).unwrap();
+    for tool in installed {
+      std::fs::write(root.join("bin").join(tool), "").unwrap();
+    }
+    let path = std::env::join_paths([root.join("empty"), root.join("bin")]).unwrap();
+    (root, path)
+  }
+
+  #[test]
+  fn the_installed_tools_are_used_unless_the_tree_s_are_asked_for() {
+    let (root, path) = root_and_path("installed", &["snapfirec", "snapfirec-vue", "snapfirec-svelte"]);
+    assert_eq!(tools_from(false, &root, Some(&path)), Ok(None), "nothing is built at the root and nothing has to be");
+    std::fs::remove_dir_all(root).unwrap();
+  }
+
+  #[test]
+  fn an_installed_tool_that_is_missing_is_named_with_how_to_get_one() {
+    let (root, path) = root_and_path("missing", &["snapfirec", "snapfirec-vue"]);
+    let why = tools_from(false, &root, Some(&path)).unwrap_err();
+    assert!(why.starts_with("snapfirec-svelte is not installed"), "{why}");
+    assert!(why.contains("cargo install snapfire_svelte") && why.contains("FSR_TREE_TOOLS=1"), "{why}");
+    std::fs::remove_dir_all(root).unwrap();
+  }
+
+  #[test]
+  fn the_tree_s_tools_asked_for_are_the_root_s_builds_which_have_to_be_there() {
+    let (root, path) = root_and_path("asked", &["snapfirec", "snapfirec-vue", "snapfirec-svelte"]);
+    let why = tools_from(true, &root, Some(&path)).unwrap_err();
+    assert!(why.contains("target/debug/snapfirec is not built") && why.contains("cargo build -p snapfire_compiler -p snapfire_vue -p snapfire_svelte"), "{why}");
+    std::fs::create_dir_all(root.join("target/debug")).unwrap();
+    for tool in ["snapfirec", "snapfirec-vue", "snapfirec-svelte"] {
+      std::fs::write(root.join("target/debug").join(tool), "").unwrap();
+    }
+    assert_eq!(tools_from(true, &root, Some(&path)), Ok(Some(root.join("target/debug"))));
+    std::fs::remove_dir_all(root).unwrap();
   }
 
   #[test]

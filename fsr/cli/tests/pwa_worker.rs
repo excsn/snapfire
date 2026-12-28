@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use snapfire_fsr_cli::{test, Options};
 
 fn app(files: &[(&str, &str)]) -> PathBuf {
-  snapfire_fsr_test_internal::use_tree_tools();
+  snapfire_fsr_test_internal::use_build_tools();
   let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-pwa-worker-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);
   let dir = root.join("app");
