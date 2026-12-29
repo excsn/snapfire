@@ -75,7 +75,7 @@ export async function load({ params, query }: Ctx<"/blog/{slug}">) {
 * The loader answers `{ data }`, so a page keeps reading `data` as it did: `let { data } = $props()` and `data.post.title` stand.
 * `load` is made `async`.
 * The file is TypeScript now, so the context `load` reads is typed `Ctx` with the route's path, which types `params`.
-* `fetch` is the global one and leaves the parameter.
+* `fetch` is the global one and leaves the parameter. A body fetches only from the origins `[fetch] origins` lists, so the migration lists the origin of each address written out, `fetch('https://api.example.com/posts')`, in `config/fsr.common.toml`. A fetch of an address worked out as the program runs gets a note to list its origin.
 * `url.searchParams.get("key")` is `query.key`.
 * `error(status, message)` is `fail(kind, message)` with the kind FSR answers that status with. `throw error(...)` loses the `throw`, since `fail` is a statement.
 

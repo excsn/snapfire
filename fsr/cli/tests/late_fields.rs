@@ -172,10 +172,6 @@ fn a_migrated_component_that_awaited_under_suspense_arrives_after_the_rest_of_th
   snapfire_fsr_cli::migrate::run(&dir.join("next"), &root, false, None).unwrap();
   let loader = std::fs::read_to_string(root.join("app/routes/page.loader.ts")).unwrap();
   assert!(loader.contains("const policyPolicy = getPolicy();"), "the loader does not wait for the policy: {loader}");
-  let config = root.join("config/fsr.common.toml");
-  let mut text = std::fs::read_to_string(&config).unwrap();
-  text.push_str(&format!("\n[fetch]\norigins = [\"{base}\"]\n"));
-  std::fs::write(&config, text).unwrap();
   let app = root.join("app");
   let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
   write(&app, &built).unwrap();
@@ -413,10 +409,6 @@ fn a_nuxt_lazy_fetch_still_shows_its_pending_element_first_after_the_migration()
   }
   let root = dir.join("fsr");
   snapfire_fsr_cli::migrate::run(&dir.join("nuxt"), &root, false, None).unwrap();
-  let config = root.join("config/fsr.common.toml");
-  let mut text = std::fs::read_to_string(&config).unwrap();
-  text.push_str(&format!("\n[fetch]\norigins = [\"{base}\"]\n"));
-  std::fs::write(&config, text).unwrap();
   let app = root.join("app");
   let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
   write(&app, &built).unwrap();
@@ -457,10 +449,6 @@ fn a_nuxt_fetch_moved_into_the_loader_builds_in_a_script_that_names_no_language(
   }
   let root = dir.join("fsr");
   snapfire_fsr_cli::migrate::run(&dir.join("nuxt"), &root, false, None).unwrap();
-  let config = root.join("config/fsr.common.toml");
-  let mut text = std::fs::read_to_string(&config).unwrap();
-  text.push_str(&format!("\n[fetch]\norigins = [\"{base}\"]\n"));
-  std::fs::write(&config, text).unwrap();
   let app = root.join("app");
   let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
   write(&app, &built).unwrap();
@@ -472,5 +460,53 @@ fn a_nuxt_fetch_moved_into_the_loader_builds_in_a_script_that_names_no_language(
     String::from_utf8_lossy(&response.into_body().collect().await.unwrap().to_bytes()).into_owned()
   });
   assert!(body.contains("<h1>shop</h1>"), "{}", &body[body.find("<body").unwrap_or(0)..]);
+  std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// DEFECTS 1.436.
+#[test]
+fn a_fetch_the_migration_leaves_in_a_loader_reaches_its_origin() {
+  snapfire_fsr_test_internal::use_build_tools();
+  let (base, release) = backend();
+  let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-cli-fetch-origin-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&dir);
+  let nuxt = |page: String| vec![("package.json".to_owned(), r#"{ "dependencies": { "nuxt": "3", "vue": "3" } }"#.to_owned()), ("nuxt.config.ts".to_owned(), "export default defineNuxtConfig({})\n".to_owned()), ("pages/index.vue".to_owned(), page)];
+  let cases = [
+    ("awaited", nuxt(format!("<script setup>\nconst {{ data: shop }} = await useFetch('{base}/name')\n</script>\n\n<template>\n  <h1>{{{{ shop.name }}}}</h1>\n</template>\n")), "<h1>shop</h1>"),
+    ("lazy", nuxt(format!("<script setup>\nconst {{ data: policy, pending }} = useLazyFetch('{base}/policy')\n</script>\n\n<template>\n  <main>\n    <h1>shop</h1>\n    <p v-if=\"pending\" class=\"waiting\">Reading the policy</p>\n    <p v-else class=\"policy\">Returns within {{{{ policy.text }}}}</p>\n  </main>\n</template>\n")), "Returns within thirty days"),
+    (
+      "kit",
+      vec![
+        ("package.json".to_owned(), r#"{ "dependencies": { "@sveltejs/kit": "2", "svelte": "5" } }"#.to_owned()),
+        ("src/routes/+page.server.js".to_owned(), format!("export async function load({{ fetch }}) {{\n\tconst response = await fetch('{base}/name');\n\tconst shop = await response.json();\n\treturn {{ name: shop.name }};\n}}\n")),
+        ("src/routes/+page.svelte".to_owned(), "<script>\n\tlet { data } = $props();\n</script>\n\n<h1>{data.name}</h1>\n".to_owned()),
+      ],
+      "<h1>shop</h1>",
+    ),
+  ];
+  for (tag, files, shown) in cases {
+    for (name, text) in &files {
+      let path = dir.join(tag).join("from").join(name);
+      std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+      std::fs::write(path, text).unwrap();
+    }
+    let root = dir.join(tag).join("fsr");
+    snapfire_fsr_cli::migrate::run(&dir.join(tag).join("from"), &root, false, None).unwrap();
+    let config = std::fs::read_to_string(root.join("config/fsr.common.toml")).unwrap();
+    assert_eq!(config.matches("[fetch]").count(), 1, "{tag}: {config}");
+    assert!(config.contains(&format!("origins = [\"{base}\"]")), "{tag}: {config}");
+    let app = root.join("app");
+    let built = build(&app, &Options::beside(&app)).unwrap_or_else(|e| panic!("{tag} builds: {e}"));
+    write(&app, &built).unwrap();
+    let host = Host::from_config(Config::load(&root).unwrap()).unwrap().build().unwrap();
+    release.send(()).unwrap();
+    let body = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap().block_on(async {
+      use http_body_util::BodyExt as _;
+      let response = host.handle(http::Request::get("/").body(Bytes::new()).unwrap()).await;
+      assert_eq!(response.status().as_u16(), 200, "{tag}");
+      String::from_utf8_lossy(&response.into_body().collect().await.unwrap().to_bytes()).into_owned()
+    });
+    assert!(body.contains(shown), "{tag}: {}", &body[body.find("<body").unwrap_or(0)..]);
+  }
   std::fs::remove_dir_all(&dir).unwrap();
 }

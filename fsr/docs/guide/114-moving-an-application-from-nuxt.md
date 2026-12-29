@@ -122,6 +122,13 @@ defineProps(["quote"]);
 </template>
 ```
 
+A loader fetches only from the origins `[fetch] origins` lists, so the migration adds the address's origin to `config/fsr.common.toml`:
+
+```toml
+[fetch]
+origins = ["https://quotes.example.com"]
+```
+
 The page takes what the fetch answered as a prop. A script with `lang="ts"` declares it with its type, `defineProps<{ quote: any }>()`. Any other script declares it by name.
 
 A page may read `pending`, `status` and `error` beside `data`. The fetch has answered by the time the page renders, so the script declares what an answered fetch holds: `const pending = false;`, `const status = "success";` and `const error = null;`.

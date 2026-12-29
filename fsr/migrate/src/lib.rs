@@ -13,6 +13,7 @@ mod config;
 mod env;
 mod eslint;
 mod exits;
+mod fetch_origins;
 mod edit;
 mod head;
 mod ink;
@@ -316,6 +317,10 @@ pub fn migrate(input: &Tree) -> (Tree, Report) {
       let imported = imported_packages(&tree);
       let absent = std::mem::take(&mut report.absent);
       report.packages.retain(|name, _| !absent.contains(name) && imported.iter().any(|spec| snapfire_fsr_lower::names_module(spec, name)));
+      if source != Source::Ink {
+        report.passes.push("fetch-origins");
+        fetch_origins::declare(&tree, &mut report);
+      }
       report.passes.push("eslint");
       eslint::translate(input, &mut tree, &mut report);
     }

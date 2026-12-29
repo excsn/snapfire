@@ -787,7 +787,7 @@ Each of these is a note naming the line:
 
 - a database client: FSR reaches a backend through a contract (chapter 001)
 - a server-only `process.env` variable read in a file that holds a component: a component cannot read the environment, so the route's loader reads it with `env` and passes down what the page shows
-- a `fetch` from a loader: it stays as written and the host reaches only the origins `[fetch] origins` names, so add each one the application fetches (chapter 200)
+- a `fetch` of an address worked out as the program runs, in a loader, an action, a handler or the middleware: the host reaches only the origins `[fetch] origins` names, so add each one it fetches (chapter 200). An address written out needs nothing: the migration lists its origin in `config/fsr.common.toml`
 - `draftMode()`, `cookies()` and `headers()`: a loader reads `session`, `identity` and `query` instead
 - `revalidate`: a contract method's `x-sf-cache` sets how long its answer is reused and `[cache.data]` with `enabled = true` turns the data cache on (chapter 202)
 - a redirect from a data function: `middleware.ts` answers `Response.redirect(to, 307)`
