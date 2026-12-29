@@ -1621,6 +1621,18 @@ const recent = await rememberedFiles();
 const access = await requestAccess(sprites, { reason: "This project's sprites are outside the folders the app can read" });
 ```
 
+The window also asks for a folder without the page asking: when an AI client calls the app's `folders_request` tool and when an action calls a native with a path the app cannot reach. `onAccessWait` tells the page before that chooser shows and after it closes, so the page can say it is waiting where the person is looking. With no listener the window draws its own notice over the page.
+
+```tsx
+import { onAccessWait } from "@snapfire/fsr/desktop";
+
+function ExportPath() {
+  const [waiting, setWaiting] = useState<string | null>(null);
+  useEffect(() => onAccessWait((wait) => setWaiting(wait.waiting ? wait.folders[0] : null)), []);
+  return waiting ? <p>Waiting for access to {waiting}</p> : null;
+}
+```
+
 A page shows its own instructions with commands to copy through `showCommands`, the same panel the application menu's AI agents entry shows. `isSandboxed` says whether to add a note about what the app can read and `copyText` copies without a panel:
 
 ```tsx

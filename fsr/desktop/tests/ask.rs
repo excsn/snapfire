@@ -30,11 +30,12 @@ fn the_chooser_opens_at_each_folder_and_what_the_user_chooses_is_kept() {
   std::fs::create_dir_all(dir.join("data")).unwrap();
   let shown: Mutex<Vec<(String, PathBuf)>> = Mutex::new(Vec::new());
   let request = FolderRequest { folders: vec![art.clone(), music.clone()], paths: vec![art.join("hero.png")], reason: Some("To export the hero".to_owned()) };
-  choose_folders("Shouter", &request, &kept, |title, at| {
+  let chosen = choose_folders("Shouter", &request, &kept, |title, at| {
     shown.lock().unwrap().push((title.to_owned(), at.to_path_buf()));
     (at == art).then(|| at.to_path_buf())
   })
   .unwrap();
+  assert_eq!(chosen, [art.clone()], "what was chosen is answered, for the page to be told");
   assert_eq!(
     *shown.lock().unwrap(),
     [

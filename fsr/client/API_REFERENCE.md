@@ -226,6 +226,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [remember, rememberedFiles and requestAccess](#remember-rememberedfiles-and-requestaccess)
   * [isSandboxed, copyText and showCommands](#issandboxed-copytext-and-showcommands)
   * [agentPort and setAgentPort](#agentport-and-setagentport)
+  * [onAccessWait](#onaccesswait)
   * [onOpenFiles](#onopenfiles)
   * [setMenus and onMenu](#setmenus-and-onmenu)
   * [The Help Menu](#the-help-menu)
@@ -1874,6 +1875,14 @@ The clipboard of a terminal program. Terminal only.
 * `agentPort(): Promise<AgentPort | null>`: the app's port, `null` for an app without `[tools] http`.
 * `setAgentPort(on: boolean): Promise<AgentPort>`: opens or closes the port, keeps the choice for later launches and resolves the port as it is left. Rejects when the address is taken and in an app without `[tools] http`.
 * Each rejects as `openFile` does outside a desktop window.
+
+### onAccessWait
+
+* `onAccessWait(listener: (wait: AccessWait) => void): () => void`: calls `listener` each time the window shows its folder chooser without the page asking: once before the chooser shows with `waiting` true and once after it closes. The window asks this way when an AI client calls `folders_request` and when an action calls a native with a path the app cannot reach.
+* `interface AccessWait { waiting: boolean; folders: string[]; paths: string[]; reason: string | null; chosen: string[] }`: the folders asked for, the paths that need them, the reason an AI client gave and, once the person answered, the folders they chose. `chosen` is empty when they chose none.
+* The chooser waits until the page has had a frame to draw the wait, for up to 400 ms.
+* With no listener the window draws a notice over the page, `Waiting for access to "<folder>"`, until the person answers. A page with a listener shows the wait itself.
+* Returns the function that stops listening. Outside a desktop window it returns a function that does nothing and never calls `listener`.
 
 ### onOpenFiles
 

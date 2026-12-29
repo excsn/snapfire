@@ -41,7 +41,7 @@ pub use share::shareable;
 pub use app::{Desktop, MachineSession, loader, machine_session, packaged_name};
 pub use bridge::{AppItem, AppMenu, BRIDGE_SCRIPT, Call, Method, bridge_call, check_menus, external_allowed, folder_to_show, menu_script, menus_json, settle_script};
 pub use access::{Access, folders_to_ask, reached, sort_paths};
-pub use ask::{Answer, FolderRequest, REQUESTS_DIR, Watching, askable, choose_folders, chooser_message, request_of_window, watch_requests};
+pub use ask::{Answer, FolderRequest, REQUESTS_DIR, Watching, answered_script, askable, choose_folders, chooser_message, request_of_window, waiting_script, watch_requests};
 pub use folders::{FOLDERS_FILE, Folders};
 pub use menus::{Command, Effect, MenuRole, Platform, Standard, bar, effect, menus, shortcut};
 pub use opened::{OPENED_SCRIPT, Opened, launch_files};
@@ -59,6 +59,9 @@ pub struct Error(pub String);
 
 /// The longest a webview hidden behind the window's background color waits for its first page to load.
 const REVEAL_BY: Duration = Duration::from_secs(3);
+
+/// The longest a folder chooser waits for the page to say it has drawn the wait.
+const ASK_BY: Duration = Duration::from_millis(400);
 const WAITING: &str = "<!doctype html><meta charset=utf-8><body style=\"font:13px ui-monospace,monospace;padding:16px;color:#888\">waiting for the server</body>";
 
 const PROBE: Duration = Duration::from_millis(100);
@@ -92,6 +95,7 @@ enum Shown {
   Reveal,
   Look(Option<String>, snapfire_fsr_host::window::Reply),
   Ask(ask::FolderRequest, ask::Answer),
+  Choose(u64),
   Done,
 }
 
@@ -321,6 +325,9 @@ where
     let _ = asks.lock().send_event(Shown::Ask(request, answer));
   });
 
+  let mut waiting = ask::Waiting::default();
+  let choosing = event_loop.create_proxy();
+
   let mut closed = false;
   let mut kept: Option<WindowState> = None;
   let mut keep_place = |shown: &tao::window::Window| {
@@ -392,10 +399,26 @@ where
         let _ = webview.evaluate_script(&script);
       }
       Event::UserEvent(Shown::Look(script, reply)) => look::take(&webview, &shown, script, reply),
-      Event::UserEvent(Shown::Ask(request, answer)) => answer(match &folders {
-        Some(kept) => ask::choose_folders(name, &request, kept, |title, at| rfd::FileDialog::new().set_title(title).set_directory(at).pick_folder()).map_err(|e| e.0),
-        None => Err("this application has no data directory to keep a folder in".to_owned()),
-      }),
+      // The chooser blocks this thread, so the page is told first and the chooser waits for it to draw.
+      Event::UserEvent(Shown::Ask(request, answer)) => {
+        let token = waiting.hold(request.clone(), answer);
+        let _ = webview.evaluate_script(&ask::waiting_script(&request, token));
+        let late = choosing.clone();
+        std::thread::spawn(move || {
+          std::thread::sleep(ASK_BY);
+          let _ = late.send_event(Shown::Choose(token));
+        });
+      }
+      Event::UserEvent(Shown::Choose(token)) => {
+        if let Some((request, answer)) = waiting.take(token) {
+          let chosen = match &folders {
+            Some(kept) => ask::choose_folders(name, &request, kept, |title, at| rfd::FileDialog::new().set_title(title).set_directory(at).pick_folder()).map_err(|e| e.0),
+            None => Err("this application has no data directory to keep a folder in".to_owned()),
+          };
+          let _ = webview.evaluate_script(&ask::answered_script(&request, chosen.as_deref().unwrap_or_default()));
+          answer(chosen.map(drop));
+        }
+      }
       Event::UserEvent(Shown::Order(diag::Order::Look(script, reply))) => {
         if let Some(log) = &log {
           log.write("window", "look", serde_json::json!({ "script": script }));
@@ -437,6 +460,10 @@ where
             let chosen = shared.clone();
             let shown = share::show(&webview, &paths, move |chose| drop(chosen.send_event(Shown::Script(settle_script(id, &Ok(serde_json::Value::Bool(chose)))))));
             (Some(id), shown.map(|()| None))
+          }
+          Ok(Call { id, method: Method::AccessNoticed { token } }) => {
+            let _ = choosing.send_event(Shown::Choose(token));
+            (Some(id), Ok(Some(serde_json::Value::Null)))
           }
           Ok(call) => (Some(call.id), bridge::answer(name, call.method, &mut opened, folders.as_ref(), &mut menus, &grants).map(Some)),
           Err((id, why)) => (id, Err(why)),

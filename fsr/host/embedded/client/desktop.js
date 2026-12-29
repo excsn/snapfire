@@ -6,6 +6,11 @@ function call(method, args) {
     if (!held) return Promise.reject(new Error(`${method} runs only in an fsr --desktop window`));
     return held.call(method, args);
 }
+export function onAccessWait(listener) {
+    const held = globalThis.__sfDesktop;
+    if (!held || !held.onAccessWait) return ()=>{};
+    return held.onAccessWait(listener);
+}
 export async function openFile(options = {}) {
     const { remember: keep, ...asked } = options;
     const paths = await call("openFile", asked);

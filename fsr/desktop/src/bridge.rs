@@ -11,7 +11,7 @@ use crate::Opened;
 /// `onOpenFiles` takes the files the system opened with the application, at
 /// once and again whenever `opened` says more arrived. `onMenu` hears the id
 /// of each of the page's own menu items clicked, which `menu` delivers.
-pub const BRIDGE_SCRIPT: &str = r#"(()=>{if(window.__sfDesktop)return;let next=0;const waiting=new Map();const listeners=new Set();const clicks=new Set();const call=(method,args)=>{const id=++next;return new Promise((resolve,reject)=>{waiting.set(id,{resolve,reject});window.ipc.postMessage(JSON.stringify({id,method,args:args??{}}));});};const take=()=>call("takeOpenedFiles").then(paths=>{if(paths&&paths.length)for(const listener of listeners)listener(paths);});window.__sfDesktop={call,settle(id,ok,value){const held=waiting.get(id);if(!held)return;waiting.delete(id);ok?held.resolve(value):held.reject(new Error(value));},onOpenFiles(listener){listeners.add(listener);take();return()=>{listeners.delete(listener);};},opened(){if(listeners.size)take();},onMenu(listener){clicks.add(listener);return()=>{clicks.delete(listener);};},menu(id){for(const listener of clicks)listener(id);}};})();"#;
+pub const BRIDGE_SCRIPT: &str = r#"(()=>{if(window.__sfDesktop)return;let next=0;const waiting=new Map();const listeners=new Set();const clicks=new Set();const waits=new Set();let notice=null;const shown=event=>{if(notice){notice.remove();notice=null;}if(!event.waiting||waits.size||!document.body)return;const made=document.createElement("div");made.setAttribute("role","status");made.textContent="Waiting for access to \""+event.folders[0]+"\""+(event.folders.length>1?" and "+(event.folders.length-1)+" more":"");const s=made.style;s.position="fixed";s.left="50%";s.bottom="24px";s.transform="translateX(-50%)";s.zIndex="2147483647";s.maxWidth="80vw";s.padding="8px 14px";s.borderRadius="8px";s.background="rgba(28,28,30,0.92)";s.color="white";s.font="13px/1.4 system-ui,-apple-system,sans-serif";s.boxShadow="0 4px 16px rgba(0,0,0,0.3)";s.overflowWrap="anywhere";s.pointerEvents="none";document.body.appendChild(made);notice=made;};const call=(method,args)=>{const id=++next;return new Promise((resolve,reject)=>{waiting.set(id,{resolve,reject});window.ipc.postMessage(JSON.stringify({id,method,args:args??{}}));});};const take=()=>call("takeOpenedFiles").then(paths=>{if(paths&&paths.length)for(const listener of listeners)listener(paths);});window.__sfDesktop={call,settle(id,ok,value){const held=waiting.get(id);if(!held)return;waiting.delete(id);ok?held.resolve(value):held.reject(new Error(value));},onOpenFiles(listener){listeners.add(listener);take();return()=>{listeners.delete(listener);};},opened(){if(listeners.size)take();},onMenu(listener){clicks.add(listener);return()=>{clicks.delete(listener);};},menu(id){for(const listener of clicks)listener(id);},onAccessWait(listener){waits.add(listener);return()=>{waits.delete(listener);};},access(wait,token){for(const listener of waits){try{listener(wait);}catch(e){(globalThis.reportError||console.error)(e);}}shown(wait);if(!wait.waiting)return;let told=false;const tell=()=>{if(told)return;told=true;call("accessNoticed",{token}).catch(()=>{});};const frame=globalThis.requestAnimationFrame;if(frame)frame(()=>frame(tell));setTimeout(tell,150);}};})();"#;
 
 /// The script that hands a click on the page's menu item `id` to its listeners.
 pub fn menu_script(id: &str) -> String {
@@ -177,6 +177,8 @@ pub enum Method {
   SetAgentPort { on: bool },
   /// The system's share sheet for the files and folders at `paths`. The window answers it once the user has chosen a service or closed the sheet.
   Share { paths: Vec<String> },
+  /// The page has had a frame to draw the wait the window told it of under `token`, so the chooser may show.
+  AccessNoticed { token: u64 },
 }
 
 fn panel_of(args: &serde_json::Value) -> Result<crate::CommandsPanel, String> {
@@ -262,6 +264,10 @@ pub fn bridge_call(body: &str) -> Result<Call, (Option<u64>, String)> {
     Some("share") => match texts_of(&args, "paths").filter(|paths| !paths.is_empty()) {
       Some(paths) => Method::Share { paths },
       None => return Err((Some(id), "desktop.share needs paths, a list of strings".to_owned())),
+    },
+    Some("accessNoticed") => match args.get("token").and_then(serde_json::Value::as_u64) {
+      Some(token) => Method::AccessNoticed { token },
+      None => return Err((Some(id), "desktop.accessNoticed needs the token it was told".to_owned())),
     },
     Some("agentPort") => Method::AgentPort,
     Some("setAgentPort") => match args.get("on").and_then(serde_json::Value::as_bool) {
@@ -404,6 +410,7 @@ fn answered(app: &str, method: Method, opened: &mut Opened, folders: Option<&cra
     Method::CopyText { text } => crate::copy_text(&text).map(|()| serde_json::Value::Null).map_err(|e| e.0),
     Method::ShowCommands(panel) => Ok(crate::show_commands(&panel).map_or(serde_json::Value::Null, serde_json::Value::from)),
     Method::Share { .. } => Err("desktop.share is answered by the window that shows the sheet".to_owned()),
+    Method::AccessNoticed { .. } => Ok(serde_json::Value::Null),
     Method::AgentPort => Ok(crate::port::here().map_or(serde_json::Value::Null, |port| port.state().json())),
     Method::SetAgentPort { on } => match crate::port::here() {
       Some(port) => port.set(on).map(|state| state.json()).map_err(|e| e.0),

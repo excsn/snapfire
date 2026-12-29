@@ -58,6 +58,25 @@ export interface Access {
 }
 /** Whether the page is in an `fsr --desktop` window, where the calls below answer. Always false on the server. */
 export declare function isDesktop(): boolean;
+/** What the window says of a folder chooser it shows without the page asking: when an AI client calls `folders_request` and when an action calls a native with a path the app cannot reach. */
+export interface AccessWait {
+    /** True from before the chooser shows until the person answers it. */
+    waiting: boolean;
+    /** The folders asked for. */
+    folders: string[];
+    /** The paths that need them. Empty when the asker named none. */
+    paths: string[];
+    /** The reason an AI client gave, `null` with none. */
+    reason: string | null;
+    /** The folders the person chose, once they answered. Empty when they chose none. */
+    chosen: string[];
+}
+/**
+ * Hands `listener` each wait the window starts and ends: once before the chooser shows with `waiting` true and once after it closes with what was chosen.
+ * A page that listens shows the wait itself, such as beside a path field. With no listener the window shows a notice of its own until the person answers.
+ * Returns the function that stops listening. Outside a desktop window it never calls `listener`.
+ */
+export declare function onAccessWait(listener: (wait: AccessWait) => void): () => void;
 /** The system's open dialog: the chosen paths, `null` when the user cancels. */
 export declare function openFile(options?: OpenFileOptions): Promise<string[] | null>;
 /** Keeps each of `paths`, files or folders the app can read now, readable on later launches: by this window and by the app's binary when an AI client starts it. A file the system opened with the app, which `onOpenFiles` hands over, is kept this way. */

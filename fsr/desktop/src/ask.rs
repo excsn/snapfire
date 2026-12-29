@@ -75,16 +75,59 @@ pub fn chooser_message(app: &str, folder: &Path, paths: &[PathBuf], reason: Opti
 }
 
 /// Shows the chooser at each folder of `request` through `pick`, which is handed its message and the folder to open
-/// at. Each folder the user chooses is kept in `kept`. A chooser the user closes keeps nothing. `app` is the
-/// application's name, for a request that gave no reason.
-pub fn choose_folders(app: &str, request: &FolderRequest, kept: &Folders, pick: impl Fn(&str, &Path) -> Option<PathBuf>) -> Result<(), Error> {
+/// at. Each folder the user chooses is kept in `kept` and answered. A chooser the user closes keeps nothing. `app` is
+/// the application's name, for a request that gave no reason.
+pub fn choose_folders(app: &str, request: &FolderRequest, kept: &Folders, pick: impl Fn(&str, &Path) -> Option<PathBuf>) -> Result<Vec<PathBuf>, Error> {
+  let mut chosen = Vec::new();
   for folder in &request.folders {
     let title = chooser_message(app, folder, &request.paths, request.reason.as_deref());
-    if let Some(chosen) = pick(&title, folder) {
-      kept.remember(&chosen)?;
+    if let Some(folder) = pick(&title, folder) {
+      kept.remember(&folder)?;
+      chosen.push(folder);
     }
   }
-  Ok(())
+  Ok(chosen)
+}
+
+fn wait_script(request: &FolderRequest, waiting: bool, chosen: &[PathBuf], token: Option<u64>) -> String {
+  let shown = |paths: &[PathBuf]| paths.iter().map(|path| path.display().to_string()).collect::<Vec<_>>();
+  let wait = serde_json::json!({ "waiting": waiting, "folders": shown(&request.folders), "paths": shown(&request.paths), "reason": request.reason, "chosen": shown(chosen) });
+  let wait = wait.to_string().replace('<', "\\u003c");
+  let token = token.map(|token| format!(",{token}")).unwrap_or_default();
+  format!("window.__sfDesktop&&window.__sfDesktop.access({wait}{token})")
+}
+
+/// The script that tells the page the window is about to show its chooser for `request`. The page calls
+/// `accessNoticed` with `token` once it has had a frame to draw the wait in.
+pub fn waiting_script(request: &FolderRequest, token: u64) -> String {
+  wait_script(request, true, &[], Some(token))
+}
+
+/// The script that tells the page the chooser for `request` has closed and which folders were `chosen`.
+pub fn answered_script(request: &FolderRequest, chosen: &[PathBuf]) -> String {
+  wait_script(request, false, chosen, None)
+}
+
+/// The requests the page was told of whose chooser the window has not shown yet, each under the token the page
+/// answers with. A token is taken once, so the page's answer and the window's own timer show one chooser.
+#[derive(Default)]
+pub(crate) struct Waiting {
+  next: u64,
+  held: Vec<(u64, FolderRequest, Answer)>,
+}
+
+impl Waiting {
+  pub(crate) fn hold(&mut self, request: FolderRequest, answer: Answer) -> u64 {
+    self.next += 1;
+    self.held.push((self.next, request, answer));
+    self.next
+  }
+
+  pub(crate) fn take(&mut self, token: u64) -> Option<(FolderRequest, Answer)> {
+    let at = self.held.iter().position(|(held, _, _)| *held == token)?;
+    let (_, request, answer) = self.held.remove(at);
+    Some((request, answer))
+  }
 }
 
 /// Keeps the window's requests answered until dropped.
@@ -199,4 +242,20 @@ pub(crate) async fn ask(dir: PathBuf, app: String, asked: snapfire_fsr_host::too
   })
   .await
   .unwrap_or_else(|e| Err(format!("the folder chooser could not be shown: {e}")))
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn a_request_the_page_was_told_of_is_shown_one_chooser() {
+    let mut waiting = Waiting::default();
+    let first = waiting.hold(FolderRequest { folders: vec![PathBuf::from("/a")], ..FolderRequest::default() }, Box::new(|_| {}));
+    let second = waiting.hold(FolderRequest { folders: vec![PathBuf::from("/b")], ..FolderRequest::default() }, Box::new(|_| {}));
+    assert_ne!(first, second);
+    assert_eq!(waiting.take(second).map(|(request, _)| request.folders), Some(vec![PathBuf::from("/b")]), "the page may answer in any order");
+    assert!(waiting.take(second).is_none(), "the timer that fires after the page answered finds nothing to show");
+    assert_eq!(waiting.take(first).map(|(request, _)| request.folders), Some(vec![PathBuf::from("/a")]));
+  }
 }

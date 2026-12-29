@@ -2,6 +2,7 @@ interface Bridge {
   call(method: string, args: unknown): Promise<unknown>;
   onOpenFiles?(listener: (paths: string[]) => void): () => void;
   onMenu?(listener: (id: string) => void): () => void;
+  onAccessWait?(listener: (wait: AccessWait) => void): () => void;
 }
 
 /** An item of the page's own menu. A click hands `id` to every `onMenu` listener. `shortcut` is in the menu bar's syntax, such as `CmdOrCtrl+S`, `CmdOrCtrl+Shift+N` or `F1`. */
@@ -105,6 +106,31 @@ function call(method: string, args: unknown): Promise<unknown> {
   const held = (globalThis as { __sfDesktop?: Bridge }).__sfDesktop;
   if (!held) return Promise.reject(new Error(`${method} runs only in an fsr --desktop window`));
   return held.call(method, args);
+}
+
+/** What the window says of a folder chooser it shows without the page asking: when an AI client calls `folders_request` and when an action calls a native with a path the app cannot reach. */
+export interface AccessWait {
+  /** True from before the chooser shows until the person answers it. */
+  waiting: boolean;
+  /** The folders asked for. */
+  folders: string[];
+  /** The paths that need them. Empty when the asker named none. */
+  paths: string[];
+  /** The reason an AI client gave, `null` with none. */
+  reason: string | null;
+  /** The folders the person chose, once they answered. Empty when they chose none. */
+  chosen: string[];
+}
+
+/**
+ * Hands `listener` each wait the window starts and ends: once before the chooser shows with `waiting` true and once after it closes with what was chosen.
+ * A page that listens shows the wait itself, such as beside a path field. With no listener the window shows a notice of its own until the person answers.
+ * Returns the function that stops listening. Outside a desktop window it never calls `listener`.
+ */
+export function onAccessWait(listener: (wait: AccessWait) => void): () => void {
+  const held = (globalThis as { __sfDesktop?: Bridge }).__sfDesktop;
+  if (!held || !held.onAccessWait) return () => {};
+  return held.onAccessWait(listener);
 }
 
 /** The system's open dialog: the chosen paths, `null` when the user cancels. */
