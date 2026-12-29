@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value as Json, json};
 use snapfire_fsr_host::Host;
-use snapfire_fsr_host::tools::{Reaches, TOOLS_FILE, reaches};
+use snapfire_fsr_host::tools::{Reaches, TOOLS_FILE, asks, reaches};
 use snapfire_fsr_macros::{Record, native};
 
 #[derive(Record)]
@@ -34,6 +34,12 @@ const TOOLS: &str = r#"{"tools":[
 ]}"#;
 
 static REACHED: Mutex<Reaches> = Mutex::new(Reaches { folders: Vec::new(), files: Vec::new() });
+
+/// Each time the user was asked: the folders and the reason.
+static ASKED: Mutex<Vec<(Vec<PathBuf>, Option<String>)>> = Mutex::new(Vec::new());
+
+/// What the user does when asked: `open` opens every folder asked for, `shut` opens none and `gone` is an application that could not ask.
+static USER: Mutex<&str> = Mutex::new("open");
 
 fn scratch() -> PathBuf {
   let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-tools-folders-{}", std::process::id()));
@@ -88,4 +94,72 @@ async fn an_app_that_says_what_it_reaches_offers_folders_and_names_them_when_it_
     refused["content"][0]["text"],
     format!("`{}` is outside the folders Shouter can reach. It can reach `{}`. Work there. To use `{}` as well, ask the user to open it in Shouter's window, then call the tool again.", file.display(), open.display(), shut.display()),
   );
+  let unoffered = host.tools().answer(json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})).await.unwrap();
+  assert!(!unoffered["result"]["tools"].as_array().unwrap().iter().any(|tool| tool["name"] == "folders_request"), "an application that cannot ask the user offers no folders_request");
+
+  asks(|folders, reason| {
+    Box::pin(async move {
+      ASKED.lock().unwrap().push((folders.clone(), reason));
+      match *USER.lock().unwrap() {
+        "gone" => return Err("Shouter is not open. Open Shouter, then call `folders_request` again.".to_owned()),
+        "open" => folders.iter().for_each(|folder| std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o755)).unwrap()),
+        _ => {}
+      }
+      Ok(())
+    })
+  });
+  let listed = host.tools().answer(json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})).await.unwrap();
+  let offered = listed["result"]["tools"].as_array().unwrap().iter().find(|tool| tool["name"] == "folders_request").cloned().expect("folders_request is offered");
+  assert_eq!(offered["inputSchema"]["required"], json!(["paths"]));
+  assert!(offered["annotations"]["readOnlyHint"] != true, "asking the user changes what the application reaches");
+  let hello = host.tools().answer(json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{}}})).await.unwrap();
+  assert_eq!(
+    hello["result"]["instructions"],
+    "Measure files.\n\n`folders` lists the folders and files Shouter can read and write. To work anywhere else, call `folders_request` with the paths you need: Shouter asks the user to open their folders.",
+  );
+  let some = call(&host, "folders", json!({})).await;
+  assert_eq!(some["structuredContent"]["note"], "Work in these. To use another folder, call `folders_request` with the paths you need.");
+
+  let shut_dir = || std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o000)).unwrap();
+  shut_dir();
+  let refused = call(&host, "words_size", json!({ "file": file.display().to_string() })).await;
+  assert_eq!(
+    refused["content"][0]["text"],
+    format!("`{}` is outside the folders Shouter can reach. It can reach `{}`. Work there. To use `{}` as well, call `folders_request` with it, then call the tool again.", file.display(), open.display(), shut.display()),
+  );
+
+  let inside = open.join("made/later.png");
+  let reached = call(&host, "folders_request", json!({ "paths": [open.display().to_string(), inside.display().to_string()] })).await;
+  assert_eq!(reached["structuredContent"]["granted"], json!([open.display().to_string(), inside.display().to_string()]), "a path not written yet under a reached folder can be used: {reached}");
+  assert!(ASKED.lock().unwrap().is_empty(), "the user is not asked for what is already reached");
+
+  let other = shut.join("sprites/walk.png");
+  let asked = call(&host, "folders_request", json!({ "paths": [file.display().to_string(), other.display().to_string(), open.display().to_string()], "reason": "To measure the hero" })).await;
+  assert_eq!(*ASKED.lock().unwrap(), [(vec![shut.clone()], Some("To measure the hero".to_owned()))], "one question for the one folder that two of the paths need");
+  assert_eq!(asked["isError"], false, "{asked}");
+  assert_eq!(
+    asked["structuredContent"],
+    json!({ "granted": [file.display().to_string(), other.display().to_string(), open.display().to_string()], "missing": [], "note": "Shouter can use every one of these now." }),
+  );
+  let sized = call(&host, "words_size", json!({ "file": file.display().to_string() })).await;
+  assert_eq!(sized["structuredContent"]["text"], "3", "the tool that was refused now runs: {sized}");
+
+  shut_dir();
+  *USER.lock().unwrap() = "shut";
+  let declined = call(&host, "folders_request", json!({ "paths": [file.display().to_string()] })).await;
+  assert_eq!(declined["isError"], false, "{declined}");
+  assert_eq!(
+    declined["structuredContent"],
+    json!({ "granted": [], "missing": [file.display().to_string()], "note": format!("The user did not open `{}`. Work in what `folders` lists or ask them why.", shut.display()) }),
+  );
+
+  *USER.lock().unwrap() = "gone";
+  let gone = call(&host, "folders_request", json!({ "paths": [file.display().to_string()] })).await;
+  std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o755)).unwrap();
+  assert_eq!(gone["isError"], true, "{gone}");
+  assert_eq!(gone["content"][0]["text"], "Shouter is not open. Open Shouter, then call `folders_request` again.");
+
+  let empty = call(&host, "folders_request", json!({ "paths": [] })).await;
+  assert_eq!(empty["isError"], true, "{empty}");
+  assert_eq!(empty["content"][0]["text"], "`paths` lists at least one file or folder to ask for");
 }

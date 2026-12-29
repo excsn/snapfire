@@ -160,8 +160,8 @@ pub fn machine_session(dir: &Path) -> Result<MachineSession, Error> {
 /// `machine_session` file in the app's data directory, so sessions are
 /// signed with this machine's own key over any the app shipped with, and
 /// restores the kept folders and files, again whenever a tool is refused a path.
-/// In the App Sandbox it also tells the tools what the app reaches, which offers
-/// an AI client the `folders` tool.
+/// In the App Sandbox it also tells the tools what the app reaches and how it asks
+/// the user for a folder, which offers an AI client the `folders` and `folders_request` tools.
 pub fn loader(dev: impl AsRef<Path>) -> Result<Loader, Error> {
   let loader = Loader::packaged_or(dev);
   let Some(name) = packaged_name() else { return Ok(loader) };
@@ -171,6 +171,8 @@ pub fn loader(dev: impl AsRef<Path>) -> Result<Loader, Error> {
   if crate::sandboxed() {
     let kept = folders.clone();
     snapfire_fsr_host::tools::reaches(move || crate::reached(crate::bridge::user_home().as_deref(), &kept));
+    let (dir, name) = (dir.clone(), name.clone());
+    snapfire_fsr_host::tools::asks(move |folders, reason| Box::pin(crate::ask::ask(dir.clone(), name.clone(), folders, reason)));
   }
   snapfire_fsr_host::tools::on_denied(move || {
     folders.restore();

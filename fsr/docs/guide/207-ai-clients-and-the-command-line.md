@@ -176,11 +176,29 @@ An AI client does not have to guess where it may work. A sandboxed app built wit
 {
   "folders": ["/Users/ada/Pictures", "/Users/ada/Art"],
   "files": [],
-  "note": "Work in these. To use another folder, ask the user to open it in Pymizer's window."
+  "note": "Work in these. To use another folder, call `folders_request` with the paths you need."
 }
 ```
 
-The list holds the folders `[desktop] folders` gave the app and what the user kept in the window, read again on every call. An app that reaches nothing yet answers empty lists and a note to ask the user to open a folder.
+The list holds the folders `[desktop] folders` gave the app and what the user kept in the window, read again on every call.
+
+The client asks for anything else with `folders_request`. It takes the files and folders it needs and a few words for the user. A path may be one that is not written yet:
+
+```json
+{"name": "folders_request", "arguments": {"paths": ["/Users/ada/Games/hero/walk.png", "/Users/ada/Games/hero/out"], "reason": "To export the hero's sheets"}}
+```
+
+The open window shows its folder chooser at `/Users/ada/Games/hero` with the reason in its title, keeps what the user chooses and the tool answers which paths the app can use now:
+
+```json
+{
+  "granted": ["/Users/ada/Games/hero/walk.png", "/Users/ada/Games/hero/out"],
+  "missing": [],
+  "note": "Pymizer can use every one of these now."
+}
+```
+
+The user is asked once for each folder, never for a folder inside another one asked for and never for a whole home folder, a volume or the disk. A path the app already reaches asks nothing. The call waits up to two minutes for the user. With the app closed it answers that the app has to be open. A tool refused a path names `folders_request` in its refusal, so a client can ask and call the tool again.
 
 Type a path argument as `PathBuf`. A record field that holds a path takes the same type:
 

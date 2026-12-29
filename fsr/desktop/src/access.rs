@@ -46,6 +46,11 @@ pub fn folders_to_ask(paths: &[PathBuf], home: Option<&Path>) -> Vec<PathBuf> {
   groups.into_iter().map(|(_, common)| common).collect()
 }
 
+/// Whether `folder` is one the user is asked for: not a whole home, a volume or the root.
+pub(crate) fn asked_for(folder: &Path, home: Option<&Path>) -> bool {
+  top_folder(folder, home).is_some()
+}
+
 /// The folder directly under `home`, a volume or the root that holds `folder`; `None` when `folder` is one of those.
 fn top_folder(folder: &Path, home: Option<&Path>) -> Option<PathBuf> {
   let base = match home.filter(|home| folder.starts_with(home)) {

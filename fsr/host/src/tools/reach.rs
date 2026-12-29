@@ -76,6 +76,55 @@ pub(crate) fn says() -> bool {
   REACHES.get().is_some()
 }
 
+/// The user being asked to open folders. `Ok` once they answered, whatever they opened. `Err` says why they could not be asked.
+pub type Asking = std::pin::Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
+
+type Ask = Box<dyn Fn(Vec<PathBuf>, Option<String>) -> Asking + Send + Sync>;
+
+static ASKS: OnceLock<Ask> = OnceLock::new();
+
+/// Tells the tools how this process asks the user to open folders: `ask` is handed the folders and the reason the client
+/// gave. An application that calls this offers the `folders_request` tool and its refusals name it. A sandboxed desktop
+/// app shows its folder chooser at each folder. The first call wins.
+pub fn asks(ask: impl Fn(Vec<PathBuf>, Option<String>) -> Asking + Send + Sync + 'static) {
+  let _ = ASKS.set(Box::new(ask));
+}
+
+/// Whether the application said how it asks the user.
+pub(crate) fn can_ask() -> bool {
+  ASKS.get().is_some()
+}
+
+/// `paths` sorted by whether this process can use each one after one `on_denied` refresh, with the folders to open for
+/// the rest: each once and none inside another. A path not written yet can be used when the nearest folder above it is reached.
+pub(crate) fn sorted(paths: &[PathBuf]) -> (Vec<PathBuf>, Vec<PathBuf>, Vec<PathBuf>) {
+  if let Some(refresh) = ON_DENIED.get() {
+    refresh();
+  }
+  let (mut granted, mut missing, mut folders) = (Vec::new(), Vec::new(), Vec::new());
+  for path in paths {
+    match refused_at(path) {
+      None => granted.push(path.clone()),
+      Some(folder) => {
+        missing.push(path.clone());
+        if !folders.iter().any(|held: &PathBuf| folder.starts_with(held)) {
+          folders.retain(|held| !held.starts_with(&folder));
+          folders.push(folder);
+        }
+      }
+    }
+  }
+  (granted, missing, folders)
+}
+
+/// Asks the user to open `folders`, as the application said it does.
+pub(crate) async fn ask(folders: Vec<PathBuf>, reason: Option<String>) -> Result<(), String> {
+  match ASKS.get() {
+    Some(ask) => ask(folders, reason).await,
+    None => Err("this application cannot ask the user to open a folder".to_owned()),
+  }
+}
+
 /// What the application reaches now, after one `on_denied` refresh so a folder the user just opened is listed. `None`
 /// for a process that never said.
 pub(crate) fn refreshed() -> Option<Reaches> {
@@ -87,7 +136,7 @@ pub(crate) fn refreshed() -> Option<Reaches> {
 }
 
 /// `paths` as a sentence lists them: `a`, `a` and `b` or `a`, `b` and `c`, each in backticks.
-fn named(paths: &[PathBuf]) -> String {
+pub(crate) fn named(paths: &[PathBuf]) -> String {
   let quoted: Vec<String> = paths.iter().map(|path| format!("`{}`", path.display())).collect();
   match quoted.split_last() {
     Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
@@ -130,15 +179,15 @@ pub(crate) fn refusal(paths: &[PathBuf], app: &str, window: bool) -> Option<Stri
   }
   let (path, folder) = refused()?;
   let open = REACHES.get().map(|list| list().folders).filter(|folders| window && !folders.is_empty());
+  let how = match can_ask() {
+    true => format!("call `{}` with it", super::FOLDERS_REQUEST_TOOL),
+    false => format!("ask the user to open it in {app}'s window"),
+  };
   if let Some(open) = open {
-    return Some(format!(
-      "`{}` is outside the folders {app} can reach. It can reach {}. Work there. To use `{}` as well, ask the user to open it in {app}'s window, then call the tool again.",
-      path.display(),
-      named(&open),
-      folder.display()
-    ));
+    return Some(format!("`{}` is outside the folders {app} can reach. It can reach {}. Work there. To use `{}` as well, {how}, then call the tool again.", path.display(), named(&open), folder.display()));
   }
   Some(match window {
+    true if can_ask() => format!("`{}` is outside the folders {app} can reach. To use `{}`, {how}, then call the tool again.", path.display(), folder.display()),
     true => format!("`{}` is outside the folders {app} can reach. Open `{}` in {app}'s window, then call the tool again.", path.display(), folder.display()),
     false => format!("`{}` is outside the folders {app} can reach: `{}` cannot be read.", path.display(), folder.display()),
   })

@@ -36,7 +36,7 @@ pub(crate) const UNTOKENED: &str = "tools.http serves native methods to anything
 pub mod reach;
 pub mod script;
 
-pub use reach::{Reach, Reaches, on_denied, reach, reaches};
+pub use reach::{Asking, Reach, Reaches, asks, on_denied, reach, reaches};
 
 /// `work` run on a thread that may block, so a tool's encode or file walk does not hold up the async runtime. A panic
 /// in `work` answers `Err` with tokio's message for it.
@@ -143,6 +143,30 @@ fn folders_tool(app: &str) -> Tool {
   }
 }
 
+/// The name of the tool that asks the user to open folders, offered once `asks` was called.
+pub const FOLDERS_REQUEST_TOOL: &str = "folders_request";
+
+fn folders_request_tool(app: &str) -> Tool {
+  Tool {
+    name: FOLDERS_REQUEST_TOOL.to_owned(),
+    module: String::new(),
+    method: String::new(),
+    description: Some(format!(
+      "Asks the user to let {app} read and write the files and folders in `paths`, which may not be written yet. {app} shows its folder chooser at each folder it cannot reach and waits for the user. Answers `granted` with the paths it can use now and `missing` with the ones the user did not open."
+    )),
+    input_schema: json!({
+      "type": "object",
+      "properties": {
+        "paths": { "type": "array", "items": { "type": "string" }, "description": "The files and folders to work in, as absolute paths." },
+        "reason": { "type": "string", "description": "A few words the user reads in the chooser, saying what the folder is for." }
+      },
+      "required": ["paths"]
+    }),
+    output_schema: None,
+    annotations: None,
+  }
+}
+
 fn guide_tool() -> Tool {
   Tool {
     name: GUIDE_TOOL.to_owned(),
@@ -197,6 +221,9 @@ impl Server {
     if reach::says() {
       offered.push(folders_tool(&self.name));
     }
+    if reach::can_ask() {
+      offered.push(folders_request_tool(&self.name));
+    }
     if !self.guide.is_empty() {
       offered.push(guide_tool());
     }
@@ -207,7 +234,10 @@ impl Server {
   /// what it reaches and one pointing to `guide` when there is a guide.
   pub fn instructions(&self) -> Option<String> {
     let app = &self.name;
-    let folders = reach::says().then(|| format!("`folders` lists the folders and files {app} can read and write. Work in them unless the user opens another folder in {app}'s window."));
+    let folders = reach::says().then(|| match reach::can_ask() {
+      true => format!("`folders` lists the folders and files {app} can read and write. To work anywhere else, call `{FOLDERS_REQUEST_TOOL}` with the paths you need: {app} asks the user to open their folders."),
+      false => format!("`folders` lists the folders and files {app} can read and write. Work in them unless the user opens another folder in {app}'s window."),
+    });
     let guide = (!self.guide.is_empty()).then(|| "`guide` answers the usage guide by chapter.".to_owned());
     let parts: Vec<String> = [self.instructions.clone(), folders, guide].into_iter().flatten().collect();
     (!parts.is_empty()).then(|| parts.join("\n\n"))
@@ -216,11 +246,36 @@ impl Server {
   fn folders(&self, reaches: reach::Reaches) -> Json {
     let app = &self.name;
     let shown = |paths: &[std::path::PathBuf]| paths.iter().map(|path| path.display().to_string()).collect::<Vec<_>>();
-    let note = match reaches.folders.is_empty() && reaches.files.is_empty() {
-      true => format!("{app} cannot reach any folder yet. Ask the user to open one in {app}'s window."),
-      false => format!("Work in these. To use another folder, ask the user to open it in {app}'s window."),
+    let note = match (reaches.folders.is_empty() && reaches.files.is_empty(), reach::can_ask()) {
+      (true, true) => format!("{app} cannot reach any folder yet. Call `{FOLDERS_REQUEST_TOOL}` with the paths you need."),
+      (false, true) => format!("Work in these. To use another folder, call `{FOLDERS_REQUEST_TOOL}` with the paths you need."),
+      (true, false) => format!("{app} cannot reach any folder yet. Ask the user to open one in {app}'s window."),
+      (false, false) => format!("Work in these. To use another folder, ask the user to open it in {app}'s window."),
     };
     answered(json!({ "folders": shown(&reaches.folders), "files": shown(&reaches.files), "note": note }))
+  }
+
+  /// Asks the user for the folders of the paths this process cannot use, then answers which paths it can use now.
+  async fn request(&self, arguments: Option<&Json>) -> Json {
+    let app = &self.name;
+    let paths: Vec<std::path::PathBuf> = arguments.and_then(|a| a.get("paths")).and_then(Json::as_array).map(|paths| paths.iter().filter_map(Json::as_str).map(std::path::PathBuf::from).collect()).unwrap_or_default();
+    if paths.is_empty() {
+      return failed("`paths` lists at least one file or folder to ask for");
+    }
+    let reason = arguments.and_then(|a| a.get("reason")).and_then(Json::as_str).map(str::trim).filter(|reason| !reason.is_empty()).map(str::to_owned);
+    let (_, missing, folders) = reach::sorted(&paths);
+    if !missing.is_empty()
+      && let Err(why) = reach::ask(folders, reason).await
+    {
+      return failed(&why);
+    }
+    let (granted, missing, folders) = reach::sorted(&paths);
+    let shown = |paths: &[std::path::PathBuf]| paths.iter().map(|path| path.display().to_string()).collect::<Vec<_>>();
+    let note = match folders.is_empty() {
+      true => format!("{app} can use every one of these now."),
+      false => format!("The user did not open {}. Work in what `{FOLDERS_TOOL}` lists or ask them why.", reach::named(&folders)),
+    };
+    answered(json!({ "granted": shown(&granted), "missing": shown(&missing), "note": note }))
   }
 
   /// The guide's chapters and then `Tools`, every offered tool with its arguments as the command line lists them,
@@ -261,6 +316,9 @@ impl Server {
       && let Some(reaches) = reach::refreshed()
     {
       return Ok(self.folders(reaches));
+    }
+    if name == FOLDERS_REQUEST_TOOL && reach::can_ask() {
+      return Ok(self.request(params.get("arguments")).await);
     }
     let tool = self.tools.iter().find(|t| t.name == name).ok_or_else(|| format!("no tool `{name}`"))?;
     let args = match params.get("arguments") {

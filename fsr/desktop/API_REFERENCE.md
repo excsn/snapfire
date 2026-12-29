@@ -91,7 +91,7 @@ The folders and files the user chose to keep. On macOS each is a security-scoped
 * `Folders::paths(&self) -> Vec<PathBuf>`: the kept folders, in the order they were chosen.
 * `Folders::files(&self) -> Vec<PathBuf>`: the kept files, in the order they were chosen.
 * `Folders::restore(&self) -> Vec<PathBuf>`: resolves each bookmark, folders and files in the order kept. Access to each starts for the life of the process. One that no longer resolves is dropped from the file. A stale bookmark is made again under the new path.
-* `loader` calls `restore` inside a macOS app before anything reads the configuration. It also registers `restore` with `snapfire_fsr_host::tools::on_denied`, so a tool refused a path restores again before the refusal. In the App Sandbox it registers `reached` with `snapfire_fsr_host::tools::reaches`, which offers an AI client the `folders` tool.
+* `loader` calls `restore` inside a macOS app before anything reads the configuration. It also registers `restore` with `snapfire_fsr_host::tools::on_denied`, so a tool refused a path restores again before the refusal. In the App Sandbox it registers `reached` with `snapfire_fsr_host::tools::reaches`, which offers an AI client the `folders` tool. It registers how the user is asked with `snapfire_fsr_host::tools::asks`, which offers `folders_request`.
 
 ### Access
 
@@ -101,6 +101,17 @@ Which of a list of paths this process can read. The folders to ask the user for 
 * `sort_paths(paths: &[PathBuf]) -> Access`: by `snapfire_fsr_host::tools::reach` of each path.
 * `folders_to_ask(paths: &[PathBuf], home: Option<&Path>) -> Vec<PathBuf>`: one folder for the paths under each folder of `home`, of a volume or of the root, in the order the paths first name them. Each is the deepest folder holding all of its paths. Home, a volume and the root are never answered, so a path directly in one of them is left out.
 * `reached(home: Option<&Path>, kept: &Folders) -> Reaches`: what a sandboxed app reaches beyond its container. First come the standard folders under `home` the process can read, of Downloads, Pictures, Music and Movies, which are the ones `[desktop] folders` opened. Then come the folders and the files `kept` still reaches.
+
+### Asking for Folders
+
+The user asked to open folders for the app's tools. The window shows its chooser. A tools process with no window hands its request to the open one through the data directory.
+
+* `askable(folders: &[PathBuf], home: Option<&Path>) -> Vec<PathBuf>`: the folders the user is asked for, in their order. A whole home, a volume and the root are left out. So is a folder inside another of them.
+* `choose_folders(folders: &[PathBuf], reason: Option<&str>, kept: &Folders, pick: impl Fn(&str, &Path) -> Option<PathBuf>) -> Result<(), Error>`: hands `pick` a title and the folder to open at for each folder and keeps what it answers with `Folders::remember`. `None` from `pick` keeps nothing.
+* `REQUESTS_DIR: &str = "folder-requests"`: the folder in the data directory that holds requests on their way to the window.
+* `watch_requests(dir: &Path, show: impl Fn(Vec<PathBuf>, Option<String>, Answer) + Send + Sync + 'static) -> Result<Watching, Error>`: answers the requests left under `dir` for as long as the `Watching` lives and holds the lock that says a window is open. `show` runs on a thread of its own. `pub type Answer = Box<dyn FnOnce(Result<(), String>) + Send>`.
+* `request_of_window(dir: &Path, app: &str, folders: &[PathBuf], reason: Option<&str>) -> Result<(), String>`: leaves a request for the open window and waits up to 120 seconds. `Err` says the application is not open, what the window could not do or that the user has not answered.
+* The window registers itself when it opens. A tool called in the window's own process, over `[tools] http`, is answered by its chooser directly.
 
 ## 2. The Window
 

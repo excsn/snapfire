@@ -19,6 +19,7 @@ use wry::WebViewBuilder;
 mod access;
 mod agents;
 mod app;
+mod ask;
 mod bridge;
 pub mod diag;
 mod folders;
@@ -40,6 +41,7 @@ pub use share::shareable;
 pub use app::{Desktop, MachineSession, loader, machine_session, packaged_name};
 pub use bridge::{AppItem, AppMenu, BRIDGE_SCRIPT, Call, Method, bridge_call, check_menus, external_allowed, folder_to_show, menu_script, menus_json, settle_script};
 pub use access::{Access, folders_to_ask, reached, sort_paths};
+pub use ask::{Answer, REQUESTS_DIR, Watching, askable, choose_folders, request_of_window, watch_requests};
 pub use folders::{FOLDERS_FILE, Folders};
 pub use menus::{Command, Effect, MenuRole, Platform, Standard, bar, effect, menus, shortcut};
 pub use opened::{OPENED_SCRIPT, Opened, launch_files};
@@ -89,6 +91,7 @@ enum Shown {
   Loaded(&'static str, String),
   Reveal,
   Look(Option<String>, snapfire_fsr_host::window::Reply),
+  Ask(Vec<PathBuf>, Option<String>, ask::Answer),
   Done,
 }
 
@@ -313,6 +316,11 @@ where
     let _ = looks.lock().send_event(Shown::Look(script, reply));
   });
 
+  let asks = Mutex::new(event_loop.create_proxy());
+  let _asking = ask::here(kept_in.as_deref(), move |folders, reason, answer| {
+    let _ = asks.lock().send_event(Shown::Ask(folders, reason, answer));
+  });
+
   let mut closed = false;
   let mut kept: Option<WindowState> = None;
   let mut keep_place = |shown: &tao::window::Window| {
@@ -384,6 +392,10 @@ where
         let _ = webview.evaluate_script(&script);
       }
       Event::UserEvent(Shown::Look(script, reply)) => look::take(&webview, &shown, script, reply),
+      Event::UserEvent(Shown::Ask(asked, reason, answer)) => answer(match &folders {
+        Some(kept) => ask::choose_folders(&asked, reason.as_deref(), kept, |title, at| rfd::FileDialog::new().set_title(title).set_directory(at).pick_folder()).map_err(|e| e.0),
+        None => Err("this application has no data directory to keep a folder in".to_owned()),
+      }),
       Event::UserEvent(Shown::Order(diag::Order::Look(script, reply))) => {
         if let Some(log) = &log {
           log.write("window", "look", serde_json::json!({ "script": script }));
