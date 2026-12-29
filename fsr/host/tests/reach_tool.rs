@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value as Json, json};
 use snapfire_fsr_host::Host;
-use snapfire_fsr_host::tools::{Reaches, TOOLS_FILE, asks, reaches};
+use snapfire_fsr_host::tools::{Asked, Reaches, TOOLS_FILE, asks, reaches};
 use snapfire_fsr_macros::{Record, native};
 
 #[derive(Record)]
@@ -36,7 +36,7 @@ const TOOLS: &str = r#"{"tools":[
 static REACHED: Mutex<Reaches> = Mutex::new(Reaches { folders: Vec::new(), files: Vec::new() });
 
 /// Each time the user was asked: the folders and the reason.
-static ASKED: Mutex<Vec<(Vec<PathBuf>, Option<String>)>> = Mutex::new(Vec::new());
+static ASKED: Mutex<Vec<Asked>> = Mutex::new(Vec::new());
 
 /// What the user does when asked: `open` opens every folder asked for, `shut` opens none and `gone` is an application that could not ask.
 static USER: Mutex<&str> = Mutex::new("open");
@@ -97,12 +97,12 @@ async fn an_app_that_says_what_it_reaches_offers_folders_and_names_them_when_it_
   let unoffered = host.tools().answer(json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})).await.unwrap();
   assert!(!unoffered["result"]["tools"].as_array().unwrap().iter().any(|tool| tool["name"] == "folders_request"), "an application that cannot ask the user offers no folders_request");
 
-  asks(|folders, reason| {
+  asks(|asked| {
     Box::pin(async move {
-      ASKED.lock().unwrap().push((folders.clone(), reason));
+      ASKED.lock().unwrap().push(asked.clone());
       match *USER.lock().unwrap() {
         "gone" => return Err("Shouter is not open. Open Shouter, then call `folders_request` again.".to_owned()),
-        "open" => folders.iter().for_each(|folder| std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o755)).unwrap()),
+        "open" => asked.folders.iter().for_each(|folder| std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o755)).unwrap()),
         _ => {}
       }
       Ok(())
@@ -135,7 +135,11 @@ async fn an_app_that_says_what_it_reaches_offers_folders_and_names_them_when_it_
 
   let other = shut.join("sprites/walk.png");
   let asked = call(&host, "folders_request", json!({ "paths": [file.display().to_string(), other.display().to_string(), open.display().to_string()], "reason": "To measure the hero" })).await;
-  assert_eq!(*ASKED.lock().unwrap(), [(vec![shut.clone()], Some("To measure the hero".to_owned()))], "one question for the one folder that two of the paths need");
+  assert_eq!(
+    *ASKED.lock().unwrap(),
+    [Asked { folders: vec![shut.clone()], paths: vec![file.clone(), other.clone()], reason: Some("To measure the hero".to_owned()) }],
+    "one question for the one folder that two of the paths need, with the paths that need it",
+  );
   assert_eq!(asked["isError"], false, "{asked}");
   assert_eq!(
     asked["structuredContent"],
@@ -167,7 +171,11 @@ async fn an_app_that_says_what_it_reaches_offers_folders_and_names_them_when_it_
   let handle = snapfire_fsr_runtime::NativeHandle::new(Arc::new(natives));
   let passed: snapfire_fsr_core::ValueMap = [("file".to_owned(), snapfire_fsr_core::Value::from(file.display().to_string()))].into_iter().collect();
   let sized = handle.call("words", "size", passed.clone()).await.unwrap();
-  assert_eq!(*ASKED.lock().unwrap(), [(vec![shut.clone()], None)], "a body that calls a native with a path the process cannot reach has the user asked first");
+  assert_eq!(
+    *ASKED.lock().unwrap(),
+    [Asked { folders: vec![shut.clone()], paths: vec![file.clone()], reason: None }],
+    "a body that calls a native with a path the process cannot reach has the user asked first, with the path and no reason",
+  );
   assert!(format!("{sized:?}").contains("\"3\""), "the method then runs with the folder open: {sized:?}");
   handle.call("words", "size", passed).await.unwrap();
   assert_eq!(ASKED.lock().unwrap().len(), 1, "a path it reaches asks nothing");

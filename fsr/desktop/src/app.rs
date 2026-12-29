@@ -172,7 +172,7 @@ pub fn loader(dev: impl AsRef<Path>) -> Result<Loader, Error> {
     let kept = folders.clone();
     snapfire_fsr_host::tools::reaches(move || crate::reached(crate::bridge::user_home().as_deref(), &kept));
     let (dir, name) = (dir.clone(), name.clone());
-    snapfire_fsr_host::tools::asks(move |folders, reason| Box::pin(crate::ask::ask(dir.clone(), name.clone(), folders, reason)));
+    snapfire_fsr_host::tools::asks(move |asked| Box::pin(crate::ask::ask(dir.clone(), name.clone(), asked)));
   }
   snapfire_fsr_host::tools::on_denied(move || {
     folders.restore();

@@ -296,9 +296,9 @@ pub fn settle_script(id: u64, result: &Result<serde_json::Value, String>) -> Str
 
 /// Answers a call on the main thread, which the open dialog needs on macOS.
 /// Answers `method` and grants the host's bodies what the answer hands the page: see [`grants_of`].
-pub(crate) fn answer(method: Method, opened: &mut Opened, folders: Option<&crate::Folders>, menus: &mut crate::menus::Menus, grants: &snapfire_fsr_host::ext::FileGrants) -> Result<serde_json::Value, String> {
+pub(crate) fn answer(app: &str, method: Method, opened: &mut Opened, folders: Option<&crate::Folders>, menus: &mut crate::menus::Menus, grants: &snapfire_fsr_host::ext::FileGrants) -> Result<serde_json::Value, String> {
   let asked = method.clone();
-  let answer = answered(method, opened, folders, menus)?;
+  let answer = answered(app, method, opened, folders, menus)?;
   let (granted, revoked) = grants_of(&asked, &answer);
   for path in &granted {
     grants.grant(path);
@@ -327,7 +327,7 @@ pub(crate) fn grants_of(method: &Method, answer: &serde_json::Value) -> (Vec<Pat
   }
 }
 
-fn answered(method: Method, opened: &mut Opened, folders: Option<&crate::Folders>, menus: &mut crate::menus::Menus) -> Result<serde_json::Value, String> {
+fn answered(app: &str, method: Method, opened: &mut Opened, folders: Option<&crate::Folders>, menus: &mut crate::menus::Menus) -> Result<serde_json::Value, String> {
   let kept = || folders.ok_or_else(|| "desktop: no data directory to keep folders in".to_owned());
   match method {
     Method::OpenFile { multiple, filters } => {
@@ -416,8 +416,7 @@ fn answered(method: Method, opened: &mut Opened, folders: Option<&crate::Folders
       if !missing.is_empty() {
         let kept = kept()?;
         for folder in crate::folders_to_ask(&missing, user_home().as_deref()) {
-          let choose = format!("Choose {} to give access to it.", folder.display());
-          let title = reason.as_ref().map_or_else(|| choose.clone(), |reason| format!("{reason}. {choose}"));
+          let title = crate::chooser_message(app, &folder, &missing, reason.as_deref());
           let Some(chosen) = rfd::FileDialog::new().set_title(title).set_directory(&folder).pick_folder() else { continue };
           kept.remember(&chosen).map_err(|e| e.0)?;
         }

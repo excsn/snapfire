@@ -1857,7 +1857,7 @@ The clipboard of a terminal program. Terminal only.
 
 * `remember(paths: string[]): Promise<void>`: keeps each path, a file or a folder the app can read now, readable on later launches by the window and by the app's binary when an AI client starts it. Rejects when a path is neither a file nor a folder.
 * `rememberedFiles(): Promise<string[]>`: the files kept, in the order they were kept.
-* `requestAccess(paths: string[], options?: { reason?: string }): Promise<Access>`: opens the folder dialog once for each group of the paths the app cannot read, in the deepest folder holding the group, with `reason` in its message. Each folder chosen is kept. A group is the paths under one folder of the home folder, of a volume or of the root. A path directly in one of those is never asked for.
+* `requestAccess(paths: string[], options?: { reason?: string }): Promise<Access>`: opens the folder dialog once for each group of the paths the app cannot read, in the deepest folder holding the group, with `reason` in its message. With no `reason` the message names the application and the first path that needs the folder. Each folder chosen is kept. A group is the paths under one folder of the home folder, of a volume or of the root. A path directly in one of those is never asked for.
 * `interface Access { granted: string[]; missing: string[]; absent: string[] }`: the paths the app reads, those still refused and those with nothing there, each in the order given.
 * Each rejects as `openFile` does outside a desktop window.
 

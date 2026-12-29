@@ -79,22 +79,30 @@ pub(crate) fn says() -> bool {
 /// The user being asked to open folders. `Ok` once they answered, whatever they opened. `Err` says why they could not be asked.
 pub type Asking = std::pin::Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
 
-type Ask = Box<dyn Fn(Vec<PathBuf>, Option<String>) -> Asking + Send + Sync>;
+/// What the user is asked: the folders to open, the paths that need them and the reason a client gave.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Asked {
+  pub folders: Vec<PathBuf>,
+  pub paths: Vec<PathBuf>,
+  pub reason: Option<String>,
+}
+
+type Ask = Box<dyn Fn(Asked) -> Asking + Send + Sync>;
 
 static ASKS: OnceLock<Ask> = OnceLock::new();
 
-/// Tells the tools how this process asks the user to open folders: `ask` is handed the folders and the reason the client
-/// gave. An application that calls this offers the `folders_request` tool and its refusals name it. A sandboxed desktop
-/// app shows its folder chooser at each folder. From then on a body that calls an async native method with a path this
-/// process cannot reach has the user asked first, with no reason. The method then runs whatever they answer. The first
-/// call wins.
-pub fn asks(ask: impl Fn(Vec<PathBuf>, Option<String>) -> Asking + Send + Sync + 'static) {
+/// Tells the tools how this process asks the user to open folders: `ask` is handed the folders, the paths that need them
+/// and the reason the client gave. An application that calls this offers the `folders_request` tool and its refusals
+/// name it. A sandboxed desktop app shows its folder chooser at each folder. From then on a body that calls an async
+/// native method with a path this process cannot reach has the user asked first, with the paths and no reason. The
+/// method then runs whatever they answer. The first call wins.
+pub fn asks(ask: impl Fn(Asked) -> Asking + Send + Sync + 'static) {
   if ASKS.set(Box::new(ask)).is_ok() {
     snapfire_fsr_runtime::before_paths(|paths| {
       Box::pin(async move {
         let (_, missing, folders) = sorted(&paths);
         if !missing.is_empty() {
-          let _ = self::ask(folders, None).await;
+          let _ = self::ask(Asked { folders, paths: missing, reason: None }).await;
         }
       })
     });
@@ -128,10 +136,10 @@ pub(crate) fn sorted(paths: &[PathBuf]) -> (Vec<PathBuf>, Vec<PathBuf>, Vec<Path
   (granted, missing, folders)
 }
 
-/// Asks the user to open `folders`, as the application said it does.
-pub(crate) async fn ask(folders: Vec<PathBuf>, reason: Option<String>) -> Result<(), String> {
+/// Asks the user to open the folders of `asked`, as the application said it does.
+pub(crate) async fn ask(asked: Asked) -> Result<(), String> {
   match ASKS.get() {
-    Some(ask) => ask(folders, reason).await,
+    Some(ask) => ask(asked).await,
     None => Err("this application cannot ask the user to open a folder".to_owned()),
   }
 }

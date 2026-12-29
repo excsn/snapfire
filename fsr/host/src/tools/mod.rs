@@ -36,7 +36,7 @@ pub(crate) const UNTOKENED: &str = "tools.http serves native methods to anything
 pub mod reach;
 pub mod script;
 
-pub use reach::{Asking, Reach, Reaches, asks, on_denied, reach, reaches};
+pub use reach::{Asked, Asking, Reach, Reaches, asks, on_denied, reach, reaches};
 
 /// `work` run on a thread that may block, so a tool's encode or file walk does not hold up the async runtime. A panic
 /// in `work` answers `Err` with tokio's message for it.
@@ -265,7 +265,7 @@ impl Server {
     let reason = arguments.and_then(|a| a.get("reason")).and_then(Json::as_str).map(str::trim).filter(|reason| !reason.is_empty()).map(str::to_owned);
     let (_, missing, folders) = reach::sorted(&paths);
     if !missing.is_empty()
-      && let Err(why) = reach::ask(folders, reason).await
+      && let Err(why) = reach::ask(reach::Asked { folders, paths: missing, reason }).await
     {
       return failed(&why);
     }
