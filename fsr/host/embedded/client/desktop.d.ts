@@ -58,6 +58,22 @@ export interface Access {
 }
 /** Whether the page is in an `fsr --desktop` window, where the calls below answer. Always false on the server. */
 export declare function isDesktop(): boolean;
+/** Whether the app can use a path now and the folder it would ask for. `folder` is `null` for a usable path and for one whose folder is never asked for: the home folder, a volume or the root. */
+export interface PathAccess {
+    usable: boolean;
+    folder: string | null;
+}
+/** What `pathWithAccess` would do for `path`, with nothing asked: for a line under a path field that says access will be asked for. */
+export declare function pathAccess(path: string): Promise<PathAccess>;
+/**
+ * The path to use for `path`, a file or a folder the page is about to hand an action. Call it before the action and pass what it resolves.
+ * A path the app can use already resolves as it is, with no dialog. For any other the folder dialog opens at its folder with `reason` as its message. The folder chosen is kept.
+ * Choosing that folder or one above it resolves `path`. Choosing another folder resolves the same file name inside it. Closing the dialog resolves `null`.
+ * Rejects for a path directly in the home folder, a volume or the root, which is never asked for.
+ */
+export declare function pathWithAccess(path: string, options?: {
+    reason?: string;
+}): Promise<string | null>;
 /** What the window says of a folder chooser it shows without the page asking: when an AI client calls `folders_request` and when an action calls a native with a path the app cannot reach. */
 export interface AccessWait {
     /** True from before the chooser shows until the person answers it. */

@@ -224,6 +224,7 @@ The browser half of SnapFire FSR: value decoding, payload reading, island hydrat
   * [share](#share)
   * [allowedFolders and forgetFolder](#allowedfolders-and-forgetfolder)
   * [remember, rememberedFiles and requestAccess](#remember-rememberedfiles-and-requestaccess)
+  * [pathWithAccess and pathAccess](#pathwithaccess-and-pathaccess)
   * [isSandboxed, copyText and showCommands](#issandboxed-copytext-and-showcommands)
   * [agentPort and setAgentPort](#agentport-and-setagentport)
   * [onAccessWait](#onaccesswait)
@@ -1860,6 +1861,16 @@ The clipboard of a terminal program. Terminal only.
 * `rememberedFiles(): Promise<string[]>`: the files kept, in the order they were kept.
 * `requestAccess(paths: string[], options?: { reason?: string }): Promise<Access>`: opens the folder dialog once for each group of the paths the app cannot read, in the deepest folder holding the group, with `reason` in its message. With no `reason` the message names the application and the first path that needs the folder. Each folder chosen is kept. A group is the paths under one folder of the home folder, of a volume or of the root. A path directly in one of those is never asked for.
 * `interface Access { granted: string[]; missing: string[]; absent: string[] }`: the paths the app reads, those still refused and those with nothing there, each in the order given.
+* Each rejects as `openFile` does outside a desktop window.
+
+### pathWithAccess and pathAccess
+
+* `pathWithAccess(path: string, options?: { reason?: string }): Promise<string | null>`: the path to use for `path`, a file or a folder the page is about to hand an action. A path the app can use resolves as it is with no dialog. A path not written yet counts as usable when the app reaches the nearest folder above it that is there.
+* For any other path the folder dialog opens at its folder, with `reason` as its message. With no `reason` the message names the application and the path. The folder chosen is kept.
+* Choosing the path's folder or one above it resolves `path`. Choosing another folder resolves the same file name inside that folder. Closing the dialog resolves `null`.
+* Rejects for a path directly in the home folder, a volume or the root, which is never asked for.
+* `pathAccess(path: string): Promise<PathAccess>`: what `pathWithAccess` would do, with nothing asked. `interface PathAccess { usable: boolean; folder: string | null }`: whether the app can use the path and the folder the dialog would open at. `folder` is `null` for a usable path and for one that is never asked for.
+* A native called with a path the app cannot reach still has the person asked first by the window. That dialog cannot change the path the action was sent, so a page that lets the person type a path calls `pathWithAccess` before its action.
 * Each rejects as `openFile` does outside a desktop window.
 
 ### isSandboxed, copyText and showCommands

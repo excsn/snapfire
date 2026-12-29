@@ -170,3 +170,19 @@ fn a_listener_that_throws_does_not_stop_the_chooser() {
   assert_eq!(page.noticed(), [5]);
   assert_eq!(page.json("t.thrown"), serde_json::json!(["Error: no"]));
 }
+
+#[test]
+fn the_client_asks_the_window_for_the_path_to_use_and_for_what_it_reaches() {
+  let page = Page::load();
+  page.module("import { pathAccess, pathWithAccess } from \"desktop.js\";\npathWithAccess(\"/Users/ada/sprix/dist/hero.png\", { reason: \"To export the hero\" }).then((path) => { t.heard.push(path); });\npathAccess(\"/Users/ada/Art/hero.png\").then((access) => { t.heard.push(access); });\n");
+  let calls: Vec<serde_json::Value> = page.posted.borrow_mut().drain(..).map(|message| serde_json::from_str(&message).unwrap()).collect();
+  assert_eq!(
+    calls,
+    [
+      serde_json::json!({ "id": 1, "method": "pathWithAccess", "args": { "path": "/Users/ada/sprix/dist/hero.png", "reason": "To export the hero" } }),
+      serde_json::json!({ "id": 2, "method": "pathAccess", "args": { "path": "/Users/ada/Art/hero.png" } }),
+    ],
+  );
+  page.run("window.__sfDesktop.settle(1, true, \"/Users/ada/Exports/hero.png\"); window.__sfDesktop.settle(2, true, { usable: false, folder: \"/Users/ada/Art\" });");
+  assert_eq!(page.json("t.heard"), serde_json::json!(["/Users/ada/Exports/hero.png", { "usable": false, "folder": "/Users/ada/Art" }]));
+}

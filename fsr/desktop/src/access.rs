@@ -4,7 +4,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use snapfire_fsr_host::config::DesktopFolder;
-use snapfire_fsr_host::tools::{Reach, Reaches, reach};
+use snapfire_fsr_host::tools::{Reach, Reaches, folder_needed, reach};
 
 /// A list of paths sorted by what this process can do with each, every list in the order the paths were given.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -82,3 +82,41 @@ pub fn reached(home: Option<&Path>, kept: &crate::Folders) -> Reaches {
   Reaches { folders, files: kept.files().into_iter().filter(open).collect() }
 }
 
+/// Whether this process can use one path and the folder the user would be asked for when it cannot.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PathAccess {
+  pub usable: bool,
+  /// `None` for a usable path and for one whose folder is never asked for: a whole home, a volume or the root.
+  pub folder: Option<PathBuf>,
+}
+
+/// What `path_with_access` would do for `path`, with nothing asked.
+pub fn path_access(path: &Path, home: Option<&Path>) -> PathAccess {
+  match folder_needed(path) {
+    None => PathAccess { usable: true, folder: None },
+    Some(folder) => PathAccess { usable: false, folder: asked_for(&folder, home).then_some(folder) },
+  }
+}
+
+/// The path to use for `path` once the user chose the folder `chosen` for it: the path itself when the folder holds
+/// it, else the same file name inside the folder.
+pub fn path_in(path: &Path, chosen: &Path) -> PathBuf {
+  match path.file_name() {
+    Some(name) if !path.starts_with(chosen) => chosen.join(name),
+    _ => path.to_path_buf(),
+  }
+}
+
+/// The path to use for `path`. One this process can use is answered as it is with nothing asked. For any other, `pick`
+/// is handed the chooser's message and the folder to open at. The folder it answers is kept in `kept` and decides the
+/// path: see [`path_in`]. `None` when `pick` answers none. `Err` when the folder is one the user is never asked for.
+pub fn path_with_access(app: &str, path: &Path, reason: Option<&str>, home: Option<&Path>, kept: &crate::Folders, pick: impl Fn(&str, &Path) -> Option<PathBuf>) -> Result<Option<PathBuf>, String> {
+  let Some(folder) = folder_needed(path) else { return Ok(Some(path.to_path_buf())) };
+  if !asked_for(&folder, home) {
+    return Err(format!("{app} cannot use `{}`: `{}` is a whole home folder, a volume or the disk, which {app} never asks for. Choose a path in a folder inside it.", path.display(), folder.display()));
+  }
+  let message = crate::chooser_message(app, &folder, &[path.to_path_buf()], reason);
+  let Some(chosen) = pick(&message, &folder) else { return Ok(None) };
+  kept.remember(&chosen).map_err(|e| e.0)?;
+  Ok(Some(path_in(path, &chosen)))
+}

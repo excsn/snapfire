@@ -36,7 +36,7 @@ pub(crate) const UNTOKENED: &str = "tools.http serves native methods to anything
 pub mod reach;
 pub mod script;
 
-pub use reach::{Asked, Asking, Reach, Reaches, asks, on_denied, reach, reaches};
+pub use reach::{Asked, Asking, Reach, Reaches, asks, folder_needed, on_denied, reach, reaches};
 
 /// `work` run on a thread that may block, so a tool's encode or file walk does not hold up the async runtime. A panic
 /// in `work` answers `Err` with tokio's message for it.

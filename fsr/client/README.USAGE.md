@@ -1621,6 +1621,22 @@ const recent = await rememberedFiles();
 const access = await requestAccess(sprites, { reason: "This project's sprites are outside the folders the app can read" });
 ```
 
+A page that lets the person type where a file goes calls `pathWithAccess` before its action. It resolves the path to use: the one typed when the app can use it or the person chose its folder, the same file name in another folder when they chose that one and `null` when they closed the dialog. `pathAccess` says the same with nothing asked, for a line under the field.
+
+```tsx
+import { pathAccess, pathWithAccess } from "@snapfire/fsr/desktop";
+
+async function onExport() {
+  const to = await pathWithAccess(typed, { reason: "To write the export" });
+  if (!to) return;
+  setTyped(to);
+  await exportSprite({ path: to });
+}
+
+const access = await pathAccess(typed);
+const hint = access.usable ? "" : `You will be asked for access to ${access.folder}`;
+```
+
 The window also asks for a folder without the page asking: when an AI client calls the app's `folders_request` tool and when an action calls a native with a path the app cannot reach. `onAccessWait` tells the page before that chooser shows and after it closes, so the page can say it is waiting where the person is looking. With no listener the window draws its own notice over the page.
 
 ```tsx

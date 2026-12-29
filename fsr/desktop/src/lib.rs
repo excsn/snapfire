@@ -40,7 +40,7 @@ pub use panel::{CommandsPanel, Copyable, copy_text, sandboxed, shell_word, show_
 pub use share::shareable;
 pub use app::{Desktop, MachineSession, loader, machine_session, packaged_name};
 pub use bridge::{AppItem, AppMenu, BRIDGE_SCRIPT, Call, Method, bridge_call, check_menus, external_allowed, folder_to_show, menu_script, menus_json, settle_script};
-pub use access::{Access, folders_to_ask, reached, sort_paths};
+pub use access::{Access, PathAccess, folders_to_ask, path_access, path_in, path_with_access, reached, sort_paths};
 pub use ask::{Answer, FolderRequest, REQUESTS_DIR, Watching, answered_script, askable, choose_folders, chooser_message, request_of_window, waiting_script, watch_requests};
 pub use folders::{FOLDERS_FILE, Folders};
 pub use menus::{Command, Effect, MenuRole, Platform, Standard, bar, effect, menus, shortcut};

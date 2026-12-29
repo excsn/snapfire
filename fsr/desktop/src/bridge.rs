@@ -179,6 +179,11 @@ pub enum Method {
   Share { paths: Vec<String> },
   /// The page has had a frame to draw the wait the window told it of under `token`, so the chooser may show.
   AccessNoticed { token: u64 },
+  /// Whether this process can use `path` and the folder it would ask for. Asks nothing.
+  PathAccess { path: String },
+  /// The path to use for `path`: itself when the process can use it, else what the folder the user chooses in the
+  /// folder dialog makes of it, `null` when they close the dialog. `reason` is the dialog's message.
+  PathWithAccess { path: String, reason: Option<String> },
 }
 
 fn panel_of(args: &serde_json::Value) -> Result<crate::CommandsPanel, String> {
@@ -269,6 +274,14 @@ pub fn bridge_call(body: &str) -> Result<Call, (Option<u64>, String)> {
       Some(token) => Method::AccessNoticed { token },
       None => return Err((Some(id), "desktop.accessNoticed needs the token it was told".to_owned())),
     },
+    Some("pathAccess") => match text_of(&args, "path") {
+      Some(path) => Method::PathAccess { path },
+      None => return Err((Some(id), "desktop.pathAccess needs a path".to_owned())),
+    },
+    Some("pathWithAccess") => match text_of(&args, "path") {
+      Some(path) => Method::PathWithAccess { path, reason: text_of(&args, "reason") },
+      None => return Err((Some(id), "desktop.pathWithAccess needs a path".to_owned())),
+    },
     Some("agentPort") => Method::AgentPort,
     Some("setAgentPort") => match args.get("on").and_then(serde_json::Value::as_bool) {
       Some(on) => Method::SetAgentPort { on },
@@ -325,7 +338,7 @@ pub(crate) fn grants_of(method: &Method, answer: &serde_json::Value) -> (Vec<Pat
     }
   };
   match method {
-    Method::OpenFile { .. } | Method::OpenFolder { .. } | Method::SaveFile { .. } | Method::TakeOpenedFiles | Method::AllowedFolders | Method::RememberedFiles => (listed(answer), Vec::new()),
+    Method::OpenFile { .. } | Method::OpenFolder { .. } | Method::SaveFile { .. } | Method::TakeOpenedFiles | Method::AllowedFolders | Method::RememberedFiles | Method::PathWithAccess { .. } => (listed(answer), Vec::new()),
     Method::Remember { paths, .. } => (paths.iter().map(PathBuf::from).collect(), Vec::new()),
     Method::RequestAccess { .. } => (listed(&answer["granted"]), Vec::new()),
     Method::ForgetFolder { path } => (Vec::new(), vec![PathBuf::from(path)]),
@@ -411,6 +424,15 @@ fn answered(app: &str, method: Method, opened: &mut Opened, folders: Option<&cra
     Method::ShowCommands(panel) => Ok(crate::show_commands(&panel).map_or(serde_json::Value::Null, serde_json::Value::from)),
     Method::Share { .. } => Err("desktop.share is answered by the window that shows the sheet".to_owned()),
     Method::AccessNoticed { .. } => Ok(serde_json::Value::Null),
+    Method::PathAccess { path } => {
+      let access = crate::path_access(Path::new(&path), user_home().as_deref());
+      Ok(serde_json::json!({ "usable": access.usable, "folder": access.folder.map(|folder| folder.display().to_string()) }))
+    }
+    Method::PathWithAccess { path, reason } => {
+      let pick = |message: &str, at: &Path| rfd::FileDialog::new().set_title(message).set_directory(at).pick_folder();
+      let used = crate::path_with_access(app, Path::new(&path), reason.as_deref(), user_home().as_deref(), kept()?, pick)?;
+      Ok(used.map_or(serde_json::Value::Null, |used| serde_json::Value::from(used.display().to_string())))
+    }
     Method::AgentPort => Ok(crate::port::here().map_or(serde_json::Value::Null, |port| port.state().json())),
     Method::SetAgentPort { on } => match crate::port::here() {
       Some(port) => port.set(on).map(|state| state.json()).map_err(|e| e.0),

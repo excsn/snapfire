@@ -49,6 +49,16 @@ fn refused_at(path: &Path) -> Option<PathBuf> {
 
 static ON_DENIED: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 
+/// The folder the user would be asked to open so this process can use `path`, after one `on_denied` refresh. `None` when
+/// it can use the path now. A path not written yet can be used when the nearest folder above it that is there is reached.
+pub fn folder_needed(path: &Path) -> Option<PathBuf> {
+  refused_at(path)?;
+  if let Some(refresh) = ON_DENIED.get() {
+    refresh();
+  }
+  refused_at(path)
+}
+
 /// Runs `refresh` once before a tool's path argument is refused, then tries the path again. A desktop app restores its
 /// kept folders here, so one the user opened in the window after this process started is reached. The first call wins.
 pub fn on_denied(refresh: impl Fn() + Send + Sync + 'static) {
