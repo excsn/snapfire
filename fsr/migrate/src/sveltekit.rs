@@ -194,6 +194,8 @@ struct Body<'n> {
   url_other: bool,
   /// A call of a kit function: the call, the function's own name and each argument.
   calls: Vec<(Span, String, Vec<Span>)>,
+  /// A `throw` of a call of a kit function: the statement and the call. FSR's `fail` is a statement.
+  thrown: Vec<(Span, Span)>,
 }
 
 impl<'a> Visit<'a> for Body<'_> {
@@ -214,6 +216,15 @@ impl<'a> Visit<'a> for Body<'_> {
       self.returns.push((statement.span, statement.argument.as_ref().map(GetSpan::span)));
     }
     walk::walk_return_statement(self, statement);
+  }
+
+  fn visit_throw_statement(&mut self, statement: &js::ThrowStatement<'a>) {
+    if let Expression::CallExpression(call) = &statement.argument {
+      if matches!(&call.callee, Expression::Identifier(callee) if self.kit.iter().any(|(local, _)| *local == callee.name.as_str())) {
+        self.thrown.push((statement.span, call.span));
+      }
+    }
+    walk::walk_throw_statement(self, statement);
   }
 
   fn visit_call_expression(&mut self, call: &js::CallExpression<'a>) {
@@ -395,7 +406,7 @@ impl Pass for Loads {
           _ => None,
         })
         .collect();
-      let mut body = Body { url: url.as_deref(), kit: &kit, depth: 0, returns: Vec::new(), queries: Vec::new(), url_other: false, calls: Vec::new() };
+      let mut body = Body { url: url.as_deref(), kit: &kit, depth: 0, returns: Vec::new(), queries: Vec::new(), url_other: false, calls: Vec::new(), thrown: Vec::new() };
       match load.body {
         LoadBody::Block(block) => body.visit_function_body(block),
         LoadBody::Expression(expression) => body.visit_expression(expression),
@@ -444,6 +455,9 @@ impl Pass for Loads {
             Some(kind) => {
               let message = rest.first().map(|message| text[parsed.range(*message)].to_owned()).unwrap_or_else(|| format!("{:?}", kind.replace('_', " ")));
               edits.replace(parsed.range(*call), format!("fail({kind:?}, {message})"));
+              if let Some((statement, _)) = body.thrown.iter().find(|(_, thrown)| thrown == call) {
+                edits.replace(parsed.range(*statement).start..parsed.range(*call).start, "");
+              }
               fails = true;
             }
             None => report.note(&path, line, format!("`error({})`; an FSR loader fails with a kind, `fail(\"not_found\", message)`, so name the kind this status stands for", &text[parsed.range(*status)])),

@@ -415,3 +415,61 @@ fn a_locale_directory_with_a_layout_of_its_own_under_the_root_layout_is_served_f
   assert!(english.contains("<h1>The shelf</h1>"), "{}", &english[english.find("<body").unwrap_or(0)..]);
   std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// Builds the migrated project at `to` and answers each request's status and body from its host.
+fn hosted(to: &Path) -> impl Fn(http::Request<bytes::Bytes>) -> (u16, String) {
+  use http_body_util::BodyExt as _;
+  snapfire_fsr_test_internal::use_build_tools();
+  let app = to.join("app");
+  let built = snapfire_fsr_cli::build(&app, &snapfire_fsr_cli::Options::beside(&app)).unwrap_or_else(|e| panic!("builds: {e}"));
+  snapfire_fsr_cli::write(&app, &built).unwrap();
+  let host = snapfire_fsr_host::Host::from_config(snapfire_fsr_host::config::Config::load(to).unwrap()).unwrap().build().unwrap();
+  move |request: http::Request<bytes::Bytes>| {
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+      let response = host.handle(request).await;
+      (response.status().as_u16(), String::from_utf8_lossy(&response.into_body().collect().await.unwrap().to_bytes()).into_owned())
+    })
+  }
+}
+
+/// DEFECTS 1.434.
+#[test]
+fn a_sveltekit_action_or_load_that_answers_a_failure_fails_the_same_way_after_the_migration() {
+  let dir = scratch();
+  let from = dir.join("kit");
+  write(
+    &from,
+    &[
+      ("package.json", r#"{ "dependencies": { "@sveltejs/kit": "2", "svelte": "5" } }"#),
+      (
+        "src/routes/+page.server.js",
+        "import { error, fail, redirect } from '@sveltejs/kit';\n\nexport const actions = {\n\tsort: async ({ request }) => {\n\t\tconst data = await request.formData();\n\t\tif (!data.get('by')) return fail(422, 'sort by title or author');\n\t\tif (data.get('by') === 'price') throw error(400, 'no prices here');\n\t\tif (data.get('by') === 'shelf') throw redirect(303, '/shelf/top');\n\t\tconsole.log(data.get('by'));\n\t}\n};\n",
+      ),
+      ("src/routes/+page.svelte", "<form method=\"POST\" action=\"?/sort\">\n\t<input name=\"by\" />\n</form>\n"),
+      ("src/routes/shelf/[name]/+page.server.js", "import { error } from '@sveltejs/kit';\n\nexport function load({ params }) {\n\tif (params.name === 'none') throw error(404, 'no such shelf');\n\treturn { name: params.name };\n}\n"),
+      ("src/routes/shelf/[name]/+page.svelte", "<script>\n\tlet { data } = $props();\n</script>\n\n<h1>{data.name}</h1>\n"),
+    ],
+  );
+  let to = dir.join("fsr");
+  run(&from, &to, false, None).unwrap();
+  let send = hosted(&to);
+  let sort = |body: &'static str| send(http::Request::post("/_sf/action/$root.sort").header("content-type", "application/json").body(bytes::Bytes::from(body)).unwrap());
+
+  let (status, missing) = sort("{}");
+  assert_eq!(status, 422, "{missing}");
+  assert!(missing.contains("unprocessable_content") && missing.contains("sort by title or author"), "{missing}");
+  let (status, refused) = sort(r#"{"by":"price"}"#);
+  assert_eq!(status, 400, "{refused}");
+  assert!(refused.contains("\"invalid\"") && refused.contains("no prices here"), "{refused}");
+  let (status, sent) = sort(r#"{"by":"shelf"}"#);
+  assert!(status < 400, "a redirect is no failure: {status} {sent}");
+  let (status, sorted) = sort(r#"{"by":"title"}"#);
+  assert_eq!(status, 200, "{sorted}");
+
+  let (status, shelf) = send(http::Request::get("/shelf/top").body(bytes::Bytes::new()).unwrap());
+  assert_eq!(status, 200, "{shelf}");
+  assert!(shelf.contains("<h1>top</h1>"), "{}", &shelf[shelf.find("<body").unwrap_or(0)..]);
+  let (status, none) = send(http::Request::get("/shelf/none").body(bytes::Bytes::new()).unwrap());
+  assert_eq!(status, 404, "{none}");
+  std::fs::remove_dir_all(&dir).unwrap();
+}

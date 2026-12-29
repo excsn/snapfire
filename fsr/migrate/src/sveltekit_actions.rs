@@ -44,6 +44,8 @@ struct Body<'n> {
   fields: Vec<(Span, String)>,
   /// A call of a kit function: the call, the function's own name and each argument.
   calls: Vec<(Span, String, Vec<Span>)>,
+  /// A `return` or a `throw` whose value is a call of a kit function: the statement and the call. FSR's `fail` and `redirect` are statements.
+  answered: Vec<(Span, Span)>,
   /// Where the request or its form is read any other way.
   other: Option<Span>,
 }
@@ -54,6 +56,13 @@ impl Body<'_> {
     let Expression::CallExpression(call) = &awaited.argument else { return false };
     let Expression::StaticMemberExpression(callee) = &call.callee else { return false };
     callee.property.name == "formData" && call.arguments.is_empty() && matches!(&callee.object, Expression::Identifier(object) if self.request == Some(object.name.as_str()))
+  }
+
+  fn answer(&mut self, statement: Span, value: &Expression) {
+    let Expression::CallExpression(call) = value else { return };
+    if matches!(&call.callee, Expression::Identifier(callee) if self.kit.iter().any(|(local, _)| *local == callee.name.as_str())) {
+      self.answered.push((statement, call.span));
+    }
   }
 }
 
@@ -85,6 +94,18 @@ impl<'a> Visit<'a> for Body<'_> {
       }
     }
     walk::walk_call_expression(self, call);
+  }
+
+  fn visit_return_statement(&mut self, statement: &js::ReturnStatement<'a>) {
+    if let Some(value) = &statement.argument {
+      self.answer(statement.span, value);
+    }
+    walk::walk_return_statement(self, statement);
+  }
+
+  fn visit_throw_statement(&mut self, statement: &js::ThrowStatement<'a>) {
+    self.answer(statement.span, &statement.argument);
+    walk::walk_throw_statement(self, statement);
   }
 
   fn visit_static_member_expression(&mut self, member: &js::StaticMemberExpression<'a>) {
@@ -140,7 +161,7 @@ fn converted(name: &str, value: &Expression, text: &str, parsed: &Parsed, kit: &
     }
     _ => return Err("it takes more than its event".to_owned()),
   }
-  let mut scan = Body { request: request.as_deref(), kit, forms: Vec::new(), fields: Vec::new(), calls: Vec::new(), other: None };
+  let mut scan = Body { request: request.as_deref(), kit, forms: Vec::new(), fields: Vec::new(), calls: Vec::new(), answered: Vec::new(), other: None };
   scan.visit_function_body(body);
   if let Some(other) = scan.other {
     return Err(format!("line {} reads the request other than by `formData()` and `get(\"key\")`", parsed.line(other)));
@@ -194,6 +215,9 @@ fn converted(name: &str, value: &Expression, text: &str, parsed: &Parsed, kit: &
         _ => return Err(format!("line {} calls `redirect` without a status and a path", parsed.line(*call))),
       },
       other => return Err(format!("line {} calls `{other}` from `{KIT}`", parsed.line(*call))),
+    }
+    if let Some((statement, _)) = scan.answered.iter().find(|(_, answered)| answered == call) {
+      edits.replace(rel(*statement).start..rel(*call).start, "");
     }
   }
   let context = std::iter::once("input".to_owned()).chain(kept).collect::<Vec<_>>().join(", ");
@@ -379,7 +403,7 @@ mod tests {
     let (tree, report) = migrated(&[("src/routes/todos/+page.server.js", server), ("src/routes/todos/+page.svelte", PAGE), ("src/lib/server/database.js", "export function getTodos() {\n\treturn [];\n}\n")]);
     assert_eq!(
       tree.text("app/routes/todos/actions.ts").unwrap(),
-      "import { action, fail, redirect } from \"@snapfire/fsr/host\";\nimport type { ActionCtx } from \"@snapfire/fsr/host\";\nimport * as db from '@src/lib/server/database.js';\n\nexport const create = action(async ({ input }: ActionCtx) => {\n\t\tif (!input.description) return fail(\"unprocessable_content\", 'Write something');\n\t\tdb.createTodo(input.description);\n\t});\n\nexport const deleteAction = action(async ({ input }: ActionCtx) => {\n\t\tdb.deleteTodo(input.id);\n\t\tredirect('/');\n\t});\n"
+      "import { action, fail, redirect } from \"@snapfire/fsr/host\";\nimport type { ActionCtx } from \"@snapfire/fsr/host\";\nimport * as db from '@src/lib/server/database.js';\n\nexport const create = action(async ({ input }: ActionCtx) => {\n\t\tif (!input.description) fail(\"unprocessable_content\", 'Write something');\n\t\tdb.createTodo(input.description);\n\t});\n\nexport const deleteAction = action(async ({ input }: ActionCtx) => {\n\t\tdb.deleteTodo(input.id);\n\t\tredirect('/');\n\t});\n"
     );
     assert_eq!(tree.text("app/routes/todos/page.loader.ts").unwrap(), "import * as db from '@src/lib/server/database.js';\n\nexport async function load() {\n\treturn { data: { todos: db.getTodos() } };\n}\n");
     let page = tree.text("app/routes/todos/page.svelte").unwrap();

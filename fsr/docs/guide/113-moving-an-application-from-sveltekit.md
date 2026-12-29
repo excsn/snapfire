@@ -75,7 +75,7 @@ export async function load({ params, query }) {
 * `load` is made `async`.
 * `fetch` is the global one and leaves the parameter.
 * `url.searchParams.get("key")` is `query.key`.
-* `error(status, message)` is `fail(kind, message)` with the kind FSR answers that status with.
+* `error(status, message)` is `fail(kind, message)` with the kind FSR answers that status with. `throw error(...)` loses the `throw`, since `fail` is a statement.
 
 A route with both a server `load` and a universal one keeps the server's. The other file is left out with a note.
 
@@ -110,7 +110,7 @@ import type { ActionCtx } from "@snapfire/fsr/host";
 import * as db from '@src/lib/server/database.js';
 
 export const create = action(async ({ input }: ActionCtx) => {
-		if (!input.description) return fail("unprocessable_content", 'Write something');
+		if (!input.description) fail("unprocessable_content", 'Write something');
 		db.createTodo(input.description);
 	});
 ```
@@ -124,7 +124,7 @@ export const create = action(async ({ input }: ActionCtx) => {
 ```
 
 * The form's fields are `input`: `data.get('description')` is `input.description` and the `request.formData()` line goes.
-* `fail(status, message)` is `fail(kind, message)` and `redirect(status, to)` is `redirect(to)`.
+* `fail(status, message)` is `fail(kind, message)` and `redirect(status, to)` is `redirect(to)`. Each is a statement in FSR, so `return fail(...)` and `throw redirect(...)` lose the `return` or the `throw`.
 * The `default` action is exported as `submit` and a form with `method="POST"` and no `action` posts to it. Another name JavaScript keeps for itself takes `Action` after it: `delete` is `deleteAction`.
 * When the session checks a token, each form carries it as a hidden `_csrf` field. The note on the page says so.
 
