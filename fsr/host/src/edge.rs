@@ -767,6 +767,7 @@ impl Host {
         path: path.clone(),
         prefixed: false,
         set_cookie: None,
+        read_header: resolved.read_header,
       }
     } else {
       t.locales.resolve(&path, cookie.as_deref(), accept_language.as_deref())
@@ -1182,7 +1183,7 @@ impl Host {
           .expect("a response with a valid header");
         set_csp(t, &mode, None, &mut response);
         self.set_cookie(opened, &mut response).await;
-        set_document_cache(opened, &mut response);
+        set_document_cache(opened, &visit, &mut response);
         return response;
       }
     }
@@ -1193,6 +1194,7 @@ impl Host {
       path: target_path.to_owned(),
       prefixed: visit.prefixed,
       set_cookie: None,
+      read_header: visit.read_header,
     };
     let nonce = (matches!(mode, RenderMode::Html) && !intercepted && t.csp.iter().chain(&t.csp_report_only).any(|p| p.names_scripts())).then(snapfire_fsr_session::random_token);
     let incoming = || {
@@ -1289,7 +1291,7 @@ impl Host {
           }
         }
         self.set_cookie(opened, &mut response).await;
-        set_document_cache(opened, &mut response);
+        set_document_cache(opened, &visit, &mut response);
         response
       }
       Err(HostError::NoSlot(name)) => text_response(StatusCode::NOT_FOUND, format!("no slot named `{name}` on this route")),
@@ -1362,10 +1364,11 @@ fn names_file(root: &Path, rest: &str) -> bool {
   path != root && path.is_file()
 }
 
-/// A document differs by cookie. One for a visitor holding a session or one that starts a session is theirs alone.
-fn set_document_cache(opened: &Opened, response: &mut Response<Body>) {
+/// A document differs by cookie and by `Accept-Language` when its locale was read from that header. One for a visitor
+/// holding a session or one that starts a session is theirs alone.
+fn set_document_cache(opened: &Opened, visit: &Resolution, response: &mut Response<Body>) {
   let headers = response.headers_mut();
-  headers.append(header::VARY, HeaderValue::from_static("Cookie"));
+  headers.append(header::VARY, HeaderValue::from_static(if visit.read_header { "Cookie, Accept-Language" } else { "Cookie" }));
   if !opened.fresh || headers.contains_key(header::SET_COOKIE) {
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
   }

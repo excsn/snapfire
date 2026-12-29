@@ -1303,9 +1303,10 @@ A site's artifact as a host mounts it.
 
 ### Resolution
 
-* `pub struct locale::Resolution { pub locale: Locale, pub path: String, pub prefixed: bool, pub set_cookie: Option<String> }`.
+* `pub struct locale::Resolution { pub locale: Locale, pub path: String, pub prefixed: bool, pub set_cookie: Option<String>, pub read_header: bool }`.
 * `path`: the path without its locale prefix. `prefixed`: whether it had one.
 * `set_cookie`: the `Set-Cookie` value to append when `remember` is on and the prefix chose a locale the cookie does not hold, `sf_locale=<tag>; Path=/; Max-Age=31536000; SameSite=Lax`.
+* `read_header`: whether `Accept-Language` was read, which is when `header` is a source and no source before it answered. The document then carries `Vary: Cookie, Accept-Language`.
 * `requested(&self) -> String`: the path as the browser holds it, the prefix put back when the request carried one.
 
 ### RenderMode

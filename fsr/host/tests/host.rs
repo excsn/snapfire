@@ -1858,6 +1858,55 @@ async fn the_edge_takes_the_locale_from_the_prefix_the_cookie_then_the_header_an
   assert_eq!(response.status(), StatusCode::NOT_FOUND, "nor is the action route");
 }
 
+fn varies_by(response: &http::Response<snapfire_fsr_host::Body>) -> Vec<String> {
+  response
+    .headers()
+    .get_all(header::VARY)
+    .iter()
+    .flat_map(|value| value.to_str().unwrap().split(','))
+    .map(|name| name.trim().to_ascii_lowercase())
+    .collect()
+}
+
+#[tokio::test]
+async fn a_document_names_in_vary_the_header_its_locale_was_read_from() {
+  let host = localised();
+  let get = |path: &'static str, headers: &'static [(header::HeaderName, &'static str)]| {
+    let host = host.clone();
+    async move {
+      let mut request = Request::get(path);
+      for (name, value) in headers {
+        request = request.header(name, *value);
+      }
+      host.handle(request.body(Bytes::new()).unwrap()).await
+    }
+  };
+
+  let by_header = get("/hello/x", &[(header::ACCEPT_LANGUAGE, "de")]).await;
+  assert_eq!(by_header.headers().get("x-locale").unwrap(), "de");
+  assert_eq!(varies_by(&by_header), ["cookie", "accept-language"], "the header chose the locale");
+
+  let by_default = get("/hello/x", &[]).await;
+  assert_eq!(by_default.headers().get("x-locale").unwrap(), "en_US");
+  assert_eq!(varies_by(&by_default), ["cookie", "accept-language"], "a request that sent the header would be answered in its language");
+
+  let by_prefix = get("/fr_FR/hello/x", &[(header::ACCEPT_LANGUAGE, "de")]).await;
+  assert_eq!(by_prefix.headers().get("x-locale").unwrap(), "fr_FR");
+  assert_eq!(varies_by(&by_prefix), ["cookie"], "the address chose the locale");
+
+  let by_cookie = get("/hello/x", &[(header::COOKIE, "sf_locale=fr_FR"), (header::ACCEPT_LANGUAGE, "de")]).await;
+  assert_eq!(by_cookie.headers().get("x-locale").unwrap(), "fr_FR");
+  assert_eq!(varies_by(&by_cookie), ["cookie"], "the cookie chose the locale before the header was read");
+
+  let dir = localised_dir();
+  let toml = std::fs::read_to_string(dir.join("fsr.common.toml")).unwrap();
+  std::fs::write(dir.join("fsr.common.toml"), toml.replace("remember = true", "order = [\"prefix\", \"cookie\"]")).unwrap();
+  let unread = host_at(&dir).unwrap();
+  let response = unread.handle(Request::get("/hello/x").header(header::ACCEPT_LANGUAGE, "de").body(Bytes::new()).unwrap()).await;
+  assert_eq!(response.status(), StatusCode::OK);
+  assert_eq!(varies_by(&response), ["cookie"], "an application that does not read the header does not vary by it");
+}
+
 #[tokio::test]
 async fn an_action_runs_in_the_locale_of_the_document_that_called_it() {
   let host = localised();

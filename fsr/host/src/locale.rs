@@ -155,6 +155,9 @@ pub struct Resolution {
   /// The cookie to set: a locale the prefix chose that the cookie does not
   /// hold, when `remember` is on.
   pub set_cookie: Option<String>,
+  /// Whether `Accept-Language` was read: the header is a source and no source before it answered. A response in this
+  /// locale differs by that header.
+  pub read_header: bool,
 }
 
 impl Resolution {
@@ -329,11 +332,15 @@ impl Locales {
     let stripped = prefix.map(|(_, rest)| rest).unwrap_or(path).to_owned();
     let held = cookie.and_then(|c| self.from_cookie(c));
     let mut chosen = None;
+    let mut read_header = false;
     for source in &self.order {
       chosen = match source {
         Source::Prefix => prefix.map(|(locale, _)| locale),
         Source::Cookie => held,
-        Source::Header => accept_language.and_then(|h| self.from_accept_language(h)),
+        Source::Header => {
+          read_header = true;
+          accept_language.and_then(|h| self.from_accept_language(h))
+        }
       };
       if chosen.is_some() {
         break;
@@ -352,6 +359,7 @@ impl Locales {
       path: stripped,
       prefixed: prefix.is_some(),
       set_cookie,
+      read_header,
     }
   }
 }
