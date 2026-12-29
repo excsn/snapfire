@@ -66,3 +66,29 @@ button {
 .tally.waiting {
   opacity: 0.6;
 }
+
+.save {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.save input {
+  flex: 1;
+  font: inherit;
+  min-width: 240px;
+  padding: 6px 10px;
+}
+
+.save .hint,
+.save .said {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.save .hint:empty,
+.save .said:empty {
+  display: none;
+}

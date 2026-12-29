@@ -17,6 +17,13 @@ export default function Index() {
       <button id="reset" type="button">
         Start over
       </button>
+      <form id="save" className="save">
+        <label htmlFor="save-path">Save the count at</label>
+        <input id="save-path" name="path" placeholder="/Users/you/Documents/ticker.txt" />
+        <button type="submit">Save</button>
+        <p id="save-hint" className="hint"></p>
+        <p id="save-said" className="said"></p>
+      </form>
       <p>
         <Link href="/about">About this page</Link>
       </p>

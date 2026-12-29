@@ -17,6 +17,10 @@ Sockets, live topics and the panel work the same in a browser and in the desktop
 | Sockets in the window | the `ws` feature of `snapfire_fsr_desktop` in `Cargo.toml` |
 | Tools an AI client, a script, AppleScript and Shortcuts call | `Tools` in `src/lib.rs`, given to `.native(...)` in `src/main.rs` |
 | A picture of the window for a tool | `Tools::look` in `src/lib.rs`, with `snapfire_fsr_host::window::look` |
+| A native that writes where the person typed | `Tools::save` in `src/lib.rs`, called by the `save` action in `app/routes/actions.ts` |
+| Asking for a folder before the action and using the path that comes back | `pathWithAccess` in `app/src/main.ts` |
+| Saying under the field that access will be asked for | `pathAccess` in `app/src/main.ts` |
+| Showing the wait when the window asks for a folder by itself | `onAccessWait` in `app/src/main.ts` |
 
 ## Run it in a browser
 
@@ -72,7 +76,7 @@ The page is on `app://localhost` and the window carries its socket, its live top
 
 ## Call it from a script or an AI client
 
-Three methods of `Tools` in `src/lib.rs` are marked `#[tool]`: `pushed` answers how many words were pushed, `start_over` starts the count again and `look` writes a PNG of the window. The page never calls them. They are for everything outside it:
+Four methods of `Tools` in `src/lib.rs` are marked `#[tool]`: `pushed` answers how many words were pushed, `start_over` starts the count again, `look` writes a PNG of the window and `save` writes the count at a path. The page calls only `save`, through an action. The rest are for everything outside it:
 
 ```sh
 cargo run -p ticker_desktop_ts -- tools
@@ -87,7 +91,7 @@ tell application "Ticker" to look
 
 `look` asks the window for its picture through `snapfire_fsr_host::window::look`. The window takes it on its own thread, so an AppleScript command calling `look` leaves that thread free while it waits. Under `fsr dev app --desktop` the window is in the dev loop's process and the server asks it across.
 
-`exercise.sh` calls every tool every way against the packaged app: the command line, MCP over HTTP with a token it makes up and AppleScript. Package the app, then run it:
+`exercise.sh` calls `pushed`, `look` and `start_over` every way against the packaged app: the command line, MCP over HTTP with a token it makes up and AppleScript. Package the app, then run it:
 
 ```sh
 fsr package app
@@ -95,6 +99,40 @@ fsr package app
 ```
 
 macOS asks once before Terminal may script Ticker. The Shortcuts actions are under Ticker in the Shortcuts app.
+
+## Save the count where you type
+
+Under Start over, a field takes a path and Save writes the count there. The `save` action calls the native `ticker.save`, whose `path` is a `PathBuf`.
+
+In a browser the path goes to the action as typed. In the desktop window the script asks first:
+
+```ts
+const path = isDesktop() ? await pathWithAccess(field.value, { reason: "To save the ticker's count" }) : field.value;
+if (!path) return show("save-said", "No folder was chosen, so nothing was saved.");
+field.value = path;
+const saved = await actions.$root.save({ path });
+```
+
+A packaged Ticker runs in the App Sandbox, where it reaches only the folders the person opened. `pathWithAccess` resolves the path as typed when Ticker can already write there. When it cannot, the folder chooser opens at the path's folder. Choosing that folder keeps the path. Choosing another folder resolves the same file name inside it, which the script puts back in the field. Closing the chooser resolves `null` and nothing is saved.
+
+While the person types, `pathAccess` says whether the chooser will open, with nothing asked:
+
+```ts
+const access = await pathAccess(path);
+show("save-hint", access.folder ? `Ticker will ask for access to ${access.folder}` : "");
+```
+
+The window also asks for a folder by itself: when an AI client calls `folders_request` and when `ticker_save` is called with a path Ticker cannot reach. `onAccessWait` hears that chooser open and close, so the same line under the field reads `Waiting for access to <folder>` until the person answers:
+
+```ts
+onAccessWait((wait) => show("save-hint", wait.waiting ? `Waiting for access to ${wait.folders[0]}` : ""));
+```
+
+From the command line the same method is a tool:
+
+```sh
+cargo run -p ticker_desktop_ts -- call ticker_save path=/tmp/ticker.txt
+```
 
 ## The backend's side
 

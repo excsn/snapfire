@@ -120,6 +120,16 @@ pub struct Looked {
   pub error: String,
 }
 
+/// The count written as a file.
+#[derive(Record)]
+pub struct Saved {
+  /// Where the file was written, empty when it was not.
+  pub path: String,
+  pub words: i64,
+  /// Why nothing was written, empty when it was.
+  pub error: String,
+}
+
 /// What an AI client, a script, AppleScript, Shortcuts or the command line can call, beside the page.
 #[derive(Clone)]
 pub struct Tools {
@@ -145,6 +155,17 @@ impl Tools {
   pub async fn start_over(&self) -> Words {
     self.ticker.start_over();
     Words { words: 0 }
+  }
+
+  /// Writes how many words the ticker has pushed as a line of text at `path`, replacing a file that is there. In the
+  /// App Sandbox the person is asked for the folder first when the app cannot reach it.
+  #[tool]
+  pub async fn save(&self, path: std::path::PathBuf) -> Saved {
+    let words = self.ticker.count();
+    match std::fs::write(&path, format!("{words} words pushed\n")) {
+      Ok(()) => Saved { path: path.to_string_lossy().into_owned(), words, error: String::new() },
+      Err(why) => Saved { path: String::new(), words, error: format!("{}: {why}", path.display()) },
+    }
   }
 
   /// A picture of the Ticker window as it shows now, written as a PNG in the system's temporary folder, with the

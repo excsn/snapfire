@@ -1,4 +1,6 @@
 import { boot, enableNavigation, live, socket } from "@snapfire/fsr/client";
+import { isDesktop, onAccessWait, pathAccess, pathWithAccess } from "@snapfire/fsr/desktop";
+import { actions } from "@generated/client";
 import { registerIslands } from "@generated/islands.js";
 
 registerIslands();
@@ -66,3 +68,37 @@ live(["clock"], {
     show("clock", `published ${published} times, last at ${new Date().toLocaleTimeString()}`);
   },
 });
+
+/** Says under the path field whether the window will ask for a folder before it saves there. */
+async function hint(path: string): Promise<void> {
+  if (!isDesktop() || path === "") return show("save-hint", "");
+  const access = await pathAccess(path);
+  if (access.usable) return show("save-hint", "");
+  show("save-hint", access.folder ? `Ticker will ask for access to ${access.folder}` : "Ticker cannot ask for that folder. Type a path in a folder inside it.");
+}
+
+document.addEventListener("input", (event) => {
+  if (event.target instanceof HTMLInputElement && event.target.id === "save-path") void hint(event.target.value);
+});
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement) || form.id !== "save") return;
+  event.preventDefault();
+  const field = form.elements.namedItem("path");
+  if (!(field instanceof HTMLInputElement) || field.value === "") return;
+  try {
+    // In the window the path comes back in another folder when the person chose one.
+    const path = isDesktop() ? await pathWithAccess(field.value, { reason: "To save the ticker's count" }) : field.value;
+    if (!path) return show("save-said", "No folder was chosen, so nothing was saved.");
+    field.value = path;
+    show("save-hint", "");
+    const saved = await actions.$root.save({ path });
+    show("save-said", `Saved ${saved.words} words at ${saved.path}`);
+  } catch (e) {
+    show("save-said", (e as Error).message);
+  }
+});
+
+// The window asks by itself when an AI client calls `folders_request` or a tool is handed a path the app cannot reach.
+onAccessWait((wait) => show("save-hint", wait.waiting ? `Waiting for access to ${wait.folders[0]}` : ""));
