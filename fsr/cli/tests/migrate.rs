@@ -368,7 +368,7 @@ fn a_sveltekit_application_with_its_pages_under_a_locale_directory_serves_each_l
   let migrated = run(&from, &to, false, None).unwrap();
   assert!(!to.join("app/routes/[lang]").exists(), "{:?}", migrated.written);
   let loader = std::fs::read_to_string(to.join("app/routes/page.loader.ts")).unwrap();
-  assert!(loader.contains("load({ locale })") && loader.contains("lang: locale") && !loader.contains("params"), "{loader}");
+  assert!(loader.contains("load({ locale }: Ctx<\"/\">)") && loader.contains("lang: locale") && !loader.contains("params"), "{loader}");
   let page = std::fs::read_to_string(to.join("app/routes/page.svelte")).unwrap();
   assert!(page.contains("import { useLocale } from \"@snapfire/fsr/client/svelte\";") && page.contains("const locale = useLocale();") && page.contains("{$locale}") && !page.contains("params"), "{page}");
   let notes: Vec<String> = migrated.report.notes.iter().map(ToString::to_string).collect();
@@ -471,5 +471,67 @@ fn a_sveltekit_action_or_load_that_answers_a_failure_fails_the_same_way_after_th
   assert!(shelf.contains("<h1>top</h1>"), "{}", &shelf[shelf.find("<body").unwrap_or(0)..]);
   let (status, none) = send(http::Request::get("/shelf/none").body(bytes::Bytes::new()).unwrap());
   assert_eq!(status, 404, "{none}");
+  std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// What the type check says of the migrated project at `to`.
+fn diagnostics(to: &Path, checker: &Path) -> Vec<String> {
+  use snapfire_fsr_cli::typecheck::Typecheck;
+  snapfire_fsr_test_internal::use_build_tools();
+  let app = to.join("app");
+  let typecheck = Typecheck::beside(&app).checker(Some(checker.to_path_buf()));
+  let (_, checked) = snapfire_fsr_cli::check(&app, &snapfire_fsr_cli::Options::beside(&app), &typecheck, |_| {}).unwrap_or_else(|e| panic!("builds: {e}"));
+  checked.expect("the checker ran").diagnostics.iter().map(|d| d.to_string()).collect()
+}
+
+/// DEFECTS 1.435.
+#[test]
+fn a_loader_the_migration_writes_passes_the_type_check() {
+  let name = "a_loader_the_migration_writes_passes_the_type_check";
+  let checker = snapfire_fsr_test_internal::snapfiretc();
+  if !checker.is_file() {
+    snapfire_fsr_test_internal::skipped(name, &format!("no checker at {}", checker.display()));
+    return;
+  }
+  let dir = scratch();
+
+  let nuxt = dir.join("nuxt");
+  write(
+    &nuxt,
+    &[
+      ("package.json", r#"{ "dependencies": { "nuxt": "3", "vue": "3" } }"#),
+      ("nuxt.config.ts", "export default defineNuxtConfig({})\n"),
+      ("pages/index.vue", "<script setup lang=\"ts\">\nconst theme = useCookie('theme')\n</script>\n\n<template>\n  <p class=\"theme\">{{ theme }}</p>\n</template>\n"),
+    ],
+  );
+  let to = dir.join("from-nuxt");
+  run(&nuxt, &to, false, None).unwrap();
+  let errors = diagnostics(&to, &checker);
+  assert!(errors.is_empty(), "the loader of a Nuxt page that read a cookie: {errors:#?}");
+  let get = served(&to);
+  let (status, page) = get("/");
+  assert_eq!(status, 200, "{page}");
+
+  let kit = dir.join("kit");
+  write(
+    &kit,
+    &[
+      ("package.json", r#"{ "dependencies": { "@sveltejs/kit": "2", "svelte": "5" } }"#),
+      ("src/routes/+page.server.js", "export function load({ cookies }) {\n\treturn { theme: cookies.get('theme') ?? 'light' };\n}\n"),
+      ("src/routes/+page.svelte", "<script>\n\tlet { data } = $props();\n</script>\n\n<p class=\"theme\">{data.theme}</p>\n"),
+      ("src/routes/+layout.server.js", "export function load({ url }) {\n\treturn { tab: url.searchParams.get('tab') };\n}\n"),
+      ("src/routes/+layout.svelte", "<script>\n\tlet { children } = $props();\n</script>\n\n{@render children()}\n"),
+      ("src/routes/item/[id]/+page.server.js", "export function load({ params }) {\n\treturn { id: params.id };\n}\n"),
+      ("src/routes/item/[id]/+page.svelte", "<script>\n\tlet { data } = $props();\n</script>\n\n<p class=\"item\">{data.id}</p>\n"),
+    ],
+  );
+  let to = dir.join("from-kit");
+  run(&kit, &to, false, None).unwrap();
+  let errors = diagnostics(&to, &checker);
+  assert!(errors.is_empty(), "the loaders of a SvelteKit application: {errors:#?}");
+  let get = served(&to);
+  let (status, item) = get("/item/7");
+  assert_eq!(status, 200, "{item}");
+  assert!(item.contains("class=\"item\">7<"), "{}", &item[item.find("<body").unwrap_or(0)..]);
   std::fs::remove_dir_all(&dir).unwrap();
 }

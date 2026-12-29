@@ -442,10 +442,12 @@ impl Pass for Fetches {
       if tree.contains(&loader_path) {
         continue;
       }
-      let takes = if moved.iter().any(|(_, moved)| matches!(moved, Moved::Cookie(_))) { "{ cookies }" } else { "" };
+      let reads_cookies = moved.iter().any(|(_, moved)| matches!(moved, Moved::Cookie(_)));
+      let takes = if reads_cookies { format!("{{ cookies }}: {}", crate::lift::ctx_type(&loader_path)) } else { String::new() };
+      let ctx_import = if reads_cookies { "import type { Ctx } from \"@snapfire/fsr/host\";\n\n" } else { "" };
       // A fetch the loader does not wait for is an `async` function it calls without `await`, which is what the build reads as a field that arrives late.
       let reader = if moved.iter().any(|(_, moved)| matches!(moved, Moved::Late(_))) { "async function read(address: string) {\n  const response = await fetch(address);\n  return await response.json();\n}\n\n" } else { "" };
-      let mut loader = format!("{reader}export async function load({takes}) {{\n");
+      let mut loader = format!("{ctx_import}{reader}export async function load({takes}) {{\n");
       for (at, (name, moved)) in moved.iter().enumerate() {
         match moved {
           Moved::Fetch(address) => loader.push_str(&format!("  const response{at} = await fetch({address:?});\n  const {name} = await response{at}.json();\n")),
@@ -801,7 +803,7 @@ mod tests {
   fn a_cookie_a_page_only_shows_is_read_by_its_loader() {
     let page = "<script setup lang=\"ts\">\nconst theme = useCookie<string>('theme')\nconst logins = useCookie<number>('logins')\nconst bump = () => { logins.value = (logins.value || 0) + 1 }\n</script>\n\n<template>\n  <p :class=\"theme\">{{ logins }}</p>\n</template>\n";
     let (tree, report) = migrated(&[("pages/index.vue", page)]);
-    assert_eq!(tree.text("app/routes/page.loader.ts").unwrap(), "export async function load({ cookies }) {\n  const theme = cookies.get(\"theme\")?.value ?? null;\n  return { theme };\n}\n");
+    assert_eq!(tree.text("app/routes/page.loader.ts").unwrap(), "import type { Ctx } from \"@snapfire/fsr/host\";\n\nexport async function load({ cookies }: Ctx<\"/\">) {\n  const theme = cookies.get(\"theme\")?.value ?? null;\n  return { theme };\n}\n");
     let page = tree.text("app/routes/page.vue").unwrap();
     assert!(page.contains("defineProps<{ theme: any }>();") && page.contains("const logins = useCookie<number>('logins')") && !page.contains("useCookie<string>"), "{page}");
     let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();

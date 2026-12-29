@@ -343,6 +343,7 @@ impl Pass for Loads {
         },
         _ => None,
       };
+      let mut typed = false;
       let (cookies, request, set_headers) = (bound_as("cookies"), bound_as("request"), bound_as("setHeaders"));
       let names = Names { cookies: cookies.as_deref(), request: request.as_deref(), set_headers: set_headers.as_deref() };
       let exchange = match load.body {
@@ -387,7 +388,10 @@ impl Pass for Loads {
             if let Some(rest) = &pattern.rest {
               kept.push(text[parsed.range(rest.span)].to_owned());
             }
-            edits.replace(parsed.range(pattern.span), if kept.is_empty() { "{}".to_owned() } else { format!("{{ {} }}", kept.join(", ")) });
+            // The file is TypeScript now, where a context read without its type is an error.
+            typed = param.type_annotation.is_none() && !kept.is_empty();
+            let ctx = if typed { format!(": {}", crate::lift::ctx_type(&path)) } else { String::new() };
+            edits.replace(parsed.range(pattern.span), if kept.is_empty() { "{}".to_owned() } else { format!("{{ {} }}{ctx}", kept.join(", ")) });
           }
           _ => report.note(&path, parsed.line(param.span), "`load` takes its event whole; an FSR loader names what it reads, `{ params, query, session, services }`, so name them here"),
         }
@@ -478,7 +482,12 @@ impl Pass for Loads {
         }
         edits.replace(line_range(&text, parsed.range(import.span)), line);
       }
-      tree.insert(path, edits.apply(&text));
+      let written = edits.apply(&text);
+      let ctx_import = match typed && !written.contains("import type { Ctx }") {
+        true => format!("import type {{ Ctx }} from \"{HOST}\";\n{}", if written.starts_with("import") { "" } else { "\n" }),
+        false => String::new(),
+      };
+      tree.insert(path, format!("{ctx_import}{written}"));
     }
   }
 }
@@ -619,7 +628,7 @@ mod tests {
     let (tree, report) = migrated(&[("src/routes/blog/data.js", "export const posts = [];\n"), ("src/routes/blog/[slug]/+page.server.js", server), ("src/routes/blog/[slug]/+page.svelte", "<script>\n\tlet { data } = $props();\n</script>\n\n<h1>{data.post.title}</h1>\n")]);
     assert_eq!(
       tree.text("app/routes/blog/[slug]/page.loader.ts").unwrap(),
-      "import { fail } from \"@snapfire/fsr/host\";\nimport { posts } from '../data.js';\n\nexport async function load({ params, query }) {\n\tconst post = posts.find((post) => post.slug === params.slug);\n\tconst page = (query.page ?? null);\n\n\tif (!post) fail(\"not_found\", \"not found\");\n\n\treturn { data: {\n\t\tpost,\n\t\tpage\n\t} };\n}\n"
+      "import type { Ctx } from \"@snapfire/fsr/host\";\nimport { fail } from \"@snapfire/fsr/host\";\nimport { posts } from '../data.js';\n\nexport async function load({ params, query }: Ctx<\"/blog/{slug}\">) {\n\tconst post = posts.find((post) => post.slug === params.slug);\n\tconst page = (query.page ?? null);\n\n\tif (!post) fail(\"not_found\", \"not found\");\n\n\treturn { data: {\n\t\tpost,\n\t\tpage\n\t} };\n}\n"
     );
     assert!(report.notes.is_empty(), "{:?}", report.notes);
     assert!(tree.text("app/routes/blog/[slug]/page.svelte").unwrap().contains("let { data } = $props();"));
@@ -628,7 +637,7 @@ mod tests {
   #[test]
   fn an_arrow_load_and_a_universal_load_are_loaders_too() {
     let (tree, _) = migrated(&[("src/routes/+page.js", "export const load = ({ params }) => ({ id: params.id });\n"), ("src/routes/+page.svelte", "<p>x</p>\n"), ("src/routes/+layout.server.ts", "export const load = async () => {\n\treturn { user: null };\n};\n"), ("src/routes/+layout.svelte", "<p>y</p>\n")]);
-    assert_eq!(tree.text("app/routes/page.loader.ts").unwrap(), "export const load = async ({ params }) => ({ data: { id: params.id } });\n");
+    assert_eq!(tree.text("app/routes/page.loader.ts").unwrap(), "import type { Ctx } from \"@snapfire/fsr/host\";\n\nexport const load = async ({ params }: Ctx<\"/\">) => ({ data: { id: params.id } });\n");
     assert_eq!(tree.text("app/routes/layout.loader.ts").unwrap(), "export const load = async () => {\n\treturn { data: { user: null } };\n};\n");
   }
 
@@ -658,7 +667,7 @@ mod tests {
     let (tree, report) = migrated(&[("src/routes/+page.server.js", server), ("src/routes/+page.svelte", "<p>x</p>\n")]);
     assert_eq!(
       tree.text("app/routes/page.loader.ts").unwrap(),
-      "export async function load({ cookies, headers, response }) {\n\tconst visited = cookies.get('visited')?.value;\n\tresponse.headers.set(\"cache-control\", 'max-age=60');\n\tresponse.headers.set(\"age\", String(1));\n\treturn { data: {\n\t\tvisited,\n\t\tagent: headers.get('user-agent')\n\t} };\n}\n"
+      "import type { Ctx } from \"@snapfire/fsr/host\";\n\nexport async function load({ cookies, headers, response }: Ctx<\"/\">) {\n\tconst visited = cookies.get('visited')?.value;\n\tresponse.headers.set(\"cache-control\", 'max-age=60');\n\tresponse.headers.set(\"age\", String(1));\n\treturn { data: {\n\t\tvisited,\n\t\tagent: headers.get('user-agent')\n\t} };\n}\n"
     );
     let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
     assert_eq!(notes.len(), 1, "{notes:#?}");
@@ -671,7 +680,7 @@ mod tests {
     let (tree, report) = migrated(&[("src/routes/+page.server.js", server), ("src/routes/+page.svelte", "<p>x</p>\n")]);
     assert_eq!(
       tree.text("app/routes/page.loader.ts").unwrap(),
-      "export async function load({ cookies }) {\n\tlet id = cookies.get('userid')?.value;\n\tif (!id) {\n\t\tid = crypto.randomUUID();\n\t\tcookies.set({ name: 'userid', value: id, path: '/', encode: (v) => v });\n\t\tcookies.set('seen', 'yes');\n\t\tcookies.delete({ name: 'old' });\n\t}\n\treturn { data: cookies.get('userid')?.value };\n}\n"
+      "import type { Ctx } from \"@snapfire/fsr/host\";\n\nexport async function load({ cookies }: Ctx<\"/\">) {\n\tlet id = cookies.get('userid')?.value;\n\tif (!id) {\n\t\tid = crypto.randomUUID();\n\t\tcookies.set({ name: 'userid', value: id, path: '/', encode: (v) => v });\n\t\tcookies.set('seen', 'yes');\n\t\tcookies.delete({ name: 'old' });\n\t}\n\treturn { data: cookies.get('userid')?.value };\n}\n"
     );
     let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
     for expected in ["app/routes/page.loader.ts:5: `cookies.set` is given `encode`", "app/routes/page.loader.ts: SvelteKit wrote a cookie's value"] {

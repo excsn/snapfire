@@ -181,7 +181,9 @@ A cookie a page only shows moves the same way. `const theme = useCookie('theme')
 
 ```ts
 // after, app/routes/page.loader.ts
-export async function load({ cookies }) {
+import type { Ctx } from "@snapfire/fsr/host";
+
+export async function load({ cookies }: Ctx<"/">) {
   const theme = cookies.get("theme")?.value ?? null;
   return { theme };
 }

@@ -58,10 +58,11 @@ export function load({ params, fetch, url }) {
 
 ```ts
 // after, app/routes/blog/[slug]/page.loader.ts
+import type { Ctx } from "@snapfire/fsr/host";
 import { fail } from "@snapfire/fsr/host";
 import { posts } from '../data.js';
 
-export async function load({ params, query }) {
+export async function load({ params, query }: Ctx<"/blog/{slug}">) {
 	const post = posts.find((post) => post.slug === params.slug);
 	const page = (query.page ?? null);
 
@@ -73,6 +74,7 @@ export async function load({ params, query }) {
 
 * The loader answers `{ data }`, so a page keeps reading `data` as it did: `let { data } = $props()` and `data.post.title` stand.
 * `load` is made `async`.
+* The file is TypeScript now, so the context `load` reads is typed `Ctx` with the route's path, which types `params`.
 * `fetch` is the global one and leaves the parameter.
 * `url.searchParams.get("key")` is `query.key`.
 * `error(status, message)` is `fail(kind, message)` with the kind FSR answers that status with. `throw error(...)` loses the `throw`, since `fail` is a statement.
@@ -152,7 +154,9 @@ export const actions = {
 
 ```ts
 // app/routes/page.loader.ts
-export async function load({ cookies, headers, response }) {
+import type { Ctx } from "@snapfire/fsr/host";
+
+export async function load({ cookies, headers, response }: Ctx<"/">) {
 	const theme = cookies.get('theme')?.value;
 	response.headers.set("cache-control", 'private, max-age=60');
 	return { data: { theme, agent: headers.get('user-agent') } };
@@ -325,7 +329,9 @@ export function load({ params }) {
 become `app/routes/page.loader.ts` and `app/routes/page.svelte`:
 
 ```ts
-export async function load({ locale }) {
+import type { Ctx } from "@snapfire/fsr/host";
+
+export async function load({ locale }: Ctx<"/">) {
   return { lang: locale };
 }
 ```
