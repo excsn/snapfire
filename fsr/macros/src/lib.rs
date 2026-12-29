@@ -22,6 +22,8 @@ struct Method {
   args: Vec<(syn::Ident, String)>,
   /// Whether each of `args` is required: false for an `Option`, the test `fsr build` declares the argument optional by.
   required: Vec<bool>,
+  /// The keys of the arguments typed `PathBuf`, alone or inside an `Option` or a `Vec`.
+  paths: Vec<String>,
   is_async: bool,
   returns_unit: bool,
 }
@@ -57,6 +59,7 @@ pub fn native(attr: TokenStream, item: TokenStream) -> TokenStream {
     }
     let mut args = Vec::new();
     let mut required = Vec::new();
+    let mut paths = Vec::new();
     let mut takes_self = false;
     for arg in &f.sig.inputs {
       match arg {
@@ -66,6 +69,9 @@ pub fn native(attr: TokenStream, item: TokenStream) -> TokenStream {
             return err(typed, "a native method's argument must be a plain name");
           };
           args.push((name.ident.clone(), camel(&name.ident.to_string())));
+          if holds_path(&typed.ty) {
+            paths.push(camel(&name.ident.to_string()));
+          }
           required.push(!matches!(&*typed.ty, syn::Type::Path(p) if p.path.segments.last().is_some_and(|s| s.ident == "Option")));
         }
       }
@@ -81,6 +87,7 @@ pub fn native(attr: TokenStream, item: TokenStream) -> TokenStream {
       wire: camel(&f.sig.ident.to_string()),
       args,
       required,
+      paths,
       is_async: f.sig.asyncness.is_some(),
       returns_unit: matches!(f.sig.output, ReturnType::Default),
     });
@@ -138,6 +145,11 @@ pub fn native(attr: TokenStream, item: TokenStream) -> TokenStream {
       }
     }
   });
+  let path_arms = methods.iter().filter(|m| !m.paths.is_empty()).map(|m| {
+    let wire = &m.wire;
+    let keys = &m.paths;
+    quote! { #wire => &[#(#keys),*], }
+  });
   let clone = quote_spanned! {ty.span()=> <#ty as ::std::clone::Clone>::clone(self) };
   let state = quote_spanned! {ty.span()=> const _: fn() = || { fn needs<T: ::snapfire_fsr_runtime::CallState>() {} needs::<#ty>(); }; };
   let expanded = quote! {
@@ -190,9 +202,30 @@ pub fn native(attr: TokenStream, item: TokenStream) -> TokenStream {
           _ => ::std::option::Option::None,
         }
       }
+
+      fn paths(&self, method: &str) -> &'static [&'static str] {
+        match method {
+          #(#path_arms)*
+          _ => &[],
+        }
+      }
     }
   };
   expanded.into()
+}
+
+/// Whether `ty` is `PathBuf`, alone or as the type argument of an `Option` or a `Vec`, nested as deep as written.
+fn holds_path(ty: &syn::Type) -> bool {
+  let syn::Type::Path(path) = ty else { return false };
+  let Some(last) = path.path.segments.last() else { return false };
+  if last.ident == "PathBuf" {
+    return true;
+  }
+  if last.ident != "Option" && last.ident != "Vec" {
+    return false;
+  }
+  let syn::PathArguments::AngleBracketed(inner) = &last.arguments else { return false };
+  inner.args.iter().any(|arg| matches!(arg, syn::GenericArgument::Type(ty) if holds_path(ty)))
 }
 
 /// `#[tool]` on a method of a `#[native]` impl: offers it as a tool to AI clients over MCP, to AppleScript and Shortcuts

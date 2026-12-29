@@ -20,10 +20,10 @@ pub struct Words;
 
 #[native]
 impl Words {
-  pub async fn size(&self, file: String) -> Sized {
+  pub async fn size(&self, file: PathBuf) -> Sized {
     match std::fs::read(&file) {
       Ok(bytes) => Sized { text: bytes.len().to_string(), error: String::new() },
-      Err(e) => Sized { text: String::new(), error: format!("{file}: {e}") },
+      Err(e) => Sized { text: String::new(), error: format!("{}: {e}", file.display()) },
     }
   }
 }
@@ -158,6 +158,19 @@ async fn an_app_that_says_what_it_reaches_offers_folders_and_names_them_when_it_
   std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o755)).unwrap();
   assert_eq!(gone["isError"], true, "{gone}");
   assert_eq!(gone["content"][0]["text"], "Shouter is not open. Open Shouter, then call `folders_request` again.");
+
+  shut_dir();
+  *USER.lock().unwrap() = "open";
+  ASKED.lock().unwrap().clear();
+  let mut natives = snapfire_fsr_runtime::Natives::new();
+  natives.register("words", Arc::new(Words));
+  let handle = snapfire_fsr_runtime::NativeHandle::new(Arc::new(natives));
+  let passed: snapfire_fsr_core::ValueMap = [("file".to_owned(), snapfire_fsr_core::Value::from(file.display().to_string()))].into_iter().collect();
+  let sized = handle.call("words", "size", passed.clone()).await.unwrap();
+  assert_eq!(*ASKED.lock().unwrap(), [(vec![shut.clone()], None)], "a body that calls a native with a path the process cannot reach has the user asked first");
+  assert!(format!("{sized:?}").contains("\"3\""), "the method then runs with the folder open: {sized:?}");
+  handle.call("words", "size", passed).await.unwrap();
+  assert_eq!(ASKED.lock().unwrap().len(), 1, "a path it reaches asks nothing");
 
   let empty = call(&host, "folders_request", json!({ "paths": [] })).await;
   assert_eq!(empty["isError"], true, "{empty}");

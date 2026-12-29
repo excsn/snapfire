@@ -1127,7 +1127,8 @@ One module of the application's own Rust, reached from a body as `ctx.native.<na
 * `fn name(&self) -> Option<&'static str>`: the name `fsr build` declares the module under, the struct's own in snake case or the one `#[native(name = "...")]` gives. Defaults to `None`.
 * `fn methods(&self) -> Option<&'static [&'static str]>`: every method a body may call, by the name it calls it under. `AppBuilder::build` refuses a plan calling a method not listed. Defaults to `None`, which leaves the method unchecked.
 * `fn signature(&self, method: &str) -> Option<NativeSignature>`: how `method` is called. `AppBuilder::build` refuses a call that passes an argument the method does not take, leaves out one it requires or calls an async method with `native-sync`. Defaults to `None`, which leaves the call checked by name only.
-* `#[native]` from `snapfire_fsr_macros` implements all five from an `impl` block. Only the methods the block declares `pub` are reachable. An argument typed `Option<_>` is not required, the same test `fsr build` declares it optional by.
+* `fn paths(&self, method: &str) -> &'static [&'static str]`: the arguments of `method` that hold paths, by the name a body passes each under. Defaults to none.
+* `#[native]` from `snapfire_fsr_macros` implements all six from an `impl` block. Only the methods the block declares `pub` are reachable. An argument typed `Option<_>` is not required, the same test `fsr build` declares it optional by. An argument typed `PathBuf`, alone or in an `Option` or a `Vec`, holds paths.
 
 ### NativeSignature
 
@@ -1169,6 +1170,7 @@ What a native method's arguments and answers may be. Both traits are defined in 
 * `pub trait IntoNativeValue`: the same types plus `()` and `Result<T, ServiceError>`.
 * A `Vec<u8>` is bytes: it writes `Value::Bytes` and reads `Value::Bytes`, which is what a `Uint8Array` a body made arrives as. A `Vec` of any other type is a `Value::Seq`.
 * `pub fn native_arg<T: FromNativeValue>(args: &ValueMap, key: &str, method: &str) -> Result<T, ServiceError>`: one argument decoded. An absent or wrong-typed argument is an error.
+* `pub fn before_paths(hear: impl Fn(Vec<PathBuf>) -> BoxFuture<'static, ()> + Send + Sync + 'static)`: runs `hear` before `NativeHandle::call` calls a method with paths, handing it every path in the arguments `Native::paths` names. The method runs once `hear` is done, whatever it did. `call_sync` does not hear, since nothing may suspend there. The first call wins.
 * `#[derive(Record)]` from `snapfire_fsr_macros` implements both traits for a struct or an enum. A struct crosses as a map and an enum as a variant.
 
 ### CallState

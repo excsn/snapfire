@@ -356,6 +356,25 @@ const access = await requestAccess(project.sprites, { reason: "This project's sp
 
 `requestAccess` opens the folder dialog once for each group of unreadable paths, in the deepest folder that holds the group. It keeps the folder the user chooses. A group is the paths under one folder of the home folder, of a volume or of the root. The answer lists the paths the app can read now, those still refused and those with nothing there. A path directly in the home folder, a volume or the root is never asked for.
 
+A page seldom has to call it. Type a native method's path arguments as `PathBuf` and the window asks by itself:
+
+```rust
+#[native]
+impl Sheets {
+  pub async fn export(&self, file: PathBuf, to: PathBuf) -> Exported {
+    // writes `to`
+  }
+}
+```
+
+```ts
+export const exportSheet = action(async ({ input, native }: ActionCtx<ExportInput>) => {
+  return await native.sheets.export({ file: input.file, to: input.to });
+});
+```
+
+When the person types `/Users/ada/Games/hero/out.png` and presses Export in a sandboxed app that cannot reach that folder, the folder dialog opens at `/Users/ada/Games/hero` before `export` runs. The folder they choose is kept and the method then writes the file. If they close the dialog the method runs anyway and answers its own error. An argument typed `PathBuf`, `Option<PathBuf>` or `Vec<PathBuf>` is read this way. A path inside a record is not read this way. Neither are the arguments of a method written as `fn` without `async`.
+
 Signing for the store, with an Apple Distribution identity, a provisioning profile and an installer package, is not part of `fsr package` yet.
 
 ## Looking inside the dev window

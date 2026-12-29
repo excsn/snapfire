@@ -85,9 +85,20 @@ static ASKS: OnceLock<Ask> = OnceLock::new();
 
 /// Tells the tools how this process asks the user to open folders: `ask` is handed the folders and the reason the client
 /// gave. An application that calls this offers the `folders_request` tool and its refusals name it. A sandboxed desktop
-/// app shows its folder chooser at each folder. The first call wins.
+/// app shows its folder chooser at each folder. From then on a body that calls an async native method with a path this
+/// process cannot reach has the user asked first, with no reason. The method then runs whatever they answer. The first
+/// call wins.
 pub fn asks(ask: impl Fn(Vec<PathBuf>, Option<String>) -> Asking + Send + Sync + 'static) {
-  let _ = ASKS.set(Box::new(ask));
+  if ASKS.set(Box::new(ask)).is_ok() {
+    snapfire_fsr_runtime::before_paths(|paths| {
+      Box::pin(async move {
+        let (_, missing, folders) = sorted(&paths);
+        if !missing.is_empty() {
+          let _ = self::ask(folders, None).await;
+        }
+      })
+    });
+  }
 }
 
 /// Whether the application said how it asks the user.

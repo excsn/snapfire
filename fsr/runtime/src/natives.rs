@@ -43,6 +43,40 @@ pub trait Native: Send + Sync {
     let _ = method;
     None
   }
+
+  /// The arguments of `method` that hold paths, by the name a body passes each under. `#[native]` answers the ones typed `PathBuf`, alone or in an `Option` or a `Vec`. Empty for a method with none and for a module written without `#[native]`.
+  fn paths(&self, method: &str) -> &'static [&'static str] {
+    let _ = method;
+    &[]
+  }
+}
+
+type BeforePaths = Box<dyn Fn(Vec<std::path::PathBuf>) -> BoxFuture<'static, ()> + Send + Sync>;
+
+static BEFORE_PATHS: std::sync::OnceLock<BeforePaths> = std::sync::OnceLock::new();
+
+/// Runs `hear` before an async native method is called with paths, handing it every path in the arguments
+/// `Native::paths` names. The method runs once `hear` is done, whatever it did. A sandboxed desktop app asks the user
+/// to open a folder here, so a body that writes where the person typed is not refused. A method read as `fn` is not
+/// heard, since nothing may suspend where it runs. The first call wins.
+pub fn before_paths(hear: impl Fn(Vec<std::path::PathBuf>) -> BoxFuture<'static, ()> + Send + Sync + 'static) {
+  let _ = BEFORE_PATHS.set(Box::new(hear));
+}
+
+/// The paths `args` holds under `keys`: a string or each string of a sequence.
+fn paths_in(keys: &[&str], args: &ValueMap) -> Vec<std::path::PathBuf> {
+  let mut paths = Vec::new();
+  for key in keys {
+    match args.get(*key) {
+      Some(Value::Str(text)) => paths.push(std::path::PathBuf::from(text.as_str())),
+      Some(Value::Seq(items)) => paths.extend(items.iter().filter_map(|item| match item {
+        Value::Str(text) => Some(std::path::PathBuf::from(text.as_str())),
+        _ => None,
+      })),
+      _ => {}
+    }
+  }
+  paths
 }
 
 /// One argument of a native method, by the name a body passes it under.
@@ -132,7 +166,19 @@ impl NativeHandle {
   pub fn call(&self, module: &str, method: &str, args: ValueMap) -> BoxFuture<'static, Result<Value, ServiceError>> {
     let found = self.0.as_ref().and_then(|natives| natives.get(module).cloned());
     match found {
-      Some(native) => native.call(method, args),
+      Some(native) => {
+        let paths = paths_in(native.paths(method), &args);
+        match BEFORE_PATHS.get().filter(|_| !paths.is_empty()) {
+          Some(hear) => {
+            let (heard, method) = (hear(paths), method.to_owned());
+            Box::pin(async move {
+              heard.await;
+              native.call(&method, args).await
+            })
+          }
+          None => native.call(method, args),
+        }
+      }
       None => {
         let message = match self.0.is_some() {
           true => format!("no native module `{module}` is registered"),
