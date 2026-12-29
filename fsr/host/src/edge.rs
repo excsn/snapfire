@@ -1371,6 +1371,9 @@ fn varies_by(visit: &Resolution) -> HeaderValue {
   HeaderValue::from_static(if visit.read_header { "Cookie, Accept-Language" } else { "Cookie" })
 }
 
+/// How long a card image is kept outside development.
+pub(crate) const CARD_KEPT: &str = "public, max-age=3600";
+
 /// A card image differs as a document does, since its loader reads the same request. One a shared cache may keep is
 /// kept for that visitor alone when they hold a session.
 fn set_card_cache(opened: &Opened, visit: &Resolution, response: &mut Response<Body>) {
@@ -1379,7 +1382,7 @@ fn set_card_cache(opened: &Opened, visit: &Resolution, response: &mut Response<B
   }
   let headers = response.headers_mut();
   headers.append(header::VARY, varies_by(visit));
-  if !opened.fresh && headers.get(header::CACHE_CONTROL).is_some_and(|kept| kept == crate::card::KEPT) {
+  if !opened.fresh && headers.get(header::CACHE_CONTROL).is_some_and(|kept| kept == CARD_KEPT) {
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=3600"));
   }
 }

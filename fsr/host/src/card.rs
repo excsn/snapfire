@@ -480,15 +480,12 @@ fn prerendered_image(t: &Tables, path: &str, locale: &Locale) -> Option<Vec<u8>>
   t.held.get(&crate::prerender::held_path(locale, path, "")).map(|bytes| bytes.to_vec())
 }
 
-/// How long a card image is kept outside development.
-pub(crate) const KEPT: &str = "public, max-age=3600";
-
 fn image_response(content_type: &str, bytes: Vec<u8>, live: bool) -> Response<Body> {
   use http_body_util::BodyExt as _;
   let mut response = Response::new(http_body_util::Full::new(Bytes::from(bytes)).map_err(|never| match never {}).boxed_unsync());
   let headers = response.headers_mut();
   headers.insert(header::CONTENT_TYPE, HeaderValue::from_str(content_type).unwrap_or(HeaderValue::from_static("image/png")));
-  headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(if live { "no-cache" } else { KEPT }));
+  headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(if live { "no-cache" } else { crate::edge::CARD_KEPT }));
   response
 }
 
