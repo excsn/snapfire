@@ -512,3 +512,55 @@ fn a_card_asks_an_origin_the_app_does_not_name_for_nothing_and_says_which_tables
   assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0);
   std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// DEFECTS 1.437.
+#[test]
+fn a_card_drawn_in_the_requests_locale_varies_as_a_document_does() {
+  use snapfire_fsr_session::CookieCodec as _;
+  let key = "a-test-key-of-sixty-four-characters-for-the-production-boot-0123";
+  let image = portrait_card("{ locale }: { locale: string }", "<span style={{ fontSize: 40 }}>{locale}</span>");
+  let root = project("card-locale", &[("routes/about/page.tsx", ABOUT_PAGE), ("routes/about/opengraph-image.tsx", &image)]);
+  let config = root.join("config/fsr.common.toml");
+  let text = format!("{}\n[locales]\nsupported = [\"en\", \"fr\"]\ndefault = \"en\"\n", std::fs::read_to_string(&config).unwrap());
+  std::fs::write(&config, text).unwrap();
+  boot(&root);
+  let mut production = Config::load(&root).unwrap();
+  production.server.dev = Some(false);
+  production.session.key = Some(snapfire_fsr_host::config::Secret::new(key));
+  let host = Host::from_config(production).unwrap().build().unwrap();
+  let ask = |path: &str, headers: &[(&str, &str)]| {
+    let mut request = http::Request::get(path);
+    for (name, value) in headers {
+      request = request.header(*name, *value);
+    }
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+      use http_body_util::BodyExt as _;
+      let response = host.handle(request.body(Bytes::new()).unwrap()).await;
+      assert_eq!(response.status().as_u16(), 200, "{path}");
+      let vary: Vec<String> = response.headers().get_all("vary").iter().flat_map(|value| value.to_str().unwrap().split(',')).map(|name| name.trim().to_ascii_lowercase()).collect();
+      let cache = response.headers().get("cache-control").map(|value| value.to_str().unwrap().to_owned());
+      (vary, cache, response.into_body().collect().await.unwrap().to_bytes().to_vec())
+    })
+  };
+  let card = "/about/opengraph-image.png";
+
+  let (vary, cache, english) = ask(card, &[]);
+  assert_eq!(vary, ["cookie", "accept-language"], "a request that sent the header would be answered in its language");
+  assert_eq!(cache.as_deref(), Some("public, max-age=3600"));
+  let (vary, _, french) = ask(card, &[("accept-language", "fr")]);
+  assert_eq!(vary, ["cookie", "accept-language"], "the header chose the locale");
+  assert!(french != english, "the card is drawn in the request's locale");
+
+  let (vary, cache, prefixed) = ask("/fr/about/opengraph-image.png", &[("accept-language", "en")]);
+  assert_eq!(vary, ["cookie"], "the address chose the locale");
+  assert_eq!(cache.as_deref(), Some("public, max-age=3600"));
+  assert!(prefixed == french);
+  let (vary, _, by_cookie) = ask(card, &[("cookie", "sf_locale=fr"), ("accept-language", "en")]);
+  assert_eq!(vary, ["cookie"], "the cookie chose the locale before the header was read");
+  assert!(by_cookie == french);
+
+  let session = format!("sf_session={}", snapfire_fsr_session::HmacCodec::new(key.as_bytes()).encode(&snapfire_fsr_session::SessionId("s1".to_owned())));
+  let (_, cache, _) = ask(card, &[("cookie", &session)]);
+  assert_eq!(cache.as_deref(), Some("private, max-age=3600"), "a card drawn for a visitor holding a session is theirs alone");
+  std::fs::remove_dir_all(&root).unwrap();
+}

@@ -1019,7 +1019,9 @@ impl Host {
 
     if matches!(*req.method(), http::Method::GET | http::Method::HEAD) {
       if let Some((entry, params)) = t.app.images.match_path(&path) {
-        return self.card_image(t, entry, params, &path, self.incoming(opened, self.matched_host(req.headers())), &visit.locale).await;
+        let mut response = self.card_image(t, entry, params, &path, self.incoming(opened, self.matched_host(req.headers())), &visit.locale).await;
+        set_card_cache(opened, &visit, &mut response);
+        return response;
       }
     }
 
@@ -1364,11 +1366,29 @@ fn names_file(root: &Path, rest: &str) -> bool {
   path != root && path.is_file()
 }
 
+/// What a response drawn for `visit` differs by: the cookie and `Accept-Language` when its locale was read from that header.
+fn varies_by(visit: &Resolution) -> HeaderValue {
+  HeaderValue::from_static(if visit.read_header { "Cookie, Accept-Language" } else { "Cookie" })
+}
+
+/// A card image differs as a document does, since its loader reads the same request. One a shared cache may keep is
+/// kept for that visitor alone when they hold a session.
+fn set_card_cache(opened: &Opened, visit: &Resolution, response: &mut Response<Body>) {
+  if !response.status().is_success() {
+    return;
+  }
+  let headers = response.headers_mut();
+  headers.append(header::VARY, varies_by(visit));
+  if !opened.fresh && headers.get(header::CACHE_CONTROL).is_some_and(|kept| kept == crate::card::KEPT) {
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=3600"));
+  }
+}
+
 /// A document differs by cookie and by `Accept-Language` when its locale was read from that header. One for a visitor
 /// holding a session or one that starts a session is theirs alone.
 fn set_document_cache(opened: &Opened, visit: &Resolution, response: &mut Response<Body>) {
   let headers = response.headers_mut();
-  headers.append(header::VARY, HeaderValue::from_static(if visit.read_header { "Cookie, Accept-Language" } else { "Cookie" }));
+  headers.append(header::VARY, varies_by(visit));
   if !opened.fresh || headers.contains_key(header::SET_COOKIE) {
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
   }
