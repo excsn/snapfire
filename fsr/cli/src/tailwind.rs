@@ -252,6 +252,7 @@ fn walk(tmpl: &Tmpl, scope: &mut Scope, found: &mut Found) {
       for attr in attrs {
         match attr {
           Entry::Field(name, expr) if name == "class" => class_value(expr, scope, found),
+          Entry::Baked(printed) => found.tokens.extend(printed_class(printed).split_whitespace().map(str::to_owned)),
           Entry::Spread(expr) => {
             if let Some(Expr::Object(entries)) = resolve(expr, scope, 0) {
               for entry in entries {
@@ -312,6 +313,12 @@ fn walk(tmpl: &Tmpl, scope: &mut Scope, found: &mut Found) {
     }
     Tmpl::Text(_) | Tmpl::Marker(_) | Tmpl::Outlet { .. } | Tmpl::Html(_) | Tmpl::Expr(_) | Tmpl::Slot(_) => {}
   }
+}
+
+/// The value of `class` in attributes already printed as ` name="value"`, with its character references read. Empty when they hold none.
+fn printed_class(printed: &str) -> String {
+  let value = printed.split_once(" class=\"").and_then(|(_, rest)| rest.split_once('"')).map_or("", |(value, _)| value);
+  value.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
 }
 
 fn restore(scope: &mut Scope, saved: Vec<(String, Option<Bound>)>) {
@@ -648,6 +655,15 @@ mod tests {
     let callee = el(Expr::Field(Box::new(var("$props")), "className".to_owned()));
     let (tokens, unlisted) = found(Tmpl::Fragment(vec![tmpl, callee]), &[]);
     assert_eq!(tokens, ["mt-8"]);
+    assert!(unlisted.is_empty());
+  }
+
+  /// DEFECTS 1.448.
+  #[test]
+  fn lists_the_class_of_an_attribute_already_printed() {
+    let printed = |text: &str| Tmpl::Element { tag: "p".to_owned(), attrs: vec![Entry::Baked(text.to_owned())], children: Vec::new() };
+    let (tokens, unlisted) = found(Tmpl::Fragment(vec![printed(" class=\"text-red-500 [&amp;&gt;p]:mt-4\""), printed(" id=\"a\" class=\"p-2\" title=\"x\""), printed(" data-class=\"no\"")]), &[]);
+    assert_eq!(tokens, ["[&>p]:mt-4", "p-2", "text-red-500"]);
     assert!(unlisted.is_empty());
   }
 
