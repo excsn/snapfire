@@ -250,6 +250,13 @@ fn a_server_that_rewrites_a_watched_file_each_time_it_boots_is_stopped() {
 fn main() {{
   let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
   std::fs::write("src/boot.txt", stamp.to_string()).unwrap();
+  // `fsr dev` holds this end open for as long as it runs.
+  if std::env::var_os("{lifeline}").is_some() {{
+    std::thread::spawn(|| {{
+      let _ = std::io::stdin().read_to_end(&mut Vec::new());
+      std::process::exit(0);
+    }});
+  }}
   let listener = match std::env::var("FSR_LISTEN_FD").ok().and_then(|fd| fd.parse::<i32>().ok()) {{
     // SAFETY: fsr dev hands this process the listening socket under that descriptor.
     Some(fd) => unsafe {{ <std::net::TcpListener as std::os::fd::FromRawFd>::from_raw_fd(fd) }},
@@ -262,7 +269,8 @@ fn main() {{
     let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
   }}
 }}
-"#
+"#,
+      lifeline = snapfire_fsr_host::LIFELINE
     ),
   )
   .unwrap();
