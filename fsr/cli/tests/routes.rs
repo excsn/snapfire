@@ -1890,9 +1890,23 @@ fn a_dotted_directory_is_a_route_at_that_name_and_its_id_cannot_meet_a_nested_on
   std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// The build splits the button's state out of the page and leaves `Users` in it, so the page it writes exports `Users` and the file the checker reads does not.
+#[test]
+fn a_component_a_split_page_keeps_is_marked_for_the_checker() {
+  let dir = app(&[(
+    "routes/page.tsx",
+    "import { useState } from \"react\";\n\nfunction Users() {\n  const [names, setNames] = useState([\"Ada\"]);\n  return <ul onClick={() => setNames([...names, \"Bo\"])}>{names.map((name) => <li key={name}>{name}</li>)}</ul>;\n}\n\nexport default function Page() {\n  const [open, setOpen] = useState(true);\n  return (\n    <main>\n      <h1>Users</h1>\n      <Users />\n      <section>\n        <button onClick={() => setOpen(!open)}>{open ? \"Shut\" : \"Open\"}</button>\n      </section>\n    </main>\n  );\n}\n",
+  )]);
+  let built = build(&dir, &Options::default()).unwrap();
+  let islands = built.files.iter().find(|(name, _)| name == "generated/islands.ts").map(|(_, text)| text.clone()).unwrap();
+  assert!(islands.contains("page.island0.tsx#default"), "the page was split: {islands}");
+  assert!(islands.contains("// @ts-ignore: the bundle overlay exports this component, which its file declares without exporting\n  registerDeferredIsland(\"routes/page.tsx#Users\""), "{islands}");
+  std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn a_segment_with_a_character_a_url_path_does_not_carry_plainly_is_refused() {
-  for bad in ["a b", "a%20b", "a?b", "..."] {
+  for bad in ["a b", "a%20b", "a?b", "...", "[[lang]]", "[[...slug]]", "[]", "[...]", "[a b]"] {
     let dir = app(&[("routes/page.tsx", PAGE), (&format!("routes/{bad}/route.ts"), "export function GET() {\n  return {};\n}\n")]);
     assert!(matches!(fails(&dir), BuildError::Segment { .. }), "{bad}");
     std::fs::remove_dir_all(&dir).unwrap();

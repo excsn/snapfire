@@ -819,7 +819,14 @@ pub(crate) fn build_in(app: &Path, options: &Options, plugins: &mut plugins::Plu
   let mut exported: Vec<String> = Vec::new();
   for module in &islands {
     let Some((file, name)) = module.split_once('#') else { continue };
-    if name == "default" || snapfire_fsr_lower::component::is_foreign(file) || snapfire_fsr_lower::component::is_transformed(file) || generated.iter().any(|(f, _)| f == file) {
+    if name == "default" || snapfire_fsr_lower::component::is_foreign(file) || snapfire_fsr_lower::component::is_transformed(file) {
+      continue;
+    }
+    if generated.iter().any(|(f, _)| f == file) {
+      // A page the build split already exports what it places, which the file the checker reads does not.
+      if std::fs::read_to_string(app.join(file)).is_ok_and(|written| snapfire_fsr_lower::declares_unexported(file, &written, name)) {
+        exported.push(module.clone());
+      }
       continue;
     }
     let source = match rewritten.iter().find(|(f, _)| f == file) {

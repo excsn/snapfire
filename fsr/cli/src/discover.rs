@@ -381,7 +381,7 @@ pub(crate) fn pattern_of(root: &Path, dir: &Path) -> Result<(String, String), Bu
     let written = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
     let refused = match Segment::of_dir(&name) {
       None => name.len() == 2 || !name[1..name.len() - 1].chars().all(written),
-      Some(Segment::Param(_) | Segment::Rest(_)) => false,
+      Some(Segment::Param(param) | Segment::Rest(param)) => param.is_empty() || !param.chars().all(written),
       Some(Segment::Fixed(text)) => text.is_empty() || text.chars().all(|c| c == '.') || !text.chars().all(|c| written(c) || c == '.'),
     };
     if refused {
