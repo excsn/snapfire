@@ -86,3 +86,27 @@ fn the_last_then_of_a_statement_chain_runs_as_its_own_statements_when_it_returns
   assert_eq!(out, "export function start(read, use, clear, fail) {\n  void (async () => {\n    const r = await read();\n    if (!r) {\n      use(null);\n      return;\n    }\n    await clear();\n    use(r);\n  })();\n  void (async () => {\n    try {\n      const r = await read();\n      if (!r) return;\n      use(r);\n    } catch (e: any) {\n      if (!e) return;\n      fail(e);\n    }\n  })();\n}\n", "{notes:?}");
   assert!(notes.is_empty(), "{notes:?}");
 }
+
+fn page(name: &str, source: &str) -> String {
+  let t = tree(&[("package.json", r#"{ "dependencies": { "next": "latest" } }"#), (&format!("pages/{name}"), source)]);
+  let (out, _) = migrate(&t);
+  out.text(&format!("app/routes/{}", name.replace("index", "page"))).unwrap().to_owned()
+}
+
+#[test]
+fn a_chain_in_an_effect_or_an_event_handler_stays_as_written() {
+  let effect = "  useEffect(() => {\n    navigator.serviceWorker.register(\"/sw.js\").then((r) => console.log(r.scope)).catch((err) => console.log(err));\n  }, []);\n";
+  let click = "<button onClick={() => { fetch(\"/api\").then((r) => r.json()).then(setData); }}>Go</button>";
+  let out = page("index.tsx", &format!("import {{ useEffect, useState }} from \"react\";\n\nexport default function Home() {{\n  const [data, setData] = useState(null);\n{effect}  return <main>{click}{{data}}</main>;\n}}\n"));
+  assert!(out.contains(effect), "{out}");
+  assert!(out.contains(click), "{out}");
+}
+
+#[test]
+fn a_catch_in_a_javascript_file_takes_no_type() {
+  let source = "export function start(load, fail) {\n  load().catch((error) => {\n    fail(error);\n  });\n}\n";
+  let t = tree(&[("package.json", r#"{ "dependencies": { "next": "latest" } }"#), ("pages/index.js", "import { start } from \"../lib/start\";\n\nexport default function Home() {\n  return <p>{String(start)}</p>;\n}\n"), ("lib/start.js", source)]);
+  let (out, _) = migrate(&t);
+  let text = out.text("app/src/lib/start.js").unwrap();
+  assert!(text.contains("catch (error) {") && !text.contains(": any"), "{text}");
+}

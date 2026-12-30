@@ -3,7 +3,7 @@ advanced-error-handling	refused: routes/error.vue:13:3: `<NuxtExample>`, a compo
 advanced-jsx	refused: routes/page.vue: 3:38: Unterminated regular expression	pages 1	notes 1
 advanced-locale	refused: src/composables/locale.ts:4:36: a call to `useState`, which the build cannot follow	pages 1	notes 2
 advanced-module-extend-pages	refused: routes/(default)/layout.vue:2:3: `<NuxtExample>`, a component the script does not import from a `.vue` file; the build lowers a Vue child and the browser mounts anything else	pages 1	notes 2
-advanced-teleport	refused: routes/page.vue:6:3: `<NuxtExample>`, a component the script does not import from a `.vue` file; the build lowers a Vue child and the browser mounts anything else	pages 1	notes 0
+advanced-teleport	refused: routes/page.vue:6:3: `<NuxtExample>`, a component the script does not import from a `.vue` file; the build lowers a Vue child and the browser mounts anything else	pages 1	notes 1
 advanced-testing	refused: routes/page.vue:2:3: `<NuxtExample>`, a component the script does not import from a `.vue` file; the build lowers a Vue child and the browser mounts anything else	pages 1	notes 0
 advanced-use-cookie	refused: routes/page.vue:3:14: a call to `useCookie`, which the build cannot follow	pages 1	notes 2
 advanced-use-custom-fetch-composable	refused: routes/page.vue:3:18: a top-level `await` in `<script setup>`; what it awaits belongs in the route's loader, `page.loader.ts`, which runs before the page renders	pages 1	notes 3
@@ -18,7 +18,7 @@ hello-world	lowered	pages 1	notes 0
 routing-middleware	refused: routes/layout.vue:8:15: a call to `useRoute`, which the build cannot follow	pages 4	notes 7
 routing-pages	refused: <app>/routes/parent/reload-[id]: `reload-[id]` is not a route segment; use a name of letters, digits, `-`, `_` and `.`, `[param]`, `[...rest]` or `(group)`	pages 7	notes 6
 routing-universal-router	refused: routes/page.vue:3:15: a call to `useState`, which the build cannot follow	pages 1	notes 3
-shared	refused: no `routes/` directory under <app>	pages 0	notes 1
+shared	refused: no `routes/` directory under <app>	pages 0	notes 2
 ui-daisyui	refused: routes/page.vue:63:19: a call to `useColorMode`, which the build cannot follow	pages 1	notes 0
 ui-sass	refused: routes/layout.vue: 10:20: style lang="sass" needs a compiler this plugin does not carry	pages 1	notes 0
 ui-tailwindcss	refused: routes/layout.vue:3:5: `<Head>`, a component the script does not import from a `.vue` file; the build lowers a Vue child and the browser mounts anything else	pages 2	notes 0

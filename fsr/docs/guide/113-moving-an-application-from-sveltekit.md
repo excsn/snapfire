@@ -446,6 +446,6 @@ Each of these is a note naming the file and, where there is one, the line:
 * An import of `$app/state` beyond the address, `$app/navigation`, `$app/forms`, `$app/environment`, `$app/paths` and `$env/`.
 * `src/hooks.server.js` and the other hooks files, whose work belongs in `app/middleware.ts`.
 * A parameter matcher: `[page=integer]` becomes `[page]` and the check belongs in the loader.
-* An optional parameter, `[[lang]]`, which is two routes in FSR.
+* An optional parameter: `[[lang]]` becomes `[lang]` and needs a second route without the segment.
 * `+layout@.svelte`, which breaks out of the layouts above it. In FSR the layout moves into a route group outside those layouts.
 * `src/app.html`. FSR writes the document from `[document]` in the configuration and the root layout.

@@ -128,7 +128,22 @@ fn rewritten(path: &str, text: &str, parsed: &Parsed, report: &mut Report) -> Op
       };
       match with {
         Some(with) => {
-          edits.replace(parsed.range(method.call), with);
+          let call = parsed.range(method.call);
+          // What the arguments hold is rewritten on its own, so only what stands around them is replaced here.
+          match (bound.hook, method.args.as_slice()) {
+            ("useRouter", [first, .., last]) => {
+              let (first, last) = (parsed.range(*first), parsed.range(*last));
+              edits.replace(call.start..first.start, format!("{}(", with.split('(').next().unwrap_or_default()));
+              edits.replace(last.start..last.start, if method.name == "push" { "true, " } else { "false, " });
+              edits.replace(last.end..call.end, ")");
+            }
+            ("useRouter", [only]) => {
+              let only = parsed.range(*only);
+              edits.replace(call.start..only.start, format!("{}(", with.split('(').next().unwrap_or_default()));
+              edits.replace(only.end..call.end, if method.name == "replace" { ", false)" } else { ")" });
+            }
+            _ => edits.replace(call, with),
+          }
           handled.push(parsed.range(method.object_span));
         }
         None => {
@@ -171,7 +186,17 @@ fn rewritten(path: &str, text: &str, parsed: &Parsed, report: &mut Report) -> Op
   for (i, (range, line)) in imports.into_iter().enumerate() {
     edits.replace(range, if i == 0 { format!("{line}{lines}") } else { line });
   }
-  Some(crate::items::tidy(&edits.apply(text)))
+  // `search.get("q") ?? "a"` has its own default.
+  let mut out = edits.apply(text);
+  for operator in ["??", "||"] {
+    let left = format!(" ?? null) {operator}");
+    while let Some(at) = out.find(&left) {
+      let Some(open) = out[..at].rfind('(') else { break };
+      out.replace_range(at..at + left.len(), &format!(" {operator}"));
+      out.replace_range(open..open + 1, "");
+    }
+  }
+  Some(crate::items::tidy(&out))
 }
 
 /// What a note says FSR has in place of the hook's answer.

@@ -247,7 +247,7 @@ fn tags(text: &str, within: &Range<usize>, tag: &str) -> Vec<Tag> {
   out
 }
 
-/// Adds `line` to the component's `<script setup>`, writing the block when the component has none.
+/// Adds `line` to the component's `<script setup>`, else to the script it has, else in a block of its own.
 fn with_import(text: &str, line: &str) -> String {
   if text.contains(line.trim_end()) {
     return text.to_owned();
@@ -258,7 +258,11 @@ fn with_import(text: &str, line: &str) -> String {
       let start = at + text[at..].find('>').expect("checked") + 1;
       format!("{}\n{}{}", &text[..start], line.trim_end(), &text[start..])
     }
-    None => format!("<script setup lang=\"ts\">\n{}</script>\n\n{text}", line),
+    // A component in the options API keeps its one script.
+    None => match text.find("<script").and_then(|at| text[at..].find('>').map(|end| at + end + 1)) {
+      Some(start) => format!("{}\n{}{}", &text[..start], line.trim_end(), &text[start..]),
+      None => format!("<script setup lang=\"ts\">\n{}</script>\n\n{text}", line),
+    },
   }
 }
 
@@ -598,7 +602,7 @@ fn kebab(name: &str) -> String {
   out
 }
 
-/// Writes the imports Nuxt adds without being asked: what a script uses of Vue, each component under `components/` a template places and each function `composables/` and `utils/` export that a script calls.
+/// Writes the imports Nuxt adds without being asked: what a script uses of Vue, each component under `components/` a template places and each function `composables/`, `utils/` and `stores/` export that a script calls. `@pinia/nuxt` brings `defineStore` the same way.
 struct Imports;
 
 impl Pass for Imports {
@@ -610,7 +614,7 @@ impl Pass for Imports {
     let components: Vec<(String, String)> = tree.paths().filter_map(|path| path.strip_prefix("app/src/components/").filter(|rest| rest.ends_with(".vue")).map(|rest| (component_name(rest), format!("@src/components/{rest}")))).collect();
     // Each exported function: its name, the module it is imported from and the file that declares it.
     let mut functions: Vec<(String, String, String)> = Vec::new();
-    for path in tree.paths().filter(|path| (path.starts_with("app/src/composables/") || path.starts_with("app/src/utils/")) && crate::syntax::is_script(path)) {
+    for path in tree.paths().filter(|path| ["app/src/composables/", "app/src/utils/", "app/src/stores/"].iter().any(|dir| path.starts_with(dir)) && crate::syntax::is_script(path)) {
       let Some(text) = tree.text(path) else { continue };
       let allocator = Allocator::default();
       let Ok(parsed) = parse(&allocator, path, text) else { continue };
@@ -647,6 +651,10 @@ impl Pass for Imports {
       let from_vue: Vec<&str> = VUE_NAMES.iter().copied().filter(|name| names.read.contains(*name) && !names.bound.contains(*name)).collect();
       if !from_vue.is_empty() {
         lines.push(format!("import {{ {} }} from \"vue\";\n", from_vue.join(", ")));
+      }
+      let of_pinia: Vec<&str> = ["defineStore", "storeToRefs"].into_iter().filter(|name| names.read.contains(*name) && !names.bound.contains(*name)).collect();
+      if !of_pinia.is_empty() {
+        lines.push(format!("import {{ {} }} from \"pinia\";\n", of_pinia.join(", ")));
       }
       for (name, module, file) in &functions {
         if names.read.contains(name) && !names.bound.contains(name) && *file != path {
@@ -688,6 +696,12 @@ impl Pass for Left {
       let vue = path.ends_with(".vue");
       let blocks = if vue { script_blocks(&text) } else { vec![0..text.len()] };
       let mut edits = Edits::default();
+      if let (true, Some(template)) = (vue, template_range(&text)) {
+        for tag in tags(&text, &template, "ClientOnly") {
+          let line = text[..tag.open.start].matches('\n').count() + 1;
+          report.note(&path, line, "`<ClientOnly>` is Nuxt's; put what it holds in a component that shows it once mounted, `const mounted = ref(false)` and `onMounted(() => { mounted.value = true })`, with the fallback under `v-else`");
+        }
+      }
       for block in blocks {
         let before = text[..block.start].matches('\n').count();
         let allocator = Allocator::default();
@@ -700,6 +714,13 @@ impl Pass for Left {
           }
           if let Some(instead) = nuxt_note(&name) {
             report.note(&path, before + parsed.line(span), format!("`{name}` is Nuxt's; {instead}"));
+          }
+        }
+        for item in parsed.body() {
+          let Statement::ImportDeclaration(import) = item else { continue };
+          let source = lossy(import.source.value);
+          if source == "pinia" || source.starts_with("@src/stores/") {
+            report.note(&path, before + parsed.line(import.span), "a Pinia store needs the plugin of one Vue application and each island of FSR's is one; state several components share is a store key, `useStore(key, initial)` from `@snapfire/fsr/client/vue`");
           }
         }
         for item in parsed.body() {

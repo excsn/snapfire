@@ -13,6 +13,8 @@ The Svelte corpus needs `snapfirec-svelte` on `PATH` and fetches Svelte's compil
 
 `cargo test -p corpus --test live` loads every React, Svelte and Vue example as a page through the stock host, one application per framework for Svelte and Vue and several for React. A page passes when it answers 200, its islands hydrate, it shows the text the server sent, its first 20 buttons take a click and nothing is logged as an error. The examples under `everyday/` are held the same way. They are patterns people write that the documentation has no example of. A page that cannot pass is named in `live_reasons.txt` with why. A named page that passes fails the test until its line is taken out. `LIVE_KEEP=<dir>` leaves the applications there.
 
+`cargo test -p corpus --test ported` migrates each application under `ported/` and each exercise of SvelteKit's tutorial that builds, then runs `fsr check` on the result. An application under `ported/` is one pattern of Next.js or Nuxt, such as a cookie read in a page or a form posting to an action. A case passes when the check does or when every file the check stops on has a note from the migration that names it. `PORTED_KEEP=<dir>` leaves the projects there.
+
 A change to the lowerer that moves an outcome fails the test, naming each example whose outcome changed; bless the run once the change is the one intended.
 
 | Path | What it is |
@@ -42,4 +44,6 @@ A change to the lowerer that moves an outcome fails the test, naming each exampl
 | `next_outcomes.txt` | one line per Next.js application: what `fsr migrate` made of it and how its build went, with the pages routed and the notes left |
 | `tests/next_examples.rs` | the migration and build of every Next.js application and the comparison; `CORPUS_NOTES=1` prints each note |
 | `nuxt_examples/` | the 24 examples of Nuxt and the layer they extend, see [NOTICE.md](NOTICE.md) |
+| `ported/` | 36 one-pattern applications of Next.js and 36 of Nuxt |
+| `tests/ported.rs` | the migration and the check of each of those and of SvelteKit's exercises |
 | `sveltekit_tutorial/` | the 46 exercises of the SvelteKit chapters of the svelte.dev tutorial, see [NOTICE.md](NOTICE.md) |

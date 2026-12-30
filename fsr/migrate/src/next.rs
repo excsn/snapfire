@@ -70,6 +70,9 @@ impl Pass for Layout {
       } else if let Some(rest) = path.strip_prefix("public/") {
         moves.insert(path.to_owned(), format!("app/public/{rest}"));
       } else if let Some(to) = source_path(path, root, report) {
+        if to.strip_prefix("app/src/pages/").is_some_and(|rest| !rest.starts_with("_") && crate::syntax::is_script(rest)) {
+          report.note(path, 0, "a Pages Router page beside the App Router: `fsr migrate` carries the App Router's routes, so this one serves nothing until it is moved under `app/routes/`");
+        }
         moves.insert(path.to_owned(), to);
       }
     }
@@ -131,14 +134,24 @@ fn route_path(path: &str, rest: &str, report: &mut Report) -> Option<String> {
     } else {
       if dir.starts_with("(.)") || dir.starts_with("(..)") || dir.starts_with("(...)") {
         report.note(path, 0, format!("`{dir}` intercepts a route; FSR intercepts with `page.<slot>.tsx` beside the target's page"));
-      } else if dir.starts_with("[[...") {
-        report.note(path, 0, format!("`{dir}` is an optional catch-all; FSR's `[...rest]` needs at least one segment"));
       }
-      mapped.push(dir.to_owned());
+      mapped.push(segment(path, dir, report));
     }
   }
   mapped.push(file.to_owned());
   Some(format!("app/routes/{}", mapped.join("/")))
+}
+
+/// The directory `dir` of a Next route as FSR's, with a note on what a catch-all means there.
+pub(crate) fn segment(path: &str, dir: &str, report: &mut Report) -> String {
+  if let Some(name) = dir.strip_prefix("[[...").and_then(|rest| rest.strip_suffix("]]")) {
+    report.note(path, 0, format!("`{dir}` is an optional catch-all; it is `[...{name}]` now, which needs at least one segment, so write a second page for the path without one. `params.{name}` is one string, `a/b`, where Next gives an array"));
+    return format!("[...{name}]");
+  }
+  if let Some(name) = dir.strip_prefix("[...").and_then(|rest| rest.strip_suffix(']')) {
+    report.note(path, 0, format!("`{dir}` matches as it did; `params.{name}` is one string, `a/b`, where Next gives an array"));
+  }
+  dir.to_owned()
 }
 
 /// Where `path`, outside the App Router directory and `public/`, goes:
@@ -166,9 +179,10 @@ pub(crate) fn source_path(path: &str, root: &str, report: &mut Report) -> Option
   if inner.split('/').next().is_some_and(|d| TEST_DIRS.contains(&d)) && inner.contains('/') {
     return Some(format!("app/tests/{}", inner.split_once('/').map(|(_, r)| r).unwrap_or(inner)));
   }
-  if inner == route_files::MIDDLEWARE || inner == "middleware.js" {
+  // Next 16 names it `proxy.ts`.
+  if inner == route_files::MIDDLEWARE || matches!(inner, "middleware.js" | "proxy.ts" | "proxy.js") {
     report.note(path, 0, "Next's middleware takes a `NextRequest`; FSR's `middleware.ts` takes the request context with `next` and answers a `Response`, its own or the route's");
-    return Some(format!("app/{inner}"));
+    return Some(format!("app/{}", inner.replace("proxy", "middleware")));
   }
   Some(format!("app/src/{inner}"))
 }
@@ -500,6 +514,22 @@ mod tests {
   }
 
   #[test]
+  fn a_pages_router_page_beside_the_app_router_is_noted() {
+    let page = "export default function Page() { return <p>a</p>; }\n";
+    let (_, report) = migrate(&tree(&[("package.json", r#"{ "dependencies": { "next": "latest" } }"#), ("app/page.tsx", page), ("pages/home/index.tsx", page), ("pages/_app.tsx", page)]));
+    let noted: Vec<&str> = report.notes.iter().filter(|note| note.message.starts_with("a Pages Router page")).map(|note| note.file.as_str()).collect();
+    assert_eq!(noted, ["pages/home/index.tsx"]);
+  }
+
+  #[test]
+  fn metadata_without_a_loader_is_typed_by_its_route() {
+    let page = "export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {\n  const { slug } = await params;\n  return { title: slug };\n}\nexport default function Page() { return <p>a</p>; }\n";
+    let (out, _) = migrate(&tree(&[("package.json", r#"{ "dependencies": { "next": "latest" } }"#), ("app/blog/[slug]/page.tsx", page)]));
+    let loader = out.text("app/routes/blog/[slug]/page.loader.ts").unwrap();
+    assert!(loader.contains("MetaCtx<{}, \"/blog/{slug}\">"), "{loader}");
+  }
+
+  #[test]
   fn environment_files_are_one_note() {
     let input = tree(&[
       ("package.json", r#"{ "dependencies": { "next": "latest" } }"#),
@@ -591,7 +621,7 @@ mod tests {
     let (out, report) = migrate(&input);
     assert_eq!(
       out.text("app/routes/layout.tsx").unwrap(),
-      "export default function RootLayout({ children }) {\n  return (\n    <>\n      \n      <div className={inter.className}>{children}</div>\n    </>\n  );\n}\n"
+      "export default function RootLayout({ children }: { children: React.ReactNode }) {\n  return (\n    <>\n\n      <div className={inter.className}>{children}</div>\n    </>\n  );\n}\n"
     );
     let notes: Vec<String> = report.notes.iter().map(|n| n.to_string()).collect();
     assert_eq!(notes.len(), 2, "{notes:?}");

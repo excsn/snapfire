@@ -31,6 +31,7 @@ mod modules;
 mod navigation;
 mod next;
 mod next_locales;
+mod next_request;
 mod node;
 mod nuxt;
 mod packages;
@@ -251,9 +252,9 @@ pub trait Pass {
 /// The passes for `source`, in the order they run.
 pub fn passes(source: Source) -> Vec<Box<dyn Pass>> {
   match source {
-    Source::NextApp => workspace_pass().into_iter().chain(next::app_passes()).chain(modules::passes()).chain(packages::passes()).chain(lift::passes()).chain(locale_pass()).chain(promises::passes()).chain(zod_pass()).chain(prisma_pass()).chain(env_pass()).chain(tests_pass()).collect(),
-    Source::NextPages => workspace_pass().into_iter().chain(pages::passes()).chain(modules::passes()).chain(packages::passes()).chain(lift::passes()).chain(locale_pass()).chain(promises::passes()).chain(zod_pass()).chain(prisma_pass()).chain(env_pass()).chain(tests_pass()).collect(),
-    Source::Ink => workspace_pass().into_iter().chain(ink::passes()).chain(packages::passes()).chain(exits::passes()).chain(node::passes()).chain(stats::passes()).chain(callbacks::passes()).chain(promises::passes()).chain(tests_pass()).collect(),
+    Source::NextApp => workspace_pass().into_iter().chain(next_types_pass()).chain(next::app_passes()).chain(modules::passes()).chain(packages::passes()).chain(lift::passes()).chain(locale_pass()).chain(promises::passes()).chain(zod_pass()).chain(prisma_pass()).chain(next_request_passes()).chain(env_pass()).chain(next_leftovers_pass()).chain(tests_pass()).collect(),
+    Source::NextPages => workspace_pass().into_iter().chain(next_types_pass()).chain(pages::passes()).chain(modules::passes()).chain(packages::passes()).chain(lift::passes()).chain(locale_pass()).chain(promises::passes()).chain(zod_pass()).chain(prisma_pass()).chain(next_request_passes()).chain(env_pass()).chain(next_leftovers_pass()).chain(tests_pass()).collect(),
+    Source::Ink => workspace_pass().into_iter().chain(ink::passes()).chain(packages::passes()).chain(exits::passes()).chain(node::passes()).chain(stats::passes()).chain(callbacks::passes()).chain(promises::terminal_passes()).chain(tests_pass()).collect(),
     Source::SvelteKit => sveltekit::passes().into_iter().chain(locale_pass()).collect(),
     Source::Nuxt => nuxt::passes().into_iter().chain(locale_pass()).collect(),
   }
@@ -279,6 +280,18 @@ fn workspace_pass() -> Vec<Box<dyn Pass>> {
 /// The pass that runs last, so each file is judged by what the other passes left in it.
 fn tests_pass() -> Vec<Box<dyn Pass>> {
   vec![Box::new(unused::Finish)]
+}
+
+fn next_types_pass() -> Vec<Box<dyn Pass>> {
+  vec![Box::new(next_request::Kept)]
+}
+
+fn next_request_passes() -> Vec<Box<dyn Pass>> {
+  vec![Box::new(next_request::Context), Box::new(next_request::Handlers)]
+}
+
+fn next_leftovers_pass() -> Vec<Box<dyn Pass>> {
+  vec![Box::new(next_request::Leftovers)]
 }
 
 fn locale_pass() -> Vec<Box<dyn Pass>> {

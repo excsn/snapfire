@@ -1,0 +1,12 @@
+{
+ "name": "probe",
+ "private": true,
+ "type": "module",
+ "dependencies": {
+  "nuxt": "^4.2.0",
+  "vue": "^3.5.44",
+  "vue-router": "^4.6.0",
+  "pinia": "^3.0.0",
+  "@pinia/nuxt": "^0.11.0"
+ }
+}

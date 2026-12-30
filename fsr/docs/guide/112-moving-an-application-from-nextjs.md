@@ -79,9 +79,14 @@ Every import follows the file it names. A relative specifier is rewritten for bo
 | `await params`, `searchParams` | `params`, `query` |
 | `notFound()` in what moves to the loader | `fail("not_found", …)` |
 | `getStaticProps`, `getServerSideProps` | `load`, returning the props themselves |
-| `getStaticPaths` | `paths`, one params object per path |
+| `getStaticPaths` | `paths`, one params object per path; a path written as a string is a note |
+| `GET(request, { params })` and the other exports of a `route.ts` | the same export taking the context: `request.json()` is `input`, `searchParams.get("q")` is `query.q` and `params` is read without `await`. `NextResponse.json` and `NextResponse.redirect` are `Response`'s own |
+| `cookies()` and `headers()` from `next/headers` in a loader, a route handler or an action | the `cookies` and `headers` of its context. `cookies.set(name, value, options)` is `cookies.set({ name, value, ...options })` |
+| `<form action={save}>` with an action imported from a `"use server"` module | `<form method="post" action="/_sf/action/<id>.save">` |
+| `[[...slug]]` | `[...slug]`, with a note: it needs at least one segment. `params.slug` of either catch-all is one string, `a/b`, where Next gives an array |
+| `<style jsx>` | `<style>`, with a note when it was not `global`, since its rules now reach the whole page |
 | `pages/_app`'s `<Component {...pageProps} />` | the layout's `children` |
-| `next/link` | `Link` from `@snapfire/fsr/components`; `useLinkStatus` from `@snapfire/fsr/client/react` |
+| `next/link` | `Link` from `@snapfire/fsr/components`, its `href` the address `as` named when it had one; `useLinkStatus` from `@snapfire/fsr/client/react` |
 | `.eslintrc.json`, `package.json`'s `eslintConfig` or `eslint.config.js` | `fsr.lint.toml` at the project root (chapter 307); a rule, preset or key with no counterpart is a note |
 | `catchError` or `unstable_catchError` from `next/error` | `catchError` from `app/src/catch-error.tsx`, which `fsr migrate` writes: a React error boundary whose fallback gets the wrapper's props and `{ error, retry, reset }`, `retry` refreshing the page first. It catches what throws inside its own React tree, a React island placed in its children included |
 | `unstable_rethrow` from `next/navigation` | dropped with a note: `redirect` returns a `Response` and nothing FSR does is thrown for a `catch` to swallow |
@@ -788,7 +793,10 @@ Each of these is a note naming the line:
 - a database client: FSR reaches a backend through a contract (chapter 001)
 - a server-only `process.env` variable read in a file that holds a component: a component cannot read the environment, so the route's loader reads it with `env` and passes down what the page shows
 - a `fetch` of an address worked out as the program runs, in a loader, an action, a handler or the middleware: the host reaches only the origins `[fetch] origins` names, so add each one it fetches (chapter 200). An address written out needs nothing: the migration lists its origin in `config/fsr.common.toml`
-- `draftMode()`, `cookies()` and `headers()`: a loader reads `session`, `identity` and `query` instead
+- `draftMode()`. `cookies()` and `headers()` outside a loader, a route handler and an action: they are fields of the context those take, so pass down what the function needs
+- the middleware's body, which takes a `NextRequest` in Next and the request context with `next` in FSR
+- `next/dynamic`: import the component and place it as `<Island when="visible">` to load its script late
+- a page under `pages/` in an application that has `app/` too: it is kept under `app/src/pages/` and serves nothing until you move it under `app/routes/`
 - `revalidate`: a contract method's `x-sf-cache` sets how long its answer is reused and `[cache.data]` with `enabled = true` turns the data cache on (chapter 202)
 - a redirect from a data function: `middleware.ts` answers `Response.redirect(to, 307)`
 - a `useRouter()` answer passed around as a value and a `useSearchParams()` answer used for more than `get` and `has`: FSR has no router object and `useQuery()` answers a plain object

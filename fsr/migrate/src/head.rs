@@ -499,7 +499,7 @@ mod tests {
     );
     assert_eq!(
       out.text("app/routes/posts/[slug]/page.loader.ts").unwrap(),
-      "import { og } from \"@snapfire/fsr/head\";\nimport { CMS_NAME } from \"../../../src/lib/constants\";\nexport async function load() {\n  return { post: { title: \"t\", image: \"i\" } };\n}\n\nexport const meta = ({ data }) => ({ title: `${data.post.title} | Blog with ${CMS_NAME}`, head: [og(\"image\", data.post.image)] });\n"
+      "import type { DataOf, MetaCtx } from \"@snapfire/fsr/host\";\nimport { og } from \"@snapfire/fsr/head\";\nimport { CMS_NAME } from \"../../../src/lib/constants\";\nexport async function load() {\n  return { post: { title: \"t\", image: \"i\" } };\n}\n\nexport const meta = ({ data }: MetaCtx<DataOf<typeof load>>) => ({ title: `${data.post.title} | Blog with ${CMS_NAME}`, head: [og(\"image\", data.post.image)] });\n"
     );
     assert_eq!(report.notes.iter().filter(|n| n.message.contains("`<script>`")).count(), 1, "{:?}", report.notes);
   }

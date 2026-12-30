@@ -12,8 +12,8 @@ use oxc_span::{GetSpan, Span};
 use oxc_syntax::scope::ScopeFlags;
 
 use crate::edit::Edits;
-use crate::items::{line_range, local, prune, tidy};
-use crate::lift::{imports_for, route_id};
+use crate::items::{describe, line_range, local, prune, tidy, Item};
+use crate::lift::{closure, imports_for, route_id};
 use crate::relocate::{dirname, normalize};
 use crate::syntax::{import_specifiers, is_script, jsx_ident, last_property, lossy, params, parse, specifiers, Param, Parsed, SCRIPT_EXTENSIONS};
 use crate::{Pass, Report, Tree};
@@ -330,13 +330,14 @@ fn write_actions(tree: &mut Tree, path: &str, text: &str, parsed: &Parsed, conve
 
   let redirects = converted.iter().any(|c| c.redirects);
   let mut needed = import_locals(parsed, &inputs);
+  let declarations = declarations_for(path, text, parsed, converted, &inputs, &actions_path, report);
   if redirects {
     needed.retain(|name| name != "redirect" && name != "permanentRedirect");
   }
   let imports = imports_for(text, parsed, &needed, path, &actions_path);
   let existing = if actions_path == path { String::new() } else { tree.text(&actions_path).unwrap_or_default().to_owned() };
   let fsr = if redirects { "action, redirect" } else { "action" };
-  let mut actions = format!("import {{ {fsr} }} from \"@snapfire/fsr/host\";\nimport type {{ ActionCtx }} from \"@snapfire/fsr/host\";\n{schemas}{imports}\n{existing}");
+  let mut actions = format!("import {{ {fsr} }} from \"@snapfire/fsr/host\";\nimport type {{ ActionCtx }} from \"@snapfire/fsr/host\";\n{schemas}{imports}\n{existing}{}", declarations.iter().filter(|declared| !existing.contains(declared.trim())).cloned().collect::<String>());
   for c in converted {
     actions.push('\n');
     actions.push_str(&c.text);
@@ -344,6 +345,55 @@ fn write_actions(tree: &mut Tree, path: &str, text: &str, parsed: &Parsed, conve
   let actions = prune(&actions_path, &actions, &needed);
   tree.insert(actions_path.clone(), tidy(&actions));
   (actions_path, id)
+}
+
+/// What `path` declares that the actions read, each as written: constants, helper functions and types.
+fn declarations_for(path: &str, text: &str, parsed: &Parsed, converted: &[Converted], inputs: &BTreeSet<String>, actions_path: &str, report: &mut Report) -> Vec<String> {
+  let mut read: BTreeSet<String> = BTreeSet::new();
+  for action in converted {
+    let allocator = Allocator::default();
+    let Ok(body) = parse(&allocator, "action.ts", &action.text) else { continue };
+    read.extend(body.body().iter().flat_map(|item| describe(item, &body).reads));
+  }
+  let items: Vec<Item> = parsed.body().iter().map(|item| describe(item, parsed)).collect();
+  let own = |item: &Item| item.binds.iter().any(|name| inputs.contains(name) || converted.iter().any(|c| c.name == *name));
+  let mut declared = Vec::new();
+  for n in closure(&items, &mut read) {
+    if own(&items[n]) {
+      continue;
+    }
+    if let Some(name) = held_state(&parsed.body()[n]).filter(|name| converted.iter().any(|c| changes(&c.text, name))) {
+      report.note(actions_path, 0, format!("`{name}`, declared at line {} of `{path}`, holds what the actions change in the module's memory, which an FSR action cannot write; keep it in a service, a native or the session", parsed.line(parsed.body()[n].span())));
+    }
+    declared.push(format!("{}\n", &text[items[n].range.clone()]));
+  }
+  declared
+}
+
+/// The name of a module-level variable that can hold state: a `let` or one made as an array, an object, a `Map` or a `Set`.
+fn held_state(item: &Statement) -> Option<String> {
+  let var = match item {
+    Statement::VariableDeclaration(var) => var,
+    Statement::ExportDeclaration(export) => match &export.declaration {
+      Declaration::VariableDeclaration(var) => var,
+      _ => return None,
+    },
+    _ => return None,
+  };
+  let [decl] = var.declarations.as_slice() else { return None };
+  let BindingPattern::BindingIdentifier(name) = &decl.id else { return None };
+  let holds = var.kind == js::VariableDeclarationKind::Let || matches!(&decl.init, Some(Expression::ArrayExpression(_) | Expression::ObjectExpression(_) | Expression::NewExpression(_)));
+  holds.then(|| name.name.to_string())
+}
+
+/// Whether `text` changes `name`: assigns it or a part of it or calls a method that changes it.
+fn changes(text: &str, name: &str) -> bool {
+  const METHODS: [&str; 10] = ["push", "pop", "shift", "unshift", "splice", "set", "add", "delete", "clear", "sort"];
+  text.match_indices(name).any(|(at, _)| {
+    let after = text[at + name.len()..].trim_start();
+    let whole = !text[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.');
+    whole && (METHODS.iter().any(|m| after.starts_with(&format!(".{m}("))) || after.starts_with("++") || after.starts_with("--") || after.starts_with("+=") || after.starts_with("-=") || after.starts_with('[') && after.contains("] =") || (after.starts_with('=') && !after.starts_with("==") && !after.starts_with("=>")))
+  })
 }
 
 /// The names `parsed` imports, but for `next/cache` and the input types.
@@ -389,7 +439,7 @@ fn convert_module(tree: &mut Tree, path: &str, text: &str, parsed: &Parsed, repo
     (true, true) => Some(format!("{dir}/server-actions.ts")),
   };
   let names: BTreeSet<String> = converted.iter().map(|c| c.name.clone()).collect();
-  rewrite_callers(tree, path, &names, &accessor(&id), leftover.as_deref(), report);
+  rewrite_callers(tree, path, &names, &id, leftover.as_deref(), report);
   match &leftover {
     Some(target) => {
       if target != path {
@@ -760,7 +810,8 @@ fn resolve(tree: &Tree, from: &str, spec: &str) -> Option<String> {
 
 /// Every module importing one of `names` from `module`: the import dropped
 /// for `actions` from `@generated/client`, each call through `accessor`.
-fn rewrite_callers(tree: &mut Tree, module: &str, names: &BTreeSet<String>, accessor: &str, leftover: Option<&str>, report: &mut Report) {
+fn rewrite_callers(tree: &mut Tree, module: &str, names: &BTreeSet<String>, id: &str, leftover: Option<&str>, report: &mut Report) {
+  let accessor = accessor(id);
   let scripts: Vec<String> = tree.paths().filter(|p| p.starts_with("app/") && is_script(p) && *p != module).map(str::to_owned).collect();
   for path in scripts {
     let Some(text) = tree.text(&path).map(str::to_owned) else { continue };
@@ -805,15 +856,23 @@ fn rewrite_callers(tree: &mut Tree, module: &str, names: &BTreeSet<String>, acce
     if locals.is_empty() {
       continue;
     }
-    let mut uses = Uses { locals: &locals, calls: Vec::new(), other: Vec::new() };
+    let mut uses = Uses { locals: &locals, calls: Vec::new(), other: Vec::new(), forms: Vec::new() };
     uses.visit_program(&parsed.program);
+    let called = !uses.calls.is_empty() || !uses.other.is_empty();
+    if let Some((span, _)) = uses.forms.first() {
+      report.note(&path, parsed.line(*span), "its form posts to an FSR action now; when the session checks a token, the form carries it as `<input type=\"hidden\" name=\"_csrf\" value={csrf_token ?? \"\"} />`, with `csrf_token` a prop of the page");
+    }
+    for (span, imported) in uses.forms {
+      edits.replace(parsed.range(span), format!("method=\"post\" action=\"/_sf/action/{id}.{imported}\""));
+    }
     for (span, imported) in uses.calls {
       edits.replace(parsed.range(span), format!("{accessor}.{imported}"));
     }
     for (span, local) in uses.other {
       report.note(&path, parsed.line(span), format!("`{local}` is used other than called; an FSR action is called as `{accessor}.<name>(input)`, a form posts to `/_sf/action/<id>`"));
     }
-    let rewritten = format!("import {{ actions }} from \"@generated/client\";\n{}", edits.apply(&text));
+    let head = if called { "import { actions } from \"@generated/client\";\n" } else { "" };
+    let rewritten = format!("{head}{}", edits.apply(&text));
     tree.insert(path, tidy(&rewritten));
   }
 }
@@ -909,9 +968,28 @@ struct Uses<'a> {
   locals: &'a [(String, String)],
   calls: Vec<(Span, String)>,
   other: Vec<(Span, String)>,
+  /// Each `action={save}` of a `<form>`, which a native form posts to.
+  forms: Vec<(Span, String)>,
 }
 
 impl<'a> Visit<'a> for Uses<'_> {
+  fn visit_jsx_opening_element(&mut self, element: &js::JSXOpeningElement<'a>) {
+    let form = jsx_ident(&element.name).is_some_and(|(name, _)| name == "form");
+    for attribute in &element.attributes {
+      if let (true, JSXAttributeItem::Attribute(written)) = (form, attribute) {
+        if let (JSXAttributeName::Identifier(name), Some(JSXAttributeValue::ExpressionContainer(value))) = (&written.name, &written.value) {
+          if let Some(Expression::Identifier(id)) = value.expression.as_expression().filter(|_| name.name == "action") {
+            if let Some((_, imported)) = self.locals.iter().find(|(local, _)| id.name == local.as_str()) {
+              self.forms.push((written.span, imported.clone()));
+              continue;
+            }
+          }
+        }
+      }
+      self.visit_jsx_attribute_item(attribute);
+    }
+  }
+
   fn visit_call_expression(&mut self, n: &js::CallExpression<'a>) {
     if let Expression::Identifier(i) = &n.callee {
       if let Some((_, imported)) = self.locals.iter().find(|(local, _)| i.name == local.as_str()) {
@@ -977,6 +1055,21 @@ mod tests {
     let left = out.text("app/routes/server-actions.ts").expect("the action left in place moves out of actions.ts");
     assert!(left.starts_with("\"use server\";") && left.contains("export async function saveEmail"), "{left}");
     assert!(report.notes.iter().any(|n| n.message.starts_with("`saveEmail` takes a `FormData`")), "{:?}", report.notes);
+  }
+
+  #[test]
+  fn a_form_given_an_imported_action_posts_to_it() {
+    let input = tree(&[
+      ("package.json", r#"{ "dependencies": { "next": "latest" } }"#),
+      ("app/actions.ts", "\"use server\";\n\nimport { db } from \"./db\";\n\nexport async function save(formData: FormData) {\n  const name = formData.get(\"name\") as string;\n  await db.create({ name });\n}\n"),
+      ("app/page.tsx", "import { save } from \"./actions\";\n\nexport default function Page() {\n  return <form action={save}><input name=\"name\" /></form>;\n}\n"),
+    ]);
+    let (out, report) = migrate(&input);
+    let page = out.text("app/routes/page.tsx").unwrap();
+    assert!(page.contains("<form method=\"post\" action=\"/_sf/action/$root.save\">"), "{page}");
+    assert!(!page.contains("@generated/client"), "a native form needs no client: {page}");
+    assert!(!report.notes.iter().any(|note| note.message.contains("used other than called")), "{:?}", report.notes);
+    assert!(report.notes.iter().any(|note| note.message.contains("`_csrf`") || note.message.contains("name=\"_csrf\"")), "{:?}", report.notes);
   }
 
   #[test]

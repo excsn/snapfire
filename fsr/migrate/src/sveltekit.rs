@@ -77,8 +77,8 @@ impl Pass for Layout {
         for segment in dir.split('/').filter(|segment| !segment.is_empty()) {
           match segment.strip_prefix('[').and_then(|inner| inner.strip_suffix(']')) {
             Some(inner) if inner.starts_with('[') => {
-              report.note(path, 0, format!("`{segment}` is an optional parameter, which an FSR route has no form for; make it two routes, one with the segment and one without"));
-              segments.push(segment.to_owned());
+              report.note(path, 0, format!("`{segment}` is an optional parameter, which an FSR route has no form for; the route is `[{}]` now, so make a second one without the segment", inner.trim_matches(['[', ']'])));
+              segments.push(format!("[{}]", inner.trim_matches(['[', ']'])));
             }
             Some(inner) if inner.contains('=') => {
               let (param, matcher) = inner.split_once('=').expect("checked");

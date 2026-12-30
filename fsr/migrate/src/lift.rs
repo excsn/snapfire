@@ -68,7 +68,7 @@ pub(crate) fn route_id(path: &str) -> String {
 
 /// The context type a loader at `path` takes: `Ctx<"/product/{id}">` for a
 /// page's loader, whose pattern types `params`; `Ctx` for a layout's or one
-/// under a catch-all.
+/// under a `[[segment]]`.
 pub(crate) fn ctx_type(path: &str) -> String {
   match path.rsplit('/').next().is_some_and(|f| f.starts_with("page.")).then(|| route_pattern(path)).flatten() {
     Some(pattern) => format!("Ctx<{pattern:?}>"),
@@ -76,7 +76,7 @@ pub(crate) fn ctx_type(path: &str) -> String {
   }
 }
 
-/// The pattern of the route the file at `path` belongs to, `/product/{id}`. `None` under a catch-all.
+/// The pattern of the route the file at `path` belongs to, `/product/{id}`. `/docs/{*rest}` under a catch-all. `None` under a `[[segment]]`, which FSR has none of.
 pub(crate) fn route_pattern(path: &str) -> Option<String> {
   let dir = dirname(path.strip_prefix("app/routes/").unwrap_or(path));
   let mut pattern = String::new();
@@ -84,11 +84,12 @@ pub(crate) fn route_pattern(path: &str) -> Option<String> {
     if part.starts_with('(') && part.ends_with(')') {
       continue;
     }
-    if part.starts_with("[...") || part.starts_with("[[") {
+    if part.starts_with("[[") {
       return None;
     }
     pattern.push('/');
     match part.strip_prefix('[').and_then(|p| p.strip_suffix(']')) {
+      Some(param) if param.starts_with("...") => pattern.push_str(&format!("{{*{}}}", &param[3..])),
       Some(param) => pattern.push_str(&format!("{{{param}}}")),
       None => pattern.push_str(part),
     }
@@ -587,6 +588,10 @@ fn lift_route(tree: &Tree, path: &str, text: &str, parsed: &Parsed, function: &j
     if binds_request_params(stmt, props.as_deref()) {
       continue;
     }
+    if is_delay(stmt) {
+      report.note(path, parsed.line(stmt.span()), "an artificial delay was dropped: it changes when data arrives, not what renders");
+      continue;
+    }
     if let Some((hint, row)) = resource_hint(stmt, text, parsed) {
       left_out.insert(hint);
       head.push(row);
@@ -947,7 +952,7 @@ impl Pass for ComponentLift {
   }
 
   fn run(&self, tree: &mut Tree, report: &mut Report) {
-    let modules: Vec<String> = tree.paths().filter(|p| p.starts_with("app/") && is_script(p) && route_kind(p).is_none() && !p.contains(".loader.")).map(str::to_owned).collect();
+    let modules: Vec<String> = tree.paths().filter(|p| p.starts_with("app/") && is_script(p) && route_kind(p).is_none() && !p.contains(".loader.") && !p.rsplit('/').next().is_some_and(|file| file.starts_with("route."))).map(str::to_owned).collect();
     let graph = imports_graph(tree);
     let mut keys: Vec<(String, String)> = Vec::new();
     for path in modules {
@@ -1217,7 +1222,8 @@ fn component_reads(text: &str, parsed: &Parsed, function: &js::Function, module_
     let call = match init {
       Expression::AwaitExpression(a) => Some(&a.argument),
       Expression::CallExpression(c) => match &c.callee {
-        Expression::Identifier(i) if i.name == "use" => c.arguments.first().map(argument),
+        // `use(Context)` reads a context, which only the render has.
+        Expression::Identifier(i) if i.name == "use" => c.arguments.first().map(argument).filter(|given| matches!(given, Expression::CallExpression(_))),
         _ => None,
       },
       _ => None,

@@ -15,7 +15,7 @@ use crate::syntax::{argument, import_specifiers, is_script, jsx_ident, key_value
 use crate::{Pass, Report, Tree};
 
 pub(crate) fn passes() -> Vec<Box<dyn Pass>> {
-  vec![Box::new(crate::intl::Navigation), Box::new(Links), Box::new(crate::navigation::NavigationHooks), Box::new(crate::intl::NextIntl), Box::new(crate::react_intl::ReactIntl), Box::new(crate::i18next::I18next), Box::new(crate::lingui::Lingui), Box::new(crate::rosetta::Rosetta), Box::new(crate::pages_router::PagesRouter), Box::new(CatchErrors), Box::new(Images), Box::new(Fonts), Box::new(crate::head::Head), Box::new(Stylesheets), Box::new(crate::actions::ServerActions), Box::new(crate::use_cache::UseCache)]
+  vec![Box::new(crate::intl::Navigation), Box::new(Links), Box::new(crate::navigation::NavigationHooks), Box::new(crate::intl::NextIntl), Box::new(crate::react_intl::ReactIntl), Box::new(crate::i18next::I18next), Box::new(crate::lingui::Lingui), Box::new(crate::rosetta::Rosetta), Box::new(crate::pages_router::PagesRouter), Box::new(CatchErrors), Box::new(Images), Box::new(StyledJsx), Box::new(Fonts), Box::new(crate::head::Head), Box::new(Stylesheets), Box::new(crate::actions::ServerActions), Box::new(crate::use_cache::UseCache)]
 }
 
 fn scripts(tree: &Tree) -> Vec<String> {
@@ -63,6 +63,7 @@ impl Pass for Links {
       };
       let mut local = None;
       let mut status = None;
+      let mut props = None;
       for specifier in import_specifiers(import) {
         match specifier {
           ImportDeclarationSpecifier::ImportDefaultSpecifier(d) => local = Some(d.local.name.to_string()),
@@ -74,6 +75,9 @@ impl Pass for Links {
             };
             if imported == "useLinkStatus" {
               status = Some(n.local.name.to_string());
+            }
+            if imported == "LinkProps" {
+              props = Some(n.local.name.to_string());
             }
           }
           ImportDeclarationSpecifier::ImportNamespaceSpecifier(_) => {}
@@ -88,6 +92,10 @@ impl Pass for Links {
         let clause = if status == "useLinkStatus" { "{ useLinkStatus }".to_owned() } else { format!("{{ useLinkStatus as {status} }}") };
         lines.push(format!("import {clause} from \"@snapfire/fsr/client/react\";"));
       }
+      if let Some(props) = &props {
+        let clause = if props == "LinkProps" { "{ LinkProps }".to_owned() } else { format!("{{ LinkProps as {props} }}") };
+        lines.push(format!("import type {clause} from \"@snapfire/fsr/client/react\";"));
+      }
       if lines.is_empty() {
         continue;
       }
@@ -100,12 +108,22 @@ impl Pass for Links {
       let mut found = Elements { name: local, allocator: &allocator, found: Vec::new() };
       found.visit_program(&parsed.program);
       for opening in &found.found {
+        // `as` was the address shown for the page `href` named: the one a browser asks for.
+        let shown = opening.attributes.iter().find_map(|attr| match attr {
+          JSXAttributeItem::Attribute(attr) if matches!(&attr.name, JSXAttributeName::Identifier(name) if name.name == "as") => attr.value.as_ref().map(|value| (parsed.range(attr.span), text[parsed.range(value.span())].to_owned())),
+          _ => None,
+        });
         for attr in &opening.attributes {
           let JSXAttributeItem::Attribute(attr) = attr else { continue };
           let JSXAttributeName::Identifier(name) = &attr.name else { continue };
           let line = parsed.line(attr.span);
           let range = with_space_before(&text, parsed.range(attr.span));
           match name.name.as_str() {
+            "as" => edits.replace(range, ""),
+            "href" if shown.is_some() => {
+              let (_, address) = shown.as_ref().expect("checked by the guard");
+              edits.replace(parsed.range(attr.span), format!("href={address}"));
+            }
             "prefetch" => match attr.value.as_ref().map(|v| bool_value(v)) {
               Some(Some(false)) => edits.replace(parsed.range(attr.span), "prefetch=\"none\""),
               None | Some(Some(true)) => edits.replace(range, ""),
@@ -307,6 +325,48 @@ impl<'a> Visit<'a> for Elements<'_> {
   }
 }
 
+/// A styled-jsx `<style jsx>` as the plain `<style>` it is without styled-jsx. One that is not `global` loses the scope styled-jsx gave it, which a note says.
+struct StyledJsx;
+
+impl Pass for StyledJsx {
+  fn name(&self) -> &'static str {
+    "styled-jsx"
+  }
+
+  fn run(&self, tree: &mut Tree, report: &mut Report) {
+    for path in scripts(tree) {
+      let Some(text) = tree.text(&path).map(str::to_owned) else { continue };
+      if !text.contains("<style") {
+        continue;
+      }
+      let allocator = Allocator::default();
+      let Ok(parsed) = parse(&allocator, &path, &text) else { continue };
+      let mut found = Elements { name: "style".to_owned(), allocator: &allocator, found: Vec::new() };
+      found.visit_program(&parsed.program);
+      let mut edits = Edits::default();
+      for opening in &found.found {
+        let named = |wanted: &str| {
+          opening.attributes.iter().find_map(|attr| match attr {
+            JSXAttributeItem::Attribute(attr) if matches!(&attr.name, JSXAttributeName::Identifier(name) if name.name == wanted) => Some(attr.span),
+            _ => None,
+          })
+        };
+        let Some(jsx) = named("jsx") else { continue };
+        let global = named("global");
+        for span in std::iter::once(jsx).chain(global) {
+          edits.replace(with_space_before(&text, parsed.range(span)), "");
+        }
+        if global.is_none() {
+          report.note(&path, parsed.line(opening.span), "styled-jsx kept these rules to the component; a plain `<style>` applies them to the whole page, so give them a class or move them to a CSS module");
+        }
+      }
+      if !edits.is_empty() {
+        tree.insert(path, edits.apply(&text));
+      }
+    }
+  }
+}
+
 /// `next/image`'s `Image` as FSR's `Picture`, from `@snapfire/fsr/components`,
 /// under the name the module gave it. `src`, `alt`, `width`, `height`,
 /// `priority`, `sizes` and `quality` mean the same. `placeholder`,
@@ -330,7 +390,12 @@ impl Pass for Images {
       let Some((import, local)) = default_import(&parsed, "next/image").or_else(|| default_import(&parsed, "next/legacy/image")) else { continue };
       let mut edits = Edits::default();
       let clause = if local == "Picture" { "{ Picture }".to_owned() } else { format!("{{ Picture as {local} }}") };
-      edits.replace(parsed.range(import.span), format!("import {clause} from \"@snapfire/fsr/components\";"));
+      let props = import_specifiers(import).iter().find_map(|specifier| match specifier {
+        ImportDeclarationSpecifier::ImportSpecifier(named) if crate::syntax::export_ident(&named.imported) == Some("ImageProps") => Some(named.local.name.to_string()),
+        _ => None,
+      });
+      let types = props.map(|props| format!("\nimport type {{ PictureProps as {props} }} from \"@snapfire/fsr/client/react\";")).unwrap_or_default();
+      edits.replace(parsed.range(import.span), format!("import {clause} from \"@snapfire/fsr/components\";{types}"));
       let mut found = Elements { name: local, allocator: &allocator, found: Vec::new() };
       found.visit_program(&parsed.program);
       for opening in &found.found {
@@ -697,6 +762,19 @@ mod tests {
   }
 
   #[test]
+  fn a_links_shown_address_is_its_href_and_its_props_type_is_fsrs() {
+    let input = tree(&[
+      ("package.json", PACKAGE),
+      ("app/page.tsx", "import Link, { type LinkProps } from \"next/link\";\nimport Image, { type ImageProps } from \"next/image\";\n\nfunction Nav(props: LinkProps) {\n  return <Link {...props} />;\n}\n\nfunction Pic(props: ImageProps) {\n  return <Image {...props} />;\n}\n\nexport default function Page() {\n  return <Link href=\"/users/[id]\" as={`/users/${1}`}>a</Link>;\n}\n"),
+    ]);
+    let (out, _) = migrate(&input);
+    let page = out.text("app/routes/page.tsx").unwrap();
+    assert!(page.contains("<Link href={`/users/${1}`}>a</Link>"), "{page}");
+    assert!(page.contains("import type { LinkProps } from \"@snapfire/fsr/client/react\";"), "{page}");
+    assert!(page.contains("import type { PictureProps as ImageProps } from \"@snapfire/fsr/client/react\";"), "{page}");
+  }
+
+  #[test]
   fn use_link_status_comes_from_the_react_adapter_beside_the_link() {
     let input = tree(&[
       ("package.json", PACKAGE),
@@ -727,6 +805,17 @@ mod tests {
     assert!(!page.contains("unstable_rethrow"), "{page}");
     assert!(page.contains("  } catch (e) {\n    return null;\n  }"), "{page}");
     assert!(report.notes.iter().any(|n| n.message.contains("unstable_rethrow") && n.line == 8), "{:?}", report.notes);
+  }
+
+  #[test]
+  fn a_styled_jsx_style_is_a_plain_style_and_a_scoped_one_is_noted() {
+    let input = tree(&[
+      ("package.json", PACKAGE),
+      ("app/page.tsx", "export default function Page() {\n  return <main><style jsx>{`p { color: red; }`}</style><style jsx global>{`body { margin: 0; }`}</style></main>;\n}\n"),
+    ]);
+    let (out, report) = migrate(&input);
+    assert_eq!(out.text("app/routes/page.tsx").unwrap(), "export default function Page() {\n  return <main><style>{`p { color: red; }`}</style><style>{`body { margin: 0; }`}</style></main>;\n}\n");
+    assert_eq!(report.notes.iter().filter(|note| note.message.starts_with("styled-jsx")).count(), 1, "{:?}", report.notes);
   }
 
   #[test]
@@ -775,7 +864,7 @@ mod tests {
       ),
     ]);
     let (out, report) = migrate(&input);
-    assert_eq!(out.text("app/routes/layout.tsx").unwrap(), "export default function Layout({ children }) {\n  return <div className={`${\"font-inter\"} ${\"\"}`}>{children}</div>;\n}\n");
+    assert_eq!(out.text("app/routes/layout.tsx").unwrap(), "export default function Layout({ children }: { children: React.ReactNode }) {\n  return <div className={`${\"font-inter\"} ${\"\"}`}>{children}</div>;\n}\n");
     assert_eq!(out.text("app/styles/fonts.css").unwrap(), ".font-inter {\n  font-family: var(--font-inter);\n}\n.font-roboto-mono {\n  font-family: var(--font-roboto-mono);\n}\n");
     assert_eq!(
       report.config,

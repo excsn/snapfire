@@ -63,11 +63,6 @@ fn route_path(path: &str, rest: &str, report: &mut Report) -> Option<String> {
     return Some(format!("app/routes/{rest}"));
   }
   let (stem, ext) = file.rsplit_once('.').unwrap_or((file, "tsx"));
-  for dir in dirs.split('/') {
-    if dir.starts_with("[[...") {
-      report.note(path, 0, format!("`{dir}` is an optional catch-all; FSR's `[...rest]` needs at least one segment"));
-    }
-  }
   if dirs.is_empty() {
     match stem {
       "_app" => return Some(format!("app/routes/layout.{ext}")),
@@ -88,13 +83,7 @@ fn route_path(path: &str, rest: &str, report: &mut Report) -> Option<String> {
     }
   }
   let api = dirs == "api" || dirs.starts_with("api/");
-  let mut parts: Vec<&str> = dirs.split('/').filter(|d| !d.is_empty()).collect();
-  if stem.starts_with("[[...") {
-    report.note(path, 0, format!("`{stem}` is an optional catch-all; FSR's `[...rest]` needs at least one segment"));
-  }
-  if stem != "index" {
-    parts.push(stem);
-  }
+  let parts: Vec<String> = dirs.split('/').filter(|dir| !dir.is_empty()).chain((stem != "index").then_some(stem)).map(|dir| crate::next::segment(path, dir, report)).collect();
   let dir = if parts.is_empty() { String::new() } else { format!("{}/", parts.join("/")) };
   if api {
     report.note(path, 0, "a Next API route takes `(req, res)`; an FSR `route.ts` exports `GET`, `POST` and the rest, each taking the request context and returning the answer");
@@ -550,14 +539,19 @@ fn rewrite_data_function(path: &str, text: &str, parsed: &Parsed, item: &Stateme
     };
     let field = |key: &str| {
       object.properties.iter().find_map(|p| match p {
-        ObjectPropertyKind::ObjectProperty(prop) if !prop.shorthand && !prop.key.is_computed() && prop_name(&prop.key).as_deref() == Some(key) => Some(&prop.value),
+        ObjectPropertyKind::ObjectProperty(prop) if !prop.key.is_computed() && prop_name(&prop.key).as_deref() == Some(key) => Some(&prop.value),
         _ => None,
       })
     };
     let arg_range = shift(parsed.range(arg.span()), range.start);
     if name == "getStaticPaths" {
       match field("paths") {
-        Some(paths) => edits.replace(arg_range, paths_text(text, parsed, paths)),
+        Some(paths) => {
+          if written_as_strings(parsed, paths) {
+            report.note(path, line, "a path is written as a string, `/posts/a`; FSR's `paths` answers the parameters of each, `{ slug: \"a\" }`, so return those here in place of `p.params`");
+          }
+          edits.replace(arg_range, paths_text(text, parsed, paths));
+        }
         None => report.note(path, line, "`getStaticPaths` returns no `paths`, which was left as it is"),
       }
       continue;
@@ -672,6 +666,35 @@ impl<'a> Visit<'a> for ContextReads {
     }
     walk::walk_static_member_expression(self, n);
   }
+}
+
+/// Whether an element of `getStaticPaths`' `paths` is written as a string or a template: in an array, in what a `map` answers or in the constant `paths` names.
+fn written_as_strings(parsed: &Parsed, paths: &Expression) -> bool {
+  struct Named<'n>(&'n str, bool);
+  impl<'a> Visit<'a> for Named<'_> {
+    fn visit_variable_declarator(&mut self, declarator: &js::VariableDeclarator<'a>) {
+      if matches!(&declarator.id, BindingPattern::BindingIdentifier(id) if id.name == self.0) {
+        self.1 |= declarator.init.as_ref().is_some_and(strings);
+      }
+      walk::walk_variable_declarator(self, declarator);
+    }
+  }
+  fn text(e: &Expression) -> bool {
+    matches!(strip_parens(e), Expression::StringLiteral(_) | Expression::TemplateLiteral(_))
+  }
+  fn strings(e: &Expression) -> bool {
+    match strip_parens(e) {
+      Expression::ArrayExpression(array) => array.elements.iter().any(|element| element.as_expression().is_some_and(text)),
+      Expression::CallExpression(call) => matches!(&call.callee, Expression::StaticMemberExpression(member) if member.property.name == "map") && matches!(call.arguments.first().and_then(|argument| argument.as_expression()), Some(Expression::ArrowFunctionExpression(arrow)) if arrow.get_expression().is_some_and(text)),
+      _ => false,
+    }
+  }
+  if let Expression::Identifier(id) = strip_parens(paths) {
+    let mut named = Named(id.name.as_str(), false);
+    named.visit_program(&parsed.program);
+    return named.1;
+  }
+  strings(paths)
 }
 
 /// `paths` from `getStaticPaths` as FSR's `paths` returns them: an array
@@ -804,7 +827,7 @@ mod tests {
     let (out, _) = migrate(&input);
     assert_eq!(
       out.text("app/routes/layout.tsx").unwrap(),
-      "import \"../src/styles/globals.css\";\n\nexport default function MyApp({ children }) {\n  return <Layout><>{children}</></Layout>;\n}\n"
+      "import \"../src/styles/globals.css\";\n\nexport default function MyApp({ children }: { children: React.ReactNode }) {\n  return <Layout><>{children}</></Layout>;\n}\n"
     );
     assert_eq!(out.text("app/src/styles/globals.css").unwrap(), "body {}\n", "the root layout links it on every document");
   }
@@ -817,7 +840,7 @@ mod tests {
     let (out, report) = migrate(&input);
     assert_eq!(
       out.text("app/routes/[slug]/page.loader.ts").unwrap(),
-      "import { getPost } from \"../../src/lib/api\";\n\nexport async function load({ params, locales }) {\n  const preview = false;\n  return { post: await getPost(params.slug, preview) };\n}\n"
+      "import type { Ctx } from \"@snapfire/fsr/host\";\nimport { getPost } from \"../../src/lib/api\";\n\nexport async function load({ params, locales }: Ctx<\"/{slug}\">) {\n  const preview = false;\n  return { post: await getPost(params.slug, preview) };\n}\n"
     );
     assert_eq!(out.text("app/routes/q/page.loader.ts").unwrap(), "export const load = async (context) => {\n  return { q: false ? 1 : 0 };\n};\n");
     assert_eq!(report.notes.iter().filter(|n| n.message.contains("`locales`")).count(), 0, "`ctx.locales` reads them: {:?}", report.notes);
@@ -832,7 +855,7 @@ mod tests {
     let input = tree(&[("package.json", PACKAGE), ("next.config.js", config), ("pages/index.js", page), ("pages/q.js", other)]);
     let (out, report) = migrate(&input);
     assert_eq!(report.config, ["[locales]\nsupported = [\"en\", \"fr\", \"de\"]\ndefault = \"fr\"\norder = [\"prefix\"]\n"]);
-    assert_eq!(out.text("app/routes/page.loader.ts").unwrap(), "export async function load({ locale }) {\n  const defaultLocale = \"fr\";\n  return { same: locale === defaultLocale };\n}\n");
+    assert_eq!(out.text("app/routes/page.loader.ts").unwrap(), "import type { Ctx } from \"@snapfire/fsr/host\";\nexport async function load({ locale }: Ctx<\"/\">) {\n  const defaultLocale = \"fr\";\n  return { same: locale === defaultLocale };\n}\n");
     assert_eq!(out.text("app/routes/q/page.loader.ts").unwrap(), "export const load = async (context) => {\n  return { q: \"fr\" };\n};\n");
     let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
     assert!(!notes.iter().any(|note| note.contains("`defaultLocale`")), "{notes:#?}");
@@ -854,13 +877,35 @@ mod tests {
   }
 
   #[test]
+  fn paths_by_shorthand_are_their_params_and_paths_written_as_strings_are_noted() {
+    let page = |paths: &str| format!("import {{ all }} from \"../../lib/posts\";\n\nexport async function getStaticPaths() {{\n  const paths = {paths};\n  return {{ paths, fallback: false }};\n}}\n\nexport async function getStaticProps({{ params }}) {{\n  return {{ props: {{ slug: params.slug }} }};\n}}\n\nexport default function Post({{ slug }}) {{\n  return <p>{{slug}}</p>;\n}}\n");
+    for (paths, noted) in [("all().map((p) => ({ params: { slug: p.slug } }))", false), ("all().map((p) => `/posts/${p.slug}`)", true), ("[\"/posts/a\"]", true)] {
+      let (out, report) = migrate(&tree(&[("package.json", r#"{ "dependencies": { "next": "latest" } }"#), ("lib/posts.js", "export const all = () => [{ slug: \"a\" }];\n"), ("pages/posts/[slug].js", &page(paths))]));
+      let loader = out.text("app/routes/posts/[slug]/page.loader.ts").unwrap();
+      assert!(loader.contains("return (paths).map((p) => p.params);"), "{loader}");
+      assert_eq!(report.notes.iter().any(|note| note.message.starts_with("a path is written as a string")), noted, "{paths}: {:?}", report.notes);
+    }
+  }
+
+  #[test]
+  fn a_catch_all_is_typed_by_its_route_and_an_optional_one_is_renamed() {
+    let page = "export async function getServerSideProps({ params }) {\n  return { props: { slug: params.slug } };\n}\n\nexport default function Doc({ slug }) {\n  return <p>{slug}</p>;\n}\n";
+    for file in ["pages/docs/[...slug].js", "pages/docs/[[...slug]].js"] {
+      let (out, report) = migrate(&tree(&[("package.json", r#"{ "dependencies": { "next": "latest" } }"#), (file, page)]));
+      let loader = out.text("app/routes/docs/[...slug]/page.loader.ts").unwrap_or_else(|| panic!("{:?}", out.paths().collect::<Vec<_>>()));
+      assert!(loader.contains("Ctx<\"/docs/{*slug}\">"), "{loader}");
+      assert!(report.notes.iter().any(|note| note.message.contains("`params.slug` is one string")), "{:?}", report.notes);
+    }
+  }
+
+  #[test]
   fn get_static_props_becomes_the_loader_with_what_it_reads() {
     let page = "import fs from \"fs\";\nimport Link from \"next/link\";\nimport { getPost, formatDate } from \"../../lib/posts\";\n\nconst DIR = \"posts\";\n\nexport default function Post({ post }) {\n  return <Link href=\"/\">{formatDate(post.date)}</Link>;\n}\n\nexport async function getStaticProps({ params }) {\n  const post = getPost(DIR, params.slug, fs);\n  if (!post) {\n    return { notFound: true };\n  }\n  return { props: { post }, revalidate: 60 };\n}\n\nexport async function getStaticPaths() {\n  return { paths: [{ params: { slug: \"a\" } }, { params: { slug: \"b\" } }], fallback: false };\n}\n";
     let input = tree(&[("package.json", PACKAGE), ("pages/blog/[slug].js", page), ("lib/posts.js", "export function getPost() {}\nexport function formatDate() {}\n")]);
     let (out, report) = migrate(&input);
     assert_eq!(
       out.text("app/routes/blog/[slug]/page.loader.ts").unwrap(),
-      "import { fail } from \"@snapfire/fsr/host\";\nimport fs from \"fs\";\nimport { getPost } from \"../../../src/lib/posts\";\n\nconst DIR = \"posts\";\n\nexport async function load({ params }) {\n  const post = getPost(DIR, params.slug, fs);\n  if (!post) {\n    fail(\"not_found\", \"not found\");\n  }\n  return { post };\n}\n\nexport async function paths() {\n  return [{ slug: \"a\" }, { slug: \"b\" }];\n}\n"
+      "import type { Ctx } from \"@snapfire/fsr/host\";\nimport { fail } from \"@snapfire/fsr/host\";\nimport fs from \"fs\";\nimport { getPost } from \"../../../src/lib/posts\";\n\nconst DIR = \"posts\";\n\nexport async function load({ params }: Ctx<\"/blog/{slug}\">) {\n  const post = getPost(DIR, params.slug, fs);\n  if (!post) {\n    fail(\"not_found\", \"not found\");\n  }\n  return { post };\n}\n\nexport async function paths() {\n  return [{ slug: \"a\" }, { slug: \"b\" }];\n}\n"
     );
     assert_eq!(
       out.text("app/routes/blog/[slug]/page.js").unwrap(),

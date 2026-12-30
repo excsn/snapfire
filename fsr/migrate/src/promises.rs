@@ -9,11 +9,19 @@ use crate::edit::Edits;
 use crate::syntax::{is_script, parse, Parsed};
 use crate::{Pass, Report, Tree};
 
+/// For a web application: an effect and an event handler run in the browser alone, so a chain in one stays as written.
 pub(crate) fn passes() -> Vec<Box<dyn Pass>> {
-  vec![Box::new(Promises)]
+  vec![Box::new(Promises { browser: true })]
 }
 
-struct Promises;
+/// For a terminal application, which the build lowers whole, its effects included.
+pub(crate) fn terminal_passes() -> Vec<Box<dyn Pass>> {
+  vec![Box::new(Promises { browser: false })]
+}
+
+struct Promises {
+  browser: bool,
+}
 
 impl Pass for Promises {
   fn name(&self) -> &'static str {
@@ -29,7 +37,11 @@ impl Pass for Promises {
       }
       let allocator = Allocator::default();
       let Ok(parsed) = parse(&allocator, &path, &text) else { continue };
-      let mut walker = Walker { parsed: &parsed, text: &text, asyncs: Vec::new(), edits: Edits::default(), notes: Vec::new(), names: 0, written: Vec::new() };
+      // The browser runs a chain as it is written.
+      if parsed.program.directives.iter().any(|directive| directive.directive == "use client") {
+        continue;
+      }
+      let mut walker = Walker { browser: self.browser, typed: !matches!(path.rsplit('.').next(), Some("js" | "jsx" | "mjs")), parsed: &parsed, text: &text, asyncs: Vec::new(), edits: Edits::default(), notes: Vec::new(), names: 0, written: Vec::new() };
       walker.visit_program(&parsed.program);
       for (line, message) in walker.notes {
         report.note(&path, line, message);
@@ -70,6 +82,10 @@ struct Inline {
 }
 
 struct Walker<'p, 'a> {
+  /// Whether an effect and an event handler run in the browser alone.
+  browser: bool,
+  /// Whether the file takes type annotations.
+  typed: bool,
   parsed: &'p Parsed<'a>,
   text: &'p str,
   /// Whether each function the walk is inside is async, innermost last.
@@ -207,7 +223,7 @@ impl<'a> Walker<'_, 'a> {
     if let Some(link) = catch {
       let (clause, handled) = match (&link.inline, &link.callback) {
         (Some(Inline { binding: None, body, .. }), _) => ("catch".to_owned(), body.clone()),
-        (Some(Inline { name: Some(name), ty: None, body, .. }), _) => (format!("catch ({name}: any)"), body.clone()),
+        (Some(Inline { name: Some(name), ty: None, body, .. }), _) => (if self.typed { format!("catch ({name}: any)") } else { format!("catch ({name})") }, body.clone()),
         (Some(Inline { name: Some(name), ty: Some(ty), body, .. }), _) => {
           let caught = self.fresh("$caught");
           (format!("catch ({caught})"), std::iter::once(format!("const {name} = {caught} as {ty};")).chain(body.iter().cloned()).collect())
@@ -404,7 +420,22 @@ impl<'a> Visit<'a> for Walker<'_, 'a> {
     walk::walk_statement(self, stmt);
   }
 
+  fn visit_jsx_attribute(&mut self, attribute: &js::JSXAttribute<'a>) {
+    let handler = matches!(&attribute.name, js::JSXAttributeName::Identifier(name) if name.name.strip_prefix("on").is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_uppercase())));
+    if !(self.browser && handler) {
+      walk::walk_jsx_attribute(self, attribute);
+    }
+  }
+
   fn visit_call_expression(&mut self, call: &js::CallExpression<'a>) {
+    let callee = match call.callee.without_parentheses() {
+      Expression::Identifier(id) => id.name.as_str(),
+      Expression::StaticMemberExpression(member) => member.property.name.as_str(),
+      _ => "",
+    };
+    if self.browser && matches!(callee, "useEffect" | "useLayoutEffect" | "useInsertionEffect") {
+      return;
+    }
     if let Expression::StaticMemberExpression(member) = call.callee.without_parentheses() {
       let method = member.property.name.as_str();
       let promise = matches!(method, "then" | "catch" | "finally") && call.arguments.len() <= 2;
