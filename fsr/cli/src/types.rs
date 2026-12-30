@@ -1284,7 +1284,7 @@ pub fn tsconfig_with(app: &Path, generated: bool, shim: bool, typed: &[&str], ex
     let roots: Vec<String> = std::iter::once("\".\"".to_owned()).chain(typed.iter().map(|dir| format!("\"./{dir}\""))).collect();
     compile.push_str(&format!("    \"rootDirs\": [{}],\n", roots.join(", ")));
   }
-  let mut out = format!("{{\n  \"compilerOptions\": {{\n{compile}    \"module\": \"esnext\",\n    \"moduleResolution\": \"bundler\",\n    \"jsx\": \"react-jsx\",\n{jsx_source}    \"strict\": true,\n    \"noEmit\": true,\n    \"skipLibCheck\": true,\n    \"paths\": {{\n");
+  let mut out = format!("{{\n  \"compilerOptions\": {{\n{compile}    \"module\": \"esnext\",\n    \"moduleResolution\": \"bundler\",\n    \"jsx\": \"react-jsx\",\n{jsx_source}    \"strict\": true,\n    \"allowJs\": true,\n    \"noEmit\": true,\n    \"skipLibCheck\": true,\n    \"paths\": {{\n");
   let last = paths.len() - 1;
   for (i, (from, to)) in paths.iter().enumerate() {
     out.push_str(&format!("      \"{from}\": [\"{to}\"]{}\n", if i == last { "" } else { "," }));
