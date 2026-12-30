@@ -444,14 +444,14 @@ struct Fetched {
 /// candidate the first range names is tried first.
 fn fetch_npm(client: &fibre_http::SyncClient, registry: &Registry, app: &Path, layout: &Layout, package: &str, asked: &[Asked]) -> Result<Option<Fetched>, BuildError> {
   let dir = app.join(&layout.types).join(package);
-  let mut candidates: Vec<(String, bool)> = vec![(package.to_owned(), false)];
+  let mut candidates: Vec<String> = vec![package.to_owned()];
   if !package.starts_with("@types/") {
-    candidates.push((definitely_typed(package), true));
+    candidates.push(definitely_typed(package));
   }
   if asked.iter().find_map(|a| a.of.as_deref()) == Some(definitely_typed(package).as_str()) {
     candidates.reverse();
   }
-  for (name, from_dt) in candidates {
+  for name in candidates {
     let ranges: Vec<range::Range> = asked.iter().filter(|a| a.applies_to(&name)).filter_map(|a| range::Range::parse(&a.range)).collect();
     let Some(version) = choose_version(client, registry, &name, &ranges)? else { continue };
     let doc = version_doc(client, registry, &name, &version)?;
@@ -460,7 +460,7 @@ fn fetch_npm(client: &fibre_http::SyncClient, registry: &Registry, app: &Path, l
       std::fs::remove_dir_all(&dir).map_err(|e| BuildError::Io(dir.clone(), e))?;
     }
     let count = unpack_declarations(&bytes, &dir)?;
-    let entry = declaration_entries(&doc, from_dt).into_iter().find(|entry| dir.join(entry).is_file());
+    let entry = declaration_entries(&doc).into_iter().find(|entry| dir.join(entry).is_file());
     let Some(entry) = entry.filter(|_| count > 0) else {
       let _ = std::fs::remove_dir_all(&dir);
       continue;
@@ -475,7 +475,7 @@ fn fetch_npm(client: &fibre_http::SyncClient, registry: &Registry, app: &Path, l
 /// Where a package's declarations may start, in the order TypeScript would
 /// look: `types`, `typings`, the `types` condition of `exports["."]`, a
 /// `.d.ts` beside `main`, and `index.d.ts`.
-fn declaration_entries(doc: &VersionDoc, definitely_typed: bool) -> Vec<String> {
+fn declaration_entries(doc: &VersionDoc) -> Vec<String> {
   let mut out: Vec<String> = Vec::new();
   out.extend(doc.types.clone());
   out.extend(doc.typings.clone());
@@ -483,9 +483,7 @@ fn declaration_entries(doc: &VersionDoc, definitely_typed: bool) -> Vec<String> 
   out.extend(doc.main.as_deref().and_then(|main| {
     [(".js", ".d.ts"), (".cjs", ".d.cts"), (".mjs", ".d.mts")].iter().find_map(|(js, dts)| main.strip_suffix(js).map(|stem| format!("{stem}{dts}")))
   }));
-  if definitely_typed || out.is_empty() {
-    out.push("index.d.ts".to_owned());
-  }
+  out.push("index.d.ts".to_owned());
   out.into_iter().map(|entry| entry.trim_start_matches("./").to_owned()).collect()
 }
 
@@ -873,19 +871,25 @@ fn pins(app: &Path, layout: &Layout) -> Result<BTreeMap<String, Vec<Asked>>, Bui
   let mut out = BTreeMap::new();
   for package in wanted(app, layout)? {
     let vendored_version = vendored.packages.get(&package).map(|p| p.version.as_str());
-    if let Some(major) = wanted_major(vendored_version, shell.get(&package).map(String::as_str)) {
-      let by = match vendored_version {
-        Some(version) => format!("the vendored {version}"),
-        None => "the shell".to_owned(),
-      };
-      let mut asks = vec![Asked { by: by.clone(), of: None, range: format!("^{major}") }];
-      // Declarations the package carries itself describe the version they came with; a
-      // DefinitelyTyped package is versioned apart and only keeps the major.
-      if let Some(version) = vendored_version.or(shell.get(&package).map(String::as_str)) {
-        asks.push(Asked { by, of: Some(package.clone()), range: format!("={version}") });
-      }
-      out.insert(package, asks);
+    // A range `fsr add` recorded before it recorded what it was served.
+    if let Some(range) = vendored_version.filter(|version| range::Version::parse(version).is_none() && range::Range::parse(version).is_some()) {
+      out.insert(package, vec![Asked { by: format!("the vendored {range}"), of: None, range: range.to_owned() }]);
+      continue;
     }
+    let shell = shell.get(&package).map(String::as_str);
+    let Some(version) = vendored_version.or(shell).filter(|version| range::Version::parse(version).is_some()) else { continue };
+    let by = match vendored_version {
+      Some(version) => format!("the vendored {version}"),
+      None => "the shell".to_owned(),
+    };
+    // Declarations the package carries itself describe the version they came with; a
+    // DefinitelyTyped package is versioned apart and only keeps the major. The version is
+    // first, since its major does not accept a prerelease such as `1.0.0-beta.9`.
+    let mut asks = vec![Asked { by: by.clone(), of: Some(package.clone()), range: format!("={version}") }];
+    if let Some(major) = wanted_major(vendored_version, shell) {
+      asks.push(Asked { by, of: None, range: format!("^{major}") });
+    }
+    out.insert(package, asks);
   }
   Ok(out)
 }
@@ -1358,7 +1362,9 @@ fn browser_modules(files: &[String], generated: &[String]) -> Vec<String> {
 pub fn tsconfig_browser(app: &Path, files: &[String], generated: &[String], shim: bool) -> Result<String, BuildError> {
   let lib = serde_json::to_string(&CompileOptions::of(app).browser_lib()).expect("strings serialize");
   let quoted = |list: Vec<String>| list.into_iter().map(|file| serde_json::to_string(&file).expect("a string serializes")).collect::<Vec<_>>().join(", ");
-  let mut declared = vec!["generated/**/*.d.ts".to_owned()];
+  // The application's own declarations: a module it declares or a theme it augments is one in the browser too.
+  let mut declared: Vec<String> = source_dirs(app).into_iter().filter(|dir| *dir != TESTS_DIR).map(|dir| format!("{dir}/**/*.d.ts")).collect();
+  declared.push("generated/**/*.d.ts".to_owned());
   let first = shim.then(|| format!("{}/{FOREIGN_SHIM}", Layout::of(app).map(|layout| layout.types.trim_end_matches('/').to_owned()).unwrap_or_default()));
   declared.extend(declaration_includes(app, &Layout::of(app)?, shim)?);
   Ok(format!("{{\n  \"extends\": \"./tsconfig.json\",\n  \"compilerOptions\": {{\n    \"lib\": {lib}\n  }},\n  \"include\": [{}],\n  \"files\": [{}]\n}}\n", quoted(declared), quoted(first.into_iter().chain(browser_modules(files, generated)).collect())))
@@ -2071,6 +2077,47 @@ mod tests {
     assert_eq!(beta, [&("beta".to_owned(), "1.0.0".to_owned(), "beta".to_owned())], "{:?}", report.fetched);
     assert_eq!(manifest.packages["beta"].version, "1.0.0", "gamma's ^1 moved beta off 2.0.0");
     std::fs::remove_dir_all(&root).unwrap();
+  }
+
+  #[test]
+  fn the_browser_check_reads_the_applications_own_declarations() {
+    let root = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-types-browser-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    crate::new::create(&root, crate::new::NewOptions::default().fetch(false)).unwrap();
+    let app = root.join("app");
+    std::fs::create_dir_all(app.join("src")).unwrap();
+    let config = tsconfig_browser(&app, &[], &[], false).unwrap();
+    assert!(config.contains("\"src/**/*.d.ts\"") && config.contains("\"routes/**/*.d.ts\""), "{config}");
+    std::fs::remove_dir_all(&root).unwrap();
+  }
+
+  #[test]
+  fn declarations_are_of_the_version_that_is_vendored() {
+    let registry = registry(|base, path| {
+      let doc = |version: &str| format!("{{\"version\":\"{version}\",\"types\":\"index.d.ts\",\"dist\":{{\"tarball\":\"{base}/tarballs/beta-{version}.tgz\"}}}}").into_bytes();
+      match path {
+        "/beta" => Some(b"{\"dist-tags\":{\"latest\":\"4.0.0\"},\"versions\":{\"1.0.0-beta.9\":{},\"3.1.0\":{},\"3.2.0\":{},\"4.0.0\":{}}}".to_vec()),
+        "/beta/1.0.0-beta.9" => Some(doc("1.0.0-beta.9")),
+        "/beta/3.1.0" => Some(doc("3.1.0")),
+        "/beta/3.2.0" => Some(doc("3.2.0")),
+        "/beta/4.0.0" => Some(doc("4.0.0")),
+        path if path.starts_with("/tarballs/") => Some(tarball("beta", "1.0.0", "{}", "export type B = 1;\n")),
+        _ => None,
+      }
+    });
+    for (vendored, typed) in [("1.0.0-beta.9", "1.0.0-beta.9"), ("3.1.0", "3.1.0"), ("^3.1.0", "3.2.0")] {
+      let app = beta_app(&format!("vendored-{}", typed.replace('.', "-")), "");
+      let layout = Layout::of(&app).unwrap();
+      let mut manifest = vendor::VendorManifest::read(&app, &layout).unwrap();
+      let mut package = vendor::VendoredPackage::default();
+      package.version = vendored.to_owned();
+      package.entries.insert("beta".to_owned(), "beta/beta.mjs".to_owned());
+      manifest.packages.insert("beta".to_owned(), package);
+      manifest.write(&app, &layout).unwrap();
+      fetch_missing_from(&app, &registry).unwrap();
+      assert_eq!(TypesManifest::read(&app, &layout).unwrap().packages["beta"].version, typed, "vendored {vendored}");
+      std::fs::remove_dir_all(app.parent().unwrap()).unwrap();
+    }
   }
 
   /// An app whose import map names `excsn/sun-ui` and two of its modules in the vendor tree, with the vendor manifest recording none of them. `alert` has a declaration beside its file when `declared`.

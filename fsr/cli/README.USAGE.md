@@ -799,7 +799,7 @@ The file carries runtime code, so `tsconfig.build.json` lists it.
 
 ## Vendoring a Package
 
-`fsr add` fetches a package from esm.sh as ES modules with its dependencies bundled in, writes each entry under `vendor/<package>/`, records the version in `vendor/.fsr-vendor.json` and points the import map at the file. It then fetches the declarations of every package the import map names into `types/`, as `fsr types` does, so `fsr check` reads the package straight after. Name a version always; name a subpath for an entry other than the package's main. `--external` lists the packages a bundle must import bare rather than carry, which is how two entries share one React.
+`fsr add` fetches a package from esm.sh as ES modules with its dependencies bundled in, writes each entry under `vendor/<package>/`, records the version it was served in `vendor/.fsr-vendor.json` and points the import map at the file. It then fetches the declarations of every package the import map names into `types/`, at that version, as `fsr types` does, so `fsr check` reads the package straight after. Name a version always; name a subpath for an entry other than the package's main. `--external` lists the packages a bundle must import bare rather than carry, which is how two entries share one React.
 
 ```sh
 fsr add app react@19.3.1 sweetalert2@11.6.15
@@ -850,7 +850,7 @@ token = "..."
 
 A token is sent only to its registry's own origin. A tarball the registry's document points elsewhere is fetched without it. `snapfiretc` reads the same file and fsr passes it the registry and the variable's name, never the token. An application that sets none of these keys fetches from the public registry with no login.
 
-A module that imports a package outside its bundle stops the command naming it; vendor that package and repeat with it in `--external`. The host serves `vendor/` at `/static/js/vendor` by convention, which is the prefix the import map entries carry.
+A package a bundle needs and does not carry is vendored beside it and shared: `fsr add app @radix-ui/react-dropdown-menu@2.1.16` brings `react-dom` too, at the version `react-dom/client` is at. When the application holds no copy of it, the version is the newest the bundle accepts. A package that imports `next` is refused, since it runs only inside Next.js. When a command fails, it leaves `vendor/` as it was. The host serves `vendor/` at `/static/js/vendor` by convention, which is the prefix the import map entries carry.
 
 A site is the exception: its tree is served under its own prefix, `/billing/static/js/vendor`, since a mount drops a static root outside it. `fsr add` rewrites every entry the vendor manifest records to the current prefix and prints `remapped` for each one it moved, so an application that becomes a site is migrated by its next add. The build refuses a map entry for a vendored package that points anywhere else, naming the URL it expects. A package the site's shell already serves is not vendored at all: `fsr add` writes the shell's URL into the map and prints `shell` for it, since the shell's map overrides the site's at mount.
 

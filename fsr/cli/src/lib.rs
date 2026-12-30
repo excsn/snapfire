@@ -240,6 +240,8 @@ pub enum BuildError {
   Http(String, String),
   #[error("{0}: {1}")]
   Manifest(PathBuf, String),
+  #[error("`{package}` runs inside Next.js: it imports `next`, which no FSR application has")]
+  NeedsNext { package: String },
   #[error("`{package}` imports `{wants}`, a package outside its bundle; vendor that package and name it with --external")]
   Dependency { package: String, wants: String },
   #[error("`{name}` is not a package name, so nothing is vendored for it; {by}")]
