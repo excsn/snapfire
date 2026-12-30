@@ -91,10 +91,10 @@ tell application "Ticker" to look
 
 `look` asks the window for its picture through `snapfire_fsr_host::window::look`. The window takes it on its own thread, so an AppleScript command calling `look` leaves that thread free while it waits. Under `fsr dev app --desktop` the window is in the dev loop's process and the server asks it across.
 
-`exercise.sh` calls `pushed`, `look` and `start_over` every way against the packaged app: the command line, MCP over HTTP with a token it makes up and AppleScript. Package the app, then run it:
+`exercise.sh` calls `pushed`, `look` and `start_over` every way against the packaged app: the command line, MCP over HTTP with a token it makes up and AppleScript. A sandboxed app listens only when it was packaged with `[tools] http` on, so turn it on for the build:
 
 ```sh
-fsr package app
+C5_TOOLS__HTTP=true fsr package app
 ./exercise.sh
 ```
 
@@ -113,7 +113,7 @@ field.value = path;
 const saved = await actions.$root.save({ path });
 ```
 
-This example is not sandboxed, so Ticker reaches most folders and `pathWithAccess` resolves the path as typed with nothing asked. Add `sandbox = true` under `[desktop]` in `config/fsr.common.toml` and package it again to see it ask: a sandboxed app reaches only the folders the person opened. The folder chooser then opens at the path's folder. Choosing that folder keeps the path. Choosing another folder resolves the same file name inside it, which the script puts back in the field. Closing the chooser resolves `null` and nothing is saved.
+`config/fsr.common.toml` sets `[desktop] sandbox`, so a packaged Ticker reaches only the folders the person opened. `pathWithAccess` resolves the path as typed when Ticker can already write there. When it cannot, the folder chooser opens at the path's folder. Choosing that folder keeps the path. Choosing another folder resolves the same file name inside it, which the script puts back in the field. Closing the chooser resolves `null` and nothing is saved.
 
 While the person types, `pathAccess` says whether the chooser will open, with nothing asked:
 
@@ -122,13 +122,13 @@ const access = await pathAccess(path);
 show("save-hint", access.folder ? `Ticker will ask for access to ${access.folder}` : "");
 ```
 
-In the sandbox the window also asks for a folder by itself: when an AI client calls `folders_request` and when an action calls a native with a path Ticker cannot reach. `onAccessWait` hears that chooser open and close, so the same line under the field reads `Waiting for access to <folder>` until the person answers:
+The window also asks for a folder by itself: when an AI client calls `folders_request` and when an action calls a native with a path Ticker cannot reach. `onAccessWait` hears that chooser open and close, so the same line under the field reads `Waiting for access to <folder>` until the person answers:
 
 ```ts
 onAccessWait((wait) => show("save-hint", wait.waiting ? `Waiting for access to ${wait.folders[0]}` : ""));
 ```
 
-From the command line the same method is a tool:
+From the command line the same method is a tool. Run with `cargo` it is outside the sandbox and writes where you say. The packaged binary refuses a path it cannot reach and names `folders_request`:
 
 ```sh
 cargo run -p ticker_desktop_ts -- call ticker_save path=/tmp/ticker.txt

@@ -15,6 +15,7 @@ identifier = "dev.snapfire.examples.ticker"
 width = 720
 height = 640
 minimum_macos = "13.0"
+sandbox = true
 shortcuts = true
 
 [session]

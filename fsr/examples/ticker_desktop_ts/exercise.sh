@@ -1,6 +1,6 @@
 #!/bin/bash
 # Calls the ticker's tools every way a packaged app offers them: the command line, MCP over HTTP and AppleScript.
-# Package the app first with `fsr package app` from this folder. macOS asks once before Terminal may script Ticker.
+# Package the app first with `C5_TOOLS__HTTP=true fsr package app` from this folder: a sandboxed app listens only when it was packaged to. macOS asks once before Terminal may script Ticker.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -10,7 +10,11 @@ token="exercise-$$"
 port=32250
 
 if [ ! -x "$binary" ]; then
-  echo "no packaged app at $app: run \`fsr package app\` in $here first" >&2
+  echo "no packaged app at $app: run \`C5_TOOLS__HTTP=true fsr package app\` in $here first" >&2
+  exit 1
+fi
+if ! codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q network.server; then
+  echo "$app may not listen: package it again with \`C5_TOOLS__HTTP=true fsr package app\`" >&2
   exit 1
 fi
 
@@ -47,4 +51,4 @@ step "Shortcuts"
 echo "Open Shortcuts, search for Ticker and add its Look action to a shortcut. Running it answers the same JSON."
 
 step "the pictures"
-echo "MCP and AppleScript each wrote $(python3 -c 'import tempfile;print(tempfile.gettempdir())')/ticker-look.png; open it to see the window."
+echo "MCP and AppleScript each wrote the picture at the path they answered above; open it to see the window."
