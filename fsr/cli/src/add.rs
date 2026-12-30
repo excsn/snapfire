@@ -24,7 +24,8 @@ pub fn add(app: &Path, specs: Vec<Spec>, externals: &[String], published: bool, 
   let groups = match crate::published::recorded(app, &specs)? {
     Some(specs) => vec![(specs, true)],
     None => {
-      let (plain, companions) = crate::direction::with_companions(specs);
+      let (mut plain, companions) = crate::direction::with_companions(specs);
+      again(app, &mut plain)?;
       [(companions, true), (plain, published)].into_iter().filter(|(specs, _)| !specs.is_empty()).collect()
     }
   };
@@ -47,4 +48,16 @@ pub fn add(app: &Path, specs: Vec<Spec>, externals: &[String], published: bool, 
     Err(e) => added.notes.push(format!("fetching types failed ({e}); run `fsr types {}`", app.display())),
   }
   Ok(added)
+}
+
+/// Adds `react-dom` to `specs` when they vendor its client again beside one vendored before, so the two stay one version and share one module.
+fn again(app: &Path, specs: &mut Vec<Spec>) -> Result<(), BuildError> {
+  const PACKAGE: &str = "react-dom";
+  let Some(client) = specs.iter().find(|spec| spec.package == PACKAGE && spec.subpath.is_some()) else { return Ok(()) };
+  let root = Spec { subpath: None, ..client.clone() };
+  let held = vendor::VendorManifest::read(app, &crate::layout::Layout::of(app)?)?.packages.get(PACKAGE).is_some_and(|package| package.entries.contains_key(PACKAGE));
+  if held && !specs.contains(&root) {
+    specs.push(root);
+  }
+  Ok(())
 }

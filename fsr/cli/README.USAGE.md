@@ -814,7 +814,7 @@ added     react-dom/client             react-dom/client.bundle.mjs  136190 bytes
 
 A `types` row follows for each package whose declarations it fetched, naming where they came from: the package itself or `@types/<name>`.
 
-A framework comes with every module its client adapter imports, at the version named: `react@19.3.1` or `react-dom@19.3.1` vendors `react`, `react/jsx-runtime` and `react-dom/client`; `svelte@5.60.0` vendors Svelte's subpaths as published, so the halves of a framework never disagree. A package of no framework is vendored as named.
+A framework comes with every module its client adapter imports, at the version named: `react@19.3.1` vendors `react`, `react/jsx-runtime` and `react-dom/client`; `react-dom@19.3.1` vendors `react-dom` beside them, for `createPortal`, `flushSync` and `useFormStatus`; `svelte@5.60.0` vendors Svelte's subpaths as published, so the halves of a framework never disagree. A package of no framework is vendored as named.
 
 esm.sh is one service. A copy of it run elsewhere answers the same API. `[vendor] hosts` in the configuration lists the hosts `fsr add` and `fsr use` fetch from, tried in order. `--host` names them for one command. A host that fails hands the package to the next one. A host that says the package or version does not exist ends the search:
 

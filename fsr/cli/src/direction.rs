@@ -133,13 +133,18 @@ impl Direction {
 }
 
 /// `specs` with every module a framework's adapter needs added at the version asked for: `react`
-/// or `react-dom` brings both and `react/jsx-runtime`, `svelte` its subpaths. Returns the specs
-/// vendored one bundle each and, apart, those a published framework vendors as published.
+/// or `react-dom/client` brings both and `react/jsx-runtime`, `svelte` its subpaths. `react-dom` brings
+/// itself as well, for `createPortal` and `useFormStatus`: its client is then vendored sharing it. Returns the
+/// specs vendored one bundle each and, apart, those a published framework vendors as published.
 pub fn with_companions(specs: Vec<Spec>) -> (Vec<Spec>, Vec<Spec>) {
   let mut plain: Vec<Spec> = Vec::new();
   let mut published: Vec<Spec> = Vec::new();
+  let mut roots: Vec<Spec> = Vec::new();
   for spec in specs {
     let framework = DIRECTIONS.iter().find(|d| d.adapter.is_some() && d.vendors.iter().any(|(package, _, _)| *package == spec.package));
+    if framework.is_some_and(|d| !d.published && !d.vendors.iter().any(|(package, _, subpath)| *package == spec.package && *subpath == spec.subpath.as_deref())) {
+      roots.push(spec.clone());
+    }
     let (out, wanted) = match framework {
       Some(direction) => (
         if direction.published { &mut published } else { &mut plain },
@@ -151,6 +156,11 @@ pub fn with_companions(specs: Vec<Spec>) -> (Vec<Spec>, Vec<Spec>) {
       if !out.contains(&spec) {
         out.push(spec);
       }
+    }
+  }
+  for spec in roots {
+    if !plain.contains(&spec) {
+      plain.push(spec);
     }
   }
   (plain, published)

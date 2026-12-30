@@ -13,8 +13,16 @@ fn react_brings_its_jsx_runtime_and_react_dom_at_its_version() {
   assert_eq!(named(&plain), ["react@19.2.0", "react@19.2.0/jsx-runtime", "react-dom@19.2.0/client"]);
   assert!(published.is_empty());
 
-  let (plain, _) = with_companions(vec![Spec::parse("react-dom@18.3.1").unwrap()]);
+  let (plain, _) = with_companions(vec![Spec::parse("react-dom@18.3.1/client").unwrap()]);
   assert_eq!(named(&plain), ["react@18.3.1", "react@18.3.1/jsx-runtime", "react-dom@18.3.1/client"], "either half brings the other");
+}
+
+#[test]
+fn react_dom_asked_for_by_name_is_vendored_beside_its_client() {
+  let (plain, _) = with_companions(vec![Spec::parse("react-dom@19.3.1").unwrap()]);
+  assert_eq!(named(&plain), ["react@19.3.1", "react@19.3.1/jsx-runtime", "react-dom@19.3.1/client", "react-dom@19.3.1"]);
+  let (plain, _) = with_companions(vec![Spec::parse("react-dom@19.3.1").unwrap(), Spec::parse("react@19.3.1").unwrap()]);
+  assert_eq!(named(&plain), ["react@19.3.1", "react@19.3.1/jsx-runtime", "react-dom@19.3.1/client", "react-dom@19.3.1"]);
 }
 
 #[test]

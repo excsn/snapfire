@@ -42,7 +42,7 @@ const LINKEDOM: &str = "0.18.12";
 /// The framework modules a spec loads as development builds when the
 /// application vendors them, so each framework's own messages arrive in words,
 /// one group per framework.
-const DEV_BUILDS: &[&[&str]] = &[&["react", "react/jsx-runtime", "react-dom/client"], &["vue"]];
+const DEV_BUILDS: &[&[&str]] = &[&["react", "react/jsx-runtime", "react-dom", "react-dom/client"], &["vue"]];
 const TESTING_SPECIFIER: &str = snapfire_fsr_core::testing::SPEC_MODULE;
 const TESTING_URL: &str = "/static/js/fsr/testing.js";
 /// What a spec's JSX compiles against in an application without React.
@@ -538,7 +538,7 @@ fn dev_builds(vendored: &VendorManifest, served: &serde_json::Map<String, serde_
         .packages
         .get(&package)
         .filter(|entry| entry.entries.contains_key(*specifier))
-        .map(|entry| (entry.version.clone(), entry.externals.clone()));
+        .map(|entry| (entry.version.clone(), entry.externals.iter().filter(|bare| *bare != specifier).cloned().collect()));
       // A package of the same framework the map serves at its own root is
       // external here, so React's three development builds share one React.
       let from_shell = match shell {
