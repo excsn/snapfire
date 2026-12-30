@@ -118,6 +118,32 @@ pub fn packaged_name() -> Option<String> {
   exe.ancestors().nth(3).and_then(Path::file_stem).map(|stem| stem.to_string_lossy().into_owned())
 }
 
+/// Opens the macOS app this process runs from in its window, by its path. macOS answers with the running one when it is
+/// already open. `false` for a process that is not packaged, when macOS refuses and when it has not answered `within`.
+#[cfg(target_os = "macos")]
+pub(crate) fn open_packaged(within: std::time::Duration) -> bool {
+  use objc2_app_kit::{NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration};
+  use objc2_foundation::{NSError, NSString, NSURL};
+  let Ok(exe) = std::env::current_exe() else { return false };
+  if packaged_tree(&exe).is_none() {
+    return false;
+  }
+  let Some(bundle) = exe.ancestors().nth(3).and_then(Path::to_str) else { return false };
+  let (sent, answered) = std::sync::mpsc::channel();
+  let done = block2::RcBlock::new(move |app: *mut NSRunningApplication, _: *mut NSError| {
+    let _ = sent.send(!app.is_null());
+  });
+  let configuration = NSWorkspaceOpenConfiguration::configuration();
+  configuration.setActivates(true);
+  NSWorkspace::sharedWorkspace().openApplicationAtURL_configuration_completionHandler(&NSURL::fileURLWithPath(&NSString::from_str(bundle)), &configuration, Some(&done));
+  answered.recv_timeout(within).unwrap_or(false)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn open_packaged(_: std::time::Duration) -> bool {
+  false
+}
+
 /// The session key this machine keeps for one app with the configuration
 /// file holding it as `[session] key`.
 #[derive(Debug, Clone)]

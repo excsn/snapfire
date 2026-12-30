@@ -107,7 +107,7 @@ Which of a list of paths this process can read. The folders to ask the user for 
 
 ### Asking for Folders
 
-The user asked to open folders for the app's tools. The window shows its chooser. A tools process with no window hands its request to the open one through the data directory.
+The user asked to open folders for the app's tools. The window shows its chooser. A tools process with no window hands its request to the open one through the data directory and opens the application when it is closed.
 
 * `askable(folders: &[PathBuf], home: Option<&Path>) -> Vec<PathBuf>`: the folders the user is asked for, in their order. A whole home, a volume and the root are left out. So is a folder inside another of them.
 * `pub struct FolderRequest { pub folders: Vec<PathBuf>, pub paths: Vec<PathBuf>, pub reason: Option<String> }`: what the user is asked for. `paths` are the paths that need the folders.
@@ -116,7 +116,9 @@ The user asked to open folders for the app's tools. The window shows its chooser
 * `waiting_script(request: &FolderRequest, token: u64) -> String` and `answered_script(request: &FolderRequest, chosen: &[PathBuf]) -> String`: the scripts the window runs in the page before the chooser shows and after it closes. Each hands the page's `onAccessWait` listeners `{ waiting, folders, paths, reason, chosen }`. The page answers the first with the bridge call `accessNoticed` and the token once it has had a frame to draw in. The window shows the chooser when that call arrives or 400 ms have passed.
 * `REQUESTS_DIR: &str = "folder-requests"`: the folder in the data directory that holds requests on their way to the window.
 * `watch_requests(dir: &Path, show: impl Fn(FolderRequest, Answer) + Send + Sync + 'static) -> Result<Watching, Error>`: answers the requests left under `dir` for as long as the `Watching` lives and holds the lock that says a window is open. `show` runs on a thread of its own. `pub type Answer = Box<dyn FnOnce(Result<(), String>) + Send>`.
-* `request_of_window(dir: &Path, app: &str, request: &FolderRequest) -> Result<(), String>`: leaves a request for the open window and waits up to 120 seconds. `Err` says the application is not open, what the window could not do or that the user has not answered.
+* `request_of_window(dir: &Path, app: &str, request: &FolderRequest) -> Result<(), String>`: leaves a request for the open window and waits up to 120 seconds. `Err` says the application is not open, what the window could not do or that the user has not answered. It never opens the application.
+* `request_opening(dir: &Path, app: &str, request: &FolderRequest, within: Duration, open: impl FnOnce() -> bool) -> Result<(), String>`: `request_of_window` for an application that may be closed. With no window open it calls `open` and waits up to `within` for the window. `open` answers whether the application was launched. The 120 seconds start once the window is there. `Err` says the application is not open when `open` answers `false` or no window comes in time.
+* A packaged macOS application's `folders_request` tool opens the application it runs from by its path. It gives the window 30 seconds. macOS answers several processes asking at once with one window.
 * The window registers itself when it opens. A tool called in the window's own process, over `[tools] http`, is answered by its chooser directly.
 
 ## 2. The Window

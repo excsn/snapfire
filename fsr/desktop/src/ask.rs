@@ -21,6 +21,12 @@ const WINDOW_LOCK: &str = "window.lock";
 /// How long a tools process waits for the user to answer the chooser.
 const WAIT: Duration = Duration::from_secs(120);
 
+/// How long a tools process waits for the window of the application it opened.
+const OPENS_WITHIN: Duration = Duration::from_secs(30);
+
+/// How long a window tries for its lock, which a tools process looking for a window holds for an instant.
+const LOCKS_WITHIN: Duration = Duration::from_millis(250);
+
 const EVERY: Duration = Duration::from_millis(100);
 
 /// What the window hands its answer to, once: `Ok` when the user answered, whatever they chose.
@@ -151,7 +157,13 @@ pub fn watch_requests(dir: &Path, show: impl Fn(FolderRequest, Answer) + Send + 
   let failed = |what: &str, e: std::io::Error| Error(format!("desktop: {what} {}: {e}", requests.display()));
   std::fs::create_dir_all(&requests).map_err(|e| failed("cannot make", e))?;
   let lock = std::fs::File::create(requests.join(WINDOW_LOCK)).map_err(|e| failed("cannot write in", e))?;
-  lock.try_lock().map_err(|_| Error(format!("desktop: another window answers the requests in {}", requests.display())))?;
+  let since = Instant::now();
+  while lock.try_lock().is_err() {
+    if since.elapsed() > LOCKS_WITHIN {
+      return Err(Error(format!("desktop: another window answers the requests in {}", requests.display())));
+    }
+    std::thread::sleep(Duration::from_millis(1));
+  }
   let stopped = Arc::new(AtomicBool::new(false));
   let stop = stopped.clone();
   std::thread::Builder::new()
@@ -183,15 +195,33 @@ fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
   std::fs::rename(&part, path)
 }
 
+/// Whether a window answers the requests left in `requests`. The lock is taken shared, so two processes looking at once
+/// do not take each other for a window.
+fn window_open(requests: &Path) -> bool {
+  std::fs::File::open(requests.join(WINDOW_LOCK)).is_ok_and(|lock| matches!(lock.try_lock_shared(), Err(std::fs::TryLockError::WouldBlock)))
+}
+
 /// Asks the window of the application named `app`, open in another process, to show its chooser at the folders of
 /// `request`. It waits up to two minutes for the user. `dir` is the application's data directory. `Err` says why the
-/// user was not asked or did not answer.
+/// user was not asked or did not answer. A closed application is not opened: `request_opening` does that.
 pub fn request_of_window(dir: &Path, app: &str, request: &FolderRequest) -> Result<(), String> {
+  request_opening(dir, app, request, Duration::ZERO, || false)
+}
+
+/// `request_of_window` for an application that may be closed. With no window open it calls `open` and waits up to
+/// `within` for the window. `open` answers whether the application was launched. The user's two minutes start once the
+/// window is there. `Err` says the application is not open when `open` answered `false` or no window came in time.
+pub fn request_opening(dir: &Path, app: &str, request: &FolderRequest, within: Duration, open: impl FnOnce() -> bool) -> Result<(), String> {
   let requests = dir.join(REQUESTS_DIR);
-  let closed = || format!("{app} is not open. Open {app}, then call `folders_request` again.");
-  match std::fs::File::open(requests.join(WINDOW_LOCK)) {
-    Ok(lock) if lock.try_lock().is_err() => {}
-    _ => return Err(closed()),
+  if !window_open(&requests) {
+    let since = Instant::now();
+    let launched = open();
+    while !window_open(&requests) {
+      if !launched || since.elapsed() > within {
+        return Err(format!("{app} is not open. Open {app}, then call `folders_request` again."));
+      }
+      std::thread::sleep(EVERY);
+    }
   }
   let name = format!("{}-{}", std::process::id(), NUMBER.fetch_add(1, Ordering::Relaxed));
   let (asked, done) = (requests.join(format!("{name}.json")), requests.join(format!("{name}.done")));
@@ -219,8 +249,8 @@ pub(crate) fn here(dir: Option<&Path>, show: impl Fn(FolderRequest, Answer) + Se
 }
 
 /// Asks the user to open the folders of `asked` for the application named `app` whose data directory is `dir`: through
-/// the window open in this process, else through the one open in another. A whole home, a volume and the root are never
-/// asked for.
+/// the window open in this process, else through the one open in another. With none open it opens the application this
+/// process was packaged in. A whole home, a volume and the root are never asked for.
 pub(crate) async fn ask(dir: PathBuf, app: String, asked: snapfire_fsr_host::tools::Asked) -> Result<(), String> {
   let folders = askable(&asked.folders, crate::bridge::user_home().as_deref());
   if folders.is_empty() {
@@ -238,7 +268,7 @@ pub(crate) async fn ask(dir: PathBuf, app: String, asked: snapfire_fsr_host::too
       show(request, Box::new(move |result| drop(answered.send(result))));
       answer.recv_timeout(WAIT).unwrap_or_else(|_| Err(format!("The user has not answered {app}'s folder chooser in {} seconds. Call `folders` later to see what they opened.", WAIT.as_secs())))
     }
-    None => request_of_window(&dir, &app, &request),
+    None => request_opening(&dir, &app, &request, OPENS_WITHIN, || crate::app::open_packaged(OPENS_WITHIN)),
   })
   .await
   .unwrap_or_else(|e| Err(format!("the folder chooser could not be shown: {e}")))

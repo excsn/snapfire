@@ -152,6 +152,25 @@ From the command line the same method is a tool. Run with `cargo` it is outside 
 cargo run -p ticker_desktop_ts -- call ticker_save path=/tmp/ticker.txt
 ```
 
+### From an AI client with the window closed
+
+An AI client starts the packaged binary with `--mcp`, which has no window. When the client calls `folders_request` and Ticker is closed, Ticker opens and its window shows the folder chooser. These steps stand in for the client from a terminal. Make four folders and a function that asks for one of them:
+
+```sh
+mkdir -p ~/Desktop/ticker-test/{one,two,three,four}
+ticker=dist/macos/Ticker.app/Contents/MacOS/ticker_desktop_ts
+ask() {
+  printf '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"folders_request","arguments":{"paths":["%s"]}}}\n' "$1" | $ticker --mcp
+}
+```
+
+1. Quit Ticker and run `ask ~/Desktop/ticker-test/one`. The window opens in front and then the chooser at `one`. Choose it. The answer lists the path under `granted`.
+2. Quit Ticker and ask from two processes at once: `ask ~/Desktop/ticker-test/two & ask ~/Desktop/ticker-test/three & wait`. One window opens and shows a chooser for each folder, one after the other. Choose both. Each process answers its own path under `granted`.
+3. Quit Ticker and run `$ticker call ticker_save path=$HOME/Desktop/ticker-test/four/ticker.txt`. No window opens. The refusal names `folders_request`.
+4. Open Ticker with `open dist/macos/Ticker.app` and run `ask ~/Desktop/ticker-test/four`. The chooser opens in the window that is already there.
+
+Ticker keeps each folder that was chosen and does not ask for it again. Use new folder names to go through the steps a second time.
+
 ## The backend's side
 
 The socket handler answers what a page says with rows and decides who gets them:

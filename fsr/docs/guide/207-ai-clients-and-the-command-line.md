@@ -200,7 +200,9 @@ The open window shows its folder chooser at `/Users/ada/Games/hero` with the rea
 
 With no `reason` the chooser says which application cannot use which path. While it is open the window's page shows `Waiting for access to "/Users/ada/Games/hero"`. A page can draw its own line instead with `onAccessWait` (chapter 500).
 
-The user is asked once for each folder, never for a folder inside another one asked for and never for a whole home folder, a volume or the disk. A path the app already reaches asks nothing. The call waits up to two minutes for the user. With the app closed it answers that the app has to be open. A tool refused a path names `folders_request` in its refusal, so a client can ask and call the tool again.
+The user is asked once for each folder, never for a folder inside another one asked for and never for a whole home folder, a volume or the disk. A path the app already reaches asks nothing. The call waits up to two minutes for the user. A tool refused a path names `folders_request` in its refusal, so a client can ask and call the tool again.
+
+With the app closed, `folders_request` opens it and the chooser shows in its window. The two minutes start once the window is there. When the app does not open within 30 seconds the call answers that the app is not open and has to be opened by hand. Only `folders_request` opens the app: a tool refused a path answers its refusal and no window comes up.
 
 Type a path argument as `PathBuf`. A record field that holds a path takes the same type:
 

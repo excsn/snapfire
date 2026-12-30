@@ -2,9 +2,11 @@
 //! process with no window reaches the one that is open.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use snapfire_fsr_desktop::{FolderRequest, Folders, askable, choose_folders, chooser_message, request_of_window, watch_requests};
+use snapfire_fsr_desktop::{FolderRequest, Folders, Watching, askable, choose_folders, chooser_message, request_of_window, request_opening, watch_requests};
 
 fn scratch(tag: &str) -> PathBuf {
   let dir = snapfire_fsr_test_internal::scratch_root().join(format!("fsr-desktop-ask-{tag}-{}", std::process::id()));
@@ -113,4 +115,139 @@ fn the_chooser_shows_that_message_at_each_folder() {
   .unwrap();
   assert_eq!(*shown.lock().unwrap(), [format!("Shouter cannot use {} until you allow its folder. Choose Art to give access to it.", art.join("hero.png").display())]);
   std::fs::remove_dir_all(dir).unwrap();
+}
+
+const CLOSED: &str = "Shouter is not open. Open Shouter, then call `folders_request` again.";
+
+/// An application that is closed until it is launched. Launching it again while it runs opens no second window.
+#[derive(Default)]
+struct Closed {
+  launched: AtomicBool,
+  windows: AtomicUsize,
+  asked: Mutex<Vec<PathBuf>>,
+  open: Mutex<Option<Watching>>,
+}
+
+impl Closed {
+  fn launch(self: &Arc<Self>, dir: &Path) -> bool {
+    if self.launched.swap(true, Ordering::SeqCst) {
+      return true;
+    }
+    let (app, dir) = (self.clone(), dir.to_path_buf());
+    std::thread::spawn(move || {
+      std::thread::sleep(Duration::from_millis(300));
+      let seen = app.clone();
+      let watching = watch_requests(&dir, move |request, answer| {
+        seen.asked.lock().unwrap().extend(request.folders);
+        answer(Ok(()));
+      });
+      *app.open.lock().unwrap() = Some(watching.unwrap());
+      app.windows.fetch_add(1, Ordering::SeqCst);
+    });
+    true
+  }
+}
+
+fn for_folder(folder: &str) -> FolderRequest {
+  FolderRequest { folders: vec![PathBuf::from(folder)], ..FolderRequest::default() }
+}
+
+#[test]
+fn a_closed_application_is_opened_and_its_window_is_asked() {
+  let dir = scratch("opened");
+  let app = Arc::new(Closed::default());
+  assert_eq!(request_opening(&dir, "Shouter", &for_folder("/Users/ada/Art"), Duration::from_secs(10), || app.launch(&dir)), Ok(()));
+  assert_eq!(*app.asked.lock().unwrap(), [PathBuf::from("/Users/ada/Art")]);
+
+  let again = request_opening(&dir, "Shouter", &for_folder("/Users/ada/Music"), Duration::from_secs(10), || panic!("an open application is not opened again"));
+  assert_eq!(again, Ok(()));
+  std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn tools_processes_asking_at_once_share_one_window_and_are_all_answered() {
+  let dir = scratch("at-once");
+  let app = Arc::new(Closed::default());
+  let folders = ["/Users/ada/Art", "/Users/ada/Books", "/Users/ada/Music", "/Users/ada/Video"];
+  let answers: Vec<_> = std::thread::scope(|scope| {
+    let asking: Vec<_> = folders.map(|folder| scope.spawn(|| request_opening(&dir, "Shouter", &for_folder(folder), Duration::from_secs(10), || app.launch(&dir)))).into_iter().collect();
+    asking.into_iter().map(|one| one.join().unwrap()).collect()
+  });
+  assert_eq!(answers, vec![Ok(()); folders.len()]);
+  assert_eq!(app.windows.load(Ordering::SeqCst), 1);
+  let mut asked = app.asked.lock().unwrap().clone();
+  asked.sort();
+  assert_eq!(asked, folders.map(PathBuf::from));
+  std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn an_application_that_does_not_open_is_said_to_be_closed() {
+  let dir = scratch("unopened");
+  let tried = AtomicUsize::new(0);
+  let refused = request_opening(&dir, "Shouter", &for_folder("/Users/ada/Art"), Duration::from_secs(10), || {
+    tried.fetch_add(1, Ordering::SeqCst);
+    false
+  });
+  assert_eq!(refused, Err(CLOSED.to_owned()));
+
+  let since = Instant::now();
+  let late = request_opening(&dir, "Shouter", &for_folder("/Users/ada/Art"), Duration::from_millis(400), || {
+    tried.fetch_add(1, Ordering::SeqCst);
+    true
+  });
+  assert_eq!(late, Err(CLOSED.to_owned()));
+  assert!(since.elapsed() >= Duration::from_millis(400) && since.elapsed() < Duration::from_secs(5), "the wait for the window has its own limit: {:?}", since.elapsed());
+  assert_eq!(tried.load(Ordering::SeqCst), 2);
+  let left: Vec<_> = std::fs::read_dir(dir.join("folder-requests")).into_iter().flatten().flatten().map(|entry| entry.file_name()).filter(|name| name != "window.lock").collect();
+  assert!(left.is_empty(), "no request waits for a window that opens later: {left:?}");
+  std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Runs `body` while four threads look for a window under `dir` as fast as they can. `false` when one of them was still
+/// waiting on a window five seconds after `body` ended.
+fn while_looked_for(dir: &Path, body: impl FnOnce()) -> bool {
+  let stop = Arc::new(AtomicBool::new(false));
+  let (ended, all_ended) = std::sync::mpsc::channel();
+  for _ in 0..4 {
+    let (dir, stop, ended) = (dir.to_path_buf(), stop.clone(), ended.clone());
+    std::thread::spawn(move || {
+      while !stop.load(Ordering::Relaxed) {
+        let _ = request_of_window(&dir, "Shouter", &for_folder("/Users/ada/Art"));
+      }
+      let _ = ended.send(());
+    });
+  }
+  body();
+  stop.store(true, Ordering::Relaxed);
+  let by = Instant::now() + Duration::from_secs(5);
+  (0..4).all(|_| all_ended.recv_timeout(by.saturating_duration_since(Instant::now())).is_ok())
+}
+
+#[test]
+fn a_tools_process_looking_for_the_window_is_not_taken_for_it() {
+  let dir = scratch("mistaken");
+  drop(watch_requests(&dir, |_, answer| answer(Ok(()))).unwrap());
+  assert!(while_looked_for(&dir, || std::thread::sleep(Duration::from_millis(500))), "a process waits on a window that is not there");
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_window_opens_for_requests_while_tools_processes_look_for_it() {
+  let dir = scratch("contended");
+  drop(watch_requests(&dir, |_, answer| answer(Ok(()))).unwrap());
+  let mut refused = 0;
+  for _ in 0..20 {
+    let mut open = None;
+    while_looked_for(&dir, || {
+      std::thread::sleep(Duration::from_millis(5));
+      open = watch_requests(&dir, |_, answer| answer(Ok(()))).ok();
+    });
+    refused += usize::from(open.is_none());
+    if refused > 0 {
+      break;
+    }
+  }
+  assert_eq!(refused, 0, "a window could not take its lock");
+  let _ = std::fs::remove_dir_all(dir);
 }
