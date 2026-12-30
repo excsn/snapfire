@@ -6,7 +6,7 @@ impl Env {
     if !self.heap_live {
       return self.eval_node(expr);
     }
-    if matches!(expr, Expr::Session(_) | Expr::Store(_) | Expr::Config(_) | Expr::Context(_) | Expr::Input | Expr::Identity(_)) {
+    if matches!(expr, Expr::Session(_) | Expr::Store(_) | Expr::Config(_) | Expr::Input | Expr::Identity(_)) {
       if let Some(value) = self.own_read(expr)? {
         return Ok(value);
       }

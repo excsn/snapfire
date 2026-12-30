@@ -526,16 +526,59 @@ pub(super) fn shadow_open(shadow: ShadowRoot, out: &mut Out) {
   out.markup(">");
 }
 
+/// What a template's loop runs over: an array and, in Vue's and Svelte's own loops, what theirs take besides one. Vue counts a number from one, reads an object's values with each one's key second and takes anything else as empty. Svelte reads whatever can be iterated. Both read a string's characters.
+pub(super) struct Looped {
+  items: ValueSeq,
+  /// An object's keys, which Vue passes between the value and the index.
+  keys: Option<Vec<Value>>,
+}
+
+impl Looped {
+  pub(super) fn of(env: &mut Env, over: &crate::ast::Expr) -> Result<Self, Fail> {
+    let (vue, svelte) = (env.markup.is_vue(), env.markup.is_svelte());
+    let counted = |count: i128| ValueSeq::from((1..=count).map(Value::Int).collect::<Vec<_>>());
+    let mut keys = None;
+    let items = match env.eval_sync(over)? {
+      Value::Seq(items) if env.heap_live => ValueSeq::from(items.to_vec()),
+      Value::Seq(items) => items,
+      Value::Str(text) if vue => ValueSeq::from(text.chars().map(|letter| Value::str(letter.to_string())).collect::<Vec<_>>()),
+      other if svelte => {
+        let mut items = Vec::new();
+        env.spread_into(&mut items, other)?;
+        ValueSeq::from(items)
+      }
+      Value::Map(map) if vue => {
+        keys = Some(map.keys().map(|key| Value::str(key.as_str())).collect());
+        ValueSeq::from(map.values().cloned().collect::<Vec<_>>())
+      }
+      Value::Int(count) if vue => counted(count),
+      Value::F64(count) if vue => counted(count as i128),
+      _ if vue => ValueSeq::from(Vec::new()),
+      other => return Err(crate::interp::type_error("map", "an array", &other)),
+    };
+    Ok(Self { items, keys })
+  }
+
+  pub(super) fn len(&self) -> usize {
+    self.items.len()
+  }
+
+  /// What the loop's parameters are at `i`, in order.
+  fn at(&self, i: usize) -> [Value; 3] {
+    let index = Value::F64(i as f64);
+    match &self.keys {
+      Some(keys) => [self.items[i].clone(), keys[i].clone(), index],
+      None => [self.items[i].clone(), index, Value::Undefined],
+    }
+  }
+}
+
 pub(super) fn render_for<'a>(env: &mut Env, over: &crate::ast::Expr, params: &[String], body: &'a Tmpl, library: &'a Components, slots: &mut Vec<Slot<'a>>, out: &mut Out) -> Result<(), Fail> {
-  let items = match env.eval_sync(over)? {
-    Value::Seq(items) if env.heap_live => ValueSeq::from(items.to_vec()),
-    Value::Seq(items) => items,
-    other => return Err(crate::interp::type_error("map", "an array", &other)),
-  };
+  let looped = Looped::of(env, over)?;
   let depth = env.scope.len();
-  for i in 0..items.len() {
+  for i in 0..looped.len() {
     env.scope.truncate(depth);
-    for (param, value) in params.iter().zip([items[i].clone(), Value::F64(i as f64)]) {
+    for (param, value) in params.iter().zip(looped.at(i)) {
       env.scope.push((Name::new(param), value));
     }
     in_step(env, Step::Iteration(i), |env| render(env, body, library, slots, out))?;
@@ -596,12 +639,11 @@ pub(super) fn walk_chunks<'a>(env: &mut Env, tmpl: &'a Tmpl, mark: &str, library
       if !holds_chunk(body, mark) {
         return Ok(());
       }
-      let Value::Seq(items) = env.eval_sync(over)? else { return Ok(()) };
-      let items = if env.heap_live { ValueSeq::from(items.to_vec()) } else { items };
+      let Ok(looped) = Looped::of(env, over) else { return Ok(()) };
       let depth = env.scope.len();
-      for i in 0..items.len() {
+      for i in 0..looped.len() {
         env.scope.truncate(depth);
-        for (param, value) in params.iter().zip([items[i].clone(), Value::F64(i as f64)]) {
+        for (param, value) in params.iter().zip(looped.at(i)) {
           env.scope.push((Name::new(param), value));
         }
         let result = in_step(env, Step::Iteration(i), |env| walk_chunks(env, body, mark, library, slots));

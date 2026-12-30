@@ -724,7 +724,6 @@ impl Env {
       Expr::Session(key) => format!("s:{key}"),
       Expr::Store(key) => format!("t:{key}"),
       Expr::Config(key) => format!("f:{key}"),
-      Expr::Context(key) => format!("x:{key}"),
       Expr::Input => "i".to_owned(),
       Expr::Identity(path) => format!("d:{path:?}"),
       _ => return Ok(None),

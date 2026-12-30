@@ -206,6 +206,18 @@ fn an_island_inside_an_island_of_its_own_framework_reads_the_providers_above_it(
 }
 
 #[test]
+fn a_context_is_the_nearest_providers_in_an_application_whose_other_component_writes_objects() {
+  let read = || Tmpl::Expr(Expr::Context("level".to_owned()));
+  let provide = |level: &str, then: Tmpl| Tmpl::Let { name: format!("{CONTEXT_PREFIX}level"), expr: Expr::Lit(crate::ast::Lit::Str(level.to_owned())), then: Box::new(then) };
+  let writes = crate::ast::Stmt::Let { name: "$heap".to_owned(), expr: Expr::Builtin { name: crate::ast::Builtin::HeapOn, args: Vec::new() } };
+  let mut library = Components::new();
+  library.insert("src/Board.tsx#Board".to_owned(), Arc::new(Component::new(crate::ast::Owner::React, vec![writes], Tmpl::Text(String::new()))));
+  let page = Component::new(crate::ast::Owner::React, Vec::new(), Tmpl::Fragment(vec![read(), provide("1", Tmpl::Fragment(vec![read(), provide("2", read())])), provide("3", read())]));
+  let rendered = Interpreter::default().render_module("routes/w/page.tsx#default", &page, &ValueMap::default(), &library).unwrap();
+  assert_eq!(rendered.html, "123");
+}
+
+#[test]
 fn a_neutral_component_placed_as_an_island_takes_the_framework_of_its_file() {
   let mut library = Components::new();
   library.insert("src/ui/Label.tsx#default".to_owned(), Arc::new(Component::new(crate::ast::Owner::Fsr, Vec::new(), Tmpl::Expr(Expr::Context("tone".to_owned())))));
