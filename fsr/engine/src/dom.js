@@ -389,6 +389,42 @@ if (typeof document.createElement === "function") {
     }
   }
 }
+// linkedom's parser makes a text node of its own of each character reference, so `a &lt; b` is three. A browser makes one, which is what a framework hydrating the text expects. A template keeps its nodes apart in linkedom.
+const oneText = (root) => {
+  root.normalize();
+  for (const template of root.querySelectorAll?.("template") ?? []) template.content?.normalize();
+};
+const TEXTS = Symbol.for("sf.dom.texts");
+if (!Object.prototype.hasOwnProperty.call(globalThis.Element.prototype, TEXTS)) {
+  Object.defineProperty(globalThis.Element.prototype, TEXTS, { value: true });
+  for (let owner = globalThis.HTMLTemplateElement?.prototype ?? globalThis.Element.prototype; owner && owner !== Object.prototype; owner = Object.getPrototypeOf(owner)) {
+    const base = Object.getOwnPropertyDescriptor(owner, "innerHTML");
+    if (!base?.set) continue;
+    Object.defineProperty(owner, "innerHTML", {
+      ...base,
+      set(html) {
+        base.set.call(this, html);
+        if (String(html).includes("&")) oneText(this.localName === "template" && this.content ? this.content : this);
+      },
+    });
+  }
+  // linkedom writes a `class` back from its tokens, so `class="row "` loses its space. A browser keeps the attribute as written until a token changes.
+  for (const owner of [globalThis.Element.prototype, globalThis.SVGElement?.prototype]) {
+    const base = owner && Object.getOwnPropertyDescriptor(owner, "className");
+    if (!base?.set) continue;
+    Object.defineProperty(owner, "className", {
+      ...base,
+      // linkedom's `getAttribute("class")` reads this.
+      get: owner === globalThis.Element.prototype ? function () { return this.getAttributeNode("class")?.value ?? ""; } : base.get,
+      set(value) {
+        base.set.call(this, value);
+        const written = this.getAttributeNode("class");
+        const held = written && Object.getOwnPropertySymbols(written).find((key) => key.description === "value");
+        if (held) written[held] = String(value);
+      },
+    });
+  }
+}
 // linkedom keeps the custom element registry on each document while the modules that define elements run once, so every page takes the first registry and has its elements upgraded against it.
 const registry = typeof document.createElement === "function" ? document.defaultView?.customElements : undefined;
 const registryKey = registry ? Object.getOwnPropertySymbols(document).find((key) => document[key] === registry) : undefined;
@@ -422,6 +458,7 @@ globalThis.__sf.load = (html, url) => {
   globalThis.__sf_location(url);
   globalThis.history.restart();
   const page = L.parseHTML(String(html)).document;
+  oneText(page);
   declareShadowRoots(page);
   retire(globalThis.document);
   globalThis.document = page;
@@ -1143,6 +1180,8 @@ if (typeof globalThis.DOMParser === "function") {
   globalThis.DOMParser.prototype.parseFromString = function (source, mime) {
     const text = String(source);
     const whole = mime !== "text/html" || /^\s*(<!doctype|<html)/i.test(text);
-    return parse.call(this, whole ? text : `<!doctype html><html><head></head><body>${text}</body></html>`, mime);
+    const parsed = parse.call(this, whole ? text : `<!doctype html><html><head></head><body>${text}</body></html>`, mime);
+    oneText(parsed);
+    return parsed;
   };
 }
