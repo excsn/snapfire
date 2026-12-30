@@ -11,6 +11,8 @@ CORPUS_BLESS=1 cargo test -p corpus   # takes this run's outcomes into the three
 
 The Svelte corpus needs `snapfirec-svelte` on `PATH` and fetches Svelte's compiler once for the first example. The Vue corpus needs `snapfirec-vue` on `PATH`.
 
+`cargo test -p corpus --test live` loads every React, Svelte and Vue example as a page through the stock host, one application per framework for Svelte and Vue and several for React. A page passes when it answers 200, its islands hydrate, it shows the text the server sent, its first 20 buttons take a click and nothing is logged as an error. The examples under `everyday/` are held the same way. They are patterns people write that the documentation has no example of. A page that cannot pass is named in `live_reasons.txt` with why. A named page that passes fails the test until its line is taken out. `LIVE_KEEP=<dir>` leaves the applications there.
+
 A change to the lowerer that moves an outcome fails the test, naming each example whose outcome changed; bless the run once the change is the one intended.
 
 | Path | What it is |
@@ -21,6 +23,10 @@ A change to the lowerer that moves an outcome fails the test, naming each exampl
 | `migrated_outcomes.txt` | one line per react.dev example not held as `lowered`: its outcome once `fsr migrate` has moved what its components await into the route's loader, `eager` when the read moved is one only a later render makes |
 | `tests/react_dev_migrated.rs` | the migration and build of each of those examples and the comparison |
 | `tests/corpus.rs` | the build of every example and the comparison |
+| `tests/live.rs` | the pages of every React, Svelte and Vue example loaded, hydrated and clicked |
+| `live.spec.tsx` | the test each of those pages runs under `fsr test` |
+| `live_reasons.txt` | one line per page that cannot pass, with why; `left out:` for one that is not loaded |
+| `everyday/` | everyday patterns the documentation has no example of, by framework |
 | `svelte_dev/` | 167 examples and tutorial solutions from svelte.dev, see [NOTICE.md](NOTICE.md) |
 | `template_svelte/` | the configuration and the import map every Svelte example is built with, Svelte 5.57.2 vendored |
 | `svelte_outcomes.txt` | one line per Svelte example, the outcome it is held to |

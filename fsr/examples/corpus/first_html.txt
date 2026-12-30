@@ -108,7 +108,7 @@ learn-keeping-components-pure-3	same
 learn-keeping-components-pure-4	same
 learn-keeping-components-pure-5	react fails: Error: cannot set property 'className' of null
 learn-keeping-components-pure-6	differs
-learn-keeping-components-pure-8	differs
+learn-keeping-components-pure-8	equivalent
 learn-lifecycle-of-reactive-effects-1	same
 learn-lifecycle-of-reactive-effects-11	same
 learn-lifecycle-of-reactive-effects-12	same
@@ -146,7 +146,7 @@ learn-manipulating-the-dom-with-refs-2	same
 learn-manipulating-the-dom-with-refs-3	same
 learn-manipulating-the-dom-with-refs-4	same
 learn-manipulating-the-dom-with-refs-5	same
-learn-manipulating-the-dom-with-refs-6	differs
+learn-manipulating-the-dom-with-refs-6	same
 learn-manipulating-the-dom-with-refs-7	react fails: prepare: compiling the spec files into <scratch>/learn-manipulating-the-dom-with-refs-7/app/.fsr/test: snapfirec failed:
 learn-manipulating-the-dom-with-refs-8	same
 learn-manipulating-the-dom-with-refs-9	same
@@ -433,12 +433,12 @@ reference-react-children-6	same
 reference-react-children-7	same
 reference-react-children-8	react fails: prepare: compiling the spec files into <scratch>/reference-react-children-8/app/.fsr/test: snapfirec failed:
 reference-react-children-9	equivalent
-reference-react-cloneelement-1	ir fails: map wants an array, got undefined
+reference-react-cloneelement-1	same
 reference-react-cloneelement-2	same
 reference-react-cloneelement-3	same
 reference-react-cloneelement-4	same
 reference-react-component-1	same
-reference-react-component-10	differs
+reference-react-component-10	same
 reference-react-component-11	same
 reference-react-component-2	same
 reference-react-component-3	same
@@ -600,7 +600,7 @@ reference-react-usememo-2	times out
 reference-react-usememo-3	differs
 reference-react-usememo-6	differs
 reference-react-useoptimistic-1	same
-reference-react-useoptimistic-2	differs
+reference-react-useoptimistic-2	same
 reference-react-useoptimistic-3	same
 reference-react-useoptimistic-4	same
 reference-react-useoptimistic-5	same

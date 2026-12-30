@@ -1,0 +1,68 @@
+examples-bindings-bind-this	draws on a canvas, which the test engine has none of
+examples-bindings-dimensions	shows the size of an element, which is known once it is laid out
+examples-bindings-media-elements	shows how far a video or a sound has played, which is known once it loads
+examples-bindings-select-bindings	a select with no value starts at its first option in the browser, which Svelte's server render cannot know
+examples-context-context-api	left out: imports `mapbox-gl`, a map that needs a key
+examples-easing-easing	starts an animation once mounted, whose button changes its label
+examples-embeds-blog-svelte-css-in-js	left out: imports a UMD build of `@emotion/css`, which is no module
+examples-fetching-data-composition	fetches from an address the test has nothing behind
+examples-fetching-data-options	fetches from an address the test has nothing behind
+examples-lifecycle-onmount	fetches from an address the test has nothing behind
+examples-lifecycle-tick	a textarea's text moves from its markup to its value once Svelte takes it over
+examples-logic-await-blocks	fetches from an address the test has nothing behind
+examples-special-elements-svelte-window-bindings	shows how far the window is scrolled, which is known in the browser
+examples-svg-composition	reads a sine or a cosine, which the test engine rounds differently in the last digit than the server and a browser do
+examples-svg-options	reads a sine or a cosine, which the test engine rounds differently in the last digit than the server and a browser do
+learn-choosing-the-state-structure-13	shows the time, which the server leaves to the browser
+learn-choosing-the-state-structure-14	shows the time, which the server leaves to the browser
+learn-choosing-the-state-structure-15	shows the time, which the server leaves to the browser
+learn-extracting-state-logic-into-a-reducer-13	broken on purpose, for the reader to fix
+learn-javascript-in-jsx-with-curly-braces-4	shows the time, which the server leaves to the browser
+learn-javascript-in-jsx-with-curly-braces-7	broken on purpose, for the reader to fix
+learn-keeping-components-pure-5	broken on purpose, for the reader to fix
+learn-manipulating-the-dom-with-refs-8	removes an element React rendered, which its text warns about
+learn-passing-props-to-a-component-4	shows the time, which the server leaves to the browser
+learn-queueing-a-series-of-state-updates-7	prints a function's source, which the server does not hold; it answers 500 and names the value
+learn-queueing-a-series-of-state-updates-8	prints a function's source, which the server does not hold; it answers 500 and names the value
+learn-render-and-commit-3	shows the time, which the server leaves to the browser
+learn-reusing-logic-with-custom-hooks-10	changes its text once mounted, which is what it shows
+learn-reusing-logic-with-custom-hooks-15	left out: imports `./welcome.css`, which react.dev's page adds and the example does not carry
+learn-rsc-sandbox-test-6	an async component, which React runs on the server alone
+learn-thinking-in-react-2	an early step React warns about and a later one completes
+learn-tutorial-tic-tac-toe-11	an early step React warns about and a later one completes
+learn-updating-arrays-in-state-15	broken on purpose, for the reader to fix
+reference-react-activity-4	React's server render leaves out what a hidden `<Activity>` holds
+reference-react-activity-8	React's server render leaves out what a hidden `<Activity>` holds
+reference-react-activity-9	React's server render leaves out what a hidden `<Activity>` holds
+reference-react-captureownerstack-2	logs an error, which is what it shows
+reference-react-dom-client-createroot-4	throws on purpose, to show what catches it
+reference-react-dom-client-hydrateroot-2	shows the time, which the server leaves to the browser
+reference-react-dom-client-hydrateroot-5	throws on purpose, to show what catches it
+reference-react-dom-components-index-1	hands an array to a custom element the application does not define, which the server refuses by name
+reference-react-dom-components-link-1	left out: imports `./ShowRenderedHTML.js`, which react.dev's page adds and the example does not carry
+reference-react-dom-components-link-2	left out: imports `./ShowRenderedHTML.js`, which react.dev's page adds and the example does not carry
+reference-react-dom-components-link-3	left out: imports `./ShowRenderedHTML.js`, which react.dev's page adds and the example does not carry
+reference-react-dom-components-link-4	left out: imports `./ShowRenderedHTML.js`, which react.dev's page adds and the example does not carry
+reference-react-dom-components-meta-1	left out: imports `./ShowRenderedHTML.js`, which react.dev's page adds and the example does not carry
+reference-react-dom-components-script-1	left out: imports `./ShowRenderedHTML.js`, which react.dev's page adds and the example does not carry
+reference-react-dom-components-script-2	left out: imports `./ShowRenderedHTML.js`, which react.dev's page adds and the example does not carry
+reference-react-dom-components-style-1	left out: imports `./ShowRenderedHTML.js`, which react.dev's page adds and the example does not carry
+reference-react-dom-components-title-1	left out: imports `./ShowRenderedHTML.js`, which react.dev's page adds and the example does not carry
+reference-react-dom-flushsync-1	calls `window.print`, which the test engine has none of
+reference-react-suspense-13	writes into the document of a frame, which the test engine has none of
+reference-react-usememo-1	left out: waits half a second by `performance.now()`, a clock that stands still under `fsr test`
+reference-react-usememo-2	left out: waits half a second by `performance.now()`, a clock that stands still under `fsr test`
+reference-rules-components-and-hooks-must-be-pure-1	shows the time, which the server leaves to the browser
+tutorial-advanced-svelte-advanced-bindings-dimensions	shows the size of an element, which is known once it is laid out
+tutorial-advanced-svelte-advanced-bindings-media-elements	shows how far a video or a sound has played, which is known once it loads
+tutorial-advanced-svelte-context-context-api	draws on a canvas, which the test engine has none of
+tutorial-advanced-svelte-script-module-module-exports	shows how far a video or a sound has played, which is known once it loads
+tutorial-advanced-svelte-script-module-sharing-code	shows how far a video or a sound has played, which is known once it loads
+tutorial-advanced-svelte-special-elements-svelte-boundary	throws on purpose, to show what catches it
+tutorial-step-10-composition	fetches from an address the test has nothing behind
+tutorial-step-10-options	fetches from an address the test has nothing behind
+tutorial-step-13-composition	a child emits while it sets up, so its parent's text changes between Vue's server render and its first browser render
+tutorial-step-13-options	a child emits while it sets up, so its parent's text changes between Vue's server render and its first browser render
+tutorial-step-9-composition	changes its text once mounted, which is what it shows
+tutorial-step-9-options	changes its text once mounted, which is what it shows
+tutorial-svelte-bindings-select-bindings	a select with no value starts at its first option in the browser, which Svelte's server render cannot know

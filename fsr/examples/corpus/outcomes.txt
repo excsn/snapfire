@@ -501,9 +501,9 @@ reference-react-dom-components-textarea-2	lowered
 reference-react-dom-components-textarea-3	lowered
 reference-react-dom-components-textarea-4	lowered
 reference-react-dom-components-title-1	client: src/App.js:5:5 `ShowRenderedHTML` comes from `./ShowRenderedHTML.js`, which the build cannot follow
-reference-react-dom-createportal-1	client: src/App.js:7:8 a call to `createPortal`, which the build cannot follow
-reference-react-dom-createportal-2	client: src/PortalExample.js:12:21 a call to `createPortal`, which the build cannot follow
-reference-react-dom-createportal-3	client: src/App.js:9:8 a call to `createPortal`, which the build cannot follow
+reference-react-dom-createportal-1	lowered
+reference-react-dom-createportal-2	lowered
+reference-react-dom-createportal-3	lowered
 reference-react-dom-flushsync-1	lowered
 reference-react-dom-hooks-useformstatus-1	client: src/actions.js:2:32 a call to `setTimeout`, which the build cannot follow
 reference-react-dom-hooks-useformstatus-2	lowered
@@ -592,9 +592,9 @@ reference-react-useid-2	lowered
 reference-react-useid-3	lowered
 reference-react-useimperativehandle-1	lowered
 reference-react-useimperativehandle-2	lowered
-reference-react-uselayouteffect-1	client: src/Tooltip.js:26:10 a call to `createPortal`, which the build cannot follow
-reference-react-uselayouteffect-2	client: src/Tooltip.js:25:10 a call to `createPortal`, which the build cannot follow
-reference-react-uselayouteffect-3	client: src/Tooltip.js:25:10 a call to `createPortal`, which the build cannot follow
+reference-react-uselayouteffect-1	lowered
+reference-react-uselayouteffect-2	lowered
+reference-react-uselayouteffect-3	lowered
 reference-react-usememo-1	client: src/utils.js:7:18 `Math.random()` on a render path or at module level, which the server and the browser answer differently
 reference-react-usememo-2	client: src/utils.js:7:18 `Math.random()` on a render path or at module level, which the server and the browser answer differently
 reference-react-usememo-3	client: src/utils.js:7:18 `Math.random()` on a render path or at module level, which the server and the browser answer differently

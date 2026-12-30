@@ -1,7 +1,7 @@
 examples-attribute-bindings-composition	lowered
 examples-attribute-bindings-options	lowered
-examples-cells-composition	client: src/store.js:6:22 a call to `reactive`, which the build cannot follow
-examples-cells-options	client: src/store.js:6:22 a call to `reactive`, which the build cannot follow
+examples-cells-composition	client: src/App.vue:24:11 `<Cell>` does not lower: src/store.js:28:32: `Function` of text made at run time
+examples-cells-options	client: src/App.vue:34:11 `<Cell>` does not lower: src/Cell.vue:16:5: a `methods` entry the build does not read
 examples-circle-drawer-composition	lowered
 examples-circle-drawer-options	lowered
 examples-conditionals-and-loops-composition	lowered
