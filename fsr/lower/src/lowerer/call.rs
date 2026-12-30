@@ -110,6 +110,11 @@ impl<'a> Lowerer<'a> {
     if let Some(meaning::Meaning::Library(meaning::Construct::SvelteStore(store))) = self.meanings.as_ref().and_then(|meanings| meanings.of_expr(callee)) {
       return self.svelte_store(store, call);
     }
+    if let Some(meaning::Meaning::Library(meaning::Construct::Vue(name))) = self.meanings.as_ref().and_then(|meanings| meanings.of_expr(callee)) {
+      if let Some(called) = self.vue_call(name, call)? {
+        return Ok(called);
+      }
+    }
     if let Some(called) = self.std_call(call, callee)? {
       return Ok(called);
     }
@@ -1701,14 +1706,6 @@ impl Lowerer<'_> {
     })
   }
 
-  /// A `svelte/store` call, a store being the value it holds when the server
-  /// subscribes: `writable(v)`, `readable(v)`, `readonly(s)`, `get(s)` and
-  /// `svelte/motion`'s `spring(v)` and `tweened(v)` the value, `derived(source,
-  /// fn)` `fn` of the source's value. `crossfade` makes the pair of transitions
-  /// only the browser runs and `createEventDispatcher` the function only a
-  /// handler calls. A start function
-  /// or a `derived` callback that sets the value runs on subscribe, so either
-  /// is refused.
   /// The context a key names, under `framework`: a string key as `framework:` and the string, a name as `framework:` and the file and name it is declared under, followed through its import.
   pub(crate) fn context_key(&self, framework: &str, key: &js::Expression) -> Lowered<String> {
     match crate::meaning::bare(key) {
@@ -1721,6 +1718,14 @@ impl Lowerer<'_> {
     }
   }
 
+  /// A `svelte/store` call, a store being the value it holds when the server
+  /// subscribes: `writable(v)`, `readable(v)`, `readonly(s)`, `get(s)` and
+  /// `svelte/motion`'s `spring(v)` and `tweened(v)` the value, `derived(source,
+  /// fn)` `fn` of the source's value. `crossfade` makes the pair of transitions
+  /// only the browser runs and `createEventDispatcher` the function only a
+  /// handler calls. A start function
+  /// or a `derived` callback that sets the value runs on subscribe, so either
+  /// is refused.
   pub(crate) fn svelte_store(&mut self, store: &str, call: &js::CallExpression) -> Lowered<Expr> {
     let arg = |i: usize| call.arguments.get(i).map(syntax::arg_expr);
     match store {
@@ -1728,10 +1733,11 @@ impl Lowerer<'_> {
         if call.arguments.len() > 1 {
           return Err(self.residue(call.span, format!("a `{store}` store with a start function, which sets its value when it is subscribed")));
         }
-        match arg(0) {
-          Some(value) => self.expr(value),
-          None => Ok(Expr::Lit(Lit::Null)),
-        }
+        let value = match arg(0) {
+          Some(value) => self.expr(value)?,
+          None => Expr::Lit(Lit::Undefined),
+        };
+        Ok(self.made_store(call, value))
       }
       "spring" | "tweened" => match arg(0) {
         Some(value) => self.expr(value),
@@ -1752,7 +1758,7 @@ impl Lowerer<'_> {
         Ok(Expr::Array(vec![browser(), browser()]))
       }
       "readonly" | "get" => match arg(0) {
-        Some(value) => self.expr(value),
+        Some(value) => Ok(crate::lowerer::stores::store_value(self.expr(value)?)),
         None => Ok(Expr::Lit(Lit::Null)),
       },
       _ => {
@@ -1768,8 +1774,11 @@ impl Lowerer<'_> {
           return Err(self.residue(callback.span(), "a `derived` callback that sets its value, which runs when the store is subscribed"));
         }
         let f = self.expr(callback)?;
-        let source = self.expr(source)?;
-        Ok(Expr::Apply { f: Box::new(f), args: vec![source] })
+        let source = match strip_parens(source) {
+          js::Expression::ArrayExpression(_) => self.expr(source)?,
+          _ => crate::lowerer::stores::store_value(self.expr(source)?),
+        };
+        Ok(self.made_store(call, Expr::Apply { f: Box::new(f), args: vec![source] }))
       }
     }
   }

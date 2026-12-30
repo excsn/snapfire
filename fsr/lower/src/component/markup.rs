@@ -13,7 +13,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
       js::Expression::JSXElement(el) => self.element(el, false),
       js::Expression::JSXFragment(frag) => Ok(Tmpl::Fragment(self.children(&frag.children)?)),
       js::Expression::StringLiteral(s) => Ok(Tmpl::Text(crate::lossy(s.value))),
-      js::Expression::ConditionalExpression(c) if self.holds_markup(&c.consequent) || self.holds_markup(&c.alternate) => {
+      js::Expression::ConditionalExpression(c) if self.shows_markup(&c.consequent) || self.shows_markup(&c.alternate) => {
         let cond = self.lowerer.expr(&c.test)?;
         let then = Box::new(self.child_expr(&c.consequent)?);
         let r#else = Some(Box::new(self.child_expr(&c.alternate)?));
@@ -24,13 +24,14 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
         let fallback = self.child_expr(&bin.right)?;
         Ok(self.slot_with_fallback(&name, vec![fallback]))
       }
-      js::Expression::LogicalExpression(bin) if bin.operator == js::LogicalOperator::And && self.holds_markup(&bin.right) => {
+      js::Expression::LogicalExpression(bin) if bin.operator == js::LogicalOperator::And && self.shows_markup(&bin.right) => {
         let cond = self.lowerer.expr(&bin.left)?;
         let then = Box::new(self.child_expr(&bin.right)?);
         // `c && <b />` is `c` when `c` is falsy, so `0` and `NaN` print as React prints them and `false`, `null` and `""` print nothing.
         let r#else = Some(Box::new(Tmpl::Expr(cond.clone())));
         Ok(Tmpl::If { cond, then, r#else })
       }
+      js::Expression::CallExpression(call) if self.is_portal(call) => Ok(Tmpl::Fragment(Vec::new())),
       js::Expression::CallExpression(call) if map_call(call).is_some_and(|(_, arrow)| self.arrow_markup(arrow)) => {
         let (over, arrow) = map_call(call).expect("checked by the guard");
         self.map_tree(over, arrow)
@@ -81,6 +82,20 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
     Ok(Tmpl::For { over, params, body: Box::new(body?) })
   }
 
+  fn is_portal(&self, call: &js::CallExpression) -> bool {
+    self.meanings().of_expr(&call.callee) == Some(crate::meaning::Meaning::Library(crate::meaning::Construct::Portal))
+  }
+
+  /// Whether a branch of a child expression shows markup: its own or what the component's placement passed as `children` or as a slot.
+  fn shows_markup(&self, expr: &'p js::Expression<'p>) -> bool {
+    match expr {
+      js::Expression::ParenthesizedExpression(p) => self.shows_markup(&p.expression),
+      js::Expression::ConditionalExpression(c) => self.shows_markup(&c.consequent) || self.shows_markup(&c.alternate),
+      js::Expression::LogicalExpression(b) if b.operator == js::LogicalOperator::And => self.shows_markup(&b.right),
+      other => self.slot_of_expr(other).is_some() || self.holds_markup(other),
+    }
+  }
+
   /// Whether a child expression is markup: JSX or a call to a function the component declares that returns some, alone or inside a branch or `&&`.
   pub(super) fn holds_markup(&self, expr: &'p js::Expression<'p>) -> bool {
     match expr {
@@ -89,6 +104,7 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
       js::Expression::LogicalExpression(b) if b.operator == js::LogicalOperator::And => self.holds_markup(&b.right),
       js::Expression::ArrayExpression(array) => array_items(array).any(|item| self.holds_markup(item)),
       js::Expression::JSXElement(_) | js::Expression::JSXFragment(_) => true,
+      js::Expression::CallExpression(call) if self.is_portal(call) => true,
       js::Expression::CallExpression(call) if map_call(call).is_some_and(|(_, arrow)| self.arrow_markup(arrow)) => true,
       js::Expression::ChainExpression(_) if optional_map(expr).is_some_and(|(_, arrow)| self.arrow_markup(arrow)) => true,
       other => self.markup_call(other).is_some(),

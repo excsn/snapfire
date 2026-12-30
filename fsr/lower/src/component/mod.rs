@@ -1115,7 +1115,9 @@ impl ComponentSet {
     // A component the browser renders can place another in a branch the
     // server left closed, where nothing recorded that one's markup.
     let mut reached: Vec<String> = Vec::new();
-    let mut pending: Vec<String> = self.components.iter().filter(|(_, c)| c.owner.hydrates()).map(|(m, _)| m.clone()).collect();
+    // So can one it is handed a function that returns the markup of.
+    self.components.iter().for_each(|(_, c)| returned_modules(&c.render, &mut reached));
+    let mut pending: Vec<String> = self.components.iter().filter(|(_, c)| c.owner.hydrates()).map(|(m, _)| m.clone()).chain(reached.iter().cloned()).collect();
     while let Some(module) = pending.pop() {
       let Some((_, component)) = self.components.iter().find(|(m, _)| *m == module) else { continue };
       let mut placed = Vec::new();

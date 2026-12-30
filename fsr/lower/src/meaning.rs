@@ -241,6 +241,8 @@ pub(crate) enum Construct {
   Children,
   /// React's `cloneElement`.
   CloneElement,
+  /// `react-dom`'s `createPortal`, which the browser alone shows: a portal is no part of the markup it hydrates.
+  Portal,
   /// React's `isValidElement`.
   IsValidElement,
   /// React's `Suspense` or `Activity`, which the server writes as a boundary around its children.
@@ -425,6 +427,7 @@ pub(crate) const LIBRARY: &[(&str, &str, Construct)] = &[
   ("react", "useActionState", Construct::Hook("useActionState")),
   ("react", "useEffectEvent", Construct::Hook("useEffectEvent")),
   ("react", "lazy", Construct::AsyncComponent),
+  ("react-dom", "createPortal", Construct::Portal),
   ("react-dom", "useFormStatus", Construct::Hook("useFormStatus")),
   ("@snapfire/fsr/client/react", "useStore", Construct::Hook("useStore")),
   ("@snapfire/fsr/client/react", "useLocale", Construct::Hook("useLocale")),
@@ -468,6 +471,21 @@ pub(crate) const LIBRARY: &[(&str, &str, Construct)] = &[
   ("vue", "reactive", Construct::Vue("reactive")),
   ("vue", "shallowReactive", Construct::Vue("shallowReactive")),
   ("vue", "readonly", Construct::Vue("readonly")),
+  ("vue", "unref", Construct::Vue("unref")),
+  ("vue", "toValue", Construct::Vue("toValue")),
+  ("vue", "onMounted", Construct::Vue("onMounted")),
+  ("vue", "onBeforeMount", Construct::Vue("onBeforeMount")),
+  ("vue", "onUnmounted", Construct::Vue("onUnmounted")),
+  ("vue", "onBeforeUnmount", Construct::Vue("onBeforeUnmount")),
+  ("vue", "onUpdated", Construct::Vue("onUpdated")),
+  ("vue", "onBeforeUpdate", Construct::Vue("onBeforeUpdate")),
+  ("vue", "onActivated", Construct::Vue("onActivated")),
+  ("vue", "onDeactivated", Construct::Vue("onDeactivated")),
+  ("vue", "watch", Construct::Vue("watch")),
+  ("vue", "watchEffect", Construct::Vue("watchEffect")),
+  ("vue", "watchPostEffect", Construct::Vue("watchPostEffect")),
+  ("vue", "watchSyncEffect", Construct::Vue("watchSyncEffect")),
+  ("vue", "nextTick", Construct::Vue("nextTick")),
   ("vue", "provide", Construct::Vue("provide")),
   ("vue", "inject", Construct::Vue("inject")),
   ("vue", "defineAsyncComponent", Construct::AsyncComponent),

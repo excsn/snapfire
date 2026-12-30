@@ -144,7 +144,11 @@ let inner = inner_expr.as_member_expression().expect("matched as a member");
         Some(a) => self.expr(crate::syntax::arg_expr(a))?,
         None => Expr::Lit(Lit::Null),
       };
-      return Ok(Expr::Object(vec![Entry::Field("current".to_owned(), value.clone()), Entry::Field("target".to_owned(), value)]));
+      let mut fields = vec![Entry::Field("current".to_owned(), value.clone()), Entry::Field("target".to_owned(), value)];
+      if svelte == Some("Spring") {
+        fields.extend(self.spring_fields(args.get(1).map(crate::syntax::arg_expr))?.into_iter().map(|(name, value)| Entry::Field(name.to_owned(), value)));
+      }
+      return Ok(Expr::Object(fields));
     }
     if self.reaches(Reach::Later) && matches!(&n.callee, js::Expression::Identifier(id) if self.parsed.ctxt(id) == crate::Ctxt::Unresolved && id.name.as_str() == "Promise") {
       return self.terminal_promise(n, &args);

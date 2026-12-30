@@ -160,15 +160,16 @@ impl ComponentSet {
     Ok(Some(Expr::Object(fields)))
   }
 
-  /// The module's initialisation up to `upto` as a block: each top-level `let` and `const` bound in order, with every call a `const` makes applied, then `upto`'s value returned. A `let` a function writes is advanced by those calls, so what comes out is the value the browser's copy of the module starts with.
+  /// The module's initialisation up to `upto` as a block: each top-level `let` and `const` bound in order to what the statements beside them leave it at, with every call a `const` makes applied, then `upto`'s value returned. A `let` a function writes is advanced by those calls, so what comes out is the value the browser's copy of the module starts with.
   pub(super) fn module_init(&mut self, file: &str, upto: &str) -> Result<Expr, LowerError> {
     let parsed_cached = self.parsed(file);
     let parsed = parsed_cached.get();
     let mut body = Vec::new();
     for (name, init, written) in module_lets_of(&parsed) {
-      let expr = match init {
-        Some(init) => self.lower_global(file, Global::Const(init))?,
-        None => Expr::Lit(Lit::Undefined),
+      let expr = match (filled(&parsed, &name), init) {
+        (Some(pieces), Some(_)) => self.lower_global(file, Global::Filled { name: name.clone(), pieces })?,
+        (_, Some(init)) => self.lower_global(file, Global::Const(init))?,
+        (_, None) => Expr::Lit(Lit::Undefined),
       };
       body.push(Stmt::Let { name: name.clone(), expr });
       // A written `let` is what the whole initialisation leaves it at; a constant is fixed once bound.

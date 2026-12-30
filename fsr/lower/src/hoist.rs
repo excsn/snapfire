@@ -541,7 +541,11 @@ pub fn placed_with_state(component: &Component, state: &[String]) -> Vec<String>
 fn placements_reading(t: &Tmpl, tainted: &mut Vec<String>, out: &mut Vec<String>) {
   match t {
     Tmpl::Text(_) | Tmpl::Marker(_) | Tmpl::Outlet { .. } | Tmpl::Html(_) | Tmpl::Expr(_) | Tmpl::Slot(_) | Tmpl::Baked { .. } => {}
-    Tmpl::Element { children, .. } | Tmpl::Fragment(children) | Tmpl::Place { children, .. } | Tmpl::Island { children, .. } => children.iter().for_each(|c| placements_reading(c, tainted, out)),
+    Tmpl::Element { children, .. } | Tmpl::Fragment(children) | Tmpl::Place { children, .. } => children.iter().for_each(|c| placements_reading(c, tainted, out)),
+    Tmpl::Island { props, children, .. } => {
+      called_again(props, tainted, out);
+      children.iter().for_each(|c| placements_reading(c, tainted, out));
+    }
     Tmpl::If { then, r#else, .. } => {
       placements_reading(then, tainted, out);
       if let Some(other) = r#else {
@@ -568,9 +572,37 @@ fn placements_reading(t: &Tmpl, tainted: &mut Vec<String>, out: &mut Vec<String>
       if entry_exprs(props).any(|e| reads_tainted(e, tainted)) && !out.contains(module) {
         out.push(module.clone());
       }
+      called_again(props, tainted, out);
       children.iter().for_each(|c| placements_reading(c, tainted, out));
     }
   }
+}
+
+/// What the markup of each function among `props` places: the component given the function calls it with values of its own whenever it renders.
+fn called_again(props: &[Entry], tainted: &mut Vec<String>, out: &mut Vec<String>) {
+  for (params, markup) in returned_markup(props) {
+    let depth = tainted.len();
+    tainted.extend(params);
+    placements_reading(&markup, tainted, out);
+    tainted.truncate(depth);
+  }
+}
+
+/// Each piece of markup a function among `props` makes, with the function's parameters.
+pub(crate) fn returned_markup(props: &[Entry]) -> Vec<(Vec<String>, std::sync::Arc<Tmpl>)> {
+  let mut made = Vec::new();
+  for prop in entry_exprs(props) {
+    prop.visit(&mut |e| {
+      if let Expr::Lambda { params, body } = e {
+        body.visit(&mut |inner| {
+          if let Expr::Markup(markup) = inner {
+            made.push((params.clone(), markup.clone()));
+          }
+        });
+      }
+    });
+  }
+  made
 }
 
 /// `chunks` again over a component already decided once, dropping the

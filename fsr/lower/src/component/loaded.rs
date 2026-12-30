@@ -453,7 +453,7 @@ impl ComponentSet {
     // A React provider is React state the page's islands read, so the
     // component is a root even when nothing else in it needs the browser. The
     // server resolves a template dialect's whole.
-    let hydrates = !component.state.is_empty() || !component.handlers.is_empty() || provides || leaves_to_browser || self.inline_hydrates(&render);
+    let hydrates = !component.state.is_empty() || !component.handlers.is_empty() || provides || leaves_to_browser || self.inline_hydrates(&render) || self.hands_children(&render);
     let owner = if hydrates { Owner::React } else { Owner::Fsr };
     let render = match owner {
       Owner::React => match mount_foreign(render, &mut self.mounted) {
@@ -508,6 +508,13 @@ impl ComponentSet {
       self.keys.insert(module.clone(), rewrite.is_some());
       match rewrite {
         Some(mut rewrite) => {
+          // The provider a placement's path is held in would be what a component cloning its children clones, so what it is given stays as written and reads nothing the server recorded by path.
+          if self.hands_children(&component.render) && rewrite.islands.is_empty() {
+            rewrite.placements.clear();
+            rewrite.loops.clear();
+            rewrite.statement_loops.clear();
+            rewrite.chunks.iter_mut().for_each(|chunk| chunk.proven = false);
+          }
           rewrite.browser = marks;
           rewrite.settled = settled;
           self.rewrites.push(rewrite);
@@ -775,7 +782,7 @@ impl ComponentSet {
           }
           let store = name.strip_prefix('$').filter(|base| !base.starts_with('$'));
           let Some((expr, key)) = (match store {
-            Some(base) => self.global(file, base)?,
+            Some(base) => self.global(file, base)?.map(|(expr, key)| (crate::lowerer::stores::store_value(expr), key)),
             None => self.global(file, &name)?,
           }) else {
             return Err(residue.into());
@@ -839,6 +846,19 @@ impl ComponentSet {
     self.pure.insert(module.clone(), false);
     self.stateless.insert(module, component.state.is_empty());
     Ok(component)
+  }
+
+  /// Whether `t` gives children to a component of the browser's that counts, clones or picks among them: those have to be React's own there, so what places them is part of the same root.
+  fn hands_children(&self, t: &Tmpl) -> bool {
+    use snapfire_fsr_ir::render::{CHILD_COUNT, CHILD_ITEMS, CHILD_VALUES};
+    let reads = |module: &str| self.components.iter().any(|(m, c)| m == module && c.owner.hydrates() && c.body.iter().any(|stmt| matches!(stmt, Stmt::Let { name, .. } if [CHILD_COUNT, CHILD_ITEMS, CHILD_VALUES].contains(&name.as_str()))));
+    match t {
+      Tmpl::Component { module, children, .. } => (!children.is_empty() && reads(module)) || children.iter().any(|c| self.hands_children(c)),
+      Tmpl::Element { children, .. } | Tmpl::Fragment(children) | Tmpl::Place { children, .. } | Tmpl::Island { children, .. } | Tmpl::Baked { children, .. } => children.iter().any(|c| self.hands_children(c)),
+      Tmpl::If { then, r#else, .. } => self.hands_children(then) || r#else.as_ref().is_some_and(|e| self.hands_children(e)),
+      Tmpl::For { body, .. } | Tmpl::Let { then: body, .. } => self.hands_children(body),
+      Tmpl::Text(_) | Tmpl::Marker(_) | Tmpl::Outlet { .. } | Tmpl::Html(_) | Tmpl::Expr(_) | Tmpl::Slot(_) => false,
+    }
   }
 
   /// Whether a component's own markup is something the browser mounts: an

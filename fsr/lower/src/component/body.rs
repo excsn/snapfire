@@ -525,6 +525,11 @@ impl<'a, 'p> ComponentLowerer<'a, 'p> {
             entries.push(Entry::Field(key, value));
           }
         }
+        js::ClassElement::PropertyDefinition(p) if prop_name(&p.key, p.key.is_computed()).as_deref() == Some("contextType") => {
+          let read = p.value.as_ref().and_then(|context| self.meanings().of_expr(crate::meaning::bare(context)));
+          let Some(crate::meaning::Meaning::Context { id, default, .. }) = read else { return Err(self.lowerer.residue(p.span, "a `contextType` the build cannot follow to a `createContext`")) };
+          entries.push(Entry::Field("context".to_owned(), Expr::Coalesce(Box::new(Expr::Context(id)), Box::new(default))));
+        }
         js::ClassElement::MethodDefinition(m) if !m.r#static && m.kind != js::MethodDefinitionKind::Constructor => {
           if let Some(key) = prop_name(&m.key, m.key.is_computed()).filter(|k| k != "render") {
             entries.push(Entry::Field(key, browser()));

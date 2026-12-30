@@ -742,6 +742,20 @@ fn a_placement_with_state_unhoists_a_component_another_placement_lowered_first()
 }
 
 #[test]
+fn a_component_a_function_prop_returns_is_one_the_browser_renders() {
+  const LIST: &str = "import { useState, type ReactNode } from \"react\";\nexport function List({ render }: { render: (n: number) => ReactNode }) {\n  const [n, setN] = useState(0);\n  return <div>{render(n)}<button onClick={() => setN(n + 1)}>Next</button></div>;\n}\n";
+  const PAGE: &str = "import { List } from \"@src/List\";\nimport { Panel } from \"@src/Panel\";\nimport { Rule } from \"@src/Rule\";\nexport default function Page() {\n  return <main><List render={(n) => <section><Panel n={n} /><Rule /></section>} /></main>;\n}\n";
+  const RULE: &str = "export function Rule() {\n  return <div className=\"rule\"><b>{[1, 2].map((n) => n * 2).join(\" \")}</b></div>;\n}\n";
+  let mut set = ComponentSet::new(&app(&[("routes/page.tsx", PAGE), ("src/List.tsx", LIST), ("src/Panel.tsx", PANEL), ("src/Rule.tsx", RULE)]));
+  set.lower("routes/page.tsx#default").unwrap();
+  set.settle_proofs();
+  let (chunks, hoists, rewritten) = panel(&set);
+  assert!(chunks.is_empty() && hoists.is_empty() && rewritten == 0, "the function is called again with another `n`: {chunks:?} {hoists:?} {rewritten}");
+  let rule = set.rewrites.iter().find(|r| r.module == "src/Rule.tsx#Rule");
+  assert!(rule.is_none_or(|r| r.chunks.iter().all(|chunk| !chunk.proven)), "the browser may call the function where the server recorded nothing: {rule:?}");
+}
+
+#[test]
 fn hoists_stay_out_of_lambdas_nested_calls_and_client_components() {
   let files = [
     (

@@ -21,6 +21,7 @@ use crate::syntax::Walk;
 use crate::assets::AssetResolver;
 use crate::component::{bind_object, block_to_expr, HeadRow};
 use crate::placements::{self, At, Placer};
+use crate::lowerer::stores::store_value;
 use crate::vue::ChildRef;
 use crate::{Lowered, Lowerer, Residue};
 
@@ -879,7 +880,7 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
             if held {
               self.state.push(name.clone());
             }
-            self.bind(format!("${name}"), Expr::Var(name.clone()));
+            self.bind(format!("${name}"), store_value(Expr::Var(name.clone())));
             self.bind(name.clone(), Expr::Var(name));
           }
         }
@@ -960,7 +961,23 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
       self.state.push(name.clone());
     }
     self.bind(name.clone(), Expr::Var(name.clone()));
-    self.bind(format!("${name}"), Expr::Var(name.clone()));
+    let library = match unwrap_types(init) {
+      js::Expression::CallExpression(call) => match self.lowerer.meanings.as_ref().and_then(|meanings| meanings.of_expr(&call.callee)) {
+        Some(crate::meaning::Meaning::Library(crate::meaning::Construct::SvelteStore(store))) => Some((store, call)),
+        _ => None,
+      },
+      _ => None,
+    };
+    if let Some(("spring", call)) = library {
+      for (field, value) in self.lowerer.spring_fields(call.arguments.get(1).map(crate::syntax::arg_expr))? {
+        self.bind(format!("{name}.{field}"), value);
+      }
+    }
+    let read = match library {
+      Some(_) => Expr::Var(name.clone()),
+      None => store_value(Expr::Var(name.clone())),
+    };
+    self.bind(format!("${name}"), read);
     self.lowerer.note_kind(&name, init);
     Ok(())
   }
@@ -1698,7 +1715,7 @@ impl<'a, 'p> SvelteLowerer<'a, 'p> {
   /// itself, several as one string with `null` written as nothing.
   fn attr_value(&mut self, value: &AttrValue, stringify: bool) -> Lowered<Expr> {
     match value {
-      AttrValue::Present(_) => Ok(Expr::lit_str(String::new())),
+      AttrValue::Present(_) => Ok(Expr::Lit(Lit::Bool(true))),
       AttrValue::Parts(parts) => match parts.as_slice() {
         [Part::Text { text }] => Ok(Expr::lit_str(text.clone())),
         [Part::Code(code)] if !stringify => self.expr(&code.code, code.at),

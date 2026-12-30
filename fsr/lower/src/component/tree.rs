@@ -79,6 +79,26 @@ pub(super) fn placed_modules(tmpl: &Tmpl, out: &mut Vec<String>) {
   }
 }
 
+/// The modules the markup of a function handed to a component or an island in `tmpl` places.
+pub(super) fn returned_modules(tmpl: &Tmpl, out: &mut Vec<String>) {
+  match tmpl {
+    Tmpl::Component { props, children, .. } | Tmpl::Island { props, children, .. } => {
+      hoist::returned_markup(props).iter().for_each(|(_, markup)| placed_modules(markup, out));
+      children.iter().for_each(|c| returned_modules(c, out));
+    }
+    Tmpl::Element { children, .. } | Tmpl::Fragment(children) | Tmpl::Place { children, .. } | Tmpl::Baked { children, .. } => children.iter().for_each(|c| returned_modules(c, out)),
+    Tmpl::If { then, r#else, .. } => {
+      returned_modules(then, out);
+      if let Some(e) = r#else {
+        returned_modules(e, out);
+      }
+    }
+    Tmpl::For { body, .. } => returned_modules(body, out),
+    Tmpl::Let { then, .. } => returned_modules(then, out),
+    Tmpl::Text(_) | Tmpl::Marker(_) | Tmpl::Outlet { .. } | Tmpl::Html(_) | Tmpl::Expr(_) | Tmpl::Slot(_) => {}
+  }
+}
+
 /// True when `tmpl` holds the region a `<Mount>` writes.
 pub(super) fn holds_mount(tmpl: &Tmpl) -> bool {
   match tmpl {
@@ -164,6 +184,8 @@ pub(super) fn rewrite_tree(tmpl: Tmpl, modules: &HashMap<String, String>, island
     Tmpl::If { cond, then, r#else } => Tmpl::If { cond, then: Box::new(rewrite_tree(*then, modules, islands)), r#else: r#else.map(|e| Box::new(rewrite_tree(*e, modules, islands))) },
     Tmpl::For { over, params, body } => Tmpl::For { over, params, body: Box::new(rewrite_tree(*body, modules, islands)) },
     Tmpl::Let { name, expr, then } => Tmpl::Let { name, expr, then: Box::new(rewrite_tree(*then, modules, islands)) },
-    other => other,
+    Tmpl::Place { target, children } => Tmpl::Place { target, children: walk(children) },
+    Tmpl::Baked { open, tag, children } => Tmpl::Baked { open, tag, children: walk(children) },
+    leaf @ (Tmpl::Text(_) | Tmpl::Marker(_) | Tmpl::Outlet { .. } | Tmpl::Html(_) | Tmpl::Expr(_) | Tmpl::Slot(_)) => leaf,
   }
 }

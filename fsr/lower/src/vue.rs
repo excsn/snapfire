@@ -24,6 +24,7 @@ use oxc_ast::ast as js;
 
 use crate::assets::AssetResolver;
 use crate::component::{action_alias_of, arrow_body, bind_object, bind_pattern, block_to_expr, generated_action_of, holds_act, reach_under, FunctionBody, HandlerWalk, HeadRow};
+use crate::lowerer::refs::unwrapped;
 use crate::placements::{self, At, Attr, Placer, Value};
 use crate::{Lowered, Lowerer, Residue};
 
@@ -1006,6 +1007,11 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
           match self.callee(call) {
             Some((name, _)) if BROWSER_CALLS.contains(&name.as_str()) => return Ok(()),
             Some((name, _)) if name == "defineModel" => return Ok(()),
+            Some((name, _)) if name == "withDefaults" => {
+              if let Some((call, defaults)) = self.props_call(&e.expression) {
+                return self.props_defaults(call, defaults);
+              }
+            }
             _ => {}
           }
         }
@@ -1084,7 +1090,7 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
           }
         }
         for (name, expr) in self.lowerer.scope[before..].to_vec() {
-          self.template_scope.push((name, expr));
+          self.template_scope.push((name, unwrapped(expr)));
         }
         Ok(())
       }
@@ -1273,7 +1279,12 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
       _ => residue,
     })?;
     self.lets.push(Stmt::Let { name: name.clone(), expr });
-    self.bind(name.clone(), Expr::Var(name.clone()), Expr::Var(name.clone()));
+    let hands_on = init.is_member_expression() || matches!(init, js::Expression::CallExpression(_) | js::Expression::Identifier(_) | js::Expression::ConditionalExpression(_) | js::Expression::LogicalExpression(_));
+    let read = match hands_on && self.lowerer.kind_of(init).is_none() {
+      true => unwrapped(Expr::Var(name.clone())),
+      false => Expr::Var(name.clone()),
+    };
+    self.bind(name.clone(), Expr::Var(name.clone()), read);
     self.lowerer.note_kind(&name, init);
     Ok(())
   }
@@ -1380,8 +1391,8 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
           let parsed: &'p js::Expression<'p> = self.lowerer.parsed.arena().alloc(parsed);
           let js::Expression::ArrowFunctionExpression(arrow) = parsed else { return Err(self.at(prop.line, prop.column, format!("`v-for` aliases `{aliases}`"))) };
           let aliased = crate::params_of(&arrow.params);
-          if aliased.len() > 2 {
-            return Err(self.at(prop.line, prop.column, "`v-for` with three aliases, which iterates an object; a list has an item and an index"));
+          if aliased.len() > 3 {
+            return Err(self.at(prop.line, prop.column, "`v-for` with more than three aliases; an object has a value, a key and an index"));
           }
           let mut params = Vec::new();
           for param in aliased {

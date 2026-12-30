@@ -437,11 +437,24 @@ pub(crate) fn find_import(parsed: &Parsed, local: &str) -> Option<(String, Strin
   None
 }
 
-/// Whether `stmt` writes into the value of `name`: a member assignment or update rooted at it. A call of a method that changes an array or a collection in place also counts.
+/// Whether `stmt` writes `name` or into its value: an assignment or update of it outside a function, or one of a member rooted at it. A call of a method that changes an array or a collection in place also counts.
 fn writes_into(stmt: &js::Statement, name: &str) -> bool {
-  struct Writes<'n>(&'n str, bool);
+  struct Writes<'n>(&'n str, bool, usize);
   impl<'a> oxc_ast_visit::Visit<'a> for Writes<'_> {
+    fn visit_function(&mut self, function: &js::Function<'a>, flags: oxc_syntax::scope::ScopeFlags) {
+      self.2 += 1;
+      oxc_ast_visit::walk::walk_function(self, function, flags);
+      self.2 -= 1;
+    }
+    fn visit_arrow_function_expression(&mut self, arrow: &js::ArrowFunctionExpression<'a>) {
+      self.2 += 1;
+      oxc_ast_visit::walk::walk_arrow_function_expression(self, arrow);
+      self.2 -= 1;
+    }
     fn visit_simple_assignment_target(&mut self, target: &js::SimpleAssignmentTarget<'a>) {
+      if self.2 == 0 && matches!(target, js::SimpleAssignmentTarget::AssignmentTargetIdentifier(id) if id.name.as_str() == self.0) {
+        self.1 = true;
+      }
       if let Some(member) = target.as_member_expression() {
         if matches!(crate::members::member_root(member), js::Expression::Identifier(id) if id.name.as_str() == self.0) {
           self.1 = true;
@@ -460,7 +473,7 @@ fn writes_into(stmt: &js::Statement, name: &str) -> bool {
     }
   }
   use crate::syntax::Walk;
-  let mut writes = Writes(name, false);
+  let mut writes = Writes(name, false, 0);
   stmt.walk(&mut writes);
   writes.1
 }

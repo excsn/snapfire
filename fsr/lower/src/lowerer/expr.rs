@@ -339,6 +339,16 @@ impl<'a> Lowerer<'a> {
       return Ok(compare);
     }
     if let (js::Expression::Identifier(id), Some(key)) = (member.object(), self.member_name(member)) {
+      if key == "subscribe" {
+        if let Some(held) = self.store_subscribe(id)? {
+          return Ok(held);
+        }
+      }
+      if crate::lowerer::stores::SPRING_FIELDS.iter().any(|(name, _)| *name == key) {
+        if let Some((_, value)) = self.scope.iter().rev().find(|(name, _)| name.split_once('.') == Some((id.name.as_str(), key.as_str()))) {
+          return Ok(value.clone());
+        }
+      }
       if id.name.as_str() == "Symbol" && !self.scope.iter().any(|(n, _)| n == "Symbol") && crate::WELL_KNOWN_SYMBOLS.contains(&key.as_str()) {
         return Ok(crate::well_known_symbol(&key));
       }

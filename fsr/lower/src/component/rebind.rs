@@ -352,6 +352,7 @@ pub(crate) fn rebind_stmt(lowerer: &mut Lowerer<'_>, stmt: &js::Statement, writa
   if let Some(parts) = lowerer.split_assignment(stmt) {
     return parts.iter().try_for_each(|part| rebind_stmt(lowerer, part, writable, assigned));
   }
+  step_inside(lowerer, stmt, writable, assigned);
   if let js::Statement::ExpressionStatement(e) = stmt {
     if lowerer.object_write(&e.expression) {
       if crate::heap_pass() {
@@ -391,6 +392,36 @@ pub(crate) fn rebind_stmt(lowerer: &mut Lowerer<'_>, stmt: &js::Statement, writa
     settle(lowerer, from);
   }
   Ok(())
+}
+
+/// Each `n++` or `--n` an expression of `stmt` makes on a local it reads nowhere else: the expression reads the value before or after the step and the local holds the one after. Any other stays where it is, for the residue to name.
+fn step_inside(lowerer: &mut Lowerer<'_>, stmt: &js::Statement, writable: &Writable<'_>, assigned: &mut Vec<String>) {
+  struct Reads<'n>(&'n str, usize);
+  impl<'a> oxc_ast_visit::Visit<'a> for Reads<'_> {
+    fn visit_identifier_reference(&mut self, id: &js::IdentifierReference<'a>) {
+      self.1 += usize::from(id.name.as_str() == self.0);
+    }
+  }
+  match stmt {
+    js::Statement::ExpressionStatement(e) if matches!(crate::strip_parens(&e.expression), js::Expression::UpdateExpression(_)) => return,
+    js::Statement::ExpressionStatement(_) | js::Statement::VariableDeclaration(_) => {}
+    _ => return,
+  }
+  for (span, name, prefix, plus) in updates_in(stmt) {
+    let mut reads = Reads(&name, 0);
+    crate::syntax::Walk::walk(stmt, &mut reads);
+    if reads.1 != 1 || !writable.local(lowerer, &name) {
+      continue;
+    }
+    let before = current(lowerer, &name);
+    let op = if plus { ArithOp::Add } else { ArithOp::Sub };
+    let after = Expr::Arith(op, Box::new(before.clone()), Box::new(Expr::Lit(Lit::Float(1.0))));
+    lowerer.premade.insert((crate::lo(span), crate::hi(span)), if prefix { after.clone() } else { before });
+    lowerer.scope.push((name.clone(), after));
+    if !assigned.contains(&name) {
+      assigned.push(name);
+    }
+  }
 }
 
 pub(super) fn rebind_stmt_inner(lowerer: &mut Lowerer<'_>, stmt: &js::Statement, writable: &Writable<'_>, assigned: &mut Vec<String>) -> Lowered<()> {
