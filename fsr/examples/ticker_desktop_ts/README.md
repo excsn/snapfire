@@ -128,6 +128,24 @@ The window also asks for a folder by itself: when an AI client calls `folders_re
 onAccessWait((wait) => show("save-hint", wait.waiting ? `Waiting for access to ${wait.folders[0]}` : ""));
 ```
 
+### Try it
+
+Make two folders that are easy to find in the chooser, then package the app and open it:
+
+```sh
+mkdir -p ~/Desktop/ticker-test/typed ~/Desktop/ticker-test/chosen
+fsr package app
+open dist/macos/Ticker.app
+```
+
+1. Type the full path of `typed/ticker.txt` in the field, such as `/Users/you/Desktop/ticker-test/typed/ticker.txt`. The line under it says Ticker will ask for access to `typed`.
+2. Press Save. The chooser opens at `typed`.
+3. Choose `chosen` instead. The field changes to `chosen/ticker.txt` and the page says how many words it saved there.
+
+Ticker keeps the access, so saving in `chosen` again asks nothing. Remove the folders afterwards with `rm -r ~/Desktop/ticker-test`.
+
+### From the command line
+
 From the command line the same method is a tool. Run with `cargo` it is outside the sandbox and writes where you say. The packaged binary refuses a path it cannot reach and names `folders_request`:
 
 ```sh
