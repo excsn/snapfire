@@ -1289,7 +1289,12 @@ pub fn tsconfig_with(app: &Path, generated: bool, shim: bool, typed: &[&str], ex
   for (i, (from, to)) in paths.iter().enumerate() {
     out.push_str(&format!("      \"{from}\": [\"{to}\"]{}\n", if i == last { "" } else { "," }));
   }
-  out.push_str("    }\n  },\n  \"include\": [");
+  out.push_str("    }\n  },\n");
+  // Svelte's own declarations type every `*.svelte` as well and the first one read wins.
+  if shim {
+    out.push_str(&format!("  \"files\": [\"{types}/{FOREIGN_SHIM}\"],\n"));
+  }
+  out.push_str("  \"include\": [");
   out.push_str(&include.iter().map(|i| format!("\"{i}\"")).collect::<Vec<_>>().join(", "));
   out.push(']');
   if !excluded.is_empty() {
@@ -1354,8 +1359,9 @@ pub fn tsconfig_browser(app: &Path, files: &[String], generated: &[String], shim
   let lib = serde_json::to_string(&CompileOptions::of(app).browser_lib()).expect("strings serialize");
   let quoted = |list: Vec<String>| list.into_iter().map(|file| serde_json::to_string(&file).expect("a string serializes")).collect::<Vec<_>>().join(", ");
   let mut declared = vec!["generated/**/*.d.ts".to_owned()];
+  let first = shim.then(|| format!("{}/{FOREIGN_SHIM}", Layout::of(app).map(|layout| layout.types.trim_end_matches('/').to_owned()).unwrap_or_default()));
   declared.extend(declaration_includes(app, &Layout::of(app)?, shim)?);
-  Ok(format!("{{\n  \"extends\": \"./tsconfig.json\",\n  \"compilerOptions\": {{\n    \"lib\": {lib}\n  }},\n  \"include\": [{}],\n  \"files\": [{}]\n}}\n", quoted(declared), quoted(browser_modules(files, generated))))
+  Ok(format!("{{\n  \"extends\": \"./tsconfig.json\",\n  \"compilerOptions\": {{\n    \"lib\": {lib}\n  }},\n  \"include\": [{}],\n  \"files\": [{}]\n}}\n", quoted(declared), quoted(first.into_iter().chain(browser_modules(files, generated)).collect())))
 }
 
 /// The declaration files `tsconfig.json` includes beside the sources: `<types>/foreign.d.ts` when `shim` and the entry of each ambient package under `types/`.

@@ -1,4 +1,4 @@
-//! Every documentation example on a page of one application per framework, loaded through the stock host by `fsr test`: the document answers 200, its islands hydrate to the server's markup, the page shows what the server sent, every button is clicked and nothing is logged as an error. An example whose page cannot do that for a reason of its own is named in `live_reasons.txt` with the reason. One that is named and passes is a failure, so the file holds nothing stale.
+//! Every documentation example on a page of one application per framework, loaded through the stock host by `fsr test`: the document answers 200, its islands hydrate to the server's markup, the page shows what the server sent, every button is clicked and nothing is logged as an error. The Svelte and Vue applications are typechecked as well. An example whose page cannot do that for a reason of its own is named in `live_reasons.txt` with the reason. One that is named and passes is a failure, so the file holds nothing stale.
 //!
 //! React's examples run in several applications, a process each. `--list` and `<name> --exact` are what a runner such as nextest calls. `LIVE_KEEP=<dir>` writes the applications there and leaves them.
 
@@ -12,6 +12,9 @@ use snapfire_fsr_cli::{test, Options};
 
 /// How many applications React's examples are split over.
 const REACT_APPS: usize = 6;
+
+/// The TypeScript the Svelte and Vue applications are checked with.
+const TYPESCRIPT: &str = "7.0.2";
 
 struct Framework {
   name: &'static str,
@@ -114,7 +117,9 @@ fn app_of(framework: &Framework, names: &[String], dir: &Path) -> PathBuf {
 /// What is wrong with the run: a page that fails with no reason written down and a reason written down for a page that passes.
 fn problems(framework: &Framework, names: &[String], dir: &Path) -> Vec<String> {
   let app = app_of(framework, names, dir);
-  let summary = match test::run(&app, &Options::beside(&app), &Typecheck::default(), None) {
+  // React's examples are untyped JavaScript, whose props the checker cannot know.
+  let typecheck = Typecheck::default().enabled(framework.name != REACT.name).version(Some(TYPESCRIPT.to_owned()));
+  let summary = match test::run(&app, &Options::beside(&app), &typecheck, None) {
     Ok(summary) => summary,
     Err(e) => return vec![format!("{}: {e}", framework.name)],
   };
