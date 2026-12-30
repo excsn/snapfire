@@ -42,6 +42,9 @@ The window installs a bridge before the page's scripts run. A page reaches it th
 | `remember(paths)` | keeps files or folders the app can read now, such as those `onOpenFiles` hands over | nothing |
 | `rememberedFiles()` | the files kept with `remember` | their paths |
 | `requestAccess(paths, { reason })` | the folder dialog for the folders holding the paths the app cannot read | `{ granted, missing, absent }` |
+| `pathWithAccess(path, { reason })` | the folder dialog for one path the app cannot use, such as one the person typed | the path to use or `null` |
+| `pathAccess(path)` | whether the app can use a path, with nothing asked | `{ usable, folder }` |
+| `onAccessWait(listener)` | the folder dialogs the window opens without the page asking, as each opens and closes | a function that stops listening |
 | `saveFile({ name, directory, filters, remember })` | the system's save dialog, which asks before replacing a file; `remember` writes an empty file where none was and keeps it | the chosen path or `null` |
 | `showInFolder(path)` | Finder opened on the file's folder | nothing |
 | `share(paths)` | the system's share sheet for those files, where AirDrop, Messages and Mail are | whether a service was chosen |
@@ -79,7 +82,7 @@ async function save(name: string, folder: string) {
 
 Every path the window hands the page is granted to the host's `file`, even outside `[files] roots`: the paths `openFile`, `openFolder` and `saveFile` answer, the files `onOpenFiles` delivers and what `remember` kept, which is granted again each time the window opens. A granted file is reached on its own and a granted folder with everything under it. `forgetFolder` takes its folder back. A path the page makes up itself, outside the roots and every grant, is still refused. Under `fsr dev --desktop` the server runs as its own process. The window tells it each grant on the pipe that keeps it alive, so a grant survives the server restarting after an edit.
 
-The same page runs in a browser, where every call that asks the window rejects with `<name> runs only in an fsr --desktop window`. `isDesktop`, `onOpenFiles`, `onMenu` and the Help menu's parts work there too: `installHelpMenu` does nothing and `openLink` opens a new tab. Check `isDesktop()` and fall back, as `open` does above with a hidden `<input type="file">`. The calls run in the browser, so a component that makes them is an island. `isDesktop()` is false during a server render, so read it in an event handler or an effect rather than while rendering. The client's usage guide and reference have every option.
+The same page runs in a browser, where every call that asks the window rejects with `<name> runs only in an fsr --desktop window`. `isDesktop`, `onOpenFiles`, `onMenu`, `onAccessWait` and the Help menu's parts work there too: `installHelpMenu` does nothing and `openLink` opens a new tab. Check `isDesktop()` and fall back, as `open` does above with a hidden `<input type="file">`. The calls run in the browser, so a component that makes them is an island. `isDesktop()` is false during a server render, so read it in an event handler or an effect rather than while rendering. The client's usage guide and reference have every option.
 
 ## Files opened from Finder
 
@@ -356,7 +359,9 @@ const access = await requestAccess(project.sprites, { reason: "This project's sp
 
 `requestAccess` opens the folder dialog once for each group of unreadable paths, in the deepest folder that holds the group. It keeps the folder the user chooses. A group is the paths under one folder of the home folder, of a volume or of the root. The answer lists the paths the app can read now, those still refused and those with nothing there. A path directly in the home folder, a volume or the root is never asked for.
 
-A page seldom has to call it. Type a native method's path arguments as `PathBuf` and the window asks by itself:
+### A path the person types
+
+Type a native method's path arguments as `PathBuf` and the window asks for a folder the app cannot reach by itself:
 
 ```rust
 #[native]
@@ -374,6 +379,42 @@ export const exportSheet = action(async ({ input, native }: ActionCtx<ExportInpu
 ```
 
 When the person types `/Users/ada/Games/hero/out.png` and presses Export in a sandboxed app that cannot reach that folder, the folder dialog opens at `/Users/ada/Games/hero` before `export` runs. The folder they choose is kept and the method then writes the file. If they close the dialog the method runs anyway and answers its own error. An argument typed `PathBuf`, `Option<PathBuf>` or `Vec<PathBuf>` is read this way. A path inside a record is not read this way. Neither are the arguments of a method written as `fn` without `async`.
+
+The dialog's message names the application and the path: `Sprix FSR cannot use /Users/ada/Games/hero/out.png until you allow its folder. Choose hero to give access to it.`
+
+That dialog cannot change the path the action was sent. A person who chooses another folder gives access to it and the method still writes to the path they typed, which is refused. A page with a path field calls `pathWithAccess` before its action and uses what it answers:
+
+```tsx
+async function onExport() {
+  const to = await pathWithAccess(typed, { reason: "To write the export" });
+  if (!to) return;
+  setTyped(to);
+  await actions.exportSheet({ file, to });
+}
+```
+
+| The person | `pathWithAccess` answers |
+| --- | --- |
+| is not asked, since the app can use the path | the path |
+| chooses the path's folder or one above it | the path |
+| chooses another folder | the same file name in that folder |
+| closes the dialog | `null` |
+
+It rejects for a path directly in the home folder, a volume or the root. `pathAccess` answers whether the dialog would open and at which folder, for a line under the field while the person types.
+
+### While the window waits for the person
+
+The window opens the folder dialog without the page asking in two cases: a native method is called with a path the app cannot reach and an AI client calls `folders_request` (chapter 207). Until the person answers, the window shows a notice at the foot of the page, `Waiting for access to "/Users/ada/Games/hero"`.
+
+A page that listens with `onAccessWait` shows the wait itself and the window leaves its notice out:
+
+```tsx
+useEffect(() => onAccessWait((wait) => setWaiting(wait.waiting ? wait.folders[0] : null)), []);
+```
+
+The listener is called once before the dialog opens and once after it closes, when `wait.chosen` lists the folders the person chose. The dialogs the page opens with `requestAccess` and `pathWithAccess` do not call it.
+
+The `ticker_desktop_ts` example uses all three calls on one path field.
 
 Signing for the store, with an Apple Distribution identity, a provisioning profile and an installer package, is not part of `fsr package` yet.
 

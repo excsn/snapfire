@@ -110,7 +110,7 @@ export const paths = () => POSTS.map((p) => ({ slug: p.slug }));
 
 ## Locale
 
-With a `[locales]` section in the configuration, every request has a locale before anything runs: the path prefix, `/fr-FR/about`, then the cookie, then `Accept-Language`, then the default, which serves unprefixed. The prefix is stripped before the route matches, so no route carries a locale segment and the loader reads `locale` beside `params`. A component reads `useLocale()` for the request's locale and `useLocales()` for every locale the application supports. The build lowers both, so the server renders what the browser hydrates against. A link is served as written: `/fr-FR/help` is French, `/help` is whatever the request resolves to.
+With a `[locales]` section in the configuration, every request has a locale before anything runs: the path prefix, `/fr-FR/about`, then the cookie, then `Accept-Language`, then the default, which serves unprefixed. The prefix is stripped before the route matches, so no route carries a locale segment and the loader reads `locale` beside `params`. A component reads `useLocale()` for the request's locale and `useLocales()` for every locale the application supports. The build lowers both, so the server renders what the browser hydrates against. A link is served as written: `/fr-FR/help` is French, `/help` is whatever the request resolves to. A page whose locale was read from `Accept-Language` is answered with `Vary: Cookie, Accept-Language`, so a shared cache keeps one copy for each language.
 
 ```ts
 export async function load({ locale, services }: Ctx) {

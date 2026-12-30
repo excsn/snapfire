@@ -207,6 +207,8 @@ The component's props are the page's: its loader's data with `params`. The page'
 
 `size` defaults to 1200 by 630. `contentType` is `"image/png"` unless it says `"image/jpeg"`. `alt` can also come from `opengraph-image.alt.txt`. All three are literals, since the build reads them without running anything.
 
+Outside development the image is answered `Cache-Control: public, max-age=3600`. It is drawn in the request's locale, so it carries the same `Vary` as a page. One drawn for a visitor holding a session is `private, max-age=3600`.
+
 The markup is styled inline, with the CSS a card uses: flexbox, absolute positioning, sizes, borders and radii, gradients, shadows, transforms, opacity and the text properties. `display` defaults to `flex`, as in Next's `ImageResponse`, so a card written for Next draws the same. A property outside that, `display: grid` say, is left out with a warning in the log. A value that is not CSS fails the image with a 500 naming it. Text draws with the faces under `fonts/`, then with a bundled Inter that covers Latin. Text no face covers is left out and logged. A `[fonts.<key>]` entry with `scripts` draws text in those scripts with its faces before any other, so a card with Japanese titles names a Japanese face once:
 
 ```toml

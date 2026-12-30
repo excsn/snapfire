@@ -157,8 +157,7 @@ impl Tools {
     Words { words: 0 }
   }
 
-  /// Writes how many words the ticker has pushed as a line of text at `path`, replacing a file that is there. In the
-  /// App Sandbox the person is asked for the folder first when the app cannot reach it.
+  /// Writes how many words the ticker has pushed as a line of text at `path`, replacing a file that is there.
   #[tool]
   pub async fn save(&self, path: std::path::PathBuf) -> Saved {
     let words = self.ticker.count();

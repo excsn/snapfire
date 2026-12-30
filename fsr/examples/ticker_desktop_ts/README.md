@@ -113,7 +113,7 @@ field.value = path;
 const saved = await actions.$root.save({ path });
 ```
 
-A packaged Ticker runs in the App Sandbox, where it reaches only the folders the person opened. `pathWithAccess` resolves the path as typed when Ticker can already write there. When it cannot, the folder chooser opens at the path's folder. Choosing that folder keeps the path. Choosing another folder resolves the same file name inside it, which the script puts back in the field. Closing the chooser resolves `null` and nothing is saved.
+This example is not sandboxed, so Ticker reaches most folders and `pathWithAccess` resolves the path as typed with nothing asked. Add `sandbox = true` under `[desktop]` in `config/fsr.common.toml` and package it again to see it ask: a sandboxed app reaches only the folders the person opened. The folder chooser then opens at the path's folder. Choosing that folder keeps the path. Choosing another folder resolves the same file name inside it, which the script puts back in the field. Closing the chooser resolves `null` and nothing is saved.
 
 While the person types, `pathAccess` says whether the chooser will open, with nothing asked:
 
@@ -122,7 +122,7 @@ const access = await pathAccess(path);
 show("save-hint", access.folder ? `Ticker will ask for access to ${access.folder}` : "");
 ```
 
-The window also asks for a folder by itself: when an AI client calls `folders_request` and when `ticker_save` is called with a path Ticker cannot reach. `onAccessWait` hears that chooser open and close, so the same line under the field reads `Waiting for access to <folder>` until the person answers:
+In the sandbox the window also asks for a folder by itself: when an AI client calls `folders_request` and when an action calls a native with a path Ticker cannot reach. `onAccessWait` hears that chooser open and close, so the same line under the field reads `Waiting for access to <folder>` until the person answers:
 
 ```ts
 onAccessWait((wait) => show("save-hint", wait.waiting ? `Waiting for access to ${wait.folders[0]}` : ""));

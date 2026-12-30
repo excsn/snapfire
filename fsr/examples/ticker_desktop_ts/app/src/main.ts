@@ -100,5 +100,5 @@ document.addEventListener("submit", async (event) => {
   }
 });
 
-// The window asks by itself when an AI client calls `folders_request` or a tool is handed a path the app cannot reach.
+// A sandboxed window asks by itself when an AI client calls `folders_request` or an action calls a native with a path the app cannot reach.
 onAccessWait((wait) => show("save-hint", wait.waiting ? `Waiting for access to ${wait.folders[0]}` : ""));
