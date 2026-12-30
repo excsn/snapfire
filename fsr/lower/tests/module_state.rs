@@ -205,3 +205,12 @@ fn a_function_given_as_initial_state_is_called_for_the_state() {
   let lowered = lower("initial_function", &[("routes/page.tsx", page)]).unwrap_or_else(|e| panic!("{e}"));
   assert_eq!(lowered.html, "<ul><li>0</li><li>1</li></ul>");
 }
+
+#[test]
+fn a_function_given_a_to_string_of_its_own_leaves_what_reads_it_to_the_browser() {
+  let page = "function next(n) {\n  return n + 1;\n}\nnext.toString = () => \"n => n + 1\";\nexport default function Page() {\n  return <p>{[1, next].join(\", \")}</p>;\n}\n";
+  let Err(why) = lower("own_string", &[("routes/page.tsx", page)]) else { panic!("the server took a function it cannot print") };
+  assert!(why.contains("a function given a `toString` of its own"), "{why}");
+  let called = page.replace("[1, next].join(\", \")", "next(1)");
+  assert_eq!(lower("own_string_called", &[("routes/page.tsx", &called)]).unwrap().html, "<p>2</p>");
+}

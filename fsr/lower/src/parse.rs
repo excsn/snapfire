@@ -462,6 +462,16 @@ impl<'a> Parsed<'a> {
     }
   }
 
+  /// Whether the module gives the function `name` a `toString`, `valueOf` or `toJSON` of its own, `next.toString = () => "n => n + 1"`, which no lowered function holds.
+  pub(crate) fn writes_itself(&self, name: &str) -> bool {
+    self.module().body.iter().any(|stmt| {
+      let js::Statement::ExpressionStatement(statement) = stmt else { return false };
+      let js::Expression::AssignmentExpression(assign) = &statement.expression else { return false };
+      let js::AssignmentTarget::StaticMemberExpression(member) = &assign.left else { return false };
+      matches!(member.property.name.as_str(), "toString" | "valueOf" | "toJSON") && matches!(&member.object, js::Expression::Identifier(id) if id.name == name)
+    })
+  }
+
   /// What a module-level declaration of `name` is, for an `export { name }`
   /// that stands apart from it.
   pub(crate) fn local(&self, name: &str) -> Option<Exported<'_>> {

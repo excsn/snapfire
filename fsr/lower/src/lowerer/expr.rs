@@ -272,6 +272,9 @@ impl<'a> Lowerer<'a> {
       }
       return Ok(bound.clone());
     }
+    if self.parsed.writes_itself(name) {
+      return Err(self.residue_with(id.span, format!("`{name}`, a function given a `toString` of its own"), "print a name kept beside the function, `{ name, run }`"));
+    }
     if let Some((_, bound)) = self.globals.iter().rev().find(|(n, _)| n == name) {
       return Ok(bound.clone());
     }

@@ -201,8 +201,8 @@ learn-queueing-a-series-of-state-updates-3	same
 learn-queueing-a-series-of-state-updates-4	same
 learn-queueing-a-series-of-state-updates-5	same
 learn-queueing-a-series-of-state-updates-6	same
-learn-queueing-a-series-of-state-updates-7	ir fails: String wants a scalar, an array or a plain object, got variant
-learn-queueing-a-series-of-state-updates-8	ir fails: String wants a scalar, an array or a plain object, got variant
+learn-queueing-a-series-of-state-updates-7	differs
+learn-queueing-a-series-of-state-updates-8	differs
 learn-reacting-to-input-with-state-10	same
 learn-reacting-to-input-with-state-11	same
 learn-reacting-to-input-with-state-2	same
