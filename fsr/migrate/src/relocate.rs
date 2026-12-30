@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::config::lenient_json;
 use crate::edit::Edits;
-use crate::syntax::{is_script, parse, specifiers};
+use crate::syntax::{is_script, key_name, lossy, parse, specifiers};
 use crate::{Report, Tree};
 
 const RESOLVED_EXTENSIONS: &[&str] = &[".tsx", ".ts", ".jsx", ".js", ".mjs", ".cjs", ".mts", ".cts", ".json", ".css", ".scss", ".sass", ".svelte", ".vue"];
@@ -35,6 +35,38 @@ impl Aliases {
 
 }
 
+/// Each entry of an object under a key named `alias`: its name, the path it names when that is written out and where it is.
+#[derive(Default)]
+struct AliasTables {
+  entries: Vec<(String, Option<String>, oxc_span::Span)>,
+}
+
+impl<'a> oxc_ast_visit::Visit<'a> for AliasTables {
+  fn visit_object_property(&mut self, property: &oxc_ast::ast::ObjectProperty<'a>) {
+    if let (Some("alias"), oxc_ast::ast::Expression::ObjectExpression(table)) = (key_name(&property.key), &property.value) {
+      for entry in &table.properties {
+        let oxc_ast::ast::ObjectPropertyKind::ObjectProperty(entry) = entry else { continue };
+        let Some(name) = key_name(&entry.key) else { continue };
+        self.entries.push((name.to_owned(), written_path(&entry.value), entry.span));
+      }
+      return;
+    }
+    oxc_ast_visit::walk::walk_object_property(self, property);
+  }
+}
+
+/// The path an alias names: a string, or the last string handed to `path.resolve(...)` or `fileURLToPath(new URL(..., import.meta.url))`.
+fn written_path(value: &oxc_ast::ast::Expression) -> Option<String> {
+  use oxc_ast::ast::Expression;
+  let within = |arguments: &[oxc_ast::ast::Argument]| arguments.iter().rev().find_map(|argument| written_path(crate::syntax::argument(argument)));
+  match value {
+    Expression::StringLiteral(text) => Some(lossy(text.value)),
+    Expression::CallExpression(call) => within(&call.arguments),
+    Expression::NewExpression(new) => within(&new.arguments),
+    _ => None,
+  }
+}
+
 /// `config`'s `compilerOptions` with those of the configuration its `extends` names beneath them, the chain followed from `file`'s directory up to eight deep; `None` when neither has any.
 fn compiler_options(tree: &Tree, file: &str, config: serde_json::Value, depth: usize) -> Option<serde_json::Value> {
   let own = config.get("compilerOptions").cloned();
@@ -59,6 +91,31 @@ impl Aliases {
   pub(crate) fn with(mut self, pattern: &str, target: &str) -> Self {
     self.paths.push((pattern.to_owned(), vec![target.to_owned()]));
     self
+  }
+
+  /// These aliases after the ones `svelte.config.*` names under `kit.alias` and `vite.config.*` under `resolve.alias`. One whose target is not written out is a note.
+  pub(crate) fn configured(self, tree: &Tree, report: &mut Report) -> Self {
+    let mut own = Vec::new();
+    for config in ["svelte.config", "vite.config"] {
+      let Some(file) = ["js", "ts", "mjs", "mts"].iter().map(|ext| format!("{config}.{ext}")).find(|file| tree.contains(file)) else { continue };
+      let Some(text) = tree.text(&file) else { continue };
+      let allocator = oxc_allocator::Allocator::default();
+      let Ok(parsed) = parse(&allocator, &file, text) else { continue };
+      let mut found = AliasTables::default();
+      oxc_ast_visit::Visit::visit_program(&mut found, &parsed.program);
+      for (name, target, span) in found.entries {
+        match target.as_deref().and_then(|target| normalize("", target.trim_start_matches('/'))) {
+          Some(target) if name.ends_with("/*") => own.push((name, vec![target])),
+          Some(target) => {
+            own.push((format!("{name}/*"), vec![format!("{target}/*")]));
+            own.push((name, vec![target]));
+          }
+          None => report.note(&file, parsed.line(span), format!("the alias `{name}` names a directory worked out as the program runs, so an import through it was not rewritten")),
+        }
+      }
+    }
+    own.extend(self.paths);
+    Self { base: self.base, paths: own }
   }
 
   /// The paths, without extension, that `spec` may name.

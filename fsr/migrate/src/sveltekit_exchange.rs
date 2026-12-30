@@ -26,6 +26,13 @@ pub(crate) struct Write {
   options: Option<(Span, Vec<String>)>,
 }
 
+impl Write {
+  /// The value a `cookies.set` writes.
+  pub(crate) fn value(&self) -> Option<Span> {
+    self.args.get(1).copied().filter(|_| !self.delete)
+  }
+}
+
 #[derive(Default)]
 pub(crate) struct Found {
   /// Each `cookies.get(name)`.

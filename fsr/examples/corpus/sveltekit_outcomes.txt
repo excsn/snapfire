@@ -1,5 +1,5 @@
-tutorial-advanced-sveltekit-advanced-loading-await-parent	refused: routes/sum/page.loader.ts:1:30: `parent` is not a field of the context	pages 2	notes 3
-tutorial-advanced-sveltekit-advanced-loading-custom-dependencies	refused: routes/layout.loader.ts:1:30: `depends` is not a field of the context	pages 2	notes 3
+tutorial-advanced-sveltekit-advanced-loading-await-parent	refused: routes/sum/page.loader.ts:3:30: `parent` is not a field of the context	pages 2	notes 3
+tutorial-advanced-sveltekit-advanced-loading-custom-dependencies	refused: routes/layout.loader.ts:3:30: `depends` is not a field of the context	pages 2	notes 3
 tutorial-advanced-sveltekit-advanced-loading-invalidation	refused: routes/[...timezone]/page.svelte:19:3: a `timeZone` that is not written in place	pages 2	notes 2
 tutorial-advanced-sveltekit-advanced-loading-refresh-all	refused: routes/[...timezone]/page.svelte:19:3: a `timeZone` that is not written in place	pages 2	notes 2
 tutorial-advanced-sveltekit-advanced-loading-universal-load-functions	refused: routes/blue/blue.svelte: 1:15: Expected a semicolon or an implicit semicolon after a statement, but found none	pages 4	notes 2
@@ -8,8 +8,8 @@ tutorial-advanced-sveltekit-advanced-routing-breaking-out-of-layouts	lowered	pag
 tutorial-advanced-sveltekit-advanced-routing-optional-params	lowered	pages 1	notes 3
 tutorial-advanced-sveltekit-advanced-routing-param-matchers	lowered	pages 2	notes 2
 tutorial-advanced-sveltekit-advanced-routing-rest-params	lowered	pages 1	notes 1
-tutorial-advanced-sveltekit-advanced-routing-route-groups	refused: routes/(authed)/layout.loader.ts:5:3: a call to `redirect`, which the build cannot follow	pages 6	notes 10
-tutorial-advanced-sveltekit-environment-variables-env-private	refused: routes/page.loader.ts:6:3: a call to `redirect`, which the build cannot follow	pages 2	notes 8
+tutorial-advanced-sveltekit-advanced-routing-route-groups	refused: routes/(authed)/layout.loader.ts:6:3: a call to `redirect`, which the build cannot follow	pages 5	notes 10
+tutorial-advanced-sveltekit-environment-variables-env-private	refused: routes/page.loader.ts:7:3: a call to `redirect`, which the build cannot follow	pages 2	notes 8
 tutorial-advanced-sveltekit-environment-variables-env-public	refused: routes/page.svelte:9:20: `THEME_BACKGROUND` comes from `$app/env/public`, which the build cannot follow	pages 1	notes 1
 tutorial-advanced-sveltekit-hooks-event	refused: routes/page.loader.ts:3:29: `locals` is not a field of the context	pages 1	notes 3
 tutorial-advanced-sveltekit-hooks-handle	lowered	pages 1	notes 2
@@ -29,7 +29,7 @@ tutorial-sveltekit-app-state-page-state	lowered	pages 2	notes 1
 tutorial-sveltekit-app-state-updated-state	refused: routes/page.loader.ts:3:3: a call to `setTimeout`, which the build cannot follow	pages 2	notes 2
 tutorial-sveltekit-errors-and-redirects-custom-error-messages	refused: routes/error.svelte:5:3: `typeof navigator`, which the server and the browser answer differently	pages 2	notes 4
 tutorial-sveltekit-errors-and-redirects-error-pages	refused: routes/error.svelte:6:6: `page` comes from `$app/state`, which the build cannot follow	pages 3	notes 2
-tutorial-sveltekit-errors-and-redirects-fallback-errors	refused: routes/error.svelte:6:6: `page` comes from `$app/state`, which the build cannot follow	pages 3	notes 2
+tutorial-sveltekit-errors-and-redirects-fallback-errors	refused: routes/error.svelte:6:6: `page` comes from `$app/state`, which the build cannot follow	pages 3	notes 3
 tutorial-sveltekit-errors-and-redirects-redirects	refused: routes/a/page.loader.ts:4:2: a call to `redirect`, which the build cannot follow	pages 3	notes 2
 tutorial-sveltekit-forms-customizing-use-enhance	refused: src/lib/server/database.js:3:7: `db`, a module-level `let` a function writes; a body reads module state through the store	pages 1	notes 7
 tutorial-sveltekit-forms-form-validation	refused: src/lib/server/database.js:3:7: `db`, a module-level `let` a function writes; a body reads module state through the store	pages 1	notes 6

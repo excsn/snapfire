@@ -535,3 +535,123 @@ fn a_loader_the_migration_writes_passes_the_type_check() {
   assert!(item.contains("class=\"item\">7<"), "{}", &item[item.find("<body").unwrap_or(0)..]);
   std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// What Svelte's own declarations say of the names the tests use, which a migration with no fetching does not vendor.
+const SVELTE_TYPES: &[(&str, &str)] = &[
+  ("types/svelte/package.json", "{ \"name\": \"svelte\", \"version\": \"5.57.2\", \"types\": \"index.d.ts\" }\n"),
+  (
+    "types/svelte/index.d.ts",
+    "export type Snippet<Parameters extends unknown[] = []> = (...args: Parameters) => { '{@render ...} must be called with a Snippet': string } & typeof Symbol;\nexport interface ComponentConstructorOptions<Props = Record<string, any>> { target: unknown; props?: Props }\nexport class SvelteComponent<Props = any, Events = any, Slots = any> { constructor(options: ComponentConstructorOptions<Props>); $$prop_def: Props; $$events_def: Events; $$slot_def: Slots }\nexport interface Component<Props = {}, Exports = {}, Bindings = string> { (internal: unknown, props: Props): Exports }\ndeclare global {\n  function $props(): any;\n}\n",
+  ),
+  ("types/svelte/elements.d.ts", "export interface HTMLAttributes<T = any> { [name: string]: any }\nexport interface SvelteHTMLElements {\n  'svelte:boundary': { onerror?: ((error: unknown, reset: () => void) => void) | null | undefined; failed?: import('svelte').Snippet<[error: unknown, reset: () => void]> | null | undefined; pending?: import('svelte').Snippet | null | undefined };\n  [name: string]: { [name: string]: any };\n}\n"),
+];
+
+/// DEFECTS 1.439 to 1.447.
+#[test]
+fn a_typescript_sveltekit_application_passes_the_type_check_and_serves_after_the_migration() {
+  let name = "a_typescript_sveltekit_application_passes_the_type_check_and_serves_after_the_migration";
+  let checker = snapfire_fsr_test_internal::snapfiretc();
+  if !checker.is_file() {
+    snapfire_fsr_test_internal::skipped(name, &format!("no checker at {}", checker.display()));
+    return;
+  }
+  let dir = scratch();
+  let kit = dir.join("kit");
+  let show = "<script lang=\"ts\">\n\timport type { PageProps } from './$types';\n\tlet { data }: PageProps = $props();\n</script>\n\n<svelte:head>\n\t<title>{data.name} on the shelf</title>\n\t<meta name=\"description\" content={data.name} />\n</svelte:head>\n\n<p class=\"shown\">{data.name}</p>\n";
+  write(
+    &kit,
+    &[
+      ("package.json", r#"{ "dependencies": { "@sveltejs/kit": "2", "svelte": "5" } }"#),
+      ("svelte.config.js", "import adapter from '@sveltejs/adapter-auto';\n\nexport default { kit: { adapter: adapter(), alias: { $things: 'src/things', '$names/*': './src/names/*' } } };\n"),
+      ("vite.config.ts", "import { fileURLToPath } from 'node:url';\nimport { sveltekit } from '@sveltejs/kit/vite';\nimport { defineConfig } from 'vite';\n\nexport default defineConfig({ plugins: [sveltekit()], resolve: { alias: { '@src': fileURLToPath(new URL('./src/lib', import.meta.url)) } } });\n"),
+      ("src/app.css", ".shown {\n\tcolor: rebeccapurple;\n}\n"),
+      ("src/lib/shelf.ts", "export interface Book {\n\tid: string;\n\ttitle: string;\n}\n\nexport const books: Book[] = [{ id: '1', title: 'Piranesi' }];\n"),
+      ("src/things/who.ts", "export const who = 'Ada';\n"),
+      ("src/names/last.ts", "export const last = 'Lovelace';\n"),
+      ("src/routes/+layout.server.ts", "import type { LayoutServerLoad } from './$types';\n\nexport const load: LayoutServerLoad = ({ cookies }) => {\n\treturn { theme: cookies.get('theme') ?? 'light' };\n};\n"),
+      ("src/routes/+layout.svelte", "<script lang=\"ts\">\n\timport '../app.css';\n\timport type { LayoutProps } from './$types';\n\tlet { data, children }: LayoutProps = $props();\n</script>\n\n<svelte:head>\n\t<title>The shelf</title>\n\t<link rel=\"icon\" href=\"/icon.png\" />\n</svelte:head>\n\n<main class={data.theme}>{@render children()}</main>\n"),
+      (
+        "src/routes/+page.server.ts",
+        "import { fail } from '@sveltejs/kit';\nimport type { Actions, PageServerLoad } from './$types';\n\nexport const load = (({ cookies }) => {\n\treturn { name: cookies.get('name') ?? 'Ada' };\n}) satisfies PageServerLoad;\n\nexport const actions = {\n\tsave: async ({ request, cookies }) => {\n\t\tconst data = await request.formData();\n\t\tconst name = data.get('name');\n\t\tif (!name) return fail(422, 'a name is needed');\n\t\tcookies.set('name', String(name), { path: '/' });\n\t}\n} satisfies Actions;\n",
+      ),
+      ("src/routes/+page.svelte", "<script lang=\"ts\">\n\timport type { PageData } from './$types';\n\tlet { data }: { data: PageData } = $props();\n</script>\n\n<p class=\"shown\">{data.name}</p>\n<form method=\"POST\" action=\"?/save\"><input name=\"name\" /></form>\n"),
+      ("src/routes/annotated/+page.server.ts", "import type { Actions, PageServerLoad } from './$types';\nimport { who } from '$things/who';\nimport { last } from '$names/last';\n\nexport const load: PageServerLoad = async ({ url }) => {\n\treturn { name: url.searchParams.get('name') ?? `${who} ${last}` };\n};\n\nexport const actions: Actions = {\n\tsave: async ({ request }) => {\n\t\tconst data = await request.formData();\n\t\tconsole.log(data.get('photo'), data.get('note'));\n\t}\n};\n"),
+      ("src/routes/annotated/+page.svelte", "<script lang=\"ts\">\n\timport type { PageProps } from './$types';\n\tlet { data }: PageProps = $props();\n</script>\n\n<p class=\"shown\">{data.name}</p>\n<form method=\"POST\" action=\"?/save\" enctype=\"multipart/form-data\">\n\t<input type=\"file\" name=\"photo\" />\n\t<input name=\"note\" />\n</form>\n"),
+      ("src/routes/item/[id]/+page.ts", "import type { PageLoad } from './$types';\nimport { books } from '@src/shelf';\n\nexport const load: PageLoad = ({ params }) => ({ name: books.find((book) => book.id === params.id)?.title ?? 'none' });\n"),
+      ("src/routes/item/[id]/+page.svelte", show),
+      ("src/routes/event/+page.server.ts", "import type { PageServerLoadEvent } from './$types';\n\nexport async function load({ cookies }: PageServerLoadEvent) {\n\treturn { name: cookies.get('name') ?? 'Ada' };\n}\n"),
+      ("src/routes/event/+page.svelte", show),
+      ("src/routes/kit/+page.server.ts", "import type { ServerLoad } from '@sveltejs/kit';\n\nexport const load: ServerLoad = ({ cookies }) => {\n\treturn { name: cookies.get('name') ?? 'Ada' };\n};\n"),
+      ("src/routes/kit/+page.svelte", show),
+      ("src/routes/api/hello/[id]/+server.ts", "import { json } from '@sveltejs/kit';\nimport type { RequestHandler } from './$types';\n\nexport const GET: RequestHandler = ({ url, params }) => {\n\treturn json({ hello: url.searchParams.get('name') ?? 'reader', id: params.id });\n};\n\nexport const POST = (async ({ request }) => {\n\tconst { name } = await request.json();\n\treturn json({ hello: name });\n}) satisfies RequestHandler;\n"),
+    ],
+  );
+  let to = dir.join("fsr");
+  let migrated = run(&kit, &to, false, None).unwrap();
+  let notes: Vec<String> = migrated.report.notes.iter().map(ToString::to_string).collect();
+  assert!(!notes.iter().any(|note| note.contains("exports no `load`") || note.contains("not part of the migrated application") || note.contains("$types")), "{notes:#?}");
+  assert!(std::fs::read_to_string(to.join("app/src/app.css")).unwrap().contains("rebeccapurple"), "the application's stylesheet moves with the layout that imports it");
+  write(&to.join("app"), SVELTE_TYPES);
+  let errors = diagnostics(&to, &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+
+  let send = hosted(&to);
+  let get = |path: &str| send(http::Request::get(path).body(bytes::Bytes::new()).unwrap());
+  for (path, shown) in [("/", "Ada"), ("/annotated", "Ada Lovelace"), ("/annotated?name=Bo", "Bo"), ("/item/1", "Piranesi"), ("/event", "Ada"), ("/kit", "Ada")] {
+    let (status, page) = get(path);
+    assert_eq!(status, 200, "{path}: {page}");
+    let body = &page[page.find("<body").unwrap_or(0)..];
+    assert!(body.contains(&format!("class=\"shown\">{shown}</p>")), "{path}: {body}");
+    assert!(body.contains("<main class=\"light\""), "{path}: the layout reads its own data: {body}");
+  }
+  let (_, home) = get("/");
+  assert!(home.contains("<title>The shelf</title>") && home.contains("href=\"/icon.png\""), "the layout's head is on the document: {home}");
+  let (_, item) = get("/item/1");
+  assert!(item.contains("<title>Piranesi on the shelf</title>") && item.contains("name=\"description\" content=\"Piranesi\""), "a page's head reads its data: {item}");
+  let post = |path: &str, body: &'static str| send(http::Request::post(path).header("content-type", "application/json").body(bytes::Bytes::from(body)).unwrap());
+  let (status, missing) = post("/_sf/action/$root.save", "{}");
+  assert!(status == 422 && missing.contains("a name is needed"), "the action's own check answers a field that is not there: {status} {missing}");
+  let (status, saved) = post("/_sf/action/$root.save", r#"{"name":"Bo"}"#);
+  assert_eq!(status, 200, "{saved}");
+  let (status, hello) = get("/api/hello/7");
+  assert!(status == 200 && hello.contains("\"reader\"") && hello.contains("\"7\""), "{status} {hello}");
+  let (status, hello) = get("/api/hello/7?name=Bo");
+  assert!(status == 200 && hello.contains("\"Bo\""), "{status} {hello}");
+  let (status, posted) = post("/api/hello/7", r#"{"name":"Cy"}"#);
+  assert!(status == 200 && posted.contains("\"Cy\""), "{status} {posted}");
+  std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// DEFECTS 1.441, 1.442 and 1.444.
+#[test]
+fn a_javascript_sveltekit_application_passes_the_type_check_after_the_migration() {
+  let name = "a_javascript_sveltekit_application_passes_the_type_check_after_the_migration";
+  let checker = snapfire_fsr_test_internal::snapfiretc();
+  if !checker.is_file() {
+    snapfire_fsr_test_internal::skipped(name, &format!("no checker at {}", checker.display()));
+    return;
+  }
+  let dir = scratch();
+  let kit = dir.join("kit");
+  write(
+    &kit,
+    &[
+      ("package.json", r#"{ "dependencies": { "@sveltejs/kit": "2", "svelte": "5" } }"#),
+      ("src/lib/books.js", "export const books = [{ id: '1', title: 'Piranesi' }];\n\nexport function find(id) {\n\treturn books.find((book) => book.id === id);\n}\n\nexport function add(title) {\n\tconsole.log(title);\n}\n"),
+      ("src/routes/+page.server.js", "import { add, find } from '$lib/books.js';\n\nexport function load() {\n\treturn { title: find('1')?.title };\n}\n\nexport const actions = {\n\tdefault: async ({ request }) => {\n\t\tconst data = await request.formData();\n\t\tadd(data.get('title'));\n\t}\n};\n"),
+      ("src/routes/+page.svelte", "<script>\n\tlet { data } = $props();\n</script>\n\n<p class=\"shown\">{data.title}</p>\n<form method=\"POST\"><input name=\"title\" /></form>\n"),
+      ("src/routes/api/+server.js", "import { json } from '@sveltejs/kit';\n\nexport async function POST({ request, url }) {\n\tconst body = await request.json();\n\treturn json({ hello: body.name, page: url.searchParams.get('page') || '1' });\n}\n"),
+    ],
+  );
+  let to = dir.join("fsr");
+  run(&kit, &to, false, None).unwrap();
+  write(&to.join("app"), SVELTE_TYPES);
+  let errors = diagnostics(&to, &checker);
+  assert!(errors.is_empty(), "{errors:#?}");
+  let send = hosted(&to);
+  let (status, page) = send(http::Request::get("/").body(bytes::Bytes::new()).unwrap());
+  assert!(status == 200 && page.contains("class=\"shown\">Piranesi</p>"), "{status} {page}");
+  let (status, hello) = send(http::Request::post("/api").header("content-type", "application/json").body(bytes::Bytes::from(r#"{"name":"Cy"}"#)).unwrap());
+  assert!(status == 200 && hello.contains("\"Cy\"") && hello.contains("\"1\""), "{status} {hello}");
+  std::fs::remove_dir_all(&dir).unwrap();
+}

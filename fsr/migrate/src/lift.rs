@@ -70,9 +70,14 @@ pub(crate) fn route_id(path: &str) -> String {
 /// page's loader, whose pattern types `params`; `Ctx` for a layout's or one
 /// under a catch-all.
 pub(crate) fn ctx_type(path: &str) -> String {
-  if !path.rsplit('/').next().is_some_and(|f| f.starts_with("page.")) {
-    return "Ctx".to_owned();
+  match path.rsplit('/').next().is_some_and(|f| f.starts_with("page.")).then(|| route_pattern(path)).flatten() {
+    Some(pattern) => format!("Ctx<{pattern:?}>"),
+    None => "Ctx".to_owned(),
   }
+}
+
+/// The pattern of the route the file at `path` belongs to, `/product/{id}`. `None` under a catch-all.
+pub(crate) fn route_pattern(path: &str) -> Option<String> {
   let dir = dirname(path.strip_prefix("app/routes/").unwrap_or(path));
   let mut pattern = String::new();
   for part in dir.split('/').filter(|p| !p.is_empty()) {
@@ -80,7 +85,7 @@ pub(crate) fn ctx_type(path: &str) -> String {
       continue;
     }
     if part.starts_with("[...") || part.starts_with("[[") {
-      return "Ctx".to_owned();
+      return None;
     }
     pattern.push('/');
     match part.strip_prefix('[').and_then(|p| p.strip_suffix(']')) {
@@ -91,7 +96,7 @@ pub(crate) fn ctx_type(path: &str) -> String {
   if pattern.is_empty() {
     pattern.push('/');
   }
-  format!("Ctx<{pattern:?}>")
+  Some(pattern)
 }
 
 /// The props type `fsr build` generates for a source id, as `props_name` in

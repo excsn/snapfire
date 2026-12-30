@@ -9,13 +9,14 @@ use snapfire_fsr_core::context::route_files;
 
 use crate::edit::Edits;
 use crate::items::{import_text, line_range, local};
-use crate::lift::route_id;
+use crate::lift::{props_name, route_id};
 use crate::relocate::dirname;
 use crate::syntax::{argument, export_ident, import_specifiers, key_name, lossy, parse, Parsed};
 use crate::{Pass, Report, Tree};
 
 const KIT: &str = "@sveltejs/kit";
 const HOST: &str = "@snapfire/fsr/host";
+const ACTION_CTX: &str = "ActionCtx";
 
 /// The name FSR's action takes for SvelteKit's `default`, which no export can be called.
 const DEFAULT: &str = "submit";
@@ -33,6 +34,11 @@ fn export_name(key: &str) -> String {
 }
 
 pub(crate) struct Actions;
+
+/// Where the schema of an input type is written.
+fn schema_file(input: &str) -> String {
+  format!("app/schemas/{}.ts", input.to_lowercase())
+}
 
 /// What an action's body does with its request and with SvelteKit's functions.
 struct Body<'n> {
@@ -123,8 +129,44 @@ impl<'a> Visit<'a> for Body<'_> {
   }
 }
 
+/// The names of the file inputs in `markup`.
+fn file_inputs(markup: &str) -> Vec<String> {
+  let quoted = |tag: &str, attribute: &str| {
+    ['"', '\''].into_iter().find_map(|quote| {
+      let (_, rest) = tag.split_once(&format!("{attribute}={quote}"))?;
+      rest.split_once(quote).map(|(value, _)| value.to_owned())
+    })
+  };
+  let tags = markup.split("<input").skip(1).map(|rest| rest.split_once("/>").or_else(|| rest.split_once('>')).map_or(rest, |(tag, _)| tag));
+  tags.filter(|tag| quoted(tag, " type").as_deref() == Some("file")).filter_map(|tag| quoted(tag, " name")).collect()
+}
+
+/// The schema of a form's fields. Each may be missing, since SvelteKit answers `null` for one that is and leaves the check to the action.
+fn input_schema(name: &str, fields: &[String], files: &[String]) -> String {
+  let mut out = format!("export interface {name} {{\n");
+  for field in fields {
+    out.push_str(&format!("  {field}?: {};\n", if files.contains(field) { "Upload" } else { "string" }));
+  }
+  out + "}\n"
+}
+
+fn upper_first(name: &str) -> String {
+  let mut chars = name.chars();
+  chars.next().map(|first| first.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
+}
+
+/// One action written again.
+struct Written {
+  /// The export, with `ActionCtx` alone for its context's type.
+  text: String,
+  /// What it takes from `@snapfire/fsr/host`.
+  host: Vec<&'static str>,
+  /// The fields of the form it reads, each once.
+  fields: Vec<String>,
+}
+
 /// One action written again. `Err` says why it could not be.
-fn converted(name: &str, value: &Expression, text: &str, parsed: &Parsed, kit: &[(String, String)], path: &str, report: &mut Report) -> Result<(String, Vec<&'static str>), String> {
+fn converted(name: &str, value: &Expression, text: &str, parsed: &Parsed, kit: &[(String, String)], path: &str, report: &mut Report) -> Result<Written, String> {
   let (params, body) = match value {
     Expression::ArrowFunctionExpression(arrow) => match &arrow.body {
       js::ArrowFunctionBody::FunctionBody(body) => (&arrow.params, body),
@@ -188,7 +230,10 @@ fn converted(name: &str, value: &Expression, text: &str, parsed: &Parsed, kit: &
   }
   for (call, key) in &scan.fields {
     let plain = key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !key.starts_with(|c: char| c.is_ascii_digit());
-    edits.replace(rel(*call), if plain { format!("input.{key}") } else { format!("input[{key:?}]") });
+    let read = if plain { format!("input.{key}") } else { format!("input[{key:?}]") };
+    // A cookie's value is a string in FSR and a field may be missing.
+    let cookie = exchange.writes.iter().any(|write| write.value() == Some(*call));
+    edits.replace(rel(*call), if cookie { format!("{read} ?? \"\"") } else { read });
   }
   let mut host = vec!["action"];
   for (call, function, args) in &scan.calls {
@@ -221,7 +266,13 @@ fn converted(name: &str, value: &Expression, text: &str, parsed: &Parsed, kit: &
     }
   }
   let context = std::iter::once("input".to_owned()).chain(kept).collect::<Vec<_>>().join(", ");
-  Ok((format!("export const {name} = action(async ({{ {context} }}: ActionCtx) => {});\n", edits.apply(source)), host))
+  let mut fields: Vec<String> = Vec::new();
+  for (_, key) in &scan.fields {
+    if !fields.contains(key) {
+      fields.push(key.clone());
+    }
+  }
+  Ok(Written { text: format!("export const {name} = action(async ({{ {context} }}: {ACTION_CTX}) => {});\n", edits.apply(source)), host, fields })
 }
 
 /// The page's forms, each posting to its action: `action="?/key"` names one and a form with `method="POST"` and no `action` posts to the default. `names` holds each action's key with its export.
@@ -299,6 +350,8 @@ impl Pass for Actions {
         .collect();
 
       let mut written = String::new();
+      let files = tree.text(&page).map(file_inputs).unwrap_or_default();
+      let mut schemas: Vec<(String, String)> = Vec::new();
       let mut names: Vec<(String, String)> = Vec::new();
       let mut host: Vec<&'static str> = Vec::new();
       let mut refused = None;
@@ -316,11 +369,24 @@ impl Pass for Actions {
           report.note(&path, parsed.line(property.span), format!("the action `{key}` is exported as `{name}`, since `{key}` is a word no export can be named"));
         }
         match converted(&name, &property.value, &text, &parsed, &kit, &path, report) {
-          Ok((action, uses)) => {
+          Ok(Written { text: action, host: uses, fields }) => {
             if !written.is_empty() {
               written.push('\n');
             }
-            written.push_str(&action);
+            let plain = |field: &String| field.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !field.starts_with(|c: char| c.is_ascii_digit());
+            if fields.is_empty() {
+              written.push_str(&action);
+            } else if !fields.iter().all(plain) {
+              // A schema's field is an identifier, so a form with a field such as `first-name` has no schema.
+              written.push_str(&action.replacen(&format!(": {ACTION_CTX})"), &format!(": {ACTION_CTX}<any>)"), 1));
+            } else {
+              let mut input = format!("{}Input", upper_first(&name));
+              if tree.contains(&schema_file(&input)) {
+                input = format!("{}{input}", props_name(&route_id(&path)).trim_end_matches("Props"));
+              }
+              written.push_str(&action.replacen(&format!(": {ACTION_CTX})"), &format!(": {ACTION_CTX}<{input}>)"), 1));
+              schemas.push((input.clone(), input_schema(&input, &fields, &files)));
+            }
             names.push((key.to_owned(), name));
             for used in uses {
               if !host.contains(&used) {
@@ -339,7 +405,11 @@ impl Pass for Actions {
         continue;
       }
 
-      let mut module = format!("import {{ {} }} from \"{HOST}\";\nimport type {{ ActionCtx }} from \"{HOST}\";\n", host.join(", "));
+      let mut module = format!("import {{ {} }} from \"{HOST}\";\nimport type {{ {ACTION_CTX} }} from \"{HOST}\";\n", host.join(", "));
+      for (input, schema) in schemas {
+        module.push_str(&format!("import type {{ {input} }} from \"@schemas/{}\";\n", input.to_lowercase()));
+        tree.insert(schema_file(&input), schema);
+      }
       for item in parsed.body() {
         let Statement::ImportDeclaration(import) = item else { continue };
         if lossy(import.source.value) != KIT {
@@ -403,8 +473,9 @@ mod tests {
     let (tree, report) = migrated(&[("src/routes/todos/+page.server.js", server), ("src/routes/todos/+page.svelte", PAGE), ("src/lib/server/database.js", "export function getTodos() {\n\treturn [];\n}\n")]);
     assert_eq!(
       tree.text("app/routes/todos/actions.ts").unwrap(),
-      "import { action, fail, redirect } from \"@snapfire/fsr/host\";\nimport type { ActionCtx } from \"@snapfire/fsr/host\";\nimport * as db from '@src/lib/server/database.js';\n\nexport const create = action(async ({ input }: ActionCtx) => {\n\t\tif (!input.description) fail(\"unprocessable_content\", 'Write something');\n\t\tdb.createTodo(input.description);\n\t});\n\nexport const deleteAction = action(async ({ input }: ActionCtx) => {\n\t\tdb.deleteTodo(input.id);\n\t\tredirect('/');\n\t});\n"
+      "import { action, fail, redirect } from \"@snapfire/fsr/host\";\nimport type { ActionCtx } from \"@snapfire/fsr/host\";\nimport type { CreateInput } from \"@schemas/createinput\";\nimport type { DeleteActionInput } from \"@schemas/deleteactioninput\";\nimport * as db from '@src/lib/server/database.js';\n\nexport const create = action(async ({ input }: ActionCtx<CreateInput>) => {\n\t\tif (!input.description) fail(\"unprocessable_content\", 'Write something');\n\t\tdb.createTodo(input.description);\n\t});\n\nexport const deleteAction = action(async ({ input }: ActionCtx<DeleteActionInput>) => {\n\t\tdb.deleteTodo(input.id);\n\t\tredirect('/');\n\t});\n"
     );
+    assert_eq!(tree.text("app/schemas/createinput.ts").unwrap(), "export interface CreateInput {\n  description?: string;\n}\n", "a field that is not there reaches the action, as it does in SvelteKit");
     assert_eq!(tree.text("app/routes/todos/page.loader.ts").unwrap(), "import * as db from '@src/lib/server/database.js';\n\nexport async function load() {\n\treturn { data: { todos: db.getTodos() } };\n}\n");
     let page = tree.text("app/routes/todos/page.svelte").unwrap();
     assert!(page.contains("<form method=\"POST\" action=\"/_sf/action/todos.create\">") && page.contains("<form method=\"POST\" action=\"/_sf/action/todos.deleteAction\">"), "{page}");
@@ -417,9 +488,27 @@ mod tests {
   fn the_default_action_is_submit_and_a_server_file_of_actions_alone_leaves_no_loader() {
     let server = "export const actions = {\n\tdefault: async ({ request }) => {\n\t\tconst data = await request.formData();\n\t\tconsole.log(data.get('name'));\n\t}\n};\n";
     let (tree, _) = migrated(&[("src/routes/+page.server.js", server), ("src/routes/+page.svelte", "<form method=\"POST\">\n\t<input name=\"name\" />\n</form>\n")]);
-    assert!(tree.text("app/routes/actions.ts").unwrap().contains("export const submit = action(async ({ input }: ActionCtx) => {\n\t\tconsole.log(input.name);\n\t});"), "{}", tree.text("app/routes/actions.ts").unwrap());
+    assert!(tree.text("app/routes/actions.ts").unwrap().contains("export const submit = action(async ({ input }: ActionCtx<SubmitInput>) => {\n\t\tconsole.log(input.name);\n\t});"), "{}", tree.text("app/routes/actions.ts").unwrap());
     assert!(!tree.contains("app/routes/page.loader.ts") && !tree.contains("app/routes/page.server.ts"));
     assert_eq!(tree.text("app/routes/page.svelte").unwrap(), "<form action=\"/_sf/action/$root.submit\" method=\"POST\">\n\t<input name=\"name\" />\n</form>\n");
+  }
+
+  #[test]
+  fn an_actions_input_names_each_field_once_and_a_file_input_is_an_upload() {
+    let server = "export const actions = {\n\tsave: async ({ request }) => {\n\t\tconst data = await request.formData();\n\t\tconsole.log(data.get('photo'), data.get('note'), data.get('note'));\n\t}\n};\n";
+    let form = "<form method=\"POST\" action=\"?/save\"><input name=\"photo\" type=\"file\" /><input type=\"text\" name=\"note\"></form>\n";
+    let (tree, _) = migrated(&[("src/routes/+page.server.js", server), ("src/routes/+page.svelte", form), ("src/routes/shop/+page.server.js", server), ("src/routes/shop/+page.svelte", form)]);
+    assert_eq!(tree.text("app/schemas/saveinput.ts").unwrap(), "export interface SaveInput {\n  photo?: Upload;\n  note?: string;\n}\n");
+    assert!(tree.text("app/schemas/shopsaveinput.ts").unwrap().starts_with("export interface ShopSaveInput {"), "a second route's action of the same name has a type of its own");
+    assert!(tree.text("app/routes/shop/actions.ts").unwrap().contains("import type { ShopSaveInput } from \"@schemas/shopsaveinput\";"));
+  }
+
+  #[test]
+  fn a_form_with_a_field_no_schema_can_name_has_an_untyped_input() {
+    let server = "export const actions = {\n\tsave: async ({ request }) => {\n\t\tconst data = await request.formData();\n\t\tconsole.log(data.get('first-name'));\n\t}\n};\n";
+    let (tree, _) = migrated(&[("src/routes/+page.server.js", server), ("src/routes/+page.svelte", "<form method=\"POST\" action=\"?/save\"></form>\n")]);
+    assert!(tree.text("app/routes/actions.ts").unwrap().contains("({ input }: ActionCtx<any>) => {\n\t\tconsole.log(input[\"first-name\"]);"));
+    assert!(!tree.contains("app/schemas/saveinput.ts"));
   }
 
   #[test]
@@ -427,7 +516,7 @@ mod tests {
     let server = "export const actions = {\n\tdefault: async () => {}\n};\n";
     let (tree, report) = migrated(&[("src/routes/logout/+page.server.js", server), ("src/routes/+page.svelte", "<p>x</p>\n")]);
     assert!(!tree.contains("app/routes/logout/actions.ts"));
-    assert_eq!(tree.text("app/routes/logout/page.server.ts").unwrap(), server);
+    assert_eq!(tree.text("app/routes/logout/sveltekit.page.ts").unwrap(), server);
     assert!(report.notes.iter().any(|note| note.message.starts_with("form actions of a route with no page")), "{:?}", report.notes);
   }
 
@@ -445,7 +534,7 @@ mod tests {
     let (tree, report) = migrated(&[("src/routes/+page.server.js", server), ("src/routes/+page.svelte", "<form method=\"POST\"><input name=\"name\"></form>\n")]);
     let actions = tree.text("app/routes/actions.ts").unwrap();
     assert!(
-      actions.contains("export const submit = action(async ({ input, cookies, headers }: ActionCtx) => {\n\t\tcookies.set({ name: 'name', value: input.name, path: '/' });\n\t\tcookies.delete({ name: 'old', path: '/' });\n\t\tconsole.log(cookies.get('name')?.value, headers.get('referer'));\n\t});\n"),
+      actions.contains("export const submit = action(async ({ input, cookies, headers }: ActionCtx<SubmitInput>) => {\n\t\tcookies.set({ name: 'name', value: input.name ?? \"\", path: '/' });\n\t\tcookies.delete({ name: 'old', path: '/' });\n\t\tconsole.log(cookies.get('name')?.value, headers.get('referer'));\n\t});\n"),
       "{actions}"
     );
     let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();

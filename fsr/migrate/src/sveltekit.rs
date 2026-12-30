@@ -6,6 +6,7 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::{self as js, BindingPattern, Declaration, Expression, ImportDeclarationSpecifier, Statement};
 use oxc_ast_visit::{walk, Visit};
 use oxc_span::{GetSpan, Span};
+use oxc_syntax::operator::LogicalOperator;
 
 use snapfire_fsr_core::context::route_files;
 
@@ -17,7 +18,7 @@ use crate::syntax::{argument, export_ident, import_specifiers, key_name, lossy, 
 use crate::{Pass, Report, Tree};
 
 pub(crate) fn passes() -> Vec<Box<dyn Pass>> {
-  vec![Box::new(crate::svelte_i18n::SvelteI18n), Box::new(crate::paraglide::Paraglide), Box::new(Layout), Box::new(crate::sveltekit_actions::Actions), Box::new(Loads), Box::new(crate::sveltekit_handlers::Handlers), Box::new(Components)]
+  vec![Box::new(crate::svelte_i18n::SvelteI18n), Box::new(crate::paraglide::Paraglide), Box::new(Layout), Box::new(crate::sveltekit_types::Types), Box::new(crate::modules::Stylesheets), Box::new(crate::sveltekit_actions::Actions), Box::new(Loads), Box::new(crate::sveltekit_head::Head), Box::new(crate::sveltekit_handlers::Handlers), Box::new(Components)]
 }
 
 const ROUTES: &str = "src/routes/";
@@ -59,7 +60,7 @@ fn reset_of(tree: &Tree, dir: &str) -> Option<usize> {
   }
 }
 
-/// Moves `src/routes/` to `app/routes/`, `src/lib/` to `app/src/lib/` and `static/` to `app/public/`, renaming each route file. Imports are rewritten to follow. Everything else configures SvelteKit or its tooling and is left out.
+/// Moves `src/routes/` to `app/routes/`, the rest of `src/` to `app/src/` and `static/` to `app/public/`, renaming each route file. Imports are rewritten to follow. Everything else configures SvelteKit or its tooling and is left out.
 struct Layout;
 
 impl Pass for Layout {
@@ -115,8 +116,6 @@ impl Pass for Layout {
         };
         segments.push(to);
         moves.insert(path.to_owned(), format!("app/routes/{}", segments.join("/")));
-      } else if let Some(rest) = path.strip_prefix("src/lib/") {
-        moves.insert(path.to_owned(), format!("app/src/lib/{rest}"));
       } else if let Some(rest) = path.strip_prefix("static/") {
         moves.insert(path.to_owned(), format!("app/public/{rest}"));
       } else if path.starts_with("app/locales/") && path.ends_with(".yaml") {
@@ -128,9 +127,21 @@ impl Pass for Layout {
         report.note(path, 0, "a parameter matcher; an FSR route takes any value for a parameter, so the check belongs in the loader");
       } else if path == "src/app.html" {
         report.note(path, 0, "the document; FSR writes it from `[document]` in the configuration and the root layout, so what this file adds to `<head>` belongs there");
+      } else if path == "src/error.html" {
+        report.note(path, 0, "the page SvelteKit shows when nothing else can render; FSR's is `app/routes/error.svelte`");
+      } else if path.starts_with("src/service-worker") {
+        report.note(path, 0, "a service worker; FSR serves one of its own when the configuration has `[pwa]`");
+      } else if path.starts_with("src/instrumentation.server.") {
+        report.note(path, 0, "SvelteKit's instrumentation file, which FSR does not run");
+      } else if path == "src/app.d.ts" {
+        // SvelteKit's own `App` namespace, which nothing in FSR reads.
+      } else if path.starts_with("src/") && !path.starts_with("src/lib/") && (path.contains(".test.") || path.contains(".spec.")) {
+        report.note(path, 0, "a test, which was left out; `fsr test` runs the tests under `app/tests/`");
+      } else if let Some(rest) = path.strip_prefix("src/") {
+        moves.insert(path.to_owned(), format!("app/src/{rest}"));
       }
     }
-    let aliases = Aliases::read(tree).with("$lib/*", "src/lib/*").with("$lib", "src/lib/index").with("#lib/*", "src/lib/*").with("#lib", "src/lib/index");
+    let aliases = Aliases::read(tree).configured(tree, report).with("$lib/*", "src/lib/*").with("$lib", "src/lib/index").with("#lib/*", "src/lib/*").with("#lib", "src/lib/index");
     *tree = relocate(tree, &moves, &aliases, report);
   }
 }
@@ -190,6 +201,8 @@ struct Body<'n> {
   returns: Vec<(Span, Option<Span>)>,
   /// A query read: the whole call and its key.
   queries: Vec<(Span, String)>,
+  /// The left side of each `??` and `||`, whose right side stands in for a value that is not there.
+  defaulted: Vec<Span>,
   /// Whether `url` is read any other way.
   url_other: bool,
   /// A call of a kit function: the call, the function's own name and each argument.
@@ -198,7 +211,29 @@ struct Body<'n> {
   thrown: Vec<(Span, Span)>,
 }
 
+/// Where `expression` is written, without the parentheses around it.
+pub(crate) fn bare_span(expression: &Expression) -> Span {
+  match expression {
+    Expression::ParenthesizedExpression(inner) => bare_span(&inner.expression),
+    other => other.span(),
+  }
+}
+
+/// The read of the query parameter `key`: `query.page`, with the `null` SvelteKit answers for one that is not there unless a default follows.
+pub(crate) fn query_read(key: &str, defaulted: bool) -> String {
+  let plain = key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !key.starts_with(|c: char| c.is_ascii_digit());
+  let read = if plain { format!("query.{key}") } else { format!("query[{key:?}]") };
+  if defaulted { read } else { format!("({read} ?? null)") }
+}
+
 impl<'a> Visit<'a> for Body<'_> {
+  fn visit_logical_expression(&mut self, logical: &js::LogicalExpression<'a>) {
+    if matches!(logical.operator, LogicalOperator::Coalesce | LogicalOperator::Or) {
+      self.defaulted.push(bare_span(&logical.left));
+    }
+    walk::walk_logical_expression(self, logical);
+  }
+
   fn visit_function(&mut self, function: &js::Function<'a>, flags: oxc_syntax::scope::ScopeFlags) {
     self.depth += 1;
     walk::walk_function(self, function, flags);
@@ -282,6 +317,24 @@ fn context_note(name: &str) -> Option<&'static str> {
   })
 }
 
+/// Where a route's server file is kept when nothing in it is a loader: a name no route file has.
+fn kept_name(path: &str) -> String {
+  let (dir, file) = path.rsplit_once('/').unwrap_or(("", path));
+  format!("{dir}/sveltekit.{}", file.replace(".loader.ts", ".ts"))
+}
+
+/// Whether `parsed` exports something named `load`, whatever it is.
+fn exports_load(parsed: &Parsed) -> bool {
+  parsed.body().iter().any(|item| match item {
+    Statement::ExportDeclaration(export) => match &export.declaration {
+      Declaration::VariableDeclaration(var) => var.declarations.iter().any(|declarator| matches!(&declarator.id, BindingPattern::BindingIdentifier(id) if id.name == "load")),
+      _ => false,
+    },
+    Statement::ExportNamedDeclaration(export) => export.specifiers.iter().any(|specifier| export_ident(&specifier.exported) == Some("load")),
+    _ => false,
+  })
+}
+
 /// Makes each migrated `load` an FSR loader: `async`, answering `{ data }` so a page reads `data` as it did, with `fetch` the global one, `url.searchParams.get("key")` read from `query` and `error(status)` a `fail` of that kind.
 struct Loads;
 
@@ -321,8 +374,12 @@ impl Pass for Loads {
         });
         tree.remove(&path);
         if !only_options {
-          let kept = path.replace(".loader.ts", ".server.ts");
-          report.note(&path, 0, format!("exports no `load`, so the route has no loader; the file is kept as `{kept}`, which the build does not read"));
+          let kept = kept_name(&path);
+          let why = match exports_load(&parsed) {
+            true => "exports a `load` that is not a function written in place, which the pass does not read",
+            false => "exports no `load`",
+          };
+          report.note(&path, 0, format!("{why}, so the route has no loader; the file is kept as `{kept}`, which the build does not read"));
           tree.insert(kept, text);
         }
         continue;
@@ -410,7 +467,7 @@ impl Pass for Loads {
           _ => None,
         })
         .collect();
-      let mut body = Body { url: url.as_deref(), kit: &kit, depth: 0, returns: Vec::new(), queries: Vec::new(), url_other: false, calls: Vec::new(), thrown: Vec::new() };
+      let mut body = Body { url: url.as_deref(), kit: &kit, depth: 0, returns: Vec::new(), queries: Vec::new(), defaulted: Vec::new(), url_other: false, calls: Vec::new(), thrown: Vec::new() };
       match load.body {
         LoadBody::Block(block) => body.visit_function_body(block),
         LoadBody::Expression(expression) => body.visit_expression(expression),
@@ -444,8 +501,7 @@ impl Pass for Loads {
         report.note(&path, parsed.line(call), note);
       }
       for (call, key) in &body.queries {
-        let read = if key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !key.starts_with(|c: char| c.is_ascii_digit()) { format!("(query.{key} ?? null)") } else { format!("(query[{key:?}] ?? null)") };
-        edits.replace(parsed.range(*call), read);
+        edits.replace(parsed.range(*call), query_read(key, body.defaulted.contains(call)));
       }
       if body.url_other {
         report.note(&path, 0, "`load` reads `url` other than by `url.searchParams.get(\"key\")`; an FSR loader reads the query string as `query` and the path's parameters as `params`");
@@ -656,9 +712,69 @@ mod tests {
   fn a_server_file_with_no_load_is_no_loader() {
     let (tree, report) = migrated(&[("src/routes/+page.svelte", "<p>x</p>\n"), ("src/routes/+page.server.js", "export const ssr = false;\n"), ("src/routes/form/+page.svelte", "<p>y</p>\n"), ("src/routes/form/+page.server.js", "export const actions = {\n\tdefault: async (event) => {}\n};\n")]);
     assert!(!tree.contains("app/routes/page.loader.ts") && !tree.contains("app/routes/form/page.loader.ts"));
-    assert_eq!(tree.text("app/routes/form/page.server.ts").unwrap(), "export const actions = {\n\tdefault: async (event) => {}\n};\n");
+    assert_eq!(tree.text("app/routes/form/sveltekit.page.ts").unwrap(), "export const actions = {\n\tdefault: async (event) => {}\n};\n");
     let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
     assert!(notes.iter().any(|note| note.starts_with("app/routes/page.loader.ts:1: the page option `ssr`")) && notes.iter().any(|note| note.starts_with("app/routes/form/page.loader.ts: exports no `load`")), "{notes:#?}");
+  }
+
+  #[test]
+  fn a_load_that_is_no_function_in_place_is_said_to_be_there() {
+    let server = "import { guarded } from '$lib/guard.js';\n\nexport const load = guarded(() => ({}));\n";
+    let (tree, report) = migrated(&[("src/lib/guard.js", "export const guarded = (f) => f;\n"), ("src/routes/+page.server.js", server), ("src/routes/+page.svelte", "<p>x</p>\n")]);
+    assert!(tree.contains("app/routes/sveltekit.page.ts") && !tree.contains("app/routes/page.loader.ts"));
+    assert!(report.notes.iter().any(|note| note.message.starts_with("exports a `load` that is not a function written in place")), "{:?}", report.notes);
+  }
+
+  #[test]
+  fn a_query_read_with_a_default_after_it_is_the_parameter_alone() {
+    let server = "export function load({ url }) {\n\treturn { a: url.searchParams.get('a') ?? 'x', b: (url.searchParams.get('b')) || 'y', c: url.searchParams.get('c'), d: 1 ?? url.searchParams.get('d') };\n}\n";
+    let (tree, _) = migrated(&[("src/routes/+page.server.js", server), ("src/routes/+page.svelte", "<p>x</p>\n")]);
+    assert!(tree.text("app/routes/page.loader.ts").unwrap().contains("a: query.a ?? 'x', b: (query.b) || 'y', c: (query.c ?? null), d: 1 ?? (query.d ?? null)"), "{}", tree.text("app/routes/page.loader.ts").unwrap());
+  }
+
+  #[test]
+  fn every_other_file_under_src_moves_and_a_stylesheet_keeps_its_import() {
+    let (tree, report) = migrated(&[
+      ("src/app.css", "h1 { color: red }\n"),
+      ("src/stores/cart.ts", "export const cart = [];\n"),
+      ("src/app.d.ts", "declare global { namespace App {} }\nexport {};\n"),
+      ("src/service-worker.js", "self;\n"),
+      ("src/demo.spec.ts", "import { it } from 'vitest';\n"),
+      ("src/routes/+layout.svelte", "<script>\n\timport '../app.css';\n\tlet { children } = $props();\n</script>\n\n{@render children()}\n"),
+      ("src/routes/+page.svelte", "<p>x</p>\n"),
+    ]);
+    let mut paths: Vec<&str> = tree.paths().collect();
+    paths.sort();
+    assert_eq!(paths, ["app/routes/layout.svelte", "app/routes/page.svelte", "app/src/app.css", "app/src/stores/cart.ts"]);
+    assert!(tree.text("app/routes/layout.svelte").unwrap().contains("import '../src/app.css';"));
+    let files: Vec<&str> = report.notes.iter().map(|note| note.file.as_str()).collect();
+    assert_eq!(files, ["src/demo.spec.ts", "src/service-worker.js"], "{:?}", report.notes);
+  }
+
+  #[test]
+  fn a_tailwind_stylesheet_a_layout_imports_moves_where_fsr_compiles_tailwind() {
+    let (tree, _) = migrated(&[
+      ("src/app.css", "@import 'tailwindcss';\n"),
+      ("src/routes/+layout.svelte", "<script>\n\timport '../app.css';\n\tlet { children } = $props();\n</script>\n\n{@render children()}\n"),
+      ("src/routes/+page.svelte", "<p>x</p>\n"),
+    ]);
+    assert_eq!(tree.text("app/styles/app.css").unwrap(), "@import 'tailwindcss';\n");
+    assert_eq!(tree.text("app/routes/layout.svelte").unwrap(), "<script>\n\tlet { children } = $props();\n</script>\n\n{@render children()}\n");
+  }
+
+  #[test]
+  fn an_import_through_an_alias_of_the_svelte_or_vite_configuration_follows_its_file() {
+    let (tree, report) = migrated(&[
+      ("svelte.config.js", "export default { kit: { alias: { $things: 'src/things', '$one/*': './src/one/*', $made: dir() } } };\n"),
+      ("vite.config.ts", "import path from 'node:path';\nexport default { resolve: { alias: { '@src': path.resolve(__dirname, './src/lib') } } };\n"),
+      ("src/things/who.ts", "export const who = 1;\n"),
+      ("src/one/two.ts", "export const two = 2;\n"),
+      ("src/lib/three.ts", "export const three = 3;\n"),
+      ("src/routes/+page.server.ts", "import { who } from '$things/who';\nimport { two } from '$one/two';\nimport { three } from '@src/three';\n\nexport const load = () => ({ who, two, three });\n"),
+      ("src/routes/+page.svelte", "<p>x</p>\n"),
+    ]);
+    assert!(tree.text("app/routes/page.loader.ts").unwrap().starts_with("import { who } from '@src/things/who';\nimport { two } from '@src/one/two';\nimport { three } from '@src/lib/three';\n"), "{}", tree.text("app/routes/page.loader.ts").unwrap());
+    assert_eq!(report.notes.iter().map(ToString::to_string).collect::<Vec<_>>(), ["svelte.config.js:1: the alias `$made` names a directory worked out as the program runs, so an import through it was not rewritten"]);
   }
 
   #[test]

@@ -467,58 +467,66 @@ impl Pass for Fonts {
 }
 
 /// A stylesheet imported for its effect, `import "./globals.css"`. FSR links
-/// it on the documents whose route reaches the importer, as Next loads it with
-/// the route, so it stays. One that uses Tailwind moves under `app/styles/`,
+/// it on the documents whose route reaches the importer, as Next and
+/// SvelteKit load it with the route, so it stays. One that uses Tailwind moves under `app/styles/`,
 /// where FSR compiles Tailwind, with the import taken out; a sheet whose
 /// relative `url()`s that move would break is a note.
-struct Stylesheets;
+pub(crate) struct Stylesheets;
 
 impl Pass for Stylesheets {
   fn name(&self) -> &'static str {
-    "next-stylesheets"
+    "stylesheets"
   }
 
   fn run(&self, tree: &mut Tree, report: &mut Report) {
     let mut moved: BTreeMap<String, String> = BTreeMap::new();
-    for path in scripts(tree) {
-      let Some(text) = tree.text(&path).map(str::to_owned) else { continue };
-      if !text.contains(".css") {
-        continue;
-      }
-      let allocator = Allocator::default();
-      let Ok(parsed) = parse(&allocator, &path, &text) else { continue };
-      let mut edits = Edits::default();
-      for item in parsed.body() {
-        let Statement::ImportDeclaration(import) = item else { continue };
-        let spec = lossy(import.source.value);
-        if !import_specifiers(import).is_empty() || !spec.ends_with(".css") || spec.ends_with(".module.css") {
-          continue;
-        }
-        let target = if let Some(rest) = spec.strip_prefix("@src/") {
-          Some(format!("app/src/{rest}"))
-        } else if spec.starts_with("./") || spec.starts_with("../") {
-          crate::relocate::normalize(crate::relocate::dirname(&path), &spec)
-        } else {
-          None
-        };
-        let Some(target) = target.filter(|t| tree.contains(t)) else { continue };
-        if !tree.text(&target).is_some_and(uses_tailwind) {
-          continue;
-        }
-        if !moved.contains_key(&target) {
-          let file = target.rsplit('/').next().unwrap_or(&target);
-          let mut to = format!("app/styles/{file}");
-          let mut n = 2;
-          while tree.contains(&to) || moved.values().any(|v| *v == to) {
-            to = format!("app/styles/{}-{n}.css", file.trim_end_matches(".css"));
-            n += 1;
+    let importers = tree.paths().filter(|p| p.starts_with("app/") && (is_script(p) || p.ends_with(".svelte"))).map(str::to_owned).collect::<Vec<_>>();
+    for path in importers {
+      let Some(file) = tree.text(&path).filter(|text| text.contains(".css")).map(str::to_owned) else { continue };
+      let component = path.ends_with(".svelte");
+      let blocks = if component { crate::relocate::script_blocks(&file) } else { vec![0..file.len()] };
+      let mut whole = Edits::default();
+      for block in blocks {
+        let text = file[block.clone()].to_owned();
+        let allocator = Allocator::default();
+        let Ok(parsed) = parse(&allocator, if component { "component.ts" } else { &path }, &text) else { continue };
+        let mut edits = Edits::default();
+        for item in parsed.body() {
+          let Statement::ImportDeclaration(import) = item else { continue };
+          let spec = lossy(import.source.value);
+          if !import_specifiers(import).is_empty() || !spec.ends_with(".css") || spec.ends_with(".module.css") {
+            continue;
           }
-          moved.insert(target.clone(), to);
+          let target = if let Some(rest) = spec.strip_prefix("@src/") {
+            Some(format!("app/src/{rest}"))
+          } else if spec.starts_with("./") || spec.starts_with("../") {
+            crate::relocate::normalize(crate::relocate::dirname(&path), &spec)
+          } else {
+            None
+          };
+          let Some(target) = target.filter(|t| tree.contains(t)) else { continue };
+          if !tree.text(&target).is_some_and(uses_tailwind) {
+            continue;
+          }
+          if !moved.contains_key(&target) {
+            let file = target.rsplit('/').next().unwrap_or(&target);
+            let mut to = format!("app/styles/{file}");
+            let mut n = 2;
+            while tree.contains(&to) || moved.values().any(|v| *v == to) {
+              to = format!("app/styles/{}-{n}.css", file.trim_end_matches(".css"));
+              n += 1;
+            }
+            moved.insert(target.clone(), to);
+          }
+          edits.replace(line_range(&text, parsed.range(import.span)), "");
         }
-        edits.replace(line_range(&text, parsed.range(import.span)), "");
+        if !edits.is_empty() {
+          let out = edits.apply(&text);
+          whole.replace(block, if component { out } else { crate::items::tidy(&out) });
+        }
       }
-      if !edits.is_empty() {
-        tree.insert(path, crate::items::tidy(&edits.apply(&text)));
+      if !whole.is_empty() {
+        tree.insert(path, whole.apply(&file));
       }
     }
     let sheets: Vec<String> = tree.paths().filter(|p| p.starts_with("app/") && p.ends_with(".css")).map(str::to_owned).collect();

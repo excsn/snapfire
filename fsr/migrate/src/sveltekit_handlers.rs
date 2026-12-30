@@ -4,11 +4,13 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::{self as js, BindingPattern, Declaration, Expression, ImportDeclarationSpecifier, Statement};
 use oxc_ast_visit::{walk, Visit};
 use oxc_span::{GetSpan, Span};
+use oxc_syntax::operator::LogicalOperator;
 
 use snapfire_fsr_core::context::{route_files, HANDLER_METHODS};
 
 use crate::edit::Edits;
 use crate::items::{import_text, line_range, local};
+use crate::sveltekit::{bare_span, query_read};
 use crate::sveltekit_exchange::Names;
 use crate::syntax::{argument, export_ident, import_specifiers, key_name, lossy, parse, Parsed};
 use crate::{Pass, Report, Tree};
@@ -43,9 +45,18 @@ struct Body<'n> {
   statements: Vec<Span>,
   request_other: Option<Span>,
   url_other: Option<Span>,
+  /// The left side of each `??` and `||`.
+  defaulted: Vec<Span>,
 }
 
 impl<'a> Visit<'a> for Body<'_> {
+  fn visit_logical_expression(&mut self, logical: &js::LogicalExpression<'a>) {
+    if matches!(logical.operator, LogicalOperator::Coalesce | LogicalOperator::Or) {
+      self.defaulted.push(bare_span(&logical.left));
+    }
+    walk::walk_logical_expression(self, logical);
+  }
+
   fn visit_expression_statement(&mut self, statement: &js::ExpressionStatement<'a>) {
     if let Expression::CallExpression(call) = &statement.expression {
       self.statements.push(call.span);
@@ -151,6 +162,16 @@ fn context_note(name: &str) -> Option<&'static str> {
   })
 }
 
+/// The type of a handler's context: `HandlerCtx<any, "/item/{id}">` for one at `path` that reads its body and its route's parameters.
+fn handler_ctx(path: &str, input: bool, params: bool) -> String {
+  let body = if input { "any" } else { "void" };
+  match params.then(|| crate::lift::route_pattern(path)).flatten() {
+    Some(pattern) => format!(": HandlerCtx<{body}, {pattern:?}>"),
+    None if input => ": HandlerCtx<any>".to_owned(),
+    None => ": HandlerCtx".to_owned(),
+  }
+}
+
 impl Pass for Handlers {
   fn name(&self) -> &'static str {
     "sveltekit-handlers"
@@ -192,6 +213,7 @@ impl Pass for Handlers {
       let mut edits = Edits::default();
       let mut host: Vec<&'static str> = Vec::new();
       let mut written: Vec<String> = Vec::new();
+      let mut contexts = false;
       for handler in &handlers {
         let name = handler.name;
         let pattern = match handler.params.items.as_slice() {
@@ -215,7 +237,7 @@ impl Pass for Handlers {
         };
         let (cookies, request, set_headers, url) = (bound_as("cookies"), bound_as("request"), bound_as("setHeaders"), bound_as("url"));
         let names = Names { cookies: cookies.as_deref(), request: request.as_deref(), set_headers: set_headers.as_deref() };
-        let mut body = Body { request: request.as_deref(), url: url.as_deref(), kit: &kit, inputs: Vec::new(), bodies: Vec::new(), queries: Vec::new(), calls: Vec::new(), statements: Vec::new(), request_other: None, url_other: None };
+        let mut body = Body { request: request.as_deref(), url: url.as_deref(), kit: &kit, inputs: Vec::new(), bodies: Vec::new(), queries: Vec::new(), calls: Vec::new(), statements: Vec::new(), request_other: None, url_other: None, defaulted: Vec::new() };
         let exchange = match (handler.block, handler.expression) {
           (Some(block), _) => {
             body.visit_function_body(block);
@@ -240,8 +262,7 @@ impl Pass for Handlers {
           report.note(&path, parsed.line(*read), format!("the handler `{name}` reads its body with `{method}()`; an FSR handler takes the body already read as `input`, a JSON body as its value and a form as its fields"));
         }
         for (call, key) in &body.queries {
-          let read = if key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !key.starts_with(|c: char| c.is_ascii_digit()) { format!("(query.{key} ?? null)") } else { format!("(query[{key:?}] ?? null)") };
-          edits.replace(parsed.range(*call), read);
+          edits.replace(parsed.range(*call), query_read(key, body.defaulted.contains(call)));
         }
         if body.url_other.is_some() {
           report.note(&path, 0, format!("the handler `{name}` reads `url` other than by `url.searchParams.get(\"key\")`; an FSR handler reads the query string as `query`, the path's parameters as `params` and the path as `path`"));
@@ -322,7 +343,17 @@ impl Pass for Handlers {
         if let Some(rest) = &pattern.rest {
           kept.push(text[parsed.range(rest.span)].to_owned());
         }
-        edits.replace(parsed.range(pattern.span), if kept.is_empty() { "{}".to_owned() } else { format!("{{ {} }}", kept.join(", ")) });
+        // The file is TypeScript now, where a context read without its type is an error. A JSON body has no declared shape in SvelteKit either, where it is `any`.
+        let typed = !kept.is_empty() && handler.params.items.iter().all(|param| param.type_annotation.is_none());
+        let ctx = match typed {
+          true => {
+            contexts = true;
+            let params = pattern.properties.iter().any(|property| key_name(&property.key) == Some("params"));
+            handler_ctx(&path, !body.inputs.is_empty(), params)
+          }
+          false => String::new(),
+        };
+        edits.replace(parsed.range(pattern.span), if kept.is_empty() { "{}".to_owned() } else { format!("{{ {} }}{ctx}", kept.join(", ")) });
       }
       if edits.is_empty() {
         continue;
@@ -341,7 +372,12 @@ impl Pass for Handlers {
         }
         edits.replace(line_range(&text, parsed.range(import.span)), line);
       }
-      tree.insert(path, edits.apply(&text));
+      let out = edits.apply(&text);
+      let import = match contexts {
+        true => format!("import type {{ HandlerCtx }} from \"{HOST}\";\n{}", if out.starts_with("import") || out.starts_with('\n') { "" } else { "\n" }),
+        false => String::new(),
+      };
+      tree.insert(path, format!("{import}{out}"));
     }
   }
 }
@@ -363,7 +399,7 @@ mod tests {
     let (tree, report) = migrated(&[("src/routes/todo/+server.js", server), ("src/lib/server/database.js", "export function createTodo() {}\nexport function deleteTodo() {}\n")]);
     assert_eq!(
       tree.text("app/routes/todo/route.ts").unwrap(),
-      "import { fail } from \"@snapfire/fsr/host\";\nimport * as database from '@src/lib/server/database.js';\n\nexport async function POST({ input, headers, cookies, query }) {\n\tconst { description } = input;\n\tif (!headers.get('x-token')) fail(\"unauthorized\", 'no token');\n\tconst userid = cookies.get('userid')?.value;\n\tconst { id } = await database.createTodo({ userid, description, list: (query.list ?? null) });\n\treturn Response.json({ id }, { status: 201 });\n}\n\nexport async function DELETE({ params, cookies }) {\n\tawait database.deleteTodo({ userid: cookies.get('userid')?.value, id: params.id });\n\treturn new Response(null, { status: 204 });\n}\n"
+      "import type { HandlerCtx } from \"@snapfire/fsr/host\";\nimport { fail } from \"@snapfire/fsr/host\";\nimport * as database from '@src/lib/server/database.js';\n\nexport async function POST({ input, headers, cookies, query }: HandlerCtx<any>) {\n\tconst { description } = input;\n\tif (!headers.get('x-token')) fail(\"unauthorized\", 'no token');\n\tconst userid = cookies.get('userid')?.value;\n\tconst { id } = await database.createTodo({ userid, description, list: (query.list ?? null) });\n\treturn Response.json({ id }, { status: 201 });\n}\n\nexport async function DELETE({ params, cookies }: HandlerCtx<void, \"/todo\">) {\n\tawait database.deleteTodo({ userid: cookies.get('userid')?.value, id: params.id });\n\treturn new Response(null, { status: 204 });\n}\n"
     );
     let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
     assert_eq!(notes.iter().filter(|note| note.contains("SvelteKit wrote a cookie's value")).count(), 1, "{notes:#?}");
@@ -376,7 +412,7 @@ mod tests {
     let (tree, report) = migrated(&[("src/routes/echo/+server.js", server)]);
     assert_eq!(
       tree.text("app/routes/echo/route.ts").unwrap(),
-      "\nexport async function POST({ request, locals }) {\n\tconst text = await request.text();\n\tif (!locals.user) return Response.redirect('/login', 307);\n\treturn new Response(text);\n}\n\nexport function OPTIONS() {\n\treturn new Response(null);\n}\n\nexport const GET = (event) => new Response('x');\n"
+      "import type { HandlerCtx } from \"@snapfire/fsr/host\";\n\nexport async function POST({ request, locals }: HandlerCtx) {\n\tconst text = await request.text();\n\tif (!locals.user) return Response.redirect('/login', 307);\n\treturn new Response(text);\n}\n\nexport function OPTIONS() {\n\treturn new Response(null);\n}\n\nexport const GET = (event) => new Response('x');\n"
     );
     let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
     for expected in [

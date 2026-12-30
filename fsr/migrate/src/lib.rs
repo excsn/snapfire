@@ -54,6 +54,8 @@ mod sveltekit;
 mod sveltekit_actions;
 mod sveltekit_exchange;
 mod sveltekit_handlers;
+mod sveltekit_head;
+mod sveltekit_types;
 mod syntax;
 mod terminal_size;
 mod unused;
