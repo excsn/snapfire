@@ -39,7 +39,7 @@ const TOOLING: &[&str] = &[
   "LICENSE.md",
 ];
 
-const TOOLING_STEMS: &[&str] = &["next.config", "postcss.config", "tailwind.config", "eslint.config", "prettier.config", "jest.config", "vitest.config", "playwright.config", "cypress.config", "babel.config", "docker-compose", "instrumentation", "sentry.client.config", "sentry.server.config", "sentry.edge.config"];
+const TOOLING_STEMS: &[&str] = &["next.config", "postcss.config", "tailwind.config", "eslint.config", "prettier.config", "jest.config", "jest.setup", "vitest.setup", "setupTests", "vitest.config", "playwright.config", "cypress.config", "babel.config", "docker-compose", "instrumentation", "sentry.client.config", "sentry.server.config", "sentry.edge.config"];
 
 /// A file at the source's root is carried over only when it is code or a
 /// stylesheet; the rest there configures something other than the application.
@@ -497,7 +497,7 @@ mod tests {
     let (out, report) = migrate(&input);
     assert_eq!(report.source, Some(Source::NextApp));
     let paths: Vec<&str> = out.paths().collect();
-    assert_eq!(paths, ["app/public/logo.svg", "app/routes/blog/[slug]/page.tsx", "app/routes/page.tsx", "app/routes/slots/modal/page.tsx", "app/src/components/nav.tsx", "app/tests/blog/[slug]/page.test.tsx"]);
+    assert_eq!(paths, ["app/public/logo.svg", "app/routes/blog/[slug]/page.tsx", "app/routes/page.tsx", "app/routes/slots/modal/page.tsx", "app/src/components/nav.tsx", "app/tests/blog/[slug]/page.spec.tsx"]);
     assert!(out.text("app/routes/page.tsx").unwrap().starts_with("import Nav from \"../src/components/nav\";"));
     assert_eq!(report.packages.keys().collect::<Vec<_>>(), ["clsx"]);
   }

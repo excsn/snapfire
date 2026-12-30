@@ -636,7 +636,11 @@ fn context(path: &str, text: &str, parsed: &Parsed, param: Option<&Param>, body:
           continue;
         }
         match (field.as_str(), &default) {
-          ("preview" | "draftMode", _) => edits.replace(shift(at, item.start), "false"),
+          ("preview" | "draftMode", _) => {
+            // `context.preview ?? null` has a value always now.
+            let tail = [" ?? null", " ?? false", " || false"].iter().find(|tail| text[at.end..].starts_with(**tail)).map_or(0, |tail| tail.len());
+            edits.replace(shift(at.start..at.end + tail, item.start), "false");
+          }
           ("defaultLocale", Some(default)) => edits.replace(shift(at, item.start), format!("\"{default}\"")),
           (f, _) if UNREAD_CONTEXT.contains(&f) => report.note(path, parsed.line(span), format!("`{f}` has no counterpart in FSR's loader context")),
           _ => {}
@@ -842,7 +846,7 @@ mod tests {
       out.text("app/routes/[slug]/page.loader.ts").unwrap(),
       "import type { Ctx } from \"@snapfire/fsr/host\";\nimport { getPost } from \"../../src/lib/api\";\n\nexport async function load({ params, locales }: Ctx<\"/{slug}\">) {\n  const preview = false;\n  return { post: await getPost(params.slug, preview) };\n}\n"
     );
-    assert_eq!(out.text("app/routes/q/page.loader.ts").unwrap(), "export const load = async (context) => {\n  return { q: false ? 1 : 0 };\n};\n");
+    assert_eq!(out.text("app/routes/q/page.loader.ts").unwrap(), "import type { Ctx } from \"@snapfire/fsr/host\";\nexport const load = async (context: Ctx<\"/q\">) => {\n  return { q: false ? 1 : 0 };\n};\n");
     assert_eq!(report.notes.iter().filter(|n| n.message.contains("`locales`")).count(), 0, "`ctx.locales` reads them: {:?}", report.notes);
   }
 
@@ -856,7 +860,7 @@ mod tests {
     let (out, report) = migrate(&input);
     assert_eq!(report.config, ["[locales]\nsupported = [\"en\", \"fr\", \"de\"]\ndefault = \"fr\"\norder = [\"prefix\"]\n"]);
     assert_eq!(out.text("app/routes/page.loader.ts").unwrap(), "import type { Ctx } from \"@snapfire/fsr/host\";\nexport async function load({ locale }: Ctx<\"/\">) {\n  const defaultLocale = \"fr\";\n  return { same: locale === defaultLocale };\n}\n");
-    assert_eq!(out.text("app/routes/q/page.loader.ts").unwrap(), "export const load = async (context) => {\n  return { q: \"fr\" };\n};\n");
+    assert_eq!(out.text("app/routes/q/page.loader.ts").unwrap(), "import type { Ctx } from \"@snapfire/fsr/host\";\nexport const load = async (context: Ctx<\"/q\">) => {\n  return { q: \"fr\" };\n};\n");
     let notes: Vec<String> = report.notes.iter().map(ToString::to_string).collect();
     assert!(!notes.iter().any(|note| note.contains("`defaultLocale`")), "{notes:#?}");
     assert!(notes.iter().any(|note| note.starts_with("next.config.js:7: `domains` gives a locale a domain of its own")), "{notes:#?}");

@@ -95,6 +95,9 @@ impl Pass for Links {
       if let Some(props) = &props {
         let clause = if props == "LinkProps" { "{ LinkProps }".to_owned() } else { format!("{{ LinkProps as {props} }}") };
         lines.push(format!("import type {clause} from \"@snapfire/fsr/client/react\";"));
+        if text.contains("[\"as\"]") || text.contains(".as") {
+          report.note(&path, parsed.line(import.span), "`LinkProps` has no `as` in FSR: `href` is the address the browser asks for, so pass that alone");
+        }
       }
       if lines.is_empty() {
         continue;

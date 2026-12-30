@@ -69,7 +69,7 @@ mod zod;
 pub use big_text::CFONTS_DIR;
 pub use map::{schema as map_schema, Entry, MigrationMap, MAP_FILE};
 pub use results::{Removed, RESULTS_FILE};
-pub use vitest::{MATCHERS, TESTING_NAMES, VI_MEMBERS};
+pub use vitest::{LIBRARY_NAMES, MATCHERS, TESTING_NAMES, VI_MEMBERS};
 pub use workspace::WORKSPACE_DIR;
 pub use layout::{is_old_layout, relayout};
 
@@ -215,6 +215,8 @@ pub struct Report {
   /// Packages the input depends on that the output still imports, by name
   /// and the version range `package.json` asked for.
   pub packages: BTreeMap<String, String>,
+  /// The modules of each of `packages` the output imports, as specifiers, `msw/node` among them.
+  pub(crate) modules: std::collections::BTreeSet<String>,
   /// Commands to run in the migrated project, in order, each once.
   pub commands: Vec<String>,
   /// TOML tables for `config/fsr.common.toml`, each written whole.
@@ -283,11 +285,11 @@ fn tests_pass() -> Vec<Box<dyn Pass>> {
 }
 
 fn next_types_pass() -> Vec<Box<dyn Pass>> {
-  vec![Box::new(next_request::Kept)]
+  vec![Box::new(next_request::Strictness), Box::new(next_request::Kept)]
 }
 
 fn next_request_passes() -> Vec<Box<dyn Pass>> {
-  vec![Box::new(next_request::Context), Box::new(next_request::Handlers)]
+  vec![Box::new(next_request::React19), Box::new(next_request::Context), Box::new(next_request::Handlers)]
 }
 
 fn next_leftovers_pass() -> Vec<Box<dyn Pass>> {
@@ -332,6 +334,8 @@ pub fn migrate(input: &Tree) -> (Tree, Report) {
       let imported = imported_packages(&tree);
       let absent = std::mem::take(&mut report.absent);
       report.packages.retain(|name, _| !absent.contains(name) && imported.iter().any(|spec| snapfire_fsr_lower::names_module(spec, name)));
+      next_request::leave_out_nexts(&mut report);
+      report.modules = imported.into_iter().filter(|spec| ![".css", ".scss", ".sass", ".less", ".json", ".svg", ".png", ".woff2"].iter().any(|ext| spec.contains('/') && spec.ends_with(ext))).collect();
       if source != Source::Ink {
         report.passes.push("fetch-origins");
         fetch_origins::declare(&tree, &mut report);

@@ -1113,16 +1113,7 @@ fn run_migrate(args: Migrate) -> ExitCode {
       }
       let app = project_dir.join("app");
       if !migrated.report.packages.is_empty() {
-        let specs: Vec<String> = migrated
-          .report
-          .packages
-          .iter()
-          .map(|(name, range)| match range.as_str() {
-            "" | "*" | "latest" => format!("{name}@latest"),
-            range => format!("{name}@{range}"),
-          })
-          .collect();
-        println!("next      fsr add {} {}", app.display(), specs.join(" "));
+        println!("next      fsr add {} {}", app.display(), migrated.report.specs().join(" "));
       }
       for command in &migrated.report.commands {
         println!("next      {command}");

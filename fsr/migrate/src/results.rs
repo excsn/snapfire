@@ -22,6 +22,23 @@ impl Report {
     }
   }
 
+  /// What `fsr add` takes to vendor every module the project imports of [`Report::packages`]: `msw@^2/node` for `msw/node`.
+  pub fn specs(&self) -> Vec<String> {
+    let mut specs = Vec::new();
+    for (name, range) in &self.packages {
+      let range = match range.as_str() {
+        "" | "*" | "latest" => "latest",
+        range => range,
+      };
+      let subpaths: Vec<&str> = self.modules.iter().filter_map(|module| module.strip_prefix(name.as_str())?.strip_prefix('/')).collect();
+      if self.modules.contains(name) {
+        specs.push(format!("{name}@{range}"));
+      }
+      specs.extend(subpaths.into_iter().map(|subpath| format!("{name}@{range}/{subpath}")));
+    }
+    specs.into_iter().map(|spec| if spec.contains([' ', '>', '<', '|', '*']) { format!("'{spec}'") } else { spec }).collect()
+  }
+
   /// The text of [`RESULTS_FILE`] for a project whose application the commands name as `app`.
   pub fn results(&self, app: &str) -> String {
     let source = self.source.map_or("an application", |source| source.name());
@@ -52,15 +69,7 @@ impl Report {
     }
     out.push_str("\n## Next\n\n");
     if !self.packages.is_empty() {
-      let specs: Vec<String> = self
-        .packages
-        .iter()
-        .map(|(name, range)| match range.as_str() {
-          "" | "*" | "latest" => format!("{name}@latest"),
-          range => format!("{name}@{range}"),
-        })
-        .collect();
-      out.push_str(&format!("- `fsr add {app} {}`\n", specs.join(" ")));
+      out.push_str(&format!("- `fsr add {app} {}`\n", self.specs().join(" ")));
     }
     for command in &self.commands {
       out.push_str(&format!("- `{command}`\n"));

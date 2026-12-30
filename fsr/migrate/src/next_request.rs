@@ -666,6 +666,82 @@ impl Pass for Handlers {
   }
 }
 
+/// Takes the packages that run only inside Next.js out of what `fsr add` is told to vendor, each with a note.
+pub(crate) fn leave_out_nexts(report: &mut Report) {
+  let names: Vec<String> = report.packages.keys().filter(|name| name.starts_with("@next/") || name.as_str() == "next-plausible").cloned().collect();
+  for name in names {
+    report.packages.remove(&name);
+    report.note("package.json", 0, format!("`{name}` runs inside Next.js, so it is not among the packages to add; take its imports out. A script it loaded is a `scriptTag` row in the route's `meta` head"));
+  }
+}
+
+/// Before the promises and the types: what React 19's types and the build take in another form. `JSX.Element` is `React.JSX.Element`, `useRef<T>()` is given its `undefined`, an import of `server-only` or `client-only` goes and a relative import loses its `.ts`.
+pub(crate) struct React19;
+
+impl Pass for React19 {
+  fn name(&self) -> &'static str {
+    "next-react-19"
+  }
+
+  fn run(&self, tree: &mut Tree, _report: &mut Report) {
+    struct Found<'p, 'a> {
+      parsed: &'p crate::syntax::Parsed<'a>,
+      typed: bool,
+      bound: bool,
+      edits: Edits,
+    }
+    impl<'a> Visit<'a> for Found<'_, 'a> {
+      fn visit_ts_type_name(&mut self, name: &js::TSTypeName<'a>) {
+        if let js::TSTypeName::QualifiedName(qualified) = name {
+          if let js::TSTypeName::IdentifierReference(root) = &qualified.left {
+            if root.name == "JSX" && !self.bound {
+              let at = self.parsed.range(root.span).start;
+              self.edits.replace(at..at, "React.");
+            }
+          }
+        }
+        walk::walk_ts_type_name(self, name);
+      }
+
+      fn visit_call_expression(&mut self, call: &js::CallExpression<'a>) {
+        let named = matches!(&call.callee, Expression::Identifier(id) if id.name == "useRef") || matches!(&call.callee, Expression::StaticMemberExpression(member) if member.property.name == "useRef" && matches!(&member.object, Expression::Identifier(id) if id.name == "React"));
+        if self.typed && named && call.arguments.is_empty() {
+          let end = self.parsed.range(call.span).end - 1;
+          self.edits.replace(end..end, "undefined");
+          if let Some([ty]) = call.type_arguments.as_ref().map(|types| types.params.as_slice()) {
+            let end = self.parsed.range(ty.span()).end;
+            self.edits.replace(end..end, " | undefined");
+          }
+        }
+        walk::walk_call_expression(self, call);
+      }
+    }
+    for path in scripts(tree) {
+      let Some(text) = tree.text(&path).map(str::to_owned) else { continue };
+      let allocator = Allocator::default();
+      let Ok(parsed) = parse(&allocator, &path, &text) else { continue };
+      let bound = parsed.body().iter().any(|item| matches!(item, Statement::ImportDeclaration(import) if crate::syntax::import_specifiers(import).iter().any(|specifier| specifier.local().name == "JSX")));
+      let mut found = Found { parsed: &parsed, typed: path.ends_with(".ts") || path.ends_with(".tsx"), bound, edits: Edits::default() };
+      found.visit_program(&parsed.program);
+      for item in parsed.body() {
+        let Statement::ImportDeclaration(import) = item else { continue };
+        let source = lossy(import.source.value);
+        if source == "server-only" || source == "client-only" {
+          found.edits.replace(line_range(&text, parsed.range(import.span)), "");
+        } else if source.starts_with('.') && !source.ends_with(".d.ts") {
+          if let Some(stem) = source.strip_suffix(".tsx").or_else(|| source.strip_suffix(".ts")) {
+            found.edits.replace(parsed.range(import.source.span), format!("{stem:?}"));
+          }
+        }
+      }
+      if !found.edits.is_empty() {
+        let out = found.edits.apply(&text);
+        tree.insert(path, out);
+      }
+    }
+  }
+}
+
 /// Last: a page's props named for its route, a layout's `children` typed, a parameter of `meta` or `store` typed and a note on whatever still imports Next.
 pub(crate) struct Leftovers;
 
@@ -674,6 +750,7 @@ fn instead(source: &str) -> &'static str {
     "next/headers" => "`cookies` and `headers` are fields of the context a loader, an action, a route handler and the middleware take",
     "next/server" => "a route handler and the middleware take the context and answer a `Response`",
     "next/dynamic" => "import the component and place it as `<Island when=\"visible\">` to load its script late",
+    source if source.starts_with("next/legacy") => "`Picture` from `@snapfire/fsr/components` is the image",
     "next/cache" => "`invalidate` from `@snapfire/fsr/host` drops what `cached` kept",
     _ => "FSR has no counterpart this pass writes",
   }
@@ -684,6 +761,36 @@ fn untyped<'p, 'a>(function: &'p js::FormalParameters<'a>) -> Option<(&'p js::Ob
   let [only] = function.items.as_slice() else { return None };
   let (BindingPattern::ObjectPattern(object), None) = (&only.pattern, &only.type_annotation) else { return None };
   Some((object, object.properties.iter().filter_map(|p| key_name(&p.key).map(str::to_owned)).collect()))
+}
+
+/// The one parameter of a function when it has no type, destructured or named.
+fn open_parameter(function: &js::FormalParameters) -> Option<Span> {
+  let [only] = function.items.as_slice() else { return None };
+  (only.type_annotation.is_none() && only.initializer.is_none() && matches!(only.pattern, BindingPattern::ObjectPattern(_) | BindingPattern::BindingIdentifier(_))).then(|| only.pattern.span())
+}
+
+/// Notes that the application was not checked strictly, which FSR's check always is.
+fn strictness(tree: &Tree, report: &mut Report) {
+  let typed = tree.text("tsconfig.json").map(|text| crate::config::lenient_json(text).and_then(|json| json.get("compilerOptions").and_then(|options| options.get("strict")).and_then(serde_json::Value::as_bool)).unwrap_or(false));
+  match typed {
+    Some(true) => {}
+    None if !tree.paths().any(|path| path.ends_with(".js") || path.ends_with(".jsx")) || tree.paths().any(|path| path.ends_with(".tsx")) => {}
+    Some(false) => report.note("tsconfig.json", 0, "the application was not checked with `strict` and `fsr check` always is: a parameter it names needs a type written and a value that may be null needs a check"),
+    None => report.note("package.json", 0, "the application was JavaScript. Its loaders, actions and route handlers are TypeScript now and `fsr check` is strict, so a parameter it names in one needs a type written"),
+  }
+}
+
+/// First, while the application's own files are where they were.
+pub(crate) struct Strictness;
+
+impl Pass for Strictness {
+  fn name(&self) -> &'static str {
+    "next-strictness"
+  }
+
+  fn run(&self, tree: &mut Tree, report: &mut Report) {
+    strictness(tree, report);
+  }
 }
 
 impl Pass for Leftovers {
@@ -741,8 +848,8 @@ impl Pass for Leftovers {
           match &export.declaration {
             Declaration::FunctionDeclaration(f) if f.id.as_ref().is_some_and(|id| id.name == "load") => {
               loads = true;
-              if let Some((object, _)) = untyped(&f.params) {
-                let end = parsed.range(object.span).end;
+              if let Some(end) = open_parameter(&f.params) {
+                let end = parsed.range(end).end;
                 edits.replace(end..end, format!(": {}", crate::lift::ctx_type(&path)));
                 takes_ctx = !text.contains("import type { Ctx }");
               }
@@ -752,8 +859,8 @@ impl Pass for Leftovers {
                 let (BindingPattern::BindingIdentifier(name), Some(Expression::ArrowFunctionExpression(arrow))) = (&decl.id, &decl.init) else { continue };
                 loads |= name.name == "load";
                 if name.name == "load" {
-                  if let Some((object, _)) = untyped(&arrow.params) {
-                    let end = parsed.range(object.span).end;
+                  if let Some(end) = open_parameter(&arrow.params) {
+                    let end = parsed.range(end).end;
                     edits.replace(end..end, format!(": {}", crate::lift::ctx_type(&path)));
                     takes_ctx = !text.contains("import type { Ctx }");
                   }
@@ -798,10 +905,56 @@ impl Pass for Leftovers {
       for item in after.body() {
         let Statement::ImportDeclaration(import) = item else { continue };
         let source = lossy(import.source.value);
+        let node = ["fs", "path", "crypto", "url", "os", "http", "https", "child_process", "stream", "util", "zlib", "net", "worker_threads", "events", "buffer"];
+        if source.starts_with("node:") || source.split('/').next().is_some_and(|name| node.contains(&name)) {
+          report.note(&path, after.line(import.span), format!("imports Node's `{source}`: FSR runs no Node, so what it does goes behind a service method the loader, the action or the handler calls"));
+        }
         if (source == "next" || source.starts_with("next/")) && !report.notes.iter().any(|note| note.file == path) {
           report.note(&path, after.line(import.span), format!("still imports `{source}`; {}", instead(&source)));
         }
       }
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use crate::{migrate, Tree};
+
+  fn tree(files: &[(&str, &str)]) -> Tree {
+    let mut t = Tree::new();
+    for (path, text) in files {
+      t.insert(*path, *text);
+    }
+    t
+  }
+
+  const PACKAGE: (&str, &str) = ("package.json", r#"{ "dependencies": { "next": "latest", "msw": "^2 || ^3", "@next/third-parties": "latest" } }"#);
+
+  #[test]
+  fn what_react_19s_types_and_the_build_refuse_is_written_the_way_they_take_it() {
+    let page = "\"use client\";\nimport \"client-only\";\nimport { useRef } from \"react\";\nimport { size } from \"./size.ts\";\n\nexport default function Page(): JSX.Element {\n  const box = useRef<HTMLDivElement>();\n  return <div ref={box as never}>{size}</div>;\n}\n";
+    let (out, _) = migrate(&tree(&[PACKAGE, ("app/page.tsx", page), ("app/size.ts", "export const size = 1;\n")]));
+    let text = out.text("app/routes/page.tsx").unwrap();
+    assert!(text.contains("Page(): React.JSX.Element"), "{text}");
+    assert!(text.contains("useRef<HTMLDivElement | undefined>(undefined)"), "{text}");
+    assert!(!text.contains("client-only") && text.contains("from \"./size\""), "{text}");
+  }
+
+  #[test]
+  fn a_package_is_added_by_each_module_the_project_imports_and_one_of_nexts_is_not() {
+    let (_, report) = migrate(&tree(&[PACKAGE, ("app/page.tsx", "import { http } from \"msw\";\nimport { setupServer } from \"msw/node\";\nimport { GoogleAnalytics } from \"@next/third-parties/google\";\n\nexport default function Page() {\n  return <p>{String(http)}{String(setupServer)}<GoogleAnalytics gaId=\"a\" /></p>;\n}\n")]));
+    assert_eq!(report.specs(), ["'msw@^2 || ^3'", "'msw@^2 || ^3/node'"]);
+    assert!(report.notes.iter().any(|note| note.message.contains("`@next/third-parties` runs inside Next.js")), "{:?}", report.notes);
+  }
+
+  #[test]
+  fn an_application_that_was_not_checked_strictly_is_told_that_fsr_is_strict() {
+    let page = ("app/page.tsx", "export default function Page() {\n  return <p>a</p>;\n}\n");
+    let said = |tsconfig: &str| migrate(&tree(&[PACKAGE, page, ("tsconfig.json", tsconfig)])).1.notes.iter().any(|note| note.file == "tsconfig.json" && note.message.contains("`strict`"));
+    assert!(said("{ \"compilerOptions\": { \"strict\": false } }") && said("{}"));
+    assert!(!said("{ \"compilerOptions\": { \"strict\": true } }"));
+    let (_, report) = migrate(&tree(&[PACKAGE, ("pages/index.js", "export default function Page() {\n  return <p>a</p>;\n}\n")]));
+    assert!(report.notes.iter().any(|note| note.message.starts_with("the application was JavaScript")), "{:?}", report.notes);
   }
 }

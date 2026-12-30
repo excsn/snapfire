@@ -21,6 +21,8 @@ import { load } from "@routes/cart/page.loader";
 import { ctx, describe, expect, fn, it } from "@snapfire/fsr/testing";
 ```
 
+`fsr migrate` moves the tests of an application it migrates this way and leaves out the ones that use what a spec lacks. The rest of this chapter is the same move by hand.
+
 There is no `vitest`, `@jest/globals`, `@testing-library/react`, `@testing-library/user-event` or `@testing-library/jest-dom` to install. There are no globals either: the names come from the import.
 
 ## What carries over unchanged

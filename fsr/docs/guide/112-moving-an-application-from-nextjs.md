@@ -84,6 +84,8 @@ Every import follows the file it names. A relative specifier is rewritten for bo
 | `cookies()` and `headers()` from `next/headers` in a loader, a route handler or an action | the `cookies` and `headers` of its context. `cookies.set(name, value, options)` is `cookies.set({ name, value, ...options })` |
 | `<form action={save}>` with an action imported from a `"use server"` module | `<form method="post" action="/_sf/action/<id>.save">` |
 | `[[...slug]]` | `[...slug]`, with a note: it needs at least one segment. `params.slug` of either catch-all is one string, `a/b`, where Next gives an array |
+| a Jest, Vitest or Testing Library test | a spec, `*.spec.tsx`, that imports from `@snapfire/fsr/client/testing` and awaits each `render` and event (chapter 107). A test that uses what a spec lacks is left out, as is one of Playwright, Cypress or Storybook. `migration_results.md` says why for each |
+| `JSX.Element`, `useRef<T>()`, `import "server-only"` | `React.JSX.Element`, `useRef<T \| undefined>(undefined)` as React 19 types them. The import is taken out |
 | `<style jsx>` | `<style>`, with a note when it was not `global`, since its rules now reach the whole page |
 | `pages/_app`'s `<Component {...pageProps} />` | the layout's `children` |
 | `next/link` | `Link` from `@snapfire/fsr/components`, its `href` the address `as` named when it had one; `useLinkStatus` from `@snapfire/fsr/client/react` |
@@ -793,6 +795,9 @@ Each of these is a note naming the line:
 - a database client: FSR reaches a backend through a contract (chapter 001)
 - a server-only `process.env` variable read in a file that holds a component: a component cannot read the environment, so the route's loader reads it with `env` and passes down what the page shows
 - a `fetch` of an address worked out as the program runs, in a loader, an action, a handler or the middleware: the host reaches only the origins `[fetch] origins` names, so add each one it fetches (chapter 200). An address written out needs nothing: the migration lists its origin in `config/fsr.common.toml`
+- an application that was JavaScript or not checked with `strict`: `fsr check` always is, so a parameter it names needs a type written
+- a package that runs only inside Next.js, such as `@next/third-parties`: it is left out of the `fsr add` command
+- an import of a Node module, such as `crypto`: FSR runs no Node, so what it does goes behind a service method
 - `draftMode()`. `cookies()` and `headers()` outside a loader, a route handler and an action: they are fields of the context those take, so pass down what the function needs
 - the middleware's body, which takes a `NextRequest` in Next and the request context with `next` in FSR
 - `next/dynamic`: import the component and place it as `<Island when="visible">` to load its script late
