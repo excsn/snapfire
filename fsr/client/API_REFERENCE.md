@@ -794,7 +794,7 @@ Under `activity`:
 * Reads `script[data-sf-segments]` as the current sidecar and sets `window.__sf.refresh` to `refresh`.
 * Installs a `click` listener on `document` and a `popstate` listener on `window`.
 * Prefetches a `"hover"` link on `mouseover`, `focusin` and passive `touchstart`. Observes a `"viewport"` link with one `IntersectionObserver` and prefetches it once as it enters the view.
-* A click is left to the browser when `defaultPrevented` is set, `button` is not 0, a modifier key is held, there is no enclosing `a[href]`, the anchor carries `data-sf-native` or the href is another origin. Otherwise it calls `navigate` with the anchor's options.
+* A click is left to the browser when `defaultPrevented` is set, `button` is not 0, a modifier key is held, there is no enclosing `a[href]`, the anchor carries `data-sf-native` or `download`, its `target` is anything but `_self` or the href is another origin. Such a link is not prefetched either. Otherwise it calls `navigate` with the anchor's options.
 * `data-sf-prefetch="none"` turns prefetch off for that link.
 * A second call on the same document keeps the listeners and the sidecar and changes only the options it names. A new document is wired afresh.
 

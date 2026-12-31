@@ -256,3 +256,30 @@ test("a streamed page's head rows land with its resolution", async () => {
   expect(card("og:type"), "the page's row, from its late H row").toEqual("product");
   expect(card("og:title"), "the derived card follows the late title").toEqual("PLA filament · Shopping");
 });
+
+test("a link that saves a file or opens elsewhere is the browser's", async () => {
+  const c = ctx({ session: { cart: {} }, services: { shopping: { listProducts: () => [filament] } } });
+  await load("/", { ctx: c });
+  const real = globalThis.fetch;
+  const asked: string[] = [];
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    asked.push(String(input));
+    return real(input, init);
+  }) as typeof fetch;
+  try {
+    for (const [attribute, value, ours] of [["download", "", false], ["download", "cart.csv", false], ["target", "_blank", false], ["target", "report", false], ["target", "_self", true]] as const) {
+      asked.length = 0;
+      document.body.insertAdjacentHTML("beforeend", `<a id="probe" href="/cart?from=${attribute}${value}" ${attribute}="${value}">go</a>`);
+      const link = document.getElementById("probe")!;
+      await fireEvent.mouseOver(link);
+      const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+      link.dispatchEvent(click);
+      await settle();
+      expect(click.defaultPrevented, `the navigator takes a click on ${attribute}="${value}"`).toEqual(ours);
+      expect(asked.length > 0, `a payload is asked for ${attribute}="${value}"`).toEqual(ours);
+      link.remove();
+    }
+  } finally {
+    globalThis.fetch = real;
+  }
+});

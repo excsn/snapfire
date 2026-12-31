@@ -1210,7 +1210,7 @@ function watchLinks(root: ParentNode): void {
     }
   });
   for (const anchor of Array.from(root.querySelectorAll("a[href]"))) {
-    if (watched.has(anchor) || timingOf(anchor) !== "viewport") continue;
+    if (watched.has(anchor) || !follows(anchor) || timingOf(anchor) !== "viewport") continue;
     watched.add(anchor);
     viewport.observe(anchor);
   }
@@ -1468,10 +1468,16 @@ export function localePath(to: string, from?: string): string {
   return `/${to}${rest}${search}`;
 }
 
+/** Whether the navigator follows `anchor`: not one marked as the browser's, one that saves a file or one that opens in another tab or frame. */
+function follows(anchor: Element): boolean {
+  if (anchor.hasAttribute("data-sf-native") || anchor.hasAttribute("download")) return false;
+  const target = (anchor.getAttribute("target") ?? "").toLowerCase();
+  return target === "" || target === "_self";
+}
+
 function linkOf(target: EventTarget | null): Element | null {
   const anchor = (target as Element | null)?.closest?.("a[href]") ?? null;
-  if (!anchor || anchor.hasAttribute("data-sf-native")) return null;
-  return anchor;
+  return anchor && follows(anchor) ? anchor : null;
 }
 
 /** The document the navigator is wired to. The sidecar it holds is the document's first paint, stale after any applied payload, so a second call on the same document keeps the spine the last navigation installed rather than reading it again. */

@@ -1035,7 +1035,7 @@ function watchLinks(root) {
         }
     });
     for (const anchor of Array.from(root.querySelectorAll("a[href]"))){
-        if (watched.has(anchor) || timingOf(anchor) !== "viewport") continue;
+        if (watched.has(anchor) || !follows(anchor) || timingOf(anchor) !== "viewport") continue;
         watched.add(anchor);
         viewport.observe(anchor);
     }
@@ -1261,10 +1261,14 @@ export function localePath(to, from) {
     if (rest === "/") rest = "";
     return `/${to}${rest}${search}`;
 }
+function follows(anchor) {
+    if (anchor.hasAttribute("data-sf-native") || anchor.hasAttribute("download")) return false;
+    const target = (anchor.getAttribute("target") ?? "").toLowerCase();
+    return target === "" || target === "_self";
+}
 function linkOf(target) {
     const anchor = target?.closest?.("a[href]") ?? null;
-    if (!anchor || anchor.hasAttribute("data-sf-native")) return null;
-    return anchor;
+    return anchor && follows(anchor) ? anchor : null;
 }
 let wired = null;
 export function navigates() {
