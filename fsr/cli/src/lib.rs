@@ -19,6 +19,8 @@ pub mod direction;
 pub mod doctor;
 pub mod features;
 pub mod migrate;
+#[doc(hidden)]
+pub mod owned;
 pub mod new;
 #[cfg(feature = "desktop")]
 pub mod package;

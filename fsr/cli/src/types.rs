@@ -116,7 +116,7 @@ pub fn declarations_of(sources: &[(String, &str)]) -> Result<Vec<(String, String
   let config = "{\n  \"compilerOptions\": { \"target\": \"es2022\", \"outDir\": \"dist\", \"rootDir\": \"src\", \"jsx\": \"react-jsx\", \"declaration\": true },\n  \"include\": [\"src/**/*\"]\n}\n";
   std::fs::write(root.join("tsconfig.json"), config).map_err(|e| BuildError::Io(root.join("tsconfig.json"), e))?;
   let snapfirec = crate::dev::find_snapfirec(None);
-  let ran = std::process::Command::new(&snapfirec).arg("--root").arg(&root).arg("--declaration").output();
+  let ran = crate::owned::output(std::process::Command::new(&snapfirec).arg("--root").arg(&root).arg("--declaration"));
   let declared = match ran {
     Ok(out) if out.status.success() => sources
       .iter()

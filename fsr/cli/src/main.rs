@@ -858,6 +858,10 @@ fn run_test(args: Test) -> ExitCode {
 }
 
 fn main() -> ExitCode {
+  if std::env::args_os().nth(1).is_some_and(|arg| arg == snapfire_fsr_cli::owned::WATCHER) {
+    snapfire_fsr_cli::owned::watcher();
+    return ExitCode::SUCCESS;
+  }
   match Cli::parse().command {
     Command::New(args) => run_new(args),
     Command::Migrate(args) => run_migrate(args),

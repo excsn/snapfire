@@ -475,7 +475,7 @@ impl Project {
     }
     #[cfg(not(unix))]
     let _ = held;
-    command.spawn().map_err(|e| BuildError::Dev(format!("{named}: {e}")))
+    crate::owned::spawn(&mut command).map_err(|e| BuildError::Dev(format!("{named}: {e}")))
   }
 
   /// The command `spawn` runs. A server whose window the dev loop holds over the scheme is told so.
@@ -863,10 +863,7 @@ impl Driven {
     command.arg("--driven");
     #[cfg(unix)]
     command.stderr(Stdio::piped());
-    let mut child = command
-      .stdin(Stdio::piped())
-      .stdout(Stdio::piped())
-      .spawn()
+    let mut child = crate::owned::spawn(command.stdin(Stdio::piped()).stdout(Stdio::piped()))
       .map_err(|e| BuildError::Dev(format!("{}: {e}; pass --snapfirec or put it on PATH", snapfirec.display())))?;
     let stdin = child.stdin.take();
     let stdout = BufReader::new(child.stdout.take().expect("a piped stdout"));
@@ -1627,6 +1624,7 @@ type Attended = crate::desktop::Attended;
 type Attended = std::convert::Infallible;
 
 fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fsr_host::ext::FileGrants, Option<Attended>)>) -> Result<(), BuildError> {
+  crate::owned::watch();
   let grants = window.as_ref().map(|(_, grants, _)| grants.clone());
   #[cfg_attr(not(feature = "desktop"), allow(unused_mut))]
   let mut project = Project::open(app, options)?;
@@ -1639,6 +1637,7 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
     let mut stop = tx.clone();
     window.on_close(move || {
       let _ = stop.send(Msg::Stop);
+      crate::owned::stop();
     });
     match attended {
       Some(attended) => {
@@ -1658,6 +1657,7 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
   let mut stop: UnboundedSyncSender<Msg> = tx.clone();
   ctrlc::set_handler(move || {
     let _ = stop.send(Msg::Stop);
+    crate::owned::stop();
   })
   .map_err(|e| BuildError::Dev(format!("signal handler: {e}")))?;
   let mut fs = tx;
@@ -1717,6 +1717,9 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
       let mut rewrites = Rewrites::of(&want.counted);
       let programs = if want.quiet { Programs::default() } else { project.programs.clone() };
       if let Err(e) = rewrites.around(|| run_programs("before", &programs.before, &programs, &mut declared)) {
+        if crate::owned::stopping() {
+          return Ok(());
+        }
         eprintln!("{e}");
         refusals.push(e.to_string());
         failed = true;
@@ -1738,6 +1741,9 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
             built = Some(cargo);
           }
           Err(e) => {
+            if crate::owned::stopping() {
+              return Ok(());
+            }
             eprintln!("{e}");
             refusals.push(e.to_string());
             failed = true;
@@ -1760,6 +1766,9 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
             reload |= changed;
           }
           Err(e) => {
+            if crate::owned::stopping() {
+              return Ok(());
+            }
             eprintln!("{e}");
             refusals.push(e.to_string());
             failed = true;
@@ -1804,6 +1813,9 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
             });
           }
           Err(e) => {
+            if crate::owned::stopping() {
+              return Ok(());
+            }
             eprintln!("{e}");
             refusals.push(e.to_string());
             failed = true;
@@ -1814,6 +1826,9 @@ fn watching(app: &Path, options: DevOptions, window: Option<(Window, snapfire_fs
       }
       if !failed {
         if let Err(e) = rewrites.around(|| run_programs("after", &programs.after, &programs, &mut declared)) {
+          if crate::owned::stopping() {
+            return Ok(());
+          }
           eprintln!("{e}");
           refusals.push(e.to_string());
           failed = true;
@@ -1955,12 +1970,7 @@ fn sources_of(message: &str) -> Vec<PathBuf> {
 /// the binary it produced. Cargo renders the diagnostics itself, so the JSON on stdout is the
 /// artifact messages alone.
 pub(crate) fn cargo_build_in(cargo: &Path) -> Result<CargoBuilt, BuildError> {
-  let mut child = Command::new("cargo")
-    .args(["build", "--message-format=json-render-diagnostics"])
-    .env(OWNS_BUILD, "1")
-    .current_dir(cargo)
-    .stdout(Stdio::piped())
-    .spawn()
+  let mut child = crate::owned::spawn(Command::new("cargo").args(["build", "--message-format=json-render-diagnostics"]).env(OWNS_BUILD, "1").current_dir(cargo).stdout(Stdio::piped()))
     .map_err(|e| BuildError::Dev(format!("cargo build: {e}")))?;
   let stdout = child.stdout.take().expect("a piped stdout");
   let mut built = CargoBuilt::default();
@@ -2231,12 +2241,7 @@ pub fn run_program(root: &Path, key: &str, project: &Path, app: &Path) -> Result
   if !project.join("Cargo.toml").is_file() {
     return Err(fail("no Cargo.toml there".to_owned()));
   }
-  let mut child = Command::new("cargo")
-    .args(["build", "--message-format=json-render-diagnostics"])
-    .env(OWNS_BUILD, "1")
-    .current_dir(project)
-    .stdout(Stdio::piped())
-    .spawn()
+  let mut child = crate::owned::spawn(Command::new("cargo").args(["build", "--message-format=json-render-diagnostics"]).env(OWNS_BUILD, "1").current_dir(project).stdout(Stdio::piped()))
     .map_err(|e| fail(format!("cargo build: {e}")))?;
   let stdout = child.stdout.take().expect("a piped stdout");
   let executables: Vec<PathBuf> = BufReader::new(stdout).lines().map_while(Result::ok).filter_map(|line| executable_of(&line)).collect();
@@ -2247,12 +2252,7 @@ pub fn run_program(root: &Path, key: &str, project: &Path, app: &Path) -> Result
   let [executable] = executables.as_slice() else {
     return Err(fail(format!("cargo build made {} binaries; a program is one", executables.len())));
   };
-  let mut child = Command::new(executable)
-    .current_dir(root)
-    .env("FSR_ROOT", root)
-    .env("FSR_APP", app)
-    .stdout(Stdio::piped())
-    .spawn()
+  let mut child = crate::owned::spawn(Command::new(executable).current_dir(root).env("FSR_ROOT", root).env("FSR_APP", app).stdout(Stdio::piped()))
     .map_err(|e| fail(format!("{}: {e}", executable.display())))?;
   let mut stdout = BufReader::new(child.stdout.take().expect("a piped stdout"));
   let mut inputs = Vec::new();

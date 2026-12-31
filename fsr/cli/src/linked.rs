@@ -78,13 +78,7 @@ pub fn ask(app: &Path, project: &Path, executable: &Path) -> Result<Linked, Buil
   let out = dir.join(".rust.answer");
   let _ = std::fs::remove_file(&out);
   let named = executable.display();
-  let mut child = Command::new(executable)
-    .env(snapfire_fsr_service::CONTRACT_OUT, &out)
-    .current_dir(project)
-    .stdin(Stdio::null())
-    .stdout(Stdio::null())
-    .stderr(Stdio::piped())
-    .spawn()
+  let mut child = crate::owned::spawn(Command::new(executable).env(snapfire_fsr_service::CONTRACT_OUT, &out).current_dir(project).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()))
     .map_err(|e| BuildError::Linked(format!("{named}: {e}")))?;
   let started = Instant::now();
   let status = loop {

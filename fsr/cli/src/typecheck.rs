@@ -204,7 +204,7 @@ fn started(checker: &Path, app: &Path, config: &str, options: &Typecheck) -> Res
     command.args(["--expect", expect]);
   }
   command.args(registry_args(app)?);
-  match command.stdout(Stdio::piped()).spawn() {
+  match crate::owned::spawn(command.stdout(Stdio::piped())) {
     Ok(child) => Ok(Some(child)),
     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
     Err(e) => Err(BuildError::Typecheck(format!("{}: {e}", checker.display()))),
@@ -267,7 +267,7 @@ pub fn pin(app: &Path, checker: Option<&Path>) -> Result<Option<(PathBuf, String
     return Ok(None);
   }
   let Some(path) = config.sources.first().filter(|p| p.extension().is_some_and(|x| x == "toml")).cloned() else { return Ok(None) };
-  let Ok(output) = Command::new(find_checker(checker)).arg("--version").output() else { return Ok(None) };
+  let Ok(output) = crate::owned::output(Command::new(find_checker(checker)).arg("--version")) else { return Ok(None) };
   let Some(version) = default_version(&String::from_utf8_lossy(&output.stdout)) else { return Ok(None) };
   let named = path.strip_prefix(&root).map(|within| as_given(app, &root).join(within)).unwrap_or_else(|_| path.clone());
   Ok(record(&path, &version, None)?.then_some((named, version)))

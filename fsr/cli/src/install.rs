@@ -87,7 +87,7 @@ fn recent(tool: &Tool, path: &Path) -> Result<(), BuildError> {
   let Some(floor) = tool.floor else {
     return Ok(());
   };
-  let output = Command::new(path).arg("--version").stdin(Stdio::null()).stderr(Stdio::null()).output().map_err(|e| BuildError::Tool(format!("{} --version: {e}", path.display())))?;
+  let output = crate::owned::output(Command::new(path).arg("--version").stdin(Stdio::null())).map_err(|e| BuildError::Tool(format!("{} --version: {e}", path.display())))?;
   let printed = String::from_utf8_lossy(&output.stdout).trim().to_owned();
   let least = Version::parse(floor).expect("a floor is a version");
   match printed.split_whitespace().last().and_then(Version::parse) {
@@ -117,8 +117,8 @@ fn install(tool: &Tool) -> Result<(), BuildError> {
   if let Some(registry) = tool.registry {
     command.args(["--registry", registry]);
   }
-  let status = command
-    .status()
+  let status = crate::owned::spawn(&mut command)
+    .and_then(|mut child| child.wait())
     .map_err(|e| BuildError::Tool(format!("cargo install {}: {e}", tool.package)))?;
   if !status.success() {
     return Err(BuildError::Tool(format!("cargo install {} exited with {status}", tool.package)));

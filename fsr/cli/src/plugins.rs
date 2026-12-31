@@ -44,6 +44,25 @@ pub struct Plugins {
   typed_declarations: BTreeMap<String, BTreeMap<String, String>>,
 }
 
+/// The plugin for `ext`, a process of `fsr dev`'s from before it has greeted: one that never does is what a stop has to reach.
+fn started(ext: &str) -> Result<Worker, HostError> {
+  let (starting, greeted) = std::sync::mpsc::channel::<()>();
+  let worker = std::thread::scope(|scope| {
+    scope.spawn(move || {
+      let mut look = std::time::Duration::from_millis(10);
+      while greeted.recv_timeout(look) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+        crate::owned::adopt();
+        look = (look * 2).min(std::time::Duration::from_millis(300));
+      }
+    });
+    let worker = Worker::start(ext);
+    drop(starting);
+    worker
+  });
+  std::thread::spawn(crate::owned::adopt);
+  worker
+}
+
 impl Plugins {
   pub fn new() -> Self {
     Self::default()
@@ -54,7 +73,7 @@ impl Plugins {
       return Err(refusal.clone());
     }
     if !self.workers.contains_key(ext) {
-      let worker = Worker::start(ext).map_err(|e| {
+      let worker = started(ext).map_err(|e| {
         let refusal = match e {
           HostError::NotFound { binary, hint } => Refusal::Missing { binary, hint },
           other => Refusal::Failed(other.to_string()),
