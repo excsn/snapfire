@@ -82,7 +82,7 @@ impl ReactMajor {
   pub(super) fn drops_true(self, name: &str) -> bool {
     match self {
       Self::V18 => react18::drops_true(name),
-      Self::V19 => false,
+      Self::V19 => react19::drops_true(name),
     }
   }
 

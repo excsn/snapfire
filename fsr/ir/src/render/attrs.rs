@@ -144,6 +144,10 @@ pub(super) fn attribute(markup: Markup, tag: &str, name: &str, value: &Value, ou
   if matches!(value, Value::Bool(true)) && markup.drops_true(name) {
     return Ok(());
   }
+  if matches!(value, Value::Bool(true)) && markup.empties_true(name) {
+    write_attr(name, "", out);
+    return Ok(());
+  }
   if matches!(value, Value::Str(text) if text.is_empty()) && markup.drops_empty(tag, name) {
     return Ok(());
   }

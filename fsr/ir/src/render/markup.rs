@@ -103,6 +103,11 @@ impl Markup {
     }
   }
 
+  /// Whether `true` on `name`, which takes text too, is written as `name=""`.
+  pub(super) fn empties_true(self, name: &str) -> bool {
+    matches!(self, Markup::Plain) && name == "popover"
+  }
+
   /// Whether an empty string on `name` of `tag` writes nothing rather than `name=""`.
   pub(super) fn drops_empty(self, tag: &str, name: &str) -> bool {
     match self {

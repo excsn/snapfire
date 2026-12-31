@@ -24,6 +24,12 @@ type Handler<E = Event> = (event: E) => void;
 /** CSS as a template writes it: React's property names, so `style={{ marginTop: 4 }}`. */
 export type StyleValue = { [property: string]: string | number | null | undefined };
 
+/** The attributes a button takes to open or close the popover whose `id` it names. */
+export interface PopoverTargetAttributes {
+  popoverTarget?: string;
+  popoverTargetAction?: "show" | "hide" | "toggle";
+}
+
 /** The attributes every element takes. */
 export interface Attributes {
   children?: Children;
@@ -42,6 +48,8 @@ export interface Attributes {
   spellCheck?: Booleanish;
   translate?: "yes" | "no";
   slot?: string;
+  /** An element the browser shows above the page. Alone or `"auto"` it closes on Escape and on a press outside it. */
+  popover?: "" | "auto" | "manual" | "hint" | boolean;
   dangerouslySetInnerHTML?: { __html: string };
   onClick?: Handler<MouseEvent>;
   onDoubleClick?: Handler<MouseEvent>;
@@ -65,6 +73,8 @@ export interface Attributes {
   onTouchStart?: Handler<TouchEvent>;
   onTouchEnd?: Handler<TouchEvent>;
   onTouchMove?: Handler<TouchEvent>;
+  onToggle?: Handler<ToggleEvent>;
+  onBeforeToggle?: Handler<ToggleEvent>;
   onLoad?: Handler<Event>;
   onError?: Handler<Event>;
   [aria: `aria-${string}`]: string | number | boolean | undefined;
@@ -97,7 +107,7 @@ export interface ImageAttributes extends Attributes {
   "data-sf-raw"?: boolean;
 }
 
-export interface InputAttributes extends Attributes {
+export interface InputAttributes extends Attributes, PopoverTargetAttributes {
   type?: string;
   name?: string;
   value?: string | number | readonly string[];
@@ -124,7 +134,7 @@ export interface InputAttributes extends Attributes {
   size?: number;
 }
 
-export interface ButtonAttributes extends Attributes {
+export interface ButtonAttributes extends Attributes, PopoverTargetAttributes {
   type?: "submit" | "reset" | "button";
   name?: string;
   value?: string | number;

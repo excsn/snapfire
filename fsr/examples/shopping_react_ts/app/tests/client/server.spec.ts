@@ -1,4 +1,4 @@
-import { morph } from "@snapfire/fsr/client";
+import { mountServer, morph } from "@snapfire/fsr/client";
 import { expect, test } from "@snapfire/fsr/client/testing";
 
 function box(html: string): HTMLElement {
@@ -106,4 +106,45 @@ test("a morph without the markup the server wrote before takes the element as it
   p.setAttribute("data-seen", "1");
   morph(el, '<p class="a">two</p>');
   expect(p.hasAttribute("data-seen"), "with nothing to tell the server's attributes from a script's, the markup wins").toEqual(false);
+});
+
+/** Mounts `html` as a server island and answers the handler of each step it asks for. */
+async function stepsOf(html: string, act: (el: HTMLElement) => void): Promise<string[]> {
+  const el = box(html);
+  const steps: string[] = [];
+  const fetched = globalThis.fetch;
+  globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
+    steps.push(String(JSON.parse(String(init?.body)).handler));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ state: {}, html }) };
+  }) as unknown as typeof fetch;
+  try {
+    mountServer(el, "m", {});
+    act(el);
+    await new Promise((done) => setTimeout(done, 0));
+  } finally {
+    globalThis.fetch = fetched;
+    el.remove();
+  }
+  return steps;
+}
+
+test("an event that does not bubble reaches the handler of the element it happened on", async () => {
+  const steps = await stepsOf('<details data-sf-on="toggle:0"><summary>More</summary></details>', (el) => {
+    el.querySelector("details")?.dispatchEvent(new Event("toggle"));
+  });
+  expect(steps).toEqual(["0"]);
+});
+
+test("an event that does not bubble leaves the handler of an element around it alone", async () => {
+  const steps = await stepsOf('<div data-sf-on="toggle:0"><details><summary>More</summary></details></div>', (el) => {
+    el.querySelector("details")?.dispatchEvent(new Event("toggle"));
+  });
+  expect(steps).toEqual([]);
+});
+
+test("an event that bubbles steps the island once from an element inside the bound one", async () => {
+  const steps = await stepsOf('<button data-sf-on="click:0"><b>go</b></button>', (el) => {
+    el.querySelector("b")?.dispatchEvent(new Event("click", { bubbles: true }));
+  });
+  expect(steps).toEqual(["0"]);
 });

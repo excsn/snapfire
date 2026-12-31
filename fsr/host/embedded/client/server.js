@@ -112,13 +112,21 @@ function listen(el, island) {
     for (const type of eventsBound(el)){
         if (island.listening.has(type)) continue;
         island.listening.add(type);
-        el.addEventListener(type, (event)=>void fire(el, island, type, event));
+        el.addEventListener(type, (event)=>{
+            if (event.bubbles) void fire(el, island, type, event);
+        });
+        el.addEventListener(type, (event)=>{
+            if (!event.bubbles) void fire(el, island, type, event);
+        }, {
+            capture: true
+        });
     }
 }
-function handlerFor(el, target, type) {
+function handlerFor(el, target, type, bubbles) {
     if (!(target instanceof Element)) return null;
     const bound = target.closest("[data-sf-on]");
     if (!bound || !el.contains(bound)) return null;
+    if (!bubbles && bound !== target) return null;
     for (const pair of (bound.getAttribute("data-sf-on") ?? "").split(" ")){
         const [event, handler] = pair.split(":");
         if (event === type && handler !== undefined) return handler;
@@ -126,7 +134,7 @@ function handlerFor(el, target, type) {
     return null;
 }
 async function fire(el, island, type, event) {
-    const handler = handlerFor(el, event.target, type);
+    const handler = handlerFor(el, event.target, type, event.bubbles);
     if (handler === null) return;
     if (type === "submit") event.preventDefault();
     if (island.pending) return;

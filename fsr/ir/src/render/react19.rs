@@ -24,6 +24,11 @@ pub(super) fn is_boolean(name: &str) -> bool {
   name == "inert" || BOOLEAN.contains(&name)
 }
 
+/// `popover` takes text in React 19, which drops a boolean there.
+pub(super) fn drops_true(name: &str) -> bool {
+  name == "popover"
+}
+
 /// An empty `src` anywhere or an empty `href` on anything but `<a>`. On `<a>`
 /// an empty `href` links to the page itself.
 pub(super) fn drops_empty(tag: &str, name: &str) -> bool {

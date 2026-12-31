@@ -132,3 +132,10 @@ fn a_handler_using_what_an_awaited_browser_call_returned_runs_in_the_browser() {
   let set = lowered("awaited_navigate", &[("routes/page.tsx", page)]).unwrap();
   assert_eq!(html(&set).as_deref(), Ok("<button>Open</button>"));
 }
+
+#[test]
+fn a_button_that_opens_a_popover_is_written_as_html() {
+  let page = "export default function Page() {\n  return <main><button type=\"button\" popoverTarget=\"menu\" popoverTargetAction=\"toggle\">Menu</button><div id=\"menu\" popover=\"auto\">Items</div><div id=\"tip\" popover>Tip</div></main>;\n}\n";
+  let set = lowered("popover", &[("routes/page.tsx", page)]).unwrap();
+  assert_eq!(html(&set).as_deref(), Ok("<main><button type=\"button\" popovertarget=\"menu\" popovertargetaction=\"toggle\">Menu</button><div id=\"menu\" popover=\"auto\">Items</div><div id=\"tip\" popover=\"\">Tip</div></main>"));
+}

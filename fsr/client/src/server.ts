@@ -158,15 +158,26 @@ function listen(el: Element, island: ServerIsland): void {
   for (const type of eventsBound(el)) {
     if (island.listening.has(type)) continue;
     island.listening.add(type);
-    el.addEventListener(type, (event) => void fire(el, island, type, event));
+    el.addEventListener(type, (event) => {
+      if (event.bubbles) void fire(el, island, type, event);
+    });
+    // `toggle`, `focus` and the others that do not bubble pass here only on their way down.
+    el.addEventListener(
+      type,
+      (event) => {
+        if (!event.bubbles) void fire(el, island, type, event);
+      },
+      { capture: true },
+    );
   }
 }
 
-/** The handler bound for `type` on the element the event came from: an index for a lowered component, a name for an island a template rendered. The token is carried as written and the host decides which it is. */
-function handlerFor(el: Element, target: EventTarget | null, type: string): string | null {
+/** The handler bound for `type` on the element the event came from. An event that bubbles takes the nearest bound element around it. The handler is an index for a lowered component, a name for an island a template rendered. The token is carried as written and the host decides which it is. */
+function handlerFor(el: Element, target: EventTarget | null, type: string, bubbles: boolean): string | null {
   if (!(target instanceof Element)) return null;
   const bound = target.closest("[data-sf-on]");
   if (!bound || !el.contains(bound)) return null;
+  if (!bubbles && bound !== target) return null;
   for (const pair of (bound.getAttribute("data-sf-on") ?? "").split(" ")) {
     const [event, handler] = pair.split(":");
     if (event === type && handler !== undefined) return handler;
@@ -175,7 +186,7 @@ function handlerFor(el: Element, target: EventTarget | null, type: string): stri
 }
 
 async function fire(el: Element, island: ServerIsland, type: string, event: Event): Promise<void> {
-  const handler = handlerFor(el, event.target, type);
+  const handler = handlerFor(el, event.target, type, event.bubbles);
   if (handler === null) return;
   if (type === "submit") event.preventDefault();
   if (island.pending) return;

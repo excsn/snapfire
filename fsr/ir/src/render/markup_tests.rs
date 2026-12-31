@@ -429,3 +429,27 @@ fn a_component_inside_the_island_keeps_state_under_its_address() {
   assert_eq!(none.kind, FailureKind::NotFound, "{}", none.message);
   assert!(HandlerRef::parse("c1/").is_none() && HandlerRef::parse("x").is_none() && HandlerRef::parse("2") == Some(HandlerRef::own(2)));
 }
+
+#[test]
+fn the_popover_attributes_are_written_as_html_spells_them() {
+  for (jsx, printed) in [("popoverTarget", "popovertarget"), ("popoverTargetAction", "popovertargetaction")] {
+    assert_eq!(html_attr_name(jsx), printed);
+  }
+}
+
+#[test]
+fn a_bare_popover_opens_as_an_auto_one_in_plain_markup() {
+  let bare = |on: bool| element("div", vec![("popover", Expr::Lit(Lit::Bool(on)))], Vec::new());
+  let plain = |tree: Tmpl| render_under(None, BY_REACT, tree, &ValueMap::default(), &Components::new()).unwrap();
+  assert_eq!(plain(bare(true)), "<div popover=\"\"></div>");
+  assert_eq!(plain(bare(false)), "<div></div>");
+  assert_eq!(plain(element("div", vec![("popover", Expr::lit_str("manual"))], Vec::new())), "<div popover=\"manual\"></div>");
+}
+
+#[test]
+fn a_bare_popover_is_left_out_as_react_dom_leaves_it_out() {
+  let tree = element("div", vec![("popover", Expr::Lit(Lit::Bool(true)))], Vec::new());
+  for major in ReactMajor::ALL {
+    assert_eq!(render_under(Some(major), BY_REACT, tree.clone(), &ValueMap::default(), &Components::new()).unwrap(), "<div></div>", "{major:?}");
+  }
+}

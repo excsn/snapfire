@@ -152,6 +152,7 @@ const PROP_NAMES = {
     autoplay: "autoPlay",
     nomodule: "noModule",
     popovertarget: "popoverTarget",
+    popovertargetaction: "popoverTargetAction",
     "xlink:href": "xlinkHref",
     "xml:lang": "xmlLang"
 };

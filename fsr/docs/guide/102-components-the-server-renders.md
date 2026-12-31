@@ -304,6 +304,17 @@ Everything else outside the vocabulary is residue: `new` of something other than
 
 A `Map`, a `Set`, a `Date`, a `URL`, an `ArrayBuffer`, a `DataView`, a `RegExp` or a bigint keeps its type across a prop. The build knows the type where the value is made, `new Map(...)` or `5n` in the component that places the child and where the child declares it, `{ stats }: { stats: Map<string, number> }` or a `Props` type or interface in the same file. Either is enough: `stats instanceof Map`, `tags.has("next")`, `[...stats.entries()]`, `when.toISOString()` and `typeof big === "bigint"` lower in the child and an island mounts with a real `Map`, `Set`, `Date`, `URL`, `ArrayBuffer`, `DataView`, `RegExp` or `BigInt` in its props rather than the object, array, number or string the server works with. A `Map`, a `Set`, an `ArrayBuffer`, a `DataView` or a `RegExp` reaches an island as itself even where nothing names its type, such as a field of a loader's answer passed to a component that renders only in the browser, at any depth inside the prop. A typed array always arrives as itself. `instanceof` on a value the build cannot type is residue, with the hint to make the value in place or type the prop. A placement passing a `Map` where the child reads the prop as a `Set` is a residue at that placement.
 
+## Menus and popovers
+
+A menu, a tooltip or a picker needs no island. The browser opens and closes an element with `popover` from the button that names its `id`:
+
+```tsx
+<button type="button" popoverTarget="menu">Menu</button>
+<div id="menu" popover="auto">...</div>
+```
+
+`popover="auto"` closes on Escape and on a press outside it. `popover` alone means the same in a page that ships no React; React leaves a bare `popover` out, so write the value there. `popover="manual"` closes only from a button or a script. `popoverTargetAction` is `"show"`, `"hide"` or `"toggle"`, which is what a button does without it.
+
 ## Hoisted values and subtrees
 
 Without hoisting, a helper call on the render path would run twice, in Rust for the markup and in React at hydration. The build checks each one: when its inputs are props only, the server computes it and the browser reads the value the server delivered, calling the helper only where an input changed with browser state. A subtree with nothing the browser can change, meaning no handler, state, island or component inside it with state of its own, is delivered whole as markup. React neither renders nor hydrates inside it and the bundle carries no code for it: the server renders such a subtree in a branch on state too, whether or not the branch was taken, so the markup is there when the browser takes it. A subtree inside a loop over state stays with React, since the browser can grow the loop. The one case that keeps the subtree's code in the bundle is an island a `<Mount>` places, whose props the browser supplies.
@@ -327,6 +338,8 @@ The cost is a round trip per event, which the island shows as `data-sf-pending` 
 ```
 islands   src/ui/OrderHelp.tsx#OrderHelp     server      1 handler
 ```
+
+An event that bubbles runs the handler of the nearest bound element around it. One that does not, such as `toggle` on a `<details>`, `focus` or `scroll`, runs only the handler on the element it happened to.
 
 ## Server-mode islands without a component
 

@@ -1123,6 +1123,8 @@ pub fn html_attr_name(name: &str) -> &str {
     "spellCheck" => "spellcheck",
     "encType" => "enctype",
     "formAction" => "formaction",
+    "popoverTarget" => "popovertarget",
+    "popoverTargetAction" => "popovertargetaction",
     // SVG presentation and reference attributes React spells in camelCase.
     // Only the ones SVG itself spells dashed belong here: `viewBox`, `refX`,
     // `markerWidth`, `preserveAspectRatio` and `gradientUnits` are camelCase
