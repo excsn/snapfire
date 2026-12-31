@@ -368,6 +368,7 @@ pub(super) fn render_element<'a>(env: &mut Env, tag: &str, attrs: &[Entry], chil
     if data && name.starts_with('$') {
       continue;
     }
+    let value = if data && markup.is_vue() { vue::from_data(&name, value) } else { value };
     if shadow.is_some() && !is_scalar(&value) {
       continue;
     }

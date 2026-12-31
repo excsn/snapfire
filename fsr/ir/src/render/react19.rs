@@ -21,12 +21,7 @@ pub(super) fn custom_attribute(name: &str, value: &Value, out: &mut String) -> R
 }
 
 pub(super) fn is_boolean(name: &str) -> bool {
-  name == "inert" || BOOLEAN.contains(&name)
-}
-
-/// `popover` takes text in React 19, which drops a boolean there.
-pub(super) fn drops_true(name: &str) -> bool {
-  name == "popover"
+  matches!(name, "inert" | "credentialless") || BOOLEAN.contains(&name)
 }
 
 /// An empty `src` anywhere or an empty `href` on anything but `<a>`. On `<a>`

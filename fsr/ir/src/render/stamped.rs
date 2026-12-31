@@ -109,6 +109,7 @@ pub(super) fn fall_onto(attrs: &[Entry], fallen: ValueMap) -> Result<Vec<Entry>,
     _ => false,
   };
   for (name, value) in fallen {
+    let value = vue::from_data(&name, value);
     match pieces.iter().position(|entry| named(entry, &name)) {
       Some(at) if name == "class" => match &mut pieces[at] {
         Entry::Field(_, own) => {
@@ -167,6 +168,7 @@ pub(super) fn fall_onto_baked(open: &str, fallen: &ValueMap) -> Result<String, F
   let (tag, rest) = inner.split_once(' ').unwrap_or((inner, ""));
   let mut attrs = attr_text(rest)?;
   for (name, value) in fallen {
+    let value = &vue::from_data(name, value.clone());
     let mut written = String::new();
     match name.as_str() {
       "class" => {

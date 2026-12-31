@@ -43,8 +43,3 @@ fn coerce(value: &Value, out: &mut String) -> Result<(), Fail> {
 pub(super) fn is_boolean(name: &str) -> bool {
   BOOLEAN.contains(&name)
 }
-
-/// React 18 does not know `inert` or `popover` and drops a boolean on an attribute it does not know.
-pub(super) fn drops_true(name: &str) -> bool {
-  matches!(name, "inert" | "popover")
-}

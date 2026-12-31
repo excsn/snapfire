@@ -1198,3 +1198,14 @@ fn a_tweened_store_of_a_field_a_module_loop_filled_holds_the_field() {
   let (rust, svelte) = both("tweened_shape", &[("src/C.svelte", page), ("src/eases.js", eases), ("src/curves.js", curves)], &ValueMap::default(), None);
   assert_eq!(rust, svelte);
 }
+
+/// A bare attribute, a bound boolean, one out of an object and one handed to a component that spreads what it is given.
+#[test]
+fn a_boolean_prints_as_svelte_prints_it_however_it_reaches_the_attribute() {
+  let given = props(&[("on", Value::Bool(true)), ("off", Value::Bool(false))]);
+  check("booleans", "<script>let { on, off } = $props();</script><a download>bare</a><a download={on}>on</a><a download={off} title={off} hidden={off} inert={on}>off</a><a {...{ download: on, title: off, 'aria-expanded': off, draggable: off, inert: on }}>object</a><input capture disabled={on} title={on} />", &given);
+  let parent = "<script>import C from './C.svelte'; let { on, off } = $props();</script><C download /><C download={on} aria-expanded={off} />";
+  let child = "<script>let { ...rest } = $props();</script><a {...rest}>a</a>";
+  let (rust, svelte) = both("booleans_down", &[("src/P.svelte", parent), ("src/C.svelte", child)], &given, None);
+  assert_eq!(rust, svelte);
+}

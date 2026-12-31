@@ -286,6 +286,15 @@ fn hyphenate(name: &str, out: &mut String) {
 /// bare when its value is truthy or the empty string. A `true` elsewhere is
 /// a static attribute with no value, written bare; a string or a number is
 /// written with its value; anything else writes nothing.
+/// `value` of an attribute named by data, a `v-bind` object or what a parent passes down, as [`attribute`] prints it the way Vue does: a boolean on an attribute that takes text is its word and an empty string leaves the name bare. A literal `true` is what the lowerer writes for one with no value, which prints bare.
+pub(super) fn from_data(name: &str, value: Value) -> Value {
+  match value {
+    Value::Bool(on) if !is_boolean(name) => Value::str(if on { "true" } else { "false" }),
+    Value::Str(text) if text.is_empty() && !matches!(name, "class" | "style") => Value::Bool(true),
+    value => value,
+  }
+}
+
 pub(super) fn attribute(name: &str, value: &Value, out: &mut String) -> Result<(), Fail> {
   match name {
     "class" => {

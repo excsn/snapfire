@@ -6,7 +6,7 @@ use std::borrow::Cow;
 
 use snapfire_fsr_core::Value;
 
-use super::react::ReactMajor;
+use super::react::{self, ReactMajor};
 use super::svelte::SvelteMajor;
 use super::vue::VueMajor;
 use super::BOOLEAN;
@@ -99,13 +99,17 @@ impl Markup {
   pub(super) fn drops_true(self, name: &str) -> bool {
     match self {
       Markup::Plain | Markup::Vue(_) | Markup::Svelte(_) => false,
-      Markup::React(major) => major.drops_true(name),
+      Markup::React(_) => react::drops_true(name),
     }
   }
 
-  /// Whether `true` on `name`, which takes text too, is written as `name=""`.
+  /// Whether `true` on `name`, which takes text too, is written as `name=""`: a bare `download` saves under the file's own name and one that says `true` under that.
   pub(super) fn empties_true(self, name: &str) -> bool {
-    matches!(self, Markup::Plain) && name == "popover"
+    match self {
+      Markup::Plain => name == "popover" || react::is_overloaded(name),
+      Markup::React(_) => react::is_overloaded(name),
+      Markup::Vue(_) | Markup::Svelte(_) => false,
+    }
   }
 
   /// Whether an empty string on `name` of `tag` writes nothing rather than `name=""`.

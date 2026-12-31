@@ -414,6 +414,13 @@ pub(crate) fn inherits_attrs(parsed: &crate::Parsed) -> bool {
   !finds.0
 }
 
+/// What a placement gives a child for an attribute with no value until [`fall_through`] knows whether the child declares it: `true` for a prop it does and `""`, as Vue passes it, for one it does not.
+const UNVALUED: Expr = Expr::Folded(snapfire_fsr_core::Value::Bool(true));
+
+fn unvalued(value: &Expr) -> bool {
+  matches!(value, Expr::Folded(snapfire_fsr_core::Value::Bool(true)))
+}
+
 /// Moves each attribute a placement gives a child that the child does not declare into the placement's `$attrs` object under the name it was written with. It drops one where the child does not inherit attributes, named by an empty written name.
 pub(crate) fn fall_through(tmpl: &mut Tmpl, strays: &HashMap<String, Vec<(String, String)>>) {
   match tmpl {
@@ -424,7 +431,7 @@ pub(crate) fn fall_through(tmpl: &mut Tmpl, strays: &HashMap<String, Vec<(String
           Entry::Field(name, value) => match names.iter().find(|(prop, _)| prop == name) {
             Some((_, written)) => {
               if !written.is_empty() {
-                attrs.push(Entry::Field(written.clone(), value.clone()));
+                attrs.push(Entry::Field(written.clone(), if unvalued(value) { Expr::lit_str("") } else { value.clone() }));
               }
               false
             }
@@ -434,6 +441,13 @@ pub(crate) fn fall_through(tmpl: &mut Tmpl, strays: &HashMap<String, Vec<(String
         });
         if !attrs.is_empty() {
           props.push(Entry::Field(snapfire_fsr_ir::render::FALLTHROUGH_PROP.to_owned(), Expr::Object(attrs)));
+        }
+      }
+      for entry in props.iter_mut() {
+        if let Entry::Field(_, value) = entry {
+          if unvalued(value) {
+            *value = Expr::Lit(Lit::Bool(true));
+          }
         }
       }
       children.iter_mut().for_each(|child| fall_through(child, strays));
@@ -1653,7 +1667,7 @@ impl<'a, 'p> VueLowerer<'a, 'p> {
         let name = camel(&prop.name);
         props.push(Entry::Field(name.clone(), match &prop.value {
           Some(value) => Expr::lit_str(value.clone()),
-          None => Expr::Lit(Lit::Bool(true)),
+          None => UNVALUED,
         }));
         names.push(name);
         written.push(prop.name.clone());

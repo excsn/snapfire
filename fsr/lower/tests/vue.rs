@@ -1598,3 +1598,26 @@ fn a_vue_component_reads_a_field_a_module_loop_filled() {
   let rendered = interpreter.render(&host("src/C.vue#default", Vec::new()), &ValueMap::default(), &library).expect("renders");
   assert_eq!(markup(&rendered.islands[0].body), "<p>M0 1000 L250 937.5  L500 750  L750 437.5  L1000 0 </p>");
 }
+
+/// A bare attribute, a bound boolean and one out of an object, on attributes that take text and on ones that do not.
+#[test]
+fn a_boolean_prints_as_vue_prints_it_however_it_reaches_the_attribute() {
+  let compiler = Compiler::new().unwrap();
+  let dir = app("booleans", &[]);
+  let source = "<script setup lang=\"ts\">\ndefineProps<{ on: boolean; off: boolean }>();\n</script>\n\n<template>\n  <p><a download>bare</a><a :download=\"on\">on</a><a :download=\"off\">off</a><a v-bind=\"{ download: on, title: off, 'aria-expanded': off, draggable: off, hidden: off, inert: on }\">object</a><input capture :disabled=\"on\" :title=\"on\" /></p>\n</template>\n";
+  agree(&compiler, &dir, "src/Booleans.vue", source, &props(&[("on", Value::Bool(true)), ("off", Value::Bool(false))]), "");
+  std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The same handed to a component that does not declare them, which its root takes.
+#[test]
+fn a_boolean_a_parent_passes_down_prints_as_vue_prints_it() {
+  let compiler = Compiler::new().unwrap();
+  let link = "<template>\n  <a><slot /></a>\n</template>\n";
+  let still = "<template>\n  <a class=\"still\">still</a>\n</template>\n";
+  let source = "<script setup lang=\"ts\">\nimport Link from \"@src/Link.vue\";\nimport Still from \"@src/Still.vue\";\n\ndefineProps<{ on: boolean; off: boolean }>();\n</script>\n\n<template>\n  <p><Link :download=\"on\" :aria-expanded=\"off\" :hidden=\"off\">a</Link><Still :download=\"on\" :draggable=\"off\" :inert=\"on\" /><Link download>bare</Link><Still download /></p>\n</template>\n";
+  let dir = app("booleans-down", &[("src/Link.vue", link), ("src/Still.vue", still)]);
+  let tree = [("src/Row.vue", "", source), ("src/Link.vue", "@src/Link.vue", link), ("src/Still.vue", "@src/Still.vue", still)];
+  agree_tree(&compiler, &dir, &tree, "src/Row.vue", &props(&[("on", Value::Bool(true)), ("off", Value::Bool(false))]));
+  std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -15,6 +15,22 @@ use crate::interp::Fail;
 /// plus four SVG ones.
 const BOOLEANISH: &[&str] = &["contentEditable", "contenteditable", "draggable", "spellcheck", "value", "autoReverse", "externalResourcesRequired", "focusable", "preserveAlpha"];
 
+/// The attributes React DOM calls overloaded booleans: `true` writes `name=""`, `false` nothing and anything else its text.
+pub(super) fn is_overloaded(name: &str) -> bool {
+  matches!(name, "capture" | "download")
+}
+
+/// Whether React DOM writes a boolean on `name` as text: an `aria-*` or `data-*` attribute and a booleanish one. Both majors hold the same list.
+fn writes_booleans(name: &str) -> bool {
+  let prefix = name.get(..5).map(str::to_ascii_lowercase);
+  matches!(prefix.as_deref(), Some("aria-" | "data-")) || BOOLEANISH.contains(&name)
+}
+
+/// Whether `true` on `name`, which is not a boolean attribute, writes nothing: React DOM takes a boolean on an attribute only where it has a rule for one.
+pub(super) fn drops_true(name: &str) -> bool {
+  !writes_booleans(name) && !is_overloaded(name)
+}
+
 /// A React major the renderer writes markup for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum ReactMajor {
@@ -69,21 +85,9 @@ impl ReactMajor {
     }
   }
 
-  /// Whether `false` on `name` is written as `"false"`: an `aria-*` or
-  /// `data-*` attribute and one React DOM reads as a booleanish string. Both
-  /// majors hold the same list.
+  /// Whether `false` on `name` is written as `"false"`.
   pub(super) fn writes_false(self, name: &str) -> bool {
-    let prefix = name.get(..5).map(str::to_ascii_lowercase);
-    matches!(prefix.as_deref(), Some("aria-" | "data-")) || BOOLEANISH.contains(&name)
-  }
-
-  /// Whether `true` on `name` writes nothing, which is what React does with a
-  /// boolean on an attribute it does not know.
-  pub(super) fn drops_true(self, name: &str) -> bool {
-    match self {
-      Self::V18 => react18::drops_true(name),
-      Self::V19 => react19::drops_true(name),
-    }
+    writes_booleans(name)
   }
 
   /// Whether an empty string on `name` of `tag` writes nothing rather than `name=""`.

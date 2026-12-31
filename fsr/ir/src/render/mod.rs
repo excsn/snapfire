@@ -54,7 +54,7 @@ pub type Components = HashMap<String, Arc<Component>>;
 const VOID: &[&str] = &["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"];
 
 /// Attributes that are present or absent rather than valued under every React
-/// major, React DOM's own list lowercased. React 19 adds `inert`.
+/// major, React DOM's own list lowercased. React 19 adds `inert` and `credentialless`.
 const BOOLEAN: &[&str] = &["disabled", "checked", "selected", "readonly", "required", "hidden", "multiple", "open", "autofocus", "autoplay", "controls", "loop", "muted", "novalidate", "defer", "async", "default", "playsinline", "disablepictureinpicture", "disableremoteplayback", "allowfullscreen", "formnovalidate", "nomodule", "reversed", "scoped", "seamless", "itemscope"];
 
 fn escape_into(input: &str, out: &mut String, quotes: bool) {

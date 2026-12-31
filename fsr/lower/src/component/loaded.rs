@@ -661,9 +661,7 @@ impl ComponentSet {
       }
       modules.insert(child.local, target);
     }
-    if !fallthrough.is_empty() {
-      crate::vue::fall_through(&mut component.render, &fallthrough);
-    }
+    crate::vue::fall_through(&mut component.render, &fallthrough);
     if !modules.is_empty() {
       component.render = rewrite_modules(component.render, &modules, &HashMap::new());
       let mut referenced = |e: &mut Expr| {

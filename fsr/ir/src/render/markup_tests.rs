@@ -453,3 +453,34 @@ fn a_bare_popover_is_left_out_as_react_dom_leaves_it_out() {
     assert_eq!(render_under(Some(major), BY_REACT, tree.clone(), &ValueMap::default(), &Components::new()).unwrap(), "<div></div>", "{major:?}");
   }
 }
+
+fn with_true(tag: &str, name: &str, major: Option<ReactMajor>) -> String {
+  render_under(major, BY_REACT, element(tag, vec![(name, Expr::Lit(Lit::Bool(true)))], Vec::new()), &ValueMap::default(), &Components::new()).unwrap()
+}
+
+#[test]
+fn a_bare_download_or_capture_has_no_value_and_a_name_stays_one() {
+  for major in [None, Some(ReactMajor::V18), Some(ReactMajor::V19)] {
+    assert_eq!(with_true("a", "download", major), "<a download=\"\"></a>", "{major:?}");
+    assert!(with_true("input", "capture", major).starts_with("<input capture=\"\""), "{major:?}");
+    let on = |value: Expr| render_under(major, BY_REACT, element("a", vec![("download", value)], Vec::new()), &ValueMap::default(), &Components::new()).unwrap();
+    assert_eq!(on(Expr::Lit(Lit::Bool(false))), "<a></a>", "{major:?}");
+    assert_eq!(on(Expr::lit_str("report.pdf")), "<a download=\"report.pdf\"></a>", "{major:?}");
+    assert_eq!(on(Expr::lit_str("true")), "<a download=\"true\"></a>", "a file named `true` keeps its name under {major:?}");
+  }
+}
+
+#[test]
+fn true_on_an_attribute_that_takes_text_is_left_out_as_react_dom_leaves_it_out() {
+  for major in ReactMajor::ALL {
+    for name in ["title", "id", "href", "target", "width", "role", "popover", "somethingelse"] {
+      assert_eq!(with_true("a", name, Some(major)), "<a></a>", "{name} under {major:?}");
+    }
+    for (name, printed) in [("aria-expanded", "aria-expanded"), ("data-open", "data-open"), ("draggable", "draggable"), ("spellCheck", "spellCheck"), ("contentEditable", "contentEditable")] {
+      assert_eq!(with_true("a", name, Some(major)).to_lowercase(), format!("<a {printed}=\"true\"></a>").to_lowercase(), "{name} under {major:?}");
+    }
+    assert_eq!(with_true("a", "hidden", Some(major)), "<a hidden=\"\"></a>");
+  }
+  assert_eq!(with_true("iframe", "credentialless", Some(ReactMajor::V18)), "<iframe></iframe>");
+  assert_eq!(with_true("iframe", "credentialless", Some(ReactMajor::V19)), "<iframe credentialless=\"\"></iframe>");
+}
